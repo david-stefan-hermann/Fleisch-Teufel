@@ -23,6 +23,74 @@ async function dayMonth(page: Page, offset: number): Promise<string> {
   );
 }
 
+/** 40 days up to today with two meals and a weigh-in each, and a kcal goal: the expenditure card has an estimate. */
+async function seedDays(page: Page) {
+  await page.evaluate(async () => {
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now = Date.now();
+    const records: unknown[] = [];
+    let first = '';
+    for (let i = 40; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const date = iso(d);
+      first ||= date;
+      records.push({
+        table: 'weightEntries',
+        data: {
+          id: `w:${date}`,
+          updatedAt: now,
+          deleted: false,
+          date,
+          kg: 88 - (40 - i) * 0.09 + (i % 3) * 0.1,
+        },
+      });
+      for (const meal of [0, 1])
+        records.push({
+          table: 'foodEntries',
+          data: {
+            id: `e2e-${date}-${meal}`,
+            updatedAt: now,
+            deleted: false,
+            date,
+            meal,
+            loggedAt: d.getTime() + meal * 3_600_000,
+            foodId: null,
+            source: 'quick',
+            name: meal ? 'Abendessen' : 'Mittagessen',
+            brand: null,
+            grams: null,
+            portionLabel: null,
+            portionGrams: null,
+            quantity: 1,
+            per100: null,
+            nutrients: { ENERCC: 900 },
+            mealId: null,
+            aiAnalysisId: null,
+          },
+        });
+    }
+    records.push({
+      table: 'goals',
+      data: {
+        id: `g:${first}`,
+        updatedAt: now,
+        deleted: false,
+        validFrom: first,
+        days: Array.from({ length: 7 }, () => ({ kcal: 1500, proteinG: 150, fatG: 50, carbsG: 110 })),
+        micros: {},
+      },
+    });
+    const r = await fetch('/api/sync/push', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ records }),
+    });
+    if (!r.ok) throw new Error(`push ${r.status}`);
+  });
+}
+
 async function swipeLeft(page: Page, row: Locator) {
   await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await row.boundingBox())!;
@@ -38,6 +106,7 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   page,
 }) => {
   await register(page);
+  await seedDays(page);
   await page.goto('/more');
   await page.getByRole('link', { name: /^Kreatin/ }).click();
   await expect(page).toHaveURL(/\/settings\/creatine$/);

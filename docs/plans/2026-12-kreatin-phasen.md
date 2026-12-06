@@ -1,6 +1,6 @@
 # Kreatin-Phasen: Wassergewicht aus Bedarf, Trend und Prognose herausrechnen (Umsetzungsplan)
 
-Stand: 2026-12-06. Geplant, nicht umgesetzt. Mockup: `docs/plans/2026-12-kreatin-phasen-mockup.html` (v3). Der
+Stand: 2026-12-06. **Umgesetzt** am 2026-12-06 (Statusblock am Ende), nicht gepusht. Mockup: `docs/plans/2026-12-kreatin-phasen-mockup.html` (v3). Der
 Nutzer hat v1 am 2026-12-06 angenommen ("gefällt mir") und danach zweierlei verlangt. Erstens die Knöpfe im Fuß
 des Dialogs und das Wasser einer Phase von Hand (Punkt 5 unten, seit v2). Zweitens, am selben Tag: jedes Element
 des Features sieht aus und verhält sich wie das, was die App für dieselbe Aufgabe schon hat ("ähnliche
@@ -712,3 +712,33 @@ das Herausziehen nichts am Training ändert.
    die Konstanten in A1 und A2.
 8. Nicht pushen und nicht deployen, solange der Nutzer es nicht sagt. Vor einem Deploy mit Migration macht der
    Nutzer einen Snapshot.
+
+## Statusblock (Umsetzung 2026-12-06, Opus 5.5)
+
+Alle sieben Blöcke umgesetzt, je ein Commit (b71a115 Daten und Rechnung, d0ff352 NumberField-Fehler, dfebaf0
+`ComputedValueField`, b153018 Seite, df4ec4e Bedarf, 5c54e4a Trends, bcdaeda Gewichtsmodell, ded7bcc Diagramme,
+dann Abschluss). `pnpm lint`, `pnpm typecheck`, `pnpm test` grün; die bestehenden Tests von `expenditure.test.ts`
+und `weight-model.test.ts` sind unverändert grün (neue Tests in `expenditure-phases.test.ts`,
+`weight-model-phases.test.ts`). `pnpm e2e` grün mit zwei Workern (mit vier stürzen im Container Browser ab, auch
+ohne diese Änderungen). Das Markup von `TrainingKcal` ist vor und nach dem Herausziehen in allen Zuständen Zeichen
+für Zeichen gleich (per gerendertem HTML verglichen statt Bildvergleich). Screenshots hell und dunkel von Seite,
+Dialog, Karte (läuft, pendelt ein, danach), Gewichtsverlauf und Prognose mit Touch-Scrubben geprüft.
+
+Abweichungen und Ergänzungen (dem Nutzer genannt):
+
+- Fehler gefunden und behoben: ein geleertes Feld "Verbrauch" (eigene kcal) ließ `NumberField` endlos neu rendern
+  (`NaN !== NaN`), die Seite brach ab. Jetzt `Object.is`.
+- Link "Berechneten Wert verwenden (1,2 kg)" mit normalem Leerzeichen statt geschütztem: so bleibt das Training
+  unverändert und `e2e/diary-training.spec.ts` ohne Änderung grün.
+- Graue Zeile unter "Wasser" für eine neue Phase: `phaseSettle().earliest` wie bei gespeicherten Phasen (gleich
+  `span.to + 8`, solange nach der Spanne noch nicht gewogen wurde). Neu ist der Fall "eingependelt, aber vor der
+  Phase weniger als 3 Wiegungen": dort steht "zu wenige Wiegungen vor dem 5. Dez." (der Plan hatte dafür keinen Text).
+- Fehlertexte "1 bis 60 Tage." und "0 bis 30 Tage." (der Plan nannte keinen Wortlaut).
+- Kein Toast nach "Eintragen"/"Änderungen übernehmen" (die Liste zeigt die Phase); Löschen hat den Toast mit "Rückgängig".
+- Die graue Fläche deckt ganze Tage (einen halben Tag vor dem ersten bis einen halben nach dem letzten), sonst wäre
+  ein einzelner Tag unsichtbar. `ChartSeries.swatch` ist `'region'` statt einer freien Farbe: Farbe und Deckkraft
+  stehen an einer Stelle (`CHART_REGION`).
+- Das Minus negativer Sprünge ist das von `Intl` ("-0,9 kg"), wie überall in der App.
+- Offen: `phaseStage` bleibt "settling" ("noch N Wiegungen"), wenn nach einer Phase nie gewogen wird, obwohl die
+  Karte nach 28 Tagen von selbst wieder rechnet (so im Plan). Die Prüfung mit den echten Zahlen (Ablauf Punkt 6)
+  ist nicht im Produktivbestand gelaufen, nur mit simulierten Reihen.

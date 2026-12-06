@@ -575,6 +575,26 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   `ExpenditureCard` on `/progress` shows it next to the formula and suggests a kcal target (`targetFromExpenditure`, applied via
   `features/goals/applyTargetKcal.ts`, or put off 7 days in `kv` `expenditure.dismissedUntil`); the day
   forecast uses it when available (`useExpenditure`). Never changes a goal by itself.
+- Creatine phases (plan `docs/plans/2026-12-kreatin-phasen.md`, mockup v3): synced `settings.waterPhases` (`kind`
+  `creatine_load`/`creatine_stop`, `start` as key, `days`, `bufferDays`, `offsetKg` = water set by hand, signed,
+  null = estimated), written only through `putWaterPhase`/`removeWaterPhase` (`db/waterPhases.ts`, read the list in
+  the transaction, sorted, empty = null). "Kreatin" in the UI, `waterPhases` in code. Shared `waterPhases.ts`:
+  `phaseSpan` (days plus buffer are not counted), `phaseSettle` (6 weigh-in days spanning 7 after the span),
+  `phaseStage`, `phaseOffsetKg` (the computed jump from 28 days before and after), `phaseJump` (the one place that
+  says which jump counts), `splitAtPhases`/`fixedJumps`/`phaseAdjustedTrend` over `segmentedTrend` (forecast.ts: one
+  slope over segments, free or fixed level per segment). The expenditure: `expenditureWindow` holds the estimate on
+  the day before a phase until it settles or 28 days after its span (`hold`), the window has 28 counted days;
+  `estimateExpenditure({ phases })` leaves phase days out (food and weigh-ins) and uses one linear trend while only
+  one segment has weigh-ins (identical to before). The card (`ExpenditureCard`, texts in `features/more/creatine.ts`):
+  while held "Stand <Tag>: …", no suggestion, "Neuer Vorschlag ab …"/"nach N weiteren Wiegungen" and a `FooterRow` to
+  the page; afterwards the sentence names the days left out and the jump. `weightTrend`, `weekSummary`, `periodStats`
+  (`PeriodOptions.phases`) and "Trend / Woche" ("30 Tage, ohne Kreatin-Phase") drop phase days; the weight model lets
+  the level jump on phase days (`WATER_PHASE_DEFAULTS` or `offsetKg` with `FIXED_JUMP_SD_KG`) and the back-test skips
+  pairs across a span. Charts: `Chart regions` (grey `CHART_REGION`, behind the series, no text) plus a legend-only
+  series `swatch: 'region'` "Kreatin-Phase", the forecast chart the same areas and a `LegendRow`. Page Mehr →
+  Kreatin (`/settings/creatine`, `CreatinePage`: like `MealsPage`, dialog like `WeightDialog`). The field "Wasser" is
+  `components/ComputedValueField.tsx`, the one element for "computed or own number" (`TrainingKcal` wraps it): never
+  build another.
 - Need calculation (plan `docs/plans/2026-11-bedarfsrechnung.md`, sources in
   `docs/research/2026-11-kalorien-makrobedarf.md`): four goals in `GOALS` (shared `tdee.ts`: `lose` −0,5 %,
   `maintain`, `gain_beginner` +0,25 %, `gain_advanced` +0,1 % of body weight a week, each with its macro template
