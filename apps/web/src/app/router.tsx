@@ -314,6 +314,10 @@ export const routes = {
   profile: createRoute({ ...r('/settings/profile'), component: ProfilePage }),
   mealNames: createRoute({ ...r('/settings/meals'), component: MealNamesPage }),
   dayStart: createRoute({ ...r('/settings/day-start'), component: DayStartPage }),
+  creatine: createRoute({
+    ...r('/settings/creatine'),
+    component: lazyRouteComponent(() => import('@/features/more/CreatinePage'), 'CreatinePage'),
+  }),
   account: createRoute({ ...r('/settings/account'), component: AccountPage }),
   data: createRoute({
     ...r('/settings/data'),

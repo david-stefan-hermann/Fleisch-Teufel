@@ -4,6 +4,7 @@ import {
   Dumbbell,
   ChevronRight,
   Database,
+  Droplet,
   Footprints,
   Info,
   Palette,
@@ -29,6 +30,7 @@ import { ownMealNames } from '@/db/diaryMeals';
 import { trashCount } from '@/db/trash';
 import { saveSettings } from '@/db/settings';
 import { useSettings, useToday } from '@/hooks/data';
+import { creatineMoreHint } from '@/features/more/creatine';
 import { dayStartLabel } from '@/features/more/DayStartPage';
 import { DEFAULT_WEEK_MARKS, useAppearance, WEEK_MARKS } from '@/lib/appearance';
 import { fmtReceived, useStepsStatus } from '@/lib/steps';
@@ -101,6 +103,12 @@ export function MorePage() {
             icon={<Sunrise aria-hidden />}
             label="Tagesbeginn"
             hint={settings && dayStartHint(settings)}
+          />
+          <Row
+            to="/settings/creatine"
+            icon={<Droplet aria-hidden />}
+            label="Kreatin"
+            hint={settings?.waterPhases ? creatineMoreHint(settings.waterPhases, today) : undefined}
           />
         </ul>
       </Section>
