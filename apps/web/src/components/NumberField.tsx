@@ -53,7 +53,7 @@ export function NumberField({
   const [text, setText] = useState(() => display(value, decimals, maxDecimals));
   // Follow external changes (e.g. +/- buttons, presets) unless the text already means that number.
   const [lastValue, setLastValue] = useState(value);
-  if (value !== lastValue) {
+  if (!Object.is(value, lastValue)) {
     setLastValue(value);
     const parsed = parseDecimal(text);
     const same = value === null ? Number.isNaN(parsed) : parsed === value;
