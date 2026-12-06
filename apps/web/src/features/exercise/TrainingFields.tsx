@@ -1,6 +1,6 @@
 import { EXERCISE_TYPE_MAP, INTENSITY_LABELS_DE, uuidv7, type Intensity } from '@ft/shared';
 import { useId, useState, type ReactNode } from 'react';
-import { TextLink } from '@/components/tappable';
+import { ComputedValueField } from '@/components/ComputedValueField';
 import { DurationWheel } from '@/components/DurationWheel';
 import { useDb } from '@/app/session';
 import { NumberField } from '@/components/NumberField';
@@ -18,11 +18,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Badge } from '@/components/ui/badge';
 import { saveRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 /**
  * Duration (wheel), intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
@@ -171,11 +169,10 @@ export const validOwnKcal = (own: number | null) =>
   own === null || (Number.isFinite(own) && own >= 0 && own <= MAX_TRAINING_KCAL);
 
 /**
- * The kcal of a training: a field that shows the computed value (with the formula below) until a
- * number is typed (a watch's value). A typed value stays when the duration changes; the field is
- * marked then and the link "Berechneten Wert verwenden (N kcal)" takes the computed one again. `own`
- * is NaN while the field is empty. Without `onOwnChange` (the editor of a saved training) the value is
- * only shown. `marks` are short states next to the label ("Standardgewicht", "nicht angerechnet").
+ * The kcal of a training: the computed value (with the formula below) until a number is typed (a
+ * watch's value). A typed value stays when the duration changes. Without `onOwnChange` (the editor of
+ * a saved training) the value is only shown. `marks` are short states next to the label
+ * ("Standardgewicht", "nicht angerechnet").
  */
 export function TrainingKcal({
   label = 'Verbrauch',
@@ -199,61 +196,23 @@ export function TrainingKcal({
   /** Blue for trainings, green for the steps from Apple Health. */
   tone?: 'exercise' | 'steps';
 }) {
-  const id = useId();
-  const typed = own !== null;
-  const color = tone === 'steps' ? 'text-steps' : 'text-exercise';
   return (
-    <div className="grid gap-2 rounded-xl border border-border/70 bg-card p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="grid min-w-0 gap-1">
-          <Label htmlFor={onOwnChange ? id : undefined} className="text-sm font-normal">
-            {label}
-          </Label>
-          {marks.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {marks.map((m) => (
-                <Badge key={m} variant="secondary" className="px-1.5 py-0 text-[11px] font-normal">
-                  {m}
-                </Badge>
-              ))}
-            </div>
-          )}
-        </div>
-        {onOwnChange ? (
-          <NumberField
-            id={id}
-            className="w-36 shrink-0"
-            inputClassName={cn(
-              'text-lg font-bold',
-              color,
-              typed &&
-                (tone === 'steps'
-                  ? 'border-steps ring-[3px] ring-steps/25'
-                  : 'border-exercise ring-[3px] ring-exercise/25'),
-            )}
-            value={typed ? own : computed}
-            unit="kcal"
-            integer
-            onValueChange={(v) => {
-              if (v === null) return onOwnChange(Number.NaN);
-              onOwnChange(Math.round(v) === computed && !typed ? null : Math.round(v));
-            }}
-            error={validOwnKcal(own) ? null : `0 bis ${fmt0(MAX_TRAINING_KCAL)} kcal.`}
-          />
-        ) : (
-          <span className={cn('tabular shrink-0 text-2xl font-bold', color)}>{fmt0(computed)} kcal</span>
-        )}
-      </div>
-      {typed ? (
-        <TextLink className="justify-self-start text-left" onClick={() => onOwnChange?.(null)}>
-          Berechneten Wert verwenden ({fmt0(computed)} kcal)
-        </TextLink>
-      ) : (
-        <p className="text-xs text-muted-foreground">
+    <ComputedValueField
+      label={label}
+      marks={marks}
+      computed={computed}
+      own={own}
+      onOwnChange={onOwnChange}
+      unit="kcal"
+      decimals={0}
+      tone={tone}
+      error={validOwnKcal(own) ? null : `0 bis ${fmt0(MAX_TRAINING_KCAL)} kcal.`}
+      note={
+        <>
           (MET {met ? fmt1(met) : NO_VALUE} − 1) × {fmt1(weightKg)} kg ×{' '}
           {minutes ? fmt1(minutes / 60) : NO_VALUE} h
-        </p>
-      )}
-    </div>
+        </>
+      }
+    />
   );
 }
