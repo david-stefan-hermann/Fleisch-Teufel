@@ -4,7 +4,6 @@ import {
   expenditureWindow,
   isBlocked,
   isCompleteDay,
-  phaseJump,
   phaseSpan,
   SETTINGS_ID,
   type ExpenditureEstimate,
@@ -29,7 +28,7 @@ export interface ExpenditureState {
   hold: ExpenditureHold | null;
   /** The last day of the window: the day before the phase while held, else `date`. */
   asOf: ISODate;
-  /** Phases with days left out inside the window; `offsetKg` is the jump in use (`phaseJump().kg`). */
+  /** Phases with days left out inside the window; `offsetKg` is the jump the estimate took out. */
   excluded: { phase: WaterPhase; offsetKg: number | null; edited: boolean }[];
 }
 
@@ -88,10 +87,11 @@ export function useExpenditure(date: ISODate): ExpenditureState | undefined {
       asOf: to,
       excluded: phases
         .filter((p) => p.start <= to && phaseSpan(p).to >= from)
-        .map((p) => {
-          const jump = phaseJump(p, phases, allWeights, date);
-          return { phase: p, offsetKg: jump.kg, edited: jump.edited };
-        }),
+        .map((p) => ({
+          phase: p,
+          offsetKg: result.value?.jumps[p.start] ?? null,
+          edited: p.offsetKg !== null,
+        })),
     };
   }, [db, date, today]);
 }

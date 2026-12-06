@@ -102,11 +102,14 @@ async function swipeLeft(page: Page, row: Locator) {
   await page.mouse.up();
 }
 
-test('Mehr → Kreatin: a loading phase is logged, edited, given own water, deleted and restored', async ({
+test('Mehr → Kreatin: a loading phase is logged, edited, given own water, deleted and restored; the progress card holds', async ({
   page,
 }) => {
   await register(page);
   await seedDays(page);
+  // Without a phase the card suggests a target.
+  await page.goto('/progress');
+  await expect(page.getByRole('button', { name: /^Ziel auf .* setzen$/ })).toBeVisible();
   await page.goto('/more');
   await page.getByRole('link', { name: /^Kreatin/ }).click();
   await expect(page).toHaveURL(/\/settings\/creatine$/);
@@ -157,4 +160,11 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await expect(page.getByRole('link', { name: /^Kreatin/ })).toContainText(
     `Ladephase bis ${await dayMonth(page, 2)}`,
   );
+
+  // The progress card holds the estimate: no suggestion, the next one dated, a row to the page.
+  await page.goto('/progress');
+  await expect(page.getByText(`Neuer Vorschlag ab ${await dayMonth(page, 13)}`)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ziel auf .* setzen$/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Kreatin-Ladephase · Tag 3 von 5' }).click();
+  await expect(page).toHaveURL(/\/settings\/creatine$/);
 });

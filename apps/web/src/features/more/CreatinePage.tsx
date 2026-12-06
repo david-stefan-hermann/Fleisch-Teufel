@@ -21,7 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { putWaterPhase, removeWaterPhase } from '@/db/waterPhases';
+import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
 import { useSettings, useToday, useWeights } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtDate } from '@/lib/format';
@@ -50,7 +50,13 @@ export function CreatinePage() {
   const remove = async (p: WaterPhase) => {
     await removeWaterPhase(db, p.start);
     toast(`${PHASE_TITLE[p.kind]} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void putWaterPhase(db, p) },
+      action: {
+        label: 'Rückgängig',
+        onClick: () =>
+          void restoreWaterPhase(db, p).then(
+            (ok) => ok || toast.error('Nicht wiederhergestellt: überschneidet sich mit einer anderen Phase.'),
+          ),
+      },
     });
   };
   const newestFirst = [...phases].sort((a, b) => b.start.localeCompare(a.start));

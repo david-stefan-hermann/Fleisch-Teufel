@@ -1,7 +1,7 @@
 import { addDays, dateRange, SETTINGS_ID, uuidv7, type WaterPhase, type WeightPoint } from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { putWaterPhase, removeWaterPhase } from '@/db/waterPhases';
+import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
 import {
   creatineMoreHint,
   excludedSentence,
@@ -184,6 +184,19 @@ describe('creatine phases in the settings', () => {
     await removeWaterPhase(db, stop.start);
     expect((await db.settings.get(SETTINGS_ID))?.waterPhases).toBeNull();
     expect(await db.outbox.count()).toBeGreaterThan(0);
+  });
+
+  it('undoes a deletion only while no phase entered since overlaps it', async () => {
+    const db = new UserDb(`t-${uuidv7()}`);
+    await putWaterPhase(db, load);
+    await removeWaterPhase(db, load.start);
+    const overlapping = { ...load, start: addDays(load.start, 2) };
+    await putWaterPhase(db, overlapping);
+    expect(await restoreWaterPhase(db, load)).toBe(false);
+    expect((await db.settings.get(SETTINGS_ID))?.waterPhases).toEqual([overlapping]);
+    await removeWaterPhase(db, overlapping.start);
+    expect(await restoreWaterPhase(db, load)).toBe(true);
+    expect((await db.settings.get(SETTINGS_ID))?.waterPhases).toEqual([load]);
   });
 });
 

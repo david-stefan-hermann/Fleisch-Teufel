@@ -64,6 +64,11 @@ export interface ExpenditureEstimate {
    * standard error of the daily intake, combined.
    */
   uncertaintyKcal: number;
+  /**
+   * The jump taken out per creatine phase (key: its `start`), kg: set by hand or estimated by
+   * `segmentedTrend`. Only phases with weigh-ins on both sides inside the window.
+   */
+  jumps: Record<ISODate, number>;
 }
 
 /**
@@ -205,16 +210,18 @@ export function estimateExpenditure(params: {
       from,
       to,
       uncertaintyKcal: Math.round(uncertainty / 10) * 10,
+      jumps: trend.jumps,
     },
   };
 }
 
-type Trend = { slopePerDay: number; slopeSePerDay: number } | null;
+type Trend = { slopePerDay: number; slopeSePerDay: number; jumps: Record<ISODate, number> } | null;
 
 /** One line through the weigh-ins (no phase in between): as before phases existed. */
 function plainTrend(sorted: readonly WeightPoint[]): Trend | 'tooFew' {
   if (diffDays(sorted[0]!.date, sorted.at(-1)!.date) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
-  return linearTrend(sorted);
+  const trend = linearTrend(sorted);
+  return trend && { ...trend, jumps: {} };
 }
 
 /** Across creatine phases: one slope over the segments, the spans of the groups must add up. */
@@ -224,7 +231,16 @@ function jumpTrend(
 ): Trend | 'tooFew' {
   const fixed = fixedJumps(phases);
   if (groupSpanDays(segments, fixed) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
-  return segmentedTrend(segments, fixed);
+  const trend = segmentedTrend(segments, fixed);
+  if (!trend) return null;
+  const jumps: Record<ISODate, number> = {};
+  sortPhases(phases).forEach((p, i) => {
+    const kg = trend.offsets[i + 1];
+    const before = segments.slice(0, i + 1).some((seg) => seg.length > 0);
+    const after = segments.slice(i + 1).some((seg) => seg.length > 0);
+    if (kg !== null && kg !== undefined && before && after) jumps[p.start] = kg;
+  });
+  return { slopePerDay: trend.slopePerDay, slopeSePerDay: trend.slopeSePerDay, jumps };
 }
 
 /**

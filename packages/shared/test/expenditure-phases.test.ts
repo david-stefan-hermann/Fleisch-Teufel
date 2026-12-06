@@ -99,6 +99,9 @@ describe('expenditure with creatine phases', () => {
   it('estimates across the phase once settled, the jump taken out', () => {
     const { result } = estimateOn('2026-12-22', [load]);
     expect(Math.abs(result.value!.kcal - TRUE_KCAL)).toBeLessThan(150);
+    // The estimate names the jump it took out.
+    expect(result.value!.jumps[load.start]).toBeGreaterThan(0.9);
+    expect(result.value!.jumps[load.start]).toBeLessThan(1.5);
     const data = simulate('2026-12-22');
     const jump = phaseOffsetKg(load, [load], data.weights, '2026-12-22')!;
     expect(jump).toBeGreaterThanOrEqual(0.9);
@@ -110,6 +113,9 @@ describe('expenditure with creatine phases', () => {
     const b = estimateOn('2026-12-22', [{ ...load, offsetKg: 1.5 }]).result.value!.kcal;
     expect(b - a).toBeGreaterThanOrEqual(70);
     expect(b - a).toBeLessThanOrEqual(90);
+    expect(estimateOn('2026-12-22', [{ ...load, offsetKg: 1.5 }]).result.value!.jumps).toEqual({
+      [load.start]: 1.5,
+    });
     const data = simulate('2026-12-21');
     for (const offsetKg of [null, 1.5]) {
       const w = expenditureWindow({
@@ -124,6 +130,7 @@ describe('expenditure with creatine phases', () => {
   it('is the same as without phases once the phase left the window', () => {
     const data = simulate('2027-01-30');
     const rows = data.rows.slice(-28);
+    expect(estimateExpenditure({ rows, weights: data.weights, phases: [load] }).value!.jumps).toEqual({});
     expect(estimateExpenditure({ rows, weights: data.weights, phases: [load] })).toEqual(
       estimateExpenditure({ rows, weights: data.weights }),
     );

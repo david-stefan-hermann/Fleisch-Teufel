@@ -742,3 +742,19 @@ Abweichungen und Ergänzungen (dem Nutzer genannt):
 - Offen: `phaseStage` bleibt "settling" ("noch N Wiegungen"), wenn nach einer Phase nie gewogen wird, obwohl die
   Karte nach 28 Tagen von selbst wieder rechnet (so im Plan). Die Prüfung mit den echten Zahlen (Ablauf Punkt 6)
   ist nicht im Produktivbestand gelaufen, nur mit simulierten Reihen.
+
+Nachprüfung 2026-12-06 (unabhängiger Abgleich Plan gegen Code), behoben:
+
+- Der E2E-Test prüfte die Fortschrittskarte nicht, obwohl der Commit das sagte. Jetzt: ohne Phase "Ziel auf …
+  setzen", mit Phase "Neuer Vorschlag ab …", kein Knopf, die Zeile "Kreatin-Ladephase · Tag 3 von 5" führt zur Seite.
+- Der Satz der Karte nannte `phaseJump().kg` (eigene Rechnung über 28 Tage vor und nach der Phase), die Schätzung
+  zog aber ihren eigenen Sprung aus dem Fenster ab. `ExpenditureEstimate.jumps` gibt jetzt den abgezogenen Sprung je
+  Phase heraus, die Karte nennt genau diesen ("der Sprung, mit dem gerechnet wurde").
+- "Rückgängig" nach dem Löschen prüft auf Überschneidung (`restoreWaterPhase`): kam inzwischen eine überlappende
+  Phase dazu, wird nichts geschrieben und ein Fehler-Toast sagt es.
+
+Bewusst so gelassen:
+
+- Bei einer gespeicherten Phase setzt der Wechsel der Art Dauer und Puffer nicht zurück (sie gelten als von Hand
+  gesetzt), nur bei einer neuen.
+- Ist "Dauer" oder "Puffer" ungültig, verschwinden alle grauen Zeilen des Dialogs zusammen, bis beide wieder gültig sind.
