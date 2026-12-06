@@ -1,0 +1,1248 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kreatin-Phasen (Mockup v3)</title>
+    <style>
+      /* Tokens copied from apps/web/src/index.css */
+      :root {
+        --background: oklch(0.985 0.004 60);
+        --foreground: oklch(0.2 0.012 40);
+        --card: oklch(1 0 0);
+        --primary: oklch(0.5 0.17 25);
+        --primary-foreground: oklch(0.985 0.01 60);
+        --secondary: oklch(0.955 0.008 60);
+        --muted: oklch(0.955 0.008 60);
+        --muted-foreground: oklch(0.5 0.015 45);
+        --accent: oklch(0.94 0.012 50);
+        --destructive: oklch(0.55 0.2 27);
+        --border: oklch(0.91 0.008 60);
+        --input: oklch(0.89 0.01 60);
+        --ring: oklch(0.6 0.15 25);
+        --good: oklch(0.6 0.13 155);
+        /* --radius 0.875rem: sm 10, md 12, lg 14, xl 18; rounded-2xl 16 */
+        --r-sm: 10px;
+        --r-md: 12px;
+        --r-lg: 14px;
+        --r-xl: 18px;
+        --r-2xl: 16px;
+        --line: color-mix(in oklch, var(--border) 70%, transparent);
+      }
+      :root.dark {
+        --background: oklch(0.18 0.006 40);
+        --foreground: oklch(0.95 0.006 60);
+        --card: oklch(0.225 0.008 40);
+        --primary: oklch(0.64 0.17 25);
+        --primary-foreground: oklch(0.15 0.01 40);
+        --secondary: oklch(0.27 0.008 40);
+        --muted: oklch(0.27 0.008 40);
+        --muted-foreground: oklch(0.7 0.012 50);
+        --accent: oklch(0.3 0.01 40);
+        --destructive: oklch(0.65 0.19 27);
+        --border: oklch(0.32 0.008 40);
+        --input: oklch(0.36 0.01 40);
+        --good: oklch(0.72 0.13 155);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 430px;
+        margin: 0 auto;
+        padding: 16px 16px 64px;
+      }
+
+      /* Mockup chrome (not part of the app) */
+      h1 {
+        font-size: 20px;
+        letter-spacing: -0.01em;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 36px 0 4px;
+      }
+      p.lead,
+      p.note {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        margin: 4px 0 12px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      .top button,
+      .scenes button {
+        font: inherit;
+        font-size: 13px;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: inherit;
+      }
+      .scenes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0 12px;
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--background);
+        padding: 8px 0;
+      }
+      .scenes button[aria-pressed='true'] {
+        background: var(--foreground);
+        color: var(--background);
+        border-color: var(--foreground);
+      }
+      .cap {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        margin: 6px 2px 14px;
+      }
+      .from {
+        font-size: 12px;
+        margin: 6px 2px 14px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px dashed var(--border);
+        color: var(--muted-foreground);
+      }
+      .from b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      /* As wide as the phone: what fits here fits in the app */
+      .frame {
+        border-block: 1px solid var(--border);
+        background: var(--background);
+        position: relative;
+        overflow: hidden;
+        margin: 0 -16px 8px;
+      }
+      .frame.pad {
+        padding: 16px 16px 0;
+      }
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      /* ---- Page: header h-14, ghost icon button with ChevronLeft size-6, title text-lg ---- */
+      .page-head {
+        display: flex;
+        height: 56px;
+        align-items: center;
+        gap: 4px;
+        padding: 0 8px;
+      }
+      .page-head h3 {
+        min-width: 0;
+        flex: 1;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .page-head h3:first-child {
+        padding-left: 8px;
+      }
+      .page-main {
+        padding: 16px 16px 8px;
+      }
+
+      /* ---- Section ---- */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r-2xl);
+        overflow: hidden;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+        margin-bottom: 16px;
+      }
+      .head {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 16px 0;
+      }
+      .head h3 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      /* ---- rowClass ---- */
+      .row {
+        display: flex;
+        min-height: 56px;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px;
+        width: 100%;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+      }
+      .row .main {
+        min-width: 0;
+        flex: 1;
+      }
+      .row .t {
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .tl {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 8px;
+      }
+      .row .s {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .val {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .ico {
+        width: 20px;
+        height: 20px;
+        color: var(--muted-foreground);
+        flex: none;
+      }
+      .chev {
+        width: 16px;
+        height: 16px;
+        color: var(--muted-foreground);
+        flex: none;
+      }
+      /* ul -mx-4 divide-y divide-border/70 (MealsPage) */
+      .list {
+        list-style: none;
+        padding: 0;
+        margin: 0 -16px;
+      }
+      .list li + li {
+        border-top: 1px solid var(--line);
+      }
+
+      /* ---- Badge variant="secondary" px-1.5 py-0 text-[11px] font-normal ---- */
+      .badge {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        border-radius: 999px;
+        padding: 0 6px;
+        font-size: 11px;
+        font-weight: 400;
+        white-space: nowrap;
+        background: var(--secondary);
+        color: var(--foreground);
+      }
+
+      /* ---- Button ---- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: var(--r-md);
+        border: 1px solid transparent;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .btn svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+      }
+      .btn.sm {
+        height: 32px;
+        padding: 0 12px;
+      }
+      .btn.outline {
+        background: var(--background);
+        color: var(--foreground);
+        border-color: var(--border);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+      }
+      .btn.ghost {
+        background: none;
+        color: var(--foreground);
+      }
+      .btn.ghost.destructive {
+        color: var(--destructive);
+      }
+      .btn.icon {
+        width: 40px;
+        padding: 0;
+        background: none;
+        color: var(--foreground);
+      }
+      .btn.icon svg {
+        width: 24px;
+        height: 24px;
+      }
+      .btn.full {
+        width: 100%;
+      }
+
+      /* ---- EmptyState ---- */
+      .empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 40px 24px;
+        text-align: center;
+      }
+      .empty svg {
+        width: 40px;
+        height: 40px;
+        color: var(--muted-foreground);
+      }
+      .empty p {
+        font-weight: 500;
+      }
+
+      /* ---- Dialog ---- */
+      .scrim {
+        background: rgb(0 0 0 / 0.5);
+        padding: 24px 16px 32px;
+      }
+      .dialog {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+        padding: 24px;
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        background: var(--background);
+        box-shadow:
+          0 10px 15px -3px rgb(0 0 0 / 0.1),
+          0 4px 6px -4px rgb(0 0 0 / 0.1);
+      }
+      .dialog h3 {
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1;
+        text-align: center;
+      }
+      .dialog .close {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        display: inline-flex;
+        width: 40px;
+        height: 40px;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: var(--r-md);
+        background: none;
+        color: inherit;
+        opacity: 0.7;
+      }
+      .dialog .close svg {
+        width: 16px;
+        height: 16px;
+      }
+      .dbody {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+      }
+      /* DialogFooter: flex-col-reverse gap-2 on a phone */
+      .dfoot {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+      }
+
+      /* ---- ToggleGroup variant="outline" w-full, items h-10 flex-1 (MealTimeDialog) ---- */
+      .tg {
+        display: flex;
+        width: 100%;
+        border-radius: var(--r-md);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+      }
+      .tg button {
+        flex: 1;
+        height: 40px;
+        min-width: 0;
+        padding: 0 10px;
+        border: 1px solid var(--input);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .tg button:first-child {
+        border-radius: var(--r-md) 0 0 var(--r-md);
+      }
+      .tg button:last-child {
+        border-radius: 0 var(--r-md) var(--r-md) 0;
+      }
+      .tg button + button {
+        border-left: 0;
+      }
+      .tg button[aria-pressed='true'] {
+        background: var(--accent);
+      }
+
+      /* ---- Label, Input, NumberField ---- */
+      .field {
+        display: grid;
+        min-width: 0;
+        align-content: start;
+        gap: 6px;
+      }
+      .label {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1;
+      }
+      .input {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--input);
+        border-radius: var(--r-lg);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 16px;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+        outline: 0;
+      }
+      .input:focus-visible {
+        border-color: var(--ring);
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+      }
+      .nf {
+        position: relative;
+      }
+      .nf .input {
+        padding-right: 56px;
+      }
+      .nf .unit {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 14px;
+        color: var(--muted-foreground);
+        pointer-events: none;
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .error {
+        font-size: 12px;
+        color: var(--destructive);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 12px;
+      }
+
+      /* ---- The box of TrainingKcal: grid gap-2 rounded-xl border border-border/70 bg-card p-3 ---- */
+      .valuebox {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-xl);
+        background: var(--card);
+      }
+      .valuebox .line1 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .valuebox .label {
+        min-width: 0;
+        font-weight: 400;
+        line-height: 1.25;
+      }
+      .valuebox .field {
+        width: 144px;
+        flex: none;
+      }
+      .valuebox .input {
+        font-size: 18px;
+        font-weight: 700;
+      }
+      /* typed: border-<tone> ring-[3px] ring-<tone>/25, here the neutral ink */
+      .valuebox .input.typed {
+        border-color: var(--foreground);
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--foreground) 25%, transparent);
+      }
+      /* TextLink: text-sm font-medium text-primary underline underline-offset-2 */
+      .tlink {
+        justify-self: start;
+        padding: 0;
+        border: 0;
+        border-radius: var(--r-sm);
+        background: none;
+        color: var(--primary);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      /* ---- ExpenditureCard ---- */
+      .exp {
+        display: grid;
+        gap: 8px;
+        padding: 0 16px 16px;
+      }
+      .exp .numrow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 8px;
+      }
+      .exp .num {
+        font-size: 30px;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .exp .pm {
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+      }
+      .exp .meta {
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+      .exp .data {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        text-wrap: pretty;
+      }
+      .sugg {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+        border-radius: var(--r-xl);
+        background: var(--muted);
+        font-size: 14px;
+      }
+      .sugg .acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      /* FooterRow icon="right" className="border-t border-border/70 px-4" (WeekReviewCard) */
+      .frow {
+        display: flex;
+        width: 100%;
+        min-height: 44px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 16px;
+        border: 0;
+        border-top: 1px solid var(--line);
+        background: none;
+        color: var(--muted-foreground);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: left;
+      }
+
+      /* ---- Progress stats ---- */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 16px;
+        text-align: center;
+      }
+      .stats dt {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .stats dd.v {
+        font-size: 20px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .stats dd.s {
+        font-size: 11px;
+        color: var(--muted-foreground);
+      }
+
+      /* ---- Chart: uPlot look (.ft-chart .u-legend) ---- */
+      #chart {
+        display: block;
+        touch-action: pan-y;
+      }
+      svg text {
+        font:
+          11px system-ui,
+          sans-serif;
+        fill: var(--muted-foreground);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .legend span.series {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 6px;
+        font-weight: 500;
+      }
+      .legend b {
+        color: var(--foreground);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .legend i {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        border: 2px solid var(--c);
+      }
+      /* The area's own color, filled */
+      .legend i.area {
+        border-color: transparent;
+        background: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Kreatin-Phasen</h1>
+        <button id="theme" type="button">Dunkel</button>
+      </div>
+      <p class="lead">
+        Mockup v3 zum Plan <code>2026-12-kreatin-phasen.md</code>. Jedes Element ist einem vorhandenen der App
+        nachgebaut, mit dessen Maßen; unter jedem Bild steht, woher es kommt. Aus deinen Daten stammen die
+        Tage der Phase (Ladephase ab 5. Dezember, 7 Tage, 3 Tage Puffer), das Ziel von 1.870 kcal, das Tempo
+        und der Stand vom 4. Dezember. Der Formelwert und alle Zahlen ab dem 22. Dezember sind Beispiele.
+      </p>
+
+      <h2>1 · Der Weg dorthin</h2>
+      <div class="frame pad">
+        <div class="card">
+          <div class="row">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"
+              />
+            </svg>
+            <div class="main">
+              <div class="t">Kreatin</div>
+              <div class="s">Ladephase bis 11. Dez.</div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </div>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> jede Zeile unter Mehr (<code>Row</code> in <code>MorePage</code>). Unterzeile nur, solange
+        eine Phase wirkt, wie bei „Tagesbeginn“ nur bei Abweichung.
+      </p>
+
+      <h2>2 · Seite „Kreatin“, noch leer</h2>
+      <div class="frame">
+        <div class="page-head">
+          <button class="btn icon" type="button" aria-label="Zurück">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <h3>Kreatin</h3>
+        </div>
+        <div class="page-main">
+          <button class="btn outline full" type="button" style="margin-bottom: 12px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+            Neue Phase
+          </button>
+          <div class="empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"
+              />
+            </svg>
+            <p>Noch keine Phasen</p>
+          </div>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> die Seite „Meals“ (<code>MealsPage</code>): Knopf „Neues Meal“ über der Liste, leer nur
+        Icon und „Noch keine Meals“. Kein „+“ in der Kopfzeile, kein Knopf im leeren Zustand.
+      </p>
+
+      <h2>3 · Phase eintragen und bearbeiten</h2>
+      <p class="note">Zum Ausprobieren: Art, Datum, Tage und Wasser ändern.</p>
+      <div class="scenes" id="modes">
+        <button type="button" data-mode="new" aria-pressed="true">Neu</button>
+        <button type="button" data-mode="edit" aria-pressed="false">Bearbeiten, 22. Dez.</button>
+      </div>
+      <div class="frame">
+        <div class="scrim">
+          <div class="dialog" role="dialog" aria-labelledby="d-title">
+            <button class="close" type="button" aria-label="Schließen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+            <h3 id="d-title">Kreatin-Phase</h3>
+            <div class="dbody">
+              <div class="tg" id="kinds" role="group" aria-label="Art der Phase">
+                <button type="button" data-kind="load" aria-pressed="true">Ladephase</button>
+                <button type="button" data-kind="stop" aria-pressed="false">Abgesetzt</button>
+              </div>
+              <div class="field">
+                <label class="label" for="f-start" id="l-start">Beginn</label>
+                <input class="input" id="f-start" type="date" value="2026-12-05" />
+              </div>
+              <div class="two">
+                <div class="field">
+                  <label class="label" for="f-days">Dauer</label>
+                  <div class="nf">
+                    <input class="input" id="f-days" inputmode="numeric" value="7" />
+                    <span class="unit">Tage</span>
+                  </div>
+                  <p class="hint tabular" id="h-days"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-buffer">Puffer danach</label>
+                  <div class="nf">
+                    <input class="input" id="f-buffer" inputmode="numeric" value="3" />
+                    <span class="unit">Tage</span>
+                  </div>
+                  <p class="hint tabular" id="h-buffer"></p>
+                </div>
+              </div>
+              <div class="valuebox">
+                <div class="line1">
+                  <label class="label" for="f-water">Wasser</label>
+                  <div class="field">
+                    <div class="nf">
+                      <input class="input tabular" id="f-water" inputmode="decimal" autocomplete="off" />
+                      <span class="unit">kg</span>
+                    </div>
+                    <p class="error" id="e-water" hidden>0 bis 5 kg.</p>
+                  </div>
+                </div>
+                <button class="tlink tabular" type="button" id="b-water" hidden></button>
+                <p class="hint tabular" id="n-water"></p>
+              </div>
+            </div>
+            <div class="dfoot">
+              <button class="btn ghost destructive" type="button" id="b-del" hidden>Löschen</button>
+              <button class="btn outline" type="button">Abbrechen</button>
+              <button class="btn" type="button" id="b-ok">Eintragen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> der Dialog „Gewicht eintragen“ (<code>WeightDialog</code>): Titel mittig, X oben rechts,
+        Datum als Feld, unten „Eintragen“ oder „Änderungen übernehmen“, „Abbrechen“, beim Bearbeiten
+        „Löschen“. Der Umschalter ist der der Uhrzeit einer Mahlzeit (<code>MealTimeDialog</code>), die zwei
+        Zahlenfelder mit grauer Zeile darunter wie „34 Jahre“ unter dem Geburtsdatum im Profil.<br />
+        <b>Wasser:</b> das Feld „Verbrauch“ eines Trainings (<code>TrainingKcal</code>), dieselbe Komponente:
+        Kasten, fette Zahl, eine eigene Zahl ist umrandet, darunter der Link „Berechneten Wert verwenden“,
+        sonst die graue Zeile, woher der Wert kommt. Die Zahl steht ohne Vorzeichen, die Art der Phase gibt
+        die Richtung vor (in der Liste dann +1,2 kg oder −0,9 kg).
+      </p>
+      <p class="cap">
+        Überschneidet sich die Phase mit einer anderen, steht unter dem Datum in Rot „Überschneidet sich mit
+        der Phase vom 5. Dez.“ (wie jede Fehlerzeile unter einem Feld) und der Hauptknopf ist aus.
+      </p>
+
+      <h2>4 · Der Verlauf einer Phase</h2>
+      <p class="note">
+        Einen Tag wählen: die Seite „Kreatin“ und die Karte auf „Fortschritt“ zeigen denselben Stand.
+      </p>
+      <div class="scenes" id="scenes"></div>
+
+      <div class="frame">
+        <div class="page-head">
+          <button class="btn icon" type="button" aria-label="Zurück">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <h3>Kreatin</h3>
+        </div>
+        <div class="page-main">
+          <button class="btn outline full" type="button" style="margin-bottom: 12px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5v14" />
+            </svg>
+            Neue Phase
+          </button>
+          <ul class="list">
+            <li id="row-stop" hidden>
+              <button class="row" type="button">
+                <div class="main">
+                  <div class="t">Abgesetzt</div>
+                  <div class="s tabular">2. März bis 29. März · Tag 9 von 28</div>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button class="row" type="button">
+                <div class="main">
+                  <div class="tl">
+                    <div class="t">Ladephase</div>
+                    <span class="badge" id="row-edited" hidden>geändert</span>
+                  </div>
+                  <div class="s tabular" id="row-sub"></div>
+                </div>
+                <div class="val tabular" id="row-val"></div>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> die Liste der Meals (Zeilen auf dem Seitengrund, Titel, graue Unterzeile, rechts der Wert
+        in fett; nach links wischen löscht mit „Rückgängig“). Tippen öffnet den Dialog wie bei einem
+        Gewichtseintrag. „geändert“ ist die Marke neben dem Titel wie bei einer geänderten Aktivität eines
+        Trainings (<code>TrainingRow</code>).
+      </p>
+
+      <div class="frame">
+        <div class="page-head"><h3>Fortschritt</h3></div>
+        <div class="page-main">
+          <div class="card">
+            <div class="head"><h3>Bedarf aus deinen Daten</h3></div>
+            <div class="exp">
+              <div class="numrow">
+                <span class="num tabular" id="e-num"></span>
+                <span class="pm tabular" id="e-pm"></span>
+                <span class="meta">kcal am Tag, mit Training</span>
+                <span class="meta tabular">· Formel 2.410 kcal</span>
+              </div>
+              <p class="data tabular" id="e-data"></p>
+              <div class="sugg" id="e-sugg" hidden>
+                <p>
+                  Mit deinem Tempo (−0,5 kg pro Woche) passen <strong class="tabular" id="e-kcal"></strong> am
+                  Tag. Dein Ziel liegt bei 1.870 kcal.
+                </p>
+                <div class="acts">
+                  <button class="btn sm" type="button" id="e-apply"></button>
+                  <button class="btn sm ghost" type="button">Später</button>
+                </div>
+              </div>
+              <p class="data tabular" id="e-fits" hidden></p>
+            </div>
+            <button class="frow" type="button" id="e-phase">
+              <span class="tabular" id="e-phase-t"></span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> die Karte bleibt, wie sie ist. Die graue Zeile unter dem Satz steht an der Stelle und in
+        der Schrift von „Dein Ziel (1.870 kcal) passt dazu.“, die Zeile unten ist die Fußzeile der Wochenkarte
+        („5 von 7 Tagen vollständig erfasst“, <code>FooterRow</code>) und führt zur Seite „Kreatin“.
+      </p>
+      <p class="cap" id="e-cap"></p>
+
+      <h2>5 · Trend und Diagramm</h2>
+      <div class="frame">
+        <div class="page-main">
+          <div class="card">
+            <dl class="stats tabular">
+              <div>
+                <dt>Trend</dt>
+                <dd class="v">78,9 kg</dd>
+                <dd class="s">79,1 kg am 22.12.2026</dd>
+              </div>
+              <div>
+                <dt>Trend / Woche</dt>
+                <dd class="v">−0,62 kg</dd>
+                <dd class="s">30 Tage, ohne Kreatin-Phase</dd>
+              </div>
+              <div>
+                <dt>Bis zum Ziel</dt>
+                <dd class="v">4,1 kg</dd>
+                <dd class="s">Ziel 75 kg</dd>
+              </div>
+            </dl>
+          </div>
+          <div class="card">
+            <div class="head"><h3>Gewichtsverlauf</h3></div>
+            <div style="padding: 0 8px 12px">
+              <svg
+                id="chart"
+                viewBox="0 0 360 190"
+                width="100%"
+                role="img"
+                aria-label="Gewicht mit markierter Kreatin-Phase"
+              ></svg>
+              <div class="legend" id="legend"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="from">
+        <b>Wie:</b> die Kennzahlen bleiben, nur die kleine Zeile unter „Trend / Woche“ ändert sich. Die graue
+        Fläche im Diagramm gibt es in der App noch nicht; am nächsten sind die Bänder der Prognose (Fläche mit
+        Deckkraft, benannt in der Legende, nie im Bild). So ist es hier gebaut: ein Eintrag „Kreatin-Phase“ in
+        der vorhandenen Legende des Diagramms, mit „nicht gewertet“ an den Tagen der Fläche (im Bild über das
+        Diagramm fahren).
+      </p>
+      <p class="cap">
+        Ohne Phase im gezeigten Zeitraum bleibt alles wie heute („letzte 30 Tage“, keine Fläche, kein Eintrag
+        in der Legende). Die Wochenkarte am Montag und die Berichte zeigen als „Trend“ denselben bereinigten
+        Wert, für eine Woche ganz in der Phase &ndash; (kein Wert).
+      </p>
+    </main>
+
+    <script>
+      const root = document.documentElement;
+      document.getElementById('theme').onclick = (e) => {
+        root.classList.toggle('dark');
+        e.target.textContent = root.classList.contains('dark') ? 'Hell' : 'Dunkel';
+      };
+      const $ = (id) => document.getElementById(id);
+      const fmt = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
+      const add = (iso, n) => {
+        const d = new Date(iso + 'T12:00:00');
+        d.setDate(d.getDate() + n);
+        return d;
+      };
+
+      // ---- dialog ----
+      const DEFAULTS = {
+        load: { days: 7, buffer: 3, start: 'Beginn' },
+        stop: { days: 28, buffer: 7, start: 'Abgesetzt am' },
+      };
+      const SETTLE = 7;
+      const MAX_KG = 5;
+      const ESTIMATED = { load: 1.2, stop: 0.9 }; // what the app would have estimated by then (example)
+      let mode = 'new';
+      let kind = 'load';
+      /** null: the computed value counts; NaN: emptied; else the typed kg. */
+      let own = null;
+      const kgText = (v) => v.toFixed(1).replace('.', ',');
+      const computed = () => (mode === 'edit' ? ESTIMATED[kind] : null);
+
+      function render(setText) {
+        const start = $('f-start').value || '2026-12-05';
+        const days = Math.max(1, parseInt($('f-days').value) || 0);
+        const buffer = Math.max(0, parseInt($('f-buffer').value) || 0);
+        const to = days + buffer - 1;
+        $('h-days').textContent = `bis ${fmt.format(add(start, days - 1))}`;
+        $('h-buffer').textContent = buffer > 0 ? `bis ${fmt.format(add(start, to))}` : '';
+
+        const c = computed();
+        const typed = own !== null;
+        const invalid = typed && !(own >= 0 && own <= MAX_KG);
+        if (setText)
+          $('f-water').value = typed ? (Number.isNaN(own) ? '' : kgText(own)) : c === null ? '' : kgText(c);
+        $('f-water').classList.toggle('typed', typed);
+        $('e-water').hidden = !invalid;
+        $('b-water').hidden = !typed;
+        $('b-water').textContent =
+          c === null ? 'Berechneten Wert verwenden' : `Berechneten Wert verwenden (${kgText(c)} kg)`;
+        $('n-water').hidden = typed;
+        $('n-water').textContent =
+          c === null
+            ? `wird ab ${fmt.format(add(start, to + 1 + SETTLE))} berechnet`
+            : `aus den Wiegungen vor dem ${fmt.format(add(start, 0))} und nach dem ${fmt.format(add(start, to))}`;
+        $('b-ok').disabled = invalid;
+      }
+      for (const id of ['f-start', 'f-days', 'f-buffer'])
+        $(id).addEventListener('input', () => render(false));
+      $('f-water').addEventListener('input', () => {
+        const text = $('f-water').value.trim().replace(',', '.');
+        const c = computed();
+        if (text === '') own = c === null ? null : Number.NaN;
+        else {
+          const v = Math.round(parseFloat(text) * 10) / 10;
+          own = own === null && v === c ? null : v;
+        }
+        render(false);
+      });
+      $('b-water').onclick = () => {
+        own = null;
+        render(true);
+      };
+      for (const b of $('modes').children)
+        b.onclick = () => {
+          for (const o of $('modes').children) o.setAttribute('aria-pressed', String(o === b));
+          mode = b.dataset.mode;
+          own = null;
+          $('b-ok').textContent = mode === 'edit' ? 'Änderungen übernehmen' : 'Eintragen';
+          $('b-del').hidden = mode !== 'edit';
+          render(true);
+        };
+      for (const b of $('kinds').children)
+        b.onclick = () => {
+          for (const o of $('kinds').children) o.setAttribute('aria-pressed', String(o === b));
+          kind = b.dataset.kind;
+          const d = DEFAULTS[kind];
+          $('f-days').value = d.days;
+          $('f-buffer').value = d.buffer;
+          $('l-start').textContent = d.start;
+          render(true);
+        };
+      render(true);
+
+      // ---- scenes ----
+      const DATES = '5. Dez. bis 11. Dez.';
+      const HELD = {
+        num: '2.380',
+        pm: '± 60',
+        data: 'Stand 4. Dez.: Aus Ø 1.615 kcal gegessen, Gewichtstrend −0,69 kg pro Woche, 28 vollständige Tage und 28 Wiegungen seit 07.11.2026.',
+      };
+      const SCENES = [
+        {
+          id: '6. Dez.',
+          sub: 'Tag 2 von 7',
+          ...HELD,
+          next: 'Neuer Vorschlag ab 22. Dez.',
+          phase: 'Kreatin-Ladephase · Tag 2 von 7',
+          cap: 'Während der Phase: der Bedarf bleibt beim Stand vom Tag vor dem Beginn, kein Vorschlag.',
+        },
+        {
+          id: '13. Dez.',
+          sub: 'Puffer bis 14. Dez.',
+          ...HELD,
+          next: 'Neuer Vorschlag ab 22. Dez.',
+          phase: 'Kreatin-Ladephase · Puffer bis 14. Dez.',
+          cap: 'Die sieben Tage sind vorbei, das Wasser setzt sich noch: weiter der alte Stand, kein Vorschlag.',
+        },
+        {
+          id: '18. Dez.',
+          sub: 'Vorschlag ab 22. Dez.',
+          ...HELD,
+          next: 'Neuer Vorschlag ab 22. Dez.',
+          phase: 'Kreatin-Ladephase · 4 von 6 Wiegungen',
+          cap: 'Nach dem Puffer sammelt die App Wiegungen auf dem neuen Niveau (mindestens 6 über 7 Tage).',
+        },
+        {
+          id: '23. Dez., zu selten gewogen',
+          sub: 'noch 2 Wiegungen',
+          ...HELD,
+          next: 'Neuer Vorschlag nach 2 weiteren Wiegungen',
+          phase: 'Kreatin-Ladephase · 4 von 6 Wiegungen',
+          cap: 'Der Tag ist erreicht, aber es fehlen Wiegungen: beide Stellen zählen, was fehlt.',
+        },
+        {
+          id: '22. Dez.',
+          sub: '3 Tage Puffer',
+          val: '+1,2 kg',
+          num: '2.520',
+          pm: '± 90',
+          data: 'Aus Ø 1.740 kcal gegessen, Gewichtstrend −0,71 kg pro Woche, 28 vollständige Tage und 28 Wiegungen seit 15.11.2026. Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,2 kg herausgerechnet.',
+          sugg: '1.970',
+          cap: 'Wieder ein Vorschlag: der Trend kommt aus den Tagen vor und nach der Phase, der Sprung dazwischen zählt nicht. Die Spanne ist kurz nach der Phase etwas größer. Rechts in der Zeile steht jetzt der herausgerechnete Sprung.',
+        },
+        {
+          id: '22. Dez., Wasser 1,5 kg',
+          sub: '3 Tage Puffer',
+          val: '+1,5 kg',
+          edited: true,
+          num: '2.6',
+          pm: '± 50',
+          data: 'Aus Ø 1.740 kcal gegessen, Gewichtstrend −0,78 kg pro Woche, 28 vollständige Tage und 28 Wiegungen seit 15.11.2026. Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,5 kg herausgerechnet.',
+          sugg: '2.050',
+          cap: 'Mit einer eigenen Zahl im Feld „Wasser“ rechnet alles mit ihr statt mit der Schätzung: 0,3 kg mehr Wasser sind hier 0,07 kg mehr Abnahme pro Woche und 80 kcal mehr Bedarf.',
+        },
+        {
+          id: '20. Jan.',
+          sub: '3 Tage Puffer',
+          val: '+1,2 kg',
+          num: '2.440',
+          pm: '± 60',
+          data: 'Aus Ø 1.870 kcal gegessen, Gewichtstrend −0,52 kg pro Woche, 28 vollständige Tage und 28 Wiegungen seit 24.12.2026.',
+          fits: 'Dein Ziel (1.870 kcal) passt dazu.',
+          cap: 'Die 28 gewerteten Tage liegen ganz nach der Phase: die Karte ist wieder wie immer.',
+        },
+        {
+          id: '10. März, abgesetzt',
+          sub: '3 Tage Puffer',
+          val: '+1,2 kg',
+          stop: true,
+          num: '2.350',
+          pm: '± 50',
+          data: 'Stand 1. März: Aus Ø 2.280 kcal gegessen, Gewichtstrend −0,06 kg pro Woche, 25 vollständige Tage und 27 Wiegungen seit 02.02.2027.',
+          next: 'Neuer Vorschlag ab 13. Apr.',
+          phase: 'Kreatin abgesetzt · Tag 9 von 28',
+          cap: 'Absetzen läuft genauso, nur länger (28 Tage, 7 Tage Puffer): das Wasser geht langsam wieder.',
+        },
+      ];
+      function show(i) {
+        const s = SCENES[i];
+        [...$('scenes').children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+        $('row-sub').textContent = `${DATES} · ${s.sub}`;
+        $('row-val').textContent = s.val ?? '';
+        $('row-edited').hidden = !s.edited;
+        $('row-stop').hidden = !s.stop;
+        $('e-num').textContent = s.num;
+        $('e-pm').textContent = s.pm;
+        $('e-data').textContent = s.data;
+        $('e-sugg').hidden = !s.sugg;
+        if (s.sugg) {
+          $('e-kcal').textContent = `${s.sugg} kcal`;
+          $('e-apply').textContent = `Ziel auf ${s.sugg} kcal setzen`;
+        }
+        $('e-fits').hidden = !(s.fits || s.next);
+        $('e-fits').textContent = s.fits ?? s.next ?? '';
+        $('e-phase').hidden = !s.phase;
+        $('e-phase-t').textContent = s.phase ?? '';
+        $('e-cap').textContent = s.cap;
+      }
+      SCENES.forEach((s, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = s.id;
+        b.onclick = () => show(i);
+        $('scenes').append(b);
+      });
+      show(0);
+
+      // ---- chart sketch: 30 days up to 22 Dec, phase 5 to 14 Dec ----
+      (function chart() {
+        const W = 360,
+          H = 190,
+          L = 34,
+          R = 8,
+          T = 8,
+          B = 24;
+        const n = 30; // 23 Nov .. 22 Dec
+        const phaseFrom = 12,
+          phaseTo = 21; // indexes of 5 Dec and 14 Dec
+        let seed = 11;
+        const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 0.5;
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const base = 79.2 - 0.089 * i;
+          const water = i <= phaseFrom ? 0 : Math.min(1, (i - phaseFrom) / 6) * 1.2;
+          pts.push(base + water + rnd());
+        }
+        const min = 77,
+          max = 80;
+        const x = (i) => L + ((W - L - R) * i) / (n - 1);
+        const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
+        const avg = pts.map((_, i) => {
+          const a = pts.slice(Math.max(0, i - 6), i + 1);
+          return a.reduce((s, v) => s + v, 0) / a.length;
+        });
+        const half = (x(1) - x(0)) / 2;
+        let s = '';
+        for (const v of [77, 78, 79, 80])
+          s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)" /><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+        s += `<rect x="${x(phaseFrom) - half}" y="${T}" width="${x(phaseTo) - x(phaseFrom) + 2 * half}" height="${H - T - B}" fill="var(--muted-foreground)" opacity="0.15" />`;
+        s += `<path d="${avg.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" />`;
+        for (let i = 0; i < n; i++)
+          s += `<circle cx="${x(i)}" cy="${y(pts[i])}" r="2.5" fill="var(--muted-foreground)" />`;
+        for (const [i, label] of [
+          [0, '23. Nov.'],
+          [12, '5. Dez.'],
+          [21, '14. Dez.'],
+          [29, '22. Dez.'],
+        ])
+          s += `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === 29 ? 'end' : 'middle'}">${label}</text>`;
+        s += `<line id="cursor" y1="${T}" y2="${H - B}" stroke="var(--muted-foreground)" stroke-dasharray="4 3" />`;
+        const svg = document.getElementById('chart');
+        svg.innerHTML = s;
+
+        const long = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+        const kg = (v) => v.toFixed(1).replace('.', ',') + ' kg';
+        const series = (color, label, value) =>
+          `<span class="series"><i ${color ? `style="--c: var(${color})"` : 'class="area"'}></i>${label} <b>${value}</b></span>`;
+        function pick(i) {
+          const cursor = document.getElementById('cursor');
+          cursor.setAttribute('x1', x(i));
+          cursor.setAttribute('x2', x(i));
+          cursor.style.display = i === n - 1 ? 'none' : '';
+          const inPhase = i >= phaseFrom && i <= phaseTo;
+          document.getElementById('legend').innerHTML =
+            `<span class="series">Datum <b>${long.format(add('2026-11-23', i))}</b></span>` +
+            series('--muted-foreground', 'Gewicht', kg(pts[i])) +
+            series('--primary', '7-Tage-Mittel', kg(avg[i])) +
+            series(null, 'Kreatin-Phase', inPhase ? 'nicht gewertet' : '–');
+        }
+        const at = (e) => {
+          const r = svg.getBoundingClientRect();
+          const px = ((e.clientX - r.left) / r.width) * W;
+          pick(Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1)))));
+        };
+        svg.addEventListener('pointerdown', at);
+        svg.addEventListener('pointermove', at);
+        svg.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && pick(n - 1));
+        pick(n - 1);
+      })();
+    </script>
+  </body>
+</html>
