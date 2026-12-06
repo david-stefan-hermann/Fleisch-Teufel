@@ -3,10 +3,12 @@ import {
   BAND_Z,
   dateRange,
   diffDays,
+  phaseSpan,
   type Calibration,
   type ForecastPoint,
   type ISODate,
   type ModelDay,
+  type WaterPhase,
   type WeightModel,
 } from '@ft/shared';
 
@@ -40,6 +42,8 @@ export interface ForecastChartModel {
   calibration: Calibration;
   trendCalibration: Calibration | null;
   models: { kcal: WeightModel; trend: WeightModel | null };
+  /** Days creatine phases leave out, as index ranges (clipped to the chart, ahead days included). */
+  regions: { from: number; to: number }[];
 }
 
 export interface CurvePoint extends ForecastPoint {
@@ -72,6 +76,7 @@ export function forecastChartModel(params: {
   from: ISODate;
   today: ISODate;
   aheadDays: number;
+  phases?: readonly WaterPhase[];
 }): ForecastChartModel | null {
   const { models, today, aheadDays } = params;
   if (!models) return null;
@@ -113,6 +118,13 @@ export function forecastChartModel(params: {
     calibration: m.calibration,
     trendCalibration: models.trend?.calibration ?? null,
     models,
+    regions: (params.phases ?? [])
+      .map(phaseSpan)
+      .map((span) => ({
+        from: Math.max(0, index(span.from)),
+        to: Math.min(dates.length - 1 + aheadDays, index(span.to)),
+      }))
+      .filter((r) => r.from <= r.to),
   };
 }
 

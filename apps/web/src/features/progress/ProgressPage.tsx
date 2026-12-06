@@ -8,6 +8,7 @@ import {
   dateRange,
   isBlocked,
   phaseAdjustedTrend,
+  phaseSpan,
   movingAverage,
   round,
   type WeightEntry,
@@ -18,7 +19,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DisclosureRow, rowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
-import { Chart, xOf, type ChartSeries } from '@/components/Chart';
+import { Chart, CHART_REGION, xOf, type ChartSeries } from '@/components/Chart';
 import { NumberField } from '@/components/NumberField';
 import { EmptyState, Page, Section } from '@/components/Page';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
@@ -104,7 +105,7 @@ export function ProgressPage() {
 
   const [forecastsOn, setForecastsOn] = useForecastPref();
   const weightModel = useWeightModel(forecastsOn);
-  const { data, series, yRange } = useMemo(() => {
+  const { data, series, yRange, regions } = useMemo(() => {
     const xs = visible.map((w) => xOf(w.date));
     const avgByDate = new Map(avg.map((p) => [p.date, p.kg]));
     const s: ChartSeries[] = [
@@ -123,8 +124,26 @@ export function ProgressPage() {
     const values = d.flat().filter((v): v is number => v !== null);
     const flat = values.length > 0 && Math.max(...values) - Math.min(...values) < 0.001;
     const yRange: [number, number] | undefined = flat ? [values[0]! - 2, values[0]! + 2] : undefined;
-    return { data: [xs, ...d] as [number[], ...(number | null)[][]], series: s, yRange };
-  }, [visible, avg, target]);
+    // Days a creatine phase leaves out: grey areas, named by a legend-only series.
+    const regions = (phases ?? [])
+      .map(phaseSpan)
+      .filter((span) => span.from <= today && span.to >= from)
+      .map((span) => ({
+        from: xOf(span.from < from ? from : span.from),
+        to: xOf(span.to > today ? today : span.to),
+      }));
+    if (regions.length > 0) {
+      s.push({
+        label: 'Kreatin-Phase',
+        color: CHART_REGION.color,
+        kind: 'legend',
+        swatch: 'region',
+        format: () => 'nicht gewertet',
+      });
+      d.push(visible.map((w) => (isBlocked(phases ?? [], w.date) ? 1 : null)));
+    }
+    return { data: [xs, ...d] as [number[], ...(number | null)[][]], series: s, yRange, regions };
+  }, [visible, avg, target, phases, from, today]);
   const forecastModel = useMemo(
     () =>
       forecastsOn && weightModel
@@ -134,9 +153,10 @@ export function ProgressPage() {
             from,
             today,
             aheadDays: aheadDaysFor(range.days ?? Infinity),
+            phases: phases ?? [],
           })
         : null,
-    [forecastsOn, weightModel, from, today, range.days],
+    [forecastsOn, weightModel, from, today, range.days, phases],
   );
   // The day whose forecast the chart shows, for the period it was chosen in (else today).
   const [chosen, setChosen] = useState<{ range: string; date: string } | null>(null);
@@ -275,6 +295,7 @@ export function ProgressPage() {
                     data={data}
                     series={series}
                     yRange={yRange}
+                    regions={regions}
                     title={chartTitle}
                   />
                   <Collapsible

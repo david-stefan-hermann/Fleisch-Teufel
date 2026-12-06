@@ -1,6 +1,7 @@
 import { addDays, BAND_Z } from '@ft/shared';
 import { useCallback, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
+import { CHART_REGION } from '@/components/Chart';
 import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -197,6 +198,17 @@ export function ForecastChart({
         {xLabels(HEIGHT)}
         {todayLine(HEIGHT)}
         <g clipPath={`url(#${clipId}-w)`}>
+          {model.regions.map((r) => (
+            <rect
+              key={r.from}
+              x={sx(r.from - 0.5)}
+              y={PAD.top}
+              width={sx(r.to + 0.5) - sx(r.from - 0.5)}
+              height={HEIGHT - PAD.top - PAD.bottom}
+              fill={`var(${CHART_REGION.color})`}
+              fillOpacity={CHART_REGION.alpha}
+            />
+          ))}
           <path d={area(outer)} fill="var(--forecast)" fillOpacity={0.15} />
           <path d={area(inner)} fill="var(--forecast)" fillOpacity={0.3} />
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
@@ -348,6 +360,14 @@ export function ForecastChart({
           <LegendRow swatch={<Dash color="var(--muted-foreground)" />} label="Ohne Kalorien">
             {view.trendEnd !== null ? kg1(view.trendEnd) : NO_VALUE}
           </LegendRow>
+          {model.regions.length > 0 && (
+            <LegendRow
+              swatch={<Band color={`var(${CHART_REGION.color})`} opacity={CHART_REGION.alpha} />}
+              label="Kreatin-Phase"
+            >
+              {model.regions.some((r) => sel >= r.from && sel <= r.to) ? 'nicht gewertet' : NO_VALUE}
+            </LegendRow>
+          )}
         </dl>
         <p className="mt-3 text-muted-foreground">Treffer nach Abstand ({cal.checks} Prüfungen)</p>
         <div className="relative mt-1 grid h-11 grid-cols-14 items-end gap-0.5" data-testid="forecast-hits">
@@ -422,12 +442,12 @@ function Dot() {
   );
 }
 
-function Band({ opacity }: { opacity: number }) {
+function Band({ opacity, color = 'var(--forecast)' }: { opacity: number; color?: string }) {
   return (
     <span
       aria-hidden
       className="inline-block h-2.5 w-3.5 rounded-sm"
-      style={{ background: 'var(--forecast)', opacity }}
+      style={{ background: color, opacity }}
     />
   );
 }

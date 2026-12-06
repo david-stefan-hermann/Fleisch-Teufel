@@ -10,6 +10,9 @@
  * drawn from 0 (the lower ones cover the higher ones). Inner segments set `gapAbove` for the 2 px
  * surface gap and square tops; segment series usually set `legend: false`, and a `kind: 'legend'`
  * series carries the real value into the legend.
+ *
+ * Regions (days a creatine phase leaves out) are grey areas behind the series, without text; a
+ * `kind: 'legend'` series with `swatch: 'region'` names them in the legend with a filled marker.
  */
 import { useEffect, useRef } from 'react';
 import uPlot, { type AlignedData, type Options, type Series } from 'uplot';
@@ -19,6 +22,9 @@ import { NO_VALUE } from '@/lib/format';
 import { xOf } from '@/lib/time';
 
 export { xOf };
+
+/** The grey of a region ("nicht gewertet"): one place for the area and its legend marker. */
+export const CHART_REGION = { color: '--muted-foreground', alpha: 0.15 } as const;
 
 export interface ChartSeries {
   label: string;
@@ -34,6 +40,8 @@ export interface ChartSeries {
   width?: number;
   /** Value formatter for legend/tooltip. */
   format?: (v: number) => string;
+  /** 'region': a legend-only series whose marker is filled like the regions (values on their own scale). */
+  swatch?: 'region';
 }
 
 interface ChartProps {
@@ -47,6 +55,8 @@ interface ChartProps {
   yRange?: [number | null, number | null];
   /** Fixed x-range [from, to] as ISO dates (keeps the period visible with few points). */
   xRange?: [string, string];
+  /** Grey areas behind the series, x in the units of the data; each covers its days whole. */
+  regions?: { from: number; to: number }[];
 }
 
 function cssVar(name: string, el: Element): string {
@@ -61,15 +71,15 @@ const dateLong = new Intl.DateTimeFormat('de-DE', {
   year: 'numeric',
 });
 
-export function Chart({ data, series, height = 220, title, yRange, xRange }: ChartProps) {
+export function Chart({ data, series, height = 220, title, yRange, xRange, regions }: ChartProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   // Colors are read from CSS variables: rebuild when the app theme changes.
   const dark = useAppearance().mode === 'dark';
   // Latest props for the long-lived plot (formatters, ranges, data at build time).
-  const latest = useRef({ data, series, yRange, xRange });
+  const latest = useRef({ data, series, yRange, xRange, regions });
   useEffect(() => {
-    latest.current = { data, series, yRange, xRange };
+    latest.current = { data, series, yRange, xRange, regions };
   });
   // Rebuild only when the series change in shape or style, not for new values or ranges.
   const structure = JSON.stringify(series.map(({ format: _format, ...rest }) => rest));
@@ -117,6 +127,10 @@ export function Chart({ data, series, height = 220, title, yRange, xRange }: Cha
             points: { show: false },
           };
         if (cfg.kind === 'points') return { ...base, width: 0, paths: () => null };
+        if (cfg.kind === 'legend' && cfg.swatch) {
+          const fill = `color-mix(in srgb, ${cssVar(CHART_REGION.color, el)} ${CHART_REGION.alpha * 100}%, transparent)`;
+          return { ...base, stroke: fill, fill, scale: 'swatch', paths: () => null, points: { show: false } };
+        }
         if (cfg.kind === 'legend') return { ...base, paths: () => null, points: { show: false } };
         if (cfg.kind === 'step') return { ...base, paths: centeredSteps };
         return base;
@@ -168,6 +182,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange }: Cha
             u.setLegend({ idx: lastIndex(u.data) });
           },
         ],
+        drawClear: [(u) => drawRegions(u, latest.current.regions, cssVar(CHART_REGION.color, el))],
         drawSeries: [(u, si) => cfgs[si - 1]?.gapAbove && drawGapAbove(u, si, surface)],
       },
       scales: {
@@ -178,6 +193,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange }: Cha
             return r ? [xOf(r[0]) - 43_200, xOf(r[1]) + 43_200] : [min, max];
           },
         },
+        swatch: { range: [0, 1] },
         y: hasYRange
           ? {
               range: (_u, min, max): [number, number] => {
@@ -215,6 +231,12 @@ export function Chart({ data, series, height = 220, title, yRange, xRange }: Cha
       plot.current = null;
     };
   }, [structure, height, dark, hasYRange]);
+
+  // New regions only repaint.
+  const regionKey = JSON.stringify(regions ?? []);
+  useEffect(() => {
+    plot.current?.redraw(false);
+  }, [regionKey]);
 
   // New values (another period, a new entry) update the existing plot.
   useEffect(() => {
@@ -315,6 +337,25 @@ function drawGapAbove(u: uPlot, si: number, surface: string) {
     const y = u.valToPos(v, 'y', true);
     ctx.fillRect(x - w / 2, y - (STACK_GAP * ratio) / 2, w, STACK_GAP * ratio);
   });
+  ctx.restore();
+}
+
+/** The grey areas behind the series, each from half a day before its first to half a day after its last day. */
+function drawRegions(u: uPlot, regions: { from: number; to: number }[] | undefined, color: string) {
+  if (!regions?.length) return;
+  const { left, top, width, height } = u.bbox;
+  const ctx = u.ctx;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(left, top, width, height);
+  ctx.clip();
+  ctx.fillStyle = color;
+  ctx.globalAlpha = CHART_REGION.alpha;
+  for (const r of regions) {
+    const x0 = u.valToPos(r.from - HALF_DAY, 'x', true);
+    const x1 = u.valToPos(r.to + HALF_DAY, 'x', true);
+    ctx.fillRect(x0, top, x1 - x0, height);
+  }
   ctx.restore();
 }
 

@@ -32,6 +32,33 @@ describe('forecast chart', () => {
     expect(m.firstChoice).toBe(21);
   });
 
+  it('marks the days of creatine phases, clipped to the chart', () => {
+    const phase = (start: string) => ({
+      kind: 'creatine_load' as const,
+      start,
+      days: 7,
+      bufferDays: 3,
+      offsetKg: null,
+    });
+    const m = forecastChartModel({
+      models,
+      days,
+      from: '2026-10-25',
+      today: TODAY,
+      aheadDays: 14,
+      phases: [phase('2026-10-20'), phase('2026-11-10'), phase('2026-12-05'), phase('2026-12-30')],
+    })!;
+    // 20.10. to 29.10. from the first day; 10.11. to 19.11.; 5.12. to 7.12. (the right edge); 30.12. is outside.
+    expect(m.regions).toEqual([
+      { from: 0, to: 4 },
+      { from: 16, to: 25 },
+      { from: 41, to: 43 },
+    ]);
+    expect(forecastChartModel({ models, days, from: START, today: TODAY, aheadDays: 14 })!.regions).toEqual(
+      [],
+    );
+  });
+
   it('begins at the period when the data begins earlier', () => {
     const m = forecastChartModel({ models, days, from: '2026-10-25', today: TODAY, aheadDays: 14 })!;
     expect(m.dates).toHaveLength(30);
