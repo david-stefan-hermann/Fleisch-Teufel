@@ -21,6 +21,7 @@ import type {
   Portion,
   StepsImportLog,
   TrainingItem,
+  WaterPhase,
 } from '@ft/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -106,6 +107,7 @@ export const userSettings = pgTable(
     customMealNames: jsonb().$type<string[]>(),
     legacyMealNames: jsonb().$type<string[]>(),
     dayStartHour: integer(),
+    waterPhases: jsonb().$type<WaterPhase[]>(),
   },
   syncExtras,
 );

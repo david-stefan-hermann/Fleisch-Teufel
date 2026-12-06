@@ -90,6 +90,80 @@ export function linearTrend(
   return { slopePerDay, intercept, origin, slopeSePerDay };
 }
 
+/**
+ * One line per segment with a common slope and a free level per segment (regression within the
+ * segments): the trend across a jump in the weight that is not energy (water of a creatine phase).
+ * `fixed[k]` is the jump between segment k − 1 and k when it is set by hand: segments joined by a
+ * fixed jump share one level after shifting the later ones by it. With one segment the result equals
+ * `linearTrend` (summed in another order, so the last digit may differ). Null with fewer than two
+ * points or no spread in time within any group.
+ */
+export function segmentedTrend(
+  segments: readonly (readonly WeightPoint[])[],
+  fixed?: readonly (number | null)[],
+): {
+  slopePerDay: number;
+  slopeSePerDay: number;
+  /** offsets[k]: jump between segment k − 1 and k in kg; null for k = 0 or when one of the two groups is empty. */
+  offsets: (number | null)[];
+} | null {
+  const all = segments.flat();
+  if (all.length < 2) return null;
+  let origin = all[0]!.date;
+  for (const p of all) if (p.date < origin) origin = p.date;
+  const groupOf: number[] = [];
+  const shiftOf: number[] = [];
+  segments.forEach((_, k) => {
+    const f = k > 0 ? (fixed?.[k] ?? null) : null;
+    if (k === 0) {
+      groupOf.push(0);
+      shiftOf.push(0);
+    } else if (f !== null) {
+      groupOf.push(groupOf[k - 1]!);
+      shiftOf.push(shiftOf[k - 1]! + f);
+    } else {
+      groupOf.push(groupOf[k - 1]! + 1);
+      shiftOf.push(0);
+    }
+  });
+  const groups = (groupOf.at(-1) ?? 0) + 1;
+  const pts: { x: number; y: number }[][] = Array.from({ length: groups }, () => []);
+  segments.forEach((seg, k) => {
+    for (const p of seg) pts[groupOf[k]!]!.push({ x: diffDays(origin, p.date), y: p.kg - shiftOf[k]! });
+  });
+  const mean = pts.map((g) =>
+    g.length === 0
+      ? null
+      : { x: g.reduce((s, p) => s + p.x, 0) / g.length, y: g.reduce((s, p) => s + p.y, 0) / g.length },
+  );
+  let num = 0;
+  let den = 0;
+  pts.forEach((g, i) => {
+    for (const p of g) {
+      num += (p.x - mean[i]!.x) * (p.y - mean[i]!.y);
+      den += (p.x - mean[i]!.x) ** 2;
+    }
+  });
+  if (den === 0) return null;
+  const slopePerDay = num / den;
+  let sse = 0;
+  pts.forEach((g, i) => {
+    for (const p of g) sse += (p.y - mean[i]!.y - slopePerDay * (p.x - mean[i]!.x)) ** 2;
+  });
+  const df = all.length - mean.filter((m) => m !== null).length - 1;
+  const slopeSePerDay = df > 0 ? Math.sqrt(sse / df / den) : 0;
+  const offsets = segments.map((_, k) => {
+    if (k === 0) return null;
+    const f = fixed?.[k] ?? null;
+    if (f !== null) return f;
+    const a = mean[groupOf[k - 1]!];
+    const b = mean[groupOf[k]!];
+    if (!a || !b) return null;
+    return b.y - a.y - slopePerDay * (b.x - a.x) - shiftOf[k - 1]!;
+  });
+  return { slopePerDay, slopeSePerDay, offsets };
+}
+
 /** Latest weight on or before `date`. */
 export function weightOn(points: readonly WeightPoint[], date: ISODate): number | undefined {
   let best: WeightPoint | undefined;

@@ -92,6 +92,7 @@ describe('sync', () => {
       customMealNames: ['Kuchen bei Oma'],
       legacyMealNames: ['Frühstück', 'Mittag', 'Abend', 'Snacks'],
       dayStartHour: 3,
+      waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
     };
     const goal = {
       id: dayId.goal('2026-10-01'),
@@ -379,7 +380,58 @@ describe('sync', () => {
       customMealNames: null,
       legacyMealNames: null,
       dayStartHour: null,
+      waterPhases: null,
     });
+  });
+
+  it('keeps creatine phases with the settings and refuses invalid ones', async () => {
+    const base = {
+      id: 'profile',
+      deleted: false,
+      sex: null,
+      birthDate: null,
+      heightCm: null,
+      activityLevel: 'light',
+      targetWeightKg: null,
+      weeklyRateKg: 0,
+      mealNames: ['A', 'B', 'C', 'D'],
+      addExerciseCalories: true,
+      onboardedAt: null,
+    };
+    const phase = { kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3 };
+    const before = (await pullAll(alice)).cursor;
+    const ok = await alice.post('/api/sync/push', {
+      records: [
+        {
+          table: 'settings',
+          data: {
+            ...base,
+            updatedAt: Date.now(),
+            waterPhases: [phase, { ...phase, kind: 'creatine_stop', start: '2027-03-02', offsetKg: -1.5 }],
+          },
+        },
+      ],
+    });
+    expect(ok.json).toMatchObject({ applied: 1, rejected: [] });
+    const { changes } = await pullAll(alice, before);
+    expect(changes.find((c) => c.table === 'settings')?.data.waterPhases).toEqual([
+      { ...phase, offsetKg: null },
+      { ...phase, kind: 'creatine_stop', start: '2027-03-02', offsetKg: -1.5 },
+    ]);
+    const bad = [
+      [{ ...phase, days: 0 }],
+      Array.from({ length: 21 }, (_, i) => ({
+        ...phase,
+        start: `2026-01-${String(i + 1).padStart(2, '0')}`,
+      })),
+      [{ ...phase, offsetKg: 6 }],
+    ];
+    for (const waterPhases of bad) {
+      const r = await alice.post('/api/sync/push', {
+        records: [{ table: 'settings', data: { ...base, updatedAt: Date.now(), waterPhases } }],
+      });
+      expect(r.json.rejected).toHaveLength(1);
+    }
   });
 
   it('keeps users isolated even with identical ids', async () => {

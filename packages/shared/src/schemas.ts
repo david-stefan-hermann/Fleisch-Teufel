@@ -61,6 +61,26 @@ export const DEFAULT_WEIGHT_RANGE = 0.5;
 
 // ---------------------------------------------------------------- synced entities
 
+export const WATER_PHASE_KINDS = ['creatine_load', 'creatine_stop'] as const;
+export const MAX_WATER_PHASES = 20;
+export const MAX_PHASE_OFFSET_KG = 5;
+/**
+ * A span in which water moves the scale (creatine loading or stopping): its days and a buffer
+ * are left out of the expenditure estimate, the trends and the weight model's learning.
+ */
+export const waterPhaseSchema = z.object({
+  kind: z.enum(WATER_PHASE_KINDS),
+  /** First day of the phase (loading: first day with the loading dose; stop: first day without creatine). */
+  start: isoDateSchema,
+  /** Days the water moves. */
+  days: z.number().int().min(1).max(60),
+  /** Days after that which are left out as well. */
+  bufferDays: z.number().int().min(0).max(30),
+  /** Water in kg set by hand (signed: loading up, stopping down); null = estimated from the weigh-ins. */
+  offsetKg: z.number().min(-MAX_PHASE_OFFSET_KG).max(MAX_PHASE_OFFSET_KG).nullable().default(null),
+});
+export type WaterPhase = z.infer<typeof waterPhaseSchema>;
+
 export const settingsSchema = z.object({
   ...base,
   sex: sexSchema.nullable(),
@@ -106,6 +126,8 @@ export const settingsSchema = z.object({
    * counts for the day before. The app offers `DAY_START_HOURS`.
    */
   dayStartHour: z.number().int().min(0).max(23).nullable().default(null),
+  /** Creatine phases, sorted by `start` (null = none). Their spans must not overlap (the form checks). */
+  waterPhases: z.array(waterPhaseSchema).max(MAX_WATER_PHASES).nullable().default(null),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

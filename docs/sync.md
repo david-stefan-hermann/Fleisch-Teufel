@@ -79,6 +79,12 @@ endgültig gelöscht, siehe oben; `null` = wird im Papierkorb gezeigt, solange `
 Schritte-Eintrags, sonst `null`), `settings.stepsMinimum` (ab wie vielen Schritten ein Tag einen Eintrag bekommt,
 `null` = 1 000) und `settings.addStepsCalories` (Schritte aufs Ziel anrechnen, `null` = ja).
 
+`settings.dayStartHour` (Stunde, zu der der Tag der App beginnt, `null` = 5) und `settings.waterPhases`
+(Kreatin-Phasen: `kind`, `start`, `days`, `bufferDays`, `offsetKg`, nach `start` sortiert, eine leere Liste als
+`null`; Schlüssel einer Phase ist ihr `start`, Überschneidungen prüft nur das Formular, damit der Datensatz eines
+anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
+Datensatz ganz speichern.
+
 **Der Server schreibt selbst**: Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
 legt je Tag einen Trainingseintrag mit der festen ID `s:<Datum>` an und aktualisiert ihn. Er schreibt über
 dasselbe `push` wie ein Gerät, in einer Transaktion unter der Sperre des Nutzers und mit
