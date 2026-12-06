@@ -4,6 +4,9 @@ import { UserDb } from '@/db/dexie';
 import { putWaterPhase, removeWaterPhase } from '@/db/waterPhases';
 import {
   creatineMoreHint,
+  excludedSentence,
+  holdFooter,
+  holdNote,
   formToPhase,
   newPhaseForm,
   phaseFormState,
@@ -181,5 +184,36 @@ describe('creatine phases in the settings', () => {
     await removeWaterPhase(db, stop.start);
     expect((await db.settings.get(SETTINGS_ID))?.waterPhases).toBeNull();
     expect(await db.outbox.count()).toBeGreaterThan(0);
+  });
+});
+
+describe('creatine on the progress card', () => {
+  const hold = (weighIns: number, earliest = '2026-12-22', phase = load) => ({
+    phase,
+    settle: { settled: false, weighIns, missing: Math.max(0, 6 - weighIns), earliest },
+  });
+
+  it('says when a new suggestion comes, and the state in the footer row', () => {
+    expect(holdNote(hold(0), '2026-12-06')).toBe('Neuer Vorschlag ab 22. Dez.');
+    expect(holdFooter(hold(0), '2026-12-06')).toBe('Kreatin-Ladephase · Tag 2 von 7');
+    expect(holdNote(hold(0), '2026-12-13')).toBe('Neuer Vorschlag ab 22. Dez.');
+    expect(holdFooter(hold(0), '2026-12-13')).toBe('Kreatin-Ladephase · Puffer bis 14. Dez.');
+    expect(holdNote(hold(4, '2026-12-23'), '2026-12-18')).toBe('Neuer Vorschlag ab 23. Dez.');
+    expect(holdFooter(hold(4), '2026-12-18')).toBe('Kreatin-Ladephase · 4 von 6 Wiegungen');
+    expect(holdNote(hold(4), '2026-12-22')).toBe('Neuer Vorschlag nach 2 weiteren Wiegungen');
+    expect(holdFooter(hold(4), '2026-12-22')).toBe('Kreatin-Ladephase · 4 von 6 Wiegungen');
+    expect(holdNote(hold(7), '2026-12-22')).toBe('Neuer Vorschlag nach der nächsten Wiegung');
+    expect(holdFooter(hold(7), '2026-12-22')).toBe('Kreatin-Ladephase');
+    expect(holdNote(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Neuer Vorschlag ab 13. Apr.');
+    expect(holdFooter(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Kreatin abgesetzt · Tag 9 von 28');
+  });
+
+  it('names the days left out and the jump taken out', () => {
+    expect(excludedSentence([{ phase: load, offsetKg: 1.2 }])).toBe(
+      'Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,2\u00a0kg herausgerechnet.',
+    );
+    expect(excludedSentence([{ phase: stop, offsetKg: null }])).toBe(
+      'Kreatin abgesetzt 2. März bis 5. Apr. nicht gewertet.',
+    );
   });
 });

@@ -10,13 +10,23 @@
  * not credited on the budget stays in `base`, like the steps. Nothing here changes a
  * goal by itself: the app shows the number and may suggest a target; the person decides.
  */
-import { diffDays, type ISODate } from './dates.js';
-import { linearTrend, type WeightPoint } from './forecast.js';
+import { addDays, diffDays, type ISODate } from './dates.js';
+import { linearTrend, segmentedTrend, type WeightPoint } from './forecast.js';
 import { creditedTrainingKcal } from './diary.js';
 import { N } from './nutrients.js';
 import { get, round } from './nutrition.js';
 import { budgetAverage, isCompleteDay, weightTrend, type DailyRow } from './reports.js';
+import type { WaterPhase } from './schemas.js';
 import { KCAL_PER_KG_BODY_WEIGHT, kcalTarget, type Sex } from './tdee.js';
+import {
+  fixedJumps,
+  isBlocked,
+  phaseSettle,
+  phaseSpan,
+  sortPhases,
+  splitAtPhases,
+  type PhaseSettle,
+} from './waterPhases.js';
 
 /**
  * Days of diary considered (four weeks): below about 28 days the uncertainty is larger than 300 kcal
@@ -67,6 +77,72 @@ export type ExpenditureResult =
 
 const missing = (reason: ExpenditureMissing): ExpenditureResult => ({ value: null, reason });
 
+export interface ExpenditureHold {
+  /** The phase that holds the estimate back. */
+  phase: WaterPhase;
+  /** Its weigh-ins on the new level as of the day asked for. */
+  settle: PhaseSettle;
+}
+
+/**
+ * The days the estimate for `date` rests on. A creatine phase that has not settled yet (its days,
+ * buffer and the weigh-ins after it, `phaseSettle`) holds the estimate on the day before its start
+ * (`hold`); once settled, or `windowDays` after its span, the window reaches across it. `from` is
+ * where `windowDays` counted days (outside every phase span) are together.
+ */
+export function expenditureWindow(params: {
+  date: ISODate;
+  phases: readonly WaterPhase[];
+  weights: readonly WeightPoint[];
+  windowDays?: number;
+}): { from: ISODate; to: ISODate; hold: ExpenditureHold | null } {
+  const windowDays = params.windowDays ?? EXPENDITURE_WINDOW_DAYS;
+  const phases = sortPhases(params.phases);
+  let to = params.date;
+  let hold: ExpenditureHold | null = null;
+  for (;;) {
+    const p = phases.filter((q) => q.start <= to).at(-1);
+    if (!p) break;
+    if (diffDays(phaseSpan(p).to, to) >= windowDays) break;
+    const settle = phaseSettle(p, phases, params.weights, to);
+    if (settle.settled) break;
+    hold ??= { phase: p, settle };
+    to = addDays(p.start, -1);
+  }
+  let from = to;
+  let counted = isBlocked(phases, to) ? 0 : 1;
+  while (counted < windowDays) {
+    from = addDays(from, -1);
+    if (!isBlocked(phases, from)) counted++;
+  }
+  return { from, to, hold };
+}
+
+/**
+ * Days between the first and last point of each group of segments (segments joined by a jump set by
+ * hand share one level and count as one), summed.
+ */
+function groupSpanDays(
+  segments: readonly (readonly WeightPoint[])[],
+  fixed: readonly (number | null)[],
+): number {
+  let total = 0;
+  let first: ISODate | null = null;
+  let last: ISODate | null = null;
+  segments.forEach((seg, k) => {
+    if (k > 0 && (fixed[k] ?? null) === null) {
+      if (first && last) total += diffDays(first, last);
+      first = last = null;
+    }
+    for (const p of seg) {
+      if (!first || p.date < first) first = p.date;
+      if (!last || p.date > last) last = p.date;
+    }
+  });
+  if (first && last) total += diffDays(first, last);
+  return total;
+}
+
 /**
  * The estimate, or the reason why the data does not carry one: fewer complete days than
  * `EXPENDITURE_MIN_DAYS` in the last `EXPENDITURE_WINDOW_DAYS` rows or too few weigh-ins
@@ -84,21 +160,28 @@ export function estimateExpenditure(params: {
   creditSteps?: boolean;
   /** The running day: it counts only once closed (`isCompleteDay`). */
   today?: ISODate;
+  /**
+   * Creatine phases: their days and buffers are left out (food and weigh-ins), the weight trend runs
+   * per segment with one common slope (`segmentedTrend`), the jump estimated or set by hand.
+   */
+  phases?: readonly WaterPhase[];
 }): ExpenditureResult {
   const windowDays = params.windowDays ?? EXPENDITURE_WINDOW_DAYS;
   const minDays = params.minDays ?? EXPENDITURE_MIN_DAYS;
-  const window = params.rows.slice(-windowDays);
+  const phases = params.phases ?? [];
+  const window = params.rows.filter((r) => !isBlocked(phases, r.date)).slice(-windowDays);
   if (window.length === 0) return missing('tooFew');
   const from = window[0]!.date;
   const to = window.at(-1)!.date;
   const complete = window.filter((r) => isCompleteDay(r, { today: params.today }));
   if (complete.length < minDays) return missing('tooFew');
-  const weights = params.weights.filter((w) => w.date >= from && w.date <= to);
+  const weights = params.weights.filter((w) => w.date >= from && w.date <= to && !isBlocked(phases, w.date));
   if (weights.length < EXPENDITURE_MIN_WEIGH_INS) return missing('tooFew');
   const sorted = [...weights].sort((a, b) => a.date.localeCompare(b.date));
-  if (diffDays(sorted[0]!.date, sorted.at(-1)!.date) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS)
-    return missing('tooFew');
-  const trend = linearTrend(sorted);
+  const segments = splitAtPhases(sorted, sortPhases(phases));
+  const trend =
+    segments.filter((seg) => seg.length > 0).length > 1 ? jumpTrend(segments, phases) : plainTrend(sorted);
+  if (trend === 'tooFew') return missing('tooFew');
   if (!trend || Math.abs(trend.slopePerDay * 7) > MAX_WEEKLY_TREND_KG) return missing('implausible');
   const { intakeAvg, exerciseAvg } = netIntake(complete, params);
   const base = intakeAvg - exerciseAvg - trend.slopePerDay * KCAL_PER_KG_BODY_WEIGHT;
@@ -124,6 +207,24 @@ export function estimateExpenditure(params: {
       uncertaintyKcal: Math.round(uncertainty / 10) * 10,
     },
   };
+}
+
+type Trend = { slopePerDay: number; slopeSePerDay: number } | null;
+
+/** One line through the weigh-ins (no phase in between): as before phases existed. */
+function plainTrend(sorted: readonly WeightPoint[]): Trend | 'tooFew' {
+  if (diffDays(sorted[0]!.date, sorted.at(-1)!.date) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
+  return linearTrend(sorted);
+}
+
+/** Across creatine phases: one slope over the segments, the spans of the groups must add up. */
+function jumpTrend(
+  segments: readonly (readonly WeightPoint[])[],
+  phases: readonly WaterPhase[],
+): Trend | 'tooFew' {
+  const fixed = fixedJumps(phases);
+  if (groupSpanDays(segments, fixed) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
+  return segmentedTrend(segments, fixed);
 }
 
 /**

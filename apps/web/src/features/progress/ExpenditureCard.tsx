@@ -13,15 +13,18 @@ import {
   type ISODate,
   type Settings,
 } from '@ft/shared';
+import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { toast } from 'sonner';
 import { useDb } from '@/app/session';
 import { Section } from '@/components/Page';
+import { FooterRow } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { applyTargetKcal } from '@/features/goals/applyTargetKcal';
+import { excludedSentence, holdFooter, holdNote } from '@/features/more/creatine';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmt2, fmtDate } from '@/lib/format';
+import { fmt0, fmt2, fmtDate, fmtDayMonthShort } from '@/lib/format';
 
 /** A suggestion smaller than this is noise, not a reason to change the goal. */
 const SUGGEST_FROM_KCAL = 100;
@@ -32,7 +35,8 @@ const DISMISS_DAYS = 7;
  * "Bedarf aus deinen Daten" on the progress page: the expenditure estimated from what was eaten
  * and how the weight trend moved (`estimateExpenditure`), next to the formula value, and an
  * optional suggestion for the kcal target that the person applies or puts off for a week. The
- * goal never changes by itself.
+ * goal never changes by itself. While a creatine phase holds the estimate the card shows the state
+ * before the phase, no suggestion, and a row to the creatine page.
  */
 export function ExpenditureCard({
   today,
@@ -54,6 +58,7 @@ export function ExpenditureCard({
   const { busy, run } = useSubmitting();
   if (!state || dismissedUntil === undefined) return null;
   const est = state.estimate;
+  const hold = state.hold;
   const profile = bodyProfile(settings, weightKg, today);
   const formula = profile ? Math.round(tdee(profile, settings.activityLevel)) : null;
   const goal = goalForDate(goals, today);
@@ -67,7 +72,8 @@ export function ExpenditureCard({
     : null;
   const diff = suggested !== null && currentAvg !== null ? suggested - currentAvg : 0;
   const dismissed = dismissedUntil !== null && dismissedUntil > today;
-  const showSuggestion = suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed;
+  const showSuggestion = suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed && !hold;
+  const holdLine = hold && <p className="text-xs text-muted-foreground">{holdNote(hold, today)}</p>;
 
   async function apply() {
     if (suggested === null || weightKg === null) return;
@@ -103,13 +109,17 @@ export function ExpenditureCard({
             )}
           </div>
           <p className="text-xs text-muted-foreground text-pretty">
+            {hold && `Stand ${fmtDayMonthShort(state.asOf)}: `}
             Aus Ø {fmt0(est.intakeAvg)} kcal gegessen
             {est.exerciseAvg > 0 ? ` und Ø ${fmt0(est.exerciseAvg)} kcal Training` : ''}, Gewichtstrend{' '}
             {est.weeklyTrendKg > 0 ? '+' : ''}
             {fmt2(est.weeklyTrendKg)} kg pro Woche, {fmt0(est.days)} vollständige Tage und{' '}
             {fmt0(est.weighIns)} Wiegungen seit {fmtDate(est.from)}.
+            {state.excluded.length > 0 && ` ${excludedSentence(state.excluded)}`}
           </p>
-          {showSuggestion ? (
+          {hold ? (
+            holdLine
+          ) : showSuggestion ? (
             <div className="grid gap-2 rounded-xl bg-muted p-3 text-sm">
               <p className="text-pretty">
                 Mit deinem Tempo ({rate > 0 ? '+' : ''}
@@ -135,14 +145,25 @@ export function ExpenditureCard({
           <p className="tabular text-xs text-muted-foreground">
             {fmt0(state.completeDays)} vollständige Tage, {fmt0(state.weighIns)} Wiegungen
           </p>
+          {holdLine}
         </div>
       ) : (
-        <p className="px-4 pb-4 text-sm text-muted-foreground text-pretty">
-          Nach {EXPENDITURE_MIN_DAYS} vollständig erfassten Tagen (mindestens zwei Mahlzeiten oder „Tag
-          abschließen“) und {EXPENDITURE_MIN_WEIGH_INS} Wiegungen in {EXPENDITURE_WINDOW_DAYS / 7} Wochen
-          steht hier dein Erhaltungsbedarf aus Essen und Gewichtstrend statt aus der Formel. Bisher:{' '}
-          {fmt0(state.completeDays)} Tage, {fmt0(state.weighIns)} Wiegungen.
-        </p>
+        <div className="grid gap-2 px-4 pb-4">
+          <p className="text-sm text-muted-foreground text-pretty">
+            Nach {EXPENDITURE_MIN_DAYS} vollständig erfassten Tagen (mindestens zwei Mahlzeiten oder „Tag
+            abschließen“) und {EXPENDITURE_MIN_WEIGH_INS} Wiegungen in {EXPENDITURE_WINDOW_DAYS / 7} Wochen
+            steht hier dein Erhaltungsbedarf aus Essen und Gewichtstrend statt aus der Formel. Bisher:{' '}
+            {fmt0(state.completeDays)} Tage, {fmt0(state.weighIns)} Wiegungen.
+          </p>
+          {holdLine}
+        </div>
+      )}
+      {hold && (
+        <FooterRow icon="right" className="border-t border-border/70 px-4" asChild>
+          <Link to="/settings/creatine">
+            <span>{holdFooter(hold, today)}</span>
+          </Link>
+        </FooterRow>
       )}
     </Section>
   );

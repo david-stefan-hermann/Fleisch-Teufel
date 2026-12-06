@@ -2,12 +2,14 @@ import {
   addDays,
   diffDays,
   MAX_PHASE_OFFSET_KG,
+  PHASE_SETTLE_WEIGH_INS,
   phaseConflict,
   phaseJump,
   phaseSettle,
   phaseSpan,
   phaseStage,
   WATER_PHASE_DEFAULTS,
+  type ExpenditureHold,
   type ISODate,
   type PhaseSettle,
   type WaterPhase,
@@ -222,4 +224,42 @@ export function phaseFormState(
   }
   const valid = phase !== null && !errors.start;
   return { phase, errors, hints, computed, note, valid };
+}
+
+// ---- Progress card ----------------------------------------------------------------------------
+
+/** The line where the suggestion would be while a phase holds the estimate. */
+export function holdNote(hold: ExpenditureHold, today: ISODate): string {
+  const span = phaseSpan(hold.phase);
+  if (today <= span.to) return `Neuer Vorschlag ab ${fmtDayMonthShort(earliestSuggestion(hold.phase))}`;
+  if (today < hold.settle.earliest) return `Neuer Vorschlag ab ${fmtDayMonthShort(hold.settle.earliest)}`;
+  const n = weighInsNeeded(hold.settle);
+  return n === 1
+    ? 'Neuer Vorschlag nach der nächsten Wiegung'
+    : `Neuer Vorschlag nach ${fmt0(n)} weiteren Wiegungen`;
+}
+
+/** The footer row of the card to the creatine page while held: one short line. */
+export function holdFooter(hold: ExpenditureHold, today: ISODate): string {
+  const p = hold.phase;
+  const span = phaseSpan(p);
+  const name = PHASE_NAME[p.kind];
+  if (today <= span.lastDay) return `${name} · Tag ${fmt0(diffDays(p.start, today) + 1)} von ${fmt0(p.days)}`;
+  if (today <= span.to) return `${name} · Puffer bis ${fmtDayMonthShort(span.to)}`;
+  const { weighIns, earliest } = hold.settle;
+  if (weighIns >= PHASE_SETTLE_WEIGH_INS && today >= earliest) return name;
+  return `${name} · ${fmt0(Math.min(weighIns, PHASE_SETTLE_WEIGH_INS))} von ${fmt0(PHASE_SETTLE_WEIGH_INS)} Wiegungen`;
+}
+
+/** The end of the card's sentence for phases left out of the window. */
+export function excludedSentence(
+  excluded: readonly { phase: WaterPhase; offsetKg: number | null }[],
+): string {
+  return excluded
+    .map(({ phase, offsetKg }) => {
+      const span = phaseSpan(phase);
+      const days = `${PHASE_NAME[phase.kind]} ${fmtDayMonthShort(span.from)} bis ${fmtDayMonthShort(span.to)} nicht gewertet`;
+      return offsetKg === null ? `${days}.` : `${days}, ${fmtJump(offsetKg)} herausgerechnet.`;
+    })
+    .join(' ');
 }
