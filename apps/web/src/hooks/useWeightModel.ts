@@ -25,7 +25,7 @@ const NONE: WeightModels = { days: [], models: null };
 /**
  * The weight model with calories and the one without (`buildWeightModel`), from the first weigh-in to today:
  * weigh-ins and the net kcal of complete days, training and steps as the settings credit them. The maintenance
- * starts at the formula on the first weigh-in. Reads nothing while `enabled` is off; undefined while loading.
+ * starts at the formula on the first weigh-in; creatine phases let the level jump. Reads nothing while `enabled` is off; undefined while loading.
  */
 export function useWeightModel(enabled: boolean): WeightModels | undefined {
   const db = useDb();
@@ -61,8 +61,9 @@ export function useWeightModel(enabled: boolean): WeightModels | undefined {
     const days = modelDays({ rows, weights, from: start, to: today, credit: creditOf(settings) });
     const profile = settings ? bodyProfile(settings, weights[0]!.kg, start) : null;
     const formula = profile && settings ? Math.round(tdee(profile, settings.activityLevel)) : undefined;
-    const kcal = buildWeightModel({ days, mode: 'kcal', startMaintenance: formula });
+    const phases = settings?.waterPhases ?? [];
+    const kcal = buildWeightModel({ days, mode: 'kcal', startMaintenance: formula, phases });
     if (!kcal) return { days, models: null };
-    return { days, models: { kcal, trend: buildWeightModel({ days, mode: 'trend' }) } };
+    return { days, models: { kcal, trend: buildWeightModel({ days, mode: 'trend', phases }) } };
   }, [db, today, enabled]);
 }

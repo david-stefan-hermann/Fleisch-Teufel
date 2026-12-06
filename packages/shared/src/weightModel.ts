@@ -15,7 +15,9 @@ import type { WeightPoint } from './forecast.js';
 import { N } from './nutrients.js';
 import { get } from './nutrition.js';
 import { isCompleteDay, type DailyRow } from './reports.js';
+import type { WaterPhase } from './schemas.js';
 import { KCAL_PER_KG_BODY_WEIGHT } from './tdee.js';
+import { FIXED_JUMP_SD_KG, phaseSpan, WATER_PHASE_DEFAULTS } from './waterPhases.js';
 
 /** One calendar day of input: its weigh-in (mean of the day) and its net kcal when the day is complete. */
 export interface ModelDay {
@@ -235,8 +237,37 @@ export function buildWeightModel(params: {
   startMaintenance?: number;
   /** Fixed parameters instead of the fit (tests). */
   params?: ModelParams;
+  /**
+   * Creatine phases: on their days the level may jump (the water, `WATER_PHASE_DEFAULTS` or the
+   * phase's `offsetKg`) and the back-test skips pairs across their spans.
+   */
+  phases?: readonly WaterPhase[];
 }): WeightModel | null {
   const { mode } = params;
+  const phases = params.phases ?? [];
+  /** The jump of the level from `date` to the next day: mean and extra variance, or null. */
+  const jumpOn = (date: ISODate): { kg: number; var: number } | null => {
+    for (const ph of phases) {
+      if (date < ph.start || date > phaseSpan(ph).lastDay) continue;
+      const d = WATER_PHASE_DEFAULTS[ph.kind];
+      return ph.offsetKg === null
+        ? { kg: d.jumpKg / ph.days, var: d.jumpSdKg ** 2 / ph.days }
+        : { kg: ph.offsetKg / ph.days, var: FIXED_JUMP_SD_KG ** 2 / ph.days };
+    }
+    return null;
+  };
+  const applyJump = (x: Vec, P: Mat, date: ISODate) => {
+    const j = jumpOn(date);
+    if (!j) return;
+    x[0]! += j.kg;
+    P[0]! += j.var;
+  };
+  /** Whether a forecast from day `a` checked on day `b` crosses the span of a phase. */
+  const crossesPhase = (a: ISODate, b: ISODate) =>
+    phases.some((ph) => {
+      const span = phaseSpan(ph);
+      return a <= span.to && b >= span.from;
+    });
   const firstIdx = params.days.findIndex((d) => d.kg !== null);
   if (firstIdx < 0 || params.days.filter((d) => d.kg !== null).length < 2) return null;
   const days = params.days.slice(firstIdx);
@@ -280,8 +311,13 @@ export function buildWeightModel(params: {
     return first?.mean ?? 2000;
   };
 
-  /** Transition from day i to i + 1 with what was eaten on day i. */
+  /** Transition from day i to i + 1 with what was eaten on day i, plus the water of a phase. */
   function step(x: Vec, P: Mat, i: number, p: ModelParams): void {
+    predictDay(x, P, i, p);
+    applyJump(x, P, dates[i]!);
+  }
+
+  function predictDay(x: Vec, P: Mat, i: number, p: ModelParams): void {
     if (mode === 'trend') return predict(x, P, F_TREND, 0, p.ql ** 2, p.qb ** 2, p.qg ** 2);
     const logged = kcal[i];
     const f = logged == null ? fill[i] : null;
@@ -387,6 +423,7 @@ export function buildWeightModel(params: {
           P0.qb ** 2,
           P0.qg ** 2,
         );
+      applyJump(x, P, addDays(dates[i]!, k - 1));
       push(k);
     }
     pts.forEach((p, k) => {
@@ -405,7 +442,7 @@ export function buildWeightModel(params: {
     if (!fc) continue;
     for (let h = 1; h < fc.length; h++) {
       const y = kg[i + h];
-      if (y == null) continue;
+      if (y == null || crossesPhase(dates[i]!, dates[i + h]!)) continue;
       const z = Math.abs(y - fc[h]!.level) / fc[h]!.obsSd;
       zs.push(z);
       zByDays[h]!.push(z);
