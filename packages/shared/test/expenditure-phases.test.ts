@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dateRange, diffDays } from '../src/dates.js';
-import { estimateExpenditure, expenditureWindow } from '../src/expenditure.js';
+import { estimateExpenditure, expenditureWindow, weekSummary } from '../src/expenditure.js';
 import type { WeightPoint } from '../src/forecast.js';
 import { N } from '../src/nutrients.js';
-import type { DailyRow } from '../src/reports.js';
+import { weightTrend, type DailyRow } from '../src/reports.js';
 import type { WaterPhase } from '../src/schemas.js';
 import { phaseOffsetKg } from '../src/waterPhases.js';
 
@@ -165,5 +165,52 @@ describe('expenditure with creatine phases', () => {
     expect(w.to).toBe('2026-12-04');
     expect(w.hold?.phase).toBe(stop);
     expect(addDays(w.from, 27)).toBe('2026-12-04');
+  });
+});
+
+describe('trends with creatine phases', () => {
+  // −0.1 kg a day, 1.2 kg more from the phase on.
+  const weights = dateRange('2026-11-24', '2026-12-27').map((date) => ({
+    date,
+    kg:
+      90 -
+      0.1 * diffDays('2026-11-24', date) +
+      (date >= '2026-12-05' ? Math.min(1.2, 0.2 * (diffDays('2026-12-05', date) + 1)) : 0),
+  }));
+
+  it('takes the jump out of the trend of a period', () => {
+    // 30.11. to 27.12.: without the phase 27 days at −0.1 plus 1.2 kg of water.
+    expect(weightTrend(weights, '2026-11-30', '2026-12-27')).toBeGreaterThan(-2.5);
+    expect(weightTrend(weights, '2026-11-30', '2026-12-27', [load])).toBeCloseTo(-2.7, 1);
+  });
+
+  it('has no value for a week inside the phase, a half week uses its counted days', () => {
+    expect(weightTrend(weights, '2026-12-07', '2026-12-13', [load])).toBeNull();
+    expect(weightTrend(weights, '2026-12-01', '2026-12-07', [load])).toBeCloseTo(-0.3, 5);
+    const rows = dateRange('2026-12-07', '2026-12-13').map((date) => ({
+      date,
+      logged: false,
+      mealsLogged: 0,
+      completed: false,
+      nutrients: {},
+      targetKcal: 2000,
+      targetProteinG: 120,
+      targetFatG: 70,
+      targetCarbsG: 200,
+      exerciseKcal: 0,
+      stepsKcal: 0,
+      exerciseMinutes: 0,
+      steps: null,
+      distanceM: null,
+      weightKg: null,
+    }));
+    expect(weekSummary(rows, weights, { phases: [load] }).weightDeltaKg).toBeNull();
+    expect(weekSummary(rows, weights).weightDeltaKg).not.toBeNull();
+  });
+
+  it('uses a jump set by hand', () => {
+    const phaseAt = (offsetKg: number) => [{ ...load, offsetKg }];
+    expect(weightTrend(weights, '2026-11-30', '2026-12-27', phaseAt(1.2))).toBeCloseTo(-2.7, 5);
+    expect(weightTrend(weights, '2026-11-30', '2026-12-27', phaseAt(0))!).toBeGreaterThan(-2.5);
   });
 });

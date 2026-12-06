@@ -275,7 +275,12 @@ export interface WeekSummary {
 export function weekSummary(
   rows: readonly DailyRow[],
   weights: readonly WeightPoint[],
-  opts: { creditExercise?: boolean; creditSteps?: boolean; today?: ISODate } = {},
+  opts: {
+    creditExercise?: boolean;
+    creditSteps?: boolean;
+    today?: ISODate;
+    phases?: readonly WaterPhase[];
+  } = {},
 ): WeekSummary {
   const from = rows[0]?.date ?? '';
   const to = rows.at(-1)?.date ?? from;
@@ -295,7 +300,7 @@ export function weekSummary(
     avgBudgetKcal: budgetAverage(basis, opts),
     avgProteinG: avg((r) => get(r.nutrients, N.protein)),
     avgProteinTargetG: avg((r) => r.targetProteinG),
-    weightDeltaKg: weightTrend(weights, from, to),
+    weightDeltaKg: weightTrend(weights, from, to, opts.phases),
     weighIns: weighIns.length,
   };
 }

@@ -67,6 +67,7 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
     creditExercise: settings.addExerciseCalories,
     creditSteps: settings.addStepsCalories !== false,
     today,
+    phases: settings.waterPhases ?? [],
   });
   if (s.loggedDays === 0) return null;
   return (

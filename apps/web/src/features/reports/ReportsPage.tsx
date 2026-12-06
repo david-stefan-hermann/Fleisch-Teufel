@@ -124,7 +124,9 @@ export function ReportsPage() {
   }, [data, goals, today]);
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
-  const stats = rows ? periodStats(rows, { creditExercise: credit, creditSteps, today }) : null;
+  const stats = rows
+    ? periodStats(rows, { creditExercise: credit, creditSteps, today, phases: settings?.waterPhases ?? [] })
+    : null;
 
   const chart = useMemo(
     () => (rows ? buildChart(rows, metric, credit, creditSteps, today) : null),

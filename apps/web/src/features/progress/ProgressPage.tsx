@@ -5,7 +5,9 @@ import {
   DEFAULT_WEIGHT_RANGE,
   DEFAULT_WEIGHT_STEP,
   exponentialTrend,
-  linearTrend,
+  dateRange,
+  isBlocked,
+  phaseAdjustedTrend,
   movingAverage,
   round,
   type WeightEntry,
@@ -87,10 +89,17 @@ export function ProgressPage() {
   // moves the scale, not the trend.
   const trend = useMemo(() => exponentialTrend(weights ?? []).at(-1), [weights]);
   const avg = useMemo(() => movingAverage(weights ?? [], 7), [weights]);
+  const phases = settings?.waterPhases ?? null;
   const trend30 = useMemo(
-    () => linearTrend((weights ?? []).filter((w) => w.date >= addDays(today, -29))),
-    [weights, today],
+    () =>
+      phaseAdjustedTrend(
+        (weights ?? []).filter((w) => w.date >= addDays(today, -29)),
+        phases ?? [],
+      ),
+    [weights, today, phases],
   );
+  // The 30 days hold a day a creatine phase leaves out: the subline says so.
+  const trend30Phase = dateRange(addDays(today, -29), today).some((d) => isBlocked(phases ?? [], d));
   const target = settings?.targetWeightKg ?? null;
 
   const [forecastsOn, setForecastsOn] = useForecastPref();
@@ -209,7 +218,9 @@ export function ProgressPage() {
                 <dd className="text-xl font-bold">
                   {weekly === null ? NO_VALUE : `${weekly > 0 ? '+' : ''}${fmt2(weekly)} kg`}
                 </dd>
-                <dd className="text-[11px] text-muted-foreground">letzte 30 Tage</dd>
+                <dd className="text-[11px] text-muted-foreground">
+                  {trend30Phase ? '30 Tage, ohne Kreatin-Phase' : 'letzte 30 Tage'}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">

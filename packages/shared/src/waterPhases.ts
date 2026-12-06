@@ -5,7 +5,7 @@
  * (`offsetKg`). Pure, no storage.
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
-import { segmentedTrend, type WeightPoint } from './forecast.js';
+import { linearTrend, segmentedTrend, type WeightPoint } from './forecast.js';
 import { round } from './nutrition.js';
 import type { WaterPhase } from './schemas.js';
 
@@ -186,4 +186,21 @@ export function phaseJump(
 ): { kg: number | null; computedKg: number | null; edited: boolean } {
   const computedKg = phaseOffsetKg(p, phases, weights, date);
   return { kg: p.offsetKg ?? computedKg, computedKg, edited: p.offsetKg !== null };
+}
+
+/**
+ * The slope of the weigh-ins with creatine phases taken out: their days are dropped and, when
+ * weigh-ins lie on both sides of a phase, one common slope runs over the segments (the jump
+ * estimated or set by hand). Without such a phase exactly `linearTrend`.
+ */
+export function phaseAdjustedTrend(
+  points: readonly WeightPoint[],
+  phases: readonly WaterPhase[],
+): { slopePerDay: number; slopeSePerDay: number } | null {
+  if (phases.length === 0) return linearTrend(points);
+  const sorted = sortPhases(phases);
+  const segments = splitAtPhases(points, sorted);
+  const filled = segments.filter((seg) => seg.length > 0);
+  if (filled.length <= 1) return linearTrend(filled[0] ?? []);
+  return segmentedTrend(segments, fixedJumps(sorted));
 }

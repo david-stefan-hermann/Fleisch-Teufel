@@ -2,10 +2,11 @@ import { dateRange, diffDays, type ISODate } from './dates.js';
 import { countDayMeals, referencedElsewhere } from './dayMeals.js';
 import { creditedTrainingKcal } from './diary.js';
 import { isStepsEntry, isStraySteps, stepsEntryOf } from './exercise.js';
-import { linearTrend, type WeightPoint } from './forecast.js';
+import type { WeightPoint } from './forecast.js';
 import { targetsForDate } from './goals.js';
 import { N, type NutrientMap } from './nutrients.js';
 import { get, multiplyNutrients, round, sumNutrients } from './nutrition.js';
+import { isBlocked, phaseAdjustedTrend } from './waterPhases.js';
 import type {
   DayNote,
   DayTarget,
@@ -13,6 +14,7 @@ import type {
   ExerciseEntry,
   FoodEntry,
   Goal,
+  WaterPhase,
   WeightEntry,
 } from './schemas.js';
 
@@ -169,6 +171,8 @@ export interface PeriodOptions {
   creditSteps?: boolean;
   /** The running day: complete only once closed (`isCompleteDay`). */
   today?: ISODate;
+  /** Creatine phases: left out of the weight trend (`weightTrend`). */
+  phases?: readonly WaterPhase[];
 }
 
 /** The kcal a day may have: its target, plus the trainings and steps that are credited. */
@@ -199,13 +203,19 @@ export function budgetAverage(days: readonly DailyRow[], opts: PeriodOptions = {
  * last of them (kg, two decimals, negative = losing); null with fewer than two weigh-ins on
  * different days. Single outliers move it less than "last minus first" would.
  */
-export function weightTrend(weights: readonly WeightPoint[], from: ISODate, to: ISODate): number | null {
+export function weightTrend(
+  weights: readonly WeightPoint[],
+  from: ISODate,
+  to: ISODate,
+  /** Creatine phases: their days are left out and the jump across them does not count (`phaseAdjustedTrend`). */
+  phases: readonly WaterPhase[] = [],
+): number | null {
   const inside = weights
-    .filter((w) => w.date >= from && w.date <= to)
+    .filter((w) => w.date >= from && w.date <= to && !isBlocked(phases, w.date))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (inside.length < 2) return null;
   const span = diffDays(inside[0]!.date, inside.at(-1)!.date);
-  const trend = linearTrend(inside);
+  const trend = phaseAdjustedTrend(inside, phases);
   if (!trend || span <= 0) return null;
   const v = round(trend.slopePerDay * span, 2);
   return v === 0 ? 0 : v;
@@ -265,6 +275,7 @@ export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {})
             weights.map((r) => ({ date: r.date, kg: r.weightKg! })),
             rows[0]!.date,
             rows.at(-1)!.date,
+            opts.phases,
           )
         : null,
   };
