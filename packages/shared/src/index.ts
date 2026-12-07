@@ -1,5 +1,6 @@
 export * from './assistant.js';
 export * from './barcode.js';
+export * from './bolus.js';
 export * from './csv.js';
 export * from './dates.js';
 export * from './dayMeals.js';

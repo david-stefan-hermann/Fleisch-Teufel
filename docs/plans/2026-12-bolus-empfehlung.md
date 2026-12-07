@@ -1,0 +1,203 @@
+# Bolus-Empfehlung pro Tagesmahlzeit: Umsetzungsplan
+
+Stand 2026-12-07. Mockup: `docs/plans/2026-12-bolus-empfehlung-mockup.html` v6 (lokal, von Git ausgeschlossen;
+Vorschau `http://truenas.local:25591/fleisch-teufel-mockups/bolus-empfehlung.html`). Hintergrund und Quellen liegen nur
+lokal: `docs/research/2026-11-bolus-mahlzeiten.md`, `research_notes/2026-12-bolus-faustregeln-aufteilung.md`,
+`research_notes/2026-12-bolus-faustregeln-vorlauf.md`. **Diese drei Dateien nie committen** (Arztnotizen). Der Plan
+selbst und der Code dürfen ins öffentliche Repo (Entscheidung des Nutzers 2026-12-07).
+
+## Ziel
+
+Ein Nutzer (Typ 1, t:slim X2 mit Control-IQ, Dexcom G7, NovoRapid, Zucker in **mmol/l**) sieht an jeder Tagesmahlzeit,
+wie er den Bolus abgeben soll: Kohlenhydrate, Minuten vorher, Aufteilung sofort/verzögert und Dauer. Die Regeln stehen
+fest im Code, es gibt **kein UI, um Regeln zu bearbeiten**; Änderungen sagt der Nutzer Claude, sie werden eine neue
+Regelversion. Ein Haken „Ich esse jetzt“ hält die Essenszeit fest. Ein Skript im Container wertet später Tandem- und
+G7-Daten gegen die bestätigten Mahlzeiten aus, damit die Regeln geprüft und nachjustiert werden können.
+
+## Entschieden
+
+- Gilt nur für die **ganze Tagesmahlzeit** (Summe ihrer Einträge), nicht pro Lebensmittel.
+- **Nur für freigeschaltete Konten** (MDR: Eigennutzung). Server-Env `BOLUS_ACCOUNTS` (kommagetrennte E-Mails);
+  `GET /api/auth/me` liefert `features: { bolus: boolean }`. Ohne Freischaltung ist nichts davon sichtbar.
+- Kohlenhydrate immer **100 %** der Mahlzeit in Gramm, kein Zuschlag für Fett oder Eiweiß, **keine Insulin-Einheiten**.
+- **Regeln v1** (erste passende Klasse gilt, Reihenfolge so):
+
+  | Klasse                            | Erkannt an                                             | Vorlauf    | Aufteilung                    |
+  | --------------------------------- | ------------------------------------------------------ | ---------- | ----------------------------- |
+  | Pizza-Typ (`pizza`)               | Fett > 40 g und Eiweiß > 25 g                          | direkt (0) | 70 % sofort, 30 % über 3 Std. |
+  | Fettig oder eiweißreich (`fatty`) | Fett > 25 g oder Eiweiß > 25 g                         | direkt (0) | 70 % sofort, 30 % über 2 Std. |
+  | Schnell (`fast`)                  | mehr als die Hälfte der KH aus schnellen Lebensmitteln | 15 Min.    | 100 % sofort                  |
+  | Langsam (`slow`)                  | mehr als die Hälfte der KH aus langsamen Lebensmitteln | 5 Min.     | 100 % sofort                  |
+  | Normal (`normal`)                 | alles andere                                           | 10 Min.    | 100 % sofort                  |
+
+  **Vorlauf nie über 15 Min.**, auch bei hohem Zucker (Nutzer: 20 Min. führen bei ihm zur Unterzuckerung).
+
+- **Wann die Spritze erscheint** (Nutzer: „sobald man einen Bolus abgeben sollte“): Regel v1 = ab **10 g KH** in der
+  Mahlzeit. Darunter fängt Control-IQ kleine Mengen ab; reine Fett- oder Eiweißmahlzeiten bekommen keine Spritze (unter
+  AID raten die Quellen von FPE-Insulin ab). Als Teil der Regelversion geführt, damit es später änderbar ist.
+- **Zeilen nach Zucker und Trend** im offenen Panel (mmol/l, Dexcom-Pfeile), keine hervorgehoben (kein Live-Zucker):
+  - unter 3,9: erst essen, dann bolen
+  - 3,9 bis 5,6 oder ↓ ↘: höchstens 5 Min. (bei `fatty`/`pizza`: direkt)
+  - über 5,6 und → ↗ ↑: der Wert der Klasse
+  - `fatty`/`pizza` zusätzlich: fällt während der Verzögerung: Verzögerung abbrechen
+  - Zuckergetränk (`drink`) zusätzlich: über längere Zeit getrunken: über die Trinkdauer verzögern
+- **Bedienung** (Mockup A bis H):
+  - Spritze (lucide `Syringe`) im Kopf der Tagesmahlzeit vor ⋯, nur solange die Mahlzeit **keinen** Bolus hat und die
+    Spritzen-Schwelle erreicht. Tipp klappt das Panel unter den Einträgen auf (über „Zuletzt hier“), noch ein Tipp zu.
+  - Panel: Klasse mit Auslöser als Daten („Fett 36 g · Eiweiß 35 g“), drei Zahlen (Kohlenhydrate, Spritzen,
+    Aufteilung) im Muster der Karte „Letzte Woche“, darunter die Zucker-Zeilen, rechts oben der runde Haken.
+  - **Haken** „Ich esse jetzt“ (aria-label): 32 px Kreis in `--bolus`, 44 px Tippfläche über `after:` (Muster
+    `InlineTarget`), nur auf dem **heutigen Tag der App** (`today()`); an anderen Tagen ist das Panel nur zum Ansehen.
+  - Der Haken **friert die Empfehlung ein** und setzt die **Uhrzeit der Tagesmahlzeit** auf diesen Moment (immer, auch
+    über eine von Hand gesetzte Zeit; `timeEdited: true`). Toast „Bolus eingetragen, 12:34“ mit Rückgängig.
+  - Danach eine **Bolus-Zeile** unter den Einträgen in Größe einer Lebensmittelzeile: Symbol links, Titel „Bolus“,
+    Unterzeile Kurzform „65 g KH · direkt vorher · 70/30 über 2 Std.“. Die Spritze im Kopf verschwindet.
+  - Tipp auf die Zeile klappt das Panel auf: unverändert mit den eingefrorenen Werten ohne Haken; hat sich die Mahlzeit
+    so geändert, dass eine andere Empfehlung herauskäme (KH-Unterschied ab 1 g oder andere Klasse), trägt die Zeile das
+    Badge „geändert“, und das Panel zeigt die neue Empfehlung mit neuem Haken (setzt Uhrzeit und Einfrieren neu).
+  - Wischen nach links löscht den Bolus (`SwipeToDelete`, Toast mit Rückgängig); die Uhrzeit bleibt, nur die Markierung
+    geht. Keine Notiz, kein Dialog (gestrichen in v3).
+  - **Markierte Essenszeit**: `MealStamp` zeigt bei einem Bolus die Zeit in `--bolus` mit einer kleinen Spritzen-Pille,
+    wie der Mond bei „Nacht auf“. Korrigieren über den vorhandenen `MealTimeDialog`; die Markierung bleibt dabei.
+- **Farbe** `--bolus` Indigo: hell `oklch(0.52 0.15 285)` mit weißem Haken, dunkel `oklch(0.72 0.13 285)` mit dunklem
+  Haken (Mockup Farbvergleich C).
+- **Schritte werden blau**: `--steps` entfällt zugunsten von `--exercise`/`--exercise-text` (StepsRow, Schritte-Seite,
+  `TrainingKcal tone="steps"`, Tagesbild, Fußspuren-Knopf der Trainingskarte). Das Grün bleibt `--good` vorbehalten.
+- Nicht im geteilten Tagesbild, nicht in CSV/Berichten der App, nicht in Vorschlägen oder der Zwischenablage. Die
+  JSON-Sicherung enthält das Feld automatisch (Teil des Datensatzes).
+- **Auswertung**: nur über ein Skript im Container (Abschnitt Block 6), kein Bericht in der App. Zeitanker ist der
+  Bolus der Pumpe; der echte Vorlauf ist Haken-Zeit minus Pumpen-Bolus. Vorher wird die Pumpenuhr gegen die App geprüft
+  (t:slim stellt Sommerzeit nicht selbst um); bei Versatz wird der Vorlauf für diese Zeit ausgelassen, nie still umgerechnet.
+
+## Daten
+
+Neues synchronisiertes Feld an `diaryMeals` (`packages/shared/src/schemas.ts`), vor dem Ändern
+`.claude/skills/offline-sync/SKILL.md` und `docs/sync.md` lesen:
+
+```ts
+bolus: z.object({
+  rules: z.number().int().positive(), // Regelversion (1)
+  kind: z.enum(['pizza', 'fatty', 'fast', 'slow', 'normal']),
+  drink: z.boolean(),
+  carbsG: z.number().nonnegative(), // Summe beim Haken, gerundet auf 1 g
+  fatG: z.number().nonnegative(),
+  proteinG: z.number().nonnegative(),
+  leadMin: z.number().int().min(0).max(15),
+  nowPct: z.number().int().min(1).max(100),
+  extendedMin: z.number().int().min(0).max(480), // 0 = nicht verzögert
+  confirmedAt: z.number().int().nonnegative(), // Moment des Hakens (= eatenAt beim Setzen)
+})
+  .nullable()
+  .default(null);
+```
+
+- Drizzle-Spalte `bolus jsonb` (nullable) in `apps/api/src/db/schema.ts`, Migration mit `db:generate --name diary-meal-bolus`.
+- Ältere App-Versionen: prüfen, dass ein Pull und ein `patchRecord` einer älteren Version das unbekannte Feld nicht
+  verlieren (wie bei `settings` in `docs/sync.md` beschrieben). Falls doch: in `docs/sync.md` als bekannte Grenze
+  festhalten (ein Nutzer, alle Geräte aktualisieren sich), nicht aufwendig lösen.
+- Virtuelle Mahlzeiten (`dm:<date>:<slot>`): der Haken schreibt den Datensatz unter dieser ID, wie
+  `setDiaryMealTime` es für eine Uhrzeit tut.
+- Eine Mahlzeit **ohne** Bolus-Feld ist der Normalfall; `bolus: null` nach dem Löschen.
+
+## Blöcke
+
+Ein Commit pro Block, nach jedem Block `pnpm lint`, `pnpm typecheck`, die betroffenen Tests.
+
+### Block 1: Regeln in shared (rein, getestet)
+
+`packages/shared/src/bolus.ts`:
+
+- `BOLUS_RULES`: Liste der Versionen (`version`, `validFrom` ISO-Datum, Schwellen, Werte je Klasse, Mindest-KH). v1
+  gilt ab dem Tag des Deploys. `currentBolusRules(date)`.
+- `bolusAdvice(items, rules)`: `items` sind Name, Menge, Nährwerte, `source`/`sourceId` (BLS-Gruppe über `blsGroup`),
+  Einheit. Liefert `null` unter der KH-Schwelle, sonst `{ kind, drink, carbsG, fatG, proteinG, leadMin, nowPct,
+extendedMin, trigger }`. Rundung der Summen auf ganze Gramm.
+- Erkennung schnell/langsam nach `research_notes/2026-12-bolus-faustregeln-vorlauf.md` Abschnitt 4: Anteil an den KH
+  der Mahlzeit, gewichtet nach Lebensmittel. Schnell: BLS-Gruppe N mit KH (Saft, Limonade, Energy Drink, Eistee), S bei
+  wenig Fett (Schokolade und Eis nicht), Namenslisten (Weißbrot, Toast, Weizenbrötchen, Baguette, Bagel, Cornflakes,
+  Puffreis, Reiswaffel, Kartoffelpüree, weißer Reis außer Basmati). Langsam: H (Hülsenfrüchte), E (Teigwaren), M
+  (Milch, Joghurt), F ganze Früchte außer Trauben, Wassermelone, Trockenobst, Saft; Namen „Vollkorn“, „Körner“,
+  „Pumpernickel“, grobe Haferflocken, Porridge. Namen über `searchKey` falten. Nicht-BLS-Lebensmittel (OFF, eigene,
+  Schnelleingaben, KI-Schätzungen) nur über Namen, sonst neutral. **Nie** über den Zuckeranteil (Apfel).
+- `drink`: mehr als die Hälfte der KH aus Getränken (Gruppe N oder Einheit ml mit KH).
+- `bolusChanged(frozen, advice)`: KH-Unterschied ab 1 g oder andere Klasse.
+- `bolusShort(b)`: „65 g KH · direkt vorher · 70/30 über 2 Std.“ (Formatierung in shared ohne Intl-Abhängigkeit oder
+  in `apps/web/src/lib/format.ts`, wie es dort üblich ist).
+- Tests als Tabelle mit echten BLS-Werten (über den Katalog wie in `search-quality.test.ts` oder feste Zahlen):
+  Brot mit Käse → normal; Schnitzel mit Pommes → fatty; Pizza Salami 350 g → pizza; Energy Drink 500 ml → fast + drink;
+  Linsensuppe → slow; Apfel → slow; Toast mit Marmelade → fast; Croissant mit Butter → fatty; Steak mit Salat → null
+  (unter 10 g KH); Joghurt mit Banane; Pasta mit Tomatensoße → slow. Vorlauf nie über 15.
+
+### Block 2: Datenfeld, Freischaltung, Schreibfunktionen
+
+- Schema und Migration wie oben; Server-Validierung ist das gemeinsame Zod-Schema.
+- `BOLUS_ACCOUNTS` in der API-Konfiguration (README und `deploy/docker-compose.yml` als auskommentiertes Beispiel),
+  `features.bolus` in `/api/auth/me`; die Web-App liest es dort, wo sie den Nutzer kennt (Session), offline aus dem
+  zuletzt bekannten Stand. Test in `apps/api/test`.
+- `apps/web/src/db/bolus.ts` (ohne `@/`-Importe): `confirmBolus(db, mealRef, advice, now)` in einer Transaktion
+  (virtuelle Mahlzeit anlegen wie bei `setDiaryMealTime`, `eatenAt = now`, `timeEdited = true`, `bolus` setzen) gibt
+  den vorigen Zustand für Rückgängig zurück; `removeBolus` und `restoreBolus`. Tests mit fake-indexeddb wie die übrigen
+  `db`-Tests.
+
+### Block 3: Panel, Haken, Bolus-Zeile
+
+- `features/diary/bolus/`: `BolusPanel.tsx`, `BolusRow.tsx`, `useBolusAdvice` (aus den Einträgen der Mahlzeit, die
+  `readDay` schon liefert). In `MealCard` und auf `/diary-meal` einhängen; nur mit `features.bolus`.
+- Kopf: Spritzen-Knopf als `Button variant="ghost" size="icon"` wie ⋯, `aria-expanded`, aktiv mit `bg-accent`.
+- Zeile über `rowClass` und `SwipeToDelete` (Muster `EntryRow`), Badge „geändert“ wie andere Badges der App.
+- Haken: `useSubmitting()`; nur auf dem heutigen Tag.
+- `MealStamp`: Prop für die Markierung, Pille wie der Mond, Farbe `--bolus`.
+- Token `--bolus` und `--bolus-foreground` in `index.css` (hell und dunkel) und `@theme`.
+- Drag and drop: die Bolus-Zeile ist kein ziehbarer Eintrag; Einträge in eine Mahlzeit mit Bolus ziehen macht ihn
+  „geändert“, mehr nicht.
+
+### Block 4: Schritte blau
+
+`--steps` und `--color-steps` entfernen, alle Verwendungen (5 Stellen, `grep -rn "steps" apps/web/src --include=*.tsx`
+nach `text-steps`, `bg-steps`, `tone="steps"`) auf die Trainingsfarben umstellen. CLAUDE.md-Stellen zu „grün
+`--steps`“ anpassen.
+
+### Block 5: E2E und Doku
+
+- Playwright-Spec (`chromium-iphone`) mit freigeschaltetem Testkonto: Mahlzeit mit Pizza eintragen, Spritze, Panel
+  zeigt „direkt“ und „70 / 30“, Haken setzt die Uhrzeit, Zeile erscheint, Eintrag hinzufügen ergibt „geändert“,
+  Wischen löscht und Rückgängig stellt her. Ein Konto ohne Freischaltung sieht keine Spritze.
+- CLAUDE.md: kurzer Absatz „Bolus-Empfehlung“ (Regeln in `bolus.ts` mit Versionen, nur `BOLUS_ACCOUNTS`, Feld
+  `diaryMeals.bolus`, Haken setzt `eatenAt`, keine Regel-UI, Forschungsdateien nie committen). `docs/sync.md` um das Feld.
+
+### Block 6: Auswerteskript im Container
+
+`tools/bolus-report/` (Python mit uv, im Repo; Ausgaben nach `reports/`, das lokal ausgeschlossen ist):
+
+- **Daten holen**: Tandem Source über tconnectsync wie `~/tandem-spike/probe.py` (Zugang aus `~/.env`:
+  `TCONNECT_EMAIL`, `TCONNECT_PASSWORD`, `PUMP_SERIAL_NUMBER`, Ausgaben schwärzen). Ereignisse: Bolus angefordert und
+  abgeschlossen (KH, sofort/verzögert, Prozent, Dauer, Abbruch), G7-Werte, Basal (Control-IQ-Abgaben), Datum/Uhrzeit
+  geändert. Fleisch-Teufel über die API: der Nutzer legt `FT_URL`, `FT_EMAIL`, `FT_PASSWORD` in `~/.env` an; das Skript
+  meldet sich an und liest `diaryMeals`, `foodEntries`, `exerciseEntries` über den Sync-Pull (nur lesen), danach Abmelden.
+- **Uhren prüfen**: Zeitänderungen der Pumpe auflisten; über alle Mahlzeiten mit Haken den Abstand Bolus zu Haken
+  ansehen und Sprünge (etwa 60 Min. nach Zeitumstellung) melden; betroffene Zeiträume für den Vorlauf ausschließen.
+- **Zuordnen**: Mahlzeit zu Bolus mit KH über 0 im Fenster 2 Std. vor bis 1 Std. nach `eatenAt` (mit Haken: um
+  `confirmedAt`), KH-Ähnlichkeit als Gegenprobe; nicht eindeutig = nicht ausgewertet (Zahl im Bericht).
+- **Je Mahlzeit**: Klasse (eingefroren, sonst mit der damals gültigen Regelversion nachgerechnet), Empfehlung, Ist
+  laut Pumpe (sofort/verzögert, Prozent, Dauer, abgebrochen), Vorlauf (nur mit Haken), G7 0 bis 5 Std. ab Bolus:
+  früher Unterzucker (unter 3,9 in 0 bis 2 Std.), später Unterzucker (2 bis 5 Std.), Spitze in der ersten Stunde,
+  später Anstieg über 10 mmol/l, Zeit im Ziel 3,9 bis 10, automatisches Insulin von Control-IQ in 5 Std.
+- **Störfaktoren markieren**: Training im Tagebuch in 0 bis 5 Std., Korrekturbolus in 2 Std. davor, weitere Mahlzeit
+  in 3 Std. Gesondert zählen.
+- **Bericht** (Markdown, auf Wunsch PDF über den Skill `fleisch-teufel-doku`): Tabelle je Klasse und Regelversion mit
+  Anzahl, Raten und Mittelwerten; befolgt gegen nicht befolgt; Hinweise nach der Tabelle im Mockup („frühe
+  Unterzucker: mehr verzögern“ usw.) nur als Muster, nie als Dosis. Unter 10 Mahlzeiten je Klasse steht „zu wenig Daten“.
+- Tests für Zuordnung, Uhrenprüfung und Kennzahlen mit erfundenen Zeitreihen (pytest).
+- Aufruf: `uv run tools/bolus-report/report.py --since 2026-12-08`. Sinnvoll erst nach 3 bis 4 Wochen.
+
+## Offene Punkte für den Nutzer
+
+- `FT_URL`, `FT_EMAIL`, `FT_PASSWORD` in `~/.env` eintragen (für Block 6).
+- `BOLUS_ACCOUNTS` ist seit 2026-12-07 in der Stack-`.env` in Dockge gesetzt (Sicherung `.env.bak-2026-12-07`); wirkt mit dem nächsten Deploy.
+- Pumpenuhr einmal gegen das Handy prüfen und bei jeder Zeitumstellung umstellen.
+
+## Ablauf für die Umsetzung
+
+Lies CLAUDE.md, diesen Plan, den Mockup v6 und die drei lokalen Forschungsdateien. Blöcke 1 bis 6 der Reihe nach,
+ein Commit je Block, die Forschungsdateien und den Mockup nie committen (`.git/info/exclude`). Abweichungen vom Plan
+melden statt still entscheiden. Nicht pushen ohne Wort des Nutzers.
