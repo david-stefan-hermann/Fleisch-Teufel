@@ -79,6 +79,11 @@ endgültig gelöscht, siehe oben; `null` = wird im Papierkorb gezeigt, solange `
 Schritte-Eintrags, sonst `null`), `settings.stepsMinimum` (ab wie vielen Schritten ein Tag einen Eintrag bekommt,
 `null` = 1 000) und `settings.addStepsCalories` (Schritte aufs Ziel anrechnen, `null` = ja).
 
+`diaryMeals.bolus` (die mit „Ich esse jetzt“ bestätigte Bolus-Empfehlung einer Mahlzeit, eingefroren: Regelversion,
+Klasse, Kohlenhydrate, Fett, Eiweiß, Vorlauf, Aufteilung, `confirmedAt`; `null` = keine). Ältere App-Versionen
+behalten das Feld: der Pull speichert den Datensatz, wie er kommt, und jede Änderung einer Mahlzeit schreibt über
+den gespeicherten Datensatz (`upsertRecord`/`patchRecord`).
+
 `settings.dayStartHour` (Stunde, zu der der Tag der App beginnt, `null` = 5) und `settings.waterPhases`
 (Kreatin-Phasen: `kind`, `start`, `days`, `bufferDays`, `offsetKg`, nach `start` sortiert, eine leere Liste als
 `null`; Schlüssel einer Phase ist ihr `start`, Überschneidungen prüft nur das Formular, damit der Datensatz eines

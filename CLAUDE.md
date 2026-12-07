@@ -721,6 +721,22 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   the device has no copy of when it opens, one after the other, `loadSkin` shares a running download with a tap). `tools/skin-pack/build.mjs` builds
   packs; Elfenmagierin and Dämonin are packs (manifests in `tools/skin-pack/packs`, output in the git-ignored
   `skins/`), never part of the app.
+- Bolus advice (plan `docs/plans/2026-12-bolus-empfehlung.md`, mockup v6 local only): only for the accounts in the
+  server env `BOLUS_ACCOUNTS` (`GET /api/auth/me` answers `features.bolus`, `useFeatures()` in `app/session.tsx`
+  keeps the last answer in `ft.features` for offline starts); without it nothing of it is visible. The rules are
+  fixed in shared `bolus.ts` with a version (`BOLUS_RULES`, `currentBolusRules(date)`); a change is a new version,
+  never an edit, and there is no UI to edit rules. `bolusAdvice` reads the whole diary meal (sums rounded to whole
+  grams, no advice below `minCarbsG` 10): pizza, fatty, fast, slow, normal (first match; fast and slow by BLS group
+  and folded names, never by sugar), lead at most `MAX_BOLUS_LEAD_MIN` 15, carbs always 100 %, never insulin units.
+  Diary (`features/diary/bolus`, `useBolusAdvice`): the syringe before ⋯ opens the panel under the entries (also on
+  `/diary-meal`); the round check "Ich esse jetzt" (today only, `confirmBolus` in `db/bolus.ts`) freezes the advice
+  into the synced `diaryMeals.bolus` and sets `eatenAt` to that moment with `timeEdited` (a meal without a record is
+  written under its `dm:` id); `MealStamp marked` shows that time in `--bolus` (indigo) with a syringe pill. The
+  bolus row (not a diary entry: never dragged or copied; not in the day image, CSV or reports, the JSON backup
+  carries the field) shows `bolusShort`, "geändert" when
+  `bolusChanged`, swipe left `removeBolus` (the time stays) with undo. `tools/bolus-report` evaluates it against
+  the pump (Block 6 of the plan). The research files (`docs/research/2026-11-bolus-mahlzeiten.md`, `research_notes/`)
+  and the mockup hold doctor's notes: never commit them (`.git/info/exclude`).
 - Start of the day (ideas list point 3, 2026-11-27): the app's day changes at `settings.dayStartHour` (synced, null =
   `DEFAULT_DAY_START_HOUR` 5, offered `DAY_START_HOURS` 0 to 8; Mehr → "Tagesbeginn", `/settings/day-start`,
   `features/more/DayStartPage.tsx`, `/more` names it only when not 5). Shared `today(now, dayStartHour)` is the one

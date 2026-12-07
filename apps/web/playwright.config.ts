@@ -50,6 +50,8 @@ export default defineConfig({
       // Every spec registers its own account.
       REGISTER_RATE_LIMIT: '1000',
       AI_ENABLED: 'false',
+      // The account of e2e/bolus.spec.ts (bolus advice per diary meal).
+      BOLUS_ACCOUNTS: 'bolus-e2e@example.com',
       DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:54399/fleisch_teufel',
     },
   },
