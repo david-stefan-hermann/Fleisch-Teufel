@@ -11,7 +11,16 @@ import {
   type NutrientMap,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { Camera, ChevronDown, ChevronRight, ClipboardPaste, ListPlus, Moon, Plus } from 'lucide-react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  ClipboardPaste,
+  ListPlus,
+  Moon,
+  Plus,
+  Syringe,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { dashedAddClass, inlineTargetClass, rowClass, rowWithLinkClass } from '@/components/tappable';
@@ -47,6 +56,9 @@ import {
 } from './DiaryDnd';
 import { readExpanded, setGroupExpanded } from './expandedGroups';
 import { warmUpCamera } from '@/components/cameraWarmup';
+import { BolusSyringeButton } from './bolus/BolusPanel';
+import { BolusBlock } from './bolus/BolusRow';
+import { useBolusAdvice } from './bolus/useBolusAdvice';
 
 export function entryAmountLabel(
   e: Pick<FoodEntry, 'source' | 'quantity' | 'portionLabel' | 'portionGrams' | 'grams'>,
@@ -86,10 +98,11 @@ export function MealCard({
   const kcal = get(sumNutrients(entries.map((e) => e.nutrients)), N.kcal);
   const startLogging = useStartLogging(date);
   const target = { date, meal: slot, dm: id };
+  const bolus = useBolusAdvice(meal);
 
   return (
     <div ref={setDropRef} data-meal={id} className="mb-[18px]">
-      <MealTimeLine meal={meal} />
+      <MealTimeLine meal={meal} marked={!!bolus?.frozen} />
       <Section
         className={cn(
           'mb-0 transition-[box-shadow,background-color] motion-reduce:transition-none',
@@ -117,6 +130,7 @@ export function MealCard({
         action={
           <div className="flex shrink-0 items-center">
             {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} />}
+            {bolus && entries.length > 0 && <BolusSyringeButton state={bolus} mealId={id} mealName={name} />}
             {entries.length > 0 && (
               <DiaryMealMenu
                 target={target}
@@ -150,6 +164,7 @@ export function MealCard({
             ))}
           </ul>
         )}
+        {bolus && entries.length > 0 && <BolusBlock meal={meal} state={bolus} />}
         <MealSuggestions target={target} mealName={name} data={suggestions} empty={false} />
       </Section>
     </div>
@@ -160,18 +175,30 @@ const TIME_TEXT = 'tabular -m-2 p-2 text-[13px] leading-4 font-medium text-muted
 
 /**
  * The line above a meal card: its time (`time` replaces the plain text) and, for a meal eaten in the
- * night after its day, a moon with that weekday. Also in the shared day image.
+ * night after its day, a moon with that weekday. `marked`: the time is the moment of a confirmed bolus
+ * (indigo with a small syringe, built like the moon). Also in the shared day image (never marked).
  */
 export function MealStamp({
   meal,
   time,
+  marked = false,
 }: {
   meal: Pick<DayMeal, 'date' | 'eatenAt' | 'night'>;
   time?: ReactNode;
+  marked?: boolean;
 }) {
   return (
     <div className="flex h-[22px] items-center gap-1.5 pl-4">
-      {time ?? <span className={TIME_TEXT}>{fmtTime(meal.eatenAt)}</span>}
+      {time ?? <span className={cn(TIME_TEXT, marked && 'text-bolus')}>{fmtTime(meal.eatenAt)}</span>}
+      {marked && (
+        <span
+          role="img"
+          aria-label="Essenszeit"
+          className="inline-flex h-[18px] items-center rounded-full bg-bolus/15 px-1.5 text-bolus"
+        >
+          <Syringe className="size-[11px]" aria-hidden />
+        </span>
+      )}
       {meal.night && (
         <span className="inline-flex items-center gap-[3px] rounded-full bg-secondary px-1.5 text-[11px] leading-[18px] font-medium text-muted-foreground">
           <Moon className="size-[11px]" aria-hidden />
@@ -186,14 +213,15 @@ export function MealStamp({
  * The time above a meal card: a tap opens the time dialog. A meal of waiting analyses only has no
  * record to take a time.
  */
-function MealTimeLine({ meal }: { meal: DiaryDayMeal }) {
+function MealTimeLine({ meal, marked }: { meal: DiaryDayMeal; marked: boolean }) {
   const [open, setOpen] = useState(false);
-  if (meal.entries.length === 0) return <MealStamp meal={meal} />;
+  if (meal.entries.length === 0) return <MealStamp meal={meal} marked={marked} />;
   const time = fmtTime(meal.eatenAt);
   const label = meal.night ? `${time}, Nacht auf ${fmtWeekdayShort(addDays(meal.date, 1))}` : time;
   return (
     <MealStamp
       meal={meal}
+      marked={marked}
       time={
         <>
           <button
@@ -203,6 +231,7 @@ function MealTimeLine({ meal }: { meal: DiaryDayMeal }) {
             className={cn(
               TIME_TEXT,
               'rounded-lg hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+              marked && 'text-bolus',
             )}
           >
             {time}

@@ -46,7 +46,7 @@ import { IngredientCard } from '@/features/meals/IngredientCard';
 import type { ExerciseEntry, FoodEntry, MealItem } from '@ft/shared';
 
 // MealPhoto reads the database from the session; components here only need a throwaway one.
-vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
+vi.mock('@/app/session', () => ({ useDb: () => sessionDb, useFeatures: () => ({ bolus: false }) }));
 // The row of a waiting analysis follows the running session; the cards only place it.
 vi.mock('@/features/diary/PendingAnalysisRow', () => ({ PendingAnalysisRow: () => null }));
 let sessionDb: UserDb;

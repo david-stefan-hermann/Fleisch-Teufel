@@ -25,6 +25,9 @@ import { DiaryRows, PasteButton } from './MealCard';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealSuggestions } from './MealSuggestions';
 import { warmUpCamera } from '@/components/cameraWarmup';
+import { BolusSyringeButton } from './bolus/BolusPanel';
+import { BolusBlock } from './bolus/BolusRow';
+import { useBolusAdvice } from './bolus/useBolusAdvice';
 
 /**
  * One diary meal (Frühstück, Mittagessen, ...) of a day, opened from its card header: the nutrient
@@ -76,6 +79,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
   };
   const totals = sumNutrients(entries.map((e) => e.nutrients));
   const target = { date, meal: slot, dm: id };
+  const bolus = useBolusAdvice(meal);
   /** The meal is gone: never stay on its page. */
   const leave = () =>
     goBackOr(router.history, 1, () => void navigate({ to: '/', search: { date }, replace: true }));
@@ -94,6 +98,9 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
         <>
           {clipboard && (
             <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} iconClassName="" />
+          )}
+          {bolus && entries.length > 0 && (
+            <BolusSyringeButton state={bolus} mealId={id} mealName={name} iconClassName="" />
           )}
           <DiaryMealMenu
             target={target}
@@ -144,6 +151,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
             ) : (
               <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />
             )}
+            {bolus && entries.length > 0 && <BolusBlock meal={meal} state={bolus} />}
             <MealSuggestions
               target={target}
               mealName={name}

@@ -1,0 +1,153 @@
+import { uuidv7, type FoodEntry } from '@ft/shared';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readDay, type DiaryDayMeal } from '@/db/diaryMeals';
+import { UserDb } from '@/db/dexie';
+import { saveRecord } from '@/db/write';
+import { DiaryDnd } from '@/features/diary/DiaryDnd';
+import { MealCard } from '@/features/diary/MealCard';
+import { today } from '@/lib/day';
+
+const features = { bolus: true };
+let sessionDb: UserDb;
+vi.mock('@/app/session', () => ({ useDb: () => sessionDb, useFeatures: () => features }));
+vi.mock('@/features/diary/PendingAnalysisRow', () => ({ PendingAnalysisRow: () => null }));
+beforeEach(() => {
+  sessionDb = new UserDb(`bolus-ui-${uuidv7()}`);
+  features.bolus = true;
+});
+afterEach(() => cleanup());
+
+const DATE = today();
+
+async function logEntry(name: string, nutrients: Record<string, number>, foodId: string | null = null) {
+  return saveRecord(sessionDb, 'foodEntries', {
+    id: uuidv7(),
+    date: DATE,
+    meal: 1,
+    loggedAt: Date.now() - 60_000,
+    foodId,
+    source: foodId ? 'bls' : 'quick',
+    name,
+    brand: null,
+    grams: null,
+    portionLabel: null,
+    portionGrams: null,
+    quantity: 1,
+    per100: null,
+    nutrients,
+    mealId: null,
+    aiAnalysisId: null,
+    groupId: null,
+    groupName: null,
+    photoId: null,
+    photoIds: null,
+    note: null,
+    diaryMealId: null,
+  } satisfies Omit<FoodEntry, 'updatedAt' | 'deleted'>);
+}
+
+const PIZZA = { ENERCC: 780, PROT625: 27, FAT: 47, CHO: 70 };
+
+/** The card of the day's only meal; `rerender` reads the day again like the live query does. */
+async function renderMeal(): Promise<{ rerender: () => Promise<void> }> {
+  let meal: DiaryDayMeal = (await readDay(sessionDb, DATE))[0]!;
+  let set: ((m: DiaryDayMeal) => void) | null = null;
+  function Live() {
+    const [m, setM] = useState(meal);
+    set = setM;
+    return (
+      <DiaryDnd date={DATE} meals={[m]}>
+        <MealCard meal={m} />
+      </DiaryDnd>
+    );
+  }
+  renderInRouter(<Live />);
+  return {
+    rerender: async () => {
+      meal = (await readDay(sessionDb, DATE))[0]!;
+      set?.(meal);
+    },
+  };
+}
+
+function renderInRouter(ui: ReactNode) {
+  const root = createRootRoute();
+  const diary = createRoute({ getParentRoute: () => root, path: '/', component: () => ui });
+  const router = createRouter({
+    routeTree: root.addChildren([diary]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+describe('bolus advice of a diary meal', () => {
+  it('opens the advice from the syringe, confirms it, shows the row and marks the time', async () => {
+    await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
+    const live = await renderMeal();
+    const syringe = await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' });
+    expect(syringe.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(syringe);
+    expect(syringe.getAttribute('aria-expanded')).toBe('true');
+    const panel = document.getElementById(syringe.getAttribute('aria-controls')!)!;
+    expect(within(panel).getByText('Pizza-Typ')).toBeTruthy();
+    expect(within(panel).getByText('Fett 47 g · Eiweiß 27 g')).toBeTruthy();
+    expect(within(panel).getAllByText('direkt').length).toBeGreaterThan(0);
+    expect(within(panel).getByText('70 / 30')).toBeTruthy();
+    expect(within(panel).getByText('30 % über 3 Std.')).toBeTruthy();
+    expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ich esse jetzt' }));
+    await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus?.kind).toBe('pizza'));
+    const record = (await readDay(sessionDb, DATE))[0]!;
+    expect(record.timeEdited).toBe(true);
+    expect(record.eatenAt).toBe(record.bolus!.confirmedAt);
+    await live.rerender();
+
+    expect(await screen.findByText('70 g KH · direkt vorher · 70/30 über 3 Std.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Essenszeit' })).toBeTruthy();
+  });
+
+  it('a changed meal marks the row, and its panel offers the new advice with a check', async () => {
+    await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
+    const live = await renderMeal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ich esse jetzt' }));
+    await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
+    await live.rerender();
+    // Unchanged: the frozen values, no check.
+    fireEvent.click(await screen.findByRole('button', { name: /^Bolus ?70 g KH/ }));
+    expect(screen.queryByRole('button', { name: 'Ich esse jetzt' })).toBeNull();
+    expect(screen.queryByText('geändert')).toBeNull();
+
+    await logEntry('Apfelschorle', { CHO: 16 });
+    await live.rerender();
+    expect(await screen.findByText('geändert')).toBeTruthy();
+    expect(screen.getByText('Gespeichert: 70 g KH · direkt vorher · 70/30 über 3 Std.')).toBeTruthy();
+    expect(screen.getByText('86 g')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ich esse jetzt' })).toBeTruthy();
+  });
+
+  it('below 10 g of carbs there is no syringe, and none without the feature', async () => {
+    await logEntry('Steak', { PROT625: 58, FAT: 11, CHO: 0 });
+    await renderMeal();
+    await screen.findByText('Steak');
+    expect(screen.queryByRole('button', { name: /Bolus-Empfehlung/ })).toBeNull();
+    cleanup();
+
+    features.bolus = false;
+    await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
+    await renderMeal();
+    await screen.findByText('Pizza Margherita');
+    expect(screen.queryByRole('button', { name: /Bolus-Empfehlung/ })).toBeNull();
+  });
+});
