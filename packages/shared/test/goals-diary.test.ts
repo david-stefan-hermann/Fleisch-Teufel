@@ -274,6 +274,7 @@ describe('day summary & reports', () => {
       eatenAt: 0,
       slot,
       timeEdited: false,
+      bolus: null,
     });
     const rows = dailyRows({
       from: day,

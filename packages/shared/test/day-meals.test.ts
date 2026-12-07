@@ -57,6 +57,7 @@ const record = (id: string, slot: number, eatenAt: number, over: Partial<DiaryMe
   eatenAt,
   slot,
   timeEdited: false,
+  bolus: null,
   ...over,
 });
 

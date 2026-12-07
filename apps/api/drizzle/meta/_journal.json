@@ -169,6 +169,13 @@
       "when": 1796559871915,
       "tag": "0023_water-phases",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796681552076,
+      "tag": "0024_diary-meal-bolus",
+      "breakpoints": true
     }
   ]
 }

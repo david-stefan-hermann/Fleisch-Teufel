@@ -3,7 +3,7 @@
  * opens instantly and works without a connection. The server session (cookie) is checked in
  * the background; if it expired, local data stays and the user is asked to sign in again.
  */
-import type { PublicUser, ServerInfo } from '@ft/shared';
+import type { PublicUser, ServerInfo, UserFeatures } from '@ft/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, endpoints } from '@/lib/api';
 import { UserDb, userDbName } from '@/db/dexie';
@@ -17,6 +17,15 @@ import { recordError } from '@/lib/errorLog';
 const USER_KEY = 'ft.user';
 /** The server's last /api/info answer: a start without connection keeps the features it offers. */
 const SERVER_INFO_KEY = 'ft.serverInfo';
+/** The account's features from the last /api/auth/me answer: offline the app keeps what it knew. */
+const FEATURES_KEY = 'ft.features';
+
+const NO_FEATURES: UserFeatures = { bolus: false };
+
+interface StoredFeatures {
+  userId: string;
+  features: UserFeatures;
+}
 
 export interface Session {
   user: PublicUser;
@@ -29,6 +38,8 @@ interface SessionContextValue {
   serverInfo: ServerInfo | null;
   /** True when the server rejected the stored session (sign in again to resume syncing). */
   needsReauth: boolean;
+  /** Features switched on for the signed-in account (all off until the server said otherwise). */
+  features: UserFeatures;
   signIn: (user: PublicUser) => void;
   signOut: (opts?: { wipeLocal?: boolean }) => Promise<void>;
 }
@@ -50,6 +61,23 @@ function readServerInfo(): ServerInfo | null {
     return raw ? (JSON.parse(raw) as ServerInfo) : null;
   } catch {
     return null;
+  }
+}
+
+function readFeatures(): StoredFeatures | null {
+  try {
+    const raw = localStorage.getItem(FEATURES_KEY);
+    return raw ? (JSON.parse(raw) as StoredFeatures) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeFeatures(stored: StoredFeatures) {
+  try {
+    localStorage.setItem(FEATURES_KEY, JSON.stringify(stored));
+  } catch {
+    // Storage blocked: the answer still holds for this run.
   }
 }
 
@@ -85,6 +113,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return u ? open(u, () => setNeedsReauth(true)) : null;
   });
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(readServerInfo);
+  const [storedFeatures, setStoredFeatures] = useState<StoredFeatures | null>(readFeatures);
 
   // Server info (registration open, AI available) follows the login state, not only the start.
   // Until the server answered once in this run (a cold start often has no connection yet, e.g.
@@ -138,7 +167,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const stopDay = watchDayStart(session.db);
     // Background check of the server session.
     endpoints.me().then(
-      () => setNeedsReauth(false),
+      (r) => {
+        setNeedsReauth(false);
+        const stored = { userId: session.user.id, features: { ...NO_FEATURES, ...r.features } };
+        storeFeatures(stored);
+        setStoredFeatures(stored);
+      },
       (e) => {
         if (e instanceof ApiError && e.status === 401) setNeedsReauth(true);
       },
@@ -186,9 +220,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [session],
   );
 
+  const features =
+    session && storedFeatures?.userId === session.user.id ? storedFeatures.features : NO_FEATURES;
   const value = useMemo(
-    () => ({ session, serverInfo, needsReauth, signIn, signOut }),
-    [session, serverInfo, needsReauth, signIn, signOut],
+    () => ({ session, serverInfo, needsReauth, features, signIn, signOut }),
+    [session, serverInfo, needsReauth, features, signIn, signOut],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
@@ -208,4 +244,9 @@ export function useSession(): Session {
 
 export function useDb(): UserDb {
   return useSession().db;
+}
+
+/** Features of the signed-in account (`GET /api/auth/me`), kept on the device for offline starts. */
+export function useFeatures(): UserFeatures {
+  return useSessionContext().features;
 }

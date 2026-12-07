@@ -1,0 +1,1 @@
+ALTER TABLE "diary_meals" ADD COLUMN "bolus" jsonb;

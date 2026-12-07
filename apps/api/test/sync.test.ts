@@ -648,6 +648,7 @@ describe('sync', () => {
       eatenAt: 1_763_553_600_000,
       slot: 1,
       timeEdited: true,
+      bolus: null,
     };
     const free = { ...fixed, id: uuidv7(), slot: 3, timeEdited: false };
     const linked = entry({ date: '2026-11-19', meal: 1, diaryMealId: fixed.id });
@@ -711,6 +712,43 @@ describe('sync', () => {
     const { changes } = await pullAll(alice);
     expect(changes.find((x) => x.data.id === old.id)?.data.diaryMealId).toBeNull();
     expect(changes.find((x) => x.data.id === meal.id)?.data.timeEdited).toBe(false);
+    expect(changes.find((x) => x.data.id === meal.id)?.data.bolus).toBeNull();
+  });
+
+  it('keeps the confirmed bolus of a meal and refuses a lead over 15 minutes', async () => {
+    const bolus = {
+      rules: 1,
+      kind: 'fatty',
+      drink: false,
+      carbsG: 65,
+      fatG: 36,
+      proteinG: 35,
+      leadMin: 0,
+      nowPct: 70,
+      extendedMin: 120,
+      confirmedAt: 1_765_100_000_000,
+    };
+    const meal = {
+      id: uuidv7(),
+      updatedAt: 5,
+      deleted: false,
+      date: '2026-12-07',
+      name: 'Mittagessen',
+      eatenAt: bolus.confirmedAt,
+      slot: 1,
+      timeEdited: true,
+      bolus,
+    };
+    const tooEarly = { ...meal, id: uuidv7(), bolus: { ...bolus, leadMin: 20 } };
+    const r = await alice.post('/api/sync/push', {
+      records: [
+        { table: 'diaryMeals', data: meal },
+        { table: 'diaryMeals', data: tooEarly },
+      ],
+    });
+    expect(r.json.rejected.map((x: { id: string }) => x.id)).toEqual([tooEarly.id]);
+    const { changes } = await pullAll(alice);
+    expect(changes.find((x) => x.data.id === meal.id)?.data.bolus).toEqual(bolus);
   });
 
   it('refuses a fixed meal id that does not fit its day and index', async () => {

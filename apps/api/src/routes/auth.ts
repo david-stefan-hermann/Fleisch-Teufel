@@ -1,4 +1,10 @@
-import { credentialsSchema, loginSchema, type PublicUser, type SessionInfo } from '@ft/shared';
+import {
+  credentialsSchema,
+  loginSchema,
+  type PublicUser,
+  type SessionInfo,
+  type UserFeatures,
+} from '@ft/shared';
 import { count, eq, and, gt, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -123,7 +129,11 @@ export function authRoutes(deps: Deps) {
     return c.json({ ok: true });
   });
 
-  app.get('/me', requireUser(db), (c) => c.json({ user: toPublicUser(c.get('user')) }));
+  app.get('/me', requireUser(db), (c) => {
+    const user = c.get('user');
+    const features: UserFeatures = { bolus: deps.env.BOLUS_ACCOUNTS.includes(user.email.toLowerCase()) };
+    return c.json({ user: toPublicUser(user), features });
+  });
 
   const changePassword = z.object({
     currentPassword: z.string(),

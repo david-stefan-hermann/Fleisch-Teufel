@@ -5,7 +5,7 @@
  * Pure: no clock and no database, times are read in the device's time zone.
  */
 import { addDays, nightEndHour, parseISODate, toISODate, type ISODate } from './dates.js';
-import { dayId, type DiaryMeal, type FoodEntry } from './schemas.js';
+import { dayId, type DiaryMeal, type DiaryMealBolus, type FoodEntry } from './schemas.js';
 
 /** A new meal starts when the last entry is older than this. */
 export const NEW_MEAL_GAP_MS = 30 * 60_000;
@@ -32,6 +32,8 @@ export interface DayMeal<P = unknown> {
   timeEdited: boolean;
   /** Eaten after midnight, on the calendar day after `date`. */
   night: boolean;
+  /** The confirmed bolus of the record (`diaryMeals.bolus`); null without one or without a record. */
+  bolus: DiaryMealBolus | null;
   entries: FoodEntry[];
   pending: P[];
 }
@@ -203,6 +205,7 @@ export function buildDayMeals<P = unknown>(input: BuildDayMealsInput<P>): DayMea
       slot: r.slot,
       virtual: false,
       timeEdited: r.timeEdited,
+      bolus: r.bolus ?? null,
     }));
   const unrecorded = (id: string, slot: number, name?: string | null, eatenAt?: number | null) =>
     draftOf(id, () => ({
@@ -213,6 +216,7 @@ export function buildDayMeals<P = unknown>(input: BuildDayMealsInput<P>): DayMea
       slot,
       virtual: true,
       timeEdited: false,
+      bolus: null,
     }));
 
   /** The meal of an index for something that names no meal of its own. */

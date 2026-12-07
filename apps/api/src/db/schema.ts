@@ -15,6 +15,7 @@ import type {
   AssistantQuestion,
   AssistantTurnResult,
   DayTarget,
+  DiaryMealBolus,
   MacroPlan,
   MealItem,
   NutrientMap,
@@ -199,6 +200,7 @@ export const diaryMeals = pgTable(
     eatenAt: bigint({ mode: 'number' }).notNull(),
     slot: integer().notNull(),
     timeEdited: boolean().notNull().default(false),
+    bolus: jsonb().$type<DiaryMealBolus>(),
   },
   (t) => [...syncExtras(t), index().on(t.userId, t.date)],
 );

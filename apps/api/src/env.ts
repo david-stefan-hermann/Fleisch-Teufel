@@ -51,6 +51,19 @@ const envSchema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
+  /**
+   * Accounts (e-mail addresses, comma separated) that see the bolus advice of a diary meal. A tool for
+   * the person's own use only; without an entry nobody sees anything of it.
+   */
+  BOLUS_ACCOUNTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
   /** Static files of the web app (production). */
   WEB_DIST: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),

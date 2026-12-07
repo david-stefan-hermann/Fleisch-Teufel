@@ -2164,6 +2164,7 @@ describe('DayShareImage', () => {
       eatenAt,
       slot,
       timeEdited: false,
+      bolus: null,
     });
     const day = [
       entry('e11', 3, 'Apfel', 78, { diaryMealId: 'a' }),
@@ -2296,6 +2297,7 @@ describe('diary meal cards', () => {
     slot: 1,
     virtual: false,
     timeEdited: false,
+    bolus: null,
     night: false,
     entries: [entry],
     pending: [],
@@ -2409,6 +2411,7 @@ describe('diary meal cards', () => {
       expect(await sessionDb.diaryMeals.get('meal-1')).toMatchObject({
         eatenAt: new Date(2026, 10, 19, 13, 0).getTime(),
         timeEdited: true,
+        bolus: null,
       }),
     );
   });

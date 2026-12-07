@@ -162,6 +162,7 @@ describe('changing meals', () => {
       name: 'Kuchen bei Oma',
       eatenAt: at(12),
       timeEdited: false,
+      bolus: null,
     });
     expect((await readDay(d, DATE))[0]).toMatchObject({ name: 'Kuchen bei Oma', virtual: false });
   });
@@ -233,6 +234,7 @@ describe('changing meals', () => {
         eatenAt: at(hour),
         slot: 3,
         timeEdited: false,
+        bolus: null,
       });
     }
     const a = await oldEntry(d, 3, at(10), { diaryMealId: 'm1' });
@@ -275,6 +277,7 @@ describe('moving entries into a new meal', () => {
       eatenAt: at(9, 30),
       slot: next.slot,
       timeEdited: false,
+      bolus: null,
     });
     expect((await d.foodEntries.get(b.id))!.meal).toBe(next.slot);
     expect((await readDay(d, DATE)).map((m) => [m.name, m.eatenAt, m.entries.map((e) => e.id)])).toEqual([
@@ -370,6 +373,7 @@ describe('entries stay in the meal they show in', () => {
       eatenAt: eatenAtOf(YESTERDAY, 15, 0),
       slot: 2,
       timeEdited: false,
+      bolus: null,
     });
 
   it('places an entry an older app moved from another day by its index', async () => {
@@ -425,6 +429,7 @@ describe('entries stay in the meal they show in', () => {
       eatenAt: at(15),
       slot: 3,
       timeEdited: false,
+      bolus: null,
     });
     const snack = await oldEntry(d, 3, at(23));
     const target = await prepareMealTarget(d, { date: DATE, meal: 0, dm: 'new' }, at(22));

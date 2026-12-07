@@ -970,7 +970,7 @@ describe('AI review: re-analyze with the hint', () => {
         throw new TypeError('Failed to fetch');
       });
     const record = (d: UserDb, id: string, name: string, slot: number, eatenAt: number) =>
-      saveRecord(d, 'diaryMeals', { id, date: DATE, name, slot, eatenAt, timeEdited: false });
+      saveRecord(d, 'diaryMeals', { id, date: DATE, name, slot, eatenAt, timeEdited: false, bolus: null });
     /** Queues a photo while offline, so that it waits. */
     async function waiting(d: UserDb, dm?: string, meal = 0) {
       offline();

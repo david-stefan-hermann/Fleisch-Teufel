@@ -271,6 +271,28 @@ export const foodEntrySchema = z.object({
 });
 export type FoodEntry = z.infer<typeof foodEntrySchema>;
 
+/** Classes of the bolus rules (`bolus.ts`), first match wins in this order. */
+export const BOLUS_KINDS = ['pizza', 'fatty', 'fast', 'slow', 'normal'] as const;
+
+/** A confirmed bolus advice of a diary meal (`diaryMeals.bolus`); see `bolus.ts`. */
+export const diaryMealBolusSchema = z.object({
+  /** Version of the rules (`BOLUS_RULES`). */
+  rules: z.number().int().positive(),
+  kind: z.enum(BOLUS_KINDS),
+  drink: z.boolean(),
+  /** Sums of the meal when confirmed, whole grams. */
+  carbsG: z.number().nonnegative(),
+  fatG: z.number().nonnegative(),
+  proteinG: z.number().nonnegative(),
+  leadMin: z.number().int().min(0).max(15),
+  nowPct: z.number().int().min(1).max(100),
+  /** 0 = nothing extended. */
+  extendedMin: z.number().int().min(0).max(480),
+  /** The moment of "Ich esse jetzt" (the meal's `eatenAt` when it was set). */
+  confirmedAt: z.number().int().nonnegative(),
+});
+export type DiaryMealBolus = z.infer<typeof diaryMealBolusSchema>;
+
 /** One meal of a day. Exists once it has something of its own to remember (name, time, moved entries). */
 export const diaryMealSchema = z.object({
   ...base,
@@ -286,6 +308,11 @@ export const diaryMealSchema = z.object({
     .max(MEAL_COUNT - 1),
   /** The person set the time: a day from before meals had times sorts by time from then on. */
   timeEdited: z.boolean().default(false),
+  /**
+   * The bolus advice the person confirmed with "Ich esse jetzt" (`bolus.ts`), frozen: it keeps its values
+   * when the rules or the entries change. Null (default, older records): no bolus confirmed.
+   */
+  bolus: diaryMealBolusSchema.nullable().default(null),
 });
 export type DiaryMeal = z.infer<typeof diaryMealSchema>;
 
@@ -486,6 +513,12 @@ export interface PublicUser {
   id: string;
   email: string;
   createdAt: string;
+}
+
+/** Features switched on for one account (`GET /api/auth/me`, `features`). */
+export interface UserFeatures {
+  /** Bolus advice per diary meal (server env `BOLUS_ACCOUNTS`). */
+  bolus: boolean;
 }
 
 /** `GET /api/steps/status`: whether a steps access exists, when it was made and last used (epoch ms). */

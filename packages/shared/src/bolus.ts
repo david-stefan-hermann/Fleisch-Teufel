@@ -6,10 +6,9 @@
  */
 import type { ISODate } from './dates.js';
 import { N, type NutrientMap } from './nutrients.js';
-import type { EntrySource } from './schemas.js';
+import { BOLUS_KINDS, type DiaryMealBolus, type EntrySource } from './schemas.js';
 import { searchKey } from './search.js';
 
-export const BOLUS_KINDS = ['pizza', 'fatty', 'fast', 'slow', 'normal'] as const;
 export type BolusKind = (typeof BOLUS_KINDS)[number];
 
 export interface BolusClassRule {
@@ -236,19 +235,8 @@ function topNames(carbsByName: Map<string, number>): string[] {
     .map(([name]) => name);
 }
 
-/** What a frozen bolus keeps; `bolusChanged` compares it with fresh advice. */
-export interface FrozenBolus {
-  rules: number;
-  kind: BolusKind;
-  drink: boolean;
-  carbsG: number;
-  fatG: number;
-  proteinG: number;
-  leadMin: number;
-  nowPct: number;
-  extendedMin: number;
-  confirmedAt: number;
-}
+/** What a frozen bolus keeps (`diaryMeals.bolus`); `bolusChanged` compares it with fresh advice. */
+export type FrozenBolus = DiaryMealBolus;
 
 /** The meal now gives other advice: carbs at least 1 g off, another class, or none at all. */
 export function bolusChanged(

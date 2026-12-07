@@ -285,6 +285,7 @@ describe('device ↔ server sync', () => {
       eatenAt: 1000,
       slot: 1,
       timeEdited: false,
+      bolus: null,
     };
     await saveRecord(a.db, 'diaryMeals', meal);
     await a.engine.sync();
@@ -321,6 +322,7 @@ describe('device ↔ server sync', () => {
       eatenAt: 1000,
       slot: 1,
       timeEdited: false,
+      bolus: null,
     });
     await a.db.diaryMeals.update(id, { futureField: 'bleibt' } as never);
     await patchRecord(a.db, 'diaryMeals', id, { name: 'Brunch' });

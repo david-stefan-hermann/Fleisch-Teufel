@@ -488,6 +488,7 @@ describe('local writes', () => {
       eatenAt,
       slot,
       timeEdited: false,
+      bolus: null,
     });
     const night = eatenAtOf(DAY, 0, 30, true);
     const entries = [

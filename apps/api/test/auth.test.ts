@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOGIN_SLOWDOWN_MS } from '../src/routes/auth.js';
-import { createTestContext, TestClient, type TestCtx } from './helpers.js';
+import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
 let ctx: TestCtx;
 beforeAll(async () => {
@@ -53,6 +53,24 @@ describe('auth', () => {
     expect(
       (await new TestClient(ctx.app, { authorization: `Bearer ${token}` }).get('/api/auth/me')).status,
     ).toBe(401);
+  });
+
+  it('switches the bolus advice on only for the accounts in BOLUS_ACCOUNTS', async () => {
+    const own = await createTestContext({
+      env: { ALLOW_REGISTRATION: 'true', BOLUS_ACCOUNTS: ' Owner@Example.com, ,x@example.com' },
+    });
+    try {
+      const owner = await registeredClient(own, 'owner@example.com');
+      expect((await owner.get('/api/auth/me')).json.features).toEqual({ bolus: true });
+      const other = await registeredClient(own, 'other@example.com');
+      expect((await other.get('/api/auth/me')).json.features).toEqual({ bolus: false });
+    } finally {
+      await own.close();
+    }
+    expect(
+      (await (await registeredClient(ctx, 'owner@example.com', 'correct horse')).get('/api/auth/me')).json
+        .features,
+    ).toEqual({ bolus: false });
   });
 
   it('marks the cookie Secure behind an HTTPS proxy', async () => {

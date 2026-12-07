@@ -176,6 +176,11 @@ ausgegeben, oder als zweites Argument vorgegeben) und meldet alle Geräte ab. In
 Der Server räumt täglich auf: Fotos, die seit 30 Tagen kein Meal und kein Eintrag mehr verwendet, und
 abgelaufene Sitzungen (Sitzungen enden spätestens zwei Jahre nach der Anmeldung).
 
+**Bolus-Empfehlung**: `BOLUS_ACCOUNTS` (E-Mail-Adressen, durch Kommas getrennt) schaltet für genau diese
+Konten an jeder Tagesmahlzeit eine Empfehlung frei, wie der Mahlzeiten-Bolus abgegeben wird (Kohlenhydrate,
+Vorlauf, Aufteilung; nie Insulin-Einheiten). Gedacht nur für die eigene Nutzung; ohne Eintrag sieht niemand
+etwas davon. Die Regeln stehen fest im Code (`packages/shared/src/bolus.ts`, mit Versionsnummer).
+
 **Erinnerung (Web Push)**: Mit `VAPID_PUBLIC_KEY` und `VAPID_PRIVATE_KEY` in der `.env` (einmal erzeugen mit
 `pnpm --filter @ft/api push:keys`, danach nie wieder ändern) bietet die App unter „Mehr → Erinnerung“ eine
 tägliche Mitteilung zu einer gewählten Uhrzeit an, nur wenn an dem Tag noch nichts eingetragen ist. Der

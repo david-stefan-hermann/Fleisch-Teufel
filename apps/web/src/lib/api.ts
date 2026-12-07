@@ -3,6 +3,7 @@ import {
   type AiLabelResult,
   type Food,
   type PublicUser,
+  type UserFeatures,
   type ServerInfo,
   type SessionInfo,
 } from '@ft/shared';
@@ -81,7 +82,7 @@ const json = (body: unknown): RequestInit => ({
 
 export const endpoints = {
   info: () => api<ServerInfo>('/api/info', { timeoutMs: 5000 }),
-  me: () => api<{ user: PublicUser }>('/api/auth/me', { timeoutMs: 5000 }),
+  me: () => api<{ user: PublicUser; features?: UserFeatures }>('/api/auth/me', { timeoutMs: 5000 }),
   login: (email: string, password: string) =>
     api<{ user: PublicUser }>('/api/auth/login', json({ email, password })),
   register: (email: string, password: string) =>

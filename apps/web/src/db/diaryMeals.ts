@@ -342,6 +342,7 @@ export async function applyLogTarget(
       eatenAt: target.create.eatenAt,
       slot: target.meal,
       timeEdited: false,
+      bolus: null,
     });
   }
   return { meal: target.meal, diaryMealId };
@@ -375,8 +376,8 @@ async function attachEntries(
 }
 
 function recordOf(meal: DayMeal): Omit<DiaryMeal, 'updatedAt' | 'deleted'> {
-  const { id, date, name, eatenAt, slot, timeEdited } = meal;
-  return { id, date, name, eatenAt, slot, timeEdited };
+  const { id, date, name, eatenAt, slot, timeEdited, bolus } = meal;
+  return { id, date, name, eatenAt, slot, timeEdited, bolus };
 }
 
 /**
@@ -515,10 +516,10 @@ export async function renameDiaryMeal(db: UserDb, meal: DayMeal, name: string): 
  * Changes a meal of a day; a meal without a record gets it now and its entries name it. A record of
  * another day under the same id is not this meal's.
  */
-async function writeMeal(
+export async function writeMeal(
   db: UserDb,
   meal: DayMeal,
-  patch: Partial<Pick<DiaryMeal, 'name' | 'eatenAt' | 'timeEdited'>>,
+  patch: Partial<Pick<DiaryMeal, 'name' | 'eatenAt' | 'timeEdited' | 'bolus'>>,
 ): Promise<void> {
   await db.transaction('rw', [db.diaryMeals, db.foodEntries, db.outbox], async () => {
     const own = (prev: DiaryMeal | undefined) => (prev?.date === meal.date ? prev : undefined);
