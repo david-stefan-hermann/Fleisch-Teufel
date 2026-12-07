@@ -145,7 +145,6 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
         )}
       </Section>
       <TrainingKcal
-        tone="steps"
         computed={computed}
         own={own}
         onOwnChange={setOwn}

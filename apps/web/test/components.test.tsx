@@ -2212,7 +2212,7 @@ describe('DayShareImage', () => {
     expect(screen.queryByText('Abendessen')).toBeNull();
   });
 
-  it('shows the steps first, green, without ↻, and says when they do not count', () => {
+  it('shows the steps first, blue like the trainings, without ↻, and says when they do not count', () => {
     const base = data({ food: false, training: true, note: false });
     const steps: ExerciseEntry = {
       ...base.exercises[0]!,
@@ -2229,7 +2229,7 @@ describe('DayShareImage', () => {
     render(<DayShareImage data={{ ...base, exercises: [...base.exercises, steps], stepsCredited: false }} />);
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(rows[0]).toBe('8.432 Schritte6,1 kmnicht angerechnet+253');
-    expect(screen.getByText('+253').className).toContain('text-steps');
+    expect(screen.getByText('+253').className).toContain('text-exercise');
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 

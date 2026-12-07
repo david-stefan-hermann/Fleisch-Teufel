@@ -13,7 +13,7 @@ export async function fetchSteps(db: UserDb, sync: () => Promise<unknown>): Prom
 
 /**
  * Starts the shortcut and shows that it waits until its import arrived and the app synced: ↻ spins (steps
- * page), the green footprints of the training card header pulse.
+ * page), the blue footprints of the training card header pulse.
  */
 export function StepsRefreshButton({
   icon = 'refresh',
@@ -40,7 +40,7 @@ export function StepsRefreshButton({
     >
       {footprints ? (
         <Footprints
-          className={cn('size-5 text-steps', running && 'animate-pulse motion-reduce:animate-none')}
+          className={cn('size-5 text-exercise', running && 'animate-pulse motion-reduce:animate-none')}
           aria-hidden
         />
       ) : (

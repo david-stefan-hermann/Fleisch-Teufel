@@ -74,8 +74,6 @@
   --exercise: oklch(0.5 0.12 230);
   /* Training as small text on its own tint (bg-exercise/15, the "N× eingetragen" badge): >= 4.5:1. */
   --exercise-text: oklch(0.45 0.12 230);
-  /* Steps from Apple Health: green, so the everyday walking stands apart from the blue trainings. */
-  --steps: oklch(0.52 0.13 155);
   /* Bolus advice of a diary meal (only for accounts in BOLUS_ACCOUNTS): indigo, one color for the
      check, the marked meal time, the row's icon and the syringe (mockup v6, variant C). The check
      glyph on it (--bolus-foreground) reaches 5.8:1, the time as text 5.6:1 on the card. */
@@ -144,7 +142,6 @@
   --over-good: oklch(0.6 0.13 155);
   --exercise: oklch(0.67 0.12 230);
   --exercise-text: oklch(0.74 0.11 230);
-  --steps: oklch(0.74 0.13 155);
   --bolus: oklch(0.72 0.13 285);
   --bolus-foreground: oklch(0.15 0.01 40);
   --bar-neutral: oklch(0.53 0.008 50);
@@ -216,7 +213,6 @@
   --color-exercise-text: var(--exercise-text);
   --color-bolus: var(--bolus);
   --color-bolus-foreground: var(--bolus-foreground);
-  --color-steps: var(--steps);
 }
 
 @layer base {

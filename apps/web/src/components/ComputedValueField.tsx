@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 /** Classes per tone, written out (Tailwind finds no composed names). */
 const TONES = {
   exercise: { text: 'text-exercise', typed: 'border-exercise ring-[3px] ring-exercise/25' },
-  steps: { text: 'text-steps', typed: 'border-steps ring-[3px] ring-steps/25' },
   neutral: { text: 'text-foreground', typed: 'border-foreground ring-[3px] ring-foreground/25' },
 } as const;
 

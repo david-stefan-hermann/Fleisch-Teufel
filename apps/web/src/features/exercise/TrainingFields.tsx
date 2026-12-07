@@ -183,7 +183,6 @@ export function TrainingKcal({
   weightKg,
   minutes,
   marks = [],
-  tone = 'exercise',
 }: {
   label?: string;
   computed: number;
@@ -193,8 +192,6 @@ export function TrainingKcal({
   weightKg: number;
   minutes: number | null;
   marks?: string[];
-  /** Blue for trainings, green for the steps from Apple Health. */
-  tone?: 'exercise' | 'steps';
 }) {
   return (
     <ComputedValueField
@@ -205,7 +202,7 @@ export function TrainingKcal({
       onOwnChange={onOwnChange}
       unit="kcal"
       decimals={0}
-      tone={tone}
+      tone="exercise"
       error={validOwnKcal(own) ? null : `0 bis ${fmt0(MAX_TRAINING_KCAL)} kcal.`}
       note={
         <>

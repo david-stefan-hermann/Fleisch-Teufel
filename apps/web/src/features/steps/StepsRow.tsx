@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 export const fmtKm = (m: number) => `${fmt1(m / 1000)} km`;
 
 /**
- * Content of the steps row (also in the shared day image): green footprints, "8.432 Schritte", the
+ * Content of the steps row (also in the shared day image): blue footprints like the trainings, "8.432 Schritte", the
  * distance (and "nicht angerechnet" when steps do not count), the kcal.
  */
 export function StepsRowBody({
@@ -26,7 +26,7 @@ export function StepsRowBody({
 }) {
   return (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-steps/15 text-steps">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-exercise/15 text-exercise-text">
         <Footprints className="size-4" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
@@ -40,7 +40,7 @@ export function StepsRowBody({
           )}
         </div>
       </div>
-      <div className="tabular font-semibold text-steps">+{fmt0(entry.kcal)}</div>
+      <div className="tabular font-semibold text-exercise">+{fmt0(entry.kcal)}</div>
     </>
   );
 }

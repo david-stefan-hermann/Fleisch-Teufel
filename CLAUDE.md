@@ -630,12 +630,12 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   report minutes; `settings.addStepsCalories` (null = on, switch under Mehr) credits them apart from trainings
   (`creditOf`, `creditedTrainingKcal`, `DaySummary.creditedKcal`, `dayBudget(r, exercise, steps)`; the
   expenditure estimate subtracts steps only while they are credited). Diary: `StepsRow` first in the training
-  card (green `--steps`, swipe left deletes, no copy; `StepsRowBody` also in the day image), page
-  `/steps/$date` (`features/steps/StepsPage.tsx`: data, kcal via `TrainingKcal tone="steps"`, delete asks),
+  card (blue like the trainings, `--exercise`; swipe left deletes, no copy; `StepsRowBody` also in the day image), page
+  `/steps/$date` (`features/steps/StepsPage.tsx`: data, kcal via `TrainingKcal`, delete asks),
   `/exercise-entry` of a steps entry redirects there, trash section "Schritte" (`trashedSteps`), daily CSV
   columns "Schritte" and "Distanz (m)". Mehr → Schritte (`StepsSettingsPage`): token shown once, replace and
   delete with a dialog, the shortcut's actions as numbered steps, "Eintragen ab". Fetching (`lib/steps.ts`
-  `runStepsShortcut`, iPhone with a configured access only, status cached in `kv` `steps.status`; green footprints
+  `runStepsShortcut`, iPhone with a configured access only, status cached in `kv` `steps.status`; blue footprints
   in the training card header, pulsing while it waits, ↻ on the steps page, "Jetzt abrufen" in the settings; the
   steps row has no button): opens `shortcuts://run-shortcut?name=Fleisch-Teufel%20Schritte`, polls
   `GET /api/steps/status` every 2 s up to 30 s after the app is visible again until `lastUsedAt` is after the tap,
