@@ -6,6 +6,9 @@ lokal: `docs/research/2026-11-bolus-mahlzeiten.md`, `research_notes/2026-12-bolu
 `research_notes/2026-12-bolus-faustregeln-vorlauf.md`. **Diese drei Dateien nie committen** (Arztnotizen). Der Plan
 selbst und der Code dürfen ins öffentliche Repo (Entscheidung des Nutzers 2026-12-07).
 
+**Status 2026-12-07:** Blöcke 1 bis 6 umgesetzt (nicht gepusht). Abweichungen und offene Punkte im Abschnitt
+„Umsetzung“ am Ende.
+
 ## Ziel
 
 Ein Nutzer (Typ 1, t:slim X2 mit Control-IQ, Dexcom G7, NovoRapid, Zucker in **mmol/l**) sieht an jeder Tagesmahlzeit,
@@ -201,3 +204,17 @@ nach `text-steps`, `bg-steps`, `tone="steps"`) auf die Trainingsfarben umstellen
 Lies CLAUDE.md, diesen Plan, den Mockup v6 und die drei lokalen Forschungsdateien. Blöcke 1 bis 6 der Reihe nach,
 ein Commit je Block, die Forschungsdateien und den Mockup nie committen (`.git/info/exclude`). Abweichungen vom Plan
 melden statt still entscheiden. Nicht pushen ohne Wort des Nutzers.
+
+## Umsetzung (2026-12-07)
+
+- Saft in BLS-Gruppe F (Orangen-, Traubensaft, Einheit g) und Getränke ohne Gruppe zählen über Namen als schnell und
+  als Getränk (`drinkNames`: Saft, Nektar, Limo, Cola, Eistee, Energy, Schorle). Hülsenfrüchte auch über Namen
+  (Linsen, Bohnen, Kichererbsen), damit Gerichte der Gruppe X wie „Linsensuppe“ langsam werden.
+- Süßwaren (S) gelten als schnell bis 0,1 g Fett je g Kohlenhydrate (Konfitüre ja, Schokolade und Eis nein).
+- Die Tabellentests laufen in `apps/api/test/bolus-rules.test.ts` (dort liegt die BLS-Datei); BLS hat keine Pizza
+  Salami und keinen Energy Drink: Pizza Margherita 350 g und ein Energy Drink mit festen Zahlen.
+- `features` kommt neben `user` aus `/api/auth/me`; Login und Registrierung bleiben unverändert, die App fragt `/me`
+  ohnehin gleich danach. `BOLUS_ACCOUNTS` steht als Beispiel in `deploy/.env.example` und als Kommentar in der
+  Compose-Datei (die Variablen kommen dort aus `.env`).
+- Auswertung: Toleranzen und Schwellen der Nextcloud-Doku übernommen (Tabelle in `tools/bolus-report/README.md`),
+  dazu eigene Schwellen für die Hinweise. Klasse und Empfehlung rechnet `advice.ts` mit dem Code der App.

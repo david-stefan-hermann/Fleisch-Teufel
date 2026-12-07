@@ -39,3 +39,7 @@ user-input/
 
 # Figure packs built with tools/skin-pack (pictures may not be passed on)
 /skins/
+
+# Python (tools/bolus-report)
+__pycache__/
+.pytest_cache/
