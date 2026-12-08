@@ -274,6 +274,9 @@ export type FoodEntry = z.infer<typeof foodEntrySchema>;
 /** Classes of the bolus rules (`bolus.ts`), first match wins in this order. */
 export const BOLUS_KINDS = ['pizza', 'fatty', 'fast', 'slow', 'normal'] as const;
 
+/** The glucose row the person marked the meal's start with: under 3,9; 3,9 to 5,6 or falling; above 5,6. */
+export const BOLUS_GLUCOSE = ['low', 'falling', 'steady'] as const;
+
 /** A confirmed bolus advice of a diary meal (`diaryMeals.bolus`); see `bolus.ts`. */
 export const diaryMealBolusSchema = z.object({
   /** Version of the rules (`BOLUS_RULES`). */
@@ -288,8 +291,10 @@ export const diaryMealBolusSchema = z.object({
   nowPct: z.number().int().min(1).max(100),
   /** 0 = nothing extended. */
   extendedMin: z.number().int().min(0).max(480),
-  /** The moment of "Ich esse jetzt" (the meal's `eatenAt` when it was set). */
+  /** The moment the meal's start was marked (the meal's `eatenAt` when it was set). */
   confirmedAt: z.number().int().nonnegative(),
+  /** The glucose row tapped; null for a bolus of the first version of the panel (one check for all rows). */
+  glucose: z.enum(BOLUS_GLUCOSE).nullable().default(null),
 });
 export type DiaryMealBolus = z.infer<typeof diaryMealBolusSchema>;
 
@@ -309,7 +314,7 @@ export const diaryMealSchema = z.object({
   /** The person set the time: a day from before meals had times sorts by time from then on. */
   timeEdited: z.boolean().default(false),
   /**
-   * The bolus advice the person confirmed with "Ich esse jetzt" (`bolus.ts`), frozen: it keeps its values
+   * The bolus advice the person confirmed by marking the meal's start with a glucose row (`bolus.ts`), frozen: it keeps its values
    * when the rules or the entries change. Null (default, older records): no bolus confirmed.
    */
   bolus: diaryMealBolusSchema.nullable().default(null),

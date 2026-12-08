@@ -187,6 +187,23 @@ class TestFollowed:
         at_five_ok = glucose_metrics(b.at, flat(b.at - HOUR, mgdl=90), [], [])
         assert judge(m, b, at_five_ok, True, RULES[1], []).lead_ok is True
 
+    def test_the_marked_row_counts_and_is_checked_against_the_g7(self):
+        # Marked "3,9 bis 5,6 oder fallend": at most 5 min, whatever the G7 said.
+        m = meal(advice={**NORMAL, "glucose": "falling"}, confirmed=T0)
+        b = Bolus(id=1, at=T0 - 15 * MIN, carbs=40)
+        steady = glucose_metrics(b.at, flat(b.at - HOUR, mgdl=130), [], [])
+        j = judge(m, b, steady, True, RULES[1], [])
+        assert j.lead_ok is False and j.row_fits is False
+        on_time = Bolus(id=2, at=T0 - 4 * MIN, carbs=40)
+        at_five = glucose_metrics(on_time.at, flat(on_time.at - HOUR, mgdl=90), [], [])
+        j = judge(m, on_time, at_five, True, RULES[1], [])
+        assert j.lead_ok and j.row_fits
+        # Marked "unter 3,9": eat first, the check (first bite) comes before the bolus.
+        low = meal(advice={**NORMAL, "glucose": "low"}, confirmed=T0)
+        after = Bolus(id=3, at=T0 + 10 * MIN, carbs=40)
+        assert judge(low, after, None, True, RULES[1], []).lead_ok
+        assert judge(low, after, None, True, RULES[1], []).row_fits is None
+
     def test_no_lead_without_the_check_or_with_a_suspect_clock(self):
         b = Bolus(id=1, at=T0 - 10 * MIN, carbs=40)
         assert judge(meal(), b, None, True, RULES[1], []).lead_min is None

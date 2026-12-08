@@ -24,7 +24,7 @@ Feste Einstellungen (Version 1, Konstanten oben in `analysis.py`):
 | Zuordnung      | Mahlzeitenbolus (KH über 0, nicht automatisch) 2 Std. vor bis 1 Std. nach Haken bzw. Uhrzeit                                                                                   |
 | KH-Gegenprobe  | Abweichung höchstens 30 % oder 15 g, das Größere                                                                                                                               |
 | Uhrenprüfung   | Zeitumstellung bis zur nächsten Uhrzeit-Änderung an der Pumpe; 5 Mahlzeiten mit Median über 45 Min. vom Gesamtmedian                                                           |
-| befolgt        | Vorlauf ±5 Min. (nach der Zucker-Zeile beim Bolus), Sofortanteil ±10 Prozentpunkte, Dauer ±30 Min.                                                                             |
+| befolgt        | Vorlauf ±5 Min. (nach der getippten Zucker-Zeile, ohne sie nach dem G7 beim Bolus), Sofortanteil ±10 Prozentpunkte, Dauer ±30 Min.                                             |
 | G7-Lücken      | mehr als 20 % fehlende Werte in 0 bis 5 Std.: keine Zuckerkennzahlen                                                                                                           |
 | fallend        | Trend ab −1 mg/dl pro Minute (Dexcom ↘)                                                                                                                                        |
 | zu wenig Daten | unter 10 Mahlzeiten je Zeile                                                                                                                                                   |

@@ -6,10 +6,11 @@
  */
 import type { ISODate } from './dates.js';
 import { N, type NutrientMap } from './nutrients.js';
-import { BOLUS_KINDS, type DiaryMealBolus, type EntrySource } from './schemas.js';
+import { BOLUS_GLUCOSE, BOLUS_KINDS, type DiaryMealBolus, type EntrySource } from './schemas.js';
 import { searchKey } from './search.js';
 
 export type BolusKind = (typeof BOLUS_KINDS)[number];
+export type BolusGlucose = (typeof BOLUS_GLUCOSE)[number];
 
 export interface BolusClassRule {
   /** Minutes between bolus and the first bite; never above `MAX_BOLUS_LEAD_MIN`. */
@@ -247,8 +248,8 @@ export function bolusChanged(
   return Math.abs(advice.carbsG - frozen.carbsG) >= 1 || advice.kind !== frozen.kind;
 }
 
-/** The values to store when the person confirms the advice at `now`. */
-export function freezeBolus(advice: BolusAdvice, now: number): FrozenBolus {
+/** The values to store when the person marks the meal's start at `now` with the glucose row `glucose`. */
+export function freezeBolus(advice: BolusAdvice, now: number, glucose: BolusGlucose): FrozenBolus {
   return {
     rules: advice.rules,
     kind: advice.kind,
@@ -260,6 +261,7 @@ export function freezeBolus(advice: BolusAdvice, now: number): FrozenBolus {
     nowPct: advice.nowPct,
     extendedMin: advice.extendedMin,
     confirmedAt: now,
+    glucose,
   };
 }
 
@@ -297,9 +299,26 @@ export function bolusSplitDetail(b: BolusTiming): string {
   return b.extendedMin > 0 ? `${100 - b.nowPct} % über ${bolusDuration(b.extendedMin)}` : 'sofort';
 }
 
-/** "65 g KH · direkt vorher · 70/30 über 2 Std." / "40 g KH · 10 Min. vorher · sofort". */
-export function bolusShort(b: BolusTiming & Pick<FrozenBolus, 'carbsG'>): string {
-  const when = `${bolusLead(b.leadMin)} vorher`;
+/**
+ * The lead of a glucose row for a class lead: null = eat first, then bolus; "falling" at most
+ * `cappedLeadMin`; "steady" the class value. Never above `MAX_BOLUS_LEAD_MIN`.
+ */
+export function bolusGlucoseLead(glucose: BolusGlucose, leadMin: number, rules: BolusRules): number | null {
+  const lead = Math.min(leadMin, MAX_BOLUS_LEAD_MIN);
+  if (glucose === 'low') return null;
+  return glucose === 'falling' ? Math.min(rules.glucose.cappedLeadMin, lead) : lead;
+}
+
+/**
+ * "65 g KH · direkt vorher · 70/30 über 2 Std." / "40 g KH · 10 Min. vorher · sofort"; with a marked
+ * glucose row its lead ("5 Min. vorher", "erst essen").
+ */
+export function bolusShort(
+  b: BolusTiming & Pick<FrozenBolus, 'carbsG'> & Partial<Pick<FrozenBolus, 'glucose' | 'rules'>>,
+): string {
+  const rules = b.glucose ? (b.rules && bolusRulesVersion(b.rules)) || BOLUS_RULES[0]! : null;
+  const lead = b.glucose && rules ? bolusGlucoseLead(b.glucose, b.leadMin, rules) : b.leadMin;
+  const when = lead === null ? 'erst essen' : `${bolusLead(lead)} vorher`;
   const split =
     b.extendedMin > 0 ? `${b.nowPct}/${100 - b.nowPct} über ${bolusDuration(b.extendedMin)}` : 'sofort';
   return `${b.carbsG} g KH · ${when} · ${split}`;
@@ -323,32 +342,46 @@ function mmol(v: number): string {
 
 /** One row of the list by glucose and trend; nothing is highlighted (the app knows no glucose). */
 export interface BolusGlucoseRow {
+  /** The row's band, for the rows the meal's start can be marked with; null for notes below them. */
+  glucose: BolusGlucose | null;
   condition: string;
   /** Dexcom arrows after the condition. */
   arrows: 'falling' | 'steady' | null;
   action: string;
 }
 
-/** The rows by glucose (mmol/l) and trend for a class. */
+/** The rows by glucose (mmol/l) and trend for a class: the three bands first, then notes. */
 export function bolusGlucoseRows(
   b: Pick<FrozenBolus, 'leadMin' | 'extendedMin' | 'drink'>,
   rules: BolusRules,
 ): BolusGlucoseRow[] {
   const g = rules.glucose;
-  const capped = b.leadMin === 0 ? 'direkt' : `höchstens ${Math.min(g.cappedLeadMin, b.leadMin)} Min.`;
+  const falling = bolusGlucoseLead('falling', b.leadMin, rules);
   const rows: BolusGlucoseRow[] = [
-    { condition: `unter ${mmol(g.lowMmol)}`, arrows: null, action: 'erst essen, dann bolen' },
-    { condition: `${mmol(g.lowMmol)} bis ${mmol(g.steadyFromMmol)} oder`, arrows: 'falling', action: capped },
+    { glucose: 'low', condition: `unter ${mmol(g.lowMmol)}`, arrows: null, action: 'erst essen, dann bolen' },
     {
+      glucose: 'falling',
+      condition: `${mmol(g.lowMmol)} bis ${mmol(g.steadyFromMmol)} oder`,
+      arrows: 'falling',
+      action: falling === 0 ? 'direkt' : `höchstens ${falling} Min.`,
+    },
+    {
+      glucose: 'steady',
       condition: `über ${mmol(g.steadyFromMmol)} und`,
       arrows: 'steady',
-      action: bolusLead(Math.min(b.leadMin, MAX_BOLUS_LEAD_MIN)),
+      action: bolusLead(bolusGlucoseLead('steady', b.leadMin, rules)!),
     },
   ];
   if (b.extendedMin > 0)
-    rows.push({ condition: 'fällt während der Verzögerung', arrows: null, action: 'Verzögerung abbrechen' });
+    rows.push({
+      glucose: null,
+      condition: 'fällt während der Verzögerung',
+      arrows: null,
+      action: 'Verzögerung abbrechen',
+    });
   if (b.drink)
     rows.push({
+      glucose: null,
       condition: 'über längere Zeit getrunken',
       arrows: null,
       action: 'über die Trinkdauer verzögern',

@@ -79,8 +79,9 @@ endgültig gelöscht, siehe oben; `null` = wird im Papierkorb gezeigt, solange `
 Schritte-Eintrags, sonst `null`), `settings.stepsMinimum` (ab wie vielen Schritten ein Tag einen Eintrag bekommt,
 `null` = 1 000) und `settings.addStepsCalories` (Schritte aufs Ziel anrechnen, `null` = ja).
 
-`diaryMeals.bolus` (die mit „Ich esse jetzt“ bestätigte Bolus-Empfehlung einer Mahlzeit, eingefroren: Regelversion,
-Klasse, Kohlenhydrate, Fett, Eiweiß, Vorlauf, Aufteilung, `confirmedAt`; `null` = keine). Ältere App-Versionen
+`diaryMeals.bolus` (die Bolus-Empfehlung einer Mahlzeit, eingefroren, sobald der Essbeginn über eine Zucker-Zeile
+markiert wurde: Regelversion, Klasse, Kohlenhydrate, Fett, Eiweiß, Vorlauf, Aufteilung, `confirmedAt`, `glucose` =
+die getippte Zeile `low`/`falling`/`steady`, `null` bei einem Bolus des ersten Panels mit einem Haken; `null` = keine). Ältere App-Versionen
 behalten das Feld: der Pull speichert den Datensatz, wie er kommt, und jede Änderung einer Mahlzeit schreibt über
 den gespeicherten Datensatz (`upsertRecord`/`patchRecord`).
 

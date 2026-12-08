@@ -729,11 +729,13 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   grams, no advice below `minCarbsG` 10): pizza, fatty, fast, slow, normal (first match; fast and slow by BLS group
   and folded names, never by sugar), lead at most `MAX_BOLUS_LEAD_MIN` 15, carbs always 100 %, never insulin units.
   Diary (`features/diary/bolus`, `useBolusAdvice`): the syringe before ⋯ opens the panel under the entries (also on
-  `/diary-meal`); the round check "Ich esse jetzt" (today only, `confirmBolus` in `db/bolus.ts`) freezes the advice
-  into the synced `diaryMeals.bolus` and sets `eatenAt` to that moment with `timeEdited` (a meal without a record is
+  `/diary-meal`); each of the three glucose rows (`bolusGlucoseRows`, band `low`/`falling`/`steady`) is a row with
+  the round check that marks the meal's start at the first bite (today only, `confirmBolus` in `db/bolus.ts`): it
+  freezes the advice with the tapped row (`bolus.glucose`, its lead via `bolusGlucoseLead`) into the synced
+  `diaryMeals.bolus` and sets `eatenAt` to that moment with `timeEdited` (a meal without a record is
   written under its `dm:` id); `MealStamp marked` shows that time in `--bolus` (indigo) with a syringe pill. The
   bolus row (not a diary entry: never dragged or copied; not in the day image, CSV or reports, the JSON backup
-  carries the field) shows `bolusShort`, "geändert" when
+  carries the field) shows `bolusShort` (the lead of the marked row), "geändert" when
   `bolusChanged`, swipe left `removeBolus` (the time stays) with undo. `tools/bolus-report` evaluates it against
   the pump (Block 6 of the plan). The research files (`docs/research/2026-11-bolus-mahlzeiten.md`, `research_notes/`)
   and the mockup hold doctor's notes: never commit them (`.git/info/exclude`).

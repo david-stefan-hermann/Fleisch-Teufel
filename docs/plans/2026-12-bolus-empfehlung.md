@@ -49,8 +49,11 @@ G7-Daten gegen die bestätigten Mahlzeiten aus, damit die Regeln geprüft und na
     Spritzen-Schwelle erreicht. Tipp klappt das Panel unter den Einträgen auf (über „Zuletzt hier“), noch ein Tipp zu.
   - Panel: Klasse mit Auslöser als Daten („Fett 36 g · Eiweiß 35 g“), drei Zahlen (Kohlenhydrate, Spritzen,
     Aufteilung) im Muster der Karte „Letzte Woche“, darunter die Zucker-Zeilen, rechts oben der runde Haken.
-  - **Haken** „Ich esse jetzt“ (aria-label): 32 px Kreis in `--bolus`, 44 px Tippfläche über `after:` (Muster
+  - **Haken** „Ich esse jetzt“ (aria-label; seit 2026-12-08 ersetzt durch die Zucker-Zeilen, Abschnitt
+    „Überarbeitung“ am Ende): 32 px Kreis in `--bolus`, 44 px Tippfläche über `after:` (Muster
     `InlineTarget`), nur auf dem **heutigen Tag der App** (`today()`); an anderen Tagen ist das Panel nur zum Ansehen.
+  - Der Haken wird **beim ersten Bissen** getippt, nicht beim Bolus (Ablauf: Spritze antippen, Empfehlung lesen, an der
+    Pumpe bolen, Vorlauf abwarten, beim Essbeginn Haken). Nur so ist Haken-Zeit minus Pumpen-Bolus der echte Vorlauf.
   - Der Haken **friert die Empfehlung ein** und setzt die **Uhrzeit der Tagesmahlzeit** auf diesen Moment (immer, auch
     über eine von Hand gesetzte Zeit; `timeEdited: true`). Toast „Bolus eingetragen, 12:34“ mit Rückgängig.
   - Danach eine **Bolus-Zeile** unter den Einträgen in Größe einer Lebensmittelzeile: Symbol links, Titel „Bolus“,
@@ -218,3 +221,19 @@ melden statt still entscheiden. Nicht pushen ohne Wort des Nutzers.
   Compose-Datei (die Variablen kommen dort aus `.env`).
 - Auswertung: Toleranzen und Schwellen der Nextcloud-Doku übernommen (Tabelle in `tools/bolus-report/README.md`),
   dazu eigene Schwellen für die Hinweise. Klasse und Empfehlung rechnet `advice.ts` mit dem Code der App.
+
+## Überarbeitung 2026-12-08: Essbeginn über die Zucker-Zeilen
+
+Wunsch des Nutzers: statt des einen Hakens „Ich esse jetzt“ markiert ein Tipp auf eine der drei Zucker-Zeilen den
+Essbeginn, und die genutzte Zeile wird vermerkt.
+
+- Die drei Zeilen (unter 3,9; 3,9 bis 5,6 oder ↓ ↘; über 5,6 und → ↗ ↑) sind auf dem heutigen Tag der App je eine
+  antippbare Zeile (`rowClass`) mit dem runden Haken in `--bolus` rechts; die Zusatzzeilen (Verzögerung abbrechen,
+  Trinkdauer) bleiben Text. An anderen Tagen nur zum Ansehen.
+- Der Tipp tut, was der Haken tat (einfrieren, Uhrzeit auf jetzt, Toast mit Rückgängig), und speichert die Zeile in
+  `diaryMeals.bolus.glucose` (`low`/`falling`/`steady`; `null` bei Boli vom 2026-12-07 mit dem einen Haken). Keine
+  neue Regelversion: die Regeln sind unverändert.
+- Ein bestätigter Bolus zeigt im Panel den Haken an der getippten Zeile; die Bolus-Zeile und „Gespeichert:“ nennen
+  den Vorlauf dieser Zeile („5 Min. vorher“, „erst essen“).
+- Auswertung: der Vorlauf wird gegen die getippte Zeile geprüft (ohne sie wie bisher nach dem G7 beim Bolus); passt
+  die getippte Zeile nicht zum G7, steht „Zeile passt nicht zum G7“ in den Markierungen.

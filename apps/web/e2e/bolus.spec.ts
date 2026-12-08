@@ -53,7 +53,7 @@ async function swipeLeft(page: Page, row: Locator) {
   await page.mouse.up();
 }
 
-test('bolus advice: syringe, panel, check sets the time, "geändert", swipe deletes and undo', async ({
+test('bolus advice: syringe, panel, a glucose row sets the time, "geändert", swipe deletes and undo', async ({
   page,
 }) => {
   await signIn(page, 'bolus-e2e@example.com');
@@ -69,7 +69,7 @@ test('bolus advice: syringe, panel, check sets the time, "geändert", swipe dele
   await expect(card.getByText('direkt', { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('bolus-panel.png') });
 
-  await card.getByRole('button', { name: 'Ich esse jetzt' }).click();
+  await card.getByRole('button', { name: /^Essbeginn bei über 5,6/ }).click();
   const toast = page.getByText(/^Bolus eingetragen, \d\d:\d\d$/);
   await expect(toast).toBeVisible();
   const time = (await toast.textContent())!.slice(-5);
@@ -92,7 +92,7 @@ test('bolus advice: syringe, panel, check sets the time, "geändert", swipe dele
     .click();
   await expect(card.getByText('Gespeichert: 95 g KH · direkt vorher · 70/30 über 3 Std.')).toBeVisible();
   await expect(card.getByText('111 g')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Ich esse jetzt' })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^Essbeginn bei / })).toHaveCount(3);
   await card
     .getByRole('button', { name: /^Bolus/ })
     .first()

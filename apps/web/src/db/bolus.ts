@@ -1,8 +1,9 @@
 /**
- * The bolus of a diary meal on this device (plan `docs/plans/2026-12-bolus-empfehlung.md`): "Ich esse jetzt"
- * freezes the advice into `diaryMeals.bolus` and sets the meal's time to that moment. No `@/` imports.
+ * The bolus of a diary meal on this device (plan `docs/plans/2026-12-bolus-empfehlung.md`): a tap on a glucose
+ * row marks the meal's start, freezes the advice with that row into `diaryMeals.bolus` and sets the meal's time
+ * to that moment. No `@/` imports.
  */
-import { freezeBolus, type BolusAdvice, type DayMeal, type DiaryMeal } from '@ft/shared';
+import { freezeBolus, type BolusAdvice, type BolusGlucose, type DayMeal, type DiaryMeal } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { writeMeal } from './diaryMeals';
 import { patchRecord } from './write';
@@ -11,7 +12,7 @@ import { patchRecord } from './write';
 export type BolusUndo = Pick<DiaryMeal, 'eatenAt' | 'timeEdited' | 'bolus'>;
 
 /**
- * Confirms the advice at `now`: one transaction writes the meal (a meal without a record gets it now
+ * Marks the meal's start at `now` with the glucose row `glucose`: one transaction writes the meal (a meal without a record gets it now
  * under its id, like a time set by hand), `eatenAt = now`, `timeEdited`, the frozen advice. Returns the
  * state before it for undo.
  */
@@ -19,6 +20,7 @@ export async function confirmBolus(
   db: UserDb,
   meal: DayMeal,
   advice: BolusAdvice,
+  glucose: BolusGlucose,
   now: number,
 ): Promise<BolusUndo> {
   return db.transaction('rw', [db.diaryMeals, db.foodEntries, db.outbox], async () => {
@@ -27,7 +29,7 @@ export async function confirmBolus(
     const before: BolusUndo = own
       ? { eatenAt: own.eatenAt, timeEdited: own.timeEdited, bolus: own.bolus ?? null }
       : { eatenAt: meal.eatenAt, timeEdited: meal.timeEdited, bolus: null };
-    await writeMeal(db, meal, { eatenAt: now, timeEdited: true, bolus: freezeBolus(advice, now) });
+    await writeMeal(db, meal, { eatenAt: now, timeEdited: true, bolus: freezeBolus(advice, now, glucose) });
     return before;
   });
 }

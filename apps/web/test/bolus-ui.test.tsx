@@ -90,7 +90,7 @@ function renderInRouter(ui: ReactNode) {
 }
 
 describe('bolus advice of a diary meal', () => {
-  it('opens the advice from the syringe, confirms it, shows the row and marks the time', async () => {
+  it('opens the advice from the syringe, marks the start with a glucose row, shows the row and marks the time', async () => {
     await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
     const live = await renderMeal();
     const syringe = await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' });
@@ -105,9 +105,18 @@ describe('bolus advice of a diary meal', () => {
     expect(within(panel).getByText('30 % über 3 Std.')).toBeTruthy();
     expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
 
-    fireEvent.click(within(panel).getByRole('button', { name: 'Ich esse jetzt' }));
+    // The three glucose rows mark the start; the notes below them do not.
+    const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
+    expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Essbeginn bei unter 3,9: erst essen, dann bolen',
+      'Essbeginn bei 3,9 bis 5,6 oder fallend: direkt',
+      'Essbeginn bei über 5,6 und gleich oder steigend: direkt',
+    ]);
+
+    fireEvent.click(marks[1]!);
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus?.kind).toBe('pizza'));
     const record = (await readDay(sessionDb, DATE))[0]!;
+    expect(record.bolus!.glucose).toBe('falling');
     expect(record.timeEdited).toBe(true);
     expect(record.eatenAt).toBe(record.bolus!.confirmedAt);
     await live.rerender();
@@ -117,16 +126,18 @@ describe('bolus advice of a diary meal', () => {
     expect(screen.getByRole('img', { name: 'Essenszeit' })).toBeTruthy();
   });
 
-  it('a changed meal marks the row, and its panel offers the new advice with a check', async () => {
+  it('a changed meal marks the row, and its panel offers the new advice with the glucose rows', async () => {
     await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
     const live = await renderMeal();
     fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Ich esse jetzt' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Essbeginn bei über 5,6/ }));
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
     await live.rerender();
-    // Unchanged: the frozen values, no check.
+    // Unchanged: the frozen values, the marked row checked, nothing to tap.
     fireEvent.click(await screen.findByRole('button', { name: /^Bolus ?70 g KH/ }));
-    expect(screen.queryByRole('button', { name: 'Ich esse jetzt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Essbeginn bei / })).toBeNull();
+    const check = screen.getByRole('img', { name: 'Essbeginn' });
+    expect(check.closest('li')!.textContent).toContain('über 5,6');
     expect(screen.queryByText('geändert')).toBeNull();
 
     await logEntry('Apfelschorle', { CHO: 16 });
@@ -134,7 +145,7 @@ describe('bolus advice of a diary meal', () => {
     expect(await screen.findByText('geändert')).toBeTruthy();
     expect(screen.getByText('Gespeichert: 70 g KH · direkt vorher · 70/30 über 3 Std.')).toBeTruthy();
     expect(screen.getByText('86 g')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ich esse jetzt' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Essbeginn bei / })).toHaveLength(3);
   });
 
   it('below 10 g of carbs there is no syringe, and none without the feature', async () => {

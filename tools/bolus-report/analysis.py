@@ -270,19 +270,38 @@ def automatic_insulin(start: float, end: float, boluses: list[Bolus], basal: lis
 # ---------- followed ----------
 
 
+ROW_LABEL = {"low": "unter 3,9", "falling": "3,9 bis 5,6 oder fallend", "steady": "über 5,6"}
+
+
+def glucose_row(start_mmol: float | None, start_rate: float | None, rules_glucose: dict) -> str | None:
+    """The glucose row ("low", "falling", "steady") that fit at the bolus by the G7; None without a value."""
+    if start_mmol is None:
+        return None
+    if start_mmol < rules_glucose["lowMmol"]:
+        return "low"
+    falling = start_rate is not None and start_rate <= FALLING_MGDL_PER_MIN
+    if start_mmol <= rules_glucose["steadyFromMmol"] or falling:
+        return "falling"
+    return "steady"
+
+
+def row_lead(row: str, lead: float, rules_glucose: dict) -> float | None:
+    """The lead of a glucose row (None: eat first). Rows as in the app's panel (`bolusGlucoseLead`)."""
+    if row == "low":
+        return None
+    return min(lead, rules_glucose["cappedLeadMin"]) if row == "falling" else lead
+
+
 def expected_lead(
     shown: dict, start_mmol: float | None, start_rate: float | None, rules_glucose: dict
 ) -> tuple[str, float | None]:
-    """The glucose row that fit at the bolus and its lead (None: eat first). Rows as in the app's panel."""
+    """The glucose row to judge by and its lead (None: eat first): the row the meal's start was marked
+    with, else the one that fit at the bolus by the G7 (a bolus of the first panel, one check for all)."""
     lead = shown["leadMin"]
-    if start_mmol is None:
+    row = shown.get("glucose") or glucose_row(start_mmol, start_rate, rules_glucose)
+    if row is None:
         return ("unbekannt", lead)
-    if start_mmol < rules_glucose["lowMmol"]:
-        return ("unter 3,9", None)
-    falling = start_rate is not None and start_rate <= FALLING_MGDL_PER_MIN
-    if start_mmol <= rules_glucose["steadyFromMmol"] or falling:
-        return ("3,9 bis 5,6 oder fallend", min(lead, rules_glucose["cappedLeadMin"]))
-    return ("über 5,6", lead)
+    return (ROW_LABEL[row], row_lead(row, lead, rules_glucose))
 
 
 @dataclass
@@ -291,6 +310,8 @@ class Followed:
     lead_ok: bool | None
     split_ok: bool
     cancelled: bool
+    # The marked glucose row against the G7 at the bolus: False = another row fit (None: nothing to compare).
+    row_fits: bool | None = None
 
     @property
     def followed(self) -> bool:
@@ -308,6 +329,9 @@ def judge(
     shown = meal.shown or {}
     lead = None
     lead_ok = None
+    row_fits = None
+    if shown.get("glucose") and metrics and metrics.start_mmol is not None:
+        row_fits = shown["glucose"] == glucose_row(metrics.start_mmol, metrics.start_rate, rules_glucose)
     if meal.confirmed_at is not None and clock_ok:
         lead = (meal.confirmed_at - bolus.at) / MIN
         _, want = expected_lead(
@@ -332,7 +356,7 @@ def judge(
             split_ok = split_ok and fell
     else:
         split_ok = not bolus.extended
-    return Followed(lead, lead_ok, split_ok, bolus.extended_cancelled)
+    return Followed(lead, lead_ok, split_ok, bolus.extended_cancelled, row_fits)
 
 
 # ---------- confounders ----------

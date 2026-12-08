@@ -41,7 +41,7 @@ export interface BolusState {
   rules: BolusRules;
   /** The syringe in the header: no bolus yet and enough carbs, or the panel is open. */
   syringe: boolean;
-  /** "Ich esse jetzt" only on the app's today, and only for advice not confirmed yet. */
+  /** The glucose rows mark the meal's start only on the app's today, and only for advice not confirmed yet. */
   canConfirm: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;

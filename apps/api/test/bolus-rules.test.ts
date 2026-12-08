@@ -133,11 +133,11 @@ describe('bolus advice v1', () => {
 describe('glucose rows', () => {
   it('fatty: direct, plus the cancel row', () => {
     const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v1);
-    expect(rows.map((r) => [r.condition, r.action])).toEqual([
-      ['unter 3,9', 'erst essen, dann bolen'],
-      ['3,9 bis 5,6 oder', 'direkt'],
-      ['über 5,6 und', 'direkt'],
-      ['fällt während der Verzögerung', 'Verzögerung abbrechen'],
+    expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
+      ['low', 'unter 3,9', 'erst essen, dann bolen'],
+      ['falling', '3,9 bis 5,6 oder', 'direkt'],
+      ['steady', 'über 5,6 und', 'direkt'],
+      [null, 'fällt während der Verzögerung', 'Verzögerung abbrechen'],
     ]);
   });
 
@@ -154,7 +154,20 @@ describe('glucose rows', () => {
 
 describe('frozen bolus', () => {
   const lunch = [bls('U952000', 150), bls('X654042', 130)];
-  const frozen = freezeBolus(bolusAdvice(lunch, v1)!, 1_000);
+  const frozen = freezeBolus(bolusAdvice(lunch, v1)!, 1_000, 'steady');
+
+  it('keeps the glucose row it was marked with, and its lead in the short form', () => {
+    const normal = bolusAdvice([other('Brot', { carbs: 50, fat: 2, protein: 8 }, 100)], v1)!;
+    expect(normal.leadMin).toBe(10);
+    expect(freezeBolus(normal, 1_000, 'falling')).toMatchObject({ glucose: 'falling', leadMin: 10 });
+    expect(bolusShort(freezeBolus(normal, 1_000, 'steady'))).toBe('50 g KH · 10 Min. vorher · sofort');
+    expect(bolusShort(freezeBolus(normal, 1_000, 'falling'))).toBe('50 g KH · 5 Min. vorher · sofort');
+    expect(bolusShort(freezeBolus(normal, 1_000, 'low'))).toBe('50 g KH · erst essen · sofort');
+    // A bolus of the first panel (one check, no row) says the class lead.
+    expect(bolusShort({ ...freezeBolus(normal, 1_000, 'low'), glucose: null })).toBe(
+      '50 g KH · 10 Min. vorher · sofort',
+    );
+  });
 
   it('is unchanged by the same entries', () => {
     expect(bolusChanged(frozen, bolusAdvice(lunch, v1))).toBe(false);
