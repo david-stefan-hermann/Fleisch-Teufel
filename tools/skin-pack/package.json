@@ -8,7 +8,7 @@
     "pack": "node build.mjs"
   },
   "dependencies": {
-    "fflate": "^0.8.3",
-    "sharp": "^0.35.5"
+    "fflate": "^0.8.4",
+    "sharp": "^0.35.6"
   }
 }
