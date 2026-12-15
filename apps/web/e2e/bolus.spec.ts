@@ -74,7 +74,9 @@ test('bolus advice: syringe, panel, a glucose row sets the time, "geändert", sw
   await expect(toast).toBeVisible();
   const time = (await toast.textContent())!.slice(-5);
   await expect(
-    page.getByRole('button', { name: new RegExp(`^Mittagessen um ${time}, Uhrzeit ändern$`) }),
+    page.getByRole('button', {
+      name: new RegExp(`^Mittagessen um ${time}(, Nacht auf [^,]+)?, Uhrzeit ändern$`),
+    }),
   ).toBeVisible();
   await expect(page.getByRole('img', { name: 'Essenszeit' })).toBeVisible();
   const row = card.getByRole('button', { name: /^Bolus\s*95 g KH · direkt vorher · 70\/30 über 3 Std\.$/ });
@@ -105,7 +107,9 @@ test('bolus advice: syringe, panel, a glucose row sets the time, "geändert", sw
   await expect(card.getByText('Bolus', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Essenszeit' })).toHaveCount(0);
   await expect(
-    page.getByRole('button', { name: new RegExp(`^Mittagessen um ${time}, Uhrzeit ändern$`) }),
+    page.getByRole('button', {
+      name: new RegExp(`^Mittagessen um ${time}(, Nacht auf [^,]+)?, Uhrzeit ändern$`),
+    }),
   ).toBeVisible();
   await expect(card.getByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' })).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
