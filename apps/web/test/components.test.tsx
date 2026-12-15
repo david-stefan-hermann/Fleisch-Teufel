@@ -1927,12 +1927,12 @@ describe('useClipboard', () => {
         kind: 'training',
         name: 'Radfahren',
         parts: [],
-        copiedAt: Date.now() - CLIPBOARD_TTL_MS + 300,
+        copiedAt: Date.now() - CLIPBOARD_TTL_MS + 200,
       },
     });
     render(<Shown />);
     expect(await screen.findByText('Radfahren')).toBeTruthy();
-    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined(), { timeout: 2000 });
+    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined(), { timeout: 5000 });
     expect(await screen.findByText('leer')).toBeTruthy();
   });
 

@@ -208,6 +208,8 @@ export function useDaySuggestions(date: ISODate): Map<string, MealSuggestions> |
   return useLiveQuery(() => daySuggestions(db, date), [db, date]);
 }
 
+const PRUNE_MARGIN_MS = 1000;
+
 /**
  * The diary clipboard on this device (`db/clipboard.ts`); null when empty or expired, undefined while
  * loading. Deletes the content once it expires (a timer, and on return to the app: iOS stops timers in
@@ -223,9 +225,11 @@ export function useClipboard(): AnyClipboard | null | undefined {
   }, [db]);
   useEffect(() => {
     if (copiedAt === undefined) return;
+    // A timer may fire a moment early against `Date.now()`; the content would then not count as
+    // expired yet and stay until the app is shown again. A second later is safe.
     const timer = setTimeout(
       () => void pruneClipboard(db),
-      Math.max(0, copiedAt + CLIPBOARD_TTL_MS - Date.now()),
+      Math.max(0, copiedAt + CLIPBOARD_TTL_MS - Date.now()) + PRUNE_MARGIN_MS,
     );
     const onVisible = () => {
       if (document.visibilityState === 'visible') void pruneClipboard(db);
