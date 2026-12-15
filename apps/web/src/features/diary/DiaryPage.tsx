@@ -105,6 +105,7 @@ export function DiaryPage() {
           </label>
         </span>
       }
+      docTitle={`Tagebuch, ${longDate}`}
       actions={
         // Cloud, clipboard (while something is copied), share.
         <>

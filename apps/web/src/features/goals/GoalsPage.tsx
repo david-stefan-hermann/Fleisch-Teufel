@@ -177,7 +177,7 @@ function GoalsForm({
                 type="button"
                 role="tab"
                 aria-selected={selected === i}
-                aria-label={WEEKDAYS_LONG_DE[i]}
+                aria-label={`${WEEKDAYS_LONG_DE[i]}, ${fmt0(days[i]!.kcal)} kcal`}
                 onClick={() => setSelected(i)}
                 className={cn(
                   'flex h-14 flex-col items-center justify-center rounded-lg border text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',

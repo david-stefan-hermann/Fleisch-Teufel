@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { errorMessage } from '@/lib/api';
+import { isComposingKey } from '@/lib/keys';
 
 export type SaveTrainingMode = 'update' | 'new';
 
@@ -108,6 +109,8 @@ function SaveTrainingForm({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
+                  // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
+                  if (isComposingKey(e)) return;
                   void confirm();
                 }
               }}

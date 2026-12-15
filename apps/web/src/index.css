@@ -859,6 +859,63 @@ input[type='date']::-webkit-datetime-edit {
   .ai-dots i {
     animation: none !important;
   }
+  /* Nothing glides, pops or blinks: the button and its side buttons take their place at once, what appears
+     fades in, the last seconds of a recording show in the warning color without blinking. The bar that counts
+     down the open microphone keeps running: it is the information. */
+  .ai-btn,
+  .ai-btn .ai-face,
+  .ai-side {
+    transition: none;
+  }
+  .ai-side button,
+  .ai-bubble {
+    animation-name: ai-fade;
+  }
+  .ai-hear[data-on] i,
+  .ai-shimmer {
+    animation: none;
+  }
+  .ai-btn[data-warn] .ai-time {
+    animation: none;
+    background: var(--ai-listen);
+    color: #fff;
+  }
+}
+
+/* Reduced motion: dialogs, menus and sheets fade in place instead of sliding or zooming. The short fade stays,
+   so the end of the animation still tells Radix when a closing overlay may leave. These rules are unlayered,
+   which is why they win over the animation utilities; vaul adds its styles later, hence `!important` there. */
+@keyframes still-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes still-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='dialog-content'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'] {
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-enter-scale: 1;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
+    --tw-exit-scale: 1;
+  }
+  [data-vaul-drawer][data-state='open'] {
+    animation: still-fade-in 0.15s ease-out !important;
+  }
+  [data-vaul-drawer][data-state='closed'] {
+    animation: still-fade-out 0.15s ease-in forwards !important;
+  }
+  [data-vaul-overlay] {
+    animation-duration: 0.15s !important;
+  }
 }
 
 /* A name too long for its place runs through it (`MarqueeText`). The box reaches 6 px to the left, so the
@@ -895,5 +952,42 @@ input[type='date']::-webkit-datetime-edit {
 @media (prefers-reduced-motion: reduce) {
   .marquee[data-running] .marquee-track {
     animation: none;
+  }
+}
+
+/* Contrast themes (Windows, `forced-colors`) replace backgrounds and drop shadows. Focus rings here are shadows
+   and a selection is often only a fill, so both get an outline in the system's highlight color. Colors that are
+   the information (macro shares, progress, excess) keep their own. */
+@media (forced-colors: active) {
+  [aria-current='page'],
+  [aria-selected='true'],
+  [aria-pressed='true'],
+  [role='radio'][aria-checked='true'],
+  [data-state='on'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  [data-slot='switch'] {
+    border-color: ButtonText;
+  }
+  [data-slot='switch'][data-state='checked'] {
+    background-color: Highlight;
+  }
+  [data-slot='switch-thumb'] {
+    background-color: ButtonText;
+  }
+  [role='meter'],
+  [role='meter'] > *,
+  .bg-protein,
+  .bg-carbs,
+  .bg-fat {
+    forced-color-adjust: none;
+  }
+  [role='meter'] {
+    outline: 1px solid CanvasText;
   }
 }

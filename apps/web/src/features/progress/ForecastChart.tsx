@@ -40,7 +40,9 @@ export function ForecastChart({
     observer.current?.disconnect();
     if (!el) return;
     observer.current = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(Math.round(entry.contentRect.width));
+      // A box measured while it is hidden (the section closing) has no width: keep the last real one.
+      const measured = entry ? Math.round(entry.contentRect.width) : 0;
+      if (measured > 0) setWidth(measured);
     });
     observer.current.observe(el);
   }, []);

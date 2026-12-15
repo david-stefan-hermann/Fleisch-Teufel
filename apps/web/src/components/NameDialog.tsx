@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorMessage } from '@/lib/api';
+import { isComposingKey } from '@/lib/keys';
 
 export interface NameDialogProps {
   open: boolean;
@@ -90,6 +91,8 @@ function NameForm({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
+              // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
+              if (isComposingKey(e)) return;
               void confirm();
             }
           }}

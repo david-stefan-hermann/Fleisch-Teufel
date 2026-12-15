@@ -3,11 +3,14 @@ import { ChevronLeft } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { PageFooter } from '@/components/PageFooter';
 import { Button } from '@/components/ui/button';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { goBackOr } from '@/lib/history';
 import { cn } from '@/lib/utils';
 
 interface PageProps {
   title: ReactNode;
+  /** The page's name for the document title when `title` is more than plain text. */
+  docTitle?: string;
   /** Show a back button (history back, or the given fallback path when there is no history). */
   back?: boolean | string;
   actions?: ReactNode;
@@ -25,6 +28,7 @@ interface PageProps {
 
 export function Page({
   title,
+  docTitle,
   back,
   actions,
   children,
@@ -35,6 +39,7 @@ export function Page({
   onBack,
 }: PageProps) {
   const router = useRouter();
+  usePageTitle(docTitle ?? (typeof title === 'string' ? title : undefined));
   const goBack = () => {
     if (onBack) return onBack();
     // Only this app's history counts: a deep link in a tab with other pages must not leave the app.

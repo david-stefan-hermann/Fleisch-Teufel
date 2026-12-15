@@ -17,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { isComposingKey } from '@/lib/keys';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
 import { placeButton } from './place';
@@ -440,6 +441,7 @@ function TextLayer({ controller, state }: { controller: AssistantController; sta
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
+              if (isComposingKey(e)) return;
               controller.tap();
             }
             if (e.key === 'Escape') controller.discard();

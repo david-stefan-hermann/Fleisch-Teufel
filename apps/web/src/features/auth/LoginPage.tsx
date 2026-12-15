@@ -6,6 +6,7 @@ import { useSessionContext } from '@/app/session';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { endpoints, errorMessage } from '@/lib/api';
 import { AppLogo } from '@/components/AppLogo';
 
@@ -19,6 +20,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   // After a successful submit the page navigates itself (register → onboarding).
   const [done, setDone] = useState(false);
+  usePageTitle(mode === 'login' ? 'Anmelden' : 'Konto erstellen');
 
   if (done) return null;
   if (session && !needsReauth) return <Navigate to="/" />;
@@ -72,7 +74,7 @@ export function LoginPage() {
             id="email"
             name="email"
             type="email"
-            autoComplete="email"
+            autoComplete="username"
             spellCheck={false}
             autoCapitalize="none"
             placeholder="du@example.com"
@@ -101,7 +103,7 @@ export function LoginPage() {
           </p>
         )}
         <Button type="submit" size="lg" disabled={busy}>
-          {busy && <LoaderCircle className="animate-spin" aria-hidden />}
+          {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />}
           {mode === 'login'
             ? busy
               ? 'Anmelden…'

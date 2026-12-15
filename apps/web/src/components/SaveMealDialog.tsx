@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { errorMessage } from '@/lib/api';
+import { isComposingKey } from '@/lib/keys';
 import { fmt0 } from '@/lib/format';
 
 export type SaveMealMode = 'new' | 'update';
@@ -124,6 +125,8 @@ function SaveMealForm({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
+                // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
+                if (isComposingKey(e)) return;
                 void confirm();
               }
             }}

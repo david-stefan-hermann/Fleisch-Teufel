@@ -47,7 +47,7 @@ export function HeaderMealPicker({
         <Button
           variant="ghost"
           disabled={disabled}
-          aria-label={`Mahlzeit: ${current.name}`}
+          aria-label={`Mahlzeit: ${current.name}, ${current.eatenAt === null ? 'Neu' : fmtTime(current.eatenAt)}`}
           className="h-11 max-w-[45vw] gap-1 px-2 font-normal has-[>svg]:px-2"
         >
           <span className="flex min-w-0 flex-col items-end leading-tight">

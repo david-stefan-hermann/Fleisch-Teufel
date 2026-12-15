@@ -105,11 +105,19 @@ export function AccountPage() {
             }
           }}
         >
-          <input type="email" autoComplete="username" value={session.user.email} readOnly hidden />
+          <input
+            type="email"
+            name="username"
+            autoComplete="username"
+            value={session.user.email}
+            readOnly
+            hidden
+          />
           <div className="grid gap-1.5">
             <Label htmlFor="pw-current">Aktuelles Passwort</Label>
             <Input
               id="pw-current"
+              name="current-password"
               type="password"
               autoComplete="current-password"
               value={current}
@@ -120,6 +128,7 @@ export function AccountPage() {
             <Label htmlFor="pw-new">Neues Passwort</Label>
             <Input
               id="pw-new"
+              name="new-password"
               type="password"
               autoComplete="new-password"
               value={next}

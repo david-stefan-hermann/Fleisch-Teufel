@@ -92,7 +92,7 @@ export function UploadedSkins() {
           onSelect={() => void choose(s)}
         >
           {(busy === s.id || fetching === s.id) && (
-            <span className="absolute inset-0 animate-pulse rounded-xl bg-background/60" />
+            <span className="absolute inset-0 animate-pulse rounded-xl bg-background/60 motion-reduce:animate-none" />
           )}
         </SkinTile>
       ))}

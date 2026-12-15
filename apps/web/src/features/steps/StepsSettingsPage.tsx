@@ -107,7 +107,10 @@ export function StepsSettingsPage() {
             <div className="grid gap-2 px-4 pt-2 pb-4">
               {ios && (
                 <Button disabled={running} onClick={() => void fetchSteps(db, () => sync.sync())}>
-                  <RefreshCw className={cn(running && 'animate-spin')} aria-hidden />
+                  <RefreshCw
+                    className={cn(running && 'animate-spin motion-reduce:animate-none')}
+                    aria-hidden
+                  />
                   Jetzt abrufen
                 </Button>
               )}

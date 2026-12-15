@@ -92,6 +92,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
           <span className="text-sm font-normal text-muted-foreground">{fmtRelativeDay(date, today)}</span>
         </>
       }
+      docTitle={`${name}, ${fmtRelativeDay(date, today)}`}
       back="/"
       withTabBar={false}
       actions={

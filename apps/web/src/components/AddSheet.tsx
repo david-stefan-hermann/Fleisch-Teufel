@@ -125,6 +125,8 @@ function AddSheet({
     if (open && photo) void router.loadRouteChunk(photo)?.catch(() => {});
   }, [open, router]);
   const go = (fn: () => void) => {
+    // The focus belongs to where the tile leads, not back on the "+".
+    keepFocus.current = true;
     onOpenChange(false);
     fn();
   };
@@ -132,6 +134,8 @@ function AddSheet({
   const { assistantSize } = useAppearance();
   // The assistant's text field takes the focus: closing must not hand it back to the "+".
   const keepFocus = useRef(false);
+  // The sheet takes the focus when it opens (keyboard and screen readers start in it), on its main tile.
+  const primaryTile = useRef<HTMLButtonElement>(null);
   // Three entries, all "… eintragen": food (camera, barcode, and the search behind the magnifier) in
   // the middle and highlighted, where the thumb rests; weight on the left, training on the right.
   const items: {
@@ -171,6 +175,10 @@ function AddSheet({
       {/* On wide screens a centered card instead of a full-width sheet with giant square tiles. */}
       <DrawerContent
         aria-describedby={undefined}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          primaryTile.current?.focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={(e) => {
           if (keepFocus.current) e.preventDefault();
           keepFocus.current = false;
@@ -194,6 +202,7 @@ function AddSheet({
           {items.map((it) => (
             <button
               key={it.label}
+              ref={it.primary ? primaryTile : undefined}
               type="button"
               onClick={() => go(() => void it.run())}
               className={cn(
