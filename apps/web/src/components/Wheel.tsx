@@ -194,7 +194,13 @@ export function Wheel({
   /** Keyboard and taps: straight to the row, reported as final. */
   const jump = (i: number) => {
     const next = clamp(i);
-    if (next === index) return;
+    if (next === index) {
+      // A tap on the chosen row scrolled nothing: it starts no turn (a later scroll by the browser
+      // alone would count as one and report a row). A click only follows a tap, never a swipe.
+      turned.current = false;
+      moved.current = false;
+      return;
+    }
     turned.current = false;
     moved.current = false;
     clearTimeout(timer.current);

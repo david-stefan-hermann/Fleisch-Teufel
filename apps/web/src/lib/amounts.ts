@@ -1,4 +1,4 @@
-import type { Portion } from '@ft/shared';
+import { isPackagePortion, type Portion } from '@ft/shared';
 
 /**
  * Amount math of the amount editor: a wheel on a coarse raster plus a field for any value.
@@ -66,7 +66,8 @@ export const amountKind = (p: Pick<Portion, 'label'>): AmountKind => (isBasePort
 /**
  * Units of the amount editor: the base unit first, then the portions. "100 g" is left out (grams
  * cover it), unless it is the current portion of an older entry.
- * The current portion is always offered, duplicates (same label) only once.
+ * The current portion is always offered, duplicates (same label) only once. Packages come last, after
+ * the household measures: a wheel turned too far would otherwise land on "Packung (1000 g)".
  */
 export function editorPortions(unit: 'g' | 'ml', portions: readonly Portion[], current?: Portion): Portion[] {
   const out: Portion[] = [];
@@ -78,12 +79,15 @@ export function editorPortions(unit: 'g' | 'ml', portions: readonly Portion[], c
     out.push(p);
   };
   add(current && isBasePortion(current) ? current : basePortion(unit));
+  const packages: Portion[] = [];
   for (const p of portions) {
     if (isBasePortion(p)) continue;
     if (HUNDRED_LABEL.test(p.label) && p.label !== current?.label) continue;
     if (!(p.grams > 0)) continue;
-    add(p);
+    if (isPackagePortion(p)) packages.push(p);
+    else add(p);
   }
+  packages.forEach(add);
   if (current) add(current);
   return out;
 }

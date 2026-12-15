@@ -37,13 +37,23 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
   });
 
   /** A parent like the food page: takes every commit, an empty amount disables its button. */
-  function FoodPage({ onCommit, keepEmpty = false }: { onCommit: (a: Amount) => void; keepEmpty?: boolean }) {
-    const [value, setValue] = useState<Amount>({ portion: recipe, quantity: 3 });
+  function FoodPage({
+    onCommit,
+    keepEmpty = false,
+    portions = [gram, recipe],
+    start = { portion: recipe, quantity: 3 },
+  }: {
+    onCommit: (a: Amount) => void;
+    keepEmpty?: boolean;
+    portions?: Portion[];
+    start?: Amount;
+  }) {
+    const [value, setValue] = useState<Amount>(start);
     return (
       <AmountEditor
         name="Eintopf"
         unit="g"
-        portions={[gram, recipe]}
+        portions={portions}
         value={value}
         onChange={setValue}
         onCommit={(a) => {
@@ -86,5 +96,18 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
     expect(onCommit).toHaveBeenLastCalledWith({ portion: recipe, quantity: 3 });
     expect(field().value).toBe('3');
     expect(field().getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('never converts a typed amount above the maximum: the field is empty in the new unit', () => {
+    const onCommit = vi.fn();
+    const piece: Portion = { label: 'Stück', grams: 120 };
+    render(<FoodPage onCommit={onCommit} portions={[gram, piece]} start={{ portion: piece, quantity: 1 }} />);
+    fireEvent.change(field(), { target: { value: '200' } });
+    expect(screen.getByText('Höchstens 99 Portionen.')).toBeTruthy();
+    switchTo(/^Gramm$/);
+    expect(field().value).toBe('');
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    expect(screen.queryByText(/Höchstens/)).toBeNull();
+    expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: null });
   });
 });

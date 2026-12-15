@@ -1805,6 +1805,27 @@ describe('Wheel', () => {
     expect(onSettle).not.toHaveBeenCalled();
     expect(el.scrollTop).toBe(44);
   });
+
+  it('a tap on the chosen row leaves no turn behind: a later scroll nobody turned reports nothing', () => {
+    const onSettle = vi.fn();
+    const onChange = vi.fn();
+    const items = ['5', '10', '15', '20', '25', '30'];
+    render(<Wheel label="Menge" items={items} index={1} onChange={onChange} onSettle={onSettle} />);
+    const el = screen.getByRole('listbox', { name: 'Menge' });
+    fireEvent.scroll(el);
+    act(() => void vi.advanceTimersByTime(400));
+    fireEvent.pointerDown(el);
+    fireEvent.touchStart(el);
+    fireEvent.touchEnd(el);
+    fireEvent.click(within(el).getAllByRole('option')[1]!);
+    act(() => {
+      el.scrollTop = 3 * 44;
+      fireEvent.scroll(el);
+    });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSettle).not.toHaveBeenCalled();
+  });
 });
 
 describe('HintField (analysis hint growing with its text)', () => {

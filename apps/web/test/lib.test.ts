@@ -820,6 +820,26 @@ describe('amount editor units', () => {
     expect(editorPortions('ml', [])[0]).toEqual({ label: '1 ml', grams: 1 });
   });
 
+  it('puts packages last, behind the household measures', () => {
+    const pack = { label: 'Packung (500 g)', grams: 500 };
+    const off = [
+      { label: 'Portion (30 g)', grams: 30 },
+      pack,
+      { label: '100 g', grams: 100 },
+      { label: '1 g', grams: 1 },
+      { label: 'Esslöffel (15 g)', grams: 15 },
+    ];
+    expect(editorPortions('g', off).map((p) => p.label)).toEqual([
+      '1 g',
+      'Portion (30 g)',
+      'Esslöffel (15 g)',
+      'Packung (500 g)',
+    ]);
+    const current = editorPortions('g', off, pack).map((p) => p.label);
+    expect(current.at(-1)).toBe('Packung (500 g)');
+    expect(current.filter((l) => l === 'Packung (500 g)')).toHaveLength(1);
+  });
+
   it('converts between units keeping the grams', () => {
     const g = { label: '1 g', grams: 1 };
     const el = { label: 'Esslöffel (EL)', grams: 15 };

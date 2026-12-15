@@ -66,7 +66,8 @@ export function AmountEditor({
   // An amount that is shown but was not committed: more than the maximum (typed, or a unit switch of
   // a large amount: 3 × 3 500 g in grams), or the empty field in a unit the parent did not take yet.
   // The parent got `quantity: null` (nothing to save) until a fitting amount replaces it.
-  const [pending, setPending] = useState<Amount | null>(null);
+  // `typed`: the person typed it (over the maximum); a unit switch never converts such an amount.
+  const [pending, setPending] = useState<(Amount & { typed?: true }) | null>(null);
 
   // The amount off the raster that has a place on the wheel. It follows every amount that does not
   // come from the wheel itself (typed, unit switched, changed from outside such as "Gesamtmenge"),
@@ -113,6 +114,12 @@ export function AmountEditor({
   const switchUnit = (i: number) => {
     const next = portions[i];
     if (!next || next.label === portion.label) return;
+    if (pending?.typed) {
+      // An amount that was too much stays no amount: converting it would only move the error.
+      setPending({ portion: next, quantity: null });
+      setError(null);
+      return onCommit({ portion: next, quantity: null });
+    }
     const q = convertAmount(quantity, portion, next);
     if (q !== null && q > maxAmount(amountKind(next))) {
       // Clamping would quietly change the grams: the field shows the amount as an error instead.
@@ -181,7 +188,7 @@ export function AmountEditor({
             if (q > max) {
               // Too much is no amount: the button goes inactive instead of logging the last fitting value.
               setError(limit(kind));
-              setPending({ portion, quantity: q });
+              setPending({ portion, quantity: q, typed: true });
               return onCommit({ portion, quantity: null });
             }
             setPending(null);
