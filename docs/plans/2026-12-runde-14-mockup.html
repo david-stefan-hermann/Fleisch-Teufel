@@ -1,0 +1,1048 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Runde 14 (Mockup v1)</title>
+    <style>
+      /* Tokens copied from apps/web/src/index.css */
+      :root {
+        --background: oklch(0.985 0.004 60);
+        --foreground: oklch(0.2 0.012 40);
+        --card: oklch(1 0 0);
+        --primary: oklch(0.5 0.17 25);
+        --primary-foreground: oklch(0.985 0.01 60);
+        --muted: oklch(0.955 0.008 60);
+        --muted-foreground: oklch(0.5 0.015 45);
+        --accent: oklch(0.94 0.012 50);
+        --border: oklch(0.91 0.008 60);
+        --input: oklch(0.89 0.01 60);
+        --good: oklch(0.6 0.13 155);
+        --over: oklch(0.58 0.19 27);
+        --over-2: oklch(0.4 0.17 27);
+        --exercise: oklch(0.5 0.12 230);
+        --strip-track: oklch(0.89 0.008 60);
+        --strip-excess-selected: oklch(0.4 0.17 27);
+        --strip-over-ring-1: oklch(0.78 0.1 27);
+        --strip-over-ring-2: var(--over);
+        --strip-over-ring-3: var(--over-2);
+        --strip-over-num: oklch(0.45 0.18 27);
+        --line: color-mix(in oklch, var(--border) 70%, transparent);
+        --protein: oklch(0.45 0.13 255);
+      }
+      :root.dark {
+        --background: oklch(0.18 0.006 40);
+        --foreground: oklch(0.95 0.006 60);
+        --card: oklch(0.225 0.008 40);
+        --primary: oklch(0.64 0.17 25);
+        --primary-foreground: oklch(0.15 0.01 40);
+        --muted: oklch(0.27 0.008 40);
+        --muted-foreground: oklch(0.7 0.012 50);
+        --accent: oklch(0.3 0.01 40);
+        --border: oklch(0.32 0.008 40);
+        --input: oklch(0.36 0.01 40);
+        --good: oklch(0.72 0.13 155);
+        --over: oklch(0.68 0.17 27);
+        --over-2: oklch(0.48 0.16 27);
+        --exercise: oklch(0.67 0.12 230);
+        --strip-track: oklch(0.35 0.008 40);
+        --strip-excess-selected: oklch(0.97 0.01 60);
+        --strip-over-ring-1: color-mix(in oklch, var(--over) 45%, var(--background));
+        --strip-over-ring-2: var(--over);
+        --strip-over-ring-3: oklch(0.57 0.22 27);
+        --strip-over-num: oklch(0.84 0.1 27);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 430px;
+        margin: 0 auto;
+        padding: 16px 16px 96px;
+      }
+      h1 {
+        font-size: 20px;
+        letter-spacing: -0.01em;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 40px 0 4px;
+      }
+      p.lead,
+      p.note {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        margin: 4px 0 12px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      .top button,
+      .scenes button {
+        font-size: 13px;
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--card);
+      }
+      .scenes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 8px 0 12px;
+      }
+      .scenes button[aria-pressed='true'] {
+        background: var(--foreground);
+        color: var(--background);
+        border-color: var(--foreground);
+      }
+      .cap {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        margin: 6px 2px 14px;
+      }
+      .rec {
+        font-size: 13px;
+        margin: 8px 0 14px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px dashed var(--border);
+      }
+      .rec b {
+        font-weight: 600;
+      }
+      .frame {
+        border-block: 1px solid var(--border);
+        background: var(--background);
+        margin: 0 -16px 8px;
+        padding: 12px 16px;
+      }
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+      [hidden] {
+        display: none !important;
+      }
+
+      /* ---- Week strip (WeekStrip / StripDay) ---- */
+      .strip {
+        display: grid;
+        grid-template-columns: 20px repeat(7, 1fr) 20px;
+        align-items: center;
+        gap: 2px;
+      }
+      .strip .arrow {
+        color: var(--muted-foreground);
+        font-size: 18px;
+        text-align: center;
+      }
+      .day {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 56px;
+        border-radius: 18px;
+        font-size: 12px;
+        overflow: hidden;
+      }
+      .day.tall {
+        height: 66px;
+      }
+      .day.sel {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .day.today {
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .day .wd {
+        opacity: 0.8;
+        line-height: 15px;
+      }
+      .day.sel .wd {
+        opacity: 1;
+      }
+      .ringbox {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+      }
+      .ringbox svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: none;
+      }
+      .ringbox .n {
+        position: relative;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      .dots {
+        display: flex;
+        gap: 3px;
+        height: 4px;
+        margin-top: 2px;
+      }
+      .dots i {
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .over-num {
+        font-size: 10px;
+        line-height: 12px;
+        height: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--strip-over-num);
+        letter-spacing: -0.02em;
+        margin-top: 1px;
+      }
+      .day.sel .over-num {
+        color: var(--primary-foreground);
+      }
+      .over-num.empty {
+        visibility: hidden;
+      }
+
+      /* ---- Cards ---- */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+        margin-bottom: 16px;
+      }
+      .head {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 16px 0;
+      }
+      .stamp {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        padding: 0 4px 4px;
+      }
+      .head h3 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .head .k {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .icons {
+        display: flex;
+        gap: 2px;
+        color: var(--primary);
+        font-size: 20px;
+      }
+      .icons span {
+        width: 40px;
+        height: 40px;
+        display: grid;
+        place-items: center;
+      }
+      .row {
+        display: flex;
+        min-height: 56px;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px;
+      }
+      .row .main {
+        min-width: 0;
+        flex: 1;
+      }
+      .row .t {
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .row .s {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .row .kc {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .dashed {
+        display: flex;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 12px;
+        border: 1px dashed var(--input);
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      .sugg {
+        padding: 0 16px 16px;
+      }
+      .sugg.top-line {
+        border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+        padding-top: 12px;
+      }
+      .sugg p {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        margin-bottom: 8px;
+      }
+      .sugg ul {
+        list-style: none;
+        padding: 0 16px 2px;
+        margin: 0 -16px;
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+      }
+      .chip {
+        display: grid;
+        height: 44px;
+        max-width: 176px;
+        align-content: center;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--background);
+        padding: 0 12px;
+        text-align: left;
+        flex-shrink: 0;
+      }
+      .chip b {
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .chip span {
+        font-size: 11px;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .bare {
+        padding: 0 0 4px;
+      }
+      .bare.sugg ul {
+        padding: 0 0 2px;
+        margin: 0;
+      }
+      .toast {
+        margin-top: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        background: var(--foreground);
+        color: var(--background);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 14px;
+      }
+      .toast b {
+        font-weight: 600;
+      }
+
+      /* ---- Gesamtmenge ---- */
+      .lbl {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .out {
+        font-size: 18px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .slider {
+        position: relative;
+        height: 20px;
+        margin: 4px 0;
+      }
+      .slider .tr {
+        position: absolute;
+        top: 8px;
+        left: 0;
+        right: 0;
+        height: 4px;
+        border-radius: 4px;
+        background: var(--muted);
+      }
+      .slider .rg {
+        position: absolute;
+        top: 8px;
+        left: 0;
+        height: 4px;
+        border-radius: 4px;
+        background: var(--primary);
+      }
+      .slider .th {
+        position: absolute;
+        top: 1px;
+        width: 18px;
+        height: 18px;
+        margin-left: -9px;
+        border-radius: 50%;
+        background: var(--card);
+        border: 2px solid var(--primary);
+      }
+      .slider.off .rg {
+        background: var(--muted-foreground);
+        opacity: 0.4;
+      }
+      .slider.off .th {
+        border-color: var(--muted-foreground);
+      }
+      .presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .presets button {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 0;
+        background: var(--muted);
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .presets button.on {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        height: 44px;
+        border: 1px solid var(--input);
+        border-radius: 12px;
+        padding: 0 12px;
+        background: transparent;
+        font-size: 16px;
+        gap: 6px;
+      }
+      .field input {
+        border: 0;
+        background: none;
+        font: inherit;
+        color: inherit;
+        width: 100%;
+        outline: none;
+        font-variant-numeric: tabular-nums;
+      }
+      .field .u {
+        color: var(--muted-foreground);
+      }
+      .field.small {
+        width: 108px;
+        height: 40px;
+      }
+      .field:focus-within {
+        box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 30%, transparent);
+        border-color: var(--primary);
+      }
+      .grid {
+        display: grid;
+        gap: 12px;
+        padding: 16px;
+      }
+      .between {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .muted {
+        color: var(--muted-foreground);
+        font-size: 14px;
+      }
+      .sum {
+        font-size: 14px;
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      .sum b {
+        font-variant-numeric: tabular-nums;
+      }
+      .ing {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+        padding: 6px 16px;
+      }
+      .ing span:last-child {
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="top">
+        <h1>Runde 14 · Mockup v1</h1>
+        <button type="button" id="theme">Dunkel</button>
+      </div>
+      <p class="lead">
+        Vier Stellen, die eine Entscheidung brauchen. Jede hat Varianten zum Durchklicken. Die Teufel-Icons
+        haben ein eigenes Mockup (Vorschauseite, nicht im Repo).
+      </p>
+
+      <!-- ================= A ================= -->
+      <h2>A · Wochenleiste: wie weit über dem Ziel</h2>
+      <p class="note">
+        Heute: Über dem Ziel ist der Ring ganz rot, die Stufe steckt nur im Rotton (bis 10 %, bis 25 %,
+        darüber). Wie weit drüber, zeigt nur der gewählte Tag mit seinem dunklen Bogen. Woche mit fünf Tagen
+        über dem Ziel: +4 %, +12 %, +31 %, +68 %, +140 %.
+      </p>
+      <div class="scenes" role="group" aria-label="Variante Wochenleiste">
+        <button type="button" data-a="now" aria-pressed="false">Heute</button>
+        <button type="button" data-a="a1" aria-pressed="true">A1 Bogen</button>
+        <button type="button" data-a="a2" aria-pressed="false">A2 Zahl</button>
+        <button type="button" data-a="a3" aria-pressed="false">A3 Bogen + Zahl</button>
+      </div>
+      <div class="frame"><div class="strip" id="strip"></div></div>
+      <p class="cap" id="a-cap"></p>
+      <div class="rec">
+        <b>Empfehlung A1.</b> Der Bogen ist das, was der gewählte Tag heute schon zeigt, nur an jedem Tag: Der
+        Ring ist hellrot (das Ziel ist voll), darüber läuft ab 12 Uhr ein kräftiger roter Bogen so weit, wie
+        du drüber bist (ein voller zweiter Kreis = doppeltes Ziel, mehr wird nicht länger). Die drei Rottöne
+        entfallen im Ring, weil die Länge das sagt. Die Zahl (A2) ist genauer, braucht aber 10 px mehr Höhe
+        und wird bei sieben Zahlen nebeneinander unruhig. Die Feld-Darstellungen (Mehr → Aussehen) bekämen in
+        A1 keinen Bogen; dort würde A2 die Zahl unter die Tageszahl setzen.
+      </div>
+
+      <!-- ================= B ================= -->
+      <h2>B · Schnellvorschläge bei „Mahlzeit hinzufügen“</h2>
+      <p class="note">
+        Heute: Vorschläge stehen unter jeder Mahlzeit und auf einem leeren Tag. Unter „Mahlzeit hinzufügen“
+        fehlen sie: Für das Abendessen muss man über die Suche gehen. Beispiel: 14:30, Frühstück und
+        Mittagessen eingetragen, die nächste Mahlzeit heißt „Abendessen“.
+      </p>
+      <div class="scenes" role="group" aria-label="Variante Vorschläge">
+        <button type="button" data-b="b1" aria-pressed="true">B1 unter dem Knopf</button>
+        <button type="button" data-b="b2" aria-pressed="false">B2 Karte der nächsten Mahlzeit</button>
+      </div>
+      <div class="frame">
+        <div class="card">
+          <div class="head">
+            <h3>Mittagessen</h3>
+            <div class="icons"><span>⋯</span><span>+</span></div>
+          </div>
+          <div class="row">
+            <div class="main">
+              <div class="t">Hähnchen-Reis-Pfanne</div>
+              <div class="s">3 Zutaten · P 48 · K 72 · F 14</div>
+            </div>
+            <div class="kc">612</div>
+          </div>
+        </div>
+        <div id="b1">
+          <div class="dashed">＋ Mahlzeit hinzufügen</div>
+          <div class="sugg bare" style="margin-top: 10px">
+            <p>Abendessen · Zuletzt</p>
+            <ul>
+              <li>
+                <button class="chip" type="button" data-log="Wie gestern">
+                  <b>↺ Wie gestern</b><span>Abendessen 19:10 · 740 kcal</span>
+                </button>
+              </li>
+              <li>
+                <button class="chip" type="button" data-log="Skyr mit Beeren">
+                  <b>Skyr mit Beeren</b><span>250 g · 210 kcal</span>
+                </button>
+              </li>
+              <li>
+                <button class="chip" type="button" data-log="Rührei-Brot">
+                  <b>Rührei-Brot</b><span>4 Zutaten · 520 kcal</span>
+                </button>
+              </li>
+              <li>
+                <button class="chip" type="button" data-log="Proteinshake">
+                  <b>Proteinshake</b><span>1 Portion · 180 kcal</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div id="b2" hidden>
+          <div class="card" style="margin-bottom: 8px">
+            <div class="head">
+              <h3 style="color: var(--muted-foreground)">Abendessen</h3>
+              <div class="icons"><span>+</span></div>
+            </div>
+            <div style="padding: 0 16px 16px"><div class="dashed">Essen eintragen</div></div>
+            <div class="sugg">
+              <p>Zuletzt hier</p>
+              <ul>
+                <li>
+                  <button class="chip" type="button" data-log="Wie gestern">
+                    <b>↺ Wie gestern</b><span>Abendessen 19:10 · 740 kcal</span>
+                  </button>
+                </li>
+                <li>
+                  <button class="chip" type="button" data-log="Skyr mit Beeren">
+                    <b>Skyr mit Beeren</b><span>250 g · 210 kcal</span>
+                  </button>
+                </li>
+                <li>
+                  <button class="chip" type="button" data-log="Rührei-Brot">
+                    <b>Rührei-Brot</b><span>4 Zutaten · 520 kcal</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="toast" id="b-toast" hidden><span id="b-toast-t"></span><b>Rückgängig</b></div>
+      </div>
+      <p class="cap" id="b-cap"></p>
+      <div class="rec">
+        <b>Empfehlung B1.</b> Der gestrichelte Knopf bleibt wie er ist, darunter stehen die Chips der nächsten
+        Mahlzeit, genau wie unter jeder Mahlzeit (gleiche Daten, gleiche Chips, „Wie gestern“ zuerst). Ein
+        Tipp beginnt die neue Mahlzeit „Abendessen“ mit dem Gewählten und schreibt nichts sonst. B2 zeigt
+        immer eine leere Karte, die wie eine schon angelegte Mahlzeit aussieht. Heißt die nächste Mahlzeit
+        „Weitere Mahlzeit“ (alle vier Namen vergeben), nehmen die Chips, was um diese Uhrzeit sonst gegessen
+        wird (Mahlzeiten der letzten 60 Tage, deren Zeit nahe an jetzt liegt); ohne Treffer bleibt nur der
+        Knopf.
+      </div>
+
+      <!-- ================= C ================= -->
+      <h2>C · KI-Analyse: eigene Gesamtmenge</h2>
+      <p class="note">
+        Heute: „Gesamtmenge“ mit Regler 25 % bis 300 % und den Knöpfen 50 %, 75 %, 100 %, 150 %, 200 %.
+        Weniger als 25 % geht nicht. Beispiel: Die KI sieht 640 g Nudelauflauf, gegessen hast du 120 g. Die
+        gleiche Karte steht im Meal- und im Gruppen-Editor.
+      </p>
+      <div class="scenes" role="group" aria-label="Variante Gesamtmenge">
+        <button type="button" data-c="c1" aria-pressed="false">C1 Prozent-Feld</button>
+        <button type="button" data-c="c2" aria-pressed="false">C2 Knopf „Eigene“</button>
+        <button type="button" data-c="c3" aria-pressed="true">C3 Feld in Gramm</button>
+      </div>
+      <div class="frame">
+        <div class="card">
+          <div class="ing"><span>Nudeln, gekocht</span><span id="i1">380 g</span></div>
+          <div class="ing"><span>Hackfleisch</span><span id="i2">160 g</span></div>
+          <div class="ing"><span>Käse, gerieben</span><span id="i3">60 g</span></div>
+          <div class="ing"><span>Tomatensauce</span><span id="i4">40 g</span></div>
+          <div class="grid">
+            <div class="between" id="c-head">
+              <span class="lbl">Gesamtmenge</span>
+              <span class="out" id="c-out">100 %</span>
+              <label class="field small" id="c1-field" hidden
+                ><input id="c1-in" inputmode="decimal" value="100" aria-label="Gesamtmenge in Prozent" /><span
+                  class="u"
+                  >%</span
+                ></label
+              >
+            </div>
+            <div class="slider" id="slider">
+              <div class="tr"></div>
+              <div class="rg" id="rg"></div>
+              <div class="th" id="th"></div>
+            </div>
+            <div class="presets" id="presets"></div>
+            <div id="c2-field" hidden>
+              <label class="field"
+                ><input
+                  id="c2-in"
+                  inputmode="decimal"
+                  placeholder="Prozent"
+                  aria-label="Eigene Gesamtmenge in Prozent"
+                /><span class="u">%</span></label
+              >
+            </div>
+            <div id="c3-field">
+              <div class="between" style="align-items: center">
+                <span class="muted">Gegessen gesamt</span>
+                <label class="field small"
+                  ><input
+                    id="c3-in"
+                    inputmode="numeric"
+                    value="640"
+                    aria-label="Gegessen gesamt in Gramm"
+                  /><span class="u">g</span></label
+                >
+              </div>
+            </div>
+            <div class="sum"><span>Summe</span><b id="c-kcal">1 024 kcal</b></div>
+          </div>
+        </div>
+      </div>
+      <p class="cap" id="c-cap"></p>
+      <div class="rec">
+        <b>Empfehlung C3.</b> Unter den Knöpfen ein Feld „Gegessen gesamt“ in Gramm (die Summe aller Zutaten).
+        120 eintippen verteilt die 120 g im selben Verhältnis auf die Zutaten, oben steht dann „19 %“. Man
+        wiegt den Rest oder schätzt den Teller in Gramm, selten in Prozent. Der Regler kann nicht unter 25 %
+        und steht dann ausgegraut am linken Rand, die Zahl oben stimmt trotzdem. Erlaubt sind 1 g bis 9 999 g.
+        Hat eine Zutat Milliliter, zählen sie wie Gramm (wie heute in der Summe der Gruppe).
+      </div>
+
+      <!-- ================= D ================= -->
+      <h2>D · Menge: was beim Wechsel der Einheit passiert</h2>
+      <p class="note">
+        Ursache der „verrückten Zahlen“ (nachgestellt im Test): Ein Wechsel der Einheit behält heute die
+        <b>Gramm</b>. Wer zuerst die Zahl und dann die Einheit dreht („2“, dann „EL“), bekommt 2 g als 0,13
+        EL; „50“ Stück und dann Gramm ergibt 6 000 g; 37 g als „Portion (350 g)“ wird 0,11 und zurück 39 g.
+        Probiere es: Zahl eintippen, dann eine Einheit antippen.
+      </p>
+      <div class="scenes" role="group" aria-label="Regel beim Einheitenwechsel">
+        <button type="button" data-d="now" aria-pressed="false">Heute</button>
+        <button type="button" data-d="d1" aria-pressed="true">D1 Zahl bleibt, wenn gerade gesetzt</button>
+        <button type="button" data-d="d2" aria-pressed="false">D2 Gramm bleiben, gerundet</button>
+      </div>
+      <div class="frame">
+        <div class="card">
+          <div class="grid">
+            <div class="between"><span class="lbl">Menge</span><span class="muted">Banane</span></div>
+            <label class="field"
+              ><input id="d-in" inputmode="decimal" value="100" aria-label="Menge" /><span class="u" id="d-u"
+                >g</span
+              ></label
+            >
+            <div class="presets" id="d-units"></div>
+            <div class="sum"><span id="d-log">Bereit</span><b id="d-g">= 100 g</b></div>
+          </div>
+        </div>
+      </div>
+      <p class="cap" id="d-cap"></p>
+      <div class="rec">
+        <b>Empfehlung D1.</b> Hast du die Zahl gerade selbst gesetzt (getippt oder gedreht) und wechselst
+        danach die Einheit, bleibt die Zahl: „2“, dann „EL“ ergibt 2 EL. Kam die Zahl nicht von dir
+        (Startwert, zuletzt gegessene Menge, KI-Vorschlag) oder hast du schon einmal die Einheit gewechselt,
+        bleiben die Gramm, aber auf das Raster der neuen Einheit gerundet (Portionen auf 0,25, Gramm auf 5 g,
+        nie 0): 37 g werden 0,25 Portion (88 g) statt 0,11. Unabhängig davon und ohne Abnahme: eine ungültige
+        Zahl (über dem Höchstwert) wird nie umgerechnet, das Feld bleibt leer; Packungen stehen im
+        Einheiten-Rad hinter den Haushaltsmaßen, damit ein zu weiter Schwung nicht darauf landet.
+      </div>
+    </main>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      $('#theme').onclick = () => {
+        const dark = document.documentElement.classList.toggle('dark');
+        $('#theme').textContent = dark ? 'Hell' : 'Dunkel';
+      };
+      const pick = (attr, onPick) => {
+        document.querySelectorAll(`[data-${attr}]`).forEach((b) =>
+          b.addEventListener('click', () => {
+            document
+              .querySelectorAll(`[data-${attr}]`)
+              .forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+            onPick(b.dataset[attr]);
+          }),
+        );
+      };
+
+      /* ---------- A ---------- */
+      const week = [
+        { wd: 'Mo', d: 7, eaten: 2080, budget: 2000, training: 0 },
+        { wd: 'Di', d: 8, eaten: 1850, budget: 2000, training: 320 },
+        { wd: 'Mi', d: 9, eaten: 2240, budget: 2000, training: 0 },
+        { wd: 'Do', d: 10, eaten: 2620, budget: 2000, training: 0 },
+        { wd: 'Fr', d: 11, eaten: 3360, budget: 2000, training: 450 },
+        { wd: 'Sa', d: 12, eaten: 4800, budget: 2000, training: 0 },
+        { wd: 'So', d: 13, eaten: 1400, budget: 2000, training: 0, today: true },
+      ];
+      let selected = 4;
+      let aVar = 'a1';
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      const level = (x) => (x <= 0.1 ? 1 : x <= 0.25 ? 2 : 3);
+      const fmt = (n) => n.toLocaleString('de-DE');
+      function ring(day, sel) {
+        const size = 32,
+          c = 16,
+          r = 11.25,
+          C = 2 * Math.PI * r,
+          outer = 2 * Math.PI * 15;
+        const over = day.eaten > day.budget;
+        const ex = (day.eaten - day.budget) / day.budget;
+        const fill = over ? 1 : clamp(day.eaten / day.budget, 0.04, 1);
+        const track = sel
+          ? 'color-mix(in oklch, var(--primary-foreground) 30%, transparent)'
+          : 'var(--strip-track)';
+        let base,
+          excess = 0,
+          exColor;
+        const arcEveryDay = aVar === 'a1' || aVar === 'a3';
+        if (!over) base = sel ? 'var(--primary-foreground)' : 'var(--good)';
+        else if (arcEveryDay) {
+          base = sel
+            ? 'color-mix(in oklch, var(--primary-foreground) 55%, transparent)'
+            : 'var(--strip-over-ring-1)';
+          excess = clamp(ex, 0.07, 1);
+          exColor = sel ? 'var(--strip-excess-selected)' : 'var(--strip-over-ring-3)';
+          if (sel) exColor = 'var(--primary-foreground)';
+        } else {
+          base = sel ? 'var(--primary-foreground)' : `var(--strip-over-ring-${level(ex)})`;
+          if (sel) {
+            excess = clamp(ex, 0.07, 1);
+            exColor = 'var(--strip-excess-selected)';
+          }
+        }
+        const tLen = day.training ? clamp(day.training / day.budget, 0.08, 1) * outer : 0;
+        return `<span class="ringbox"><svg viewBox="0 0 ${size} ${size}"><g transform="rotate(-90 ${c} ${c})">
+          <circle cx="${c}" cy="${c}" r="${r}" stroke-width="2.5" stroke="${track}"/>
+          <circle cx="${c}" cy="${c}" r="${r}" stroke-width="2.5" stroke-linecap="round" stroke="${base}" stroke-dasharray="${fill * C} ${C}"/>
+          ${excess ? `<circle cx="${c}" cy="${c}" r="${r}" stroke-width="2.5" stroke-linecap="round" stroke="${exColor}" stroke-dasharray="${excess * C} ${C}"/>` : ''}
+          ${tLen ? `<circle cx="${c}" cy="${c}" r="15" stroke-width="1.5" stroke-linecap="round" stroke="${sel ? 'var(--primary-foreground)' : 'var(--exercise)'}" stroke-dasharray="${tLen} ${outer}" stroke-dashoffset="${tLen - outer}"/>` : ''}
+        </g></svg><span class="n">${day.d}</span></span>`;
+      }
+      function renderStrip() {
+        const num = aVar === 'a2' || aVar === 'a3';
+        $('#strip').innerHTML =
+          '<span class="arrow">‹</span>' +
+          week
+            .map((day, i) => {
+              const sel = i === selected;
+              const over = day.eaten - day.budget;
+              const n =
+                over > 0
+                  ? `<span class="over-num">+${fmt(Math.round(over / 10) * 10)}</span>`
+                  : '<span class="over-num empty">0</span>';
+              return `<button type="button" class="day ${num ? 'tall' : ''} ${sel ? 'sel' : ''} ${day.today && !sel ? 'today' : ''}" data-i="${i}" style="border:0;background:${sel ? '' : 'none'}">
+                <span class="wd">${day.wd}</span>${ring(day, sel)}${num ? n : '<span class="dots"></span>'}</button>`;
+            })
+            .join('') +
+          '<span class="arrow">›</span>';
+        $('#strip')
+          .querySelectorAll('.day')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                selected = +b.dataset.i;
+                renderStrip();
+              }),
+          );
+        const caps = {
+          now: 'Heute: Do, Fr, Sa sind gleich „ganz rot“ in zwei Tönen; nur der gewählte Tag (Fr) zeigt seinen Überschuss als Bogen.',
+          a1: 'A1: jeder Tag über dem Ziel trägt den Bogen. Mo (+4 %) ein Punkt, Do (+31 %) ein knappes Drittel, Sa (+140 %) ein voller zweiter Kreis. Tippe einen Tag an.',
+          a2: 'A2: Ring wie heute, darunter der Überschuss in kcal (auf 10 gerundet). Die Zelle wird 10 px höher; die Punkte für Essen entfallen dort, wo die Zahl steht.',
+          a3: 'A3: Bogen und Zahl. Am meisten Information, am unruhigsten.',
+        };
+        $('#a-cap').textContent = caps[aVar];
+      }
+      pick('a', (v) => {
+        aVar = v;
+        renderStrip();
+      });
+      renderStrip();
+
+      /* ---------- B ---------- */
+      pick('b', (v) => {
+        $('#b1').hidden = v !== 'b1';
+        $('#b2').hidden = v !== 'b2';
+        $('#b-toast').hidden = true;
+        $('#b-cap').textContent =
+          v === 'b1'
+            ? 'B1: Chips direkt unter dem Knopf, ohne eigene Karte. Tippe einen Chip an.'
+            : 'B2: Die nächste Mahlzeit steht immer als leere Karte da (wie auf einem leeren Tag), Name grau.';
+      });
+      document.querySelectorAll('[data-log]').forEach((c) =>
+        c.addEventListener('click', () => {
+          $('#b-toast-t').textContent =
+            c.dataset.log === 'Wie gestern'
+              ? 'Abendessen von gestern eingetragen'
+              : `„${c.dataset.log}“ in Abendessen eingetragen`;
+          $('#b-toast').hidden = false;
+        }),
+      );
+      $('#b-cap').textContent = 'B1: Chips direkt unter dem Knopf, ohne eigene Karte. Tippe einen Chip an.';
+
+      /* ---------- C ---------- */
+      const base = [380, 160, 60, 40];
+      const total = base.reduce((a, b) => a + b, 0);
+      const kcal100 = 160;
+      let scale = 1,
+        cVar = 'c3';
+      const PRESETS = [0.5, 0.75, 1, 1.5, 2];
+      const pct = (f) => `${fmt(Math.round(f * 100))} %`;
+      function renderC() {
+        base.forEach(
+          (g, i) => ($(`#i${i + 1}`).textContent = `${fmt(Math.max(1, Math.round(g * scale)))} g`),
+        );
+        $('#c-out').textContent = pct(scale);
+        $('#c-kcal').textContent = `${fmt(Math.round((total * scale * kcal100) / 100))} kcal`;
+        const pos = clamp((scale - 0.25) / (3 - 0.25), 0, 1) * 100;
+        $('#rg').style.width = pos + '%';
+        $('#th').style.left = pos + '%';
+        $('#slider').classList.toggle('off', scale < 0.25);
+        const custom = !PRESETS.some((p) => Math.abs(p - scale) < 0.001);
+        $('#presets').innerHTML =
+          PRESETS.map(
+            (p) =>
+              `<button type="button" data-p="${p}" class="${Math.abs(p - scale) < 0.001 ? 'on' : ''}">${pct(p)}</button>`,
+          ).join('') +
+          (cVar === 'c2'
+            ? `<button type="button" data-p="own" class="${custom || !$('#c2-field').hidden ? 'on' : ''}">${custom ? pct(scale) : 'Eigene'}</button>`
+            : '');
+        $('#presets')
+          .querySelectorAll('button')
+          .forEach(
+            (b) =>
+              (b.onclick = () => {
+                if (b.dataset.p === 'own') {
+                  $('#c2-field').hidden = false;
+                  renderC();
+                  $('#c2-in').focus();
+                  return;
+                }
+                scale = +b.dataset.p;
+                if (cVar === 'c2') $('#c2-field').hidden = true;
+                sync();
+                renderC();
+              }),
+          );
+      }
+      function sync() {
+        $('#c1-in').value = String(Math.round(scale * 100));
+        $('#c3-in').value = String(Math.round(total * scale));
+      }
+      $('#c1-in').oninput = (e) => {
+        const v = parseFloat(e.target.value.replace(',', '.'));
+        if (v > 0) {
+          scale = v / 100;
+          renderC();
+          $('#c3-in').value = String(Math.round(total * scale));
+        }
+      };
+      $('#c2-in').oninput = (e) => {
+        const v = parseFloat(e.target.value.replace(',', '.'));
+        if (v > 0) {
+          scale = v / 100;
+          renderC();
+        }
+      };
+      $('#c3-in').oninput = (e) => {
+        const v = parseFloat(e.target.value.replace(',', '.'));
+        if (v > 0) {
+          scale = v / total;
+          renderC();
+          $('#c1-in').value = String(Math.round(scale * 100));
+        }
+      };
+      const cCaps = {
+        c1: 'C1: Die Prozentzahl oben ist selbst das Feld. Tippe z. B. 15 ein.',
+        c2: 'C2: Ein sechster Knopf „Eigene“ öffnet ein Prozentfeld; danach trägt der Knopf die eigene Zahl.',
+        c3: 'C3: Feld „Gegessen gesamt“ in Gramm, Prozent oben rechnet mit. Tippe 120 ein.',
+      };
+      pick('c', (v) => {
+        cVar = v;
+        $('#c-out').hidden = v === 'c1';
+        $('#c1-field').hidden = v !== 'c1';
+        $('#c2-field').hidden = true;
+        $('#c3-field').hidden = v !== 'c3';
+        $('#c-cap').textContent = cCaps[v];
+        sync();
+        renderC();
+      });
+      $('#c-cap').textContent = cCaps.c3;
+      renderC();
+
+      /* ---------- D ---------- */
+      const UNITS = [
+        { label: 'Gramm', g: 1, base: true },
+        { label: 'Stück (120 g)', g: 120 },
+        { label: 'EL (15 g)', g: 15 },
+        { label: 'Portion (350 g)', g: 350 },
+      ];
+      let dVar = 'd1',
+        unit = UNITS[0],
+        qty = 100,
+        touched = false;
+      const round = (v, u, raster) => {
+        if (u.base) return raster ? Math.max(5, Math.round(v / 5) * 5) : Math.max(1, Math.round(v));
+        return raster ? Math.max(0.25, Math.round(v * 4) / 4) : Math.max(0.01, Math.round(v * 100) / 100);
+      };
+      const show = (v, u) => (u.base ? fmt(v) : v.toLocaleString('de-DE', { maximumFractionDigits: 2 }));
+      function renderD(msg) {
+        $('#d-in').value = show(qty, unit);
+        $('#d-u').textContent = unit.base ? 'g' : '×';
+        $('#d-g').textContent = `= ${fmt(Math.round(qty * unit.g))} g`;
+        $('#d-log').textContent = msg ?? 'Bereit';
+        $('#d-units').innerHTML = UNITS.map(
+          (u, i) =>
+            `<button type="button" data-u="${i}" class="${u === unit ? 'on' : ''}">${u.label}</button>`,
+        ).join('');
+        $('#d-units')
+          .querySelectorAll('button')
+          .forEach((b) => (b.onclick = () => switchUnit(UNITS[+b.dataset.u])));
+      }
+      function switchUnit(next) {
+        if (next === unit) return;
+        const before = `${show(qty, unit)} ${unit.base ? 'g' : unit.label}`;
+        if (dVar === 'd1' && touched) qty = round(qty, next, false);
+        else qty = round((qty * unit.g) / next.g, next, dVar !== 'now');
+        touched = false;
+        unit = next;
+        renderD(`${before} → ${show(qty, unit)} ${unit.base ? 'g' : unit.label}`);
+      }
+      $('#d-in').oninput = (e) => {
+        const v = parseFloat(e.target.value.replace(/\./g, '').replace(',', '.'));
+        if (v > 0) {
+          qty = v;
+          touched = true;
+          $('#d-g').textContent = `= ${fmt(Math.round(qty * unit.g))} g`;
+        }
+      };
+      const dCaps = {
+        now: 'Heute: Gramm bleiben, auf Hundertstel gerundet. Tippe 2 und dann EL: 0,13.',
+        d1: 'D1: Tippe 2 und dann „Stück“: 2 Stück. Danach noch einmal wechseln: die Gramm bleiben, gerundet.',
+        d2: 'D2: Gramm bleiben immer, aber auf 0,25 Portionen bzw. 5 g gerundet. Tippe 2 und dann EL: 0,25 EL.',
+      };
+      pick('d', (v) => {
+        dVar = v;
+        unit = UNITS[0];
+        qty = 100;
+        touched = false;
+        $('#d-cap').textContent = dCaps[v];
+        renderD();
+      });
+      $('#d-cap').textContent = dCaps.d1;
+      renderD();
+    </script>
+  </body>
+</html>

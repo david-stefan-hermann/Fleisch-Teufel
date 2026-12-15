@@ -115,7 +115,8 @@ Serve the production web build through the API (same origin, service worker acti
   section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones with the synced `purgedAt` (`purgeRecords`).
   Diary rows (`EntryRow`, `GroupRow` in `features/diary/MealCard.tsx`) also swipe right (`onCopy`): that copies
   into the device clipboard (`src/db/clipboard.ts`, `kv` key `clipboard`, not synced, one snapshot that stays
-  after pasting). A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not
+  after pasting until it is cleared, replaced or 30 minutes after copying (`CLIPBOARD_TTL_MS`; `readClipboard`
+  never writes, `pruneClipboard` from `useClipboard` deletes it: on mount, by a timer, when the app is visible again). A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not
   copied); a single entry or one ingredient of an expanded group pastes as a plain entry. A whole diary meal is
   copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s, pasted with the same
   structure). Header of each diary meal (and `/diary-meal`): [`PasteButton` while something is copied]
@@ -382,7 +383,9 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   is undone after `SETTLE_MS`: the wheel follows the value, never the other way. The amount
   wheel is keyed by the kind of unit (`key={kind}`), so a unit switch builds it anew instead of swapping 200 gram
   rows against 20 portion rows (that once logged the row the old position landed on: 2 portions became 20 g). A
-  unit switch keeps the grams (`convertAmount`, `itemWithAmount`); AI review rows keep grams plus an optional `portion` that
+  unit switch keeps the grams (`convertAmount`, `itemWithAmount`), except for a typed amount above the maximum
+  (`pending.typed`): that is never converted, the field is empty in the new unit. Packages (`isPackagePortion`)
+  sit at the end of the unit wheel, behind the household measures (`editorPortions`). AI review rows keep grams plus an optional `portion` that
   `aiMealItems` logs with its count. "Eigene Portion" is a button next to the label (food page). The food page logs
   on one day only.
 - Units offered for a food: `portionsFor` (shared `foods.ts`), in this order: the user's portions, the food's own
@@ -452,7 +455,10 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   generic `PhotoCaptureSheet`; both on `FullscreenOverlay`); a field filled from
   outside flashes with `.field-flash`. The barcode duplicate hint is informational only.
 - Charts: `src/components/Chart.tsx` (uPlot). One y-axis only; text uses ink tokens, never series colors.
-  The cursor line snaps to the day of the shown values (`cursor.move`), cursor points are filled in the series
+  The cursor line snaps to the day of the shown values (`cursor.move`). uPlot knows only the mouse: a finger is
+  handled on `u.over` (`scrubByTouch`, `touch-action: pan-y`): after 8 px sideways it scrubs (pointer capture,
+  `setCursor` clamped to the plot), up or down it leaves the page scrolling; the cursor stays on the chosen day after
+  lifting the finger and new data keeps it. Cursor points are filled in the series
   color with a card ring (hollow ones punched holes into the line).
   Macro colors were validated with the dataviz palette checker for light and dark. The plot is rebuilt only when
   the series structure, height or theme change; new data goes in with `setData` (keep series arrays stable).
