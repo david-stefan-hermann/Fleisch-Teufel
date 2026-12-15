@@ -222,11 +222,14 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
       ],
     };
     plot.current?.destroy();
-    plot.current = new uPlot(opts, latest.current.data, el);
+    const u = new uPlot(opts, latest.current.data, el);
+    plot.current = u;
+    const stopTouch = scrubByTouch(u);
     const ro = new ResizeObserver(() => plot.current?.setSize({ width: el.clientWidth, height }));
     ro.observe(el);
     return () => {
       ro.disconnect();
+      stopTouch();
       plot.current?.destroy();
       plot.current = null;
     };
@@ -243,7 +246,8 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
     const u = plot.current;
     if (!u || u.data === data) return;
     u.setData(data);
-    u.setLegend({ idx: lastIndex(data) });
+    // A day chosen by finger or mouse keeps its values; without one the legend shows the newest day.
+    if (u.cursor.idx == null) u.setLegend({ idx: lastIndex(data) });
   }, [data]);
 
   const xs = data[0] as number[];
@@ -366,4 +370,64 @@ function lastIndex(data: AlignedData): number {
     if (data.slice(1).some((s) => (s as (number | null)[])[i] != null)) return i;
   }
   return Math.max(0, n - 1);
+}
+
+/** Movement in px before a touch counts as scrubbing (sideways) or scrolling (up or down). */
+const SCRUB_THRESHOLD_PX = 8;
+
+/**
+ * uPlot listens to mouse events only: a finger sliding sideways over the plot moves the cursor
+ * from day to day, a vertical swipe keeps scrolling the page. Mouse and pen stay with uPlot.
+ * Returns the cleanup.
+ */
+function scrubByTouch(u: uPlot): () => void {
+  const over = u.over;
+  over.style.touchAction = 'pan-y';
+  let mode: 'idle' | 'undecided' | 'scrub' | 'scroll' = 'idle';
+  let startX = 0;
+  let startY = 0;
+  const place = (e: PointerEvent) => {
+    const rect = over.getBoundingClientRect();
+    const left = Math.min(Math.max(e.clientX - rect.left, 0), over.clientWidth);
+    u.setCursor({ left, top: e.clientY - rect.top });
+  };
+  const down = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    mode = 'undecided';
+    startX = e.clientX;
+    startY = e.clientY;
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    if (mode === 'undecided') {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) <= SCRUB_THRESHOLD_PX) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        mode = 'scrub';
+        over.setPointerCapture(e.pointerId);
+      } else {
+        mode = 'scroll';
+      }
+    }
+    if (mode === 'scrub') place(e);
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    if (mode === 'undecided') place(e);
+    mode = 'idle';
+  };
+  const cancel = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') mode = 'idle';
+  };
+  over.addEventListener('pointerdown', down);
+  over.addEventListener('pointermove', move);
+  over.addEventListener('pointerup', up);
+  over.addEventListener('pointercancel', cancel);
+  return () => {
+    over.removeEventListener('pointerdown', down);
+    over.removeEventListener('pointermove', move);
+    over.removeEventListener('pointerup', up);
+    over.removeEventListener('pointercancel', cancel);
+  };
 }
