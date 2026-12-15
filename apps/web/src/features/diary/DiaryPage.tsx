@@ -163,7 +163,9 @@ export function DiaryPage() {
                 suggestions={suggestions?.get(meal.id)}
               />
             ))}
-            {meals.length > 0 && <AddMealLink date={date} next={next} />}
+            {meals.length > 0 && (
+              <AddMealLink date={date} next={next} suggestions={suggestions?.get(NEXT_MEAL_KEY)} />
+            )}
           </DiaryDnd>
           {meals.length === 0 && (
             <EmptyMealCard

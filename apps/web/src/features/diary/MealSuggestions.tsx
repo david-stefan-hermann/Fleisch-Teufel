@@ -49,6 +49,7 @@ export function MealSuggestions({
   mealName,
   data,
   empty,
+  variant = 'card',
 }: {
   /** The meal the chips log into (`dm: 'new'` for the card of a day without meals). */
   target: MealRef;
@@ -57,6 +58,8 @@ export function MealSuggestions({
   data: MealSuggestionsData | undefined;
   /** No entries and no waiting analysis: offer "Wie gestern", no divider above. */
   empty: boolean;
+  /** `card`: inside a meal card; `bare`: below "Mahlzeit hinzufügen", headed by the meal's name. */
+  variant?: 'card' | 'bare';
 }) {
   const db = useDb();
   const { busy, run } = useSubmitting();
@@ -70,8 +73,12 @@ export function MealSuggestions({
     });
 
   return (
-    <div className={cn('px-4 pb-4', !empty && 'border-t border-border/70 pt-3')}>
-      <p className="mb-2 text-xs text-muted-foreground">Zuletzt hier</p>
+    <div
+      className={variant === 'bare' ? 'mt-2.5' : cn('px-4 pb-4', !empty && 'border-t border-border/70 pt-3')}
+    >
+      <p className="mb-2 text-xs text-muted-foreground">
+        {variant === 'bare' ? `${mealName} · Zuletzt` : 'Zuletzt hier'}
+      </p>
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" aria-label={`Zuletzt in ${mealName}`}>
         {yesterday && (
           <li className="shrink-0">

@@ -340,6 +340,54 @@ describe('meals by name', () => {
     const today = await meal(d, TODAY, 'Morgens', 8, 'Ei');
     expect((await mealSuggestions(d, TODAY, today)).map((s) => s.name)).toEqual(['Hafer']);
   });
+
+  describe('the next meal (chips under "Mahlzeit hinzufügen")', () => {
+    const allFour = async (d: UserDb) => {
+      await meal(d, TODAY, 'Frühstück', 8, 'Brot');
+      await meal(d, TODAY, 'Snacks', 10, 'Apfel');
+      await meal(d, TODAY, 'Mittagessen', 12, 'Reis');
+      await meal(d, TODAY, 'Abendessen', 19, 'Suppe');
+    };
+
+    it('leaves out what the day already has, the meal cards stay as they were', async () => {
+      const d = db();
+      await meal(d, YESTERDAY, 'Frühstück', 8, 'Brot');
+      await meal(d, YESTERDAY, 'Mittagessen', 12, 'Reis');
+      await meal(d, YESTERDAY, 'Mittagessen', 12, 'Apfel', 10);
+      const breakfast = await meal(d, TODAY, 'Frühstück', 8, 'Apfel');
+      const all = await daySuggestions(d, TODAY, 4, eatenAtOf(TODAY, 9, 0));
+      expect(all.get(NEXT_MEAL_KEY)!.suggestions.map((s) => s.name)).toEqual(['Reis']);
+      expect(all.get(breakfast)!.suggestions.map((s) => s.name)).toEqual(['Brot']);
+    });
+
+    it('"Wie gestern" takes no meal of yesterday whose name the day already has', async () => {
+      const d = db();
+      await meal(d, YESTERDAY, 'Frühstück', 8, 'Brot');
+      await meal(d, YESTERDAY, 'Mittagessen', 12, 'Reis');
+      await meal(d, TODAY, 'Frühstück', 8, 'Ei');
+      await meal(d, TODAY, 'Mittagessen', 12, 'Nudeln');
+      const next = (await daySuggestions(d, TODAY, 4, eatenAtOf(TODAY, 14, 30))).get(NEXT_MEAL_KEY)!;
+      expect(next.yesterday).toBeNull();
+    });
+
+    it('without history of its name takes the earlier meals within 90 minutes of now', async () => {
+      const d = db();
+      await meal(d, YESTERDAY, 'Kaffee', 15, 'Kuchen', 10);
+      await meal(d, addDays(TODAY, -2), 'Kaffee', 19, 'Bier');
+      await allFour(d);
+      const next = (await daySuggestions(d, TODAY, 4, eatenAtOf(TODAY, 15, 0))).get(NEXT_MEAL_KEY)!;
+      expect(next.suggestions.map((s) => s.name)).toEqual(['Kuchen']);
+    });
+
+    it('counts the night behind the evening for the time fallback', async () => {
+      const d = db();
+      await meal(d, YESTERDAY, 'Spät', 0, 'Chips', 30);
+      await meal(d, addDays(TODAY, -2), 'Abends', 23, 'Tee');
+      await allFour(d);
+      const next = (await daySuggestions(d, TODAY, 4, eatenAtOf(TODAY, 1, 0, true))).get(NEXT_MEAL_KEY)!;
+      expect(next.suggestions.map((s) => s.name)).toEqual(['Chips']);
+    });
+  });
 });
 
 describe('logging into the meal that was tapped', () => {

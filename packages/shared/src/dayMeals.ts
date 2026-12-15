@@ -149,7 +149,7 @@ export function entryMealKey(e: Pick<FoodEntry, 'date' | 'meal' | 'diaryMealId'>
 }
 
 /** Minutes since the start of the day; the night after it counts behind 23:59. */
-function minuteOfDay(meal: { eatenAt: number; night: boolean }): number {
+export function minuteOfDay(meal: { eatenAt: number; night: boolean }): number {
   const d = new Date(meal.eatenAt);
   return d.getHours() * 60 + d.getMinutes() + (meal.night ? 24 * 60 : 0);
 }

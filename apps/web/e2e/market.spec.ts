@@ -66,6 +66,44 @@ test('"Zuletzt hier" logs yesterday\'s food again with one tap; "Wie gestern" co
   await expect(page.getByText('Frühstück von gestern eingetragen')).toBeVisible();
 });
 
+test('chips of the next meal under "Mahlzeit hinzufügen" log into a new meal of that name', async ({
+  page,
+}) => {
+  await register(page);
+  const y = await yesterday(page);
+
+  // Yesterday: one database food in breakfast, another in lunch.
+  const logFood = async (meal: number, query: string, mealName: string) => {
+    await page.goto(`/add?date=${y}&meal=${meal}`);
+    await page.getByLabel('Lebensmittel suchen').fill(query);
+    const first = page.locator('main ul').first().getByRole('link').first();
+    await expect(first).toBeVisible();
+    const name = (await first.locator('.line-clamp-2').textContent())!.trim();
+    await first.click();
+    await page.getByRole('button', { name: `Zu ${mealName} eintragen` }).click();
+    await expect(page.getByText(`${name} eingetragen`)).toBeVisible();
+    return name;
+  };
+  const oats = await logFood(0, 'haferflocken', 'Frühstück');
+  const apple = await logFood(1, 'apfel', 'Mittagessen');
+
+  // Today: breakfast through its chip, then the chips of lunch stand under "Mahlzeit hinzufügen".
+  await page.goto('/');
+  await mealCard(page, 'Frühstück')
+    .getByRole('button', { name: new RegExp(`^${oats},.*eintragen$`) })
+    .click();
+  await expect(mealCard(page, 'Frühstück').getByRole('link', { name: new RegExp(oats) })).toBeVisible();
+  await expect(page.getByText('Mittagessen · Zuletzt')).toBeVisible();
+  const lunchChips = page.getByRole('list', { name: 'Zuletzt in Mittagessen' });
+  const chip = lunchChips.getByRole('button', { name: new RegExp(`^${apple},.*eintragen$`) });
+  await expect(chip).toBeVisible();
+  await expect(lunchChips.getByRole('button', { name: new RegExp(`^${oats},`) })).toHaveCount(0);
+
+  await chip.click();
+  await expect(page.getByText(`„${apple}“ in Mittagessen eingetragen`)).toBeVisible();
+  await expect(mealCard(page, 'Mittagessen').getByRole('link', { name: new RegExp(apple) })).toBeVisible();
+});
+
 test('"Eingeben" with a text: analysed without a photo, typed values go along as a clue, same review', async ({
   page,
 }) => {

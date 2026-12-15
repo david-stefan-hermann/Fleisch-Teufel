@@ -296,34 +296,50 @@ export function EmptyMealCard({
 }
 
 /** End of the meal list: the food page for a new meal of this day. */
-export function AddMealLink({ date, next }: { date: ISODate; next: MealChoice['next'] }) {
+export function AddMealLink({
+  date,
+  next,
+  suggestions,
+}: {
+  date: ISODate;
+  next: MealChoice['next'];
+  /** The next meal's part of `useDaySuggestions`: chips below the link (gone while a drag runs). */
+  suggestions?: MealSuggestionsData;
+}) {
   const startLogging = useStartLogging(date);
   // Always mounted, so dnd-kit knows the target when a drag starts.
   const { setDropRef, isOver, dragging } = useNewMealDropZone();
+  const target = { date, meal: next.slot, dm: 'new' };
   return (
-    <div ref={setDropRef} data-new-meal-drop className="mb-4">
-      {dragging ? (
-        <div
-          className={cn(
-            'flex h-16 items-center justify-center gap-2 rounded-xl border border-dashed border-input text-sm font-medium text-muted-foreground transition-[box-shadow,background-color] motion-reduce:transition-none',
-            isOver && 'bg-primary/5 ring-2 ring-primary/60',
-          )}
-        >
-          <Plus className="size-4" aria-hidden />
-          Neue Mahlzeit
-          <span className="font-normal">{next.name}</span>
-        </div>
-      ) : (
-        <Link
-          to="/photo"
-          preload="intent"
-          onClick={startLogging}
-          search={{ date, meal: next.slot, dm: 'new' }}
-          className={cn(dashedAddClass, 'h-11')}
-        >
-          <Plus className="size-4" aria-hidden />
-          Mahlzeit hinzufügen
-        </Link>
+    <div className="mb-4">
+      <div ref={setDropRef} data-new-meal-drop>
+        {dragging ? (
+          <div
+            className={cn(
+              'flex h-16 items-center justify-center gap-2 rounded-xl border border-dashed border-input text-sm font-medium text-muted-foreground transition-[box-shadow,background-color] motion-reduce:transition-none',
+              isOver && 'bg-primary/5 ring-2 ring-primary/60',
+            )}
+          >
+            <Plus className="size-4" aria-hidden />
+            Neue Mahlzeit
+            <span className="font-normal">{next.name}</span>
+          </div>
+        ) : (
+          <Link
+            to="/photo"
+            preload="intent"
+            onClick={startLogging}
+            search={{ date, meal: next.slot, dm: 'new' }}
+            className={cn(dashedAddClass, 'h-11')}
+          >
+            <Plus className="size-4" aria-hidden />
+            Mahlzeit hinzufügen
+          </Link>
+        )}
+      </div>
+      {/* Outside the drop target, so it keeps its size; a drag hides them. */}
+      {!dragging && (
+        <MealSuggestions target={target} mealName={next.name} data={suggestions} empty variant="bare" />
       )}
     </div>
   );

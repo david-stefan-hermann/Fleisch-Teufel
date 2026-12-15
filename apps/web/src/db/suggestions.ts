@@ -14,6 +14,7 @@ import {
   diffDays,
   groupDiaryEntries,
   isNightOf,
+  minuteOfDay,
   newMealEatenAt,
   photoIdsOf,
   sameMealName,
@@ -69,7 +70,10 @@ function suggestionKey(row: DiaryRow): string | null {
   return row.mealId ? `meal:${row.mealId}` : row.groupName ? `group:${row.groupName}` : null;
 }
 
-/** Key of the card of a day without meals in the result of `daySuggestions`. */
+/** How far from the new meal's time an earlier meal counts for the time fallback of the next meal. */
+export const NEAR_MEAL_MINUTES = 90;
+
+/** Key of the next meal (card of an empty day, chips under "Mahlzeit hinzufügen") in `daySuggestions`. */
 export const NEXT_MEAL_KEY = 'new';
 
 /** The meal of the day before that "Wie gestern" would copy. */
@@ -107,6 +111,10 @@ const kcalOf = (entries: readonly FoodEntry[]) => entries.reduce((s, e) => s + (
  * the same name; what the meal already has on `date` is left out before cutting to `limit` (the next
  * best moves up), and so are quick adds and estimated foods (no food id). "Wie gestern" is the meal
  * of the day before with the same name, else the one nearest in time (`closestMeal`).
+ *
+ * The next meal (`NEXT_MEAL_KEY`) leaves out everything the day already has and offers "Wie gestern"
+ * only from meals of the day before whose name the day lacks. When its name has no history (typically
+ * "Weitere Mahlzeit"), the earlier meals within `NEAR_MEAL_MINUTES` of its time stand in for it.
  */
 export async function daySuggestions(
   db: UserDb,
@@ -133,6 +141,7 @@ export async function daySuggestions(
   for (const e of entries) (byDate.get(e.date) ?? byDate.set(e.date, []).get(e.date)!).push(e);
   const history = new Map<string, FoodEntry[]>();
   let yesterdayMeals: DayMeal[] = [];
+  const pastMeals: DayMeal[] = [];
   for (const [day, dayEntries] of byDate) {
     const meals = buildDayMeals({
       date: day,
@@ -143,6 +152,7 @@ export async function daySuggestions(
       dayStartHour,
     });
     if (day === before) yesterdayMeals = meals;
+    pastMeals.push(...meals);
     for (const m of meals) {
       const key = keyOf(m.name);
       (history.get(key) ?? history.set(key, []).get(key)!).push(...m.entries);
@@ -150,32 +160,47 @@ export async function daySuggestions(
   }
   for (const list of history.values()) list.sort((a, b) => a.loggedAt - b.loggedAt);
 
-  const yesterdayFor = (name: string, eatenAt: number): YesterdayMeal | null => {
+  const yesterdayFor = (
+    name: string,
+    eatenAt: number,
+    skip: ReadonlySet<string> = new Set(),
+  ): YesterdayMeal | null => {
     const found = closestMeal(
       { name: keyOf(name), eatenAt, night: isNightOf(date, eatenAt) },
-      yesterdayMeals.map((meal) => ({ ...meal, name: keyOf(meal.name), meal })),
+      yesterdayMeals
+        .map((meal) => ({ ...meal, name: keyOf(meal.name), meal }))
+        .filter((m) => !skip.has(m.name)),
     )?.meal;
     return found
       ? { id: found.id, date: before, name: found.name, eatenAt: found.eatenAt, kcal: kcalOf(found.entries) }
       : null;
   };
+  const excludeOf = (has: readonly FoodEntry[]) => new Set(groupDiaryEntries([...has]).map(suggestionKey));
   const forMeal = async (name: string, eatenAt: number, has: readonly FoodEntry[]) => ({
-    suggestions: await rank(
-      db,
-      history.get(keyOf(name)) ?? [],
-      date,
-      new Set(groupDiaryEntries([...has]).map(suggestionKey)),
-      limit,
-    ),
+    suggestions: await rank(db, history.get(keyOf(name)) ?? [], date, excludeOf(has), limit),
     yesterday: yesterdayFor(name, eatenAt),
   });
 
   const out = new Map<string, MealSuggestions>();
   for (const m of today) out.set(m.id, await forMeal(m.name, m.eatenAt, m.entries));
-  out.set(
-    NEXT_MEAL_KEY,
-    await forMeal(next.name, newMealEatenAt(date, next.name, standard, at, dayStartHour), []),
-  );
+
+  // The next meal: nothing the day already has, "Wie gestern" only from meals the day lacks.
+  const nextAt = newMealEatenAt(date, next.name, standard, at, dayStartHour);
+  const exclude = excludeOf(today.flatMap((m) => m.entries));
+  let nextSuggestions = await rank(db, history.get(keyOf(next.name)) ?? [], date, exclude, limit);
+  if (nextSuggestions.length === 0) {
+    // No history for the name: the earlier meals eaten around the same time.
+    const minute = minuteOfDay({ eatenAt: nextAt, night: isNightOf(date, nextAt) });
+    const near = pastMeals
+      .filter((m) => Math.abs(minuteOfDay(m) - minute) <= NEAR_MEAL_MINUTES)
+      .flatMap((m) => m.entries)
+      .sort((a, b) => a.loggedAt - b.loggedAt);
+    nextSuggestions = await rank(db, near, date, exclude, limit);
+  }
+  out.set(NEXT_MEAL_KEY, {
+    suggestions: nextSuggestions,
+    yesterday: yesterdayFor(next.name, nextAt, new Set(today.map((m) => keyOf(m.name)))),
+  });
   return out;
 }
 
