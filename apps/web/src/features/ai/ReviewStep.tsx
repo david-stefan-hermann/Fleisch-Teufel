@@ -28,7 +28,7 @@ import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
 import { EmptyState, Page, Section } from '@/components/Page';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { ScalePresets } from '@/components/ScalePresets';
+import { TotalAmount } from '@/components/TotalAmount';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,7 +41,6 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import {
   currentDraft,
   draftChanged,
@@ -61,9 +60,9 @@ import { entryAmountLabel } from '@/features/diary/MealCard';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { basePortion, editorPortions, isBasePortion, SCALE_MAX, SCALE_MIN } from '@/lib/amounts';
+import { basePortion, editorPortions, isBasePortion } from '@/lib/amounts';
 import { endpoints } from '@/lib/api';
-import { fmt0, fmtIngredients, fmtPercent } from '@/lib/format';
+import { fmt0, fmtIngredients } from '@/lib/format';
 import { rememberIntoStart } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
@@ -416,33 +415,17 @@ export function ResultEditor({
         <Section>
           <div className="grid gap-3 p-4">
             {rows.some((r) => (scaleBase[r.key] ?? 0) > 0) && (
-              <div className="grid gap-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Label htmlFor="result-scale">Gesamtmenge</Label>
-                  <output htmlFor="result-scale" className="tabular text-lg font-semibold">
-                    {fmtPercent(scale)}
-                  </output>
-                </div>
-                <Slider
-                  id="result-scale"
-                  aria-label="Gesamtmenge skalieren"
-                  aria-valuetext={fmtPercent(scale)}
-                  min={SCALE_MIN}
-                  max={SCALE_MAX}
-                  step={0.05}
-                  value={[scale]}
-                  onValueChange={([v]) => v !== undefined && rescale(v)}
-                  // From the commit value, not the draft of this render (keyboard steps change and commit at once).
-                  onValueCommit={([v]) => commit(scaleDraft(draft, scaleBase, v ?? scale))}
-                />
-                <ScalePresets
-                  value={scale}
-                  onPick={(f) => {
-                    setScale(f);
-                    commit(scaleDraft(draft, scaleBase, f));
-                  }}
-                />
-              </div>
+              <TotalAmount
+                id="result-scale"
+                scale={scale}
+                baseGrams={rows.reduce((s, r) => s + Math.max(0, scaleBase[r.key] ?? 0), 0)}
+                label="Gegessen gesamt"
+                onChange={rescale}
+                onCommit={(f) => {
+                  setScale(f);
+                  commit(scaleDraft(draft, scaleBase, f));
+                }}
+              />
             )}
             <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
             <MealTargetSelect

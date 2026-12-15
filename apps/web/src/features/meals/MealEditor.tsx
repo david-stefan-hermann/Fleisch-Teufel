@@ -23,11 +23,10 @@ import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Page, Section } from '@/components/Page';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { ConflictBanner } from '@/components/ConflictBanner';
-import { ScalePresets } from '@/components/ScalePresets';
+import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Slider } from '@/components/ui/slider';
 import {
   clearMealDraft,
   draftFromMeal,
@@ -47,10 +46,10 @@ import { deleteRecord, restoreRecord } from '@/db/write';
 import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
 import { useGoals, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmtGrams, fmtPercent } from '@/lib/format';
+import { fmt0, fmtGrams } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
-import { IngredientCard, SCALE_MAX, SCALE_MIN, scaleItems } from './IngredientCard';
+import { IngredientCard, scaleItems } from './IngredientCard';
 
 /**
  * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels,
@@ -293,33 +292,17 @@ function MealEditorForm({
       </Button>
       <Section>
         <div className="grid gap-3 p-4">
-          <div className="grid gap-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <Label htmlFor="meal-scale">Gesamtmenge</Label>
-              <output htmlFor="meal-scale" className="tabular text-lg font-semibold">
-                {fmtPercent(scale)}
-              </output>
-            </div>
-            <Slider
-              id="meal-scale"
-              aria-label="Gesamtmenge skalieren"
-              aria-valuetext={fmtPercent(scale)}
-              min={SCALE_MIN}
-              max={SCALE_MAX}
-              step={0.05}
-              value={[scale]}
-              onValueChange={([v]) => v !== undefined && rescale(v)}
-              // From the commit value, not the draft of this render (keyboard steps change and commit at once).
-              onValueCommit={([v]) => void patchMealDraft(db, draft, { items: scaleItems(scaleBase, v!) })}
-            />
-            <ScalePresets
-              value={scale}
-              onPick={(f) => {
-                setScale(f);
-                commit({ items: scaleItems(scaleBase, f) });
-              }}
-            />
-          </div>
+          <TotalAmount
+            id="meal-scale"
+            scale={scale}
+            baseGrams={mealRawGrams(scaleBase)}
+            label="Menge gesamt"
+            onChange={rescale}
+            onCommit={(f) => {
+              setScale(f);
+              commit({ items: scaleItems(scaleBase, f) });
+            }}
+          />
           <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
         </div>
       </Section>

@@ -63,6 +63,7 @@ import {
   takeQueueItem,
 } from '@/features/ai/queue';
 import { patchRecord, saveRecord } from '@/db/write';
+import { scaleItems } from '@/features/meals/IngredientCard';
 import { parseInto, formatInto, returnFromInto, rememberIntoStart } from '@/lib/into';
 import { logTargetFor } from '@/lib/meals';
 
@@ -383,6 +384,29 @@ describe('AI review draft', () => {
     const added = { ...draft, rows: [...draft.rows, { ...draft.rows[0]!, key: 'd', grams: 70 }] };
     expect(scaleDraft(added, base, 2).rows.map((r) => r.grams)).toEqual([400, 66, null, 70]);
     expect(up.mealName).toBe(draft.mealName);
+  });
+});
+
+describe('scaleItems ("Gesamtmenge" of the meal and group editors)', () => {
+  const grams = (name: string, g: number): MealItem => ({ ...item(name, 100), grams: g, quantity: g });
+  const base = [grams('Nudeln', 380), grams('Soße', 160), grams('Käse', 60), grams('Öl', 40)];
+
+  it('spreads a typed total over the ingredients in the same ratio', () => {
+    const out = scaleItems(base, 120 / 640);
+    expect(out.map((i) => i.grams)).toEqual([71, 30, 11, 8]);
+    expect(out.reduce((s, i) => s + (i.grams ?? 0), 0)).toBe(120);
+  });
+
+  it('never drops an ingredient to zero', () => {
+    expect(scaleItems(base, 1 / 640).map((i) => i.grams)).toEqual([1, 1, 1, 1]);
+    const piece: MealItem = {
+      ...item('Brötchen', 250),
+      portionLabel: 'Stück (60 g)',
+      portionGrams: 60,
+      quantity: 1,
+      grams: 60,
+    };
+    expect(scaleItems([piece], 1 / 640)[0]!.quantity).toBe(0.1);
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   MAX_ANALYSIS_PHOTOS,
+  mealRawGrams,
   photoIdsOf,
   sumNutrients,
   targetsForDate,
@@ -29,7 +30,7 @@ import { warmUpCamera } from '@/components/cameraWarmup';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { EmptyState, Page, Section } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
-import { ScalePresets } from '@/components/ScalePresets';
+import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -43,7 +44,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Slider } from '@/components/ui/slider';
 import {
   addGroupDraftPhotos,
   clearGroupDraft,
@@ -66,12 +66,11 @@ import {
 import { loadPhoto } from '@/db/photos';
 import { IMAGE_PRESETS } from '@/features/ai/image';
 import { analyzePhotos } from '@/features/ai/queue';
-import { IngredientCard, SCALE_MAX, SCALE_MIN, scaleItems } from '@/features/meals/IngredientCard';
+import { IngredientCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { endpoints, errorMessage, OfflineError } from '@/lib/api';
-import { fmtPercent } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
@@ -474,35 +473,17 @@ function DiaryGroupForm({
         </Button>
         <Section>
           <div className="grid gap-3 p-4">
-            <div className="grid gap-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <Label htmlFor="group-scale">Gesamtmenge</Label>
-                <output htmlFor="group-scale" className="tabular text-lg font-semibold">
-                  {fmtPercent(scale)}
-                </output>
-              </div>
-              <Slider
-                id="group-scale"
-                aria-label="Gesamtmenge skalieren"
-                aria-valuetext={fmtPercent(scale)}
-                min={SCALE_MIN}
-                max={SCALE_MAX}
-                step={0.05}
-                value={[scale]}
-                onValueChange={([v]) => v !== undefined && rescale(v)}
-                // From the commit value, not the draft of this render (keyboard steps change and commit at once).
-                onValueCommit={([v]) =>
-                  void writeGroupDraft(db, { ...draft, items: scaleItems(scaleBase, v!) })
-                }
-              />
-              <ScalePresets
-                value={scale}
-                onPick={(f) => {
-                  setScale(f);
-                  commit({ ...draft, items: scaleItems(scaleBase, f) });
-                }}
-              />
-            </div>
+            <TotalAmount
+              id="group-scale"
+              scale={scale}
+              baseGrams={mealRawGrams(scaleBase)}
+              label="Gegessen gesamt"
+              onChange={rescale}
+              onCommit={(f) => {
+                setScale(f);
+                commit({ ...draft, items: scaleItems(scaleBase, f) });
+              }}
+            />
             <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
           </div>
         </Section>

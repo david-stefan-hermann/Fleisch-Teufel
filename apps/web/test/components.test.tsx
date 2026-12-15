@@ -35,6 +35,7 @@ import { logTrainings } from '@/db/entries';
 import { CLIPBOARD_TTL_MS, readClipboard, trainingParts } from '@/db/clipboard';
 import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
+import { TotalAmount } from '@/components/TotalAmount';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Wheel } from '@/components/Wheel';
@@ -42,7 +43,7 @@ import { DurationWheel } from '@/components/DurationWheel';
 import type { DiaryDayMeal } from '@/db/diaryMeals';
 import { UserDb, type AiQueueItem } from '@/db/dexie';
 import { ViewportVars } from '@/hooks/useVisualViewport';
-import { fmtGrams, NO_VALUE } from '@/lib/format';
+import { fmtGrams, fmtPercent, NO_VALUE } from '@/lib/format';
 import { IngredientCard } from '@/features/meals/IngredientCard';
 import type { ExerciseEntry, FoodEntry, MealItem } from '@ft/shared';
 
@@ -2497,5 +2498,66 @@ describe('diary meal cards', () => {
     renderInRouter(<AddMealLink date={DATE} next={{ name: 'Abendessen', slot: 2 }} />);
     const link = await screen.findByRole('link', { name: 'Mahlzeit hinzufügen' });
     expect(link.getAttribute('href')).toContain('dm=new');
+  });
+});
+
+describe('TotalAmount', () => {
+  beforeEach(() => {
+    // Radix Slider measures its thumb.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  function Harness({ onCommit }: { onCommit: (f: number) => void }) {
+    const [scale, setScale] = useState(1);
+    return (
+      <TotalAmount
+        id="t-scale"
+        scale={scale}
+        baseGrams={640}
+        label="Gegessen gesamt"
+        onChange={setScale}
+        onCommit={(f) => {
+          setScale(f);
+          onCommit(f);
+        }}
+      />
+    );
+  }
+
+  it('typed grams set the factor, also below the slider; the slider stays at its end', () => {
+    const onCommit = vi.fn();
+    render(<Harness onCommit={onCommit} />);
+    const field = screen.getByLabelText('Gegessen gesamt');
+    expect((field as HTMLInputElement).value).toBe('640');
+    fireEvent.change(field, { target: { value: '120' } });
+    expect(onCommit).toHaveBeenLastCalledWith(0.1875);
+    expect(screen.getByText(fmtPercent(0.1875), { selector: 'output' })).toBeTruthy();
+    const thumb = screen.getByRole('slider', { name: 'Gesamtmenge skalieren' });
+    expect(thumb.getAttribute('aria-valuenow')).toBe('0.25');
+    expect(thumb.getAttribute('aria-valuetext')).toBe(fmtPercent(0.1875));
+  });
+
+  it('refuses more than 9 999 g and follows the quick factors', () => {
+    const onCommit = vi.fn();
+    render(<Harness onCommit={onCommit} />);
+    const field = screen.getByLabelText('Gegessen gesamt') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '10000' } });
+    expect(screen.getByText('Höchstens 9.999 g.')).toBeTruthy();
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: fmtPercent(0.5) }));
+    expect(onCommit).toHaveBeenLastCalledWith(0.5);
+    expect(field.value).toBe('320');
+    expect(screen.queryByText('Höchstens 9.999 g.')).toBeNull();
   });
 });

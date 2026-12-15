@@ -476,6 +476,12 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await expect(page.getByLabel('Menge', { exact: true }).nth(1)).toHaveValue(
     String(Math.round(before * 1.3)),
   );
+  // "Gegessen gesamt" in grams sets the factor too.
+  const total = page.getByLabel('Gegessen gesamt');
+  await expect(total).toHaveValue(String(200 + Math.round(before * 1.3)));
+  await total.fill(String(2 * (200 + Math.round(before * 1.3))));
+  await expect(summary.locator('output')).toHaveText('200 %');
+  await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('400');
 
   // Saving (header icon, name dialog) stores the meal with the photo but logs nothing yet.
   await expect(page.getByLabel('Name des Meals')).toHaveCount(0);
