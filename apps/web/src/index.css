@@ -257,7 +257,7 @@
 }
 
 /* The devil pattern behind a page (components/Page.tsx, the login page): one masked layer, the band at the top
-   and the whole page as two backgrounds under one mask. The drawings by Annabell are all rights reserved
+   and the whole page as two backgrounds under one mask. The drawings by Annabell Kästner are all rights reserved
    (assets/teufel/LICENSE). */
 .page-pattern {
   position: absolute;

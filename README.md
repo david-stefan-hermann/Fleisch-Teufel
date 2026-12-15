@@ -74,7 +74,7 @@ tools/bls-import  BLS-4.0-XLSX → JSON (voll für den Server, kompakt für die 
 - **MET-Werte**: Compendium of Physical Activities (Ainsworth et al. 2011; Herrmann et al. 2024), gerundet.
 - **DGE**: Orientierungswerte für Ballaststoffe, Salz, Zucker und gesättigte Fettsäuren (Quellen im Code,
   `packages/shared/src/goals.ts`).
-- **Zeichnungen und Muster**: Annabell, alle Rechte vorbehalten, nicht MIT, siehe
+- **Zeichnungen und Muster**: Annabell Kästner, alle Rechte vorbehalten, nicht MIT, siehe
   [`apps/web/src/assets/teufel/LICENSE`](apps/web/src/assets/teufel/LICENSE).
 - **Schrift** Inter (SIL Open Font License 1.1). **Code**: [MIT](LICENSE).
 

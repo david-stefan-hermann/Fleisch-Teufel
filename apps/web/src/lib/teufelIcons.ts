@@ -1,5 +1,5 @@
 /**
- * The devil drawings by Annabell (all rights reserved, `assets/teufel/LICENSE`): the one place that
+ * The devil drawings by Annabell Kästner (all rights reserved, `assets/teufel/LICENSE`): the one place that
  * imports them. Show them only through `TeufelIcon`. Vite inlines the files under 4 kB as URL-encoded
  * data URIs (with spaces and single quotes), so a CSS `url()` always needs double quotes.
  */

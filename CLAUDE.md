@@ -521,7 +521,7 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   default on, `setTeufelIcons`): the drawings or the lucide icons on `/more` (one 28 px place per row, so the
   label never moves); `/more` names "Standard-Icons" only when it is off.
 - Devil drawings and pattern (plan `docs/plans/2026-12-teufel-icons.md`): the files in `apps/web/src/assets/teufel/`
-  are by Annabell with their own `LICENSE` (all rights reserved, never MIT); never edit or optimise them, copy
+  are by Annabell Kästner with their own `LICENSE` (all rights reserved, never MIT); never edit or optimise them, copy
   byte for byte from the corporate design (`docs/logo/README.md`). `TeufelIcon` (`components/TeufelIcon.tsx`,
   mask over `currentColor`) with `lib/teufelIcons.ts` is the one place that shows a drawing (small ones are data
   URIs: the URL always in double quotes). The pattern is `.page-pattern` (`index.css`), the first child of the root

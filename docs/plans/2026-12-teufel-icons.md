@@ -255,7 +255,7 @@ Teufelchen mit Mikrofon (Assistent).
 Umgesetzt 2026-12-15 (Opus 5.5):
 
 - Block 1 `a10b4cd`: 16 Zeichnungen und `muster-kachel.svg` per `cp`, `cmp` und `git hash-object` gleich den Quellen;
-  `LICENSE` (Deutsch/Englisch, Name vorerst „Annabell“, Nachname folgt), Ausnahme in Root-`LICENSE`, README,
+  `LICENSE` (Deutsch/Englisch, Name „Annabell Kästner“), Ausnahme in Root-`LICENSE`, README,
   `docs/logo/README.md` (Abschnitt „Devil drawings“ schon hier statt in Block 4), Satz auf der Seite „Über“.
 - Block 2 `01e8d88`: `.page-pattern`, `body` `isolation: isolate`, `Page` `pattern`, Anmeldung `strong`,
   `SwipeToDelete onPage` (Meals, Trainings, Kreatin), Druck/`forced-colors`. `muster-kachel` steht in `dist/sw.js`.

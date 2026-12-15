@@ -44,7 +44,7 @@ same `id`, `start_url` and `scope`; plugin `darkManifest` in `apps/web/vite.conf
 ## Devil drawings
 
 The hand-drawn icons and the background pattern come from the Fleisch-Teufel corporate design: drawings by
-Annabell, traced with potrace (`fill="currentColor"`); the seamless tile `muster-kachel.svg` (512 × 330.24, one
+Annabell Kästner, traced with potrace (`fill="currentColor"`); the seamless tile `muster-kachel.svg` (512 × 330.24, one
 color) is built from them by `konzept/fleisch-teufel.py` there. They live in `apps/web/src/assets/teufel/` and are
 **not** MIT: all rights reserved, see `apps/web/src/assets/teufel/LICENSE`.
 

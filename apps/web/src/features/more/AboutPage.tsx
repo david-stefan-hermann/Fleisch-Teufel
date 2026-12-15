@@ -20,7 +20,7 @@ export function AboutPage() {
           Selbst gehostetes Ernährungstagebuch, offline-fähig. Open Source (MIT-Lizenz).
         </p>
         <p className="text-sm text-muted-foreground text-pretty">
-          Zeichnungen: Annabell, alle Rechte vorbehalten.
+          Zeichnungen: Annabell Kästner, alle Rechte vorbehalten.
         </p>
       </div>
       <Section title="Datenquellen">
