@@ -386,7 +386,7 @@ describe('logging into the meal that was tapped', () => {
         groupName: 'Alt',
         aiAnalysisId: null,
         photoIds: [],
-        copiedAt: 1,
+        copiedAt: Date.now(),
       },
     });
     const into = await prepareMealTarget(d, { date: TODAY, meal: 0, dm: 'new' });

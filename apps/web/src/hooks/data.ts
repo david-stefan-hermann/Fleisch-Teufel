@@ -18,7 +18,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
-import { readClipboard, type AnyClipboard } from '@/db/clipboard';
+import { CLIPBOARD_TTL_MS, pruneClipboard, readClipboard, type AnyClipboard } from '@/db/clipboard';
 import { readDay, readMealChoice, type DiaryDayMeal, type MealChoice } from '@/db/diaryMeals';
 import { resolveFlowMeal } from '@/lib/logFlow';
 import { openPastDays } from '@/db/notes';
@@ -208,8 +208,33 @@ export function useDaySuggestions(date: ISODate): Map<string, MealSuggestions> |
   return useLiveQuery(() => daySuggestions(db, date), [db, date]);
 }
 
-/** The diary clipboard on this device (`db/clipboard.ts`); null when empty, undefined while loading. */
+/**
+ * The diary clipboard on this device (`db/clipboard.ts`); null when empty or expired, undefined while
+ * loading. Deletes the content once it expires (a timer, and on return to the app: iOS stops timers in
+ * the background); the live query then answers null.
+ */
 export function useClipboard(): AnyClipboard | null | undefined {
   const db = useDb();
-  return useLiveQuery(() => readClipboard(db), [db]);
+  const clip = useLiveQuery(() => readClipboard(db), [db]);
+  const copiedAt = clip?.copiedAt;
+  // Content that had expired before the app opened is never read, only deleted here.
+  useEffect(() => {
+    void pruneClipboard(db);
+  }, [db]);
+  useEffect(() => {
+    if (copiedAt === undefined) return;
+    const timer = setTimeout(
+      () => void pruneClipboard(db),
+      Math.max(0, copiedAt + CLIPBOARD_TTL_MS - Date.now()),
+    );
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void pruneClipboard(db);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [db, copiedAt]);
+  return clip;
 }

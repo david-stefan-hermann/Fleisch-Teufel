@@ -2,7 +2,8 @@
  * The diary clipboard: one copied diary row (a single entry or a whole group) or a whole diary meal
  * ("Kopieren" in its ⋯ menu) on this device, filled by swiping a row to the right and pasted with the
  * paste icon of a diary meal. Lives in `kv` (not synced),
- * survives a reload and stays filled after pasting until it is cleared or something else is copied.
+ * survives a reload and stays filled after pasting until it is cleared, something else is copied or
+ * `CLIPBOARD_TTL_MS` after copying (pasting does not extend it).
  *
  * It holds a snapshot (item fields, group fields, photo ids), no references to the source entries: the
  * source may be changed or deleted afterwards. Photos are immutable, so their ids are shared, not copied.
@@ -86,9 +87,27 @@ export type AnyClipboard = Clipboard | TrainingClipboard;
 
 export const CLIPBOARD_KEY = 'clipboard';
 
-export async function readClipboard(db: UserDb): Promise<AnyClipboard | null> {
+/** The clipboard empties itself this long after copying. */
+export const CLIPBOARD_TTL_MS = 30 * 60_000;
+
+/** True once the content is older than `CLIPBOARD_TTL_MS` (or carries no copy time, broken data). */
+export const clipboardExpired = (clip: { copiedAt?: unknown }, now: number): boolean =>
+  typeof clip.copiedAt !== 'number' || now >= clip.copiedAt + CLIPBOARD_TTL_MS;
+
+/** What the clipboard holds, null when empty or expired. Never writes: it runs inside live queries. */
+export async function readClipboard(db: UserDb, now = Date.now()): Promise<AnyClipboard | null> {
   const row = await db.kv.get(CLIPBOARD_KEY);
-  return (row?.value as AnyClipboard | undefined) ?? null;
+  const clip = (row?.value as AnyClipboard | undefined) ?? null;
+  return clip && !clipboardExpired(clip, now) ? clip : null;
+}
+
+/** Deletes the stored content once it has expired; something copied meanwhile stays. */
+export async function pruneClipboard(db: UserDb, now = Date.now()): Promise<void> {
+  await db.transaction('rw', db.kv, async () => {
+    const row = await db.kv.get(CLIPBOARD_KEY);
+    const clip = row?.value as AnyClipboard | undefined;
+    if (clip && clipboardExpired(clip, now)) await db.kv.delete(CLIPBOARD_KEY);
+  });
 }
 
 /** The clipboard when it holds food (what meals paste), else null. */

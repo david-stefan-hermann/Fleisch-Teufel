@@ -13,7 +13,7 @@ import {
   type MealItem,
   trainingItemsOf,
 } from '@ft/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import {
   createAiMeal,
@@ -61,6 +61,7 @@ import {
   foodClipboard,
   copyToClipboard,
   pasteClipboard,
+  pruneClipboard,
   readClipboard,
 } from '@/db/clipboard';
 import {
@@ -1602,6 +1603,46 @@ describe('diary clipboard (copy by swiping right, paste into a meal)', () => {
     expect(await d.meals.get(id)).toMatchObject({ name: 'Curry', photoId: 'p1', deleted: false });
     expect((await d.meals.get(id))!.items.map((i) => i.name)).toEqual(['Reis']);
   });
+
+  describe('empties itself 30 minutes after copying', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('reads the content until 30 minutes after copying, pasting does not extend it', async () => {
+      const d = db();
+      await logItems(d, [item('Apfel', 50)], { date: '2026-10-07', meal: 0 });
+      const clip = await copyToClipboard(d, 'entry', 'Apfel', await live(d, '2026-10-07'));
+      expect(await readClipboard(d, clip.copiedAt + 29 * 60_000)).toMatchObject({ name: 'Apfel' });
+      expect(await readClipboard(d, clip.copiedAt + 30 * 60_000)).toBeNull();
+      await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: '2026-10-08', meal: 0 });
+      expect((await readClipboard(d))!.copiedAt).toBe(clip.copiedAt);
+      // Reading an expired clipboard writes nothing.
+      expect(await d.kv.get('clipboard')).toBeDefined();
+    });
+
+    it('copying again starts the 30 minutes anew', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-07T12:00:00'));
+      const d = db();
+      await logItems(d, [item('Apfel', 50)], { date: '2026-10-07', meal: 0 });
+      const rows = await live(d, '2026-10-07');
+      const first = await copyToClipboard(d, 'entry', 'Apfel', rows);
+      vi.setSystemTime(new Date('2026-10-07T12:20:00'));
+      const second = await copyToClipboard(d, 'entry', 'Apfel', rows);
+      expect(second.copiedAt).toBeGreaterThan(first.copiedAt);
+      vi.setSystemTime(new Date('2026-10-07T12:40:00'));
+      expect(await readClipboard(d)).toMatchObject({ copiedAt: second.copiedAt });
+    });
+
+    it('pruneClipboard deletes only expired content', async () => {
+      const d = db();
+      await logItems(d, [item('Apfel', 50)], { date: '2026-10-07', meal: 0 });
+      const clip = await copyToClipboard(d, 'entry', 'Apfel', await live(d, '2026-10-07'));
+      await pruneClipboard(d, clip.copiedAt + 29 * 60_000);
+      expect(await d.kv.get('clipboard')).toBeDefined();
+      await pruneClipboard(d, clip.copiedAt + 30 * 60_000);
+      expect(await d.kv.get('clipboard')).toBeUndefined();
+    });
+  });
 });
 
 describe('settings, notes and onboarding writes', () => {
@@ -1773,7 +1814,7 @@ describe('diary clipboard: a whole diary meal', () => {
         groupName: 'Alt',
         aiAnalysisId: null,
         photoIds: [],
-        copiedAt: 1,
+        copiedAt: Date.now(),
       },
     });
     await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: '2026-10-06', meal: 0 });

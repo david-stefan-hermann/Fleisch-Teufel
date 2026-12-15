@@ -32,7 +32,8 @@ import { SaveTrainingDialog } from '@/features/exercise/SaveTrainingDialog';
 import { ClipboardMenu } from '@/features/diary/ClipboardMenu';
 import { TrainingCardMenu } from '@/features/diary/TrainingCardMenu';
 import { logTrainings } from '@/db/entries';
-import { readClipboard, trainingParts } from '@/db/clipboard';
+import { CLIPBOARD_TTL_MS, readClipboard, trainingParts } from '@/db/clipboard';
+import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { TapeMeasure } from '@/components/TapeMeasure';
@@ -1889,6 +1890,39 @@ describe('ClipboardMenu with copied trainings', () => {
     expect(menu.textContent).toContain('430 kcal · 2 Aktivitäten');
     expect(within(menu).queryByText('Als Meal speichern')).toBeNull();
     expect(within(menu).getByText('Zwischenablage leeren')).toBeTruthy();
+  });
+});
+
+describe('useClipboard', () => {
+  function Shown() {
+    const clip = useClipboard();
+    return <p>{clip === undefined ? 'lädt' : (clip?.name ?? 'leer')}</p>;
+  }
+
+  it('deletes the content once 30 minutes have passed since copying and shows nothing', async () => {
+    await sessionDb.kv.put({
+      key: 'clipboard',
+      value: {
+        kind: 'training',
+        name: 'Radfahren',
+        parts: [],
+        copiedAt: Date.now() - CLIPBOARD_TTL_MS + 300,
+      },
+    });
+    render(<Shown />);
+    expect(await screen.findByText('Radfahren')).toBeTruthy();
+    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined(), { timeout: 2000 });
+    expect(await screen.findByText('leer')).toBeTruthy();
+  });
+
+  it('removes content that had expired before the app opened', async () => {
+    await sessionDb.kv.put({
+      key: 'clipboard',
+      value: { kind: 'training', name: 'Alt', parts: [], copiedAt: Date.now() - CLIPBOARD_TTL_MS - 1 },
+    });
+    render(<Shown />);
+    expect(await screen.findByText('leer')).toBeTruthy();
+    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined());
   });
 });
 

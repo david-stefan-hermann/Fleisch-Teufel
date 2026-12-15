@@ -4,6 +4,7 @@ import {
   copiesOf,
   copyTrainingToClipboard,
   foodClipboard,
+  pruneClipboard,
   readClipboard,
   trainingClipboard,
   trainingParts,
@@ -129,5 +130,18 @@ describe('training clipboard (copy by swiping right, paste into the training car
     expect(trainingClipboardDetail(await copyTrainingToClipboard(d, 'Kraft', day.slice(0, 1)))).toMatch(
       /^\d+ kcal · [^·]+ · Mittel$/,
     );
+  });
+
+  it('empties itself 30 minutes after copying', async () => {
+    const d = db();
+    await logTrainings(d, '2026-11-05', [training('cycling', 45)]);
+    const entries = await d.exerciseEntries.where('date').equals('2026-11-05').toArray();
+    const clip = await copyTrainingToClipboard(d, 'Radfahren', entries);
+    expect(trainingClipboard(await readClipboard(d, clip.copiedAt + 29 * 60_000))).not.toBeNull();
+    expect(await readClipboard(d, clip.copiedAt + 30 * 60_000)).toBeNull();
+    await pruneClipboard(d, clip.copiedAt + 29 * 60_000);
+    expect(await d.kv.get('clipboard')).toBeDefined();
+    await pruneClipboard(d, clip.copiedAt + 30 * 60_000);
+    expect(await d.kv.get('clipboard')).toBeUndefined();
   });
 });
