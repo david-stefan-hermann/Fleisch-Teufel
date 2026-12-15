@@ -860,14 +860,27 @@ describe('SwipeToDelete', () => {
 
   it('blocks the native drag of links, so a mouse swipe over a link works', () => {
     render(
-      <SwipeToDelete label="Meal löschen" onDelete={() => {}} contentClassName="bg-background">
+      <SwipeToDelete label="Meal löschen" onDelete={() => {}}>
         <a href="/meals/1">Meal</a>
       </SwipeToDelete>,
     );
     const link = screen.getByText('Meal');
     expect(fireEvent.dragStart(link)).toBe(false); // default prevented
-    expect(link.closest('[data-slot=swipe-content]')!.className).toContain('bg-background');
-    expect(link.closest('[data-slot=swipe-content]')!.className).not.toContain('bg-card');
+    expect(link.closest('[data-slot=swipe-content]')!.className).toContain('bg-card');
+  });
+
+  it('on the page ground: see-through at rest, the page background only while moved', () => {
+    render(
+      <SwipeToDelete label="Meal löschen" onDelete={() => {}} onPage>
+        <a href="/meals/1">Meal</a>
+      </SwipeToDelete>,
+    );
+    const link = screen.getByText('Meal');
+    const layer = () => link.closest('[data-slot=swipe-content]')!.className;
+    expect(layer()).not.toContain('bg-background');
+    expect(layer()).not.toContain('bg-card');
+    swipe(link, -120);
+    expect(layer()).toContain('bg-background');
   });
 
   it('reveals the delete button on a left swipe without opening the row', () => {

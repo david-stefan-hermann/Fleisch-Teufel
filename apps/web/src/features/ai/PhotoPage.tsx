@@ -121,6 +121,8 @@ export function PhotoPage() {
       // leaves for the diary. The form is a step of its own in the history: back is the camera.
       onBack={analyzing ? flow.leaveToDiary : preview ? flow.clearShots : undefined}
       withTabBar={false}
+      // No pattern while the camera picture shows.
+      pattern={preview || typing}
       footer={
         preview ? (
           <Button size="lg" form="photo-preview" type="submit" disabled={busy}>

@@ -105,6 +105,9 @@
   --ai-pic-bg-hi: oklch(0.96 0.02 60);
   --ai-listen: oklch(0.55 0.2 27);
   --ai-think: oklch(0.6 0.2 300);
+  /* The devil pattern behind every page (`.page-pattern`): the whole page, and the band at its top. */
+  --pattern: 6%;
+  --pattern-top: 16%;
 }
 
 /* Dark theme: class set before the first paint by public/theme-init.js, then by src/lib/appearance.ts
@@ -160,6 +163,8 @@
   --ai-pic-bg-hi: oklch(0.48 0.04 50);
   --ai-listen: oklch(0.68 0.17 27);
   --ai-think: oklch(0.72 0.18 300);
+  --pattern: 9%;
+  --pattern-top: 22%;
 }
 
 @theme inline {
@@ -226,6 +231,8 @@
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'cv11', 'ss01';
     overscroll-behavior-y: none;
+    /* Own stacking context: the page pattern (z-index -1) paints above the body's background, not under it. */
+    isolation: isolate;
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -247,6 +254,34 @@
 }
 .wheel::-webkit-scrollbar {
   display: none;
+}
+
+/* The devil pattern behind a page (components/Page.tsx, the login page): one masked layer, the band at the top
+   and the whole page as two backgrounds under one mask. The drawings by Annabell are all rights reserved
+   (assets/teufel/LICENSE). */
+.page-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --band-from: calc(var(--safe-top) + 3.5rem); /* below the title bar of `Page` */
+  background:
+    linear-gradient(
+        color-mix(in oklch, var(--primary) var(--pattern-top), transparent) var(--band-from),
+        transparent calc(var(--band-from) + 260px)
+      )
+      no-repeat,
+    color-mix(in oklch, var(--primary) var(--pattern), transparent);
+  -webkit-mask: url('./assets/teufel/muster-kachel.svg') 0 0 / 300px auto repeat;
+  mask: url('./assets/teufel/muster-kachel.svg') 0 0 / 300px auto repeat;
+}
+.page-pattern[data-strength='strong'] {
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
+}
+@media print, (forced-colors: active) {
+  .page-pattern {
+    display: none;
+  }
 }
 
 /* uPlot legend styled as a compact, readable hover readout. */

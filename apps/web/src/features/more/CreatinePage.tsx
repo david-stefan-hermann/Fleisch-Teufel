@@ -79,7 +79,7 @@ export function CreatinePage() {
               <li key={p.start}>
                 <SwipeToDelete
                   label={`${PHASE_TITLE[p.kind]} vom ${fmtDate(p.start)} löschen`}
-                  contentClassName="bg-background"
+                  onPage
                   onDelete={() => void remove(p)}
                 >
                   <button

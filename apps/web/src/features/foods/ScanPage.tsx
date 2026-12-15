@@ -98,7 +98,7 @@ export function ScanPage() {
   const onError = useCallback((e: ScannerError) => setCamError(e), []);
 
   return (
-    <Page title="Barcode scannen" back withTabBar={false}>
+    <Page title="Barcode scannen" back withTabBar={false} pattern={false}>
       {!camError ? (
         <BarcodeScanner
           onDetected={(c) => void handle(c)}

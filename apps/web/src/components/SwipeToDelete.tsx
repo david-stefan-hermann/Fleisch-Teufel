@@ -34,6 +34,9 @@ function band(raw: number): number {
  * letting go beyond half the action width calls `onCopy` and springs back (no open state, copying
  * destroys nothing). The phone vibrates once when the threshold is crossed.
  *
+ * `onPage` is for rows on the page ground outside a card: the sliding layer is see-through at rest (the
+ * page pattern shows) and takes the page's background only while it is moved.
+ *
  * `disabled` (e.g. while the row is dragged to another meal) ignores all gestures and closes an
  * open row.
  */
@@ -43,6 +46,7 @@ export function SwipeToDelete({
   label,
   className,
   contentClassName,
+  onPage = false,
   disabled = false,
   onCopy,
 }: {
@@ -53,8 +57,10 @@ export function SwipeToDelete({
   /** Accessible name of the delete button, e.g. "Haferflocken löschen". */
   label: string;
   className?: string;
-  /** Classes of the sliding layer, e.g. `bg-background` for rows outside a card (default `bg-card`). */
+  /** Classes of the sliding layer (default background `bg-card`). */
   contentClassName?: string;
+  /** A row on the page ground outside a card: see-through at rest, `bg-background` while moved. */
+  onPage?: boolean;
   disabled?: boolean;
 }) {
   const [offset, setOffset] = useState(0);
@@ -121,6 +127,7 @@ export function SwipeToDelete({
         className={cn(
           'relative touch-pan-y bg-card',
           !dragging && 'transition-transform duration-200 ease-out motion-reduce:transition-none',
+          onPage && (offset !== 0 || dragging ? 'bg-background' : 'bg-transparent'),
           contentClassName,
         )}
         style={{ transform: offset ? `translateX(${offset}px)` : undefined }}

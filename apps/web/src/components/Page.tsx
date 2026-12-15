@@ -24,6 +24,8 @@ interface PageProps {
   footer?: ReactNode;
   /** Replaces the back navigation (e.g. leave a sub-state of the page instead of the page). */
   onBack?: () => void;
+  /** The devil pattern behind the page (`.page-pattern`); off while a camera picture shows. */
+  pattern?: boolean;
 }
 
 export function Page({
@@ -37,6 +39,7 @@ export function Page({
   headerExtra,
   footer,
   onBack,
+  pattern = true,
 }: PageProps) {
   const router = useRouter();
   usePageTitle(docTitle ?? (typeof title === 'string' ? title : undefined));
@@ -46,7 +49,10 @@ export function Page({
     goBackOr(router.history, 1, () => void router.navigate({ to: typeof back === 'string' ? back : '/' }));
   };
   return (
-    <div className="flex min-h-dvh flex-col">
+    // `relative` without a z-index: no stacking context, or everything in the page (also the diary's
+    // DragOverlay) would sit under the tab bar.
+    <div className="relative flex min-h-dvh flex-col">
+      {pattern && <div aria-hidden className="page-pattern" />}
       <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-1 px-2">
           {back ? (

@@ -46,7 +46,7 @@ export function MealsPage() {
           <li key={m.id}>
             <SwipeToDelete
               label={`${m.name} löschen`}
-              contentClassName="bg-background"
+              onPage
               onDelete={async () => {
                 await deleteRecord(db, 'meals', m.id);
                 toast(`${m.name} gelöscht`, {

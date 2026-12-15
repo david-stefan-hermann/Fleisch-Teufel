@@ -112,6 +112,35 @@ test('Mehr → Aussehen: app theme and icon variant, kept per device', async ({ 
   );
 });
 
+test('devil pattern: behind every page, strong on the login, none while the camera shows', async ({
+  page,
+}) => {
+  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
+  await page.goto('/login');
+  await expect(page.locator('.page-pattern')).toHaveAttribute('data-strength', 'strong');
+  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
+  await page
+    .getByLabel('E-Mail')
+    .fill(`pattern-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
+  await page.getByLabel('Passwort').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Konto erstellen' }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+
+  await page.goto('/');
+  const layer = page.locator('.page-pattern');
+  await expect(layer).toHaveCount(1);
+  await expect(layer).not.toHaveAttribute('data-strength');
+  const mask = await layer.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return style.maskImage || style.getPropertyValue('-webkit-mask-image');
+  });
+  expect(mask).toContain('muster-kachel');
+
+  await page.goto('/photo');
+  await expect(page.getByRole('heading', { level: 1, name: 'Essen eintragen' })).toBeVisible();
+  await expect(page.locator('.page-pattern')).toHaveCount(0);
+});
+
 test('week strip "Letzte Tage": today second from the right, arrows move a week, taps keep the strip', async ({
   page,
 }) => {

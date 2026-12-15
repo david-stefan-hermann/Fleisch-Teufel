@@ -55,73 +55,76 @@ export function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
-      <div className="mb-8 flex flex-col items-center gap-3 text-center">
-        <AppLogo size={72} />
-        <h1 className="text-2xl font-bold tracking-tight" translate="no">
-          Fleisch-Teufel
-        </h1>
-        <p className="text-sm text-muted-foreground text-pretty">
-          {needsReauth
-            ? 'Melde dich erneut an, um weiter zu synchronisieren.'
-            : 'Dein Ernährungstagebuch: offline auf dem Gerät, synchron auf deinem Server.'}
-        </p>
-      </div>
-      <form onSubmit={submit} className="grid gap-4" noValidate>
-        <div className="grid gap-1.5">
-          <Label htmlFor="email">E-Mail</Label>
-          <Input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="username"
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder="du@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="password">Passwort</Label>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={mode === 'register' ? 8 : undefined}
-          />
-          {mode === 'register' && <p className="text-xs text-muted-foreground">Mindestens 8 Zeichen.</p>}
-        </div>
-        {error && (
-          <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {error}
+    <div className="relative min-h-dvh">
+      <div aria-hidden className="page-pattern" data-strength="strong" />
+      <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
+        <div className="mb-8 flex flex-col items-center gap-3 text-center">
+          <AppLogo size={72} />
+          <h1 className="text-2xl font-bold tracking-tight" translate="no">
+            Fleisch-Teufel
+          </h1>
+          <p className="text-sm text-muted-foreground text-pretty">
+            {needsReauth
+              ? 'Melde dich erneut an, um weiter zu synchronisieren.'
+              : 'Dein Ernährungstagebuch: offline auf dem Gerät, synchron auf deinem Server.'}
           </p>
-        )}
-        <Button type="submit" size="lg" disabled={busy}>
-          {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />}
-          {mode === 'login'
-            ? busy
-              ? 'Anmelden…'
-              : 'Anmelden'
-            : busy
-              ? 'Konto wird erstellt…'
-              : 'Konto erstellen'}
-        </Button>
-        {(canRegister || mode === 'register') && (
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
-          >
-            {mode === 'login' ? 'Neues Konto erstellen' : 'Ich habe schon ein Konto'}
+        </div>
+        <form onSubmit={submit} className="grid gap-4" noValidate>
+          <div className="grid gap-1.5">
+            <Label htmlFor="email">E-Mail</Label>
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="username"
+              spellCheck={false}
+              autoCapitalize="none"
+              placeholder="du@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="password">Passwort</Label>
+            <Input
+              id="password"
+              name="password"
+              type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={mode === 'register' ? 8 : undefined}
+            />
+            {mode === 'register' && <p className="text-xs text-muted-foreground">Mindestens 8 Zeichen.</p>}
+          </div>
+          {error && (
+            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" size="lg" disabled={busy}>
+            {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />}
+            {mode === 'login'
+              ? busy
+                ? 'Anmelden…'
+                : 'Anmelden'
+              : busy
+                ? 'Konto wird erstellt…'
+                : 'Konto erstellen'}
           </Button>
-        )}
-      </form>
-    </main>
+          {(canRegister || mode === 'register') && (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+            >
+              {mode === 'login' ? 'Neues Konto erstellen' : 'Ich habe schon ein Konto'}
+            </Button>
+          )}
+        </form>
+      </main>
+    </div>
   );
 }
