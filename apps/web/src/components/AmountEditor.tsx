@@ -7,11 +7,12 @@ import { Label } from '@/components/ui/label';
 import { Wheel } from '@/components/Wheel';
 import {
   amountKind,
-  convertAmount,
+  convertToRaster,
   type AmountKind,
   isBasePortion,
   maxAmount,
   nearestIndex,
+  positiveAmount,
   wheelValues,
 } from '@/lib/amounts';
 import { fmt0, fmt2, fmtGrams } from '@/lib/format';
@@ -32,7 +33,11 @@ export interface Amount {
  * The amount wheel runs on a raster (5 g / 5 ml up to 1.000, half portions up to 10). Wheel and
  * field always show the same amount: one that is off the raster (typed 137 g, a stored 1,25
  * portions) gets its own place on the wheel and keeps it while the wheel turns. Larger amounts are
- * typed. Turning the unit wheel keeps the grams.
+ * typed. Turning the unit wheel (round 14 D1): an amount the person set by hand (wheel turned, typed)
+ * keeps its number in the new unit ("2", then "EL" is 2 EL); any other amount (start value, last
+ * eaten, AI, changed from outside) keeps its grams on the new unit's raster (`convertToRaster`).
+ * Switching straight back after such a conversion restores the old amount exactly, and an invalid
+ * typed amount is never converted (the field turns empty).
  *
  * `onChange` reports the amount under the middle while the wheel turns (show it), `onCommit` the
  * final amount (save it): wheel stopped, typed, unit switched.
@@ -68,6 +73,11 @@ export function AmountEditor({
   // The parent got `quantity: null` (nothing to save) until a fitting amount replaces it.
   // `typed`: the person typed it (over the maximum); a unit switch never converts such an amount.
   const [pending, setPending] = useState<(Amount & { typed?: true }) | null>(null);
+  // The amount the person set last (wheel or field), exactly as reported. Never reset: a unit switch
+  // compares it with the amount shown, so any change from outside makes it stale by itself.
+  const [setBy, setSetBy] = useState<Amount | null>(null);
+  // The last unit switch that kept the grams, so switching straight back restores the old amount.
+  const [converted, setConverted] = useState<{ from: Amount; to: Amount } | null>(null);
 
   // The amount off the raster that has a place on the wheel. It follows every amount that does not
   // come from the wheel itself (typed, unit switched, changed from outside such as "Gesamtmenge"),
@@ -96,6 +106,7 @@ export function AmountEditor({
     setOwn(q);
     setPending(null);
     setError(null);
+    setSetBy({ portion, quantity: q });
     (final ? onCommit : onChange)({ portion, quantity: q });
   };
 
@@ -114,17 +125,47 @@ export function AmountEditor({
   const switchUnit = (i: number) => {
     const next = portions[i];
     if (!next || next.label === portion.label) return;
+    const nextKind = amountKind(next);
     if (pending?.typed) {
       // An amount that was too much stays no amount: converting it would only move the error.
       setPending({ portion: next, quantity: null });
       setError(null);
+      setConverted(null);
       return onCommit({ portion: next, quantity: null });
     }
-    const q = convertAmount(quantity, portion, next);
-    if (q !== null && q > maxAmount(amountKind(next))) {
+    if (
+      converted &&
+      converted.to.portion.label === portion.label &&
+      converted.to.quantity === quantity &&
+      next.label === converted.from.portion.label
+    ) {
+      // Straight back after a conversion: the old amount, not its rounding (37 g → 0,25 × 350 g → 37 g).
+      setPending(null);
+      setError(null);
+      setConverted(null);
+      return onCommit({ portion: next, quantity: converted.from.quantity });
+    }
+    if (quantity !== null && setBy?.portion.label === portion.label && setBy.quantity === quantity) {
+      // Set by hand: the number stays, in the new unit.
+      setConverted(null);
+      const q = positiveAmount(quantity, nextKind);
+      if (q > maxAmount(nextKind)) {
+        // The person's number: a further switch empties the field instead of converting it.
+        setPending({ portion: next, quantity: q, typed: true });
+        setError(limit(nextKind));
+        return onCommit({ portion: next, quantity: null });
+      }
+      setPending(null);
+      setError(null);
+      return onCommit({ portion: next, quantity: q });
+    }
+    // Otherwise the grams stay, on the raster of the new unit.
+    const q = convertToRaster(quantity, portion, next);
+    setConverted({ from: { portion, quantity }, to: { portion: next, quantity: q } });
+    if (q !== null && q > maxAmount(nextKind)) {
       // Clamping would quietly change the grams: the field shows the amount as an error instead.
       setPending({ portion: next, quantity: q });
-      setError(limit(amountKind(next)));
+      setError(limit(nextKind));
       return onCommit({ portion: next, quantity: null });
     }
     setPending(null);
@@ -193,7 +234,9 @@ export function AmountEditor({
             }
             setPending(null);
             setError(null);
-            onCommit({ portion, quantity: Math.round(q * 100) / 100 });
+            const amount = { portion, quantity: Math.round(q * 100) / 100 };
+            setSetBy(amount);
+            onCommit(amount);
           }}
           error={error}
         />

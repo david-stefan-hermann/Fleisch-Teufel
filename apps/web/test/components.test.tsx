@@ -1406,8 +1406,8 @@ describe('ingredient amount wheel', () => {
     nutrients: { kcal: 294.4 },
   };
 
-  function Card({ onCommit }: { onCommit: (q: number) => void }) {
-    const [item, setItem] = useState(oats);
+  function Card({ onCommit, grams }: { onCommit: (q: number) => void; grams?: number }) {
+    const [item, setItem] = useState(grams ? { ...oats, quantity: grams, grams } : oats);
     return (
       <>
         <IngredientCard
@@ -1458,14 +1458,15 @@ describe('ingredient amount wheel', () => {
     expect(wheel().getAttribute('aria-valuetext')).toBe('3.050');
   });
 
-  it('switching the unit keeps the grams', () => {
+  it('switching the unit keeps the grams of a start amount, on the raster of the new unit', () => {
     const onCommit = vi.fn();
     render(<Card onCommit={onCommit} />);
     const units = screen.getByRole('listbox', { name: 'Einheit für Haferflocken' });
     fireEvent.click(within(units).getByRole('option', { name: /Esslöffel/ }));
-    expect(onCommit).toHaveBeenLastCalledWith(5.33);
-    expect((screen.getByLabelText('Menge') as HTMLInputElement).value).toBe('5,33');
-    expect(screen.getByText('= 80 g')).toBeTruthy();
+    // 80 g / 15 g = 5,33 → quarter spoons (round 14 D1).
+    expect(onCommit).toHaveBeenLastCalledWith(5.25);
+    expect((screen.getByLabelText('Menge') as HTMLInputElement).value).toBe('5,25');
+    expect(screen.getByText('= 78,8 g')).toBeTruthy();
     // Portions turn in halves.
     fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
     expect(onCommit).toHaveBeenLastCalledWith(5.5);
@@ -1549,8 +1550,8 @@ describe('ingredient amount wheel', () => {
 
     it('300 g → Esslöffel (15 g) is 20 spoons', () => {
       const onCommit = vi.fn();
-      render(<Card onCommit={onCommit} />);
-      fireEvent.change(field(), { target: { value: '300' } });
+      // A start amount: a typed 300 would keep its number (round 14 D1).
+      render(<Card onCommit={onCommit} grams={300} />);
       const units = screen.getByRole('listbox', { name: 'Einheit für Haferflocken' });
       fireEvent.click(within(units).getByRole('option', { name: /Esslöffel/ }));
       expect(onCommit).toHaveBeenLastCalledWith(20);
@@ -1558,7 +1559,7 @@ describe('ingredient amount wheel', () => {
       strayScroll(wheel(), 19);
       expect(field().value).toBe('20');
       expect(screen.getByText('= 300 g')).toBeTruthy();
-      expect(onCommit).toHaveBeenCalledTimes(2);
+      expect(onCommit).toHaveBeenCalledTimes(1);
     });
   });
 });
@@ -2542,7 +2543,7 @@ describe('TotalAmount', () => {
     expect((field as HTMLInputElement).value).toBe('640');
     fireEvent.change(field, { target: { value: '120' } });
     expect(onCommit).toHaveBeenLastCalledWith(0.1875);
-    expect(screen.getByText(fmtPercent(0.1875), { selector: 'output' })).toBeTruthy();
+    expect(screen.getByText('19 %', { selector: 'output' })).toBeTruthy();
     const thumb = screen.getByRole('slider', { name: 'Gesamtmenge skalieren' });
     expect(thumb.getAttribute('aria-valuenow')).toBe('0.25');
     expect(thumb.getAttribute('aria-valuetext')).toBe(fmtPercent(0.1875));

@@ -106,6 +106,19 @@ export function convertAmount(quantity: number | null, from: Portion, to: Portio
   return positiveAmount((quantity * from.grams) / to.grams, amountKind(to));
 }
 
+/**
+ * The same grams in another unit, on that unit's raster (round 14 D1): 5 g / 5 ml steps, quarter
+ * portions, never below one step. What a unit switch gives for an amount the person did not set by
+ * hand (start value, last eaten, AI). Not clamped to `MAX_AMOUNT`, like `convertAmount`.
+ */
+export function convertToRaster(quantity: number | null, from: Portion, to: Portion): number | null {
+  if (quantity === null || !(quantity > 0)) return null;
+  const g = quantity * from.grams;
+  return amountKind(to) === 'base'
+    ? Math.max(5, Math.round(g / 5) * 5)
+    : Math.max(0.25, Math.round((g / to.grams) * 4) / 4);
+}
+
 /** An amount in "100 g" portions as grams (1,5 × 100 g → 150 g); others stay as they are. */
 export function normalizeAmount<T extends { portion: Portion; quantity: number | null }>(
   v: T,

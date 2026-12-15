@@ -42,26 +42,32 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
     keepEmpty = false,
     portions = [gram, recipe],
     start = { portion: recipe, quantity: 3 },
+    outside,
   }: {
     onCommit: (a: Amount) => void;
     keepEmpty?: boolean;
     portions?: Portion[];
     start?: Amount;
+    /** A button that sets this amount from outside (like "Gesamtmenge"). */
+    outside?: Amount;
   }) {
     const [value, setValue] = useState<Amount>(start);
     return (
-      <AmountEditor
-        name="Eintopf"
-        unit="g"
-        portions={portions}
-        value={value}
-        onChange={setValue}
-        onCommit={(a) => {
-          onCommit(a);
-          // An ingredient card keeps the last amount for an empty one.
-          if (!(keepEmpty && a.quantity === null)) setValue(a);
-        }}
-      />
+      <>
+        {outside && <button onClick={() => setValue(outside)}>von außen</button>}
+        <AmountEditor
+          name="Eintopf"
+          unit="g"
+          portions={portions}
+          value={value}
+          onChange={setValue}
+          onCommit={(a) => {
+            onCommit(a);
+            // An ingredient card keeps the last amount for an empty one.
+            if (!(keepEmpty && a.quantity === null)) setValue(a);
+          }}
+        />
+      </>
     );
   }
   const field = () => screen.getByLabelText('Menge') as HTMLInputElement;
@@ -109,5 +115,79 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
     expect(field().getAttribute('aria-invalid')).toBeNull();
     expect(screen.queryByText(/Höchstens/)).toBeNull();
     expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: null });
+  });
+
+  describe('unit switch (round 14 D1): a number set by hand stays, any other amount keeps its grams', () => {
+    const spoon: Portion = { label: 'EL', grams: 15 };
+    const piece: Portion = { label: 'Stück', grams: 120 };
+    const bowl: Portion = { label: 'Portion (350 g)', grams: 350 };
+    const units = [gram, spoon, piece, bowl];
+    const page = (start: Amount, outside?: Amount) => {
+      const onCommit = vi.fn();
+      render(<FoodPage onCommit={onCommit} portions={units} start={start} outside={outside} />);
+      return onCommit;
+    };
+    const type = (v: string) => fireEvent.change(field(), { target: { value: v } });
+
+    it('"2" typed, then EL: 2 EL', () => {
+      const onCommit = page({ portion: gram, quantity: 100 });
+      type('2');
+      switchTo(/^EL/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: 2 });
+      expect(field().value).toBe('2');
+    });
+
+    it('"2" typed, Stück, then Gramm: 240 g (no way back after keeping the number)', () => {
+      const onCommit = page({ portion: gram, quantity: 100 });
+      type('2');
+      switchTo(/^Stück/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: piece, quantity: 2 });
+      switchTo(/^Gramm$/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: 240 });
+    });
+
+    it('a start amount converts on the raster, straight back restores it exactly', () => {
+      const onCommit = page({ portion: gram, quantity: 37 });
+      switchTo(/^Portion/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: bowl, quantity: 0.25 });
+      switchTo(/^Gramm$/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: 37 });
+      expect(field().value).toBe('37');
+    });
+
+    it('a start amount through two units: the grams of the rounded amount', () => {
+      const onCommit = page({ portion: gram, quantity: 37 });
+      switchTo(/^Portion/);
+      switchTo(/^EL/);
+      // 0,25 × 350 g = 87,5 g = 5,83 EL → 5,75.
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: 5.75 });
+    });
+
+    it('the wheel turned by hand: the number stays', () => {
+      const onCommit = page({ portion: gram, quantity: 5 });
+      fireEvent.keyDown(screen.getByRole('slider', { name: 'Menge Eintopf' }), { key: 'ArrowDown' });
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: 10 });
+      switchTo(/^EL/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: 10 });
+    });
+
+    it('an amount changed from outside after typing converts its grams', () => {
+      const onCommit = page({ portion: gram, quantity: 100 }, { portion: gram, quantity: 200 });
+      type('2');
+      fireEvent.click(screen.getByText('von außen'));
+      switchTo(/^EL/);
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: 13.25 });
+    });
+
+    it('a kept number over the maximum is an error, the next switch empties it', () => {
+      const onCommit = page({ portion: gram, quantity: 100 });
+      type('300');
+      switchTo(/^EL/);
+      expect(screen.getByText('Höchstens 99 Portionen.')).toBeTruthy();
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: null });
+      switchTo(/^Gramm$/);
+      expect(field().value).toBe('');
+      expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: null });
+    });
   });
 });
