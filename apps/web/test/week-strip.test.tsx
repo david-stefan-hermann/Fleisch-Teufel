@@ -247,6 +247,33 @@ describe('WeekStrip', () => {
       expect(dots(mon)).toEqual(expected[variant].mon.dots);
       expect(marksOf(mon)).toEqual(expected[variant].mon.marks);
       expect([...dots(fri), ...marksOf(fri)]).toEqual(expected[variant].fri);
+      // Every day over the budget: light red ring plus an arc as long as the excess (ring looks only).
+      const over = [day(/^Dienstag/), day(/^Mittwoch/), day(/^Donnerstag/)];
+      if (variant === 'ring' || variant === 'ringArc') {
+        const C = 2 * Math.PI * (variant === 'ring' ? 13 : 11.25);
+        over.forEach((el, i) => {
+          expect(marksOf(el)).toContain('excess');
+          const arc = el.querySelector('[data-mark=excess]')!;
+          const len = Number(arc.getAttribute('stroke-dasharray')!.split(' ')[0]);
+          expect(len).toBeCloseTo([0.07, 0.2, 0.5][i]! * C, 5);
+          expect(arc.getAttribute('class')).toBe('stroke-strip-over-ring-3');
+          expect(el.querySelector('[data-mark=ring] + circle')!.getAttribute('class')).toBe(
+            'stroke-strip-over-ring-1',
+          );
+        });
+      } else {
+        over.forEach((el) => expect(marksOf(el)).not.toContain('excess'));
+      }
+    });
+
+    it('the selected day over the budget carries its arc in the foreground color', async () => {
+      setWeekMarksPref('ringArc');
+      renderStrip('2026-10-08', '2026-10-11');
+      const thu = await screen.findByRole('link', { name: /^Donnerstag, 8\. Oktober, Essen eingetragen/ });
+      await waitFor(() => expect(marksOf(thu)).toContain('excess'));
+      expect(thu.querySelector('[data-mark=excess]')!.getAttribute('class')).toBe(
+        'stroke-primary-foreground',
+      );
     });
   });
 });

@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils';
  * its links with it, Mehr → Aussehen its example weeks. `dots` is the look before the verdict: a red
  * dot for food, a blue one for training. The others say whether the day kept its budget: a ring
  * around the number (`ring`, `ringArc`) or the tint of the cell (`field`, `fieldFrame`, `fieldFoot`),
- * green within, three reds over (`overLevel`); training is a blue dot, an outer arc, a frame or a foot.
+ * green within. Over the budget the ring turns light red and carries an arc from 12 o'clock as long as
+ * the excess (mockup `2026-12-runde-14-mockup.html` A1); the fields show three reds (`overLevel`).
+ * Training is a blue dot, an outer arc, a frame or a foot.
  */
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -17,7 +19,7 @@ const share = (part: number, whole: number) => (whole > 0 ? part / whole : 1);
 /** Part of the ring filled by what was eaten (within the budget). */
 export const ringShare = (eatenKcal: number, budgetKcal: number) =>
   clamp(share(eatenKcal, budgetKcal), 0.04, 1);
-/** Excess arc on the selected day. */
+/** Excess arc of a day over its budget (ring looks): the excess against the budget. */
 export const excessShare = (eatenKcal: number, budgetKcal: number) =>
   clamp(share(eatenKcal - budgetKcal, budgetKcal), 0.07, 1);
 /** Training arc of `ringArc`: the day's training kcal against its budget, credited or not. */
@@ -36,11 +38,6 @@ const FIELD_OVER = {
   1: 'bg-strip-over-1',
   2: 'bg-strip-over-2',
   3: 'bg-strip-over-3',
-} as const;
-const RING_OVER = {
-  1: 'stroke-strip-over-ring-1',
-  2: 'stroke-strip-over-ring-2',
-  3: 'stroke-strip-over-ring-3',
 } as const;
 
 /** Classes of the cell itself (link or example): shape, selection, today and the tinted field. */
@@ -184,7 +181,7 @@ function DayRing({
   const C = 2 * Math.PI * r;
   const at = { cx: c, cy: c, r };
   const fill = verdict && mark ? (verdict === 'over' ? 1 : ringShare(mark.eatenKcal, mark.budgetKcal)) : 0;
-  const excess = verdict === 'over' && selected && mark ? excessShare(mark.eatenKcal, mark.budgetKcal) : 0;
+  const excess = verdict === 'over' && mark ? excessShare(mark.eatenKcal, mark.budgetKcal) : 0;
   const outer = 2 * Math.PI * 15;
   const trainingLen = arc && mark?.training ? trainingShare(mark.trainingKcal, mark.budgetKcal) * outer : 0;
   return (
@@ -210,19 +207,22 @@ function DayRing({
                 strokeDasharray={`${fill * C} ${C}`}
                 className={
                   selected
-                    ? 'stroke-primary-foreground'
+                    ? verdict === 'ok'
+                      ? 'stroke-primary-foreground'
+                      : 'stroke-[color-mix(in_oklch,var(--primary-foreground)_55%,transparent)]'
                     : verdict === 'ok'
                       ? 'stroke-good'
-                      : RING_OVER[mark?.level ?? 1]
+                      : 'stroke-strip-over-ring-1'
                 }
               />
               {excess > 0 && (
                 <circle
                   {...at}
+                  data-mark="excess"
                   strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeDasharray={`${excess * C} ${C}`}
-                  className="stroke-strip-excess-selected"
+                  className={selected ? 'stroke-primary-foreground' : 'stroke-strip-over-ring-3'}
                 />
               )}
             </>
