@@ -383,8 +383,17 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   is undone after `SETTLE_MS`: the wheel follows the value, never the other way. The amount
   wheel is keyed by the kind of unit (`key={kind}`), so a unit switch builds it anew instead of swapping 200 gram
   rows against 20 portion rows (that once logged the row the old position landed on: 2 portions became 20 g). A
-  unit switch keeps the grams (`convertAmount`, `itemWithAmount`), except for a typed amount above the maximum
-  (`pending.typed`): that is never converted, the field is empty in the new unit. Packages (`isPackagePortion`)
+  unit switch (round 14 D1): an amount the person set by hand (`setBy`: wheel turned or typed, compared with the
+  amount shown, so a change from outside makes it stale) keeps its number in the new unit ("2", then "EL" is 2 EL);
+  any other amount keeps its grams on the raster of the new unit (`convertToRaster`: 5 g steps, quarter portions),
+  and switching straight back after such a conversion restores the old amount exactly (`converted`). A typed
+  amount above the maximum (`pending.typed`, also a kept number that ends up above it) is never converted: the
+  field is empty in the new unit.
+  "Gesamtmenge" of the AI review, the meal editor and the diary group editor is `components/TotalAmount.tsx`
+  (round 14 C3): percentage, slider (`SCALE_MIN` to `SCALE_MAX`), quick factors and a field in grams ("Gegessen
+  gesamt", in the meal editor "Menge gesamt"; 1 to 9 999 g against the sum of the reference grams, ml count as g)
+  that sets any factor: outside the slider's range the slider sits greyed at its end and the percentage shows the
+  real factor. The component holds no draft: `onChange` while dragging, `onCommit` for the page's write. Packages (`isPackagePortion`)
   sit at the end of the unit wheel, behind the household measures (`editorPortions`). AI review rows keep grams plus an optional `portion` that
   `aiMealItems` logs with its count. "Eigene Portion" is a button next to the label (food page). The food page logs
   on one day only.
@@ -432,9 +441,12 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   `StripDay` (`features/diary/StripDay.tsx`) is the one place that draws a day, for the strip and the example weeks
   of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (as before round 12, no verdict), `ring`,
   `ringArc` (default: ring plus a blue outer arc ending at 12 o'clock, its length the day's training kcal against
-  the budget), `field`, `fieldFrame`, `fieldFoot`. Within the budget green (`--good`, field `--strip-ok`), over in
-  three reds (`--strip-over-ring-N`, `--strip-over-N`); the selected day stays `bg-primary` and carries its ring in
-  the primary foreground (with the excess arc when over). A red dot means food where no verdict says it (in `dots` and `field` on every day with food). Data
+  the budget), `field`, `fieldFrame`, `fieldFoot`. Within the budget green (`--good`, field `--strip-ok`). Over it
+  the ring looks (round 14 A1) draw a light red ring (`--strip-over-ring-1`) plus an excess arc from 12 o'clock on
+  every such day (`--strip-over-ring-3`, length `excessShare`: excess against budget, 7 % to 100 %,
+  `data-mark="excess"`); the three reds of `overLevel` are left only to the field looks (`--strip-over-N`). The
+  selected day stays `bg-primary` and carries its ring in the primary foreground (over: the ring at 55 %, the
+  excess arc in full). A red dot means food where no verdict says it (in `dots` and `field` on every day with food). Data
   attributes `data-marks`, `data-verdict`, `data-level`, `data-training`, `data-mark`; the link name adds "im Ziel"
   / "über dem Ziel". Day links match their search exactly (`activeOptions.exact`), so only the selected one is
   current. `--exercise` (blue) is the training color everywhere, lighter and more cyan than `--protein`. The
@@ -536,7 +548,14 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   (read as meals through `buildDayMeals`; a standard name and its name from `legacyMealNames` count as one, so a
   rename keeps the history), scored by frequency and recency (same weekday higher), without what the meal already
   has that day (cut to 4 after that). One live query per day for all cards (`daySuggestions`, `useDaySuggestions`,
-  keyed by meal id plus `NEXT_MEAL_KEY` for the card of an empty day). One tap logs the last amount
+  keyed by meal id plus `NEXT_MEAL_KEY` for the next meal). The next meal's chips also stand under "Mahlzeit
+  hinzufügen" on a day with meals (round 14 B1: `AddMealLink`, `MealSuggestions variant="bare"` headed
+  "<Name> · Zuletzt", outside the drop target, gone while a drag runs; a tap begins the new meal through
+  `prepareMealTarget` with `dm: 'new'`). For `NEXT_MEAL_KEY` only: everything the day already has is left out,
+  "Wie gestern" takes no meal of yesterday whose name the day has, and a name without history (typically "Weitere
+  Mahlzeit") falls back to the earlier meals within `NEAR_MEAL_MINUTES` (90) of its time (`minuteOfDay`, shared,
+  the night behind 23:59), ranked the same way. The suggestions are computed again only when the database
+  changes, so the fallback uses the time of the last change while the page stays open. One tap logs the last amount
   (`logSuggestion`) with undo; "Wie gestern" (`copyMealFromDay`) takes yesterday's meal of the same name, else the
   one nearest in time (`closestMeal`, the chip names it), a chip only while the meal is empty, else in the ⋯ menu.
   Pasting, suggestions and "Wie gestern" get a `MealRef` and settle it with `prepareMealTarget` at the tap: they
