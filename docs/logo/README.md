@@ -40,3 +40,14 @@ added to the home screen. Android reads the manifest: the build derives `manifes
 same `id`, `start_url` and `scope`; plugin `darkManifest` in `apps/web/vite.config.ts`), and only an icon set to
 "Dunkel" points the one manifest link at it (`public/theme-init.js` before the app runs, `manifestFor` after).
 "Wie die App" stays light until the swap is proven on a device (round 12, an experiment).
+
+## Devil drawings
+
+The hand-drawn icons and the background pattern come from the Fleisch-Teufel corporate design: drawings by
+Annabell, traced with potrace (`fill="currentColor"`); the seamless tile `muster-kachel.svg` (512 × 330.24, one
+color) is built from them by `konzept/fleisch-teufel.py` there. They live in `apps/web/src/assets/teufel/` and are
+**not** MIT: all rights reserved, see `apps/web/src/assets/teufel/LICENSE`.
+
+Never edit, never optimise (no svgo or similar), copy byte for byte from the corporate design sources and check
+with `sha256sum`. The app shows the icons only through `TeufelIcon` (`apps/web/src/lib/teufelIcons.ts`) and the
+pattern only through `.page-pattern` (`apps/web/src/index.css`).

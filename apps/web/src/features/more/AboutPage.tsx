@@ -19,6 +19,9 @@ export function AboutPage() {
         <p className="text-sm text-muted-foreground text-pretty">
           Selbst gehostetes Ernährungstagebuch, offline-fähig. Open Source (MIT-Lizenz).
         </p>
+        <p className="text-sm text-muted-foreground text-pretty">
+          Zeichnungen: Annabell, alle Rechte vorbehalten.
+        </p>
       </div>
       <Section title="Datenquellen">
         <div className="grid gap-4 px-4 pb-4 text-sm text-pretty">
