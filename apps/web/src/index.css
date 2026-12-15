@@ -284,6 +284,15 @@
   }
 }
 
+/* A devil drawing in the text color (components/TeufelIcon.tsx sets `--teufel-src`). */
+.teufel-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: var(--teufel-src) center / contain no-repeat;
+  mask: var(--teufel-src) center / contain no-repeat;
+}
+
 /* uPlot legend styled as a compact, readable hover readout. */
 .ft-chart .u-legend {
   font-size: 12px;
@@ -1019,5 +1028,10 @@ input[type='date']::-webkit-datetime-edit {
   }
   [role='meter'] {
     outline: 1px solid CanvasText;
+  }
+  /* Otherwise the contrast theme turns the background (the drawing) into Canvas: invisible. */
+  .teufel-icon {
+    forced-color-adjust: none;
+    background-color: CanvasText;
   }
 }

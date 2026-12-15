@@ -34,6 +34,7 @@ import {
   resolveAppearance,
   setDiaryMacrosPref,
   setWeekMarksPref,
+  setTeufelIcons,
   setWeekStripPref,
   startAppearance,
 } from '@/lib/appearance';
@@ -657,6 +658,19 @@ describe('appearance', () => {
     expect(localStorage.getItem('ft.weekStrip')).toBe('recent');
     setWeekStripPref('week');
     expect(localStorage.getItem('ft.weekStrip')).toBeNull();
+  });
+
+  it('devil icons: on by default, off writes "off", on removes the key', () => {
+    expect(resolveAppearance('system', 'auto', false).teufelIcons).toBe(true);
+    localStorage.removeItem('ft.teufelIcons');
+    startAppearance();
+    setTeufelIcons(false);
+    expect(localStorage.getItem('ft.teufelIcons')).toBe('off');
+    expect(
+      resolveAppearance('system', 'auto', false, 'numbers', undefined, 'week', 'ringArc', false).teufelIcons,
+    ).toBe(false);
+    setTeufelIcons(true);
+    expect(localStorage.getItem('ft.teufelIcons')).toBeNull();
   });
 });
 

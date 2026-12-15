@@ -141,6 +141,26 @@ test('devil pattern: behind every page, strong on the login, none while the came
   await expect(page.locator('.page-pattern')).toHaveCount(0);
 });
 
+test('devil icons on "Mehr": on by default, the switch turns them off for this device', async ({ page }) => {
+  await register(page);
+  await page.goto('/more');
+  const look = page.getByRole('link', { name: /Aussehen/ });
+  await expect(look.locator('[data-teufel-icon="auge-1"]')).toBeVisible();
+  await expect(look).not.toContainText('Standard-Icons');
+
+  await look.click();
+  const toggle = page.getByRole('switch', { name: 'Teufel-Icons' });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await page.goto('/more');
+  await expect(page.locator('[data-teufel-icon]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Aussehen/ })).toContainText('· Standard-Icons');
+  await page.reload();
+  await expect(page.getByRole('link', { name: /Aussehen/ })).toContainText('· Standard-Icons');
+  await expect(page.locator('[data-teufel-icon]')).toHaveCount(0);
+});
+
 test('week strip "Letzte Tage": today second from the right, arrows move a week, taps keep the strip', async ({
   page,
 }) => {

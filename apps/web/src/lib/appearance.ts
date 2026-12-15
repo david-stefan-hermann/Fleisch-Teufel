@@ -15,6 +15,8 @@ import { useSyncExternalStore } from 'react';
  *   how its days show food, training and whether they kept the budget (`WEEK_MARKS`).
  * - Assistant: whether the floating button shows (the add sheet always has it), how big it is, and
  *   which figure it wears ('standard', a built-in one or the id of an uploaded pack).
+ * - Devil icons: the drawings on "Mehr" (on by default) or the standard icons. The page pattern
+ *   has no switch.
  */
 export type ThemePref = 'system' | 'light' | 'dark';
 export type IconPref = 'auto' | 'light' | 'dark';
@@ -46,6 +48,7 @@ const WEEK_MARKS_KEY = 'ft.weekMarks';
 const ASSISTANT_BUTTON_KEY = 'ft.assistant.button';
 const ASSISTANT_SKIN_KEY = 'ft.assistant.skin';
 const ASSISTANT_SIZE_KEY = 'ft.assistant.size';
+const TEUFEL_ICONS_KEY = 'ft.teufelIcons';
 /** Status bar / browser chrome color per theme (`--background`). */
 const THEME_COLOR: Record<Mode, string> = { light: '#faf8f6', dark: '#151312' };
 
@@ -93,6 +96,8 @@ export interface Appearance {
   weekStrip: WeekStripPref;
   /** How the week strip draws its days. */
   weekMarks: WeekMarksPref;
+  /** The devil drawings instead of the standard icons on "Mehr". */
+  teufelIcons: boolean;
 }
 
 export function resolveAppearance(
@@ -107,6 +112,7 @@ export function resolveAppearance(
   },
   weekStrip: WeekStripPref = 'week',
   weekMarks: WeekMarksPref = DEFAULT_WEEK_MARKS,
+  teufelIcons = true,
 ): Appearance {
   const mode: Mode = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
   return {
@@ -120,6 +126,7 @@ export function resolveAppearance(
     assistantSize: assistant.size,
     weekStrip,
     weekMarks,
+    teufelIcons,
   };
 }
 
@@ -128,6 +135,7 @@ let icon: IconPref = 'auto';
 let diaryMacros: DiaryMacrosPref = 'numbers';
 let weekStrip: WeekStripPref = 'week';
 let weekMarks: WeekMarksPref = DEFAULT_WEEK_MARKS;
+let teufelIcons = true;
 let assistant: { button: boolean; skin: string; size: AssistantSize } = {
   button: true,
   skin: 'standard',
@@ -145,6 +153,7 @@ function update() {
     assistant,
     weekStrip,
     weekMarks,
+    teufelIcons,
   );
   apply(current);
   listeners.forEach((l) => l());
@@ -188,6 +197,7 @@ export function startAppearance(): void {
     WEEK_MARKS.map((m) => m.value),
     DEFAULT_WEEK_MARKS,
   );
+  teufelIcons = read(TEUFEL_ICONS_KEY, ['on', 'off'], 'on') === 'on';
   assistant = {
     button: read(ASSISTANT_BUTTON_KEY, ['on', 'off'], 'on') === 'on',
     skin: readSkin(),
@@ -224,6 +234,12 @@ export function setWeekStripPref(next: WeekStripPref): void {
 export function setWeekMarksPref(next: WeekMarksPref): void {
   weekMarks = next;
   write(WEEK_MARKS_KEY, next, next === DEFAULT_WEEK_MARKS);
+  update();
+}
+
+export function setTeufelIcons(on: boolean): void {
+  teufelIcons = on;
+  write(TEUFEL_ICONS_KEY, on ? 'on' : 'off', on);
   update();
 }
 

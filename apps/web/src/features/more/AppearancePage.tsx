@@ -8,6 +8,7 @@ import { AssistantAppearance } from '@/features/assistant/skins/SkinPicker';
 import { UploadedSkins } from '@/features/assistant/skins/UploadedSkins';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { MacroSummary } from '@/features/diary/MacroSummary';
 import { StripDay, stripDayClass } from '@/features/diary/StripDay';
@@ -17,6 +18,7 @@ import {
   ICON_FILES,
   setDiaryMacrosPref,
   setIconPref,
+  setTeufelIcons,
   setThemePref,
   setWeekMarksPref,
   setWeekStripPref,
@@ -120,6 +122,12 @@ export function AppearancePage() {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+        </div>
+        <div className="flex min-h-14 items-center gap-3 border-t border-border/70 px-4 py-2">
+          <label htmlFor="teufel-icons" className="min-w-0 flex-1 font-medium">
+            Teufel-Icons
+          </label>
+          <Switch id="teufel-icons" checked={a.teufelIcons} onCheckedChange={setTeufelIcons} />
         </div>
       </Section>
 

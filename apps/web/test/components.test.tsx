@@ -37,6 +37,7 @@ import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
 import { TotalAmount } from '@/components/TotalAmount';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { TeufelIcon } from '@/components/TeufelIcon';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Wheel } from '@/components/Wheel';
 import { DurationWheel } from '@/components/DurationWheel';
@@ -2573,5 +2574,16 @@ describe('TotalAmount', () => {
     expect(onCommit).toHaveBeenLastCalledWith(0.5);
     expect(field.value).toBe('320');
     expect(screen.queryByText('Höchstens 9.999 g.')).toBeNull();
+  });
+});
+
+describe('TeufelIcon', () => {
+  it('names its drawing and hands the file to the mask in double quotes', () => {
+    const { container } = render(<TeufelIcon name="auge-1" className="size-7" />);
+    const icon = container.querySelector('[data-teufel-icon]') as HTMLElement;
+    expect(icon.dataset.teufelIcon).toBe('auge-1');
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(icon.className).toContain('teufel-icon');
+    expect(icon.style.getPropertyValue('--teufel-src')).toMatch(/^url\(".*auge-1.*"\)$/);
   });
 });

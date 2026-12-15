@@ -17,15 +17,16 @@ import {
   User,
   UserCog,
   UtensilsCrossed,
+  type LucideIcon,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DEFAULT_DAY_START_HOUR, dayStartOf, MEAL_COUNT, type Settings } from '@ft/shared';
-import type { ReactNode } from 'react';
 import { rowClass } from '@/components/tappable';
 import { useSession, useSessionContext } from '@/app/session';
 import { Page, Section } from '@/components/Page';
 import { syncLabel, useSyncState } from '@/components/SyncIndicator';
 import { Switch } from '@/components/ui/switch';
+import { TeufelIcon } from '@/components/TeufelIcon';
 import { ownMealNames } from '@/db/diaryMeals';
 import { trashCount } from '@/db/trash';
 import { saveSettings } from '@/db/settings';
@@ -34,7 +35,7 @@ import { creatineMoreHint } from '@/features/more/creatine';
 import { dayStartLabel } from '@/features/more/DayStartPage';
 import { DEFAULT_WEEK_MARKS, useAppearance, WEEK_MARKS } from '@/lib/appearance';
 import { fmtReceived, useStepsStatus } from '@/lib/steps';
-import { cn } from '@/lib/utils';
+import type { TeufelIconName } from '@/lib/teufelIcons';
 
 const THEME_LABEL = { system: 'Wie das System', light: 'Hell', dark: 'Dunkel' } as const;
 const ICON_LABEL = { auto: 'wie die App', light: 'hell', dark: 'dunkel' } as const;
@@ -44,14 +45,31 @@ function mealNamesHint(settings: Settings): string {
   return own > 0 ? `${MEAL_COUNT} Standard · ${own} eigene` : `${MEAL_COUNT} Standard`;
 }
 
-function Row({ to, icon, label, hint }: { to: string; icon: ReactNode; label: string; hint?: string }) {
+function Row({
+  to,
+  icon: Icon,
+  teufel,
+  label,
+  hint,
+}: {
+  to: string;
+  icon: LucideIcon;
+  teufel: TeufelIconName;
+  label: string;
+  hint?: string;
+}) {
+  const { teufelIcons } = useAppearance();
   return (
     <li>
-      <Link
-        to={to}
-        className={cn(rowClass, '[&>svg:first-child]:size-5 [&>svg:first-child]:text-muted-foreground')}
-      >
-        {icon}
+      <Link to={to} className={rowClass}>
+        {/* One 28 px place for both, so the label stays put when the switch changes. */}
+        <span className="grid size-7 shrink-0 place-items-center">
+          {teufelIcons ? (
+            <TeufelIcon name={teufel} className="size-7 text-primary" />
+          ) : (
+            <Icon className="size-5 text-muted-foreground" aria-hidden />
+          )}
+        </span>
         <div className="min-w-0 flex-1">
           <div className="font-medium">{label}</div>
           {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
@@ -61,6 +79,7 @@ function Row({ to, icon, label, hint }: { to: string; icon: ReactNode; label: st
     </li>
   );
 }
+
 /** Named only when it is not the default. */
 function dayStartHint(settings: Settings): string | undefined {
   const hour = dayStartOf(settings.dayStartHour);
@@ -82,31 +101,36 @@ export function MorePage() {
         <ul className="divide-y divide-border/70">
           <Row
             to="/goals"
-            icon={<Target aria-hidden />}
+            icon={Target}
+            teufel="pyramide-1"
             label="Ziele"
             hint="Kalorien, Makros je Wochentag, Nährstoffe"
           />
           <Row
             to="/settings/profile"
-            icon={<User aria-hidden />}
+            icon={User}
+            teufel="hoerner-1"
             label="Profil"
             hint="Körperdaten, Aktivität, Zielgewicht"
           />
           <Row
             to="/settings/meals"
-            icon={<ListOrdered aria-hidden />}
+            icon={ListOrdered}
+            teufel="dreizack-1"
             label="Mahlzeiten-Namen"
             hint={settings && mealNamesHint(settings)}
           />
           <Row
             to="/settings/day-start"
-            icon={<Sunrise aria-hidden />}
+            icon={Sunrise}
+            teufel="sanduhr-1"
             label="Tagesbeginn"
             hint={settings && dayStartHint(settings)}
           />
           <Row
             to="/settings/creatine"
-            icon={<Droplet aria-hidden />}
+            icon={Droplet}
+            teufel="blitz-1"
             label="Kreatin"
             hint={settings?.waterPhases ? creatineMoreHint(settings.waterPhases, today) : undefined}
           />
@@ -114,9 +138,9 @@ export function MorePage() {
       </Section>
       <Section>
         <ul className="divide-y divide-border/70">
-          <Row to="/custom-foods" icon={<Salad aria-hidden />} label="Eigene Lebensmittel" />
-          <Row to="/meals" icon={<UtensilsCrossed aria-hidden />} label="Meals" />
-          <Row to="/trainings" icon={<Dumbbell aria-hidden />} label="Trainings" />
+          <Row to="/custom-foods" icon={Salad} teufel="kohle-1" label="Eigene Lebensmittel" />
+          <Row to="/meals" icon={UtensilsCrossed} teufel="flamme-1" label="Meals" />
+          <Row to="/trainings" icon={Dumbbell} teufel="schwert-2" label="Trainings" />
         </ul>
       </Section>
       <Section>
@@ -150,12 +174,13 @@ export function MorePage() {
       <Section>
         <ul className="divide-y divide-border/70">
           {serverInfo?.assistantEnabled && (
-            <Row to="/settings/assistant" icon={<Mic aria-hidden />} label="Assistent" />
+            <Row to="/settings/assistant" icon={Mic} teufel="daemonenschaedel-1" label="Assistent" />
           )}
-          <Row to="/settings/reminder" icon={<BellRing aria-hidden />} label="Erinnerung" />
+          <Row to="/settings/reminder" icon={BellRing} teufel="ouroboros-1" label="Erinnerung" />
           <Row
             to="/settings/steps"
-            icon={<Footprints aria-hidden />}
+            icon={Footprints}
+            teufel="fluegel-5"
             label="Schritte"
             hint={
               steps === undefined
@@ -169,19 +194,22 @@ export function MorePage() {
           />
           <Row
             to="/settings/appearance"
-            icon={<Palette aria-hidden />}
+            icon={Palette}
+            teufel="auge-1"
             label="Aussehen"
-            hint={`${THEME_LABEL[look.theme]} · Icon ${ICON_LABEL[look.icon]}${look.diaryMacros === 'bar' ? ' · Tagebuch mit Balken' : ''}${look.weekStrip === 'recent' ? ' · Letzte Tage' : ''}${look.weekMarks === DEFAULT_WEEK_MARKS ? '' : ` · ${WEEK_MARKS.find((m) => m.value === look.weekMarks)!.label}`}`}
+            hint={`${THEME_LABEL[look.theme]} · Icon ${ICON_LABEL[look.icon]}${look.diaryMacros === 'bar' ? ' · Tagebuch mit Balken' : ''}${look.weekStrip === 'recent' ? ' · Letzte Tage' : ''}${look.weekMarks === DEFAULT_WEEK_MARKS ? '' : ` · ${WEEK_MARKS.find((m) => m.value === look.weekMarks)!.label}`}${look.teufelIcons ? '' : ' · Standard-Icons'}`}
           />
           <Row
             to="/settings/data"
-            icon={<Database aria-hidden />}
+            icon={Database}
+            teufel="wolke-1"
             label="Daten & Synchronisation"
             hint={syncLabel(sync)}
           />
           <Row
             to="/settings/trash"
-            icon={<Trash2 aria-hidden />}
+            icon={Trash2}
+            teufel="asche-1"
             label="Papierkorb"
             hint={
               trashed === undefined
@@ -191,10 +219,11 @@ export function MorePage() {
                   : `${trashed} ${trashed === 1 ? 'Eintrag' : 'Einträge'}`
             }
           />
-          <Row to="/settings/account" icon={<UserCog aria-hidden />} label="Konto" hint={user.email} />
+          <Row to="/settings/account" icon={UserCog} teufel="schluessel-1" label="Konto" hint={user.email} />
           <Row
             to="/about"
-            icon={<Info aria-hidden />}
+            icon={Info}
+            teufel="auge-pyramide-1"
             label="Über Fleisch-Teufel"
             hint="Quellen, Lizenzen, Version"
           />
