@@ -264,7 +264,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  --band-from: calc(var(--safe-top) + 3.5rem); /* below the title bar of `Page` */
+  --band-from: calc(var(--safe-top) + 3.5rem); /* below the title bar; `Page` sets its header's height */
   background:
     linear-gradient(
         color-mix(in oklch, var(--primary) var(--pattern-top), transparent) var(--band-from),

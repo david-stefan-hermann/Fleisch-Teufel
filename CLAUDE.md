@@ -110,7 +110,8 @@ Serve the production web build through the API (same origin, service worker acti
   `choiceHoverClass`, the dashed add areas `dashedAddClass`. A lint rule (`no-restricted-syntax` in
   `eslint.config.js`) refuses `hover:bg-accent` and the class `underline` outside `components/ui` and that file.
 - Lists: `src/components/SwipeToDelete.tsx` wraps rows for swipe-left delete (always with an undo toast;
-  `contentClassName="bg-background"` for rows outside a card). Deleted weights and meals show in the trash
+  `onPage` for rows on the page ground outside a card: see-through at rest so the pattern shows, `bg-background`
+  only while moved). Deleted weights and meals show in the trash
   (`/settings/trash`, `src/db/trash.ts`, search via `matchesTrash`); "Endgültig löschen" ("Alle löschen" per
   section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones with the synced `purgedAt` (`purgeRecords`).
   Diary rows (`EntryRow`, `GroupRow` in `features/diary/MealCard.tsx`) also swipe right (`onCopy`): that copies
@@ -516,7 +517,19 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   `/more` names each only when not the default. App icon: an icon set to "Dunkel" points the one manifest link at
   `manifest-dark.webmanifest` (built by `darkManifest` in `vite.config.ts`, same id; `theme-init.js` before the
   app runs, `manifestFor` after); "Wie die App" stays on the light manifest until Android proves the swap. The
-  home screen note shows only on iOS.
+  home screen note shows only on iOS. Section "Darstellung" also has the switch "Teufel-Icons" (`ft.teufelIcons`,
+  default on, `setTeufelIcons`): the drawings or the lucide icons on `/more` (one 28 px place per row, so the
+  label never moves); `/more` names "Standard-Icons" only when it is off.
+- Devil drawings and pattern (plan `docs/plans/2026-12-teufel-icons.md`): the files in `apps/web/src/assets/teufel/`
+  are by Annabell with their own `LICENSE` (all rights reserved, never MIT); never edit or optimise them, copy
+  byte for byte from the corporate design (`docs/logo/README.md`). `TeufelIcon` (`components/TeufelIcon.tsx`,
+  mask over `currentColor`) with `lib/teufelIcons.ts` is the one place that shows a drawing (small ones are data
+  URIs: the URL always in double quotes). The pattern is `.page-pattern` (`index.css`), the first child of the root
+  `div` of `Page` (`pattern={false}` while a camera picture shows: scanner, camera step of `/photo`), one masked
+  layer at `z-index: -1` (hence `isolation: isolate` on `body`; never a stacking context on `Page`, or the diary's
+  `DragOverlay` slips under the tab bar), tokens `--pattern`/`--pattern-top`, a band that starts below the sticky
+  header (`Page` writes its height into `--band-from`); the login page has `data-strength="strong"`. Hidden in
+  `forced-colors` and print. No switch for the pattern, no drawings in empty states (user decision).
 - No pinch or double-tap zoom (viewport `user-scalable=no`, `touch-action: pan-x pan-y` on `html`, iOS
   `gesturestart` cancelled in `main.tsx`). Every input needs at least 16 px text (`Input`/`NumberField` have it),
   or iOS zooms in on focus.

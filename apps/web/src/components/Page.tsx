@@ -1,6 +1,6 @@
 import { useRouter } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
-import type { ReactNode, Ref } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { PageFooter } from '@/components/PageFooter';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -42,6 +42,19 @@ export function Page({
   pattern = true,
 }: PageProps) {
   const router = useRouter();
+  const headerRef = useRef<HTMLElement>(null);
+  const patternRef = useRef<HTMLDivElement>(null);
+  // The pattern's band starts below the sticky header, which is taller with `headerExtra` (week strip, tabs).
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const layer = patternRef.current;
+    if (!header || !layer || typeof ResizeObserver === 'undefined') return;
+    const follow = () => layer.style.setProperty('--band-from', `${header.offsetHeight}px`);
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [pattern]);
   usePageTitle(docTitle ?? (typeof title === 'string' ? title : undefined));
   const goBack = () => {
     if (onBack) return onBack();
@@ -52,8 +65,11 @@ export function Page({
     // `relative` without a z-index: no stacking context, or everything in the page (also the diary's
     // DragOverlay) would sit under the tab bar.
     <div className="relative flex min-h-dvh flex-col">
-      {pattern && <div aria-hidden className="page-pattern" />}
-      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+      {pattern && <div ref={patternRef} aria-hidden className="page-pattern" />}
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70"
+      >
         <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-1 px-2">
           {back ? (
             <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück">

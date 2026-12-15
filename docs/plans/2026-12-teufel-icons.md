@@ -252,7 +252,26 @@ Teufelchen mit Mikrofon (Assistent).
 
 ## Statusblock
 
-(wird bei der Umsetzung gefüllt)
+Umgesetzt 2026-12-15 (Opus 5.5):
+
+- Block 1 `a10b4cd`: 16 Zeichnungen und `muster-kachel.svg` per `cp`, `cmp` und `git hash-object` gleich den Quellen;
+  `LICENSE` (Deutsch/Englisch, Name vorerst „Annabell“, Nachname folgt), Ausnahme in Root-`LICENSE`, README,
+  `docs/logo/README.md` (Abschnitt „Devil drawings“ schon hier statt in Block 4), Satz auf der Seite „Über“.
+- Block 2 `01e8d88`: `.page-pattern`, `body` `isolation: isolate`, `Page` `pattern`, Anmeldung `strong`,
+  `SwipeToDelete onPage` (Meals, Trainings, Kreatin), Druck/`forced-colors`. `muster-kachel` steht in `dist/sw.js`.
+- Block 3 `6618b16`: `TeufelIcon`, `lib/teufelIcons.ts` (Tabelle mit `satisfies`, der Typ folgt aus den Schlüsseln),
+  `Row` mit festem 28-px-Platz, Schalter „Teufel-Icons“, „Standard-Icons“ auf `/more`.
+- Block 4: CLAUDE.md, dieser Statusblock und die Korrektur des Bands (unten).
+
+Abweichung: Das Band beginnt nicht fest bei `--safe-top + 3.5rem`, sondern unter dem ganzen sticky Kopf. `Page` misst
+die Kopfhöhe (`ResizeObserver`, Layout-Effekt) und schreibt sie als `--band-from` an die Ebene; der CSS-Wert bleibt
+als Rückfall. Grund: im Screenshot lag auf dem Tagebuch (Kopf mit Wochenleiste, 124 px) die kräftigste Stelle des
+Bands unter dem halbdeckenden Kopf, es war kaum zu sehen.
+
+Prüfung: `pnpm lint` (nur Warnungen aus `.git/info/exclude`), `pnpm typecheck`, Vitest `components` und `lib`, E2E
+`chromium-iphone` 83 grün. Screenshots (Produktions-Build über die API, Demo-Nutzer) in `/tmp/teufel-shots/`.
+Scrollen mit CPU-Drosselung 4× in Chromium (Tagebuch, 240 Frames): Median 16,7 ms mit und ohne Muster, keine
+Verschlechterung messbar. Offen: Abnahme am iPhone (Scrollen, Band unter der Wochenleiste).
 
 ## Prüfung 2026-12-15
 
