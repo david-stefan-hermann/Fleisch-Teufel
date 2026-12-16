@@ -618,6 +618,55 @@ test('a meal copied on one day goes into the empty card of another; "Wie gestern
   await expect(page.locator('[data-meal]')).toHaveCount(1);
 });
 
+test('copied food goes into a new meal through the paste icon next to "Mahlzeit hinzufügen"', async ({
+  page,
+}) => {
+  const noon = await startAtNoon(page);
+  await openFoodPage(page);
+  await logQuick(page, 'Haferbrei', 300);
+  await openFoodPage(page);
+  await logQuick(page, 'Apfel', 80);
+  const paste = page.getByRole('button', { name: /in neue Mahlzeit „.*“ eintragen$/ });
+  await expect(paste).toHaveCount(0);
+
+  // A single food, copied by swiping right.
+  const box = (await row(page, 'Frühstück', 'Apfel').boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 20, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText('„Apfel“ kopiert')).toBeVisible();
+  await page.clock.setFixedTime(noon + 10 * MINUTE);
+
+  // Next to the link, on its line, inside the page.
+  const link = (await page.getByRole('link', { name: 'Mahlzeit hinzufügen' }).boundingBox())!;
+  const icon = (await paste.boundingBox())!;
+  expect(Math.abs(icon.y + icon.height / 2 - (link.y + link.height / 2))).toBeLessThan(2);
+  expect(icon.x).toBeGreaterThanOrEqual(link.x + link.width);
+  const card = (await mealCard(page, 'Frühstück').boundingBox())!;
+  expect(icon.x + icon.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+
+  await page.getByRole('button', { name: '„Apfel“ in neue Mahlzeit „Mittagessen“ eintragen' }).click();
+  const message = '„Apfel“ in neue Mahlzeit „Mittagessen“ eingetragen';
+  await expect(page.getByText(message)).toBeVisible();
+  await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
+  await expect(timeOf(page, 'Mittagessen')).toHaveText('12:10');
+  await expect(row(page, 'Frühstück', 'Apfel')).toBeVisible();
+
+  // Undone: the new meal is gone, its name is free again.
+  await undo(page, message);
+  await expect(page.locator('[data-meal]')).toHaveCount(1);
+
+  // A whole meal: all its rows.
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
+  await page.getByRole('menuitem', { name: 'Kopieren' }).click();
+  await page.getByRole('button', { name: '„Frühstück“ in neue Mahlzeit „Mittagessen“ eintragen' }).click();
+  await expect(row(page, 'Mittagessen', 'Haferbrei')).toBeVisible();
+  await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
+  await expect(page.locator('[data-meal]')).toHaveCount(2);
+});
+
 test('"Tag abschließen" names the standard meals the day does not have, "Schnell schätzen" begins the next', async ({
   page,
 }) => {

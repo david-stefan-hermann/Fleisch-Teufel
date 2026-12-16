@@ -121,7 +121,9 @@ Serve the production web build through the API (same origin, service worker acti
   copied); a single entry or one ingredient of an expanded group pastes as a plain entry. A whole diary meal is
   copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s, pasted with the same
   structure). Header of each diary meal (and `/diary-meal`): [`PasteButton` while something is copied]
-  [⋯ `DiaryMealMenu`: Kopieren, Als Meal speichern, Wie gestern eintragen, Mahlzeit löschen] [+]. The diary
+  [⋯ `DiaryMealMenu`: Kopieren, Als Meal speichern, Wie gestern eintragen, Mahlzeit löschen] [+]. The same
+  `PasteButton` right of "Mahlzeit hinzufügen" (`AddMealLink`, only food, gone while a drag runs) begins a new meal
+  with what was copied (`dm: 'new'`: next name, time now; toast "… in neue Mahlzeit „<Name>“ eingetragen"). The diary
   header reads cloud, `ClipboardMenu`, share (round 11); the menu has "Als Meal speichern" (groups and meals,
   `saveMealFromItems`) and "Zwischenablage leeren". "Wie gestern", the clipboard and suggestions log through
   `diaryParts`/`logParts` (`src/db/entries.ts`); a meal saved from diary rows takes every ingredient on its own

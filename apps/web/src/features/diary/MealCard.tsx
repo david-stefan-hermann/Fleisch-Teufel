@@ -295,17 +295,21 @@ export function EmptyMealCard({
   );
 }
 
-/** End of the meal list: the food page for a new meal of this day. */
+/** End of the meal list: the food page for a new meal of this day, or what was copied as one. */
 export function AddMealLink({
   date,
   next,
+  clipboard = null,
   suggestions,
 }: {
   date: ISODate;
   next: MealChoice['next'];
+  /** What was copied: the paste icon next to the link begins the new meal with it. */
+  clipboard?: Clipboard | null;
   /** The next meal's part of `useDaySuggestions`: chips below the link (gone while a drag runs). */
   suggestions?: MealSuggestionsData;
 }) {
+  const db = useDb();
   const startLogging = useStartLogging(date);
   // Always mounted, so dnd-kit knows the target when a drag starts.
   const { setDropRef, isOver, dragging } = useNewMealDropZone();
@@ -325,16 +329,26 @@ export function AddMealLink({
             <span className="font-normal">{next.name}</span>
           </div>
         ) : (
-          <Link
-            to="/photo"
-            preload="intent"
-            onClick={startLogging}
-            search={{ date, meal: next.slot, dm: 'new' }}
-            className={cn(dashedAddClass, 'h-11')}
-          >
-            <Plus className="size-4" aria-hidden />
-            Mahlzeit hinzufügen
-          </Link>
+          <div className="flex items-center gap-1">
+            <Link
+              to="/photo"
+              preload="intent"
+              onClick={startLogging}
+              search={target}
+              className={cn(dashedAddClass, 'h-11 min-w-0 flex-1')}
+            >
+              <Plus className="size-4" aria-hidden />
+              Mahlzeit hinzufügen
+            </Link>
+            {clipboard && (
+              <PasteButton
+                db={db}
+                clipboard={clipboard}
+                target={target}
+                mealName={`neue Mahlzeit „${next.name}“`}
+              />
+            )}
+          </div>
         )}
       </div>
       {/* Outside the drop target, so it keeps its size; a drag hides them. */}
@@ -355,7 +369,7 @@ export function PasteButton({
 }: {
   db: UserDb;
   clipboard: Clipboard;
-  /** The meal it pastes into (`dm: 'new'` for the card of a day without meals). */
+  /** The meal it pastes into (`dm: 'new'` begins a new one). */
   target: MealRef;
   mealName: string;
   /** Icon size: 20 px in a card header; page headers pass '' and get their 24 px. */
