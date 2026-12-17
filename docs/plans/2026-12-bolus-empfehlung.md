@@ -254,3 +254,24 @@ Anlass: Auswertung von Pumpe und Tagebuch (lokal, nicht im Repo).
   mealtimes using your hybrid closed loop system“: „more than 30g fat or 40g protein“; Sherwood Forest NHS laut
   Recherche v1: „high protein (above 40g)“). Fettschwelle (25 g) und Pizza-Typ (Fett über 40 g und Eiweiß über 25 g)
   bleiben. Eine höhere Eiweißschwelle nennt keine der geprüften Quellen für Mahlzeiten mit KH.
+
+## Regeln v4 (2026-12-17): Prüfung aller Werte gegen die Quellen
+
+Jeder Wert der Regeln wurde einzeln gegen die abgerufenen Quellen gelesen.
+
+| Wert                                     | App                                                             | Quellen                                                                                                                                 | Ergebnis                                   |
+| ---------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Vorlauf normal                           | 10 Min.                                                         | Phillip 2023 (AID-Konsens): „usually 10-20 minutes“; Aotearoa (Erwachsene, Control-IQ) und UCLH: 10 bis 15                              | passt                                      |
+| Vorlauf schnell                          | 15 Min.                                                         | Scheiner 2010: hoher GI 15 bis 20; St Helens: 15, sehr hoher GI 20 bis 30                                                               | passt (Obergrenze 15 Min. ist Nutzerregel) |
+| Vorlauf langsam                          | 5 Min.                                                          | Scheiner 2010: niedriger GI zu Beginn, während oder nach dem Essen; Phillip: Bolus während oder nach dem Essen kann zu Stapelung führen | eigene Festlegung zwischen beiden          |
+| Vorlauf fettig, Pizza                    | direkt                                                          | Phillip: Ausnahme vom Vorlauf bei „high protein/fat meal“; ISPAD 2022 (Kinder): 15 Min. vorher mit Dosiserhöhung                        | passt, umstritten                          |
+| Fettschwelle                             | 25 g → **30 g**                                                 | Aotearoa: „more than ~30g fat“; UCLH: „more than 30g fat“                                                                               | geändert                                   |
+| Eiweißschwelle                           | 40 g (v3)                                                       | Aotearoa: „~40g protein“; UCLH: „40g protein“                                                                                           | passt                                      |
+| Pizza-Typ                                | Fett über 40 g und Eiweiß über 25 g, 70/30 über 3 Std.          | ABCD-DTN CSII: „>40 g fat, >25 g protein“, „50%-70% given initially and the remainder over 2-6 hours“                                   | passt                                      |
+| Aufteilung fettig                        | 70/30 über 2 Std.                                               | CUH: Start 60/40 über 2 Std., Anpassung 70/30; UCLH: mindestens 60 bis 70 % sofort; Phillip: Nutzen unter AID begrenzt                  | passt, Nutzen umstritten                   |
+| Kein Vorlauf unter                       | 3,9 → **4,3**                                                   | Aotearoa: „Do not pre-bolus if blood glucose is less than 4.3 mmol/L“                                                                   | geändert                                   |
+| Bolus nach dem Essen bei niedrigem Start | ab 5,6 oder steigend                                            | ÖDG 4.20                                                                                                                                | passt                                      |
+| Vergessener Bolus                        | ab Essbeginn: bis 30 alle, 30 bis 60 halbe KH, danach Korrektur | Phillip: „half the bolus 30-60 minutes after the start of the meal“, danach Korrektur; CUH, UCLH, Aotearoa gleichsinnig                 | passt                                      |
+| Mindestmenge                             | 10 g KH                                                         | keine Quelle                                                                                                                            | eigene Festlegung                          |
+
+Alle Minuten gelten für schnelle Insuline (NovoRapid, Humalog); für Fiasp oder Lyumjev nennen CUH, UCLH und ÖDG kürzere Abstände.

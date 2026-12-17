@@ -178,8 +178,7 @@ describe('rules version 3', () => {
   const v2 = BOLUS_RULES.find((r) => r.version === 2)!;
   const v3 = BOLUS_RULES.find((r) => r.version === 3)!;
 
-  it('applies from 2026-12-17 and differs from version 2 only in the protein threshold', () => {
-    expect(currentBolusRules('2026-12-17').version).toBe(3);
+  it('differs from version 2 only in the protein threshold', () => {
     expect({ ...v3, version: 2, fatty: v2.fatty }).toEqual(v2);
     expect(v3.fatty).toEqual({ fatG: 25, proteinG: 40 });
   });
@@ -190,6 +189,33 @@ describe('rules version 3', () => {
     expect(bolusAdvice([skyr], v3)?.kind).toBe('normal');
     const quark = other('Magerquark mit Obst', { carbs: 10, fat: 0.4, protein: 11 }, 550);
     expect(bolusAdvice([quark], v3)?.kind).toBe('fatty');
+  });
+});
+
+describe('rules version 4', () => {
+  const v2 = BOLUS_RULES.find((r) => r.version === 2)!;
+  const v4 = BOLUS_RULES.find((r) => r.version === 4)!;
+
+  it('applies from 2026-12-17: fat from 30 g, protein from 40 g, no lead below 4.3', () => {
+    expect(currentBolusRules('2026-12-17').version).toBe(4);
+    expect(v4.fatty).toEqual({ fatG: 30, proteinG: 40 });
+    expect(v4.glucose).toEqual({ ...v2.glucose, lowMmol: 4.3 });
+    expect(v4.classes).toEqual(v2.classes);
+    expect(v4.pizza).toEqual(v2.pizza);
+  });
+
+  it('a meal with 26 to 30 g fat is no longer fatty', () => {
+    const meal = other('Brot mit Käse', { carbs: 20, fat: 14, protein: 9 }, 200);
+    expect(bolusAdvice([meal], v2)?.kind).toBe('fatty');
+    expect(bolusAdvice([meal], v4)?.kind).toBe('normal');
+  });
+
+  it('the rows start at 4.3', () => {
+    const rows = bolusGlucoseRows({ leadMin: 10, extendedMin: 0, drink: false }, v4);
+    expect(rows.slice(0, 2).map((r) => [r.condition, r.action])).toEqual([
+      ['unter 4,3', 'erst essen, bolen ab 5,6 oder steigend'],
+      ['4,3 bis 5,6 oder', 'höchstens 5 Min.'],
+    ]);
   });
 });
 

@@ -766,7 +766,8 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   keeps the last answer in `ft.features` for offline starts); without it nothing of it is visible. The rules are
   fixed in shared `bolus.ts` with a version (`BOLUS_RULES`, `currentBolusRules(date)`); a change is a new version,
   never an edit, and there is no UI to edit rules. Version 2 (from 2026-12-17, classes as v1) adds `glucose.lowBolusFromMmol` (the low row says
-  when to bolus after eating first) and `lateBolus` (note rows for a forgotten bolus: all carbs, half, correction only). Version 3 (also from 2026-12-17) is v2 with the fatty protein threshold at 40 g (`RULES_V2` spread). `bolusAdvice` reads the whole diary meal (sums rounded to whole
+  when to bolus after eating first) and `lateBolus` (note rows for a forgotten bolus: all carbs, half, correction only). Versions 3 and 4 (also from 2026-12-17) are v2 spreads (`RULES_V2`): v3 fatty protein 40 g; v4 also fatty fat 30 g
+  and `glucose.lowMmol` 4.3. `bolusAdvice` reads the whole diary meal (sums rounded to whole
   grams, no advice below `minCarbsG` 10): pizza, fatty, fast, slow, normal (first match; fast and slow by BLS group
   and folded names, never by sugar), lead at most `MAX_BOLUS_LEAD_MIN` 15, carbs always 100 %, never insulin units.
   Diary (`features/diary/bolus`, `useBolusAdvice`): the syringe before ⋯ opens the panel under the entries (also on

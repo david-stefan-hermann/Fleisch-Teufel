@@ -109,8 +109,8 @@ describe('bolus advice of a diary meal', () => {
     // The three glucose rows mark the start; the notes below them do not.
     const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
     expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Essbeginn bei unter 3,9: erst essen, bolen ab 5,6 oder steigend',
-      'Essbeginn bei 3,9 bis 5,6 oder fallend: direkt',
+      'Essbeginn bei unter 4,3: erst essen, bolen ab 5,6 oder steigend',
+      'Essbeginn bei 4,3 bis 5,6 oder fallend: direkt',
       'Essbeginn bei über 5,6 und gleich oder steigend: direkt',
     ]);
 

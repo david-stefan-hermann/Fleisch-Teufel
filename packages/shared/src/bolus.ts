@@ -118,6 +118,15 @@ export const BOLUS_RULES: readonly BolusRules[] = [
   // Version 3: the protein threshold of the fatty class rises from 25 g to 40 g (UCLH and other clinic
   // leaflets: more than 40 g protein); fat and the pizza class stay.
   { ...RULES_V2, version: 3, validFrom: '2026-12-17', fatty: { fatG: 25, proteinG: 40 } },
+  // Version 4: fat threshold of the fatty class 30 g (UCLH; Aotearoa Control-IQ adult guide: ~30 g fat), and no
+  // lead below 4.3 mmol/l (Aotearoa: "Do not pre-bolus if blood glucose is less than 4.3 mmol/L").
+  {
+    ...RULES_V2,
+    version: 4,
+    validFrom: '2026-12-17',
+    fatty: { fatG: 30, proteinG: 40 },
+    glucose: { ...RULES_V2.glucose, lowMmol: 4.3 },
+  },
 ];
 
 /** The version that applies on `date` (the oldest for days before it). */
