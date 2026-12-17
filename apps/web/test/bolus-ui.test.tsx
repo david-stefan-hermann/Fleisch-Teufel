@@ -104,11 +104,12 @@ describe('bolus advice of a diary meal', () => {
     expect(within(panel).getByText('70 / 30')).toBeTruthy();
     expect(within(panel).getByText('30 % über 3 Std.')).toBeTruthy();
     expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
+    expect(within(panel).getByText('halbe KH')).toBeTruthy();
 
     // The three glucose rows mark the start; the notes below them do not.
     const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
     expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Essbeginn bei unter 3,9: erst essen, dann bolen',
+      'Essbeginn bei unter 3,9: erst essen, bolen ab 5,6 oder steigend',
       'Essbeginn bei 3,9 bis 5,6 oder fallend: direkt',
       'Essbeginn bei über 5,6 und gleich oder steigend: direkt',
     ]);
