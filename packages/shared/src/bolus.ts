@@ -61,6 +61,34 @@ export interface BolusRules {
 /** The lead never goes above this, whatever the glucose (the user's rule: 20 min led to lows). */
 export const MAX_BOLUS_LEAD_MIN = 15;
 
+const RULES_V2: BolusRules = {
+  // Version 2: classes unchanged. New: when to bolus after eating first, and what to do with a
+  // forgotten bolus.
+  version: 2,
+  validFrom: '2026-12-17',
+  minCarbsG: 10,
+  pizza: { fatG: 40, proteinG: 25 },
+  fatty: { fatG: 25, proteinG: 25 },
+  speedShare: 0.5,
+  drinkShare: 0.5,
+  sweetMaxFatPerCarb: 0.1,
+  drinkNames: /saft\b|nektar|limo|cola\b|eistee|energy|energie ?drink|schorle|softdrink/,
+  slowNames:
+    /vollkorn|korner|pumpernickel|porridge|hafer ?flocken grob|grobe hafer|\blinsen?|bohnen?\b|kichererbsen?/,
+  fastNames:
+    /weiss ?brot|weizenbrot|toast|weizenbrotchen|baguette|bagel|cornflakes|puffreis|reiswaffel|kartoffel ?puree|^reis\b(?!.*(basmati|unpoliert|vollkorn|natur))/,
+  fruitNotSlow: /traube|wassermelone|getrocknet|trocken|rosine|saft|nektar|chips/,
+  classes: {
+    pizza: { leadMin: 0, nowPct: 70, extendedMin: 180 },
+    fatty: { leadMin: 0, nowPct: 70, extendedMin: 120 },
+    fast: { leadMin: 15, nowPct: 100, extendedMin: 0 },
+    slow: { leadMin: 5, nowPct: 100, extendedMin: 0 },
+    normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
+  },
+  glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5, lowBolusFromMmol: 5.6 },
+  lateBolus: { allMaxMin: 30, halfMaxMin: 60 },
+};
+
 export const BOLUS_RULES: readonly BolusRules[] = [
   {
     version: 1,
@@ -86,33 +114,10 @@ export const BOLUS_RULES: readonly BolusRules[] = [
     },
     glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5 },
   },
-  {
-    // Version 2: classes unchanged. New: when to bolus after eating first, and what to do with a
-    // forgotten bolus.
-    version: 2,
-    validFrom: '2026-12-17',
-    minCarbsG: 10,
-    pizza: { fatG: 40, proteinG: 25 },
-    fatty: { fatG: 25, proteinG: 25 },
-    speedShare: 0.5,
-    drinkShare: 0.5,
-    sweetMaxFatPerCarb: 0.1,
-    drinkNames: /saft\b|nektar|limo|cola\b|eistee|energy|energie ?drink|schorle|softdrink/,
-    slowNames:
-      /vollkorn|korner|pumpernickel|porridge|hafer ?flocken grob|grobe hafer|\blinsen?|bohnen?\b|kichererbsen?/,
-    fastNames:
-      /weiss ?brot|weizenbrot|toast|weizenbrotchen|baguette|bagel|cornflakes|puffreis|reiswaffel|kartoffel ?puree|^reis\b(?!.*(basmati|unpoliert|vollkorn|natur))/,
-    fruitNotSlow: /traube|wassermelone|getrocknet|trocken|rosine|saft|nektar|chips/,
-    classes: {
-      pizza: { leadMin: 0, nowPct: 70, extendedMin: 180 },
-      fatty: { leadMin: 0, nowPct: 70, extendedMin: 120 },
-      fast: { leadMin: 15, nowPct: 100, extendedMin: 0 },
-      slow: { leadMin: 5, nowPct: 100, extendedMin: 0 },
-      normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
-    },
-    glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5, lowBolusFromMmol: 5.6 },
-    lateBolus: { allMaxMin: 30, halfMaxMin: 60 },
-  },
+  RULES_V2,
+  // Version 3: the protein threshold of the fatty class rises from 25 g to 40 g (UCLH and other clinic
+  // leaflets: more than 40 g protein); fat and the pizza class stay.
+  { ...RULES_V2, version: 3, validFrom: '2026-12-17', fatty: { fatG: 25, proteinG: 40 } },
 ];
 
 /** The version that applies on `date` (the oldest for days before it). */

@@ -247,3 +247,10 @@ Anlass: Auswertung von Pumpe und Tagebuch (lokal, nicht im Repo).
   der Sensor-Pfeil nach oben zeigt oder über 100 mg/dl). Vorher sagte die Zeile nicht, wann der Bolus folgt.
 - **Neue Hinweiszeilen „vergessen“:** bis 30 Min. nach Essbeginn alle KH, 30 bis 60 Min. die halben KH, später nur
   Korrektur (CUH, Tandem t:slim X2 Control-IQ+ supplement, Abschnitt 3.1; ebenso UCLH, „Managing mealtimes using your hybrid closed loop system“).
+
+## Regeln v3 (2026-12-17)
+
+- **Eiweißschwelle der Klasse „Fettig oder eiweißreich“ von 25 g auf 40 g** (Wunsch des Nutzers; UCLH, „Managing
+  mealtimes using your hybrid closed loop system“: „more than 30g fat or 40g protein“; Sherwood Forest NHS laut
+  Recherche v1: „high protein (above 40g)“). Fettschwelle (25 g) und Pizza-Typ (Fett über 40 g und Eiweiß über 25 g)
+  bleiben. Eine höhere Eiweißschwelle nennt keine der geprüften Quellen für Mahlzeiten mit KH.

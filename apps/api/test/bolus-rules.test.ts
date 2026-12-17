@@ -155,9 +155,8 @@ describe('glucose rows', () => {
 describe('rules version 2', () => {
   const v2 = BOLUS_RULES.find((r) => r.version === 2)!;
 
-  it('applies from 2026-12-17 and keeps the classes of version 1', () => {
+  it('keeps the classes of version 1', () => {
     expect(currentBolusRules('2026-12-16').version).toBe(1);
-    expect(currentBolusRules('2026-12-17').version).toBe(2);
     expect(v2.classes).toEqual(v1.classes);
   });
 
@@ -172,6 +171,25 @@ describe('rules version 2', () => {
       [null, 'vergessen, 30 bis 60 Min.', 'halbe KH'],
       [null, 'vergessen, über 60 Min.', 'nur Korrektur'],
     ]);
+  });
+});
+
+describe('rules version 3', () => {
+  const v2 = BOLUS_RULES.find((r) => r.version === 2)!;
+  const v3 = BOLUS_RULES.find((r) => r.version === 3)!;
+
+  it('applies from 2026-12-17 and differs from version 2 only in the protein threshold', () => {
+    expect(currentBolusRules('2026-12-17').version).toBe(3);
+    expect({ ...v3, version: 2, fatty: v2.fatty }).toEqual(v2);
+    expect(v3.fatty).toEqual({ fatG: 25, proteinG: 40 });
+  });
+
+  it('a lean meal with 26 to 40 g protein is no longer fatty, above 40 g it is', () => {
+    const skyr = other('Skyr mit Banane', { carbs: 10, fat: 0.5, protein: 9 }, 400);
+    expect(bolusAdvice([skyr], v2)?.kind).toBe('fatty');
+    expect(bolusAdvice([skyr], v3)?.kind).toBe('normal');
+    const quark = other('Magerquark mit Obst', { carbs: 10, fat: 0.4, protein: 11 }, 550);
+    expect(bolusAdvice([quark], v3)?.kind).toBe('fatty');
   });
 });
 
