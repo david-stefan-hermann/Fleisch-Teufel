@@ -152,6 +152,29 @@ describe('glucose rows', () => {
   });
 });
 
+describe('rules version 2', () => {
+  const v2 = BOLUS_RULES.find((r) => r.version === 2)!;
+
+  it('applies from 2026-12-17 and keeps the classes of version 1', () => {
+    expect(currentBolusRules('2026-12-16').version).toBe(1);
+    expect(currentBolusRules('2026-12-17').version).toBe(2);
+    expect(v2.classes).toEqual(v1.classes);
+  });
+
+  it('says when to bolus after eating first, and what to do with a forgotten bolus', () => {
+    const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v2);
+    expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
+      ['low', 'unter 3,9', 'erst essen, bolen ab 5,6 oder steigend'],
+      ['falling', '3,9 bis 5,6 oder', 'direkt'],
+      ['steady', 'über 5,6 und', 'direkt'],
+      [null, 'fällt während der Verzögerung', 'Verzögerung abbrechen'],
+      [null, 'vergessen, bis 30 Min. nach Essbeginn', 'alle KH'],
+      [null, 'vergessen, 30 bis 60 Min.', 'halbe KH'],
+      [null, 'vergessen, über 60 Min.', 'nur Korrektur'],
+    ]);
+  });
+});
+
 describe('frozen bolus', () => {
   const lunch = [bls('U952000', 150), bls('X654042', 130)];
   const frozen = freezeBolus(bolusAdvice(lunch, v1)!, 1_000, 'steady');

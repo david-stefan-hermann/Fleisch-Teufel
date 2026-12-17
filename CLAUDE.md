@@ -765,7 +765,8 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   server env `BOLUS_ACCOUNTS` (`GET /api/auth/me` answers `features.bolus`, `useFeatures()` in `app/session.tsx`
   keeps the last answer in `ft.features` for offline starts); without it nothing of it is visible. The rules are
   fixed in shared `bolus.ts` with a version (`BOLUS_RULES`, `currentBolusRules(date)`); a change is a new version,
-  never an edit, and there is no UI to edit rules. `bolusAdvice` reads the whole diary meal (sums rounded to whole
+  never an edit, and there is no UI to edit rules. Version 2 (from 2026-12-17, classes as v1) adds `glucose.lowBolusFromMmol` (the low row says
+  when to bolus after eating first) and `lateBolus` (note rows for a forgotten bolus: all carbs, half, correction only). `bolusAdvice` reads the whole diary meal (sums rounded to whole
   grams, no advice below `minCarbsG` 10): pizza, fatty, fast, slow, normal (first match; fast and slow by BLS group
   and folded names, never by sugar), lead at most `MAX_BOLUS_LEAD_MIN` 15, carbs always 100 %, never insulin units.
   Diary (`features/diary/bolus`, `useBolusAdvice`): the syringe before ⋯ opens the panel under the entries (also on

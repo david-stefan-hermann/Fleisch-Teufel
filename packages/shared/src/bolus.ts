@@ -46,8 +46,16 @@ export interface BolusRules {
   /** BLS fruit (F) that is not slow: grapes, watermelon, dried fruit, juice. */
   fruitNotSlow: RegExp;
   classes: Record<BolusKind, BolusClassRule>;
-  /** Rows by glucose (mmol/l): below `lowMmol` eat first; up to `steadyFromMmol` or falling at most `cappedLeadMin`. */
-  glucose: { lowMmol: number; steadyFromMmol: number; cappedLeadMin: number };
+  /**
+   * Rows by glucose (mmol/l): below `lowMmol` eat first; up to `steadyFromMmol` or falling at most `cappedLeadMin`.
+   * `lowBolusFromMmol` (from version 2): after eating first, bolus once rising or above this value.
+   */
+  glucose: { lowMmol: number; steadyFromMmol: number; cappedLeadMin: number; lowBolusFromMmol?: number };
+  /**
+   * Forgotten bolus (from version 2), minutes after the first bite: up to `allMaxMin` all carbs, up to
+   * `halfMaxMin` half of them, later a correction only (CUH Control-IQ+ supplement, section 3.1).
+   */
+  lateBolus?: { allMaxMin: number; halfMaxMin: number };
 }
 
 /** The lead never goes above this, whatever the glucose (the user's rule: 20 min led to lows). */
@@ -77,6 +85,33 @@ export const BOLUS_RULES: readonly BolusRules[] = [
       normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
     },
     glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5 },
+  },
+  {
+    // Version 2: classes unchanged. New: when to bolus after eating first, and what to do with a
+    // forgotten bolus.
+    version: 2,
+    validFrom: '2026-12-17',
+    minCarbsG: 10,
+    pizza: { fatG: 40, proteinG: 25 },
+    fatty: { fatG: 25, proteinG: 25 },
+    speedShare: 0.5,
+    drinkShare: 0.5,
+    sweetMaxFatPerCarb: 0.1,
+    drinkNames: /saft\b|nektar|limo|cola\b|eistee|energy|energie ?drink|schorle|softdrink/,
+    slowNames:
+      /vollkorn|korner|pumpernickel|porridge|hafer ?flocken grob|grobe hafer|\blinsen?|bohnen?\b|kichererbsen?/,
+    fastNames:
+      /weiss ?brot|weizenbrot|toast|weizenbrotchen|baguette|bagel|cornflakes|puffreis|reiswaffel|kartoffel ?puree|^reis\b(?!.*(basmati|unpoliert|vollkorn|natur))/,
+    fruitNotSlow: /traube|wassermelone|getrocknet|trocken|rosine|saft|nektar|chips/,
+    classes: {
+      pizza: { leadMin: 0, nowPct: 70, extendedMin: 180 },
+      fatty: { leadMin: 0, nowPct: 70, extendedMin: 120 },
+      fast: { leadMin: 15, nowPct: 100, extendedMin: 0 },
+      slow: { leadMin: 5, nowPct: 100, extendedMin: 0 },
+      normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
+    },
+    glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5, lowBolusFromMmol: 5.6 },
+    lateBolus: { allMaxMin: 30, halfMaxMin: 60 },
   },
 ];
 
@@ -358,7 +393,15 @@ export function bolusGlucoseRows(
   const g = rules.glucose;
   const falling = bolusGlucoseLead('falling', b.leadMin, rules);
   const rows: BolusGlucoseRow[] = [
-    { glucose: 'low', condition: `unter ${mmol(g.lowMmol)}`, arrows: null, action: 'erst essen, dann bolen' },
+    {
+      glucose: 'low',
+      condition: `unter ${mmol(g.lowMmol)}`,
+      arrows: null,
+      action:
+        g.lowBolusFromMmol === undefined
+          ? 'erst essen, dann bolen'
+          : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
+    },
     {
       glucose: 'falling',
       condition: `${mmol(g.lowMmol)} bis ${mmol(g.steadyFromMmol)} oder`,
@@ -386,5 +429,27 @@ export function bolusGlucoseRows(
       arrows: null,
       action: 'über die Trinkdauer verzögern',
     });
+  const late = rules.lateBolus;
+  if (late)
+    rows.push(
+      {
+        glucose: null,
+        condition: `vergessen, bis ${late.allMaxMin} Min. nach Essbeginn`,
+        arrows: null,
+        action: 'alle KH',
+      },
+      {
+        glucose: null,
+        condition: `vergessen, ${late.allMaxMin} bis ${late.halfMaxMin} Min.`,
+        arrows: null,
+        action: 'halbe KH',
+      },
+      {
+        glucose: null,
+        condition: `vergessen, über ${late.halfMaxMin} Min.`,
+        arrows: null,
+        action: 'nur Korrektur',
+      },
+    );
   return rows;
 }

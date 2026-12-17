@@ -237,3 +237,13 @@ Essbeginn, und die genutzte Zeile wird vermerkt.
   den Vorlauf dieser Zeile („5 Min. vorher“, „erst essen“).
 - Auswertung: der Vorlauf wird gegen die getippte Zeile geprüft (ohne sie wie bisher nach dem G7 beim Bolus); passt
   die getippte Zeile nicht zum G7, steht „Zeile passt nicht zum G7“ in den Markierungen.
+
+## Regeln v2 (2026-12-17)
+
+Anlass: Auswertung von Pumpe und Tagebuch (lokal, nicht im Repo).
+
+- **Klassen unverändert.** Zu wenige verlängerte Boli, um Aufteilung und Dauer zu beurteilen.
+- **Zeile „unter 3,9“:** „erst essen, bolen ab 5,6 oder steigend“ (ÖDG, Tabelle schnelle Insuline: Insulin, sobald
+  der Sensor-Pfeil nach oben zeigt oder über 100 mg/dl). Vorher sagte die Zeile nicht, wann der Bolus folgt.
+- **Neue Hinweiszeilen „vergessen“:** bis 30 Min. nach Essbeginn alle KH, 30 bis 60 Min. die halben KH, später nur
+  Korrektur (CUH, Tandem t:slim X2 Control-IQ+ supplement, Abschnitt 3.1; ebenso UCLH, „Managing mealtimes using your hybrid closed loop system“).
