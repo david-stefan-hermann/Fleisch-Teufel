@@ -40,7 +40,8 @@ export async function saveSettings(
 ): Promise<Settings> {
   return db.transaction('rw', [db.settings, db.outbox], async () => {
     const prev = await db.settings.get(SETTINGS_ID);
-    const { updatedAt: _u, deleted: _d, ...base } = prev ?? DEFAULT_SETTINGS;
+    // Fields an older app version did not store are written as their defaults.
+    const { updatedAt: _u, deleted: _d, ...base } = { ...DEFAULT_SETTINGS, ...prev };
     return saveRecord(db, 'settings', { ...base, ...patch, id: SETTINGS_ID });
   });
 }

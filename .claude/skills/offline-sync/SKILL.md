@@ -12,6 +12,10 @@ Read `docs/sync.md` first. The invariants below are what breaks silently if forg
 1. `packages/shared/src/schemas.ts`: add it to the Zod schema (wire shape, camelCase). New fields must be
    **nullable or have a default in code**, because old devices send records without them until updated:
    prefer `.nullable()` and treat `null` as "unset". Never make an existing field stricter.
+   A record stored on a device before the field existed does not have it at all (`undefined`, not `null`):
+   the pull keeps records as they came and a migration bumps no version. So read a new field with `??` (or
+   `== null`), never `=== null`. `useSettings` and `saveSettings` lay the record over `DEFAULT_SETTINGS`
+   (the next save writes the missing fields as `null`); other tables have no such layer.
 2. `apps/api/src/db/schema.ts`: add the column with the same TS key (snake_case is automatic), nullable.
    Run `pnpm --filter @ft/api db:generate --name <change>` and commit the SQL in `apps/api/drizzle/`.
 3. Dexie: only **indexed** fields need a schema change. If you index a new field, add

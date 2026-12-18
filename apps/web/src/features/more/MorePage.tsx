@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DEFAULT_DAY_START_HOUR, DEFAULT_POSES, dayStartOf, MEAL_COUNT, type Settings } from '@ft/shared';
+import { DEFAULT_DAY_START_HOUR, dayStartOf, MEAL_COUNT, posesHint, type Settings } from '@ft/shared';
 import { rowClass } from '@/components/tappable';
 import { useSession, useSessionContext } from '@/app/session';
 import { Page, Section } from '@/components/Page';
@@ -82,13 +82,6 @@ function Row({
   );
 }
 
-/** The number of poses, only when the list differs from the defaults. */
-function posesHint(settings: Settings): string | undefined {
-  const poses = settings.poses;
-  if (poses === null || JSON.stringify(poses) === JSON.stringify(DEFAULT_POSES)) return undefined;
-  return poses.length === 1 ? '1 Pose' : `${poses.length} Posen`;
-}
-
 /** Named only when it is not the default. */
 function dayStartHint(settings: Settings): string | undefined {
   const hour = dayStartOf(settings.dayStartHour);
@@ -133,7 +126,7 @@ export function MorePage() {
             to="/settings/poses"
             icon={PersonStanding}
             label="Posen"
-            hint={settings && posesHint(settings)}
+            hint={settings ? posesHint(settings.poses) : undefined}
           />
           <Row
             to="/settings/day-start"

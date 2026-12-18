@@ -22,6 +22,11 @@ export const samePose = (a: string, b: string): boolean => foldPose(a) === foldP
 export const hasPose = (list: readonly string[], pose: string): boolean =>
   list.some((p) => samePose(p, pose));
 
+/** "N Posen" for the more page, only when the list differs from the defaults (a missing field is the defaults). */
+export function posesHint(poses: readonly string[] | null | undefined): string | undefined {
+  if (poses == null || JSON.stringify(poses) === JSON.stringify(DEFAULT_POSES)) return undefined;
+  return poses.length === 1 ? '1 Pose' : `${poses.length} Posen`;
+}
 /**
  * The poses the filters show: every pose that occurs on a live photo, offered or not. First the
  * offered ones in their order (spelled as offered), then the others alphabetically.

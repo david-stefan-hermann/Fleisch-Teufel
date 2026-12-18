@@ -9,6 +9,7 @@ import {
   offeredPoses,
   photoDays,
   photoSeries,
+  posesHint,
   posesInUse,
   posesOf,
   progressPhotoSchema,
@@ -52,6 +53,14 @@ describe('poses', () => {
     expect(posesOf({ poses: null })).toEqual([...DEFAULT_POSES]);
     expect(posesOf({ poses: [] })).toEqual([]);
     expect(posesOf({ poses: ['Vorne', 'Pose X'] })).toEqual(['Vorne', 'Pose X']);
+  });
+
+  it('posesHint names a changed list only, a missing field (older records) counts as the defaults', () => {
+    expect(posesHint(undefined)).toBeUndefined();
+    expect(posesHint(null)).toBeUndefined();
+    expect(posesHint([...DEFAULT_POSES])).toBeUndefined();
+    expect(posesHint(['Vorne'])).toBe('1 Pose');
+    expect(posesHint(['A', 'B'])).toBe('2 Posen');
   });
 
   it('samePose ignores case and outer spaces', () => {

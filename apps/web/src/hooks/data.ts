@@ -64,7 +64,8 @@ export function useToday(): ISODate {
 /** `undefined` while loading. */
 export function useSettings(): Settings | undefined {
   const db = useDb();
-  return useLiveQuery(async () => (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS, [db]);
+  // A record stored by an older app version lacks the fields added since: they read as their defaults.
+  return useLiveQuery(async () => ({ ...DEFAULT_SETTINGS, ...(await db.settings.get(SETTINGS_ID)) }), [db]);
 }
 
 export function useGoals(): Goal[] | undefined {
