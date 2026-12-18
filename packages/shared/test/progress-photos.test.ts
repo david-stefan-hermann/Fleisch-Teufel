@@ -16,6 +16,7 @@ import {
   settingsSchema,
   takenAtOf,
   weeklyKcal,
+  dailyKcal,
   type DailyRow,
   type ProgressPhoto,
 } from '../src/index.js';
@@ -194,5 +195,18 @@ describe('weeklyKcal', () => {
     });
     // the running day counts only once closed
     expect(weeklyKcal([row('2026-12-07', 900)], { today: '2026-12-07' })[0]!.complete).toBe(0);
+  });
+
+  it('dailyKcal: every logged day with its budget and completeness', () => {
+    const rows = [
+      row('2026-11-30', 1800.4),
+      row('2026-12-01', null),
+      { ...row('2026-12-02', 500, 1), exerciseKcal: 300 },
+    ];
+    expect(dailyKcal(rows)).toEqual([
+      { date: '2026-11-30', kcal: 1800, budget: 2000, complete: true },
+      { date: '2026-12-02', kcal: 500, budget: 2300, complete: false },
+    ]);
+    expect(dailyKcal(rows, { creditExercise: false })[1]!.budget).toBe(2000);
   });
 });

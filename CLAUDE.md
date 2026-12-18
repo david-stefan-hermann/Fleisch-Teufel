@@ -813,20 +813,29 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   toast "Speicher für Fotos voll" via `onMediaQuota`); the big image stays on the device 14 days
   (`pruneProgressMedia`), other devices fetch thumbnails once and show the big image from the server
   (`ProgressImage`). Write only through `db/progressPhotos.ts`. On the phone (section "Fotos" at the end of
-  `/progress`, `/progress/photos`, `/progress/photos/upload`, `/progress/photos/$photoId`, Mehr → Posen, trash
+  `/progress`, `/progress/photos`, `/progress/photos/$photoId`, Mehr → Posen, trash
   section "Fotos") photos are blurred until the eye (`reveal.ts`, back to blurred when the app is hidden); the
   photo page and the wide view show them sharp. "Gesichert" = both images uploaded and the record out of the
   outbox (`progressPhotoSaved`). Downloads are named `downloadName` and carry the EXIF date (`writeExifDate`);
   `GET /api/progress-media/archive.zip` streams all of them (`zip.ts`). Never sent to the AI, the day image, CSV
-  or reports.
+  or reports. `/progress/photos` ("Fotos", `PhotosPage`) is the one list of all photos and the uploads (the
+  old `/progress/photos/upload` redirects there): files being read as placeholders, sections by day with one
+  row per photo ("wartet", upload bar, "Gesichert" for this session's and unsaved ones, "N von M gesichert";
+  `clearSessionPhotos` when the page is left with all saved), swipe deletes one, footer "Fotos hochladen".
+  Header "Auswählen" turns rows into checkboxes ("Alle"/"Keine" per day): footer "Löschen" and
+  "Tag ändern (N)" (`PhotosDayDialog`, day wheel only, `setPhotosDay` keeps each time, undo
+  `restorePhotoTimes`).
 - History on a computer (`/progress/verlauf`, `features/progress/verlauf`): only offered as the header icon
   "Großansicht" on `/progress` while `useMediaQuery(WIDE_QUERY)` (1024 px); `Page wide` (`max-w-7xl`). Search
   params `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and
   Galerie), `pose`, `a`/`b`, `foto` (big view, pushed: back or Esc closes). Data in one hook
   (`useVerlaufData`, `useDailyRows`). A: weight chart as own SVG (pure model `verlaufChart.ts`: `dayAxis`,
   `thinThumbs` 50 px, `axisTicks`) with the photo bar, trend, weigh-ins, creatine areas and today's forecast of
-  the weight model, the kcal per week (`weeklyKcal`) below with the same x axis; mouse chooses the day, click
-  holds it ("festgehalten"), arrow keys move it; the right panel shows the photo of the day or the last before
+  the weight model, the kcal per week (`weeklyKcal`) or per day (switch "Woche"/"Tag", `ft.verlauf.kcal`,
+  `dailyKcal`, incomplete days grey) below with the same x axis; mouse chooses the day, click holds it
+  ("festgehalten"), pressing and moving drags the held day (`useChartPointer`, pointer capture after 4 px),
+  arrow keys move it; `useDailyRows` never returns days of another range (useLiveQuery keeps the old result
+  while a new range loads: that once crashed the kcal chart); the right panel shows the photo of the day or the last before
   (the chosen pose stays). B `CompareView` (side by side or slider with pointer capture, marks A and B on the
   trend strip snap to `nearestInSeries`), C `TimelapseView` (preload four at a time, 350 ms crossfade, speeds
   1 200/600/250 ms), D `GalleryView` (months, "Alle herunterladen"), E `Lightbox`. E2E project `chromium-desktop`

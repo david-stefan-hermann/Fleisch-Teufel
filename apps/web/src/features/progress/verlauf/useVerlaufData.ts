@@ -1,11 +1,13 @@
 import {
   addDays,
   BAND_Z,
+  dailyKcal,
   dailyRows,
   exponentialTrend,
   phaseSpan,
   weeklyKcal,
   type DailyRow,
+  type DayKcal,
   type Goal,
   type ISODate,
   type ProgressPhoto,
@@ -73,6 +75,8 @@ export interface VerlaufData {
   /** Diary days of the range up to today. */
   rows: DailyRow[];
   weeks: WeekKcal[];
+  /** Kcal of the logged days of the range (`dailyKcal`). */
+  days: DayKcal[];
   /** Creatine phases as day spans. */
   regions: { from: ISODate; to: ISODate }[];
   /** Today's forecast up to `AHEAD_DAYS` with the inner band; empty without a model. */
@@ -110,7 +114,8 @@ export function useDailyRows(from: ISODate | undefined, to: ISODate): DailyRow[]
     return { from, to, entries, exercises, notes, diaryMeals };
   }, [db, from, to]);
   return useMemo(() => {
-    if (!diary || !goals || !weights) return undefined;
+    // useLiveQuery keeps the last result while a new range loads: never hand out days of another range.
+    if (!diary || diary.from !== from || diary.to !== to || !goals || !weights) return undefined;
     return dailyRows({
       from: diary.from,
       to: diary.to,
@@ -121,7 +126,7 @@ export function useDailyRows(from: ISODate | undefined, to: ISODate): DailyRow[]
       goals,
       notes: diary.notes,
     });
-  }, [diary, goals, weights]);
+  }, [diary, from, to, goals, weights]);
 }
 
 /**
@@ -147,13 +152,14 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
   const phases = settings?.waterPhases ?? null;
 
   const trend = useMemo(() => exponentialTrend(weights ?? []), [weights]);
-  const weeks = useMemo(() => {
+  const kcal = useMemo(() => {
     if (!rows || !settings) return undefined;
-    return weeklyKcal(rows, {
+    const opts = {
       creditExercise: settings.addExerciseCalories ?? true,
       creditSteps: settings.addStepsCalories !== false,
       today,
-    });
+    };
+    return { weeks: weeklyKcal(rows, opts), days: dailyKcal(rows, opts) };
   }, [rows, settings, today]);
   const forecast = useMemo(() => {
     if (!model?.models || !from) return [];
@@ -176,7 +182,7 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
     }));
   }, [model, from, today, phases]);
 
-  if (!settings || !goals || !weights || !photos || !from || !rows || !weeks) return undefined;
+  if (!settings || !goals || !weights || !photos || !from || !rows || !kcal) return undefined;
   return {
     today,
     from,
@@ -186,7 +192,8 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
     trend,
     photos,
     rows,
-    weeks,
+    weeks: kcal.weeks,
+    days: kcal.days,
     regions: (phases ?? []).map(phaseSpan),
     forecast,
   };

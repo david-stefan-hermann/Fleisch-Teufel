@@ -136,9 +136,13 @@ export function kcalRange(values: readonly number[]): { range: [number, number];
 
 /** Where a week's bar sits on the axis: the days of the week inside [from, to]. */
 export function weekSpan(weekStart: ISODate, axis: DayAxis): { x0: number; x1: number } | null {
-  const first = weekStart < axis.from ? axis.from : weekStart;
-  const lastDay = addDays(weekStart, 6);
-  const last = lastDay > axis.to ? axis.to : lastDay;
+  return daySpan(weekStart, addDays(weekStart, 6), axis);
+}
+
+/** Where a bar over the days [from, to] sits on the axis (cut to the axis); null when outside. */
+export function daySpan(from: ISODate, to: ISODate, axis: DayAxis): { x0: number; x1: number } | null {
+  const first = from < axis.from ? axis.from : from;
+  const last = to > axis.to ? axis.to : to;
   if (first > last) return null;
   return { x0: axis.x(first) - axis.dayW / 2, x1: axis.x(last) + axis.dayW / 2 };
 }

@@ -292,6 +292,29 @@ export interface WeekKcal {
   complete: number;
 }
 
+export interface DayKcal {
+  date: ISODate;
+  kcal: number;
+  /** The day's budget (`dayBudget`). */
+  budget: number;
+  /** `isCompleteDay`: an incomplete day is drawn grey. */
+  complete: boolean;
+}
+
+/** Kcal of every logged day for the history chart, with its budget and whether it is complete. */
+export function dailyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): DayKcal[] {
+  const credit = opts.creditExercise ?? true;
+  const creditSteps = opts.creditSteps ?? true;
+  return rows
+    .filter((r) => r.logged)
+    .map((r) => ({
+      date: r.date,
+      kcal: Math.round(get(r.nutrients, N.kcal)),
+      budget: dayBudget(r, credit, creditSteps),
+      complete: isCompleteDay(r, opts),
+    }));
+}
+
 /**
  * Kcal per week (Monday to Sunday) for the history chart: the average over the complete days
  * (`isCompleteDay`), else over the logged ones like `periodStats`, with the budget of the same days.

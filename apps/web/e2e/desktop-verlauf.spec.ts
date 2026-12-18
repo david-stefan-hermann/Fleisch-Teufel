@@ -64,8 +64,36 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.6);
   await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.6);
   await expect(page.getByText('festgehalten')).toHaveCount(0);
-  // The kcal per week: bars for the weeks of the range.
-  await expect(page.getByTestId('verlauf-kcal').locator('[data-week]').first()).toBeVisible();
+  // Pressing and moving drags the held day along; it stays held after letting go.
+  const startDay = Number(await chart.getAttribute('aria-valuenow'));
+  await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 8 });
+  await expect(page.getByText('festgehalten')).toBeVisible();
+  const dragging = Number(await chart.getAttribute('aria-valuenow'));
+  expect(dragging).toBeLessThan(startDay);
+  // Beyond the chart's edge the drag goes on (pointer capture).
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText('festgehalten')).toBeVisible();
+  expect(Number(await chart.getAttribute('aria-valuenow'))).toBeLessThan(dragging);
+  await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.6);
+  await page.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.6);
+  await expect(page.getByText('festgehalten')).toHaveCount(0);
+
+  // The kcal per week: bars for the weeks of the range; the switch shows single days.
+  const kcal = page.getByTestId('verlauf-kcal');
+  await expect(kcal.locator('[data-week]').first()).toBeVisible();
+  const weekBars = await kcal.locator('[data-week]').count();
+  await page.getByRole('radio', { name: 'Tag', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Kalorien pro Tag/ })).toBeVisible();
+  await expect(kcal.locator('[data-week]')).toHaveCount(0);
+  expect(await kcal.locator('[data-day]').count()).toBeGreaterThan(weekBars * 5);
+  // Kept per device.
+  await page.reload();
+  await expect(page.getByTestId('verlauf-kcal')).toHaveAttribute('data-mode', 'day');
+  await page.getByRole('radio', { name: 'Woche', exact: true }).click();
+  await expect(page.getByTestId('verlauf-kcal')).toHaveAttribute('data-mode', 'week');
 
   // B: comparison with the slider.
   await page.getByRole('radio', { name: 'Vergleich' }).click();
@@ -132,4 +160,65 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   await page.keyboard.press('Escape');
   await expect(box2).toHaveCount(0);
   await expect(page.getByTestId('gallery-tile')).toHaveCount(3);
+});
+
+test('history view: switching the range with a creatine phase in it never breaks the page', async ({
+  page,
+}) => {
+  await register(page);
+  await seedHistory(page, { days: 170, photos: PHOTOS, images: [IMAGE] });
+  // A loading phase 13 days ago (the weeks of a longer range once crashed the kcal chart of a shorter one).
+  await page.evaluate(async () => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const d = new Date();
+    d.setDate(d.getDate() - 13);
+    const start = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const r = await fetch('/api/sync/push', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        records: [
+          {
+            table: 'settings',
+            data: {
+              id: 'profile',
+              updatedAt: Date.now(),
+              deleted: false,
+              sex: 'male',
+              birthDate: '1990-01-01',
+              heightCm: 180,
+              activityLevel: 'light',
+              targetWeightKg: 80,
+              weeklyRateKg: -0.5,
+              goalKind: 'lose',
+              mealNames: ['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'],
+              addExerciseCalories: true,
+              onboardedAt: Date.now(),
+              macroPlan: null,
+              weightStepKg: null,
+              weightRangeKg: null,
+              stepsMinimum: null,
+              addStepsCalories: null,
+              customMealNames: null,
+              legacyMealNames: null,
+              dayStartHour: null,
+              waterPhases: [{ kind: 'creatine_load', start, days: 7, bufferDays: 7, offsetKg: null }],
+              poses: null,
+            },
+          },
+        ],
+      }),
+    });
+    if (!r.ok) throw new Error(`settings ${r.status}`);
+  });
+  for (const view of ['verlauf', 'galerie']) {
+    await page.goto(`/progress/verlauf?view=${view}`);
+    await expect(page.getByRole('radio', { name: '6 M' })).toBeVisible({ timeout: 15_000 });
+    for (const range of ['1 M', '3 M', '1 J', 'Alles', '6 M', '1 M']) {
+      await page.getByRole('radio', { name: range }).click();
+      await expect(page.getByRole('radio', { name: range })).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByText(/konnte nicht geladen/)).toHaveCount(0);
+    }
+  }
+  await expect(page.getByTestId('gallery-tile').first()).toBeVisible();
 });

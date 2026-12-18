@@ -11,10 +11,19 @@ import {
   type ISODate,
   type ProgressPhoto,
 } from '@ft/shared';
-import { useId, useMemo, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 import { CHART_REGION } from '@/components/Chart';
 import { Section } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { VerlaufRange } from '@/app/router';
 import { fmt0, fmtDayDot, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -34,6 +43,7 @@ import {
   type PhotoPick,
   useOpenPhoto,
 } from './parts';
+import { useKcalMode, type KcalMode } from './kcalPref';
 import { RANGE_TITLES, type VerlaufData } from './useVerlaufData';
 import {
   AHEAD_DAYS,
@@ -48,7 +58,7 @@ import {
   thinThumbs,
   WEIGHT_H,
   WEIGHT_PAD,
-  weekSpan,
+  daySpan,
   weightRange,
   yScale,
   type DayAxis,
@@ -68,15 +78,16 @@ export function towardsGoal(change: number, data: VerlaufData): boolean {
 }
 
 /**
- * A: the weight with the photos on their days, the kcal per week below it, and the chosen day's photo
- * on the right. The mouse over a chart chooses the day, a click holds it ("festgehalten"), a second click
- * lets it go; the arrow keys move it.
+ * A: the weight with the photos on their days, the kcal per week or per day (switch, per device) below it,
+ * and the chosen day's photo on the right. The mouse over a chart chooses the day, a click holds it
+ * ("festgehalten"), a second click lets it go, pressing and moving drags the held day; the arrow keys move it.
  */
 export function VerlaufView({ data, range }: { data: VerlaufData; range: VerlaufRange }) {
   const { from, today } = data;
   const [hover, setHover] = useState<ISODate | null>(null);
   const [pinned, setPinned] = useState<ISODate | null>(null);
   const [pick, setPick] = useState<PhotoPick>(NO_PICK);
+  const [kcalMode, setKcalMode] = useKcalMode();
   const clamp = (d: ISODate) => (d < from ? from : d > today ? today : d);
   const selected = clamp(pinned ?? hover ?? today);
 
@@ -128,17 +139,38 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
         <Section
           title={
             <>
-              Kalorien pro Woche{' '}
-              <span className="text-xs font-normal text-muted-foreground">Ø am Tag gegen Budget</span>
+              {kcalMode === 'week' ? 'Kalorien pro Woche' : 'Kalorien pro Tag'}{' '}
+              <span className="text-xs font-normal text-muted-foreground">
+                {kcalMode === 'week' ? 'Ø am Tag gegen Budget' : 'gegen Budget'}
+              </span>
             </>
           }
+          action={
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={kcalMode}
+              onValueChange={(v) => v && setKcalMode(v as KcalMode)}
+              aria-label="Kalorien pro"
+            >
+              <ToggleGroupItem value="week" className="px-2.5 text-xs">
+                Woche
+              </ToggleGroupItem>
+              <ToggleGroupItem value="day" className="px-2.5 text-xs">
+                Tag
+              </ToggleGroupItem>
+            </ToggleGroup>
+          }
         >
-          <KcalWeekChart
+          <KcalChart
             data={data}
             axis={kcalAxis}
+            mode={kcalMode}
             selected={selected}
             onHover={setHover}
             onToggle={toggleAt}
+            onPin={(d) => setPinned(clamp(d))}
           />
         </Section>
       </div>
@@ -148,6 +180,7 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
         pinned={pinned !== null}
         photo={photo}
         dayPhotos={photoDay ? byDay.get(photoDay)! : []}
+        kcalMode={kcalMode}
         onPick={(p) => setPick({ id: p.id, pose: p.pose ?? null })}
       />
     </div>
@@ -204,6 +237,69 @@ function Figures({ data }: { data: VerlaufData }) {
 function chartX(e: { clientX: number; currentTarget: Element }): number {
   const r = e.currentTarget.getBoundingClientRect();
   return ((e.clientX - r.left) / (r.width || 1)) * CHART_W;
+}
+
+/** Movement in px after which a pressed pointer drags the chosen day instead of clicking. */
+const DRAG_PX = 4;
+
+/**
+ * Pointer handling of both charts: hovering (mouse) shows a day, a click holds or releases it, and a
+ * press that moves drags the held day along (pointer capture, so it may leave the chart); the day stays
+ * held after letting go. A finger only drags sideways (`touch-pan-y` keeps the page scrolling).
+ */
+function useChartPointer(
+  axis: DayAxis,
+  today: ISODate,
+  { onHover, onToggle, onPin }: Pick<ChartHandlers, 'onHover' | 'onToggle' | 'onPin'>,
+) {
+  const press = useRef<{ id: number; x: number; dragging: boolean } | null>(null);
+  // A click that ends a drag is no click.
+  const dragged = useRef(false);
+  const dayOf = (e: { clientX: number; currentTarget: Element }) => axis.dayAt(chartX(e), today);
+  return {
+    onPointerDown: (e: PointerEvent<SVGSVGElement>) => {
+      if (e.button !== 0) return;
+      press.current = { id: e.pointerId, x: e.clientX, dragging: false };
+      dragged.current = false;
+    },
+    onPointerMove: (e: PointerEvent<SVGSVGElement>) => {
+      const p = press.current;
+      if (p && p.id === e.pointerId) {
+        if (!p.dragging && Math.abs(e.clientX - p.x) >= DRAG_PX) {
+          p.dragging = true;
+          dragged.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        if (p.dragging) {
+          onPin(dayOf(e));
+          return;
+        }
+      }
+      if (e.pointerType !== 'touch') onHover(dayOf(e));
+    },
+    onPointerUp: (e: PointerEvent<SVGSVGElement>) => {
+      if (press.current?.id === e.pointerId) press.current = null;
+    },
+    onPointerCancel: () => {
+      press.current = null;
+    },
+    onPointerLeave: () => {
+      if (!press.current?.dragging) onHover(null);
+    },
+    onClick: (e: MouseEvent<SVGSVGElement>) => {
+      if (dragged.current) {
+        dragged.current = false;
+        return;
+      }
+      onToggle(dayOf(e));
+    },
+  };
+}
+
+interface ChartHandlers {
+  onHover: (d: ISODate | null) => void;
+  onToggle: (d: ISODate) => void;
+  onPin: (d: ISODate) => void;
 }
 
 function WeightChart({
@@ -283,10 +379,7 @@ function WeightChart({
     e.preventDefault();
     onPin(next);
   };
-  const move = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.pointerType !== 'touch') onHover(axis.dayAt(chartX(e), today));
-  };
-  const click = (e: MouseEvent<SVGSVGElement>) => onToggle(axis.dayAt(chartX(e), today));
+  const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
 
   return (
     <figure className="px-2 pb-3">
@@ -300,12 +393,10 @@ function WeightChart({
         aria-valuetext={`${fmtWeekdayDot(selected)}${pinned ? ', festgehalten' : ''}`}
         tabIndex={0}
         viewBox={`0 0 ${CHART_W} ${WEIGHT_H}`}
-        className="block h-auto w-full cursor-crosshair rounded-md select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="block h-auto w-full cursor-crosshair touch-pan-y rounded-md select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         data-testid="verlauf-weight"
         onKeyDown={onKey}
-        onPointerMove={move}
-        onPointerLeave={() => onHover(null)}
-        onClick={click}
+        {...pointer}
       >
         <defs>
           <clipPath id={`${id}-plot`}>
@@ -533,43 +624,82 @@ function WeightChart({
   );
 }
 
-function KcalWeekChart({
+interface KcalBar {
+  key: string;
+  from: ISODate;
+  to: ISODate;
+  kcal: number;
+  budget: number | null;
+  /** `none`: no budget (week) or an incomplete day: grey. */
+  verdict: 'ok' | 'over' | 'none';
+  label: string;
+}
+
+/** The bars of the kcal chart: Ø per week, or every logged day (incomplete days grey). */
+function kcalBars(data: VerlaufData, mode: KcalMode): KcalBar[] {
+  if (mode === 'day')
+    return data.days.map((d) => ({
+      key: d.date,
+      from: d.date,
+      to: d.date,
+      kcal: d.kcal,
+      budget: d.budget,
+      verdict: !d.complete ? 'none' : d.kcal > d.budget ? 'over' : 'ok',
+      label: fmtWeekdayDot(d.date),
+    }));
+  return data.weeks.flatMap((w) =>
+    w.avgKcal === null
+      ? []
+      : [
+          {
+            key: w.weekStart,
+            from: w.weekStart,
+            to: addDays(w.weekStart, 6),
+            kcal: w.avgKcal,
+            budget: w.budget,
+            verdict: w.budget === null ? 'none' : w.avgKcal > w.budget ? 'over' : 'ok',
+            label: `Woche ab ${fmtDayDot(w.weekStart)}`,
+          } satisfies KcalBar,
+        ],
+  );
+}
+
+const BAR_COLOR = { ok: '--good', over: '--over', none: '--bar-neutral' } as const;
+
+function KcalChart({
   data,
   axis,
+  mode,
   selected,
   onHover,
   onToggle,
+  onPin,
 }: {
   data: VerlaufData;
   axis: DayAxis;
+  mode: KcalMode;
   selected: ISODate;
-  onHover: (d: ISODate | null) => void;
-  onToggle: (d: ISODate) => void;
-}) {
+} & ChartHandlers) {
   const id = useId();
-  const { from, today, weeks, regions } = data;
-  const shown = weeks.filter((w) => w.avgKcal !== null);
-  const { range, step } = kcalRange(
-    shown.flatMap((w) => [w.avgKcal!, ...(w.budget !== null ? [w.budget] : [])]),
-  );
+  const { from, today, regions } = data;
+  const bars = kcalBars(data, mode);
+  const { range, step } = kcalRange(bars.flatMap((b) => [b.kcal, ...(b.budget !== null ? [b.budget] : [])]));
   const bottom = KCAL_H - KCAL_PAD.bottom;
   const y = yScale(range, KCAL_PAD.top, bottom);
-  const budgetPoints = shown
-    .filter((w) => w.budget !== null)
-    .map((w) => {
-      const s = weekSpan(w.weekStart, axis)!;
-      return [(s.x0 + s.x1) / 2, y(w.budget!)] as const;
-    });
+  const budgetPoints = bars.flatMap((b) => {
+    const s = b.budget !== null ? daySpan(b.from, b.to, axis) : null;
+    return s ? [[(s.x0 + s.x1) / 2, y(b.budget!)] as const] : [];
+  });
+  const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
   return (
     <figure className="px-2 pb-3">
       <svg
         aria-hidden
         viewBox={`0 0 ${CHART_W} ${KCAL_H}`}
-        className="block h-auto w-full cursor-crosshair select-none"
+        className="block h-auto w-full cursor-crosshair touch-pan-y select-none"
         data-testid="verlauf-kcal"
-        onPointerMove={(e) => e.pointerType !== 'touch' && onHover(axis.dayAt(chartX(e), today))}
-        onPointerLeave={() => onHover(null)}
-        onClick={(e) => onToggle(axis.dayAt(chartX(e), today))}
+        data-mode={mode}
+        {...pointer}
       >
         <defs>
           <clipPath id={`${id}-plot`}>
@@ -620,25 +750,25 @@ function KcalWeekChart({
               fillOpacity={CHART_REGION.alpha}
             />
           ))}
-          {shown.map((w) => {
-            const s = weekSpan(w.weekStart, axis);
+          {bars.map((b) => {
+            const s = daySpan(b.from, b.to, axis);
             if (!s) return null;
             const gap = Math.min(3, (s.x1 - s.x0) * 0.12);
-            const over = w.budget !== null && w.avgKcal! > w.budget;
-            const color = w.budget === null ? '--bar-neutral' : over ? '--over' : '--good';
-            const top = y(w.avgKcal!);
+            const top = y(b.kcal);
+            const on = selected >= b.from && selected <= b.to;
             return (
               <rect
-                key={w.weekStart}
+                key={b.key}
                 x={s.x0 + gap}
                 y={top}
                 width={Math.max(1, s.x1 - s.x0 - 2 * gap)}
                 height={Math.max(0, bottom - top)}
-                rx={2}
-                fill={`var(${color})`}
-                opacity={startOfWeek(selected) === w.weekStart ? 1 : 0.85}
-                data-week={w.weekStart}
-                data-verdict={w.budget === null ? 'none' : over ? 'over' : 'ok'}
+                rx={mode === 'week' ? 2 : 1}
+                fill={`var(${BAR_COLOR[b.verdict]})`}
+                opacity={on ? 1 : 0.85}
+                data-week={mode === 'week' ? b.key : undefined}
+                data-day={mode === 'day' ? b.key : undefined}
+                data-verdict={b.verdict}
               />
             );
           })}
@@ -664,17 +794,22 @@ function KcalWeekChart({
       <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 px-2 text-xs text-muted-foreground">
         <LegendItem swatch={<Swatch color="var(--good)" />}>im Budget</LegendItem>
         <LegendItem swatch={<Swatch color="var(--over)" />}>darüber</LegendItem>
+        {mode === 'day' && (
+          <LegendItem swatch={<Swatch color="var(--bar-neutral)" />}>unvollständig</LegendItem>
+        )}
         <LegendItem swatch={<Line color="var(--foreground)" />}>Budget</LegendItem>
       </ul>
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
-          <caption>Kalorien pro Woche, Ø am Tag gegen Budget</caption>
+          <caption>
+            {mode === 'week' ? 'Kalorien pro Woche, Ø am Tag gegen Budget' : 'Kalorien pro Tag gegen Budget'}
+          </caption>
           <tbody>
-            {shown.map((w) => (
-              <tr key={w.weekStart}>
-                <td>Woche ab {fmtDayDot(w.weekStart)}</td>
-                <td>{fmt0(w.avgKcal!)} kcal</td>
-                <td>{w.budget !== null ? `Budget ${fmt0(w.budget)} kcal` : NO_VALUE}</td>
+            {bars.map((b) => (
+              <tr key={b.key}>
+                <td>{b.label}</td>
+                <td>{fmt0(b.kcal)} kcal</td>
+                <td>{b.budget !== null ? `Budget ${fmt0(b.budget)} kcal` : NO_VALUE}</td>
               </tr>
             ))}
           </tbody>
@@ -690,6 +825,7 @@ function DayPhotoPanel({
   pinned,
   photo,
   dayPhotos,
+  kcalMode,
   onPick,
 }: {
   data: VerlaufData;
@@ -697,6 +833,7 @@ function DayPhotoPanel({
   pinned: boolean;
   photo: ProgressPhoto | null;
   dayPhotos: ProgressPhoto[];
+  kcalMode: KcalMode;
   onPick: (p: ProgressPhoto) => void;
 }) {
   const { trend, weights, from, weeks } = data;
@@ -705,6 +842,13 @@ function DayPhotoPanel({
   const startPoint = weightOn(trend, from) ?? trend.find((p) => p.date >= from)?.kg;
   const since = t !== undefined && startPoint !== undefined ? round(t - startPoint, 2) : null;
   const week = weeks.find((w) => w.weekStart === startOfWeek(selected));
+  const day = kcalMode === 'day' ? data.days.find((d) => d.date === selected) : undefined;
+  const kcal =
+    kcalMode === 'day'
+      ? day && { kcal: day.kcal, budget: day.budget }
+      : week?.avgKcal != null
+        ? { kcal: week.avgKcal, budget: week.budget }
+        : undefined;
   const ago = photo ? diffDays(photo.date, selected) : 0;
   const openPhoto = useOpenPhoto();
   return (
@@ -780,12 +924,14 @@ function DayPhotoPanel({
         >
           {since !== null ? signedKg(since) : NO_VALUE}
         </dd>
-        <dt className="text-muted-foreground">Ø kcal dieser Woche</dt>
+        <dt className="text-muted-foreground">
+          {kcalMode === 'week' ? 'Ø kcal dieser Woche' : 'kcal an diesem Tag'}
+        </dt>
         <dd className="text-right">
-          {week?.avgKcal != null ? (
+          {kcal ? (
             <>
-              <span className="font-semibold">{fmt0(week.avgKcal)}</span>
-              {week.budget !== null && <span className="text-muted-foreground"> / {fmt0(week.budget)}</span>}
+              <span className="font-semibold">{fmt0(kcal.kcal)}</span>
+              {kcal.budget !== null && <span className="text-muted-foreground"> / {fmt0(kcal.budget)}</span>}
             </>
           ) : (
             NO_VALUE
