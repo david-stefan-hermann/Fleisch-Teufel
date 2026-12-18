@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChartLine, Columns2, Images, Play } from 'lucide-react';
+import { ChartLine, Columns2, Images, LayoutGrid, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EmptyState, Page } from '@/components/Page';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -13,6 +13,7 @@ import {
 import { AddPhotosButton } from '../photos/parts';
 import { RANGE_LABELS, useVerlaufData } from './useVerlaufData';
 import { CompareView } from './CompareView';
+import { GalleryView } from './GalleryView';
 import { TimelapseView } from './TimelapseView';
 import { VerlaufView } from './VerlaufView';
 
@@ -20,6 +21,7 @@ const VIEWS: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'verlauf', label: 'Verlauf', icon: <ChartLine aria-hidden /> },
   { id: 'vergleich', label: 'Vergleich', icon: <Columns2 aria-hidden /> },
   { id: 'zeitraffer', label: 'Zeitraffer', icon: <Play aria-hidden /> },
+  { id: 'galerie', label: 'Galerie', icon: <LayoutGrid aria-hidden /> },
 ];
 
 /**
@@ -93,6 +95,7 @@ export function VerlaufPage() {
           {view === 'verlauf' && <VerlaufView data={data} range={range} />}
           {view === 'vergleich' && <CompareView data={data} search={search} />}
           {view === 'zeitraffer' && <TimelapseView data={data} search={search} />}
+          {view === 'galerie' && <GalleryView data={data} search={search} onOpen={null} />}
         </>
       )}
     </Page>
