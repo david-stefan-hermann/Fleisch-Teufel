@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   legacyMealNames: null,
   dayStartHour: null,
   waterPhases: null,
+  poses: null,
 };
 
 /**

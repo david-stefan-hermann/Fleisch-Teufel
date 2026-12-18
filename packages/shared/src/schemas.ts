@@ -59,6 +59,12 @@ export const DEFAULT_WEIGHT_STEP = 0.05;
 export const WEIGHT_RANGES = [0.5, 1, 2, 5] as const;
 export const DEFAULT_WEIGHT_RANGE = 0.5;
 
+/** The poses offered before the person changed the list (`settings.poses` null). */
+export const DEFAULT_POSES = ['Vorne', 'Seite', 'Hinten', 'Doppelbizeps', 'Rücken', 'Beine', 'Frei'] as const;
+export const MAX_POSES = 30;
+/** A pose is its name; there are no keys and no "standard" poses apart from the default list. */
+export const poseNameSchema = z.string().trim().min(1).max(30);
+
 // ---------------------------------------------------------------- synced entities
 
 export const WATER_PHASE_KINDS = ['creatine_load', 'creatine_stop'] as const;
@@ -128,6 +134,11 @@ export const settingsSchema = z.object({
   dayStartHour: z.number().int().min(0).max(23).nullable().default(null),
   /** Creatine phases, sorted by `start` (null = none). Their spans must not overlap (the form checks). */
   waterPhases: z.array(waterPhaseSchema).max(MAX_WATER_PHASES).nullable().default(null),
+  /**
+   * The poses offered for progress photos, in their order (null = `DEFAULT_POSES`). The first change
+   * writes the whole list; an empty list stays empty. Photos keep their pose when it leaves the list.
+   */
+  poses: z.array(poseNameSchema).max(MAX_POSES).nullable().default(null),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -416,6 +427,30 @@ export const dayNoteSchema = z.object({
 });
 export type DayNote = z.infer<typeof dayNoteSchema>;
 
+/**
+ * A progress photo: one record per photo, its big image and thumbnail are immutable media on the
+ * server (`/api/progress-media/<id>`), like `photoId` of meals.
+ */
+export const progressPhotoSchema = z.object({
+  ...base,
+  /** Local wall time of the shot, `yyyy-MM-ddTHH:mm`, no zone (what the camera showed). */
+  takenAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'expected yyyy-MM-ddTHH:mm'),
+  /** The app day it counts for (created: `today(takenAt, dayStartHour)`; the time dialog sets it directly). */
+  date: isoDateSchema,
+  /** Where `takenAt` came from: the photo's EXIF date, the file's date, or set by hand. */
+  takenAtSource: z.enum(['exif', 'file', 'manual']),
+  pose: poseNameSchema.nullable().default(null),
+  mediaId: idSchema,
+  thumbId: idSchema,
+  width: z.number().int().positive().max(10_000),
+  height: z.number().int().positive().max(10_000),
+  /** Size of the big image in bytes. */
+  bytes: z.number().int().positive(),
+  /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type ProgressPhoto = z.infer<typeof progressPhotoSchema>;
+
 /** Registry of everything that syncs. Keys are the table names on the wire and in Dexie. */
 export const SYNC_SCHEMAS = {
   settings: settingsSchema,
@@ -430,6 +465,7 @@ export const SYNC_SCHEMAS = {
   exerciseTemplates: exerciseTemplateSchema,
   weightEntries: weightEntrySchema,
   dayNotes: dayNoteSchema,
+  progressPhotos: progressPhotoSchema,
 } as const;
 
 export type SyncTable = keyof typeof SYNC_SCHEMAS;

@@ -1,4 +1,4 @@
-import { dateRange, diffDays, type ISODate } from './dates.js';
+import { dateRange, diffDays, startOfWeek, type ISODate } from './dates.js';
 import { countDayMeals, referencedElsewhere } from './dayMeals.js';
 import { creditedTrainingKcal } from './diary.js';
 import { isStepsEntry, isStraySteps, stepsEntryOf } from './exercise.js';
@@ -279,4 +279,42 @@ export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {})
           )
         : null,
   };
+}
+
+export interface WeekKcal {
+  /** Monday of the week. */
+  weekStart: ISODate;
+  /** Ø kcal a day over the complete days of the week (fallback: the logged days); null without any. */
+  avgKcal: number | null;
+  /** Ø budget (`budgetAverage`) of the same days; null without any. */
+  budget: number | null;
+  /** Complete days of the week. */
+  complete: number;
+}
+
+/**
+ * Kcal per week (Monday to Sunday) for the history chart: the average over the complete days
+ * (`isCompleteDay`), else over the logged ones like `periodStats`, with the budget of the same days.
+ */
+export function weeklyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): WeekKcal[] {
+  const weeks = new Map<ISODate, DailyRow[]>();
+  for (const r of rows) {
+    const w = startOfWeek(r.date);
+    (weeks.get(w) ?? weeks.set(w, []).get(w)!).push(r);
+  }
+  return [...weeks.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([weekStart, days]) => {
+      const logged = days.filter((r) => r.logged);
+      const complete = logged.filter((r) => isCompleteDay(r, opts));
+      const basis = complete.length > 0 ? complete : logged;
+      return {
+        weekStart,
+        avgKcal: basis.length
+          ? Math.round(basis.reduce((s, r) => s + get(r.nutrients, N.kcal), 0) / basis.length)
+          : null,
+        budget: budgetAverage(basis, opts),
+        complete: complete.length,
+      };
+    });
 }
