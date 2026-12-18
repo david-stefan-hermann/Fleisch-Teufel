@@ -32,6 +32,7 @@ import {
   SvgThumb,
   Swatch,
   type PhotoPick,
+  useOpenPhoto,
 } from './parts';
 import { RANGE_TITLES, type VerlaufData } from './useVerlaufData';
 import {
@@ -705,6 +706,7 @@ function DayPhotoPanel({
   const since = t !== undefined && startPoint !== undefined ? round(t - startPoint, 2) : null;
   const week = weeks.find((w) => w.weekStart === startOfWeek(selected));
   const ago = photo ? diffDays(photo.date, selected) : 0;
+  const openPhoto = useOpenPhoto();
   return (
     <Section className="lg:sticky lg:top-[calc(var(--safe-top)+4.5rem)]">
       <div className="flex min-h-12 items-center justify-between gap-2 px-4 pt-2">
@@ -715,12 +717,20 @@ function DayPhotoPanel({
       </div>
       <div className="px-4">
         {photo ? (
-          <ProgressImage
-            photo={photo}
-            size="full"
-            alt={`Foto vom ${fmtWeekdayDot(photo.date)}`}
-            className="aspect-[3/4] w-full rounded-xl"
-          />
+          <button
+            type="button"
+            aria-label={`Großansicht: Foto vom ${fmtWeekdayDot(photo.date)}`}
+            onClick={() => openPhoto(photo)}
+            className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            data-testid="verlauf-panel-photo"
+          >
+            <ProgressImage
+              photo={photo}
+              size="full"
+              alt={`Foto vom ${fmtWeekdayDot(photo.date)}`}
+              className="aspect-[3/4] w-full rounded-xl"
+            />
+          </button>
         ) : (
           <div className="grid aspect-[3/4] w-full place-items-center rounded-xl bg-muted text-sm text-muted-foreground">
             Kein Foto

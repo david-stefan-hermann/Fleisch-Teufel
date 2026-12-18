@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChartLine, Columns2, Images, LayoutGrid, Play } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ChartLine, Columns2, ImageOff, Images, LayoutGrid, Play } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
 import { EmptyState, Page } from '@/components/Page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -11,9 +11,11 @@ import {
   type VerlaufView as View,
 } from '@/app/router';
 import { AddPhotosButton } from '../photos/parts';
-import { RANGE_LABELS, useVerlaufData } from './useVerlaufData';
+import { usePoseFilter } from './parts';
+import { RANGE_LABELS, useVerlaufData, type VerlaufData } from './useVerlaufData';
 import { CompareView } from './CompareView';
-import { GalleryView } from './GalleryView';
+import { galleryPhotos, GalleryView } from './GalleryView';
+import { Lightbox } from './Lightbox';
 import { TimelapseView } from './TimelapseView';
 import { VerlaufView } from './VerlaufView';
 
@@ -92,12 +94,30 @@ export function VerlaufPage() {
         <EmptyState icon={<Images />} title="Noch keine Gewichte und Fotos" />
       ) : (
         <>
-          {view === 'verlauf' && <VerlaufView data={data} range={range} />}
-          {view === 'vergleich' && <CompareView data={data} search={search} />}
-          {view === 'zeitraffer' && <TimelapseView data={data} search={search} />}
-          {view === 'galerie' && <GalleryView data={data} search={search} onOpen={null} />}
+          {search.foto && <BigView data={data} search={search} view={view} />}
+          {!search.foto && view === 'verlauf' && <VerlaufView data={data} range={range} />}
+          {!search.foto && view === 'vergleich' && <CompareView data={data} search={search} />}
+          {!search.foto && view === 'zeitraffer' && <TimelapseView data={data} search={search} />}
+          {!search.foto && view === 'galerie' && <GalleryView data={data} search={search} />}
         </>
       )}
     </Page>
+  );
+}
+
+/**
+ * The big view of `foto`: from the gallery it steps through the gallery's photos (range and pose), from the
+ * other views through all photos. A photo this device does not have says so.
+ */
+function BigView({ data, search, view }: { data: VerlaufData; search: VerlaufSearch; view: View }) {
+  const { pose } = usePoseFilter(data, search);
+  const list = useMemo(
+    () => (view === 'galerie' ? galleryPhotos(data, pose) : data.photos),
+    [view, data, pose],
+  );
+  const photo = data.photos.find((p) => p.id === search.foto);
+  if (!photo) return <EmptyState icon={<ImageOff />} title="Foto nicht gefunden" />;
+  return (
+    <Lightbox data={data} list={list.some((p) => p.id === photo.id) ? list : data.photos} photo={photo} />
   );
 }

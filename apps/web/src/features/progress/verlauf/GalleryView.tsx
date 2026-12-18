@@ -8,11 +8,19 @@ import { choiceHoverClass } from '@/components/tappable';
 import { fmt0, fmt1, fmtDayDot, fmtMonth, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ProgressImage } from '../photos/ProgressImage';
-import { PoseFilterChips, usePoseFilter } from './parts';
+import { PoseFilterChips, useOpenPhoto, usePoseFilter } from './parts';
 import type { VerlaufData } from './useVerlaufData';
 
 /** Every live photo as JPEG in one ZIP (folders by month), straight from the server. */
 const ARCHIVE_PATH = '/api/progress-media/archive.zip';
+
+/** The photos the gallery shows (and the big view opened from it steps through), old to new. */
+export function galleryPhotos(
+  data: Pick<VerlaufData, 'photos' | 'from'>,
+  pose: string | null,
+): ProgressPhoto[] {
+  return (pose ? photoSeries(data.photos, pose) : sortPhotos(data.photos)).filter((p) => p.date >= data.from);
+}
 
 interface Month {
   key: string;
@@ -25,24 +33,11 @@ interface Month {
  * D: all photos of the range by month (newest first), with day, time, the day's weight and the pose; a
  * click opens the big view. "Alle herunterladen" fetches the ZIP of every photo.
  */
-export function GalleryView({
-  data,
-  search,
-  onOpen,
-}: {
-  data: VerlaufData;
-  search: VerlaufSearch;
-  onOpen: ((photo: ProgressPhoto) => void) | null;
-}) {
+export function GalleryView({ data, search }: { data: VerlaufData; search: VerlaufSearch }) {
+  const onOpen = useOpenPhoto();
   const { pose, poses, setPose } = usePoseFilter(data, search);
   const weighed = useMemo(() => new Map(data.weights.map((w) => [w.date, w.kg])), [data.weights]);
-  const photos = useMemo(
-    () =>
-      (pose ? photoSeries(data.photos, pose) : sortPhotos(data.photos))
-        .filter((p) => p.date >= data.from)
-        .reverse(),
-    [data.photos, data.from, pose],
-  );
+  const photos = useMemo(() => galleryPhotos(data, pose).reverse(), [data, pose]);
   const months = useMemo(() => {
     const out: Month[] = [];
     for (const p of photos) {
@@ -116,21 +111,17 @@ export function GalleryView({
                   );
                   return (
                     <li key={p.id} data-testid="gallery-tile">
-                      {onOpen ? (
-                        <button
-                          type="button"
-                          aria-label={`Foto vom ${fmtDayDot(p.date)} ${p.takenAt.slice(11, 16)} öffnen`}
-                          onClick={() => onOpen(p)}
-                          className={cn(
-                            choiceHoverClass,
-                            'block w-full rounded-lg p-1 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                          )}
-                        >
-                          {body}
-                        </button>
-                      ) : (
-                        <div className="p-1">{body}</div>
-                      )}
+                      <button
+                        type="button"
+                        aria-label={`Foto vom ${fmtDayDot(p.date)} ${p.takenAt.slice(11, 16)} öffnen`}
+                        onClick={() => onOpen(p)}
+                        className={cn(
+                          choiceHoverClass,
+                          'block w-full rounded-lg p-1 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                        )}
+                      >
+                        {body}
+                      </button>
                     </li>
                   );
                 })}

@@ -18,7 +18,7 @@ import { fmt0, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { curvePath } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
-import { kg2, PoseFilterChips, signedKg, usePoseFilter } from './parts';
+import { kg2, PoseFilterChips, signedKg, useOpenPhoto, usePoseFilter } from './parts';
 import { useDailyRows, type VerlaufData } from './useVerlaufData';
 import { towardsGoal } from './VerlaufView';
 import { CHART_W, dayAxis, gridLines, weightRange, yScale } from './verlaufChart';
@@ -128,25 +128,40 @@ function Caption({
 }
 
 function SideBySide({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
+  const openPhoto = useOpenPhoto();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
       <div className={imageBox}>
-        <ProgressImage
-          photo={a}
-          size="full"
-          alt={`Foto A, ${fmtPhotoWhen(a)}`}
-          className="aspect-[3/4] w-full rounded-xl"
-        />
+        <button
+          type="button"
+          aria-label={`Großansicht: Foto A`}
+          onClick={() => openPhoto(a)}
+          className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <ProgressImage
+            photo={a}
+            size="full"
+            alt={`Foto A, ${fmtPhotoWhen(a)}`}
+            className="aspect-[3/4] w-full rounded-xl"
+          />
+        </button>
         <Caption data={data} photo={a} label="A" />
       </div>
       <Between data={data} a={a} b={b} />
       <div className={imageBox}>
-        <ProgressImage
-          photo={b}
-          size="full"
-          alt={`Foto B, ${fmtPhotoWhen(b)}`}
-          className="aspect-[3/4] w-full rounded-xl"
-        />
+        <button
+          type="button"
+          aria-label={`Großansicht: Foto B`}
+          onClick={() => openPhoto(b)}
+          className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <ProgressImage
+            photo={b}
+            size="full"
+            alt={`Foto B, ${fmtPhotoWhen(b)}`}
+            className="aspect-[3/4] w-full rounded-xl"
+          />
+        </button>
         <Caption data={data} photo={b} label="B" />
       </div>
     </div>

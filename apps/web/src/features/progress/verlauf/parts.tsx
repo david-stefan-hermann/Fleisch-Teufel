@@ -160,3 +160,9 @@ export function PoseFilterChips({
     </div>
   );
 }
+
+/** Opens the big view of a photo (search param `foto`, pushed: back closes it). */
+export function useOpenPhoto(): (photo: ProgressPhoto) => void {
+  const navigate = useNavigate({ from: '/progress/verlauf' });
+  return (photo) => void navigate({ search: (s) => ({ ...s, foto: photo.id }), resetScroll: false });
+}
