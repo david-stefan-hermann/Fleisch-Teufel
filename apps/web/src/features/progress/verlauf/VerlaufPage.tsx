@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChartLine, Images } from 'lucide-react';
+import { ChartLine, Columns2, Images } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EmptyState, Page } from '@/components/Page';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,10 +12,12 @@ import {
 } from '@/app/router';
 import { AddPhotosButton } from '../photos/parts';
 import { RANGE_LABELS, useVerlaufData } from './useVerlaufData';
+import { CompareView } from './CompareView';
 import { VerlaufView } from './VerlaufView';
 
 const VIEWS: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'verlauf', label: 'Verlauf', icon: <ChartLine aria-hidden /> },
+  { id: 'vergleich', label: 'Vergleich', icon: <Columns2 aria-hidden /> },
 ];
 
 /**
@@ -85,7 +87,10 @@ export function VerlaufPage() {
       ) : data.weights.length === 0 && data.photos.length === 0 ? (
         <EmptyState icon={<Images />} title="Noch keine Gewichte und Fotos" />
       ) : (
-        view === 'verlauf' && <VerlaufView data={data} range={range} />
+        <>
+          {view === 'verlauf' && <VerlaufView data={data} range={range} />}
+          {view === 'vergleich' && <CompareView data={data} search={search} />}
+        </>
       )}
     </Page>
   );

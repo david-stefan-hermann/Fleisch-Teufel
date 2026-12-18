@@ -80,11 +80,55 @@ export interface VerlaufData {
 }
 
 /**
+ * Diary days from `from` to `to` (not after today), live: entries, meals, trainings, notes, weights, goals.
+ * Undefined while loading (also while `from` is not known yet).
+ */
+export function useDailyRows(from: ISODate | undefined, to: ISODate): DailyRow[] | undefined {
+  const db = useDb();
+  const goals = useGoals();
+  const weights = useWeights();
+  const diary = useLiveQuery(async () => {
+    if (!from || from > to) return undefined;
+    const [entries, exercises, notes] = await Promise.all([
+      db.foodEntries
+        .where('date')
+        .between(from, to, true, true)
+        .filter((e) => !e.deleted)
+        .toArray(),
+      db.exerciseEntries
+        .where('date')
+        .between(from, to, true, true)
+        .filter((e) => !e.deleted)
+        .toArray(),
+      db.dayNotes
+        .where('date')
+        .between(from, to, true, true)
+        .filter((n) => !n.deleted)
+        .toArray(),
+    ]);
+    const diaryMeals = await mealRecordsFor(db, from, to, entries);
+    return { from, to, entries, exercises, notes, diaryMeals };
+  }, [db, from, to]);
+  return useMemo(() => {
+    if (!diary || !goals || !weights) return undefined;
+    return dailyRows({
+      from: diary.from,
+      to: diary.to,
+      entries: diary.entries,
+      diaryMeals: diary.diaryMeals,
+      exercises: diary.exercises,
+      weights,
+      goals,
+      notes: diary.notes,
+    });
+  }, [diary, goals, weights]);
+}
+
+/**
  * Everything the history view draws for a range: weights and their trend, photos, creatine phases, today's
  * forecast and the kcal per week (diary days of the range). Undefined while loading.
  */
 export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
-  const db = useDb();
   const today = useToday();
   const settings = useSettings();
   const goals = useGoals();
@@ -98,46 +142,11 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
     return first && first < today ? first : addDays(today, -29);
   }, [weights, photos, back, today]);
 
-  const diary = useLiveQuery(async () => {
-    if (!from) return undefined;
-    const [entries, exercises, notes] = await Promise.all([
-      db.foodEntries
-        .where('date')
-        .between(from, today, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-      db.exerciseEntries
-        .where('date')
-        .between(from, today, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-      db.dayNotes
-        .where('date')
-        .between(from, today, true, true)
-        .filter((n) => !n.deleted)
-        .toArray(),
-    ]);
-    const diaryMeals = await mealRecordsFor(db, from, today, entries);
-    return { from, entries, exercises, notes, diaryMeals };
-  }, [db, from, today]);
-
+  const rows = useDailyRows(from, today);
   const model = useWeightModel(true);
   const phases = settings?.waterPhases ?? null;
 
   const trend = useMemo(() => exponentialTrend(weights ?? []), [weights]);
-  const rows = useMemo(() => {
-    if (!diary || !goals || !weights) return undefined;
-    return dailyRows({
-      from: diary.from,
-      to: today,
-      entries: diary.entries,
-      diaryMeals: diary.diaryMeals,
-      exercises: diary.exercises,
-      weights,
-      goals,
-      notes: diary.notes,
-    });
-  }, [diary, goals, weights, today]);
   const weeks = useMemo(() => {
     if (!rows || !settings) return undefined;
     return weeklyKcal(rows, {
