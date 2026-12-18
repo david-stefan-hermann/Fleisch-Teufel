@@ -1,0 +1,1974 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fortschrittsfotos und Verlauf (Mockup v5)</title>
+    <style>
+      /* Tokens copied from apps/web/src/index.css */
+      :root {
+        --background: oklch(0.985 0.004 60);
+        --foreground: oklch(0.2 0.012 40);
+        --card: oklch(1 0 0);
+        --popover: oklch(1 0 0);
+        --primary: oklch(0.5 0.17 25);
+        --primary-foreground: oklch(0.985 0.01 60);
+        --secondary: oklch(0.955 0.008 60);
+        --muted: oklch(0.955 0.008 60);
+        --muted-foreground: oklch(0.5 0.015 45);
+        --accent: oklch(0.94 0.012 50);
+        --destructive: oklch(0.55 0.2 27);
+        --border: oklch(0.91 0.008 60);
+        --input: oklch(0.89 0.01 60);
+        --good: oklch(0.6 0.13 155);
+        --good-text: oklch(0.48 0.13 155);
+        --over: oklch(0.58 0.19 27);
+        --forecast: oklch(0.62 0.13 25);
+        --exercise: oklch(0.5 0.12 230);
+        --bar-neutral: oklch(0.64 0.01 50);
+        --region: color-mix(in oklch, var(--muted-foreground) 13%, transparent);
+        --r-md: 12px;
+        --r-2xl: 16px;
+        --line: color-mix(in oklch, var(--border) 70%, transparent);
+        --photo-bg-1: oklch(0.9 0.012 70);
+        --photo-bg-2: oklch(0.8 0.015 60);
+        --skin: oklch(0.74 0.06 55);
+        --skin-shade: oklch(0.66 0.06 50);
+        --shorts: oklch(0.32 0.02 250);
+      }
+      :root.dark {
+        --background: oklch(0.18 0.006 40);
+        --foreground: oklch(0.95 0.006 60);
+        --card: oklch(0.225 0.008 40);
+        --popover: oklch(0.24 0.008 40);
+        --primary: oklch(0.64 0.17 25);
+        --primary-foreground: oklch(0.15 0.01 40);
+        --secondary: oklch(0.27 0.008 40);
+        --muted: oklch(0.27 0.008 40);
+        --muted-foreground: oklch(0.7 0.012 50);
+        --accent: oklch(0.3 0.01 40);
+        --destructive: oklch(0.65 0.19 27);
+        --border: oklch(0.32 0.008 40);
+        --input: oklch(0.36 0.01 40);
+        --good: oklch(0.72 0.13 155);
+        --good-text: oklch(0.75 0.13 155);
+        --over: oklch(0.66 0.19 27);
+        --exercise: oklch(0.68 0.12 230);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: var(--background);
+        color: var(--foreground);
+        font:
+          16px/1.5 'Inter Variable',
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      svg.i {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex: none;
+      }
+
+      /* ---------- Mockup chrome (not part of the app) ---------- */
+      .doc {
+        max-width: 1360px;
+        margin: 0 auto;
+        padding: 16px 20px 96px;
+      }
+      .doc > h1 {
+        font-size: 22px;
+        letter-spacing: -0.01em;
+      }
+      .lead {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        max-width: 860px;
+        margin: 4px 0 8px;
+      }
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 0;
+        background: var(--background);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav a,
+      .nav button {
+        font: inherit;
+        font-size: 13px;
+        height: 34px;
+        display: inline-flex;
+        align-items: center;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .nav .sep {
+        width: 1px;
+        background: var(--border);
+        margin: 4px 4px;
+      }
+      .doc > h2 {
+        font-size: 18px;
+        margin: 40px 0 4px;
+        scroll-margin-top: 64px;
+      }
+      .cap {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        max-width: 900px;
+        margin: 4px 0 12px;
+      }
+      .cap b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+      .decided {
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--card);
+        padding: 12px 16px;
+        font-size: 14px;
+        margin: 12px 0;
+      }
+      .decided h3 {
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      .decided ul {
+        padding-left: 18px;
+      }
+      .decided li {
+        margin: 2px 0;
+      }
+      .q {
+        border-left: 3px solid var(--primary);
+        padding: 6px 12px;
+        margin: 10px 0;
+        font-size: 14px;
+        background: var(--card);
+        border-radius: 0 10px 10px 0;
+      }
+      .q b {
+        display: block;
+      }
+
+      /* ---------- Desktop window ---------- */
+      .window {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--background);
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.08);
+        position: relative;
+      }
+      .window .bar {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 12px;
+        background: var(--muted);
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .window .bar i {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--border);
+        display: inline-block;
+      }
+      .window .bar span {
+        margin-left: 12px;
+        padding: 2px 12px;
+        border-radius: 6px;
+        background: var(--background);
+      }
+
+      /* App header (Page) at full width: wide variant */
+      .ahead {
+        display: flex;
+        height: 56px;
+        align-items: center;
+        gap: 8px;
+        padding: 0 16px 0 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      .ahead h3 {
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.025em;
+      }
+      .ahead .grow {
+        flex: 1;
+      }
+      .ibtn {
+        width: 40px;
+        height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--r-md);
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+      }
+      .ibtn:hover {
+        background: var(--accent);
+      }
+      .ibtn svg.i {
+        width: 22px;
+        height: 22px;
+      }
+      /* ToggleGroup outline sm */
+      .tg {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: var(--background);
+      }
+      .tg button {
+        font: inherit;
+        font-size: 12px;
+        height: 32px;
+        padding: 0 10px;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .tg button + button {
+        border-left: 1px solid var(--border);
+      }
+      .tg button[aria-pressed='true'] {
+        background: var(--accent);
+        font-weight: 600;
+      }
+      .tg.big button {
+        font-size: 14px;
+        height: 36px;
+        padding: 0 14px;
+      }
+      .tg.big svg.i {
+        width: 16px;
+        height: 16px;
+      }
+
+      .wbody {
+        padding: 20px 24px 24px;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 1100px) {
+        .grid2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      /* Section card */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r-2xl);
+        overflow: hidden;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+        margin-bottom: 16px;
+      }
+      .chead {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 16px 0;
+      }
+      .chead h4 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .chead .sub {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        font-weight: 400;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        padding: 14px 16px;
+        text-align: center;
+      }
+      .stats dt {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .stats dd {
+        font-size: 20px;
+        font-weight: 700;
+      }
+      .stats dd.s {
+        font-size: 11px;
+        font-weight: 400;
+        color: var(--muted-foreground);
+      }
+
+      /* Charts */
+      .chart {
+        width: 100%;
+        display: block;
+        touch-action: pan-y;
+      }
+      .chart text {
+        font-size: 11px;
+        fill: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        padding: 0 16px 12px;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .sw {
+        width: 14px;
+        height: 3px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+      .sw.dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+      .sw.box {
+        width: 12px;
+        height: 10px;
+        border-radius: 2px;
+      }
+
+      /* Photo placeholder */
+      .ph {
+        position: relative;
+        overflow: hidden;
+        border-radius: 10px;
+        background: var(--muted);
+      }
+      .ph svg.body {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .ph .vid {
+        position: absolute;
+        inset: auto 6px 6px auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 6px 1px 4px;
+        border-radius: 999px;
+        background: rgb(0 0 0 / 0.6);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .ph .vid svg.i {
+        width: 12px;
+        height: 12px;
+        fill: #fff;
+        stroke: none;
+      }
+      .ph .count {
+        position: absolute;
+        inset: 4px 4px auto auto;
+        min-width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: rgb(0 0 0 / 0.6);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        padding: 0 5px;
+      }
+      .blurred svg.body {
+        filter: blur(9px) saturate(0.6);
+        transform: scale(1.15);
+      }
+
+      /* Side panel: photo of the day */
+      .dayphoto .big {
+        aspect-ratio: 3 / 4;
+        margin: 0 16px;
+      }
+      .dayphoto .poses {
+        display: flex;
+        gap: 6px;
+        padding: 10px 16px 0;
+      }
+      .dayphoto .poses .ph {
+        width: 52px;
+        aspect-ratio: 3 / 4;
+        cursor: pointer;
+        outline: 2px solid transparent;
+        outline-offset: 1px;
+      }
+      .dayphoto .poses .ph[aria-current='true'] {
+        outline-color: var(--primary);
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        padding: 12px 16px 16px;
+        font-size: 14px;
+      }
+      .kv dt {
+        color: var(--muted-foreground);
+      }
+      .kv dd {
+        text-align: right;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Badge / chips */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 999px;
+        padding: 0 7px;
+        font-size: 11px;
+        background: var(--secondary);
+        white-space: nowrap;
+      }
+      .badge.good {
+        color: var(--good-text);
+        background: color-mix(in oklch, var(--good) 14%, transparent);
+      }
+      .badge.warn {
+        color: oklch(0.55 0.15 65);
+        background: color-mix(in oklch, oklch(0.7 0.15 65) 16%, transparent);
+      }
+      .badge svg.i {
+        width: 12px;
+        height: 12px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        font: inherit;
+        font-size: 13px;
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: inherit;
+        cursor: pointer;
+      }
+      .chip[aria-pressed='true'] {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--primary-foreground);
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: var(--r-md);
+        border: 1px solid transparent;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .btn svg.i {
+        width: 16px;
+        height: 16px;
+      }
+      .btn.outline {
+        background: var(--background);
+        color: var(--foreground);
+        border-color: var(--border);
+      }
+      .btn.ghost {
+        background: none;
+        color: var(--foreground);
+      }
+      .btn.destructive {
+        color: var(--destructive);
+      }
+      .btn.lg {
+        height: 44px;
+        width: 100%;
+        font-size: 15px;
+      }
+      .btn.sm {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      select.sel {
+        font: inherit;
+        font-size: 14px;
+        height: 36px;
+        padding: 0 10px;
+        border-radius: 10px;
+        border: 1px solid var(--input);
+        background: var(--background);
+        color: inherit;
+      }
+
+      /* Compare */
+      .cmp {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        gap: 16px;
+        align-items: start;
+        padding: 16px;
+      }
+      .cmp .ph {
+        aspect-ratio: 3 / 4;
+      }
+      .cmp .lab {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-top: 8px;
+        font-size: 14px;
+      }
+      .cmp .lab b {
+        font-size: 18px;
+        font-variant-numeric: tabular-nums;
+      }
+      .delta {
+        align-self: center;
+        text-align: center;
+        min-width: 120px;
+      }
+      .delta .n {
+        font-size: 30px;
+        font-weight: 700;
+        color: var(--good-text);
+        font-variant-numeric: tabular-nums;
+      }
+      .delta .s {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .slider-wrap {
+        position: relative;
+        max-width: 520px;
+        margin: 16px auto;
+        aspect-ratio: 3 / 4;
+        border-radius: 12px;
+        overflow: hidden;
+        cursor: ew-resize;
+        user-select: none;
+      }
+      .slider-wrap .ph {
+        position: absolute;
+        inset: 0;
+        border-radius: 0;
+      }
+      .slider-wrap .after {
+        clip-path: inset(0 0 0 50%);
+      }
+      .slider-wrap .handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 2px;
+        background: #fff;
+        box-shadow: 0 0 0 1px rgb(0 0 0 / 0.2);
+        pointer-events: none;
+      }
+      .slider-wrap .handle::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 36px;
+        height: 36px;
+        margin: -18px 0 0 -18px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+      }
+      .slider-wrap .tag {
+        position: absolute;
+        top: 10px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgb(0 0 0 / 0.55);
+        color: #fff;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Timelapse */
+      .tl {
+        display: grid;
+        grid-template-columns: 420px minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 1100px) {
+        .tl {
+          grid-template-columns: 1fr;
+        }
+      }
+      .stage {
+        position: relative;
+        aspect-ratio: 3 / 4;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .stage .ph {
+        position: absolute;
+        inset: 0;
+        border-radius: 0;
+        transition: opacity 0.35s;
+      }
+      .stage .over {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        right: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: end;
+        color: #fff;
+        text-shadow: 0 1px 6px rgb(0 0 0 / 0.5);
+      }
+      .stage .over b {
+        font-size: 34px;
+        font-variant-numeric: tabular-nums;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 0 0;
+        flex-wrap: wrap;
+      }
+      .controls input[type='range'] {
+        flex: 1;
+        min-width: 200px;
+        accent-color: var(--primary);
+      }
+      .play {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 0;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .play svg.i {
+        fill: currentColor;
+      }
+
+      /* Gallery */
+      .month {
+        padding: 4px 16px 16px;
+      }
+      .month h5 {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 10px 0 8px;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .month h5 span {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .ggrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        gap: 10px;
+      }
+      .gtile {
+        cursor: pointer;
+        border: 0;
+        background: none;
+        padding: 0;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+      }
+      .gtile .ph {
+        aspect-ratio: 3 / 4;
+      }
+      .gtile:hover .ph {
+        outline: 2px solid var(--primary);
+        outline-offset: 1px;
+      }
+      .gtile .m {
+        font-size: 12px;
+        margin-top: 4px;
+        display: flex;
+        justify-content: space-between;
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .gtile .m b {
+        color: var(--foreground);
+        font-weight: 600;
+      }
+
+      /* Lightbox (inside the window) */
+      .window.lb-open > .wbody,
+      .window.lb-open > .ahead {
+        display: none !important;
+      }
+      .lightbox {
+        position: relative;
+        height: 760px;
+        background: oklch(0.12 0.005 40 / 0.97);
+        color: #eee;
+        display: grid;
+        grid-template-columns: 1fr 320px;
+        z-index: 5;
+      }
+      .lightbox .center {
+        position: relative;
+        display: grid;
+        place-items: center;
+        padding: 24px 64px;
+      }
+      .lightbox .center .ph {
+        height: min(640px, 72vh);
+        aspect-ratio: 3 / 4;
+      }
+      .lightbox .nav-l,
+      .lightbox .nav-r {
+        position: absolute;
+        top: 50%;
+        margin-top: -24px;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 0;
+        background: rgb(255 255 255 / 0.1);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .lightbox .nav-l {
+        left: 12px;
+      }
+      .lightbox .nav-r {
+        right: 12px;
+      }
+      .lightbox .info {
+        background: oklch(0.2 0.006 40);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-size: 14px;
+      }
+      .lightbox .info .kv {
+        padding: 0;
+      }
+      .lightbox .info .kv dt {
+        color: #aaa;
+      }
+      .lightbox .info .btn.outline {
+        background: transparent;
+        color: #eee;
+        border-color: #444;
+      }
+      .lightbox .info .close {
+        align-self: flex-end;
+        color: #eee;
+      }
+      .lightbox .filmstrip {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 10px;
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+      }
+      .lightbox .filmstrip .ph {
+        width: 30px;
+        height: 40px;
+        opacity: 0.5;
+        border-radius: 4px;
+      }
+      .lightbox .filmstrip .ph[aria-current='true'] {
+        opacity: 1;
+        outline: 2px solid #fff;
+      }
+
+      /* ---------- Phone ---------- */
+      .phones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      .phone {
+        width: 390px;
+        max-width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 34px;
+        overflow: hidden;
+        background: var(--background);
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.08);
+        position: relative;
+      }
+      .phone .sb {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 28px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .phone .pmain {
+        padding: 12px 16px 16px;
+        min-height: 520px;
+      }
+      .phone .ahead {
+        border: 0;
+        padding: 0 8px;
+      }
+      .phone .ahead h3:first-child {
+        padding-left: 8px;
+      }
+      .phone .tabbar {
+        height: 60px;
+        border-top: 1px solid var(--line);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        align-items: center;
+        text-align: center;
+        font-size: 10px;
+        color: var(--muted-foreground);
+      }
+      .phone .tabbar .on {
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .phone .tabbar .plus {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+        margin: 0 auto;
+      }
+      .phone .pcap {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        padding: 8px 4px 0;
+        width: 390px;
+      }
+      .strip {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 4px 16px 12px;
+        scrollbar-width: none;
+      }
+      .strip .it {
+        flex: none;
+        width: 76px;
+        text-align: center;
+        font-size: 11px;
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+      }
+      .strip .it .ph {
+        width: 76px;
+        height: 101px;
+        margin-bottom: 3px;
+      }
+      .footrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 44px;
+        padding: 0 16px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+        border-top: 1px solid var(--line);
+      }
+      .row {
+        display: flex;
+        min-height: 64px;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px;
+      }
+      .row .ph {
+        width: 48px;
+        height: 64px;
+        flex: none;
+        border-radius: 8px;
+      }
+      .row .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .row .t {
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .row .s {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .list > * + * {
+        border-top: 1px solid var(--line);
+      }
+      .prog {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--muted);
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .prog i {
+        display: block;
+        height: 100%;
+        background: var(--primary);
+      }
+      .inline-target {
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        padding: 2px 6px;
+        margin: -2px -6px;
+        border-radius: 8px;
+        cursor: pointer;
+        text-decoration: underline dotted;
+        text-underline-offset: 4px;
+      }
+      .footer {
+        position: sticky;
+        bottom: 0;
+        padding: 12px 16px;
+        background: var(--background);
+        border-top: 1px solid var(--line);
+      }
+      .ddetail .ph {
+        aspect-ratio: 3 / 4;
+        border-radius: 14px;
+      }
+      .acts {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      /* Dialog */
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: rgb(0 0 0 / 0.45);
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 80px 12px 12px;
+        z-index: 3;
+      }
+      .dialog {
+        width: 100%;
+        background: var(--popover);
+        border-radius: 18px;
+        border: 1px solid var(--line);
+        padding: 20px 16px 16px;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+      }
+      .dialog h3 {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .dialog .meta {
+        font-size: 13px;
+        color: var(--muted-foreground);
+        margin-bottom: 14px;
+      }
+      .wheels {
+        display: grid;
+        grid-template-columns: 1.6fr 1fr 1fr;
+        gap: 8px;
+        margin: 8px 0 16px;
+        position: relative;
+      }
+      .wheel {
+        text-align: center;
+        font-size: 17px;
+        font-variant-numeric: tabular-nums;
+      }
+      .wheel div {
+        height: 40px;
+        line-height: 40px;
+        color: var(--muted-foreground);
+        opacity: 0.55;
+      }
+      .wheel div.sel {
+        color: var(--foreground);
+        opacity: 1;
+        font-weight: 600;
+        background: var(--accent);
+        border-radius: 10px;
+      }
+      .wheel-lab {
+        display: grid;
+        grid-template-columns: 1.6fr 1fr 1fr;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--muted-foreground);
+        text-align: center;
+      }
+      .dialog .btns {
+        display: grid;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="doc">
+      <h1>Fortschrittsfotos und Verlauf am Rechner <small style="font-weight: 400; color: var(--muted-foreground)">Mockup v5, 18.12.2026</small></h1>
+      <p class="lead">
+        Alle Daten und Bilder sind erfunden; die Figuren stehen für echte Fotos. Die Desktop-Ansicht ist in der App eine
+        weitere Seite unter Fortschritt, die nur bei breitem Fenster angeboten wird. Am Handy kommen Hochladen, Ansehen und
+        das Ändern von Tag und Uhrzeit dazu.
+      </p>
+      <nav class="nav">
+        <a href="#einstieg">Einstieg</a>
+        <a href="#verlauf">A Verlauf</a>
+        <a href="#vergleich">B Vergleich</a>
+        <a href="#zeitraffer">C Zeitraffer</a>
+        <a href="#galerie">D Galerie</a>
+        <a href="#gross">E Großansicht</a>
+        <span class="sep"></span>
+        <a href="#handy">Handy</a>
+        <a href="#fragen">Neu in v5</a>
+        <span class="sep"></span>
+        <button type="button" id="theme">Dunkel</button>
+      </nav>
+
+      <div class="decided">
+        <h3>Entschieden (Antworten vom 18.12.)</h3>
+        <ul>
+          <li>Fotos werden auf höchstens 2560 px an der langen Seite verkleinert (JPEG, Qualität 0,88; etwa 0,6 bis 1 MB).</li>
+          <li>Ein Häkchen „Gesichert“ erscheint, sobald der Server das Foto hat. Erst dann ist Löschen in der iPhone-Galerie sicher. Dazu gibt es „Alle Fotos herunterladen“ (ZIP). Keine Nextcloud.</li>
+          <li>Das Handy behält nur Vorschaubilder. Große Fotos lädt es bei Bedarf vom Server.</li>
+          <li>Mehrere Fotos pro Tag sind möglich. Die Pose ist optional: Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei und eigene („+ Pose“). Mehr → Posen ist eine einzige Liste: jede Pose löschbar, neue hinzufügen (nur die Auswahl, Fotos behalten ihre Pose).</li>
+          <li>Keine Videos in diesem Schritt. Kein Export des Zeitraffers als Video.</li>
+          <li>Unter 100 Fotos zum Start: eine einfache Warteschlange reicht, solange die App offen ist.</li>
+          <li>Tag und Uhrzeit kommen aus dem Aufnahmedatum des Fotos und lassen sich ändern.</li>
+          <li>Desktop-Ansicht mit Gewicht, Trend, Kreatin-Phasen, Prognose und kcal pro Woche. Keine Maße.</li>
+          <li>Funktionen A bis D sind Pflicht, E ist optional.</li>
+          <li>Fotos sind am Handy unscharf, bis man sie aufdeckt, am Rechner offen. Sie gehen nie an die KI und erscheinen nie im Tagesbild oder in der CSV.</li>
+          <li>Hochladen geschieht auf der Fortschrittsseite, im Abschnitt Fotos am Seitenende.</li>
+        </ul>
+      </div>
+
+      <!-- ================= Einstieg ================= -->
+      <h2 id="einstieg">Einstieg am Rechner</h2>
+      <p class="cap">
+        Die bekannte Fortschrittsseite, am Rechner geöffnet. Ist das Fenster mindestens 1024 px breit, zeigt der Kopf ein
+        zusätzliches Symbol <b>Großansicht</b>. Es führt zu <code>/progress/verlauf</code>. Am Handy fehlt das Symbol, die
+        Seite bleibt erreichbar, ist aber nicht für schmale Bildschirme gebaut.
+      </p>
+      <div class="window" style="max-width: 900px">
+        <div class="bar"><i></i><i></i><i></i><span>fleisch-teufel.avernus.cloud/progress</span></div>
+        <div style="max-width: 576px; margin: 0 auto">
+          <div class="ahead">
+            <h3 style="padding-left: 8px">Fortschritt</h3>
+            <span class="grow"></span>
+            <button class="ibtn" title="Großansicht" style="outline: 2px solid var(--primary); outline-offset: -2px">
+              <svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
+            </button>
+            <button class="ibtn" title="Gewicht eintragen"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+          </div>
+          <div style="padding: 16px">
+            <div class="card">
+              <dl class="stats" style="grid-template-columns: repeat(3, 1fr)" id="mini-stats"></dl>
+            </div>
+            <div class="card" style="opacity: 0.6">
+              <div class="chead"><h4>Gewichtsverlauf</h4></div>
+              <div style="height: 120px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= A Verlauf ================= -->
+      <h2 id="verlauf">A · Verlauf: Gewicht mit Fotos</h2>
+      <p class="cap">
+        Über der Kurve liegt eine Leiste mit den Fotos an ihrem Tag. Bewegt man die Maus über das Diagramm, zeigt die rechte
+        Spalte das Foto dieses Tages, sonst das letzte davor, mit Gewicht, Trend und kcal der Woche. Ein Klick auf ein
+        Vorschaubild hält den Tag fest. Grau dargestellt ist die Kreatin-Phase, gestrichelt die Prognose. Darunter stehen die
+        kcal pro Woche gegen das Budget.
+      </p>
+      <div class="window" id="win">
+        <div class="bar"><i></i><i></i><i></i><span>fleisch-teufel.avernus.cloud/progress/verlauf</span></div>
+        <div class="ahead">
+          <button class="ibtn" aria-label="Zurück"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></svg></button>
+          <h3>Verlauf</h3>
+          <span class="grow"></span>
+          <div class="tg big" id="views">
+            <button data-v="verlauf" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 6-7" /></svg>Verlauf</button>
+            <button data-v="vergleich"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1" /><rect x="13" y="4" width="8" height="16" rx="1" /></svg>Vergleich</button>
+            <button data-v="zeitraffer"><svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg>Zeitraffer</button>
+            <button data-v="galerie"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>Galerie</button>
+          </div>
+          <span class="grow"></span>
+          <div class="tg" id="range">
+            <button data-r="30">1 M</button>
+            <button data-r="91">3 M</button>
+            <button data-r="181" aria-pressed="true">6 M</button>
+            <button data-r="365">1 J</button>
+            <button data-r="9999">Alles</button>
+          </div>
+          <button class="ibtn" title="Fotos hochladen"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg></button>
+        </div>
+
+        <!-- view: Verlauf -->
+        <div class="wbody" data-view="verlauf">
+          <div class="grid2">
+            <div>
+              <div class="card">
+                <dl class="stats" id="stats"></dl>
+              </div>
+              <div class="card">
+                <div class="chead"><h4>Gewicht <span class="sub" id="chart-sub"></span></h4></div>
+                <svg class="chart" id="wchart" viewBox="0 0 900 420" aria-label="Gewichtsverlauf mit Fotos"></svg>
+                <div class="legend">
+                  <span><i class="sw dot" style="background: var(--muted-foreground)"></i>Wiegung</span>
+                  <span><i class="sw" style="background: var(--foreground)"></i>Trend</span>
+                  <span><i class="sw" style="background: repeating-linear-gradient(90deg, var(--forecast) 0 4px, transparent 4px 7px)"></i>Prognose</span>
+                  <span><i class="sw box" style="background: var(--region)"></i>Kreatin-Phase</span>
+                  <span><i class="sw box" style="background: var(--muted); outline: 1px solid var(--border)"></i>Foto</span>
+                </div>
+              </div>
+              <div class="card">
+                <div class="chead"><h4>Kalorien pro Woche <span class="sub">Ø am Tag gegen Budget</span></h4></div>
+                <svg class="chart" id="kchart" viewBox="0 0 900 170" aria-label="Kalorien pro Woche"></svg>
+                <div class="legend">
+                  <span><i class="sw box" style="background: var(--good)"></i>im Budget</span>
+                  <span><i class="sw box" style="background: var(--over)"></i>darüber</span>
+                  <span><i class="sw" style="background: var(--foreground)"></i>Budget</span>
+                </div>
+              </div>
+            </div>
+            <div class="card dayphoto" id="dayphoto"></div>
+          </div>
+        </div>
+
+        <!-- view: Vergleich -->
+        <div class="wbody" data-view="vergleich" hidden>
+          <div class="card">
+            <div class="chead" style="flex-wrap: wrap; padding-bottom: 8px">
+              <h4>Vergleich</h4>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+                <div class="chips" id="cmp-pose"></div>
+                <div class="tg" id="cmp-mode">
+                  <button data-m="side" aria-pressed="true">Nebeneinander</button>
+                  <button data-m="slide">Schieber</button>
+                </div>
+              </div>
+            </div>
+            <div class="cmp" id="cmp-side"></div>
+            <div id="cmp-slide" hidden></div>
+            <svg class="chart" id="cmp-chart" viewBox="0 0 900 120" aria-label="Zeitraum des Vergleichs"></svg>
+            <p class="cap" style="padding: 0 16px 12px">Die Marken A und B lassen sich im kleinen Diagramm ziehen. Ein Tag ohne Foto in der gewählten Pose springt zum nächsten Tag mit Foto.</p>
+          </div>
+        </div>
+
+        <!-- view: Zeitraffer -->
+        <div class="wbody" data-view="zeitraffer" hidden>
+          <div class="tl">
+            <div>
+              <div class="stage" id="stage"></div>
+              <div class="controls">
+                <button class="play" id="play" aria-label="Abspielen"><svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg></button>
+                <input type="range" id="scrub" min="0" value="0" aria-label="Foto im Zeitraffer" />
+                <span class="tabular" id="tl-pos" style="font-size: 13px; color: var(--muted-foreground)"></span>
+              </div>
+              <div class="controls">
+                <select class="sel" id="tl-speed" aria-label="Tempo">
+                  <option value="1200">langsam</option>
+                  <option value="600" selected>normal</option>
+                  <option value="250">schnell</option>
+                </select>
+                <select class="sel" id="tl-pose" aria-label="Pose"></select>
+              </div>
+            </div>
+            <div class="card">
+              <div class="chead"><h4>Gewicht im Zeitraffer</h4></div>
+              <svg class="chart" id="tl-chart" viewBox="0 0 700 360" aria-label="Gewicht zum gezeigten Foto"></svg>
+              <dl class="kv" id="tl-kv"></dl>
+            </div>
+          </div>
+        </div>
+
+        <!-- view: Galerie -->
+        <div class="wbody" data-view="galerie" hidden>
+          <div class="card">
+            <div class="chead" style="padding-bottom: 4px">
+              <h4>Galerie <span class="sub" id="gal-count"></span></h4>
+              <div style="display: flex; gap: 10px; align-items: center">
+                <div class="chips" id="gal-pose"></div>
+                <button class="btn outline sm"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20h16" /></svg>Alle herunterladen</button>
+              </div>
+            </div>
+            <div id="gallery"></div>
+          </div>
+        </div>
+
+        <div class="lightbox" id="lightbox" hidden></div>
+      </div>
+
+      <h2 id="vergleich">B · Vergleich</h2>
+      <p class="cap">
+        Zwei Tage nebeneinander oder übereinander mit einem Schieber, den man mit der Maus über das Bild zieht. Vorgewählt
+        sind das erste und das letzte Foto der gewählten Pose. Zwischen den Bildern stehen die Differenz im Trend, die Zahl
+        der Tage und die durchschnittlichen kcal des Zeitraums. Oben im Fenster auf <b>Vergleich</b> klicken.
+      </p>
+      <h2 id="zeitraffer">C · Zeitraffer</h2>
+      <p class="cap">
+        Spielt die Fotos einer Pose der Reihe nach ab, rechts läuft das Gewicht mit. Oben im Fenster auf <b>Zeitraffer</b> klicken.
+      </p>
+      <h2 id="galerie">D · Galerie</h2>
+      <p class="cap">
+        Alle Fotos nach Monaten, unter jedem Datum und das Gewicht des Tages. Ein Klick öffnet die
+        Großansicht. Oben im Fenster auf <b>Galerie</b> klicken.
+      </p>
+      <h2 id="gross">E · Großansicht (optional)</h2>
+      <p class="cap">
+        Öffnet sich aus der Galerie, der Fotoleiste im Verlauf und dem Vergleich. Mit den Pfeiltasten blättern, Esc schließt.
+        Rechts stehen Daten und Aktionen: Tag und Uhrzeit ändern, Pose, Herunterladen (die Datei trägt das Datum im Namen und
+        in den EXIF-Daten), Teilen, Löschen (in den Papierkorb).
+        <button class="btn sm outline" id="open-lb" type="button" style="margin-left: 6px">Großansicht öffnen</button>
+      </p>
+
+      <!-- ================= Handy ================= -->
+      <h2 id="handy">Handy</h2>
+      <p class="cap">
+        Auf der Fortschrittsseite steht der neue Abschnitt <b>Fotos</b> am Seitenende, unter „Einträge“. Die Vorschaubilder sind unscharf, das Auge im Kopf des Abschnitts deckt sie auf (gilt bis zum
+        Verlassen der Seite). „+“ öffnet die Mediathek mit Mehrfachauswahl (nur Fotos).
+      </p>
+      <div class="phones">
+        <div>
+          <div class="phone" id="ph1"></div>
+          <p class="pcap">1 · Fortschritt mit dem Abschnitt Fotos (Auge antippen deckt auf)</p>
+        </div>
+        <div>
+          <div class="phone" id="ph2"></div>
+          <p class="pcap">2 · Nach der Auswahl: Tag und Uhrzeit aus dem Foto, Upload mit Häkchen „Gesichert“</p>
+        </div>
+        <div>
+          <div class="phone" id="ph3"></div>
+          <p class="pcap">3 · Ein Foto: Tag und Uhrzeit antippen zum Ändern, Pose, Teilen, Herunterladen</p>
+        </div>
+        <div>
+          <div class="phone" id="ph4"></div>
+          <p class="pcap">4 · Tag und Uhrzeit ändern (Rädchen wie bei der Uhrzeit einer Mahlzeit)</p>
+        </div>
+        <div>
+          <div class="phone" id="ph5"></div>
+          <p class="pcap">5 · Alle Fotos: Liste nach Tagen, links wischen löscht (Papierkorb, Rückgängig)</p>
+        </div>
+        <div>
+          <div class="phone" id="ph6"></div>
+          <p class="pcap">6 · „+ Pose“ am Foto: Name eingeben (wie „Eigener Name“ einer Mahlzeit), kommt in die Liste und gilt gleich für dieses Foto</p>
+        </div>
+        <div>
+          <div class="phone" id="ph7"></div>
+          <p class="pcap">7 · Mehr → Posen: eine Liste, jede Pose löschbar, neue hinzufügen (Fotos behalten ihre Pose)</p>
+        </div>
+      </div>
+
+      <h2 id="fragen">Neu gegenüber v4</h2>
+      <div class="q">
+        <b>Eine Liste „Posen“</b>
+        Keine Trennung mehr in Standard und eigene Posen, kein Abschnitt „Gelöscht“. Die sieben Vorgaben sind nur der
+        Anfang der Liste. Wer eine gelöschte Pose zurück will, legt sie mit „Pose hinzufügen“ neu an. Am Foto heißt der
+        Chip „+ Pose“, der Dialog „Neue Pose“ (Bild 3, 6, 7).
+      </div>
+      <h2>Neu gegenüber v3</h2>
+      <div class="q">
+        <b>Posen verwalten</b>
+        Mehr → „Posen“ (Handy, Bild 7): Posen hinzufügen und löschen. Das ändert nur die Auswahl am Foto. Fotos behalten ihre Pose, die Filter zeigen weiter jede Pose,
+        die vorkommt.
+      </div>
+      <h2>Neu gegenüber v2</h2>
+      <div class="q">
+        <b>Fotos ans Seitenende</b>
+        Der Abschnitt Fotos steht auf Fortschritt jetzt ganz unten, unter „Einträge“ (Handy, Bild 1).
+      </div>
+      <h2>Neu gegenüber v1</h2>
+      <div class="q">
+        <b>Videos und Zeitraffer-Export entfernt</b>
+        Nur Fotos, keine Dauer-Abzeichen mehr, kein Knopf „Als Video speichern“.
+      </div>
+      <div class="q">
+        <b>Posen</b>
+        Sieben feste Posen (Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei) plus eigene Namen, im Beispiel
+        „Lat-Spread“ (Handy, Bild 3 und 6). Die Filter am Rechner zeigen nur Posen, die vorkommen. „Beine“ ist im Mockup
+        als Ausschnitt gezeichnet.
+      </div>
+    </div>
+
+    <script>
+      // ---------- data (invented) ----------
+      const START = new Date(2026, 5, 21); // 21.06.2026
+      const N = 181; // up to 18.12.2026
+      const CREATINE = 167; // 05.12.
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const day = (i) => new Date(START.getFullYear(), START.getMonth(), START.getDate() + i);
+      const WD = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
+      const fmtD = (i) => {
+        const d = day(i);
+        return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
+      };
+      const fmtDY = (i) => fmtD(i) + day(i).getFullYear();
+      const fmtWD = (i) => `${WD[day(i).getDay()]} ${fmtD(i)}`;
+      const kg = (v) => v.toFixed(1).replace('.', ',') + ' kg';
+      const num = (v, d = 1) => v.toFixed(d).replace('.', ',');
+      const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+      const trend = [];
+      const weights = [];
+      for (let i = 0; i < N; i++) {
+        const water = i >= CREATINE ? 1.1 * Math.min(1, (i - CREATINE + 1) / 5) : 0;
+        const t = 92.6 - 0.047 * i + 0.6 * Math.sin(i / 23) + water;
+        trend.push(t);
+        if (rnd() > 0.22 || i === N - 1 || i === 0) weights.push({ i, kg: t + (rnd() - 0.5) * 0.9 + (day(i).getDay() === 1 ? 0.25 : 0) });
+      }
+      const weightOn = (i) => weights.find((w) => w.i === i);
+      const weeks = [];
+      for (let w = 0; w * 7 < N; w++) {
+        const budget = 2150 - w * 4;
+        weeks.push({ i: w * 7, budget, kcal: budget + (rnd() - 0.62) * 520 });
+      }
+      // Standard poses; own names (here "Lat-Spread") come from the synced settings.
+      const ALL_POSES = ['Vorne', 'Seite', 'Hinten', 'Doppelbizeps', 'Rücken', 'Beine', 'Frei'];
+      const OWN_POSES = ['Lat-Spread'];
+      const SESSIONS = [0, 13, 27, 41, 56, 70, 84, 99, 112, 126, 140, 155, 168, 180];
+      const photos = [];
+      SESSIONS.forEach((i, k) => {
+        const poses = k % 3 === 0 ? ['Vorne', 'Seite', 'Hinten', 'Doppelbizeps'] : k % 3 === 1 ? ['Vorne'] : ['Vorne', 'Doppelbizeps', 'Rücken'];
+        if (k === 9 || k === 13) poses.push('Beine');
+        poses.forEach((p, j) => photos.push({ id: photos.length, i, pose: p, time: `07:${String(4 + j + k).padStart(2, '0')}`, video: false }));
+      });
+      const POSES = [...ALL_POSES, ...OWN_POSES].filter((p) => photos.some((q) => q.pose === p));
+      const sessions = SESSIONS.map((i) => ({ i, photos: photos.filter((p) => p.i === i) }));
+      const fat = (i) => Math.max(0, Math.min(1, (trend[i] - 82) / 11));
+
+      // ---------- silhouette ----------
+      function body(i, pose, opts = {}) {
+        const f = fat(i);
+        const w = (base, extra) => base + extra * f;
+        const id = 'g' + Math.round(rnd() * 1e9);
+        let fig;
+        if (pose === 'Seite') {
+          const b = w(14, 34);
+          fig = `<circle cx="150" cy="66" r="25" fill="var(--skin)"/>
+            <path d="M140 92 L160 92 L163 112 C${178 + w(4, 8)} 128 ${182 + w(2, 10)} 160 ${172 + b * 0.4} 190 C${176 + b} 212 ${170 + b} 246 160 262 L162 292 L128 292 L126 250 C118 210 120 150 126 118 Z" fill="var(--skin)"/>
+            <path d="M126 250 L164 250 L166 296 L124 296 Z" fill="var(--shorts)"/>
+            <path d="M130 296 L160 296 L156 392 L138 392 Z" fill="var(--skin-shade)"/>
+            <path d="M144 118 C${150 + w(0, 6)} 170 ${148 + w(0, 6)} 220 150 262" stroke="var(--skin-shade)" stroke-width="16" stroke-linecap="round" fill="none"/>`;
+        } else {
+          const back = pose === 'Hinten' || pose === 'Rücken';
+          const flex = pose === 'Doppelbizeps' || pose === 'Rücken';
+          const arm = (sg) => flex
+            ? `<path d="M${150 + sg * w(58, 8)} 118 L${150 + sg * w(100, 12)} 120 L${150 + sg * w(104, 12)} 66" stroke="var(--skin-shade)" stroke-width="${w(17, 7)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+            : `<path d="M${150 + sg * w(60, 8)} 116 L${150 + sg * w(76, 14)} 250" stroke="var(--skin-shade)" stroke-width="${w(15, 6)}" stroke-linecap="round"/>`;
+          fig = `<circle cx="150" cy="64" r="26" fill="var(--skin)"/>
+            <path d="M${150 - w(58, 8)} 112 C150 98 150 98 ${150 + w(58, 8)} 112 L${150 + w(54, 10)} 160 C${150 + w(40, 26)} 200 ${150 + w(38, 26)} 236 ${150 + w(46, 14)} 262 L${150 - w(46, 14)} 262 C${150 - w(38, 26)} 236 ${150 - w(40, 26)} 200 ${150 - w(54, 10)} 160 Z" fill="var(--skin)"/>
+            ${arm(-1)}${arm(1)}
+            <path d="M${150 - w(48, 14)} 250 L${150 + w(48, 14)} 250 L${150 + w(48, 12)} 300 L${150 - w(48, 12)} 300 Z" fill="var(--shorts)"/>
+            <path d="M${150 - w(40, 10)} 300 L${150 - 4} 300 L${150 - 10} 392 L${150 - w(34, 6)} 392 Z" fill="var(--skin-shade)"/>
+            <path d="M${150 + 4} 300 L${150 + w(40, 10)} 300 L${150 + w(34, 6)} 392 L${150 + 10} 392 Z" fill="var(--skin-shade)"/>
+            ${back ? '<path d="M150 112 L150 248" stroke="var(--skin-shade)" stroke-width="2"/>' : `<path d="M${150 - w(20, 8)} 205 Q150 ${214 + f * 10} ${150 + w(20, 8)} 205" stroke="var(--skin-shade)" stroke-width="2" fill="none"/>`}`;
+        }
+        return `<svg class="body" viewBox="${pose === 'Beine' ? '60 160 180 240' : '0 0 300 400'}" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--photo-bg-1)"/><stop offset="1" stop-color="var(--photo-bg-2)"/></linearGradient></defs><rect width="300" height="400" fill="url(#${id})"/><rect y="350" width="300" height="50" fill="var(--photo-bg-2)" opacity=".7"/>${fig}</svg>`;
+      }
+      const PLAY = '<svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg>';
+      function ph(p, cls = '', extra = '') {
+        return `<div class="ph ${cls}" ${extra}>${body(p.i, p.pose)}${p.video ? `<span class="vid">${PLAY}${p.video}</span>` : ''}</div>`;
+      }
+
+      // ---------- theme ----------
+      document.getElementById('theme').onclick = (e) => {
+        const dark = document.documentElement.classList.toggle('dark');
+        e.target.textContent = dark ? 'Hell' : 'Dunkel';
+        renderAll();
+      };
+
+      // ---------- desktop: stats ----------
+      const last = weights[weights.length - 1];
+      function stats(from) {
+        const first = trend[from];
+        const now = trend[N - 1];
+        const wk = (trend[CREATINE - 1] - trend[CREATINE - 31] + trend[N - 1] - trend[CREATINE + 10]) / ((30 + N - 1 - CREATINE - 10) / 7);
+        const inRange = sessions.filter((s) => s.i >= from).length;
+        return `<div><dt>Trend</dt><dd>${kg(now)}</dd><dd class="s">${kg(last.kg)} am ${fmtD(last.i)}</dd></div>
+          <div><dt>Veränderung</dt><dd style="color:var(--good-text)">${num(now - first)} kg</dd><dd class="s">seit ${fmtDY(from)}</dd></div>
+          <div><dt>Trend / Woche</dt><dd>${num(wk, 2)} kg</dd><dd class="s">30 Tage, ohne Kreatin-Phase</dd></div>
+          <div><dt>Fotos</dt><dd>${photos.filter((p) => p.i >= from).length}</dd><dd class="s">an ${inRange} Tagen</dd></div>`;
+      }
+
+      // ---------- desktop: weight chart ----------
+      let range = 181;
+      let hover = null;
+      let pinned = null;
+      let dayPose = 'Vorne';
+      const AHEAD = 14;
+      function scales(W, H, top, from, to, pad = { l: 44, r: 16, b: 26 }) {
+        let lo = Infinity, hi = -Infinity;
+        for (let i = from; i < N; i++) {
+          lo = Math.min(lo, trend[i]);
+          hi = Math.max(hi, trend[i]);
+        }
+        weights.forEach((w) => w.i >= from && ((lo = Math.min(lo, w.kg)), (hi = Math.max(hi, w.kg))));
+        lo = Math.floor(lo - 0.8);
+        hi = Math.ceil(hi + 0.6);
+        const x = (i) => pad.l + ((i - from) / (to - from)) * (W - pad.l - pad.r);
+        const y = (v) => top + ((hi - v) / (hi - lo)) * (H - top - pad.b);
+        return { x, y, lo, hi, pad };
+      }
+      function axes(s, W, H, top, from, to) {
+        let g = '';
+        const step = s.hi - s.lo > 8 ? 2 : 1;
+        for (let v = s.lo; v <= s.hi; v += step) g += `<line x1="${s.pad.l}" x2="${W - s.pad.r}" y1="${s.y(v)}" y2="${s.y(v)}" stroke="var(--line)"/><text x="${s.pad.l - 8}" y="${s.y(v) + 4}" text-anchor="end">${v}</text>`;
+        for (let i = from; i <= to; i++) {
+          const d = day(i);
+          if (d.getDate() === 1 || (to - from < 40 && d.getDay() === 1)) g += `<text x="${s.x(i)}" y="${H - 6}" text-anchor="middle">${to - from < 40 ? fmtD(i) : MONTHS[d.getMonth()].slice(0, 3)}</text>`;
+        }
+        return g;
+      }
+      function pathOf(points) {
+        return points.map((p, k) => (k ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+      }
+      function drawWeight() {
+        const W = 900, H = 420, top = 92;
+        const from = Math.max(0, N - range);
+        const to = N - 1 + AHEAD;
+        const s = scales(W, H, top, from, to);
+        let g = '';
+        // creatine region
+        g += `<rect x="${s.x(CREATINE)}" y="${top}" width="${s.x(CREATINE + 10) - s.x(CREATINE)}" height="${H - top - s.pad.b}" fill="var(--region)"/>`;
+        g += axes(s, W, H, top, from, to);
+        // forecast band + line
+        const f0 = trend[N - 1];
+        const fc = [];
+        for (let k = 0; k <= AHEAD; k++) fc.push([s.x(N - 1 + k), f0 - 0.05 * k, 0.25 + 0.06 * k]);
+        g += `<path d="${pathOf(fc.map((p) => [p[0], s.y(p[1] + p[2])]))} ${pathOf(fc.slice().reverse().map((p) => [p[0], s.y(p[1] - p[2])])).replace('M', 'L')} Z" fill="color-mix(in oklch, var(--forecast) 14%, transparent)"/>`;
+        g += `<path d="${pathOf(fc.map((p) => [p[0], s.y(p[1])]))}" stroke="var(--forecast)" stroke-width="2" stroke-dasharray="5 4" fill="none"/>`;
+        // dots + trend
+        weights.filter((w) => w.i >= from).forEach((w) => (g += `<circle cx="${s.x(w.i)}" cy="${s.y(w.kg)}" r="2.6" fill="var(--muted-foreground)" opacity=".7"/>`));
+        const tp = [];
+        for (let i = from; i < N; i++) tp.push([s.x(i), s.y(trend[i])]);
+        g += `<path d="${pathOf(tp)}" stroke="var(--foreground)" stroke-width="2.2" fill="none"/>`;
+        // photo lane
+        g += `<line x1="${s.pad.l}" x2="${W - s.pad.r}" y1="${top - 8}" y2="${top - 8}" stroke="var(--line)"/>`;
+        const shown = sessions.filter((x) => x.i >= from);
+        const minGap = 50;
+        let lastX = -999;
+        shown.forEach((x) => {
+          const cx = s.x(x.i);
+          const active = (pinned ?? hover) !== null && sessionFor(pinned ?? hover)?.i === x.i;
+          g += `<line x1="${cx}" x2="${cx}" y1="${top - 8}" y2="${s.y(trend[x.i])}" stroke="${active ? 'var(--primary)' : 'var(--border)'}" stroke-dasharray="2 3"/>`;
+          g += `<circle cx="${cx}" cy="${s.y(trend[x.i])}" r="4.5" fill="var(--card)" stroke="${active ? 'var(--primary)' : 'var(--foreground)'}" stroke-width="2"/>`;
+          if (cx - lastX < minGap) return; // dense ranges: one thumbnail per gap, the dot stays
+          lastX = cx;
+          const p = x.photos[0];
+          g += `<g class="pin" data-i="${x.i}" style="cursor:pointer"><foreignObject x="${cx - 21}" y="6" width="42" height="70"><div xmlns="http://www.w3.org/1999/xhtml" class="ph" style="width:42px;height:56px;border-radius:6px;outline:2px solid ${active ? 'var(--primary)' : 'transparent'};outline-offset:1px">${body(p.i, p.pose)}${x.photos.length > 1 ? `<span class="count">${x.photos.length}</span>` : ''}</div></foreignObject></g>`;
+        });
+        // today line
+        g += `<line x1="${s.x(N - 1)}" x2="${s.x(N - 1)}" y1="${top}" y2="${H - s.pad.b}" stroke="var(--border)"/><text x="${s.x(N - 1) + 4}" y="${top + 12}">heute</text>`;
+        // cursor
+        const c = pinned ?? hover;
+        if (c !== null && c >= from) {
+          g += `<line x1="${s.x(c)}" x2="${s.x(c)}" y1="${top}" y2="${H - s.pad.b}" stroke="var(--muted-foreground)"/>`;
+          g += `<circle cx="${s.x(c)}" cy="${s.y(trend[c])}" r="5" fill="var(--foreground)" stroke="var(--card)" stroke-width="2"/>`;
+        }
+        const svg = document.getElementById('wchart');
+        svg.innerHTML = g;
+        svg.onmousemove = (e) => {
+          const r = svg.getBoundingClientRect();
+          const px = ((e.clientX - r.left) / r.width) * W;
+          let i = Math.round(from + ((px - s.pad.l) / (W - s.pad.l - s.pad.r)) * (to - from));
+          i = Math.max(from, Math.min(N - 1, i));
+          if (i !== hover) {
+            hover = i;
+            drawWeight();
+            drawDay();
+          }
+        };
+        svg.onmouseleave = () => {
+          hover = null;
+          drawWeight();
+          drawDay();
+        };
+        svg.querySelectorAll('.pin').forEach((el) => (el.onclick = () => {
+          pinned = +el.dataset.i === pinned ? null : +el.dataset.i;
+          drawWeight();
+          drawDay();
+        }));
+        svg.onclick = (e) => {
+          if (e.target.closest('.pin')) return;
+          pinned = pinned === null ? hover : null;
+          drawWeight();
+          drawDay();
+        };
+        document.getElementById('chart-sub').textContent = range >= 181 ? 'letzte 6 Monate und 14 Tage Prognose' : '';
+      }
+      function sessionFor(i) {
+        let best = null;
+        sessions.forEach((s) => s.i <= i && (best = s));
+        return best;
+      }
+      function drawDay() {
+        const c = pinned ?? hover ?? N - 1;
+        const s = sessionFor(c);
+        const wk = weeks[Math.floor(c / 7)];
+        const p = s.photos.find((x) => x.pose === dayPose) ?? s.photos[0];
+        const w = weightOn(c);
+        document.getElementById('dayphoto').innerHTML = `
+          <div class="chead"><h4>${fmtWD(s.i)} <span class="sub">${p.time}${s.i !== c ? ` · Foto vor ${c - s.i} Tagen` : ''}</span></h4>${pinned !== null ? '<span class="badge">festgehalten</span>' : ''}</div>
+          <div style="padding:8px 0 0">${ph(p, 'big', 'style="cursor:zoom-in" onclick="openLightbox(' + p.id + ')"')}</div>
+          <div class="poses">${s.photos.map((q) => `<div title="${q.pose}" onclick="dayPose='${q.pose}';drawDay()" aria-current="${q.id === p.id}">${ph(q, '', 'style="width:52px;aspect-ratio:3/4"')}</div>`).join('')}</div>
+          <dl class="kv">
+            <dt>Tag im Diagramm</dt><dd>${fmtWD(c)}</dd>
+            <dt>Gewicht</dt><dd>${w ? kg(w.kg) : 'nicht gewogen'}</dd>
+            <dt>Trend</dt><dd>${kg(trend[c])}</dd>
+            <dt>seit Beginn</dt><dd style="color:var(--good-text)">${num(trend[c] - trend[0])} kg</dd>
+            <dt>Ø kcal dieser Woche</dt><dd>${Math.round(wk.kcal).toLocaleString('de-DE')} <span style="font-weight:400;color:var(--muted-foreground)">/ ${wk.budget.toLocaleString('de-DE')}</span></dd>
+            <dt>Pose</dt><dd>${p.pose}</dd>
+          </dl>`;
+      }
+      function drawKcal() {
+        const W = 900, H = 170, top = 10;
+        const from = Math.max(0, N - range);
+        const to = N - 1 + AHEAD;
+        const pad = { l: 44, r: 16, b: 24 };
+        const x = (i) => pad.l + ((i - from) / (to - from)) * (W - pad.l - pad.r);
+        const lo = 1400, hi = 2800;
+        const y = (v) => top + ((hi - v) / (hi - lo)) * (H - top - pad.b);
+        let g = '';
+        for (let v = 1500; v <= 2700; v += 400) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString('de-DE')}</text>`;
+        g += `<rect x="${x(CREATINE)}" y="${top}" width="${x(CREATINE + 10) - x(CREATINE)}" height="${H - top - pad.b}" fill="var(--region)"/>`;
+        const bw = Math.max(3, x(7) - x(0) - 4);
+        const bl = [];
+        weeks.filter((w) => w.i + 7 > from).forEach((w) => {
+          const xs = Math.max(x(w.i), x(from));
+          const over = w.kcal > w.budget;
+          g += `<rect x="${xs + 2}" y="${y(w.kcal)}" width="${Math.min(bw, x(N - 1) - xs)}" height="${y(lo) - y(w.kcal)}" rx="3" fill="${over ? 'var(--over)' : 'var(--good)'}" opacity=".8"/>`;
+          bl.push([xs, y(w.budget)], [Math.min(x(w.i + 7), x(N - 1)), y(w.budget)]);
+        });
+        g += `<path d="${pathOf(bl)}" stroke="var(--foreground)" stroke-width="1.5" fill="none"/>`;
+        for (let i = from; i <= to; i++) if (day(i).getDate() === 1) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
+        const c = pinned ?? hover;
+        if (c !== null && c >= from) g += `<line x1="${x(c)}" x2="${x(c)}" y1="${top}" y2="${H - pad.b}" stroke="var(--muted-foreground)"/>`;
+        document.getElementById('kchart').innerHTML = g;
+      }
+
+      document.querySelectorAll('#range button').forEach((b) => (b.onclick = () => {
+        document.querySelectorAll('#range button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+        range = +b.dataset.r;
+        renderAll();
+      }));
+      document.querySelectorAll('#views button').forEach((b) => (b.onclick = () => showView(b.dataset.v)));
+      function showView(v) {
+        document.querySelectorAll('#views button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === v));
+        document.querySelectorAll('[data-view]').forEach((x) => (x.hidden = x.dataset.view !== v));
+        document.getElementById('range').style.visibility = v === 'verlauf' || v === 'galerie' ? 'visible' : 'hidden';
+        if (v !== 'zeitraffer') stopPlay();
+      }
+      document.querySelectorAll('.doc > h2[id]').forEach((h) => {
+        const v = { vergleich: 'vergleich', zeitraffer: 'zeitraffer', galerie: 'galerie', verlauf: 'verlauf' }[h.id];
+        if (v) document.querySelector(`.nav a[href="#${h.id}"]`).onclick = (e) => {
+          e.preventDefault();
+          showView(v);
+          document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+      });
+
+      // ---------- compare ----------
+      let cmpPose = 'Vorne';
+      let cmpMode = 'side';
+      let cmpA = null, cmpB = null;
+      const posePhotos = (pose) => (pose === 'Alle' ? sessions.map((s) => s.photos[0]) : photos.filter((p) => p.pose === pose));
+      function nearestPhoto(list, i) {
+        return list.reduce((b, p) => (Math.abs(p.i - i) < Math.abs(b.i - i) ? p : b), list[0]);
+      }
+      function drawCompare() {
+        const list = posePhotos(cmpPose);
+        if (cmpA === null || !list.includes(cmpA)) cmpA = list[0];
+        if (cmpB === null || !list.includes(cmpB)) cmpB = list[list.length - 1];
+        const [a, b] = cmpA.i <= cmpB.i ? [cmpA, cmpB] : [cmpB, cmpA];
+        document.getElementById('cmp-pose').innerHTML = ['Alle', ...POSES].map((p) => `<button class="chip" aria-pressed="${p === cmpPose}" onclick="cmpPose='${p}';cmpA=cmpB=null;drawCompare()">${p}</button>`).join('');
+        const kcal = weeks.filter((w) => w.i >= a.i && w.i <= b.i);
+        const avg = kcal.reduce((s, w) => s + w.kcal, 0) / Math.max(1, kcal.length);
+        const lab = (p, tag) => `<div>${ph(p)}<div class="lab"><span><b style="font-size:14px">${tag}</b> · ${fmtWD(p.i)} ${p.time}</span><b>${kg(trend[p.i])}</b></div><div style="font-size:12px;color:var(--muted-foreground);text-align:right">Trend${weightOn(p.i) ? `, gewogen ${kg(weightOn(p.i).kg)}` : ''}</div></div>`;
+        document.getElementById('cmp-side').innerHTML = `${lab(a, 'A')}<div class="delta"><div class="n">${num(trend[b.i] - trend[a.i])} kg</div><div class="s">in ${b.i - a.i} Tagen</div><div class="s" style="margin-top:8px">Ø ${Math.round(avg).toLocaleString('de-DE')} kcal am Tag</div><div class="s">${num(((trend[b.i] - trend[a.i]) / (b.i - a.i)) * 7, 2)} kg / Woche</div></div>${lab(b, 'B')}`;
+        document.getElementById('cmp-slide').innerHTML = `<div class="slider-wrap" id="sw">${ph(a)}${ph(b, 'after')}<span class="tag" style="left:10px">A · ${fmtD(a.i)} · ${kg(trend[a.i])}</span><span class="tag" style="right:10px">B · ${fmtD(b.i)} · ${kg(trend[b.i])}</span><div class="handle"></div></div><p style="text-align:center;font-weight:600;color:var(--good-text);margin-bottom:8px">${num(trend[b.i] - trend[a.i])} kg in ${b.i - a.i} Tagen</p>`;
+        const sw = document.getElementById('sw');
+        const move = (e) => {
+          const r = sw.getBoundingClientRect();
+          const pc = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100));
+          sw.querySelector('.after').style.clipPath = `inset(0 0 0 ${pc}%)`;
+          sw.querySelector('.handle').style.left = pc + '%';
+        };
+        sw.onpointerdown = (e) => {
+          sw.setPointerCapture(e.pointerId);
+          move(e);
+          sw.onpointermove = move;
+        };
+        sw.onpointerup = () => (sw.onpointermove = null);
+        document.getElementById('cmp-side').hidden = cmpMode !== 'side';
+        document.getElementById('cmp-slide').hidden = cmpMode !== 'slide';
+        // mini chart with draggable A/B
+        const W = 900, H = 120, top = 14;
+        const s = scales(W, H, top, 0, N - 1, { l: 44, r: 16, b: 22 });
+        let g = `<rect x="${s.x(a.i)}" y="${top}" width="${s.x(b.i) - s.x(a.i)}" height="${H - top - 22}" fill="color-mix(in oklch, var(--primary) 8%, transparent)"/>`;
+        const tp = [];
+        for (let i = 0; i < N; i++) tp.push([s.x(i), s.y(trend[i])]);
+        g += `<path d="${pathOf(tp)}" stroke="var(--foreground)" stroke-width="2" fill="none"/>`;
+        list.forEach((p) => (g += `<circle cx="${s.x(p.i)}" cy="${s.y(trend[p.i])}" r="3" fill="var(--muted-foreground)"/>`));
+        for (let i = 0; i < N; i++) if (day(i).getDate() === 1) g += `<text x="${s.x(i)}" y="${H - 5}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
+        [[a, 'A'], [b, 'B']].forEach(([p, t]) => (g += `<g class="mk" data-t="${t}" style="cursor:ew-resize"><line x1="${s.x(p.i)}" x2="${s.x(p.i)}" y1="${top}" y2="${H - 22}" stroke="var(--primary)" stroke-width="2"/><circle cx="${s.x(p.i)}" cy="${top + 2}" r="11" fill="var(--primary)"/><text x="${s.x(p.i)}" y="${top + 6}" text-anchor="middle" style="fill:var(--primary-foreground);font-weight:700">${t}</text></g>`));
+        const svg = document.getElementById('cmp-chart');
+        svg.innerHTML = g;
+        let drag = null;
+        svg.querySelectorAll('.mk').forEach((m) => (m.onpointerdown = (e) => {
+          drag = m.dataset.t;
+          svg.setPointerCapture(e.pointerId);
+        }));
+        svg.onpointermove = (e) => {
+          if (!drag) return;
+          const r = svg.getBoundingClientRect();
+          const i = Math.round((((e.clientX - r.left) / r.width) * W - 44) / (W - 60) * (N - 1));
+          const p = nearestPhoto(list, i);
+          if (drag === 'A' && p !== a) { cmpA = p; cmpB = b; drawCompare(); }
+          if (drag === 'B' && p !== b) { cmpB = p; cmpA = a; drawCompare(); }
+        };
+        svg.onpointerup = () => (drag = null);
+      }
+      document.querySelectorAll('#cmp-mode button').forEach((b) => (b.onclick = () => {
+        document.querySelectorAll('#cmp-mode button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+        cmpMode = b.dataset.m;
+        drawCompare();
+      }));
+
+      // ---------- timelapse ----------
+      let tlPose = 'Vorne', tlIdx = 0, timer = null;
+      const tlList = () => posePhotos(tlPose);
+      function drawTimelapse() {
+        const list = tlList();
+        tlIdx = Math.min(tlIdx, list.length - 1);
+        const p = list[tlIdx];
+        document.getElementById('stage').innerHTML = `${ph(p)}<div class="over"><div><div style="font-size:14px">${fmtWD(p.i)} ${day(p.i).getFullYear()}</div><b>${kg(trend[p.i])}</b></div><div style="font-size:14px">${num(trend[p.i] - trend[list[0].i])} kg</div></div>`;
+        const sc = document.getElementById('scrub');
+        sc.max = list.length - 1;
+        sc.value = tlIdx;
+        document.getElementById('tl-pos').textContent = `${tlIdx + 1} / ${list.length}`;
+        document.getElementById('tl-pose').innerHTML = ['Alle', ...POSES].map((x) => `<option ${x === tlPose ? 'selected' : ''}>${x}</option>`).join('');
+        const W = 700, H = 360, top = 14;
+        const s = scales(W, H, top, 0, N - 1);
+        let g = `<rect x="${s.x(CREATINE)}" y="${top}" width="${s.x(CREATINE + 10) - s.x(CREATINE)}" height="${H - top - 26}" fill="var(--region)"/>` + axes(s, W, H, top, 0, N - 1);
+        const past = [], fut = [];
+        for (let i = 0; i < N; i++) (i <= p.i ? past : fut).push([s.x(i), s.y(trend[i])]);
+        fut.unshift(past[past.length - 1]);
+        g += `<path d="${pathOf(fut)}" stroke="var(--border)" stroke-width="2" fill="none"/><path d="${pathOf(past)}" stroke="var(--foreground)" stroke-width="2.4" fill="none"/>`;
+        list.forEach((q) => (g += `<circle cx="${s.x(q.i)}" cy="${s.y(trend[q.i])}" r="${q === p ? 6 : 3}" fill="${q === p ? 'var(--primary)' : 'var(--muted-foreground)'}" stroke="var(--card)" stroke-width="${q === p ? 2 : 0}"/>`));
+        g += `<line x1="${s.x(p.i)}" x2="${s.x(p.i)}" y1="${top}" y2="${H - 26}" stroke="var(--muted-foreground)"/>`;
+        document.getElementById('tl-chart').innerHTML = g;
+        document.getElementById('tl-kv').innerHTML = `<dt>Start ${fmtD(list[0].i)}</dt><dd>${kg(trend[list[0].i])}</dd><dt>Gezeigt ${fmtD(p.i)}</dt><dd>${kg(trend[p.i])}</dd><dt>Veränderung</dt><dd style="color:var(--good-text)">${num(trend[p.i] - trend[list[0].i])} kg</dd>`;
+      }
+      function stopPlay() {
+        clearInterval(timer);
+        timer = null;
+        document.getElementById('play').innerHTML = PLAY;
+      }
+      document.getElementById('play').onclick = () => {
+        if (timer) return stopPlay();
+        document.getElementById('play').innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+        if (tlIdx >= tlList().length - 1) tlIdx = 0;
+        timer = setInterval(() => {
+          if (tlIdx >= tlList().length - 1) return stopPlay();
+          tlIdx++;
+          drawTimelapse();
+        }, +document.getElementById('tl-speed').value);
+      };
+      document.getElementById('scrub').oninput = (e) => {
+        tlIdx = +e.target.value;
+        drawTimelapse();
+      };
+      document.getElementById('tl-pose').onchange = (e) => {
+        tlPose = e.target.value;
+        tlIdx = 0;
+        drawTimelapse();
+      };
+
+      // ---------- gallery ----------
+      let galPose = 'Alle';
+      function drawGallery() {
+        const from = Math.max(0, N - range);
+        const list = photos.filter((p) => p.i >= from && (galPose === 'Alle' || p.pose === galPose)).reverse();
+        document.getElementById('gal-pose').innerHTML = ['Alle', ...POSES].map((p) => `<button class="chip" aria-pressed="${p === galPose}" onclick="galPose='${p}';drawGallery()">${p}</button>`).join('');
+        document.getElementById('gal-count').textContent = `${list.length} Fotos`;
+        const byMonth = new Map();
+        list.forEach((p) => {
+          const k = day(p.i).getFullYear() * 12 + day(p.i).getMonth();
+          byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
+        });
+        document.getElementById('gallery').innerHTML = [...byMonth].map(([k, ps]) => {
+          const t = trend[ps[0].i], t0 = trend[ps[ps.length - 1].i];
+          return `<div class="month"><h5>${MONTHS[k % 12]} ${Math.floor(k / 12)} <span>${ps.length} · ${kg(t0)} bis ${kg(t)}</span></h5><div class="ggrid">${ps.map((p) => `<button class="gtile" onclick="openLightbox(${p.id})">${ph(p)}<div class="m"><span>${fmtD(p.i)} ${p.time}</span><b>${kg(weightOn(p.i)?.kg ?? trend[p.i])}</b></div><div class="m"><span>${p.pose}</span></div></button>`).join('')}</div></div>`;
+        }).join('');
+      }
+
+      // ---------- lightbox ----------
+      let lbId = null;
+      function openLightbox(id) {
+        lbId = id;
+        drawLightbox();
+        document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      function drawLightbox() {
+        const lb = document.getElementById('lightbox');
+        document.getElementById('win').classList.toggle('lb-open', lbId !== null);
+        if (lbId === null) return (lb.hidden = true);
+        lb.hidden = false;
+        const p = photos[lbId];
+        const strip = photos.slice(Math.max(0, lbId - 8), lbId + 9);
+        lb.innerHTML = `<div class="center"><button class="nav-l" onclick="lbStep(-1)" aria-label="Voriges"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>${ph(p)}<button class="nav-r" onclick="lbStep(1)" aria-label="Nächstes"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button><div class="filmstrip">${strip.map((q) => `<div onclick="lbId=${q.id};drawLightbox()">${ph(q, '', `aria-current="${q.id === p.id}"`)}</div>`).join('')}</div></div>
+          <div class="info"><button class="ibtn close" onclick="lbId=null;drawLightbox()" aria-label="Schließen"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          <div style="font-size:18px;font-weight:600">${fmtWD(p.i)} ${day(p.i).getFullYear()}</div>
+          <dl class="kv"><dt>Uhrzeit</dt><dd>${p.time}</dd><dt>Pose</dt><dd>${p.pose}</dd><dt>Gewicht</dt><dd>${weightOn(p.i) ? kg(weightOn(p.i).kg) : 'nicht gewogen'}</dd><dt>Trend</dt><dd>${kg(trend[p.i])}</dd><dt>Größe</dt><dd>1920 × 2560 · 0,8 MB</dd></dl>
+          <span class="badge good" style="align-self:flex-start"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Gesichert</span>
+          <button class="btn outline"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Tag und Uhrzeit ändern</button>
+          <button class="btn outline"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>Herunterladen</button>
+          <button class="btn outline"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Teilen</button>
+          <span style="flex:1"></span>
+          <button class="btn ghost destructive" style="color:oklch(0.7 0.18 27)"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Löschen</button></div>`;
+      }
+      function lbStep(d) {
+        lbId = Math.max(0, Math.min(photos.length - 1, lbId + d));
+        drawLightbox();
+      }
+      document.addEventListener('keydown', (e) => {
+        if (lbId === null) return;
+        if (e.key === 'ArrowLeft') lbStep(-1);
+        if (e.key === 'ArrowRight') lbStep(1);
+        if (e.key === 'Escape') { lbId = null; drawLightbox(); }
+      });
+      document.getElementById('open-lb').onclick = () => openLightbox(photos.length - 2);
+
+      // ---------- phones ----------
+      const ICON = {
+        back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+        plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+        eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+        eyeOff: '<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
+        chev: '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="m9 18 6-6-6-6"/></svg>',
+        check: '<svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+        trash: '<svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+        share: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+        dl: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
+        clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      };
+      const sb = '<div class="sb"><span>7:42</span><span>●●● ▮</span></div>';
+      const tabbar = `<div class="tabbar"><div>Tagebuch</div><div class="on">Fortschritt</div><div><span class="plus">${ICON.plus}</span></div><div>Berichte</div><div>Mehr</div></div>`;
+      let revealed = false;
+      function drawPhones() {
+        const recent = sessions.slice().reverse();
+        document.getElementById('ph1').innerHTML = `${sb}<div class="ahead"><h3>Fortschritt</h3><span class="grow"></span><button class="ibtn">${ICON.plus}</button></div>
+          <div class="pmain" style="min-height:0">
+            <div class="card"><dl class="stats" style="grid-template-columns:repeat(3,1fr)"><div><dt>Trend</dt><dd>${kg(trend[N - 1])}</dd></div><div><dt>Trend / Woche</dt><dd>−0,33 kg</dd></div><div><dt>Bis zum Ziel</dt><dd>6,2 kg</dd></div></dl></div>
+            <div class="card" style="opacity:.55"><div class="chead"><h4>Bedarf aus deinen Daten</h4></div><div style="height:28px"></div></div>
+            <div class="card" style="opacity:.55"><div class="chead"><h4>Gewichtsverlauf</h4></div><div style="height:40px"></div></div>
+            <div class="card" style="opacity:.55"><div class="chead"><h4>Einträge</h4></div><div style="height:28px"></div></div>
+            <div class="card">
+              <div class="chead"><h4>Fotos</h4><span><button class="ibtn" id="eye" aria-label="${revealed ? 'Fotos verbergen' : 'Fotos zeigen'}">${revealed ? ICON.eyeOff : ICON.eye}</button><button class="ibtn" aria-label="Fotos hochladen">${ICON.plus}</button></span></div>
+              <div class="strip">${recent.map((s) => `<div class="it">${ph(s.photos[0], revealed ? '' : 'blurred')}${fmtD(s.i)}${s.photos.length > 1 ? ` · ${s.photos.length}` : ''}<br>${kg(trend[s.i])}</div>`).join('')}</div>
+              <div class="footrow"><span>Alle Fotos (${photos.length})</span>${ICON.chev}</div>
+            </div>
+          </div>${tabbar}`;
+        document.getElementById('eye').onclick = () => {
+          revealed = !revealed;
+          drawPhones();
+        };
+
+        const up = [
+          { i: 180, t: '07:12', st: 'done', pose: 'Vorne' },
+          { i: 180, t: '07:12', st: 'done', pose: 'Seite' },
+          { i: 180, t: '07:13', st: 62, pose: null },
+          { i: 179, t: '21:40', st: 'wait', pose: 'Doppelbizeps' },
+          { i: 176, t: '18:02', st: 'wait', pose: null, guessed: true },
+        ];
+        document.getElementById('ph2').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Fotos hochladen</h3></div>
+          <div class="pmain" style="padding-top:4px;min-height:500px">
+            <div class="card"><div class="list">${up.map((u) => `<div class="row">${ph({ i: u.i, pose: u.pose ?? 'Vorne', video: u.video }, revealed ? '' : 'blurred')}<div class="main"><div class="t">${fmtWD(u.i)} · ${u.t}</div>
+              <div class="s">${u.pose ? `<span class="badge">${u.pose}</span>` : '<span class="badge">Pose</span>'}${u.guessed ? '<span class="badge warn">Dateidatum</span>' : ''}
+              ${u.st === 'done' ? `<span class="badge good">${ICON.check}Gesichert</span>` : u.st === 'wait' ? '<span>wartet</span>' : `<span>${u.st} %</span>`}</div>
+              ${typeof u.st === 'number' ? `<div class="prog"><i style="width:${u.st}%"></i></div>` : ''}</div>${ICON.chev}</div>`).join('')}</div></div>
+            <p style="font-size:13px;color:var(--muted-foreground);text-align:center">2 von 5 gesichert</p>
+          </div>
+          <div class="footer"><button class="btn lg" disabled style="opacity:.5">Wird hochgeladen …</button></div>`;
+
+        const p = photos.find((x) => x.i === 168 && x.pose === 'Vorne');
+        document.getElementById('ph3').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3><span class="grow"></span><button class="ibtn" aria-label="Löschen">${ICON.trash}</button></div>
+          <div class="pmain ddetail" style="padding-top:4px">
+            ${ph(p)}
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px">
+              <button class="inline-target" id="edit-time">${fmtWD(p.i)} · ${p.time}</button>
+              <span class="badge good">${ICON.check}Gesichert</span>
+            </div>
+            <dl class="kv" style="padding:8px 0"><dt>Gewicht</dt><dd>${kg(weightOn(p.i)?.kg ?? trend[p.i])}</dd><dt>Trend</dt><dd>${kg(trend[p.i])}</dd></dl>
+            <div class="chips">${[...ALL_POSES, ...OWN_POSES].map((x) => `<button class="chip" aria-pressed="${x === p.pose}">${x}</button>`).join('')}<button class="chip" style="border-style:dashed">+ Pose</button></div>
+            <div class="acts"><button class="btn outline">${ICON.share}Teilen</button><button class="btn outline">${ICON.dl}Herunterladen</button></div>
+          </div>`;
+
+        document.getElementById('ph4').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
+          <div class="pmain ddetail" style="padding-top:4px;min-height:560px">${ph(p)}</div>
+          <div class="scrim"><div class="dialog">
+            <h3>Tag und Uhrzeit</h3>
+            <p class="meta">Laut Foto: ${fmtWD(p.i)} 2026, ${p.time}</p>
+            <div class="wheel-lab"><span>Tag</span><span>Stunde</span><span>Minute</span></div>
+            <div class="wheels">
+              <div class="wheel"><div>${fmtWD(p.i - 1)}</div><div class="sel">${fmtWD(p.i)}</div><div>${fmtWD(p.i + 1)}</div></div>
+              <div class="wheel"><div>06</div><div class="sel">07</div><div>08</div></div>
+              <div class="wheel"><div>15</div><div class="sel">16</div><div>17</div></div>
+            </div>
+            <div class="btns"><button class="btn lg">Übernehmen</button><button class="btn lg ghost">Abbrechen</button></div>
+          </div></div>`;
+
+        document.getElementById('ph5').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Alle Fotos</h3><span class="grow"></span><button class="ibtn">${revealed ? ICON.eyeOff : ICON.eye}</button><button class="ibtn">${ICON.plus}</button></div>
+          <div class="pmain" style="padding-top:4px">
+            <div class="card"><div class="list">${recent.slice(0, 6).map((s) => `<div class="row"><div style="display:flex;gap:4px">${s.photos.slice(0, 3).map((q) => ph(q, revealed ? '' : 'blurred', 'style="width:40px;height:53px"')).join('')}</div><div class="main"><div class="t">${fmtWD(s.i)}</div><div class="s">${s.photos.length} ${s.photos.length > 1 ? 'Fotos' : 'Foto'} · ${kg(trend[s.i])}</div></div>${ICON.chev}</div>`).join('')}</div></div>
+          </div>${tabbar}`;
+      }
+
+      function drawOwnPose() {
+        const p = photos.find((x) => x.i === 168 && x.pose === 'Vorne');
+        document.getElementById('ph6').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
+          <div class="pmain ddetail" style="padding-top:4px;min-height:560px">${ph(p)}</div>
+          <div class="scrim"><div class="dialog">
+            <h3>Neue Pose</h3>
+            <input value="Lat-Spread" style="font:inherit;font-size:16px;width:100%;height:44px;border-radius:12px;border:1px solid var(--input);background:var(--background);color:inherit;padding:0 12px;margin:10px 0 16px" aria-label="Name der Pose" />
+            <div class="btns"><button class="btn lg">Speichern</button><button class="btn lg ghost">Abbrechen</button></div>
+          </div></div>`;
+      }
+      function drawPoses() {
+        const poses = ['Vorne', 'Seite', 'Doppelbizeps', 'Rücken', 'Beine', 'Frei', 'Lat-Spread', 'Vakuum'];
+        const TR = '<svg class="i" viewBox="0 0 24 24" style="color:var(--destructive);width:18px;height:18px"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+        const RE = '<svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+        const li = (n, btn, muted = false) => `<div class="row" style="min-height:48px;padding:0 8px 0 16px"><span class="main" style="${muted ? 'color:var(--muted-foreground)' : ''}">${n}</span><button class="ibtn" aria-label="${n}">${btn}</button></div>`;
+        document.getElementById('ph7').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Posen</h3></div>
+          <div class="pmain" style="padding-top:4px">
+            <div class="card"><div class="chead"><h4>Posen</h4></div><div class="list">${poses.map((n) => li(n, TR)).join('')}</div>
+              <div style="padding:8px 16px 14px"><button class="btn outline" style="width:100%;border-style:dashed">${ICON.plus}Pose hinzufügen</button></div></div>
+          </div>`;
+      }
+      function renderAll() {
+        const from = Math.max(0, N - range);
+        document.getElementById('stats').innerHTML = stats(from);
+        document.getElementById('mini-stats').innerHTML = stats(0).split('</div>').slice(0, 3).join('</div>') + '</div>';
+        drawWeight();
+        drawDay();
+        drawKcal();
+        drawCompare();
+        drawTimelapse();
+        drawGallery();
+        drawLightbox();
+        drawPhones();
+        drawOwnPose();
+        drawPoses();
+      }
+      renderAll();
+    </script>
+  </body>
+</html>
