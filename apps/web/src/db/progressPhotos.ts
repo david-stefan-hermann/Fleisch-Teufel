@@ -76,6 +76,42 @@ export async function setPhotoTime(
   });
 }
 
+/** One photo's day and time as stored, for the undo of `setPhotosDay`. */
+export type PhotoTime = Pick<ProgressPhoto, 'id' | 'date' | 'takenAt' | 'takenAtSource'>;
+
+/**
+ * Moves several photos to one day in one transaction (the selection on "Fotos"): each keeps its time
+ * of day, `takenAt` takes the new day like the time dialog writes it. Returns the old values for the
+ * undo (`restorePhotoTimes`); photos already on that day are left alone.
+ */
+export async function setPhotosDay(db: UserDb, ids: readonly string[], date: ISODate): Promise<PhotoTime[]> {
+  return db.transaction('rw', [db.progressPhotos, db.outbox], async () => {
+    const before: PhotoTime[] = [];
+    for (const photo of await db.progressPhotos.bulkGet([...ids])) {
+      if (!photo || photo.deleted || photo.date === date) continue;
+      before.push({
+        id: photo.id,
+        date: photo.date,
+        takenAt: photo.takenAt,
+        takenAtSource: photo.takenAtSource,
+      });
+      await patchRecord(db, 'progressPhotos', photo.id, {
+        date,
+        takenAt: `${date}T${photo.takenAt.slice(11, 16)}`,
+        takenAtSource: 'manual',
+      });
+    }
+    return before;
+  });
+}
+
+/** Undo of `setPhotosDay`: the old day, time and source of each photo. */
+export async function restorePhotoTimes(db: UserDb, times: readonly PhotoTime[]) {
+  await db.transaction('rw', [db.progressPhotos, db.outbox], async () => {
+    for (const t of times) await setPhotoTime(db, t.id, t);
+  });
+}
+
 export async function setPhotoPose(db: UserDb, id: string, pose: string | null) {
   await patchRecord(db, 'progressPhotos', id, { pose: pose?.trim() || null });
 }

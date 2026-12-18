@@ -50,7 +50,7 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
 
   // One photo with an EXIF date, one without (its file date counts).
   await upload(page, ['jpeg-exif-be.jpg', 'jpeg-no-exif.jpg']);
-  await expect(page).toHaveURL(/\/progress\/photos\/upload$/);
+  await expect(page).toHaveURL(/\/progress\/photos$/);
   await expect(page.getByRole('link', { name: 'Sa. 28.11. · 07:42' })).toBeVisible();
   await expect(page.getByText('Dateidatum')).toBeVisible();
   await expect(page.getByText('Gesichert', { exact: true })).toHaveCount(2, { timeout: 15_000 });
@@ -114,7 +114,7 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(page.getByText('Foto gelöscht')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.goto('/progress/photos');
-  await expect(page.getByRole('link', { name: 'Fr. 27.11.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Fr. 27.11. · 09:42' })).toBeVisible();
   await page.goto(photoUrl);
   await page.getByRole('button', { name: 'Löschen' }).click();
   await page.goto('/settings/trash');
@@ -123,4 +123,51 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(trash.getByRole('img', { name: 'Foto verborgen' })).toBeVisible();
   await trash.getByRole('button', { name: /wiederherstellen$/ }).click();
   await expect(page.getByText(/^Foto vom Fr\. 27\.11\. wiederhergestellt$/)).toBeVisible();
+});
+
+test('progress photos: one page for all photos and uploads, several get one day together', async ({
+  page,
+}) => {
+  await register(page);
+  // The old upload address leads to "Fotos".
+  await page.goto('/progress/photos/upload');
+  await expect(page).toHaveURL(/\/progress\/photos$/);
+  await expect(page.getByText('Noch keine Fotos')).toBeVisible();
+
+  await upload(page, ['jpeg-exif-be.jpg', 'jpeg-no-exif.jpg']);
+  await expect(page.getByText('2 von 2 gesichert')).toBeVisible({ timeout: 15_000 });
+  const dayLists = page.getByRole('list', { name: /^Fotos vom / });
+  await expect(dayLists).toHaveCount(2);
+
+  // Select both (one by its row, one by "Alle" of its day) and give them one day.
+  await page.getByRole('button', { name: 'Auswählen' }).click();
+  await expect(page.getByRole('button', { name: 'Tag ändern' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Sa. 28.11. · 07:42 auswählen' }).click();
+  await expect(page.getByRole('button', { name: 'Tag ändern (1)' })).toBeEnabled();
+  await page.getByRole('button', { name: /^\S+ \d\d\.\d\d\. auswählen$/ }).click();
+  await page.getByRole('button', { name: 'Tag ändern (2)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tag' });
+  await expect(dialog.getByText('2 Fotos, die Uhrzeiten bleiben')).toBeVisible();
+  const day = dialog.getByRole('listbox', { name: 'Tag' });
+  await day.focus();
+  await day.press('ArrowUp');
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByText('Tag von 2 Fotos geändert')).toBeVisible();
+  // The selection ends; both photos sit on one day and keep their times.
+  await expect(page.getByRole('button', { name: 'Auswählen' })).toBeVisible();
+  await expect(dayLists).toHaveCount(1);
+  await expect(dayLists.first().getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /· 07:42$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(dayLists).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Sa. 28.11. · 07:42' })).toBeVisible();
+
+  // Several deleted at once, with undo.
+  await page.getByRole('button', { name: 'Auswählen' }).click();
+  for (const box of await page.getByRole('checkbox').all()) await box.click();
+  await page.getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByText('2 Fotos gelöscht')).toBeVisible();
+  await expect(page.getByText('Noch keine Fotos')).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(dayLists).toHaveCount(2);
 });

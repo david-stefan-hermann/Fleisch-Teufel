@@ -8,6 +8,7 @@ import {
   Link,
   Navigate,
   Outlet,
+  redirect,
   useRouterState,
 } from '@tanstack/react-router';
 import { useEffect } from 'react';
@@ -281,11 +282,14 @@ export const routes = {
   }),
   progressPhotos: createRoute({
     ...r('/progress/photos'),
-    component: lazyRouteComponent(() => import('@/features/progress/photos/AllPhotosPage'), 'AllPhotosPage'),
+    component: lazyRouteComponent(() => import('@/features/progress/photos/PhotosPage'), 'PhotosPage'),
   }),
+  // The upload page merged into "Fotos"; the old address (bookmarks, open tabs) leads there.
   progressPhotosUpload: createRoute({
     ...r('/progress/photos/upload'),
-    component: lazyRouteComponent(() => import('@/features/progress/photos/UploadPage'), 'UploadPage'),
+    beforeLoad: () => {
+      throw redirect({ to: '/progress/photos', replace: true });
+    },
   }),
   progressPhoto: createRoute({
     ...r('/progress/photos/$photoId'),

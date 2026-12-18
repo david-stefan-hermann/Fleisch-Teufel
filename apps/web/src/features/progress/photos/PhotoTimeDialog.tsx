@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Wheel } from '@/components/Wheel';
-import { setPhotoTime } from '@/db/progressPhotos';
+import { restorePhotoTimes, setPhotosDay, setPhotoTime } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtWeekdayDot } from '@/lib/format';
 
@@ -90,6 +90,89 @@ function PhotoTimeForm({ photo, onClose }: { photo: ProgressPhoto; onClose: () =
           <TimeWheel label="Tag" items={dayLabels} index={day} onTurn={setDay} />
           <TimeWheel label="Stunde" items={HOURS} index={hour} onTurn={setHour} />
           <TimeWheel label="Minute" items={MINUTES} index={minute} onTurn={setMinute} />
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Abbrechen
+        </Button>
+        <Button disabled={!changed || busy} onClick={() => void run(apply)}>
+          Übernehmen
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/**
+ * One day for several photos (the selection on "Fotos"): the day wheel of the time dialog, around
+ * the newest photo's day; each photo keeps its time. `onDone` after the change (ends the selection).
+ */
+export function PhotosDayDialog({
+  photos,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  photos: readonly ProgressPhoto[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDone: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false}>
+        {open && photos.length > 0 && (
+          <PhotosDayForm photos={photos} onClose={() => onOpenChange(false)} onDone={onDone} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PhotosDayForm({
+  photos,
+  onClose,
+  onDone,
+}: {
+  photos: readonly ProgressPhoto[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const db = useDb();
+  const { run, busy } = useSubmitting();
+  const anchor = useMemo(() => photos.reduce((a, p) => (p.date > a ? p.date : a), photos[0]!.date), [photos]);
+  const days = useMemo(() => photoDayChoices(anchor), [anchor]);
+  const dayLabels = useMemo(() => days.map(fmtWeekdayDot), [days]);
+  const [day, setDay] = useState(() => days.indexOf(anchor));
+  const date = days[day]!;
+  const changed = photos.some((p) => p.date !== date);
+  const n = photos.length;
+
+  async function apply() {
+    const before = await setPhotosDay(
+      db,
+      photos.map((p) => p.id),
+      date,
+    );
+    onClose();
+    onDone();
+    toast(before.length === 1 ? 'Tag von 1 Foto geändert' : `Tag von ${before.length} Fotos geändert`, {
+      action: { label: 'Rückgängig', onClick: () => void restorePhotoTimes(db, before) },
+    });
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Tag</DialogTitle>
+        <DialogDescription className="tabular">
+          {n === 1 ? '1 Foto' : `${n} Fotos`}, die Uhrzeiten bleiben
+        </DialogDescription>
+      </DialogHeader>
+      <DialogBody>
+        <div className="mx-auto w-full max-w-48">
+          <TimeWheel label="Tag" items={dayLabels} index={day} onTurn={setDay} />
         </div>
       </DialogBody>
       <DialogFooter>

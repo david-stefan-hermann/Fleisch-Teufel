@@ -54,7 +54,7 @@ export function AddPhotosButton({ stay = false }: { stay?: boolean }) {
       size="icon"
       aria-label="Fotos hochladen"
       onClick={() =>
-        pickProgressPhotos(db, stay ? undefined : () => void navigate({ to: '/progress/photos/upload' }))
+        pickProgressPhotos(db, stay ? undefined : () => void navigate({ to: '/progress/photos' }))
       }
     >
       {!stay ? (
