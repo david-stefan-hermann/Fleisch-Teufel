@@ -26,6 +26,8 @@ interface PageProps {
   onBack?: () => void;
   /** The devil pattern behind the page (`.page-pattern`); off while a camera picture shows. */
   pattern?: boolean;
+  /** A page for a wide screen (the history view on a computer): header and content up to `max-w-7xl`. */
+  wide?: boolean;
 }
 
 export function Page({
@@ -40,7 +42,9 @@ export function Page({
   footer,
   onBack,
   pattern = true,
+  wide = false,
 }: PageProps) {
+  const width = wide ? 'max-w-7xl' : 'max-w-xl';
   const router = useRouter();
   const headerRef = useRef<HTMLElement>(null);
   const patternRef = useRef<HTMLDivElement>(null);
@@ -70,7 +74,7 @@ export function Page({
         ref={headerRef}
         className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70"
       >
-        <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-1 px-2">
+        <div className={cn('mx-auto flex h-14 w-full items-center gap-1 px-2', width)}>
           {back ? (
             <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück">
               <ChevronLeft className="size-6" aria-hidden />
@@ -88,12 +92,13 @@ export function Page({
             </div>
           )}
         </div>
-        {headerExtra && <div className="mx-auto w-full max-w-xl px-4 pb-3">{headerExtra}</div>}
+        {headerExtra && <div className={cn('mx-auto w-full px-4 pb-3', width)}>{headerExtra}</div>}
       </header>
       <main
         id="main"
         className={cn(
-          'mx-auto w-full max-w-xl flex-1 px-4 pt-4',
+          'mx-auto w-full flex-1 px-4 pt-4',
+          width,
           footer
             ? 'pb-4'
             : withTabBar

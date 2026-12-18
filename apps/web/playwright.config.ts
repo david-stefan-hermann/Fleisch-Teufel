@@ -24,7 +24,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-iphone',
-      testIgnore: /ios-layout/,
+      testIgnore: /ios-layout|desktop-/,
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },
     {
@@ -32,6 +32,12 @@ export default defineConfig({
       name: 'webkit-iphone',
       testMatch: /ios-layout/,
       use: { ...devices['iPhone 15'] },
+    },
+    {
+      // A computer: the wide history view (`/progress/verlauf`).
+      name: 'chromium-desktop',
+      testMatch: /desktop-/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],
   webServer: {

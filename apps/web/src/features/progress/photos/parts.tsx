@@ -1,11 +1,11 @@
-import { Check, Eye, EyeOff, Plus } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Plus, Upload } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { useDb } from '@/app/session';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toggleRevealed, useRevealed } from './reveal';
-import { pickProgressPhotos } from './upload';
+import { pickProgressPhotos, useUploadQueue } from './upload';
 
 /** "Gesichert": both images are on the server and the record went up. */
 export function SavedBadge({ className }: { className?: string }) {
@@ -46,6 +46,8 @@ export function RevealButton() {
 export function AddPhotosButton({ stay = false }: { stay?: boolean }) {
   const db = useDb();
   const navigate = useNavigate();
+  // The wide view stays on its page: the icon turns while photos are read and stored.
+  const busy = useUploadQueue().waiting > 0;
   return (
     <Button
       variant="ghost"
@@ -55,7 +57,13 @@ export function AddPhotosButton({ stay = false }: { stay?: boolean }) {
         pickProgressPhotos(db, stay ? undefined : () => void navigate({ to: '/progress/photos/upload' }))
       }
     >
-      <Plus aria-hidden />
+      {!stay ? (
+        <Plus aria-hidden />
+      ) : busy ? (
+        <Loader2 aria-hidden className="motion-safe:animate-spin" />
+      ) : (
+        <Upload aria-hidden />
+      )}
     </Button>
   );
 }

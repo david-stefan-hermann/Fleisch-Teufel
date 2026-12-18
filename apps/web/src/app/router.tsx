@@ -70,6 +70,24 @@ const validateMeal = (s: Record<string, unknown>): MealSearch => ({
   ...clean({ dm: dmParam(s.dm) }),
 });
 
+export const VERLAUF_VIEWS = ['verlauf', 'vergleich', 'zeitraffer', 'galerie'] as const;
+export type VerlaufView = (typeof VERLAUF_VIEWS)[number];
+export const VERLAUF_RANGES = ['1m', '3m', '6m', '1j', 'alles'] as const;
+export type VerlaufRange = (typeof VERLAUF_RANGES)[number];
+export interface VerlaufSearch {
+  view?: VerlaufView;
+  range?: VerlaufRange;
+  /** Pose filter of comparison, time lapse and gallery (a pose name; missing = all). */
+  pose?: string;
+  /** Photo ids of the comparison. */
+  a?: string;
+  b?: string;
+  /** Photo id of the big view. */
+  foto?: string;
+}
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
+  list.includes(v as T) ? (v as T) : undefined;
+
 type Opt<T> = { [K in keyof T]?: T[K] };
 /** Drops undefined keys so optional params stay out of the URL. */
 function clean<T extends Record<string, unknown>>(o: T): Opt<T> {
@@ -272,6 +290,20 @@ export const routes = {
   progressPhoto: createRoute({
     ...r('/progress/photos/$photoId'),
     component: lazyRouteComponent(() => import('@/features/progress/photos/PhotoPage'), 'PhotoPage'),
+  }),
+  verlauf: createRoute({
+    ...r('/progress/verlauf'),
+    // The history view on a wide screen. View and range switch with `replace`, `foto` (big view) is pushed.
+    validateSearch: (s: Record<string, unknown>): VerlaufSearch =>
+      clean({
+        view: oneOf(VERLAUF_VIEWS, s.view),
+        range: oneOf(VERLAUF_RANGES, s.range),
+        pose: strParam(s.pose),
+        a: strParam(s.a),
+        b: strParam(s.b),
+        foto: strParam(s.foto),
+      }),
+    component: lazyRouteComponent(() => import('@/features/progress/verlauf/VerlaufPage'), 'VerlaufPage'),
   }),
   exercise: createRoute({
     ...r('/exercise'),

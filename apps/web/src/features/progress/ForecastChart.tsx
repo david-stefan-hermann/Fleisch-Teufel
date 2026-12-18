@@ -1,7 +1,8 @@
 import { addDays, BAND_Z } from '@ft/shared';
-import { useCallback, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
+import { Band, Dash, Dot, LegendRow, Line } from './chartLegend';
 import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -400,57 +401,6 @@ export function ForecastChart({
       </figcaption>
       <ScreenReaderTable model={model} title={title} />
     </figure>
-  );
-}
-
-function LegendRow({ swatch, label, children }: { swatch: ReactNode; label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="flex items-center gap-1.5 text-muted-foreground">
-        {swatch}
-        {label}
-      </dt>
-      <dd className="font-semibold">{children}</dd>
-    </>
-  );
-}
-
-function Line({ color, thick }: { color: string; thick?: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={`inline-block w-3.5 rounded-full ${thick ? 'h-[3px]' : 'h-0.5'}`}
-      style={{ background: color }}
-    />
-  );
-}
-
-function Dash({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-block w-3.5 border-t-2 border-dashed"
-      style={{ borderColor: color }}
-    />
-  );
-}
-
-function Dot() {
-  return (
-    <span
-      aria-hidden
-      className="mx-[3px] inline-block size-2 rounded-full border-2 border-muted-foreground"
-    />
-  );
-}
-
-function Band({ opacity, color = 'var(--forecast)' }: { opacity: number; color?: string }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-block h-2.5 w-3.5 rounded-sm"
-      style={{ background: color, opacity }}
-    />
   );
 }
 

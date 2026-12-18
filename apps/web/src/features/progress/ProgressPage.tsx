@@ -13,8 +13,8 @@ import {
   round,
   type WeightEntry,
 } from '@ft/shared';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { CalendarDays, Plus, Scale } from 'lucide-react';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { CalendarDays, Monitor, Plus, Scale } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DisclosureRow, rowClass } from '@/components/tappable';
@@ -39,6 +39,7 @@ import { TapeMeasure } from '@/components/TapeMeasure';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
+import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { ExpenditureCard } from './ExpenditureCard';
@@ -69,6 +70,7 @@ export function ProgressPage() {
   const settings = useSettings();
   const goals = useGoals();
   const range = RANGES.find((r) => r.id === search.range) ?? RANGES[1];
+  const wide = useMediaQuery(WIDE_QUERY);
   const [editing, setEditing] = useState<WeightEntry | null>(null);
   // The list shows the newest entries; older ones come in pages (every entry stays editable).
   const [shown, setShown] = useState(60);
@@ -210,9 +212,18 @@ export function ProgressPage() {
     <Page
       title="Fortschritt"
       actions={
-        <Button variant="ghost" size="icon" onClick={() => setLogOpen(true)} aria-label="Gewicht eintragen">
-          <Plus aria-hidden />
-        </Button>
+        <>
+          {wide && (
+            <Button variant="ghost" size="icon" asChild>
+              <Link to="/progress/verlauf" aria-label="Großansicht">
+                <Monitor aria-hidden />
+              </Link>
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" onClick={() => setLogOpen(true)} aria-label="Gewicht eintragen">
+            <Plus aria-hidden />
+          </Button>
+        </>
       }
     >
       {weights && weights.length === 0 ? (
