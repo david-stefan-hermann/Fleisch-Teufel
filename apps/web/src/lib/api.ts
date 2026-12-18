@@ -182,10 +182,13 @@ export function errorMessage(e: unknown): string {
         return 'Erinnerungen sind auf dem Server nicht eingerichtet.';
       case 'push_endpoint':
         return 'Dieser Push-Dienst wird nicht unterstützt.';
+      case 'media_quota':
+        return 'Speicher für Fotos voll';
       default:
         return `Fehler (${e.status}). Versuche es erneut.`;
     }
   }
+  if (e instanceof Error && e.message === 'media_quota') return 'Speicher für Fotos voll';
   const name = e instanceof Error ? e.name : '';
   if (/Quota/i.test(name))
     return 'Der Speicher des Geräts ist voll. Lösche Fotos oder Apps und versuche es erneut.';

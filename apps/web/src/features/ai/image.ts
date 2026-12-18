@@ -3,19 +3,29 @@
  * job, small enough for mobile data, IndexedDB and the API's image limits. EXIF orientation is applied.
  *
  * Two limits apply, the stricter one wins: the pixel budget of the preset and 1080p (long edge at
- * most 1920 px, short edge at most 1080 px). Images are never upscaled.
+ * most 1920 px, short edge at most 1080 px). Progress photos are the exception: their presets give
+ * `maxSide` (the long edge) instead, without the 1080p bound. Images are never upscaled.
  */
 
 /** Long and short edge of 1080p, the upper bound for every stored or sent photo. */
 export const MAX_LONG_EDGE = 1920;
 export const MAX_SHORT_EDGE = 1080;
 
-export interface ImagePreset {
+/** Pixel budget and 1080p (meal photos, labels). */
+export interface PixelPreset {
   /** Pixel budget (width × height). */
   maxPixels: number;
   /** JPEG quality, 0 to 1. */
   quality: number;
 }
+
+/** Long edge only (progress photos: kept as the person's copy, so in good resolution). */
+export interface SidePreset {
+  maxSide: number;
+  quality: number;
+}
+
+export type ImagePreset = PixelPreset | SidePreset;
 
 export const IMAGE_PRESETS = {
   /** Plate photo for the AI analysis (also kept as the meal or diary photo). */
@@ -27,10 +37,26 @@ export const IMAGE_PRESETS = {
    * 1080p bound a 4:3 photo ends at 1440 × 1080.
    */
   label: { maxPixels: 2_000_000, quality: 0.85 },
+  /** Progress photo: the app is where it is kept (the person deletes it from the gallery). */
+  progress: { maxSide: 2560, quality: 0.88 },
+  /** Thumbnail of a progress photo (lists, the photo bar of the chart, offline). */
+  progressThumb: { maxSide: 640, quality: 0.8 },
 } satisfies Record<string, ImagePreset>;
 
-/** Target size of a `w` × `h` image within `maxPixels` and 1080p, keeping the aspect ratio. */
-export function fitSize(w: number, h: number, maxPixels: number): { width: number; height: number } {
+/**
+ * Target size of a `w` × `h` image, keeping the aspect ratio: within a pixel budget and 1080p (a
+ * number or a `PixelPreset`), or within the long edge of a `SidePreset`.
+ */
+export function fitSize(
+  w: number,
+  h: number,
+  limit: number | ImagePreset,
+): { width: number; height: number } {
+  if (typeof limit === 'object' && 'maxSide' in limit) {
+    const scale = Math.min(1, limit.maxSide / Math.max(w, h));
+    return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+  }
+  const maxPixels = typeof limit === 'number' ? limit : limit.maxPixels;
   const long = Math.max(w, h);
   const short = Math.min(w, h);
   const scale = Math.min(1, Math.sqrt(maxPixels / (w * h)), MAX_LONG_EDGE / long, MAX_SHORT_EDGE / short);
@@ -44,14 +70,33 @@ export function fitSize(w: number, h: number, maxPixels: number): { width: numbe
 
 export async function compressImage(file: Blob, preset: ImagePreset = IMAGE_PRESETS.analysis): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const { width, height } = fitSize(bitmap.width, bitmap.height, preset.maxPixels);
+  try {
+    return (await encodeBitmap(bitmap, preset)).blob;
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * Draws a decoded image at the preset's size and encodes it as JPEG (`quality` overrides the
+ * preset's). The bitmap stays open: one decode serves several sizes (progress photo and thumbnail).
+ */
+export async function encodeBitmap(
+  bitmap: ImageBitmap,
+  preset: ImagePreset,
+  quality = preset.quality,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const { width, height } = fitSize(bitmap.width, bitmap.height, preset);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/jpeg', preset.quality),
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/jpeg', quality),
   );
+  // iOS keeps canvas memory until the canvas is shrunk: free it before the next photo.
+  canvas.width = 0;
+  canvas.height = 0;
+  return { blob, width, height };
 }

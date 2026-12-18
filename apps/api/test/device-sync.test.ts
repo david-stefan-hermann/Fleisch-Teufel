@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { photos as photoRows, syncTables } from '../src/db/schema.js';
 import { UserDb } from '../../web/src/db/dexie';
 import { loadPhoto, pruneLocalPhotos, storePhoto } from '../../web/src/db/photos';
+import { LOCAL_FULL_KEEP_MS, loadProgressThumb, pruneProgressMedia } from '../../web/src/db/progressMedia';
+import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
 import { logItems } from '../../web/src/db/entries';
@@ -773,5 +775,110 @@ describe('device ↔ server sync', () => {
     expect(await a.db.outbox.count()).toBe(0);
     expect(await a.db.foodEntries.toArray()).toEqual(before);
     expect(resets).toHaveLength(1);
+  });
+
+  describe('progress photos', () => {
+    const jpegBytes = (n: number) => {
+      const b = new Uint8Array(n);
+      b.set([0xff, 0xd8, 0xff, 0xe0]);
+      for (let i = 4; i < n; i++) b[i] = i % 200;
+      return b.buffer;
+    };
+    const add = (db: UserDb) =>
+      addProgressPhoto(db, {
+        full: jpegBytes(3000),
+        thumb: jpegBytes(300),
+        width: 1920,
+        height: 2560,
+        takenAt: '2026-12-03T01:30',
+        takenAtSource: 'exif',
+        dayStartHour: 5,
+      });
+
+    it('uploads thumbnail and image before the record, another device fetches the thumbnail', async () => {
+      const calls: string[] = [];
+      const phone = device('progress-phone', { calls });
+      const laptop = device('progress-laptop');
+      const id = await add(phone.db);
+      const photo = (await phone.db.progressPhotos.get(id))!;
+      expect(photo.date).toBe('2026-12-02');
+      expect(await progressPhotoSaved(phone.db, photo)).toBe(false);
+      await phone.engine.sync();
+      expect(await progressPhotoSaved(phone.db, photo)).toBe(true);
+      const media = calls.filter((c) => c.startsWith('/api/progress-media/'));
+      expect(media).toEqual([`/api/progress-media/${photo.thumbId}`, `/api/progress-media/${photo.mediaId}`]);
+      expect(calls.indexOf(media[1]!)).toBeLessThan(calls.indexOf('/api/sync/push'));
+      expect((await phone.db.progressMedia.get(photo.mediaId))?.uploadedAt).toBeGreaterThan(0);
+
+      await laptop.engine.sync();
+      expect(await laptop.db.progressPhotos.get(id)).toEqual(await phone.db.progressPhotos.get(id));
+      // a photo from elsewhere counts as saved
+      expect(await progressPhotoSaved(laptop.db, photo)).toBe(true);
+      const blob = await loadProgressThumb(laptop.db, id, photo.thumbId, server);
+      expect((await blob!.arrayBuffer()).byteLength).toBe(300);
+      expect((await laptop.db.progressMedia.get(photo.thumbId))?.uploaded).toBe(1);
+      expect(await loadProgressThumb(laptop.db, id, 'missing-0000001', server)).toBeNull();
+    });
+
+    it('stops at an expired session and keeps the record queued', async () => {
+      const a = device('progress-401');
+      a.engine = new SyncEngine(a.db, {
+        fetch: async (path, init) =>
+          path.startsWith('/api/progress-media/') ? new Response(null, { status: 401 }) : server(path, init),
+      });
+      const id = await add(a.db);
+      await expect(a.engine.sync()).rejects.toThrow('HTTP 401');
+      expect(a.engine.getState().status).toBe('unauthorized');
+      expect(await a.db.outbox.get(`progressPhotos:${id}`)).toBeTruthy();
+      const media = await a.db.progressMedia.where('photoId').equals(id).toArray();
+      expect(media.map((m) => m.uploaded)).toEqual([0, 0]);
+    });
+
+    it('a new epoch queues again only media that still have their bytes', async () => {
+      const a = device('progress-epoch');
+      const id = await add(a.db);
+      await a.engine.sync();
+      const photo = (await a.db.progressPhotos.get(id))!;
+      const old = Date.now() - LOCAL_FULL_KEEP_MS - 1000;
+      await a.db.progressMedia.update(photo.mediaId, { uploadedAt: old });
+      expect(await pruneProgressMedia(a.db)).toBe(1);
+      expect((await a.db.progressMedia.get(photo.mediaId))?.bytes).toBeUndefined();
+      expect((await a.db.progressMedia.get(photo.thumbId))?.bytes).toBeTruthy();
+      await a.db.kv.put({ key: 'sync.epoch', value: 'old' });
+      await a.engine.pull();
+      expect((await a.db.progressMedia.get(photo.thumbId))?.uploaded).toBe(0);
+      expect((await a.db.progressMedia.get(photo.mediaId))?.uploaded).toBe(1);
+      await a.engine.sync();
+      expect((await a.db.progressMedia.get(photo.thumbId))?.uploaded).toBe(1);
+    });
+
+    it('keeps big images for two weeks after the upload, thumbnails always, drops purged photos', async () => {
+      const a = device('progress-prune');
+      const keep = await add(a.db);
+      const purged = await add(a.db);
+      const waiting = await add(a.db);
+      await a.engine.sync();
+      const p1 = (await a.db.progressPhotos.get(keep))!;
+      // 13 days: stays
+      await a.db.progressMedia.update(p1.mediaId, { uploadedAt: Date.now() - 13 * 24 * 3600_000 });
+      await removePhotos(a.db, [purged]);
+      const p2 = (await a.db.progressPhotos.get(purged))!;
+      await a.db.progressPhotos.update(purged, { purgedAt: 5 });
+      const p3 = (await a.db.progressPhotos.get(waiting))!;
+      await a.db.progressMedia
+        .where('photoId')
+        .equals(waiting)
+        .modify({ uploaded: 0, uploadedAt: undefined });
+      expect(await pruneProgressMedia(a.db)).toBe(2);
+      expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeTruthy();
+      expect(await a.db.progressMedia.get(p2.mediaId)).toBeUndefined();
+      expect(await a.db.progressMedia.get(p2.thumbId)).toBeUndefined();
+      expect((await a.db.progressMedia.get(p3.mediaId))?.bytes).toBeTruthy();
+      // 15 days: only the thumbnail keeps its bytes
+      await a.db.progressMedia.update(p1.mediaId, { uploadedAt: Date.now() - 15 * 24 * 3600_000 });
+      expect(await pruneProgressMedia(a.db)).toBe(1);
+      expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeUndefined();
+      expect((await a.db.progressMedia.get(p1.thumbId))?.bytes).toBeTruthy();
+    });
   });
 });

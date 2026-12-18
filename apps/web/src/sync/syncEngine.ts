@@ -10,7 +10,8 @@
  *         A local version that is newer than the incoming one (pending upload) is kept.
  *   epoch: the server names its database epoch in every pull. A new epoch or a `reset` answer (cursor
  *         above anything the server handed out) means the database was restored from a backup: every
- *         own record goes into the outbox again, photos are uploaded again, then the pull starts at 0.
+ *         own record goes into the outbox again, photos (and progress media still on the device) are
+ *         uploaded again, then the pull starts at 0.
  *
  * Runs on start, when the app becomes visible, when the device comes online, shortly after
  * local writes and on demand. iOS has no Background Sync, so there is no service-worker sync.
@@ -32,6 +33,7 @@ import {
 import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
+import { MediaHttpError, pruneProgressMedia, uploadPendingProgressMedia } from '../db/progressMedia';
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error' | 'unauthorized';
 
@@ -250,9 +252,13 @@ export class SyncEngine {
         } while (this.again);
         // Records went both ways; a photo that could not be uploaded is reported now, retried next run.
         if (photoError)
-          throw photoError instanceof PhotoHttpError ? new HttpError(photoError.status) : photoError;
+          throw photoError instanceof PhotoHttpError || photoError instanceof MediaHttpError
+            ? new HttpError(photoError.status)
+            : photoError;
         // Uploaded photos nothing references any more (deleted on another device) leave this device too.
         await pruneLocalPhotos(this.db);
+        // Big progress images on the server for two weeks keep only their thumbnail here.
+        await pruneProgressMedia(this.db);
         const now = Date.now();
         await this.db.kv.put({ key: LAST_SYNC_KEY, value: now });
         this.set({ status: 'idle', lastSyncAt: now, pending: await this.db.outbox.count() });
@@ -305,6 +311,9 @@ export class SyncEngine {
     // (429 after many analyses, 5xx) is reported after the records went through, not instead.
     const photos = await uploadPendingPhotos(this.db, this.doFetch);
     if (photos.error instanceof PhotoHttpError && photos.error.status === 401) throw new HttpError(401);
+    // Progress photos the same way: their media before the records that name them.
+    const media = await uploadPendingProgressMedia(this.db, this.doFetch);
+    if (media.error instanceof MediaHttpError && media.error.status === 401) throw new HttpError(401);
     let pushed = 0;
     let rejectedCount = 0;
     for (;;) {
@@ -372,7 +381,7 @@ export class SyncEngine {
       rejectedCount += result.rejected.filter((r) => r.error !== CLOCK_AHEAD).length;
       if (items.length < MAX_PUSH_RECORDS) break;
     }
-    return { pushed, rejected: rejectedCount, photoError: photos.error };
+    return { pushed, rejected: rejectedCount, photoError: photos.error ?? media.error };
   }
 
   async pull(): Promise<number> {
@@ -443,7 +452,13 @@ export class SyncEngine {
     let records = 0;
     await this.db.transaction(
       'rw',
-      [this.db.outbox, this.db.kv, this.db.photos, ...tables.map((t) => this.db.syncTable(t))],
+      [
+        this.db.outbox,
+        this.db.kv,
+        this.db.photos,
+        this.db.progressMedia,
+        ...tables.map((t) => this.db.syncTable(t)),
+      ],
       async () => {
         await this.db.kv.delete(CURSOR_KEY);
         await this.db.kv.put({ key: EPOCH_KEY, value: epoch });
@@ -456,6 +471,13 @@ export class SyncEngine {
         }
         // Photos the server refused for good (2) stay refused.
         await this.db.photos.where('uploaded').equals(1).modify({ uploaded: 0 });
+        // Progress media too, as far as this device still has their bytes (big images go after
+        // two weeks: older ones are back only as far as the restored backup holds them).
+        await this.db.progressMedia
+          .where('uploaded')
+          .equals(1)
+          .filter((m) => !!m.bytes)
+          .modify({ uploaded: 0 });
       },
     );
     this.again = true;

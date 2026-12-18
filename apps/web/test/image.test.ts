@@ -24,7 +24,7 @@ describe('fitSize (pixel budget and 1080p, the stricter wins)', () => {
   });
 
   it('every preset stays within 1080p and its budget for common camera sizes', () => {
-    for (const preset of Object.values(IMAGE_PRESETS))
+    for (const preset of [IMAGE_PRESETS.analysis, IMAGE_PRESETS.mealPhoto, IMAGE_PRESETS.label])
       for (const [w, h] of [
         [4032, 3024],
         [3024, 4032],
@@ -37,5 +37,21 @@ describe('fitSize (pixel budget and 1080p, the stricter wins)', () => {
         expect(Math.min(width, height)).toBeLessThanOrEqual(1080);
         expect(width * height).toBeLessThanOrEqual(preset.maxPixels * 1.01);
       }
+  });
+});
+
+describe('fitSize with a long edge (progress photos)', () => {
+  it('scales the long edge to maxSide without the 1080p bound', () => {
+    expect(fitSize(4032, 3024, IMAGE_PRESETS.progress)).toEqual({ width: 2560, height: 1920 });
+    expect(fitSize(3024, 4032, IMAGE_PRESETS.progress)).toEqual({ width: 1920, height: 2560 });
+    expect(fitSize(3024, 4032, IMAGE_PRESETS.progressThumb)).toEqual({ width: 480, height: 640 });
+  });
+
+  it('never upscales', () => {
+    expect(fitSize(1200, 1600, IMAGE_PRESETS.progress)).toEqual({ width: 1200, height: 1600 });
+  });
+
+  it('takes a pixel preset like its budget', () => {
+    expect(fitSize(4032, 3024, IMAGE_PRESETS.analysis)).toEqual(fitSize(4032, 3024, 1_000_000));
   });
 });

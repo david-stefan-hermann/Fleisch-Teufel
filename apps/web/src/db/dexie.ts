@@ -8,6 +8,7 @@
  */
 import Dexie, { type EntityTable, type Table } from 'dexie';
 import type { LocalPhoto } from './photos';
+import type { LocalProgressMedia } from './progressMedia';
 import type {
   AiAnalysisResult,
   AssistantOp,
@@ -27,6 +28,7 @@ import type {
   Goal,
   Meal,
   Portion,
+  ProgressPhoto,
   Settings,
   SyncTable,
   WeightEntry,
@@ -262,6 +264,7 @@ export class UserDb extends Dexie {
   exerciseTemplates!: EntityTable<ExerciseTemplate, 'id'>;
   weightEntries!: EntityTable<WeightEntry, 'id'>;
   dayNotes!: EntityTable<DayNote, 'id'>;
+  progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
   outbox!: EntityTable<OutboxItem, 'key'>;
   foodCache!: EntityTable<CachedFood, 'id'>;
   aiQueue!: EntityTable<AiQueueItem, 'localId'>;
@@ -271,6 +274,7 @@ export class UserDb extends Dexie {
   aiPhotos!: EntityTable<AiPhoto, 'id'>;
   assistantTurns!: EntityTable<AssistantTurn, 'localId'>;
   assistantSkins!: EntityTable<AssistantSkin, 'id'>;
+  progressMedia!: EntityTable<LocalProgressMedia, 'id'>;
 
   /**
    * Server clock minus this device's clock (ms), measured by the sync engine. Local versions are
@@ -312,6 +316,8 @@ export class UserDb extends Dexie {
     this.version(6).stores({ assistantTurns: '++localId, createdAt, status', assistantSkins: 'id' });
     // v7: the meals of a day. `foodEntries.diaryMealId` needs no index, a day is read by `date`.
     this.version(7).stores({ diaryMeals: 'id, date' });
+    // v8: progress photos (synced) and their media on this device (bytes, upload state).
+    this.version(8).stores({ progressPhotos: 'id, date', progressMedia: 'id, uploaded, photoId' });
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {

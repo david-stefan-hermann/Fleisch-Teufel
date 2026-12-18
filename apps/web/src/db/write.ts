@@ -17,7 +17,13 @@ import type { UserDb } from './dexie';
  * Tables whose tombstones show in the trash and can be removed from it for good ("Papierkorb leeren"):
  * the record gets `purgedAt` and stays a tombstone for the sync.
  */
-export const PURGEABLE_TABLES = ['weightEntries', 'meals', 'exerciseTemplates', 'exerciseEntries'] as const;
+export const PURGEABLE_TABLES = [
+  'weightEntries',
+  'meals',
+  'exerciseTemplates',
+  'exerciseEntries',
+  'progressPhotos',
+] as const;
 export type PurgeableTable = (typeof PURGEABLE_TABLES)[number];
 
 function isPurgeable(table: SyncTable): table is PurgeableTable {
