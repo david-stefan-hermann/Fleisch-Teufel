@@ -15,9 +15,11 @@ async function register(page: Page) {
 /** A settings record as an app version before the progress photos stored it: no field `poses` at all. */
 async function storeOldSettings(page: Page) {
   // The device database is opened a moment after the registration answered.
-  await page.waitForFunction(async () =>
-    (await indexedDB.databases()).some((d) => d.name?.startsWith('ft-user-')),
-  );
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name?.startsWith('ft-user-'))),
+    )
+    .toBe(true);
   await page.evaluate(async () => {
     const dbs = await indexedDB.databases();
     const name = dbs.find((d) => d.name?.startsWith('ft-user-'))!.name!;
