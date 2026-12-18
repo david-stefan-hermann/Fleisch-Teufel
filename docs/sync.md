@@ -22,11 +22,11 @@ Geräts gewinnt. Gegen den Server entscheidet dieselbe LWW-Regel: eine Änderung
 Sicherung ist neuer und gewinnt, Gelöschtes bleibt gelöscht. Grabsteine der Sicherung werden übersprungen.
 
 Grabsteine werden nie entfernt. Darauf baut der **Papierkorb** (Mehr → Papierkorb, `apps/web/src/db/trash.ts`)
-auf: er zeigt gelöschte Gewichtseinträge, Schritte, Meals und gespeicherte Trainings (`exerciseTemplates`), „Wiederherstellen“ ist ein normaler Schreibvorgang
+auf: er zeigt gelöschte Gewichtseinträge, Schritte, Meals, gespeicherte Trainings (`exerciseTemplates`) und Fortschrittsfotos (`progressPhotos`), „Wiederherstellen“ ist ein normaler Schreibvorgang
 (`restoreRecord`: `deleted: false` mit neuer Version) und erreicht so alle Geräte. „Endgültig löschen“
 („Alle löschen“ je Abschnitt, „Papierkorb leeren“) entfernt den Grabstein nicht, weil das Protokoll kein
 Purge kennt: es setzt das synchronisierte Feld `purgedAt` (Epoch-ms, `purgeRecords` in einer Transaktion,
-eine neue Version wie jede Änderung) auf `weightEntries`, `meals`, `exerciseTemplates` und `exerciseEntries`
+eine neue Version wie jede Änderung) auf `weightEntries`, `meals`, `exerciseTemplates`, `exerciseEntries` und `progressPhotos`
 (`PURGEABLE_TABLES` in `apps/web/src/db/write.ts`). Der Papierkorb zeigt nur `deleted && !purgedAt`. Jeder
 Schreibvorgang, der einen Datensatz lebendig macht (Wiederherstellen, neues Gewicht am selben Tag), setzt
 `purgedAt` auf `null`; wird er später wieder gelöscht, steht er wieder im Papierkorb. LWW entscheidet
@@ -229,6 +229,28 @@ lädt offene Fotos **vor** dem Push hoch, damit ein Meal nie vor seinem Foto auf
 ankommt. Schlägt ein Upload fehl (Netz, 5xx, 429), werden die übrigen Fotos trotzdem versucht und die
 Datensätze trotzdem gepusht; der Fehler erscheint danach im Sync-Status und der Upload wird beim nächsten
 Lauf wiederholt. Andere Geräte laden ein Foto beim ersten Anzeigen und behalten es lokal.
+
+## Fortschrittsfotos
+
+Der Datensatz `progressPhotos` (Aufnahmezeit `takenAt` als Ortszeit `yyyy-MM-ddTHH:mm`, App-Tag `date`, Quelle
+`takenAtSource` exif/file/manual, `pose`, `mediaId`, `thumbId`, Maße und Größe, `purgedAt`) synchronisiert wie
+jeder andere (LWW, Grabstein, Papierkorb). Die Posen, die angeboten werden, stehen in `settings.poses` (`null` =
+die Standardliste); ein Foto behält seine Pose, auch wenn sie aus der Liste verschwindet.
+
+Die Bilder (großes Bild bis 2 560 px und Vorschaubild 640 px, beide JPEG) laufen wie die Meal-Fotos neben dem
+Datensatz-Sync: `PUT/HEAD/GET /api/progress-media/:id` (Tabelle `progress_media`, nur für den Besitzer,
+unveränderlich, idempotent, Quota `MEDIA_QUOTA_MB` mit 413 `media_quota`). Auf dem Gerät liegen sie in der
+Dexie-Tabelle `progressMedia` (`uploaded` 0 wartend / 1 hochgeladen / 2 endgültig abgelehnt, `photoId`). Die
+`SyncEngine` lädt nach den Meal-Fotos und **vor** dem Push hoch, je Foto erst das Vorschaubild, dann das große
+Bild; ein 401 bricht ab, ein 413/415/400 lehnt endgültig ab. „Gesichert“ heißt: beide Bilder hochgeladen und
+der Datensatz nicht mehr in der Outbox. Das Gerät behält das große Bild noch 14 Tage nach dem Hochladen
+(`pruneProgressMedia`), danach nur das Vorschaubild; andere Geräte holen das Vorschaubild einmal und zeigen das
+große Bild direkt vom Server (Cache des Browsers). `GET /api/progress-media/archive.zip` liefert alle lebenden
+Fotos als ZIP (Ordner je Monat, Dateinamen wie beim einzelnen Herunterladen).
+
+**Epoche**: bei einem Restore setzt das Gerät nur Bilder mit lokalen Bytes auf „wartend“ zurück. Große Bilder,
+die das Handy nach 14 Tagen schon gelöscht hat, kommen nur so weit zurück, wie der Snapshot sie enthält.
+Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `purgedAt = null` nennt.
 
 ## Was nicht synchronisiert
 

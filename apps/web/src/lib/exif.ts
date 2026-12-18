@@ -231,8 +231,37 @@ export function parseExifDate(b: Uint8Array): string | null {
  * canvas (which has no EXIF and is already upright): an APP1 segment after SOI (after JFIF's APP0
  * when there is one). So downloaded photos sort by their shot date in every gallery.
  */
-export function writeExifDate(jpeg: Uint8Array, takenAt: string): Uint8Array {
-  if (!isJpeg(jpeg)) return jpeg;
+/** The JPEG without its EXIF segments (APP1 "Exif") among the leading APPn segments. */
+function withoutExif(jpeg: Uint8Array): Uint8Array {
+  const keep: Uint8Array[] = [jpeg.subarray(0, 2)];
+  let at = 2;
+  let dropped = false;
+  while (at + 4 <= jpeg.length && jpeg[at] === 0xff && jpeg[at + 1]! >= 0xe0 && jpeg[at + 1]! <= 0xef) {
+    const end = at + 2 + ((jpeg[at + 2]! << 8) | jpeg[at + 3]!);
+    const exif =
+      jpeg[at + 1] === 0xe1 &&
+      jpeg[at + 4] === 0x45 &&
+      jpeg[at + 5] === 0x78 &&
+      jpeg[at + 6] === 0x69 &&
+      jpeg[at + 7] === 0x66;
+    if (exif) dropped = true;
+    else keep.push(jpeg.subarray(at, end));
+    at = end;
+  }
+  if (!dropped) return jpeg;
+  keep.push(jpeg.subarray(at));
+  const out = new Uint8Array(keep.reduce((n, k) => n + k.length, 0));
+  let o = 0;
+  for (const k of keep) {
+    out.set(k, o);
+    o += k.length;
+  }
+  return out;
+}
+
+export function writeExifDate(source: Uint8Array, takenAt: string): Uint8Array {
+  if (!isJpeg(source)) return source;
+  const jpeg = withoutExif(source);
   const value = `${takenAt.slice(0, 4)}:${takenAt.slice(5, 7)}:${takenAt.slice(8, 10)} ${takenAt.slice(11, 16)}:00`;
   const tiff = new Uint8Array(76);
   const v = new DataView(tiff.buffer);

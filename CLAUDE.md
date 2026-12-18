@@ -803,6 +803,35 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   The date checks of `host.ts` count from `ctx.today`; `get_day` answers "in the prompt" for every sent day. The
   result text names a day that is not today (`dayLabel` in `execute.ts`).
 
+- Progress photos (plan `docs/plans/2026-12-fortschrittsfotos.md`, mockup v5): synced `progressPhotos` (`takenAt` local
+  `yyyy-MM-ddTHH:mm`, `date` the app day via `dateOfTakenAt`, `takenAtSource` exif/file/manual, optional `pose`,
+  `mediaId`/`thumbId`, `purgedAt`), offered poses in `settings.poses` (null = `DEFAULT_POSES`; a photo keeps a pose
+  that left the list, filters use `posesInUse`). Pure helpers in shared `progressPhotos.ts`. Images (JPEG, 2 560 px
+  0.88 and 640 px thumbnail, `IMAGE_PRESETS.progress`/`progressThumb`, `encodeBitmap`; date from `lib/exif.ts`:
+  JPEG and HEIC, else the file date) live in Dexie `progressMedia` and go up in `SyncEngine.push` before the
+  records (`uploadPendingProgressMedia`, thumbnail first; API `routes/progressMedia.ts`, quota `MEDIA_QUOTA_MB`,
+  toast "Speicher für Fotos voll" via `onMediaQuota`); the big image stays on the device 14 days
+  (`pruneProgressMedia`), other devices fetch thumbnails once and show the big image from the server
+  (`ProgressImage`). Write only through `db/progressPhotos.ts`. On the phone (section "Fotos" at the end of
+  `/progress`, `/progress/photos`, `/progress/photos/upload`, `/progress/photos/$photoId`, Mehr → Posen, trash
+  section "Fotos") photos are blurred until the eye (`reveal.ts`, back to blurred when the app is hidden); the
+  photo page and the wide view show them sharp. "Gesichert" = both images uploaded and the record out of the
+  outbox (`progressPhotoSaved`). Downloads are named `downloadName` and carry the EXIF date (`writeExifDate`);
+  `GET /api/progress-media/archive.zip` streams all of them (`zip.ts`). Never sent to the AI, the day image, CSV
+  or reports.
+- History on a computer (`/progress/verlauf`, `features/progress/verlauf`): only offered as the header icon
+  "Großansicht" on `/progress` while `useMediaQuery(WIDE_QUERY)` (1024 px); `Page wide` (`max-w-7xl`). Search
+  params `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and
+  Galerie), `pose`, `a`/`b`, `foto` (big view, pushed: back or Esc closes). Data in one hook
+  (`useVerlaufData`, `useDailyRows`). A: weight chart as own SVG (pure model `verlaufChart.ts`: `dayAxis`,
+  `thinThumbs` 50 px, `axisTicks`) with the photo bar, trend, weigh-ins, creatine areas and today's forecast of
+  the weight model, the kcal per week (`weeklyKcal`) below with the same x axis; mouse chooses the day, click
+  holds it ("festgehalten"), arrow keys move it; the right panel shows the photo of the day or the last before
+  (the chosen pose stays). B `CompareView` (side by side or slider with pointer capture, marks A and B on the
+  trend strip snap to `nearestInSeries`), C `TimelapseView` (preload four at a time, 350 ms crossfade, speeds
+  1 200/600/250 ms), D `GalleryView` (months, "Alle herunterladen"), E `Lightbox`. E2E project `chromium-desktop`
+  (`desktop-*.spec.ts`, seeds with `e2e/historySeed.ts`).
+
 ## Deployment
 
 On push to `main` (or a manual run), `.github/workflows/ci.yml` runs check and E2E; only then its job `image` calls

@@ -16,22 +16,22 @@ Fortschritt) gesehen und danach diesen Plan bestellt. v4 ergänzt die Seite „P
 
 ## Entscheidungen des Nutzers (2026-12-18)
 
-| Nr. | Frage | Entscheidung |
-| --- | --- | --- |
-| 1 | Auflösung | Höchstens 2560 px an der langen Seite, JPEG mit Qualität 0,88 (etwa 0,6 bis 2 MB). |
-| 2 | Sicherung | Abzeichen „Gesichert“, sobald der Server das Foto hat. „Alle herunterladen“ als ZIP. Keine Nextcloud. |
-| 3 | Offline | Das Handy behält nur Vorschaubilder. Große Fotos lädt es bei Bedarf. |
-| 4 | Mehrere Fotos | Mehrere Fotos pro Tag, die Pose ist optional und nicht jedes Mal gleich. |
-| 5 | Menge | Unter 100 zum Start. Hochladen bei offener App, nach einem Abbruch geht es weiter. |
-| 6 | Zeitstempel | Aus dem Aufnahmedatum. Tag **und** Uhrzeit sind änderbar. |
-| 7 | Inhalt am Rechner | Gewicht, Trend, Kreatin-Phasen, Prognose, kcal pro Woche. Keine Maße. Eine weitere Seite in der App, angeboten nur bei breitem Fenster. |
-| 8 | Funktionen | A, B, C, D Pflicht, E optional. |
-| 9 | Privatsphäre | Am Handy unscharf bis zum Aufdecken. Nie an die KI, nie im Tagesbild, in CSV oder Berichten. |
-| 10 | Ort | Abschnitt „Fotos“ ganz unten auf Fortschritt, unter „Einträge“ (v3). |
-| F1 | Videos | Erst einmal nicht. |
-| F2 | Posen | Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei, dazu eigene. **Eine Liste „Posen“** (keine Trennung in Standard und eigene, v5): jede Pose lässt sich löschen, neue kommen dazu; das ändert nur die Auswahl, Fotos behalten ihre Pose, die Filter zeigen jede Pose, die vorkommt („das betrifft ja dann eh immer nur die Filter“). |
-| F3 | Zeitraffer als Video | Nein. |
-| F4 | Unscharf am Rechner | Nein, am Rechner offen. |
+| Nr. | Frage                | Entscheidung                                                                                                                                                                                                                                                                                                                                |
+| --- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Auflösung            | Höchstens 2560 px an der langen Seite, JPEG mit Qualität 0,88 (etwa 0,6 bis 2 MB).                                                                                                                                                                                                                                                          |
+| 2   | Sicherung            | Abzeichen „Gesichert“, sobald der Server das Foto hat. „Alle herunterladen“ als ZIP. Keine Nextcloud.                                                                                                                                                                                                                                       |
+| 3   | Offline              | Das Handy behält nur Vorschaubilder. Große Fotos lädt es bei Bedarf.                                                                                                                                                                                                                                                                        |
+| 4   | Mehrere Fotos        | Mehrere Fotos pro Tag, die Pose ist optional und nicht jedes Mal gleich.                                                                                                                                                                                                                                                                    |
+| 5   | Menge                | Unter 100 zum Start. Hochladen bei offener App, nach einem Abbruch geht es weiter.                                                                                                                                                                                                                                                          |
+| 6   | Zeitstempel          | Aus dem Aufnahmedatum. Tag **und** Uhrzeit sind änderbar.                                                                                                                                                                                                                                                                                   |
+| 7   | Inhalt am Rechner    | Gewicht, Trend, Kreatin-Phasen, Prognose, kcal pro Woche. Keine Maße. Eine weitere Seite in der App, angeboten nur bei breitem Fenster.                                                                                                                                                                                                     |
+| 8   | Funktionen           | A, B, C, D Pflicht, E optional.                                                                                                                                                                                                                                                                                                             |
+| 9   | Privatsphäre         | Am Handy unscharf bis zum Aufdecken. Nie an die KI, nie im Tagesbild, in CSV oder Berichten.                                                                                                                                                                                                                                                |
+| 10  | Ort                  | Abschnitt „Fotos“ ganz unten auf Fortschritt, unter „Einträge“ (v3).                                                                                                                                                                                                                                                                        |
+| F1  | Videos               | Erst einmal nicht.                                                                                                                                                                                                                                                                                                                          |
+| F2  | Posen                | Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei, dazu eigene. **Eine Liste „Posen“** (keine Trennung in Standard und eigene, v5): jede Pose lässt sich löschen, neue kommen dazu; das ändert nur die Auswahl, Fotos behalten ihre Pose, die Filter zeigen jede Pose, die vorkommt („das betrifft ja dann eh immer nur die Filter“). |
+| F3  | Zeitraffer als Video | Nein.                                                                                                                                                                                                                                                                                                                                       |
+| F4  | Unscharf am Rechner  | Nein, am Rechner offen.                                                                                                                                                                                                                                                                                                                     |
 
 ## Vor dem Start lesen
 
@@ -157,7 +157,7 @@ export const progressPhotoSchema = z.object({
   - `GET /archive.zip` (vor `/:id` registrieren): alle lebenden `progressPhotos` des Nutzers, Ordner `yyyy-MM/`,
     Dateiname `downloadName` (doppelte mit `_2`, `_3`), Methode STORE. Gestreamt: pro Foto eine Abfrage, nie
     alle Bytes gleichzeitig im Speicher. `content-disposition: attachment;
-    filename="fleisch-teufel_fortschrittsfotos_<heute>.zip"`.
+filename="fleisch-teufel_fortschrittsfotos_<heute>.zip"`.
   - `apps/api/src/zip.ts` (neu, ohne Abhängigkeit): `zipStream(entries: AsyncIterable<{ name; date; bytes }>)`
     schreibt Local File Header, Daten, Data Descriptor und am Ende das Central Directory. CRC32 mit `zlib.crc32`
     (Node 22). Dateidatum im DOS-Format aus `takenAt`. Kein ZIP64 (Grenze 4 GB): `MEDIA_QUOTA_MB` über 3 500
@@ -275,27 +275,27 @@ export interface LocalProgressMedia {
 
 ### Element → Vorbild (verbindlich, Regel „gleiche Funktion, gleiches Aussehen“)
 
-| Neues Element | Vorbild |
-| --- | --- |
-| Abschnitt „Fotos“ auf Fortschritt | `Section` mit Titel und Kopf-Aktionen (ghost icon), Fußzeile `FooterRow icon="right"` „Alle Fotos (N)“ |
-| Waagerechte Reihe der Tage | **ohne genaues Vorbild**: Kacheln 76 × 101 px mit `choiceHoverClass`, `overflow-x-auto`; im Statusblock nennen |
-| Auge zum Aufdecken | Kopfsymbol `Eye`/`EyeOff`, ghost icon wie `PasteButton` |
-| Listen „Fotos hochladen“, „Alle Fotos“ | Listen wie `MealsPage` (`rowWithLinkClass`, `ul` mit `divide-y`) |
-| Löschen eines Tages | `SwipeToDelete` mit Rückgängig-Toast |
-| Abzeichen „Gesichert“, „Dateidatum“, Pose | `Badge variant="secondary"` wie „geändert“; „Gesichert“ mit `Check` in `--good-text` |
-| Tag und Uhrzeit antippen | `InlineTarget` wie `MealStamp` |
-| Dialog „Tag und Uhrzeit“ | `MealTimeDialog` (drei `Wheel`: Tag, Stunde, Minute), Knöpfe in `DialogFooter` |
-| Posen | Chips wie die Hinweis-Chips der Analyse, „+ Pose“ als gestrichelter Chip (`dashedAddClass`) |
-| Neue Pose | `NameDialog` wie „Eigener Name“ in `MealNameMenu`, Titel „Neue Pose“ |
-| Seite „Posen“ unter Mehr | `MealNamesPage`, Abschnitt „Eigene Namen“ (Zeilen `min-h-12`, ghost icon `Trash2` in `text-destructive`, `ConfirmDialog`); Zeile auf `/more` wie „Mahlzeiten-Namen“ |
-| „Pose hinzufügen“ | gestrichelter Knopf `dashedAddClass` wie „Mahlzeit hinzufügen“ |
-| Teilen, Herunterladen | `shareOrDownloadFile` aus `features/reports/export.ts` |
-| Papierkorb | neuer Abschnitt „Fotos“ in `/settings/trash` wie „Gewichte“ |
-| Breite Seite | `Page` mit neuer Eigenschaft `wide` (`max-w-7xl`) |
-| Ansichten und Zeitraum | `ToggleGroup` wie der Zeitraum über dem Gewichtsdiagramm |
-| Kennzahlen | Kennzahlenkarte von `/progress` (vier statt drei Spalten) |
-| Diagramme | eigenes SVG nach `ForecastChart` (`niceRange`, `tickStep`, graue Fläche wie `CHART_REGION`, Cursorlinie `--muted-foreground`, Legende `LegendRow`, dafür aus `ForecastChart.tsx` in eine eigene Datei ziehen) |
-| Großansicht | dunkle Fläche in der Seite, keine eigene Route (`foto` als Suchparameter) |
+| Neues Element                             | Vorbild                                                                                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Abschnitt „Fotos“ auf Fortschritt         | `Section` mit Titel und Kopf-Aktionen (ghost icon), Fußzeile `FooterRow icon="right"` „Alle Fotos (N)“                                                                                                        |
+| Waagerechte Reihe der Tage                | **ohne genaues Vorbild**: Kacheln 76 × 101 px mit `choiceHoverClass`, `overflow-x-auto`; im Statusblock nennen                                                                                                |
+| Auge zum Aufdecken                        | Kopfsymbol `Eye`/`EyeOff`, ghost icon wie `PasteButton`                                                                                                                                                       |
+| Listen „Fotos hochladen“, „Alle Fotos“    | Listen wie `MealsPage` (`rowWithLinkClass`, `ul` mit `divide-y`)                                                                                                                                              |
+| Löschen eines Tages                       | `SwipeToDelete` mit Rückgängig-Toast                                                                                                                                                                          |
+| Abzeichen „Gesichert“, „Dateidatum“, Pose | `Badge variant="secondary"` wie „geändert“; „Gesichert“ mit `Check` in `--good-text`                                                                                                                          |
+| Tag und Uhrzeit antippen                  | `InlineTarget` wie `MealStamp`                                                                                                                                                                                |
+| Dialog „Tag und Uhrzeit“                  | `MealTimeDialog` (drei `Wheel`: Tag, Stunde, Minute), Knöpfe in `DialogFooter`                                                                                                                                |
+| Posen                                     | Chips wie die Hinweis-Chips der Analyse, „+ Pose“ als gestrichelter Chip (`dashedAddClass`)                                                                                                                   |
+| Neue Pose                                 | `NameDialog` wie „Eigener Name“ in `MealNameMenu`, Titel „Neue Pose“                                                                                                                                          |
+| Seite „Posen“ unter Mehr                  | `MealNamesPage`, Abschnitt „Eigene Namen“ (Zeilen `min-h-12`, ghost icon `Trash2` in `text-destructive`, `ConfirmDialog`); Zeile auf `/more` wie „Mahlzeiten-Namen“                                           |
+| „Pose hinzufügen“                         | gestrichelter Knopf `dashedAddClass` wie „Mahlzeit hinzufügen“                                                                                                                                                |
+| Teilen, Herunterladen                     | `shareOrDownloadFile` aus `features/reports/export.ts`                                                                                                                                                        |
+| Papierkorb                                | neuer Abschnitt „Fotos“ in `/settings/trash` wie „Gewichte“                                                                                                                                                   |
+| Breite Seite                              | `Page` mit neuer Eigenschaft `wide` (`max-w-7xl`)                                                                                                                                                             |
+| Ansichten und Zeitraum                    | `ToggleGroup` wie der Zeitraum über dem Gewichtsdiagramm                                                                                                                                                      |
+| Kennzahlen                                | Kennzahlenkarte von `/progress` (vier statt drei Spalten)                                                                                                                                                     |
+| Diagramme                                 | eigenes SVG nach `ForecastChart` (`niceRange`, `tickStep`, graue Fläche wie `CHART_REGION`, Cursorlinie `--muted-foreground`, Legende `LegendRow`, dafür aus `ForecastChart.tsx` in eine eigene Datei ziehen) |
+| Großansicht                               | dunkle Fläche in der Seite, keine eigene Route (`foto` als Suchparameter)                                                                                                                                     |
 
 ### Handy (Mockup Bilder 1 bis 6)
 
@@ -472,4 +472,45 @@ Abschnitt „Fotos“, „Alle Fotos (N)“, „Fotos hochladen“, „Weitere F
 
 ## Statusblock
 
-(von der umsetzenden Sitzung zu füllen)
+Umgesetzt am 2026-12-18 von Opus 5.5 in einer Sitzung, ohne Rückfragen (Auftrag des Nutzers: alles selbst
+entscheiden, danach pushen und ausrollen). Blöcke 1 bis 10 vollständig, auch E (Großansicht). Commits
+`e9a0e40` (shared), `d1f16cc` (API), `739921e` (Gerät), `e7dd231` (Handy), `3c48c29` (A Verlauf), `4b57560` (B
+Vergleich), `73b374e` (C Zeitraffer), `1b0bccb` (D Galerie), `e9d8e70` (E Großansicht, Desktop-E2E), danach Doku.
+
+Abweichungen und eigene Entscheidungen:
+
+- **Block 0 entfiel**: kein EXIF-Test auf dem iPhone (der Nutzer wollte keine Rückfragen). `lib/exif.ts` liest
+  deshalb JPEG **und** HEIC (ISO-BMFF `meta`/`iinf`/`iloc`, Exif-Item), Rückfall ist `lastModified` der Datei
+  (Abzeichen „Dateidatum“). Getestet nur mit selbst erzeugten Dateien. **Am iPhone prüfen**: ob Safari beim
+  Auswählen aus der Mediathek das Originaldatum mitgibt (sonst zeigen alle Fotos „Dateidatum“ mit der Zeit der
+  Auswahl).
+- Fortschritt beim Hochladen ist ein unbestimmter Balken (`.upload-bar`), kein Prozentwert (`fetch` meldet
+  keinen Upload-Fortschritt).
+- Fußknopf der Seite „Fotos hochladen“ ist immer „Weitere Fotos“ (statt „Wird hochgeladen …“ im Mockup); der
+  Stand steht darüber („N von M gesichert“).
+- Das Handy behält das große Bild 14 Tage nach dem Hochladen (`LOCAL_FULL_KEEP_MS`), danach nur das
+  Vorschaubild.
+- Die waagerechte Reihe der Tage auf Fortschritt hat kein genaues Vorbild in der App (Kacheln 76 × 101 px mit
+  `choiceHoverClass`).
+- Nach dem ersten Ändern von Tag und Uhrzeit ist die ursprüngliche Aufnahmezeit im Datensatz weg
+  (`takenAtSource: manual`); der Dialog zeigt „Laut Foto“ nur solange die Zeit aus dem Foto stammt.
+- EXIF beim Herunterladen: das Gerät schreibt beim Herunterladen und Teilen die aktuelle Zeit des Fotos ins
+  EXIF (`writeExifDate` ersetzt den alten Block). Das ZIP vom Server enthält die Bilder wie hochgeladen: ihr EXIF
+  trägt die Zeit beim Hochladen, der Dateiname die aktuelle.
+- Die Fotoseiten am Handy haben keine Tab-Leiste (das Mockup zeigte eine auf Bild 1, die Unterseiten sind wie
+  alle Unterseiten der App ohne).
+- ZIP: die Größen stehen im lokalen Kopf (das Archiv wird je Bild erst nach dem Lesen aus PostgreSQL
+  geschrieben), kein Data Descriptor; ohne ZIP64, deshalb höchstens 3 500 MB Quota.
+- Zeile „Posen“ unter Mehr: Symbol `PersonStanding` in beiden Icon-Modi (es gibt keine Teufel-Zeichnung dafür).
+- Der Papierkorb zeigt den Abschnitt „Fotos“ immer (leer: „Keine gelöschten Fotos“), mit dem Auge wie auf
+  Fortschritt.
+- Quota voll: ein Toast „Speicher für Fotos voll“ (`onMediaQuota`), die Bilder bleiben auf dem Gerät abgelehnt
+  (`uploaded: 2`) und das Foto ohne „Gesichert“.
+- Rechner: Ansichten und Zeitraum sitzen rechts im Kopf (das Mockup zeigte die Ansichten in der Mitte). Der
+  Zeitraffer schaltet mit einem `setTimeout` je Bild statt `setInterval` (gleiches Verhalten, das letzte Bild
+  steht noch einen Takt). Die Wahl „Nebeneinander“/„Schieber“ steht nicht in der URL.
+- Die Großansicht blättert in der Galerie durch die Fotos der Galerie (Zeitraum und Pose), sonst durch alle
+  Fotos; geöffnet wird sie aus der Galerie, dem großen Bild der rechten Spalte im Verlauf und den Bildern im
+  Vergleich (Nebeneinander). Ein Klick auf ein Vorschaubild der Fotoleiste hält dessen Tag fest (wie geplant).
+- Der Monitor-Link „Großansicht“ erscheint ab 1 024 px Fensterbreite; die Seite selbst ist auch schmaler
+  erreichbar, aber nicht dafür gebaut.

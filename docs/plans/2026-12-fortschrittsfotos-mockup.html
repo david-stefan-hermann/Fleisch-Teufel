@@ -1112,11 +1112,14 @@
   </head>
   <body>
     <div class="doc">
-      <h1>Fortschrittsfotos und Verlauf am Rechner <small style="font-weight: 400; color: var(--muted-foreground)">Mockup v5, 18.12.2026</small></h1>
+      <h1>
+        Fortschrittsfotos und Verlauf am Rechner
+        <small style="font-weight: 400; color: var(--muted-foreground)">Mockup v5, 18.12.2026</small>
+      </h1>
       <p class="lead">
-        Alle Daten und Bilder sind erfunden; die Figuren stehen für echte Fotos. Die Desktop-Ansicht ist in der App eine
-        weitere Seite unter Fortschritt, die nur bei breitem Fenster angeboten wird. Am Handy kommen Hochladen, Ansehen und
-        das Ändern von Tag und Uhrzeit dazu.
+        Alle Daten und Bilder sind erfunden; die Figuren stehen für echte Fotos. Die Desktop-Ansicht ist in
+        der App eine weitere Seite unter Fortschritt, die nur bei breitem Fenster angeboten wird. Am Handy
+        kommen Hochladen, Ansehen und das Ändern von Tag und Uhrzeit dazu.
       </p>
       <nav class="nav">
         <a href="#einstieg">Einstieg</a>
@@ -1135,16 +1138,31 @@
       <div class="decided">
         <h3>Entschieden (Antworten vom 18.12.)</h3>
         <ul>
-          <li>Fotos werden auf höchstens 2560 px an der langen Seite verkleinert (JPEG, Qualität 0,88; etwa 0,6 bis 1 MB).</li>
-          <li>Ein Häkchen „Gesichert“ erscheint, sobald der Server das Foto hat. Erst dann ist Löschen in der iPhone-Galerie sicher. Dazu gibt es „Alle Fotos herunterladen“ (ZIP). Keine Nextcloud.</li>
+          <li>
+            Fotos werden auf höchstens 2560 px an der langen Seite verkleinert (JPEG, Qualität 0,88; etwa 0,6
+            bis 1 MB).
+          </li>
+          <li>
+            Ein Häkchen „Gesichert“ erscheint, sobald der Server das Foto hat. Erst dann ist Löschen in der
+            iPhone-Galerie sicher. Dazu gibt es „Alle Fotos herunterladen“ (ZIP). Keine Nextcloud.
+          </li>
           <li>Das Handy behält nur Vorschaubilder. Große Fotos lädt es bei Bedarf vom Server.</li>
-          <li>Mehrere Fotos pro Tag sind möglich. Die Pose ist optional: Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei und eigene („+ Pose“). Mehr → Posen ist eine einzige Liste: jede Pose löschbar, neue hinzufügen (nur die Auswahl, Fotos behalten ihre Pose).</li>
+          <li>
+            Mehrere Fotos pro Tag sind möglich. Die Pose ist optional: Vorne, Seite, Hinten, Doppelbizeps,
+            Rücken, Beine, Frei und eigene („+ Pose“). Mehr → Posen ist eine einzige Liste: jede Pose
+            löschbar, neue hinzufügen (nur die Auswahl, Fotos behalten ihre Pose).
+          </li>
           <li>Keine Videos in diesem Schritt. Kein Export des Zeitraffers als Video.</li>
           <li>Unter 100 Fotos zum Start: eine einfache Warteschlange reicht, solange die App offen ist.</li>
           <li>Tag und Uhrzeit kommen aus dem Aufnahmedatum des Fotos und lassen sich ändern.</li>
-          <li>Desktop-Ansicht mit Gewicht, Trend, Kreatin-Phasen, Prognose und kcal pro Woche. Keine Maße.</li>
+          <li>
+            Desktop-Ansicht mit Gewicht, Trend, Kreatin-Phasen, Prognose und kcal pro Woche. Keine Maße.
+          </li>
           <li>Funktionen A bis D sind Pflicht, E ist optional.</li>
-          <li>Fotos sind am Handy unscharf, bis man sie aufdeckt, am Rechner offen. Sie gehen nie an die KI und erscheinen nie im Tagesbild oder in der CSV.</li>
+          <li>
+            Fotos sind am Handy unscharf, bis man sie aufdeckt, am Rechner offen. Sie gehen nie an die KI und
+            erscheinen nie im Tagesbild oder in der CSV.
+          </li>
           <li>Hochladen geschieht auf der Fortschrittsseite, im Abschnitt Fotos am Seitenende.</li>
         </ul>
       </div>
@@ -1152,9 +1170,9 @@
       <!-- ================= Einstieg ================= -->
       <h2 id="einstieg">Einstieg am Rechner</h2>
       <p class="cap">
-        Die bekannte Fortschrittsseite, am Rechner geöffnet. Ist das Fenster mindestens 1024 px breit, zeigt der Kopf ein
-        zusätzliches Symbol <b>Großansicht</b>. Es führt zu <code>/progress/verlauf</code>. Am Handy fehlt das Symbol, die
-        Seite bleibt erreichbar, ist aber nicht für schmale Bildschirme gebaut.
+        Die bekannte Fortschrittsseite, am Rechner geöffnet. Ist das Fenster mindestens 1024 px breit, zeigt
+        der Kopf ein zusätzliches Symbol <b>Großansicht</b>. Es führt zu <code>/progress/verlauf</code>. Am
+        Handy fehlt das Symbol, die Seite bleibt erreichbar, ist aber nicht für schmale Bildschirme gebaut.
       </p>
       <div class="window" style="max-width: 900px">
         <div class="bar"><i></i><i></i><i></i><span>fleisch-teufel.avernus.cloud/progress</span></div>
@@ -1162,10 +1180,19 @@
           <div class="ahead">
             <h3 style="padding-left: 8px">Fortschritt</h3>
             <span class="grow"></span>
-            <button class="ibtn" title="Großansicht" style="outline: 2px solid var(--primary); outline-offset: -2px">
-              <svg class="i" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
+            <button
+              class="ibtn"
+              title="Großansicht"
+              style="outline: 2px solid var(--primary); outline-offset: -2px"
+            >
+              <svg class="i" viewBox="0 0 24 24">
+                <rect x="2" y="3" width="20" height="14" rx="2" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
             </button>
-            <button class="ibtn" title="Gewicht eintragen"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></button>
+            <button class="ibtn" title="Gewicht eintragen">
+              <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
           </div>
           <div style="padding: 16px">
             <div class="card">
@@ -1182,22 +1209,43 @@
       <!-- ================= A Verlauf ================= -->
       <h2 id="verlauf">A · Verlauf: Gewicht mit Fotos</h2>
       <p class="cap">
-        Über der Kurve liegt eine Leiste mit den Fotos an ihrem Tag. Bewegt man die Maus über das Diagramm, zeigt die rechte
-        Spalte das Foto dieses Tages, sonst das letzte davor, mit Gewicht, Trend und kcal der Woche. Ein Klick auf ein
-        Vorschaubild hält den Tag fest. Grau dargestellt ist die Kreatin-Phase, gestrichelt die Prognose. Darunter stehen die
-        kcal pro Woche gegen das Budget.
+        Über der Kurve liegt eine Leiste mit den Fotos an ihrem Tag. Bewegt man die Maus über das Diagramm,
+        zeigt die rechte Spalte das Foto dieses Tages, sonst das letzte davor, mit Gewicht, Trend und kcal der
+        Woche. Ein Klick auf ein Vorschaubild hält den Tag fest. Grau dargestellt ist die Kreatin-Phase,
+        gestrichelt die Prognose. Darunter stehen die kcal pro Woche gegen das Budget.
       </p>
       <div class="window" id="win">
         <div class="bar"><i></i><i></i><i></i><span>fleisch-teufel.avernus.cloud/progress/verlauf</span></div>
         <div class="ahead">
-          <button class="ibtn" aria-label="Zurück"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></svg></button>
+          <button class="ibtn" aria-label="Zurück">
+            <svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
           <h3>Verlauf</h3>
           <span class="grow"></span>
           <div class="tg big" id="views">
-            <button data-v="verlauf" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 6-7" /></svg>Verlauf</button>
-            <button data-v="vergleich"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1" /><rect x="13" y="4" width="8" height="16" rx="1" /></svg>Vergleich</button>
-            <button data-v="zeitraffer"><svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg>Zeitraffer</button>
-            <button data-v="galerie"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>Galerie</button>
+            <button data-v="verlauf" aria-pressed="true">
+              <svg class="i" viewBox="0 0 24 24">
+                <path d="M3 3v18h18" />
+                <path d="m7 15 4-4 3 3 6-7" /></svg
+              >Verlauf
+            </button>
+            <button data-v="vergleich">
+              <svg class="i" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="8" height="16" rx="1" />
+                <rect x="13" y="4" width="8" height="16" rx="1" /></svg
+              >Vergleich
+            </button>
+            <button data-v="zeitraffer">
+              <svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg>Zeitraffer
+            </button>
+            <button data-v="galerie">
+              <svg class="i" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" /></svg
+              >Galerie
+            </button>
           </div>
           <span class="grow"></span>
           <div class="tg" id="range">
@@ -1207,7 +1255,12 @@
             <button data-r="365">1 J</button>
             <button data-r="9999">Alles</button>
           </div>
-          <button class="ibtn" title="Fotos hochladen"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg></button>
+          <button class="ibtn" title="Fotos hochladen">
+            <svg class="i" viewBox="0 0 24 24">
+              <path d="M12 16V4M7 9l5-5 5 5" />
+              <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </button>
         </div>
 
         <!-- view: Verlauf -->
@@ -1218,18 +1271,42 @@
                 <dl class="stats" id="stats"></dl>
               </div>
               <div class="card">
-                <div class="chead"><h4>Gewicht <span class="sub" id="chart-sub"></span></h4></div>
-                <svg class="chart" id="wchart" viewBox="0 0 900 420" aria-label="Gewichtsverlauf mit Fotos"></svg>
+                <div class="chead">
+                  <h4>Gewicht <span class="sub" id="chart-sub"></span></h4>
+                </div>
+                <svg
+                  class="chart"
+                  id="wchart"
+                  viewBox="0 0 900 420"
+                  aria-label="Gewichtsverlauf mit Fotos"
+                ></svg>
                 <div class="legend">
                   <span><i class="sw dot" style="background: var(--muted-foreground)"></i>Wiegung</span>
                   <span><i class="sw" style="background: var(--foreground)"></i>Trend</span>
-                  <span><i class="sw" style="background: repeating-linear-gradient(90deg, var(--forecast) 0 4px, transparent 4px 7px)"></i>Prognose</span>
+                  <span
+                    ><i
+                      class="sw"
+                      style="
+                        background: repeating-linear-gradient(
+                          90deg,
+                          var(--forecast) 0 4px,
+                          transparent 4px 7px
+                        );
+                      "
+                    ></i
+                    >Prognose</span
+                  >
                   <span><i class="sw box" style="background: var(--region)"></i>Kreatin-Phase</span>
-                  <span><i class="sw box" style="background: var(--muted); outline: 1px solid var(--border)"></i>Foto</span>
+                  <span
+                    ><i class="sw box" style="background: var(--muted); outline: 1px solid var(--border)"></i
+                    >Foto</span
+                  >
                 </div>
               </div>
               <div class="card">
-                <div class="chead"><h4>Kalorien pro Woche <span class="sub">Ø am Tag gegen Budget</span></h4></div>
+                <div class="chead">
+                  <h4>Kalorien pro Woche <span class="sub">Ø am Tag gegen Budget</span></h4>
+                </div>
                 <svg class="chart" id="kchart" viewBox="0 0 900 170" aria-label="Kalorien pro Woche"></svg>
                 <div class="legend">
                   <span><i class="sw box" style="background: var(--good)"></i>im Budget</span>
@@ -1257,8 +1334,16 @@
             </div>
             <div class="cmp" id="cmp-side"></div>
             <div id="cmp-slide" hidden></div>
-            <svg class="chart" id="cmp-chart" viewBox="0 0 900 120" aria-label="Zeitraum des Vergleichs"></svg>
-            <p class="cap" style="padding: 0 16px 12px">Die Marken A und B lassen sich im kleinen Diagramm ziehen. Ein Tag ohne Foto in der gewählten Pose springt zum nächsten Tag mit Foto.</p>
+            <svg
+              class="chart"
+              id="cmp-chart"
+              viewBox="0 0 900 120"
+              aria-label="Zeitraum des Vergleichs"
+            ></svg>
+            <p class="cap" style="padding: 0 16px 12px">
+              Die Marken A und B lassen sich im kleinen Diagramm ziehen. Ein Tag ohne Foto in der gewählten
+              Pose springt zum nächsten Tag mit Foto.
+            </p>
           </div>
         </div>
 
@@ -1268,9 +1353,15 @@
             <div>
               <div class="stage" id="stage"></div>
               <div class="controls">
-                <button class="play" id="play" aria-label="Abspielen"><svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg></button>
+                <button class="play" id="play" aria-label="Abspielen">
+                  <svg class="i" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" /></svg>
+                </button>
                 <input type="range" id="scrub" min="0" value="0" aria-label="Foto im Zeitraffer" />
-                <span class="tabular" id="tl-pos" style="font-size: 13px; color: var(--muted-foreground)"></span>
+                <span
+                  class="tabular"
+                  id="tl-pos"
+                  style="font-size: 13px; color: var(--muted-foreground)"
+                ></span>
               </div>
               <div class="controls">
                 <select class="sel" id="tl-speed" aria-label="Tempo">
@@ -1283,7 +1374,12 @@
             </div>
             <div class="card">
               <div class="chead"><h4>Gewicht im Zeitraffer</h4></div>
-              <svg class="chart" id="tl-chart" viewBox="0 0 700 360" aria-label="Gewicht zum gezeigten Foto"></svg>
+              <svg
+                class="chart"
+                id="tl-chart"
+                viewBox="0 0 700 360"
+                aria-label="Gewicht zum gezeigten Foto"
+              ></svg>
               <dl class="kv" id="tl-kv"></dl>
             </div>
           </div>
@@ -1296,7 +1392,12 @@
               <h4>Galerie <span class="sub" id="gal-count"></span></h4>
               <div style="display: flex; gap: 10px; align-items: center">
                 <div class="chips" id="gal-pose"></div>
-                <button class="btn outline sm"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5" /><path d="M4 20h16" /></svg>Alle herunterladen</button>
+                <button class="btn outline sm">
+                  <svg class="i" viewBox="0 0 24 24">
+                    <path d="M12 4v12M7 11l5 5 5-5" />
+                    <path d="M4 20h16" /></svg
+                  >Alle herunterladen
+                </button>
               </div>
             </div>
             <div id="gallery"></div>
@@ -1308,13 +1409,15 @@
 
       <h2 id="vergleich">B · Vergleich</h2>
       <p class="cap">
-        Zwei Tage nebeneinander oder übereinander mit einem Schieber, den man mit der Maus über das Bild zieht. Vorgewählt
-        sind das erste und das letzte Foto der gewählten Pose. Zwischen den Bildern stehen die Differenz im Trend, die Zahl
-        der Tage und die durchschnittlichen kcal des Zeitraums. Oben im Fenster auf <b>Vergleich</b> klicken.
+        Zwei Tage nebeneinander oder übereinander mit einem Schieber, den man mit der Maus über das Bild
+        zieht. Vorgewählt sind das erste und das letzte Foto der gewählten Pose. Zwischen den Bildern stehen
+        die Differenz im Trend, die Zahl der Tage und die durchschnittlichen kcal des Zeitraums. Oben im
+        Fenster auf <b>Vergleich</b> klicken.
       </p>
       <h2 id="zeitraffer">C · Zeitraffer</h2>
       <p class="cap">
-        Spielt die Fotos einer Pose der Reihe nach ab, rechts läuft das Gewicht mit. Oben im Fenster auf <b>Zeitraffer</b> klicken.
+        Spielt die Fotos einer Pose der Reihe nach ab, rechts läuft das Gewicht mit. Oben im Fenster auf
+        <b>Zeitraffer</b> klicken.
       </p>
       <h2 id="galerie">D · Galerie</h2>
       <p class="cap">
@@ -1323,17 +1426,20 @@
       </p>
       <h2 id="gross">E · Großansicht (optional)</h2>
       <p class="cap">
-        Öffnet sich aus der Galerie, der Fotoleiste im Verlauf und dem Vergleich. Mit den Pfeiltasten blättern, Esc schließt.
-        Rechts stehen Daten und Aktionen: Tag und Uhrzeit ändern, Pose, Herunterladen (die Datei trägt das Datum im Namen und
-        in den EXIF-Daten), Teilen, Löschen (in den Papierkorb).
-        <button class="btn sm outline" id="open-lb" type="button" style="margin-left: 6px">Großansicht öffnen</button>
+        Öffnet sich aus der Galerie, der Fotoleiste im Verlauf und dem Vergleich. Mit den Pfeiltasten
+        blättern, Esc schließt. Rechts stehen Daten und Aktionen: Tag und Uhrzeit ändern, Pose, Herunterladen
+        (die Datei trägt das Datum im Namen und in den EXIF-Daten), Teilen, Löschen (in den Papierkorb).
+        <button class="btn sm outline" id="open-lb" type="button" style="margin-left: 6px">
+          Großansicht öffnen
+        </button>
       </p>
 
       <!-- ================= Handy ================= -->
       <h2 id="handy">Handy</h2>
       <p class="cap">
-        Auf der Fortschrittsseite steht der neue Abschnitt <b>Fotos</b> am Seitenende, unter „Einträge“. Die Vorschaubilder sind unscharf, das Auge im Kopf des Abschnitts deckt sie auf (gilt bis zum
-        Verlassen der Seite). „+“ öffnet die Mediathek mit Mehrfachauswahl (nur Fotos).
+        Auf der Fortschrittsseite steht der neue Abschnitt <b>Fotos</b> am Seitenende, unter „Einträge“. Die
+        Vorschaubilder sind unscharf, das Auge im Kopf des Abschnitts deckt sie auf (gilt bis zum Verlassen
+        der Seite). „+“ öffnet die Mediathek mit Mehrfachauswahl (nur Fotos).
       </p>
       <div class="phones">
         <div>
@@ -1342,7 +1448,9 @@
         </div>
         <div>
           <div class="phone" id="ph2"></div>
-          <p class="pcap">2 · Nach der Auswahl: Tag und Uhrzeit aus dem Foto, Upload mit Häkchen „Gesichert“</p>
+          <p class="pcap">
+            2 · Nach der Auswahl: Tag und Uhrzeit aus dem Foto, Upload mit Häkchen „Gesichert“
+          </p>
         </div>
         <div>
           <div class="phone" id="ph3"></div>
@@ -1358,26 +1466,31 @@
         </div>
         <div>
           <div class="phone" id="ph6"></div>
-          <p class="pcap">6 · „+ Pose“ am Foto: Name eingeben (wie „Eigener Name“ einer Mahlzeit), kommt in die Liste und gilt gleich für dieses Foto</p>
+          <p class="pcap">
+            6 · „+ Pose“ am Foto: Name eingeben (wie „Eigener Name“ einer Mahlzeit), kommt in die Liste und
+            gilt gleich für dieses Foto
+          </p>
         </div>
         <div>
           <div class="phone" id="ph7"></div>
-          <p class="pcap">7 · Mehr → Posen: eine Liste, jede Pose löschbar, neue hinzufügen (Fotos behalten ihre Pose)</p>
+          <p class="pcap">
+            7 · Mehr → Posen: eine Liste, jede Pose löschbar, neue hinzufügen (Fotos behalten ihre Pose)
+          </p>
         </div>
       </div>
 
       <h2 id="fragen">Neu gegenüber v4</h2>
       <div class="q">
         <b>Eine Liste „Posen“</b>
-        Keine Trennung mehr in Standard und eigene Posen, kein Abschnitt „Gelöscht“. Die sieben Vorgaben sind nur der
-        Anfang der Liste. Wer eine gelöschte Pose zurück will, legt sie mit „Pose hinzufügen“ neu an. Am Foto heißt der
-        Chip „+ Pose“, der Dialog „Neue Pose“ (Bild 3, 6, 7).
+        Keine Trennung mehr in Standard und eigene Posen, kein Abschnitt „Gelöscht“. Die sieben Vorgaben sind
+        nur der Anfang der Liste. Wer eine gelöschte Pose zurück will, legt sie mit „Pose hinzufügen“ neu an.
+        Am Foto heißt der Chip „+ Pose“, der Dialog „Neue Pose“ (Bild 3, 6, 7).
       </div>
       <h2>Neu gegenüber v3</h2>
       <div class="q">
         <b>Posen verwalten</b>
-        Mehr → „Posen“ (Handy, Bild 7): Posen hinzufügen und löschen. Das ändert nur die Auswahl am Foto. Fotos behalten ihre Pose, die Filter zeigen weiter jede Pose,
-        die vorkommt.
+        Mehr → „Posen“ (Handy, Bild 7): Posen hinzufügen und löschen. Das ändert nur die Auswahl am Foto.
+        Fotos behalten ihre Pose, die Filter zeigen weiter jede Pose, die vorkommt.
       </div>
       <h2>Neu gegenüber v2</h2>
       <div class="q">
@@ -1391,9 +1504,9 @@
       </div>
       <div class="q">
         <b>Posen</b>
-        Sieben feste Posen (Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei) plus eigene Namen, im Beispiel
-        „Lat-Spread“ (Handy, Bild 3 und 6). Die Filter am Rechner zeigen nur Posen, die vorkommen. „Beine“ ist im Mockup
-        als Ausschnitt gezeichnet.
+        Sieben feste Posen (Vorne, Seite, Hinten, Doppelbizeps, Rücken, Beine, Frei) plus eigene Namen, im
+        Beispiel „Lat-Spread“ (Handy, Bild 3 und 6). Die Filter am Rechner zeigen nur Posen, die vorkommen.
+        „Beine“ ist im Mockup als Ausschnitt gezeichnet.
       </div>
     </div>
 
@@ -1403,7 +1516,7 @@
       const N = 181; // up to 18.12.2026
       const CREATINE = 167; // 05.12.
       let seed = 7;
-      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const day = (i) => new Date(START.getFullYear(), START.getMonth(), START.getDate() + i);
       const WD = ['So.', 'Mo.', 'Di.', 'Mi.', 'Do.', 'Fr.', 'Sa.'];
       const fmtD = (i) => {
@@ -1414,7 +1527,20 @@
       const fmtWD = (i) => `${WD[day(i).getDay()]} ${fmtD(i)}`;
       const kg = (v) => v.toFixed(1).replace('.', ',') + ' kg';
       const num = (v, d = 1) => v.toFixed(d).replace('.', ',');
-      const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+      const MONTHS = [
+        'Januar',
+        'Februar',
+        'März',
+        'April',
+        'Mai',
+        'Juni',
+        'Juli',
+        'August',
+        'September',
+        'Oktober',
+        'November',
+        'Dezember',
+      ];
 
       const trend = [];
       const weights = [];
@@ -1422,7 +1548,8 @@
         const water = i >= CREATINE ? 1.1 * Math.min(1, (i - CREATINE + 1) / 5) : 0;
         const t = 92.6 - 0.047 * i + 0.6 * Math.sin(i / 23) + water;
         trend.push(t);
-        if (rnd() > 0.22 || i === N - 1 || i === 0) weights.push({ i, kg: t + (rnd() - 0.5) * 0.9 + (day(i).getDay() === 1 ? 0.25 : 0) });
+        if (rnd() > 0.22 || i === N - 1 || i === 0)
+          weights.push({ i, kg: t + (rnd() - 0.5) * 0.9 + (day(i).getDay() === 1 ? 0.25 : 0) });
       }
       const weightOn = (i) => weights.find((w) => w.i === i);
       const weeks = [];
@@ -1436,9 +1563,22 @@
       const SESSIONS = [0, 13, 27, 41, 56, 70, 84, 99, 112, 126, 140, 155, 168, 180];
       const photos = [];
       SESSIONS.forEach((i, k) => {
-        const poses = k % 3 === 0 ? ['Vorne', 'Seite', 'Hinten', 'Doppelbizeps'] : k % 3 === 1 ? ['Vorne'] : ['Vorne', 'Doppelbizeps', 'Rücken'];
+        const poses =
+          k % 3 === 0
+            ? ['Vorne', 'Seite', 'Hinten', 'Doppelbizeps']
+            : k % 3 === 1
+              ? ['Vorne']
+              : ['Vorne', 'Doppelbizeps', 'Rücken'];
         if (k === 9 || k === 13) poses.push('Beine');
-        poses.forEach((p, j) => photos.push({ id: photos.length, i, pose: p, time: `07:${String(4 + j + k).padStart(2, '0')}`, video: false }));
+        poses.forEach((p, j) =>
+          photos.push({
+            id: photos.length,
+            i,
+            pose: p,
+            time: `07:${String(4 + j + k).padStart(2, '0')}`,
+            video: false,
+          }),
+        );
       });
       const POSES = [...ALL_POSES, ...OWN_POSES].filter((p) => photos.some((q) => q.pose === p));
       const sessions = SESSIONS.map((i) => ({ i, photos: photos.filter((p) => p.i === i) }));
@@ -1460,9 +1600,10 @@
         } else {
           const back = pose === 'Hinten' || pose === 'Rücken';
           const flex = pose === 'Doppelbizeps' || pose === 'Rücken';
-          const arm = (sg) => flex
-            ? `<path d="M${150 + sg * w(58, 8)} 118 L${150 + sg * w(100, 12)} 120 L${150 + sg * w(104, 12)} 66" stroke="var(--skin-shade)" stroke-width="${w(17, 7)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
-            : `<path d="M${150 + sg * w(60, 8)} 116 L${150 + sg * w(76, 14)} 250" stroke="var(--skin-shade)" stroke-width="${w(15, 6)}" stroke-linecap="round"/>`;
+          const arm = (sg) =>
+            flex
+              ? `<path d="M${150 + sg * w(58, 8)} 118 L${150 + sg * w(100, 12)} 120 L${150 + sg * w(104, 12)} 66" stroke="var(--skin-shade)" stroke-width="${w(17, 7)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+              : `<path d="M${150 + sg * w(60, 8)} 116 L${150 + sg * w(76, 14)} 250" stroke="var(--skin-shade)" stroke-width="${w(15, 6)}" stroke-linecap="round"/>`;
           fig = `<circle cx="150" cy="64" r="26" fill="var(--skin)"/>
             <path d="M${150 - w(58, 8)} 112 C150 98 150 98 ${150 + w(58, 8)} 112 L${150 + w(54, 10)} 160 C${150 + w(40, 26)} 200 ${150 + w(38, 26)} 236 ${150 + w(46, 14)} 262 L${150 - w(46, 14)} 262 C${150 - w(38, 26)} 236 ${150 - w(40, 26)} 200 ${150 - w(54, 10)} 160 Z" fill="var(--skin)"/>
             ${arm(-1)}${arm(1)}
@@ -1490,7 +1631,9 @@
       function stats(from) {
         const first = trend[from];
         const now = trend[N - 1];
-        const wk = (trend[CREATINE - 1] - trend[CREATINE - 31] + trend[N - 1] - trend[CREATINE + 10]) / ((30 + N - 1 - CREATINE - 10) / 7);
+        const wk =
+          (trend[CREATINE - 1] - trend[CREATINE - 31] + trend[N - 1] - trend[CREATINE + 10]) /
+          ((30 + N - 1 - CREATINE - 10) / 7);
         const inRange = sessions.filter((s) => s.i >= from).length;
         return `<div><dt>Trend</dt><dd>${kg(now)}</dd><dd class="s">${kg(last.kg)} am ${fmtD(last.i)}</dd></div>
           <div><dt>Veränderung</dt><dd style="color:var(--good-text)">${num(now - first)} kg</dd><dd class="s">seit ${fmtDY(from)}</dd></div>
@@ -1505,7 +1648,8 @@
       let dayPose = 'Vorne';
       const AHEAD = 14;
       function scales(W, H, top, from, to, pad = { l: 44, r: 16, b: 26 }) {
-        let lo = Infinity, hi = -Infinity;
+        let lo = Infinity,
+          hi = -Infinity;
         for (let i = from; i < N; i++) {
           lo = Math.min(lo, trend[i]);
           hi = Math.max(hi, trend[i]);
@@ -1520,10 +1664,12 @@
       function axes(s, W, H, top, from, to) {
         let g = '';
         const step = s.hi - s.lo > 8 ? 2 : 1;
-        for (let v = s.lo; v <= s.hi; v += step) g += `<line x1="${s.pad.l}" x2="${W - s.pad.r}" y1="${s.y(v)}" y2="${s.y(v)}" stroke="var(--line)"/><text x="${s.pad.l - 8}" y="${s.y(v) + 4}" text-anchor="end">${v}</text>`;
+        for (let v = s.lo; v <= s.hi; v += step)
+          g += `<line x1="${s.pad.l}" x2="${W - s.pad.r}" y1="${s.y(v)}" y2="${s.y(v)}" stroke="var(--line)"/><text x="${s.pad.l - 8}" y="${s.y(v) + 4}" text-anchor="end">${v}</text>`;
         for (let i = from; i <= to; i++) {
           const d = day(i);
-          if (d.getDate() === 1 || (to - from < 40 && d.getDay() === 1)) g += `<text x="${s.x(i)}" y="${H - 6}" text-anchor="middle">${to - from < 40 ? fmtD(i) : MONTHS[d.getMonth()].slice(0, 3)}</text>`;
+          if (d.getDate() === 1 || (to - from < 40 && d.getDay() === 1))
+            g += `<text x="${s.x(i)}" y="${H - 6}" text-anchor="middle">${to - from < 40 ? fmtD(i) : MONTHS[d.getMonth()].slice(0, 3)}</text>`;
         }
         return g;
       }
@@ -1531,7 +1677,9 @@
         return points.map((p, k) => (k ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
       }
       function drawWeight() {
-        const W = 900, H = 420, top = 92;
+        const W = 900,
+          H = 420,
+          top = 92;
         const from = Math.max(0, N - range);
         const to = N - 1 + AHEAD;
         const s = scales(W, H, top, from, to);
@@ -1543,10 +1691,20 @@
         const f0 = trend[N - 1];
         const fc = [];
         for (let k = 0; k <= AHEAD; k++) fc.push([s.x(N - 1 + k), f0 - 0.05 * k, 0.25 + 0.06 * k]);
-        g += `<path d="${pathOf(fc.map((p) => [p[0], s.y(p[1] + p[2])]))} ${pathOf(fc.slice().reverse().map((p) => [p[0], s.y(p[1] - p[2])])).replace('M', 'L')} Z" fill="color-mix(in oklch, var(--forecast) 14%, transparent)"/>`;
+        g += `<path d="${pathOf(fc.map((p) => [p[0], s.y(p[1] + p[2])]))} ${pathOf(
+          fc
+            .slice()
+            .reverse()
+            .map((p) => [p[0], s.y(p[1] - p[2])]),
+        ).replace('M', 'L')} Z" fill="color-mix(in oklch, var(--forecast) 14%, transparent)"/>`;
         g += `<path d="${pathOf(fc.map((p) => [p[0], s.y(p[1])]))}" stroke="var(--forecast)" stroke-width="2" stroke-dasharray="5 4" fill="none"/>`;
         // dots + trend
-        weights.filter((w) => w.i >= from).forEach((w) => (g += `<circle cx="${s.x(w.i)}" cy="${s.y(w.kg)}" r="2.6" fill="var(--muted-foreground)" opacity=".7"/>`));
+        weights
+          .filter((w) => w.i >= from)
+          .forEach(
+            (w) =>
+              (g += `<circle cx="${s.x(w.i)}" cy="${s.y(w.kg)}" r="2.6" fill="var(--muted-foreground)" opacity=".7"/>`),
+          );
         const tp = [];
         for (let i = from; i < N; i++) tp.push([s.x(i), s.y(trend[i])]);
         g += `<path d="${pathOf(tp)}" stroke="var(--foreground)" stroke-width="2.2" fill="none"/>`;
@@ -1591,18 +1749,22 @@
           drawWeight();
           drawDay();
         };
-        svg.querySelectorAll('.pin').forEach((el) => (el.onclick = () => {
-          pinned = +el.dataset.i === pinned ? null : +el.dataset.i;
-          drawWeight();
-          drawDay();
-        }));
+        svg.querySelectorAll('.pin').forEach(
+          (el) =>
+            (el.onclick = () => {
+              pinned = +el.dataset.i === pinned ? null : +el.dataset.i;
+              drawWeight();
+              drawDay();
+            }),
+        );
         svg.onclick = (e) => {
           if (e.target.closest('.pin')) return;
           pinned = pinned === null ? hover : null;
           drawWeight();
           drawDay();
         };
-        document.getElementById('chart-sub').textContent = range >= 181 ? 'letzte 6 Monate und 14 Tage Prognose' : '';
+        document.getElementById('chart-sub').textContent =
+          range >= 181 ? 'letzte 6 Monate und 14 Tage Prognose' : '';
       }
       function sessionFor(i) {
         let best = null;
@@ -1629,57 +1791,82 @@
           </dl>`;
       }
       function drawKcal() {
-        const W = 900, H = 170, top = 10;
+        const W = 900,
+          H = 170,
+          top = 10;
         const from = Math.max(0, N - range);
         const to = N - 1 + AHEAD;
         const pad = { l: 44, r: 16, b: 24 };
         const x = (i) => pad.l + ((i - from) / (to - from)) * (W - pad.l - pad.r);
-        const lo = 1400, hi = 2800;
+        const lo = 1400,
+          hi = 2800;
         const y = (v) => top + ((hi - v) / (hi - lo)) * (H - top - pad.b);
         let g = '';
-        for (let v = 1500; v <= 2700; v += 400) g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString('de-DE')}</text>`;
+        for (let v = 1500; v <= 2700; v += 400)
+          g += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${v.toLocaleString('de-DE')}</text>`;
         g += `<rect x="${x(CREATINE)}" y="${top}" width="${x(CREATINE + 10) - x(CREATINE)}" height="${H - top - pad.b}" fill="var(--region)"/>`;
         const bw = Math.max(3, x(7) - x(0) - 4);
         const bl = [];
-        weeks.filter((w) => w.i + 7 > from).forEach((w) => {
-          const xs = Math.max(x(w.i), x(from));
-          const over = w.kcal > w.budget;
-          g += `<rect x="${xs + 2}" y="${y(w.kcal)}" width="${Math.min(bw, x(N - 1) - xs)}" height="${y(lo) - y(w.kcal)}" rx="3" fill="${over ? 'var(--over)' : 'var(--good)'}" opacity=".8"/>`;
-          bl.push([xs, y(w.budget)], [Math.min(x(w.i + 7), x(N - 1)), y(w.budget)]);
-        });
+        weeks
+          .filter((w) => w.i + 7 > from)
+          .forEach((w) => {
+            const xs = Math.max(x(w.i), x(from));
+            const over = w.kcal > w.budget;
+            g += `<rect x="${xs + 2}" y="${y(w.kcal)}" width="${Math.min(bw, x(N - 1) - xs)}" height="${y(lo) - y(w.kcal)}" rx="3" fill="${over ? 'var(--over)' : 'var(--good)'}" opacity=".8"/>`;
+            bl.push([xs, y(w.budget)], [Math.min(x(w.i + 7), x(N - 1)), y(w.budget)]);
+          });
         g += `<path d="${pathOf(bl)}" stroke="var(--foreground)" stroke-width="1.5" fill="none"/>`;
-        for (let i = from; i <= to; i++) if (day(i).getDate() === 1) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
+        for (let i = from; i <= to; i++)
+          if (day(i).getDate() === 1)
+            g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
         const c = pinned ?? hover;
-        if (c !== null && c >= from) g += `<line x1="${x(c)}" x2="${x(c)}" y1="${top}" y2="${H - pad.b}" stroke="var(--muted-foreground)"/>`;
+        if (c !== null && c >= from)
+          g += `<line x1="${x(c)}" x2="${x(c)}" y1="${top}" y2="${H - pad.b}" stroke="var(--muted-foreground)"/>`;
         document.getElementById('kchart').innerHTML = g;
       }
 
-      document.querySelectorAll('#range button').forEach((b) => (b.onclick = () => {
-        document.querySelectorAll('#range button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-        range = +b.dataset.r;
-        renderAll();
-      }));
+      document.querySelectorAll('#range button').forEach(
+        (b) =>
+          (b.onclick = () => {
+            document
+              .querySelectorAll('#range button')
+              .forEach((x) => x.setAttribute('aria-pressed', x === b));
+            range = +b.dataset.r;
+            renderAll();
+          }),
+      );
       document.querySelectorAll('#views button').forEach((b) => (b.onclick = () => showView(b.dataset.v)));
       function showView(v) {
-        document.querySelectorAll('#views button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === v));
+        document
+          .querySelectorAll('#views button')
+          .forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === v));
         document.querySelectorAll('[data-view]').forEach((x) => (x.hidden = x.dataset.view !== v));
-        document.getElementById('range').style.visibility = v === 'verlauf' || v === 'galerie' ? 'visible' : 'hidden';
+        document.getElementById('range').style.visibility =
+          v === 'verlauf' || v === 'galerie' ? 'visible' : 'hidden';
         if (v !== 'zeitraffer') stopPlay();
       }
       document.querySelectorAll('.doc > h2[id]').forEach((h) => {
-        const v = { vergleich: 'vergleich', zeitraffer: 'zeitraffer', galerie: 'galerie', verlauf: 'verlauf' }[h.id];
-        if (v) document.querySelector(`.nav a[href="#${h.id}"]`).onclick = (e) => {
-          e.preventDefault();
-          showView(v);
-          document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        };
+        const v = {
+          vergleich: 'vergleich',
+          zeitraffer: 'zeitraffer',
+          galerie: 'galerie',
+          verlauf: 'verlauf',
+        }[h.id];
+        if (v)
+          document.querySelector(`.nav a[href="#${h.id}"]`).onclick = (e) => {
+            e.preventDefault();
+            showView(v);
+            document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          };
       });
 
       // ---------- compare ----------
       let cmpPose = 'Vorne';
       let cmpMode = 'side';
-      let cmpA = null, cmpB = null;
-      const posePhotos = (pose) => (pose === 'Alle' ? sessions.map((s) => s.photos[0]) : photos.filter((p) => p.pose === pose));
+      let cmpA = null,
+        cmpB = null;
+      const posePhotos = (pose) =>
+        pose === 'Alle' ? sessions.map((s) => s.photos[0]) : photos.filter((p) => p.pose === pose);
       function nearestPhoto(list, i) {
         return list.reduce((b, p) => (Math.abs(p.i - i) < Math.abs(b.i - i) ? p : b), list[0]);
       }
@@ -1688,12 +1875,20 @@
         if (cmpA === null || !list.includes(cmpA)) cmpA = list[0];
         if (cmpB === null || !list.includes(cmpB)) cmpB = list[list.length - 1];
         const [a, b] = cmpA.i <= cmpB.i ? [cmpA, cmpB] : [cmpB, cmpA];
-        document.getElementById('cmp-pose').innerHTML = ['Alle', ...POSES].map((p) => `<button class="chip" aria-pressed="${p === cmpPose}" onclick="cmpPose='${p}';cmpA=cmpB=null;drawCompare()">${p}</button>`).join('');
+        document.getElementById('cmp-pose').innerHTML = ['Alle', ...POSES]
+          .map(
+            (p) =>
+              `<button class="chip" aria-pressed="${p === cmpPose}" onclick="cmpPose='${p}';cmpA=cmpB=null;drawCompare()">${p}</button>`,
+          )
+          .join('');
         const kcal = weeks.filter((w) => w.i >= a.i && w.i <= b.i);
         const avg = kcal.reduce((s, w) => s + w.kcal, 0) / Math.max(1, kcal.length);
-        const lab = (p, tag) => `<div>${ph(p)}<div class="lab"><span><b style="font-size:14px">${tag}</b> · ${fmtWD(p.i)} ${p.time}</span><b>${kg(trend[p.i])}</b></div><div style="font-size:12px;color:var(--muted-foreground);text-align:right">Trend${weightOn(p.i) ? `, gewogen ${kg(weightOn(p.i).kg)}` : ''}</div></div>`;
-        document.getElementById('cmp-side').innerHTML = `${lab(a, 'A')}<div class="delta"><div class="n">${num(trend[b.i] - trend[a.i])} kg</div><div class="s">in ${b.i - a.i} Tagen</div><div class="s" style="margin-top:8px">Ø ${Math.round(avg).toLocaleString('de-DE')} kcal am Tag</div><div class="s">${num(((trend[b.i] - trend[a.i]) / (b.i - a.i)) * 7, 2)} kg / Woche</div></div>${lab(b, 'B')}`;
-        document.getElementById('cmp-slide').innerHTML = `<div class="slider-wrap" id="sw">${ph(a)}${ph(b, 'after')}<span class="tag" style="left:10px">A · ${fmtD(a.i)} · ${kg(trend[a.i])}</span><span class="tag" style="right:10px">B · ${fmtD(b.i)} · ${kg(trend[b.i])}</span><div class="handle"></div></div><p style="text-align:center;font-weight:600;color:var(--good-text);margin-bottom:8px">${num(trend[b.i] - trend[a.i])} kg in ${b.i - a.i} Tagen</p>`;
+        const lab = (p, tag) =>
+          `<div>${ph(p)}<div class="lab"><span><b style="font-size:14px">${tag}</b> · ${fmtWD(p.i)} ${p.time}</span><b>${kg(trend[p.i])}</b></div><div style="font-size:12px;color:var(--muted-foreground);text-align:right">Trend${weightOn(p.i) ? `, gewogen ${kg(weightOn(p.i).kg)}` : ''}</div></div>`;
+        document.getElementById('cmp-side').innerHTML =
+          `${lab(a, 'A')}<div class="delta"><div class="n">${num(trend[b.i] - trend[a.i])} kg</div><div class="s">in ${b.i - a.i} Tagen</div><div class="s" style="margin-top:8px">Ø ${Math.round(avg).toLocaleString('de-DE')} kcal am Tag</div><div class="s">${num(((trend[b.i] - trend[a.i]) / (b.i - a.i)) * 7, 2)} kg / Woche</div></div>${lab(b, 'B')}`;
+        document.getElementById('cmp-slide').innerHTML =
+          `<div class="slider-wrap" id="sw">${ph(a)}${ph(b, 'after')}<span class="tag" style="left:10px">A · ${fmtD(a.i)} · ${kg(trend[a.i])}</span><span class="tag" style="right:10px">B · ${fmtD(b.i)} · ${kg(trend[b.i])}</span><div class="handle"></div></div><p style="text-align:center;font-weight:600;color:var(--good-text);margin-bottom:8px">${num(trend[b.i] - trend[a.i])} kg in ${b.i - a.i} Tagen</p>`;
         const sw = document.getElementById('sw');
         const move = (e) => {
           const r = sw.getBoundingClientRect();
@@ -1710,62 +1905,105 @@
         document.getElementById('cmp-side').hidden = cmpMode !== 'side';
         document.getElementById('cmp-slide').hidden = cmpMode !== 'slide';
         // mini chart with draggable A/B
-        const W = 900, H = 120, top = 14;
+        const W = 900,
+          H = 120,
+          top = 14;
         const s = scales(W, H, top, 0, N - 1, { l: 44, r: 16, b: 22 });
         let g = `<rect x="${s.x(a.i)}" y="${top}" width="${s.x(b.i) - s.x(a.i)}" height="${H - top - 22}" fill="color-mix(in oklch, var(--primary) 8%, transparent)"/>`;
         const tp = [];
         for (let i = 0; i < N; i++) tp.push([s.x(i), s.y(trend[i])]);
         g += `<path d="${pathOf(tp)}" stroke="var(--foreground)" stroke-width="2" fill="none"/>`;
-        list.forEach((p) => (g += `<circle cx="${s.x(p.i)}" cy="${s.y(trend[p.i])}" r="3" fill="var(--muted-foreground)"/>`));
-        for (let i = 0; i < N; i++) if (day(i).getDate() === 1) g += `<text x="${s.x(i)}" y="${H - 5}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
-        [[a, 'A'], [b, 'B']].forEach(([p, t]) => (g += `<g class="mk" data-t="${t}" style="cursor:ew-resize"><line x1="${s.x(p.i)}" x2="${s.x(p.i)}" y1="${top}" y2="${H - 22}" stroke="var(--primary)" stroke-width="2"/><circle cx="${s.x(p.i)}" cy="${top + 2}" r="11" fill="var(--primary)"/><text x="${s.x(p.i)}" y="${top + 6}" text-anchor="middle" style="fill:var(--primary-foreground);font-weight:700">${t}</text></g>`));
+        list.forEach(
+          (p) =>
+            (g += `<circle cx="${s.x(p.i)}" cy="${s.y(trend[p.i])}" r="3" fill="var(--muted-foreground)"/>`),
+        );
+        for (let i = 0; i < N; i++)
+          if (day(i).getDate() === 1)
+            g += `<text x="${s.x(i)}" y="${H - 5}" text-anchor="middle">${MONTHS[day(i).getMonth()].slice(0, 3)}</text>`;
+        [
+          [a, 'A'],
+          [b, 'B'],
+        ].forEach(
+          ([p, t]) =>
+            (g += `<g class="mk" data-t="${t}" style="cursor:ew-resize"><line x1="${s.x(p.i)}" x2="${s.x(p.i)}" y1="${top}" y2="${H - 22}" stroke="var(--primary)" stroke-width="2"/><circle cx="${s.x(p.i)}" cy="${top + 2}" r="11" fill="var(--primary)"/><text x="${s.x(p.i)}" y="${top + 6}" text-anchor="middle" style="fill:var(--primary-foreground);font-weight:700">${t}</text></g>`),
+        );
         const svg = document.getElementById('cmp-chart');
         svg.innerHTML = g;
         let drag = null;
-        svg.querySelectorAll('.mk').forEach((m) => (m.onpointerdown = (e) => {
-          drag = m.dataset.t;
-          svg.setPointerCapture(e.pointerId);
-        }));
+        svg.querySelectorAll('.mk').forEach(
+          (m) =>
+            (m.onpointerdown = (e) => {
+              drag = m.dataset.t;
+              svg.setPointerCapture(e.pointerId);
+            }),
+        );
         svg.onpointermove = (e) => {
           if (!drag) return;
           const r = svg.getBoundingClientRect();
-          const i = Math.round((((e.clientX - r.left) / r.width) * W - 44) / (W - 60) * (N - 1));
+          const i = Math.round(((((e.clientX - r.left) / r.width) * W - 44) / (W - 60)) * (N - 1));
           const p = nearestPhoto(list, i);
-          if (drag === 'A' && p !== a) { cmpA = p; cmpB = b; drawCompare(); }
-          if (drag === 'B' && p !== b) { cmpB = p; cmpA = a; drawCompare(); }
+          if (drag === 'A' && p !== a) {
+            cmpA = p;
+            cmpB = b;
+            drawCompare();
+          }
+          if (drag === 'B' && p !== b) {
+            cmpB = p;
+            cmpA = a;
+            drawCompare();
+          }
         };
         svg.onpointerup = () => (drag = null);
       }
-      document.querySelectorAll('#cmp-mode button').forEach((b) => (b.onclick = () => {
-        document.querySelectorAll('#cmp-mode button').forEach((x) => x.setAttribute('aria-pressed', x === b));
-        cmpMode = b.dataset.m;
-        drawCompare();
-      }));
+      document.querySelectorAll('#cmp-mode button').forEach(
+        (b) =>
+          (b.onclick = () => {
+            document
+              .querySelectorAll('#cmp-mode button')
+              .forEach((x) => x.setAttribute('aria-pressed', x === b));
+            cmpMode = b.dataset.m;
+            drawCompare();
+          }),
+      );
 
       // ---------- timelapse ----------
-      let tlPose = 'Vorne', tlIdx = 0, timer = null;
+      let tlPose = 'Vorne',
+        tlIdx = 0,
+        timer = null;
       const tlList = () => posePhotos(tlPose);
       function drawTimelapse() {
         const list = tlList();
         tlIdx = Math.min(tlIdx, list.length - 1);
         const p = list[tlIdx];
-        document.getElementById('stage').innerHTML = `${ph(p)}<div class="over"><div><div style="font-size:14px">${fmtWD(p.i)} ${day(p.i).getFullYear()}</div><b>${kg(trend[p.i])}</b></div><div style="font-size:14px">${num(trend[p.i] - trend[list[0].i])} kg</div></div>`;
+        document.getElementById('stage').innerHTML =
+          `${ph(p)}<div class="over"><div><div style="font-size:14px">${fmtWD(p.i)} ${day(p.i).getFullYear()}</div><b>${kg(trend[p.i])}</b></div><div style="font-size:14px">${num(trend[p.i] - trend[list[0].i])} kg</div></div>`;
         const sc = document.getElementById('scrub');
         sc.max = list.length - 1;
         sc.value = tlIdx;
         document.getElementById('tl-pos').textContent = `${tlIdx + 1} / ${list.length}`;
-        document.getElementById('tl-pose').innerHTML = ['Alle', ...POSES].map((x) => `<option ${x === tlPose ? 'selected' : ''}>${x}</option>`).join('');
-        const W = 700, H = 360, top = 14;
+        document.getElementById('tl-pose').innerHTML = ['Alle', ...POSES]
+          .map((x) => `<option ${x === tlPose ? 'selected' : ''}>${x}</option>`)
+          .join('');
+        const W = 700,
+          H = 360,
+          top = 14;
         const s = scales(W, H, top, 0, N - 1);
-        let g = `<rect x="${s.x(CREATINE)}" y="${top}" width="${s.x(CREATINE + 10) - s.x(CREATINE)}" height="${H - top - 26}" fill="var(--region)"/>` + axes(s, W, H, top, 0, N - 1);
-        const past = [], fut = [];
+        let g =
+          `<rect x="${s.x(CREATINE)}" y="${top}" width="${s.x(CREATINE + 10) - s.x(CREATINE)}" height="${H - top - 26}" fill="var(--region)"/>` +
+          axes(s, W, H, top, 0, N - 1);
+        const past = [],
+          fut = [];
         for (let i = 0; i < N; i++) (i <= p.i ? past : fut).push([s.x(i), s.y(trend[i])]);
         fut.unshift(past[past.length - 1]);
         g += `<path d="${pathOf(fut)}" stroke="var(--border)" stroke-width="2" fill="none"/><path d="${pathOf(past)}" stroke="var(--foreground)" stroke-width="2.4" fill="none"/>`;
-        list.forEach((q) => (g += `<circle cx="${s.x(q.i)}" cy="${s.y(trend[q.i])}" r="${q === p ? 6 : 3}" fill="${q === p ? 'var(--primary)' : 'var(--muted-foreground)'}" stroke="var(--card)" stroke-width="${q === p ? 2 : 0}"/>`));
+        list.forEach(
+          (q) =>
+            (g += `<circle cx="${s.x(q.i)}" cy="${s.y(trend[q.i])}" r="${q === p ? 6 : 3}" fill="${q === p ? 'var(--primary)' : 'var(--muted-foreground)'}" stroke="var(--card)" stroke-width="${q === p ? 2 : 0}"/>`),
+        );
         g += `<line x1="${s.x(p.i)}" x2="${s.x(p.i)}" y1="${top}" y2="${H - 26}" stroke="var(--muted-foreground)"/>`;
         document.getElementById('tl-chart').innerHTML = g;
-        document.getElementById('tl-kv').innerHTML = `<dt>Start ${fmtD(list[0].i)}</dt><dd>${kg(trend[list[0].i])}</dd><dt>Gezeigt ${fmtD(p.i)}</dt><dd>${kg(trend[p.i])}</dd><dt>Veränderung</dt><dd style="color:var(--good-text)">${num(trend[p.i] - trend[list[0].i])} kg</dd>`;
+        document.getElementById('tl-kv').innerHTML =
+          `<dt>Start ${fmtD(list[0].i)}</dt><dd>${kg(trend[list[0].i])}</dd><dt>Gezeigt ${fmtD(p.i)}</dt><dd>${kg(trend[p.i])}</dd><dt>Veränderung</dt><dd style="color:var(--good-text)">${num(trend[p.i] - trend[list[0].i])} kg</dd>`;
       }
       function stopPlay() {
         clearInterval(timer);
@@ -1774,7 +2012,8 @@
       }
       document.getElementById('play').onclick = () => {
         if (timer) return stopPlay();
-        document.getElementById('play').innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+        document.getElementById('play').innerHTML =
+          '<svg class="i" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
         if (tlIdx >= tlList().length - 1) tlIdx = 0;
         timer = setInterval(() => {
           if (tlIdx >= tlList().length - 1) return stopPlay();
@@ -1796,18 +2035,28 @@
       let galPose = 'Alle';
       function drawGallery() {
         const from = Math.max(0, N - range);
-        const list = photos.filter((p) => p.i >= from && (galPose === 'Alle' || p.pose === galPose)).reverse();
-        document.getElementById('gal-pose').innerHTML = ['Alle', ...POSES].map((p) => `<button class="chip" aria-pressed="${p === galPose}" onclick="galPose='${p}';drawGallery()">${p}</button>`).join('');
+        const list = photos
+          .filter((p) => p.i >= from && (galPose === 'Alle' || p.pose === galPose))
+          .reverse();
+        document.getElementById('gal-pose').innerHTML = ['Alle', ...POSES]
+          .map(
+            (p) =>
+              `<button class="chip" aria-pressed="${p === galPose}" onclick="galPose='${p}';drawGallery()">${p}</button>`,
+          )
+          .join('');
         document.getElementById('gal-count').textContent = `${list.length} Fotos`;
         const byMonth = new Map();
         list.forEach((p) => {
           const k = day(p.i).getFullYear() * 12 + day(p.i).getMonth();
           byMonth.set(k, [...(byMonth.get(k) ?? []), p]);
         });
-        document.getElementById('gallery').innerHTML = [...byMonth].map(([k, ps]) => {
-          const t = trend[ps[0].i], t0 = trend[ps[ps.length - 1].i];
-          return `<div class="month"><h5>${MONTHS[k % 12]} ${Math.floor(k / 12)} <span>${ps.length} · ${kg(t0)} bis ${kg(t)}</span></h5><div class="ggrid">${ps.map((p) => `<button class="gtile" onclick="openLightbox(${p.id})">${ph(p)}<div class="m"><span>${fmtD(p.i)} ${p.time}</span><b>${kg(weightOn(p.i)?.kg ?? trend[p.i])}</b></div><div class="m"><span>${p.pose}</span></div></button>`).join('')}</div></div>`;
-        }).join('');
+        document.getElementById('gallery').innerHTML = [...byMonth]
+          .map(([k, ps]) => {
+            const t = trend[ps[0].i],
+              t0 = trend[ps[ps.length - 1].i];
+            return `<div class="month"><h5>${MONTHS[k % 12]} ${Math.floor(k / 12)} <span>${ps.length} · ${kg(t0)} bis ${kg(t)}</span></h5><div class="ggrid">${ps.map((p) => `<button class="gtile" onclick="openLightbox(${p.id})">${ph(p)}<div class="m"><span>${fmtD(p.i)} ${p.time}</span><b>${kg(weightOn(p.i)?.kg ?? trend[p.i])}</b></div><div class="m"><span>${p.pose}</span></div></button>`).join('')}</div></div>`;
+          })
+          .join('');
       }
 
       // ---------- lightbox ----------
@@ -1843,7 +2092,10 @@
         if (lbId === null) return;
         if (e.key === 'ArrowLeft') lbStep(-1);
         if (e.key === 'ArrowRight') lbStep(1);
-        if (e.key === 'Escape') { lbId = null; drawLightbox(); }
+        if (e.key === 'Escape') {
+          lbId = null;
+          drawLightbox();
+        }
       });
       document.getElementById('open-lb').onclick = () => openLightbox(photos.length - 2);
 
@@ -1852,20 +2104,24 @@
         back: '<svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
         plus: '<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
         eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
-        eyeOff: '<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
+        eyeOff:
+          '<svg class="i" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
         chev: '<svg class="i" viewBox="0 0 24 24" style="width:16px;height:16px"><path d="m9 18 6-6-6-6"/></svg>',
         check: '<svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
         trash: '<svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
-        share: '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
+        share:
+          '<svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>',
         dl: '<svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
-        clock: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+        clock:
+          '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
       };
       const sb = '<div class="sb"><span>7:42</span><span>●●● ▮</span></div>';
       const tabbar = `<div class="tabbar"><div>Tagebuch</div><div class="on">Fortschritt</div><div><span class="plus">${ICON.plus}</span></div><div>Berichte</div><div>Mehr</div></div>`;
       let revealed = false;
       function drawPhones() {
         const recent = sessions.slice().reverse();
-        document.getElementById('ph1').innerHTML = `${sb}<div class="ahead"><h3>Fortschritt</h3><span class="grow"></span><button class="ibtn">${ICON.plus}</button></div>
+        document.getElementById('ph1').innerHTML =
+          `${sb}<div class="ahead"><h3>Fortschritt</h3><span class="grow"></span><button class="ibtn">${ICON.plus}</button></div>
           <div class="pmain" style="min-height:0">
             <div class="card"><dl class="stats" style="grid-template-columns:repeat(3,1fr)"><div><dt>Trend</dt><dd>${kg(trend[N - 1])}</dd></div><div><dt>Trend / Woche</dt><dd>−0,33 kg</dd></div><div><dt>Bis zum Ziel</dt><dd>6,2 kg</dd></div></dl></div>
             <div class="card" style="opacity:.55"><div class="chead"><h4>Bedarf aus deinen Daten</h4></div><div style="height:28px"></div></div>
@@ -1889,18 +2145,26 @@
           { i: 179, t: '21:40', st: 'wait', pose: 'Doppelbizeps' },
           { i: 176, t: '18:02', st: 'wait', pose: null, guessed: true },
         ];
-        document.getElementById('ph2').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Fotos hochladen</h3></div>
+        document.getElementById('ph2').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Fotos hochladen</h3></div>
           <div class="pmain" style="padding-top:4px;min-height:500px">
-            <div class="card"><div class="list">${up.map((u) => `<div class="row">${ph({ i: u.i, pose: u.pose ?? 'Vorne', video: u.video }, revealed ? '' : 'blurred')}<div class="main"><div class="t">${fmtWD(u.i)} · ${u.t}</div>
+            <div class="card"><div class="list">${up
+              .map(
+                (
+                  u,
+                ) => `<div class="row">${ph({ i: u.i, pose: u.pose ?? 'Vorne', video: u.video }, revealed ? '' : 'blurred')}<div class="main"><div class="t">${fmtWD(u.i)} · ${u.t}</div>
               <div class="s">${u.pose ? `<span class="badge">${u.pose}</span>` : '<span class="badge">Pose</span>'}${u.guessed ? '<span class="badge warn">Dateidatum</span>' : ''}
               ${u.st === 'done' ? `<span class="badge good">${ICON.check}Gesichert</span>` : u.st === 'wait' ? '<span>wartet</span>' : `<span>${u.st} %</span>`}</div>
-              ${typeof u.st === 'number' ? `<div class="prog"><i style="width:${u.st}%"></i></div>` : ''}</div>${ICON.chev}</div>`).join('')}</div></div>
+              ${typeof u.st === 'number' ? `<div class="prog"><i style="width:${u.st}%"></i></div>` : ''}</div>${ICON.chev}</div>`,
+              )
+              .join('')}</div></div>
             <p style="font-size:13px;color:var(--muted-foreground);text-align:center">2 von 5 gesichert</p>
           </div>
           <div class="footer"><button class="btn lg" disabled style="opacity:.5">Wird hochgeladen …</button></div>`;
 
         const p = photos.find((x) => x.i === 168 && x.pose === 'Vorne');
-        document.getElementById('ph3').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3><span class="grow"></span><button class="ibtn" aria-label="Löschen">${ICON.trash}</button></div>
+        document.getElementById('ph3').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3><span class="grow"></span><button class="ibtn" aria-label="Löschen">${ICON.trash}</button></div>
           <div class="pmain ddetail" style="padding-top:4px">
             ${ph(p)}
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px">
@@ -1912,7 +2176,8 @@
             <div class="acts"><button class="btn outline">${ICON.share}Teilen</button><button class="btn outline">${ICON.dl}Herunterladen</button></div>
           </div>`;
 
-        document.getElementById('ph4').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
+        document.getElementById('ph4').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
           <div class="pmain ddetail" style="padding-top:4px;min-height:560px">${ph(p)}</div>
           <div class="scrim"><div class="dialog">
             <h3>Tag und Uhrzeit</h3>
@@ -1926,15 +2191,28 @@
             <div class="btns"><button class="btn lg">Übernehmen</button><button class="btn lg ghost">Abbrechen</button></div>
           </div></div>`;
 
-        document.getElementById('ph5').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Alle Fotos</h3><span class="grow"></span><button class="ibtn">${revealed ? ICON.eyeOff : ICON.eye}</button><button class="ibtn">${ICON.plus}</button></div>
+        document.getElementById('ph5').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Alle Fotos</h3><span class="grow"></span><button class="ibtn">${revealed ? ICON.eyeOff : ICON.eye}</button><button class="ibtn">${ICON.plus}</button></div>
           <div class="pmain" style="padding-top:4px">
-            <div class="card"><div class="list">${recent.slice(0, 6).map((s) => `<div class="row"><div style="display:flex;gap:4px">${s.photos.slice(0, 3).map((q) => ph(q, revealed ? '' : 'blurred', 'style="width:40px;height:53px"')).join('')}</div><div class="main"><div class="t">${fmtWD(s.i)}</div><div class="s">${s.photos.length} ${s.photos.length > 1 ? 'Fotos' : 'Foto'} · ${kg(trend[s.i])}</div></div>${ICON.chev}</div>`).join('')}</div></div>
+            <div class="card"><div class="list">${recent
+              .slice(0, 6)
+              .map(
+                (s) =>
+                  `<div class="row"><div style="display:flex;gap:4px">${s.photos
+                    .slice(0, 3)
+                    .map((q) => ph(q, revealed ? '' : 'blurred', 'style="width:40px;height:53px"'))
+                    .join(
+                      '',
+                    )}</div><div class="main"><div class="t">${fmtWD(s.i)}</div><div class="s">${s.photos.length} ${s.photos.length > 1 ? 'Fotos' : 'Foto'} · ${kg(trend[s.i])}</div></div>${ICON.chev}</div>`,
+              )
+              .join('')}</div></div>
           </div>${tabbar}`;
       }
 
       function drawOwnPose() {
         const p = photos.find((x) => x.i === 168 && x.pose === 'Vorne');
-        document.getElementById('ph6').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
+        document.getElementById('ph6').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Foto</h3></div>
           <div class="pmain ddetail" style="padding-top:4px;min-height:560px">${ph(p)}</div>
           <div class="scrim"><div class="dialog">
             <h3>Neue Pose</h3>
@@ -1944,10 +2222,14 @@
       }
       function drawPoses() {
         const poses = ['Vorne', 'Seite', 'Doppelbizeps', 'Rücken', 'Beine', 'Frei', 'Lat-Spread', 'Vakuum'];
-        const TR = '<svg class="i" viewBox="0 0 24 24" style="color:var(--destructive);width:18px;height:18px"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
-        const RE = '<svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
-        const li = (n, btn, muted = false) => `<div class="row" style="min-height:48px;padding:0 8px 0 16px"><span class="main" style="${muted ? 'color:var(--muted-foreground)' : ''}">${n}</span><button class="ibtn" aria-label="${n}">${btn}</button></div>`;
-        document.getElementById('ph7').innerHTML = `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Posen</h3></div>
+        const TR =
+          '<svg class="i" viewBox="0 0 24 24" style="color:var(--destructive);width:18px;height:18px"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+        const RE =
+          '<svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+        const li = (n, btn, muted = false) =>
+          `<div class="row" style="min-height:48px;padding:0 8px 0 16px"><span class="main" style="${muted ? 'color:var(--muted-foreground)' : ''}">${n}</span><button class="ibtn" aria-label="${n}">${btn}</button></div>`;
+        document.getElementById('ph7').innerHTML =
+          `${sb}<div class="ahead"><button class="ibtn">${ICON.back}</button><h3>Posen</h3></div>
           <div class="pmain" style="padding-top:4px">
             <div class="card"><div class="chead"><h4>Posen</h4></div><div class="list">${poses.map((n) => li(n, TR)).join('')}</div>
               <div style="padding:8px 16px 14px"><button class="btn outline" style="width:100%;border-style:dashed">${ICON.plus}Pose hinzufügen</button></div></div>
@@ -1956,7 +2238,8 @@
       function renderAll() {
         const from = Math.max(0, N - range);
         document.getElementById('stats').innerHTML = stats(from);
-        document.getElementById('mini-stats').innerHTML = stats(0).split('</div>').slice(0, 3).join('</div>') + '</div>';
+        document.getElementById('mini-stats').innerHTML =
+          stats(0).split('</div>').slice(0, 3).join('</div>') + '</div>';
         drawWeight();
         drawDay();
         drawKcal();

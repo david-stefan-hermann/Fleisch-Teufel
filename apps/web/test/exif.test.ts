@@ -56,6 +56,17 @@ describe('EXIF date', () => {
     expect(out.subarray(out.length - 100)).toEqual(plain.subarray(plain.length - 100));
   });
 
+  it('replaces an EXIF segment that is already there (a time changed after the upload)', () => {
+    const first = writeExifDate(fixture('jpeg-exif-be.jpg'), '2026-12-03T07:05');
+    const again = writeExifDate(first, '2026-12-04T21:30');
+    expect(again.length).toBe(first.length);
+    expect(parseExif(again)).toEqual({ dateTime: '2026:12:04 21:30:00', offset: null, orientation: 1 });
+    const exifSegments = [...again.keys()].filter(
+      (i) => again[i] === 0xff && again[i + 1] === 0xe1 && again[i + 4] === 0x45 && again[i + 5] === 0x78,
+    );
+    expect(exifSegments).toHaveLength(1);
+  });
+
   it('rejects impossible dates', () => {
     const out = writeExifDate(fixture('jpeg-no-exif.jpg'), '2026-02-31T07:05');
     expect(parseExifDate(out)).toBeNull();
