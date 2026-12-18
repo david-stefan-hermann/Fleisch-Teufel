@@ -45,6 +45,7 @@ import { ExpenditureCard } from './ExpenditureCard';
 import { useForecastPref } from './forecastPref';
 import { aheadDaysFor, forecastChartModel } from './forecastChart';
 import { ForecastChart } from './ForecastChart';
+import { ProgressPhotosSection } from './photos/ProgressPhotosSection';
 import { fmt1, fmt2, fmtDate, fmtFixed, fmtRelativeDay, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -220,7 +221,9 @@ export function ProgressPage() {
             Gewicht eintragen
           </Button>
         </EmptyState>
-      ) : (
+      ) : null}
+      {weights && weights.length === 0 && <ProgressPhotosSection />}
+      {weights && weights.length > 0 && (
         <>
           <Section>
             <dl className="tabular grid grid-cols-3 gap-2 p-4 text-center">
@@ -354,6 +357,8 @@ export function ProgressPage() {
               </Collapsible>
             )}
           </Section>
+
+          <ProgressPhotosSection />
         </>
       )}
       <WeightDialog

@@ -9,6 +9,7 @@ import {
   Info,
   Palette,
   ListOrdered,
+  PersonStanding,
   Mic,
   Salad,
   Sunrise,
@@ -20,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DEFAULT_DAY_START_HOUR, dayStartOf, MEAL_COUNT, type Settings } from '@ft/shared';
+import { DEFAULT_DAY_START_HOUR, DEFAULT_POSES, dayStartOf, MEAL_COUNT, type Settings } from '@ft/shared';
 import { rowClass } from '@/components/tappable';
 import { useSession, useSessionContext } from '@/app/session';
 import { Page, Section } from '@/components/Page';
@@ -54,7 +55,8 @@ function Row({
 }: {
   to: string;
   icon: LucideIcon;
-  teufel: TeufelIconName;
+  /** The devil drawing; without one the lucide icon shows in both modes. */
+  teufel?: TeufelIconName;
   label: string;
   hint?: string;
 }) {
@@ -64,7 +66,7 @@ function Row({
       <Link to={to} className={rowClass}>
         {/* One 28 px place for both, so the label stays put when the switch changes. */}
         <span className="grid size-7 shrink-0 place-items-center">
-          {teufelIcons ? (
+          {teufelIcons && teufel ? (
             <TeufelIcon name={teufel} className="size-7 text-primary" />
           ) : (
             <Icon className="size-5 text-muted-foreground" aria-hidden />
@@ -78,6 +80,13 @@ function Row({
       </Link>
     </li>
   );
+}
+
+/** The number of poses, only when the list differs from the defaults. */
+function posesHint(settings: Settings): string | undefined {
+  const poses = settings.poses;
+  if (poses === null || JSON.stringify(poses) === JSON.stringify(DEFAULT_POSES)) return undefined;
+  return poses.length === 1 ? '1 Pose' : `${poses.length} Posen`;
 }
 
 /** Named only when it is not the default. */
@@ -119,6 +128,12 @@ export function MorePage() {
             teufel="dreizack-1"
             label="Mahlzeiten-Namen"
             hint={settings && mealNamesHint(settings)}
+          />
+          <Row
+            to="/settings/poses"
+            icon={PersonStanding}
+            label="Posen"
+            hint={settings && posesHint(settings)}
           />
           <Row
             to="/settings/day-start"

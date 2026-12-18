@@ -60,12 +60,19 @@ export async function addProgressPhoto(db: UserDb, input: NewProgressPhoto): Pro
   return id;
 }
 
-/** Day and time set by hand (the time dialog): the day is free, it need not match the clock. */
-export async function setPhotoTime(db: UserDb, id: string, at: { date: ISODate; takenAt: string }) {
+/**
+ * Day and time set by hand (the time dialog): the day is free, it need not match the clock. `source`
+ * only for an undo that puts the old values back.
+ */
+export async function setPhotoTime(
+  db: UserDb,
+  id: string,
+  at: { date: ISODate; takenAt: string; takenAtSource?: ProgressPhoto['takenAtSource'] },
+) {
   await patchRecord(db, 'progressPhotos', id, {
     date: at.date,
     takenAt: at.takenAt,
-    takenAtSource: 'manual',
+    takenAtSource: at.takenAtSource ?? 'manual',
   });
 }
 

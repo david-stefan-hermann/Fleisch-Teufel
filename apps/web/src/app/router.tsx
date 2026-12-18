@@ -261,6 +261,18 @@ export const routes = {
       clean({ log: s.log === true || s.log === 'true' ? true : undefined, range: strParam(s.range) }),
     component: lazyRouteComponent(() => import('@/features/progress/ProgressPage'), 'ProgressPage'),
   }),
+  progressPhotos: createRoute({
+    ...r('/progress/photos'),
+    component: lazyRouteComponent(() => import('@/features/progress/photos/AllPhotosPage'), 'AllPhotosPage'),
+  }),
+  progressPhotosUpload: createRoute({
+    ...r('/progress/photos/upload'),
+    component: lazyRouteComponent(() => import('@/features/progress/photos/UploadPage'), 'UploadPage'),
+  }),
+  progressPhoto: createRoute({
+    ...r('/progress/photos/$photoId'),
+    component: lazyRouteComponent(() => import('@/features/progress/photos/PhotoPage'), 'PhotoPage'),
+  }),
   exercise: createRoute({
     ...r('/exercise'),
     // The training search; `into=training:<id>` adds a sport to a saved training instead.
@@ -313,6 +325,10 @@ export const routes = {
   more: createRoute({ ...r('/more'), component: MorePage }),
   profile: createRoute({ ...r('/settings/profile'), component: ProfilePage }),
   mealNames: createRoute({ ...r('/settings/meals'), component: MealNamesPage }),
+  poses: createRoute({
+    ...r('/settings/poses'),
+    component: lazyRouteComponent(() => import('@/features/more/PosesPage'), 'PosesPage'),
+  }),
   dayStart: createRoute({ ...r('/settings/day-start'), component: DayStartPage }),
   creatine: createRoute({
     ...r('/settings/creatine'),

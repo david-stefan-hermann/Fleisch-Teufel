@@ -1035,3 +1035,37 @@ input[type='date']::-webkit-datetime-edit {
     background-color: CanvasText;
   }
 }
+
+/* Progress photo on its way to the server: a fetch reports no upload progress, so the bar is indeterminate. */
+.upload-bar {
+  position: relative;
+  overflow: hidden;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--muted);
+}
+.upload-bar::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--primary);
+  animation: upload-bar 1.2s ease-in-out infinite;
+}
+@keyframes upload-bar {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upload-bar::after {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.6;
+  }
+}

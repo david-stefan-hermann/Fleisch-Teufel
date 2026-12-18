@@ -79,6 +79,16 @@ export function fmtWeekdayShort(d: ISODate): string {
   return day.endsWith('.') ? day : `${day}.`;
 }
 
+/** "06.12." (photo tiles and lists). */
+export const fmtDayDot = (d: ISODate) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+
+/** "So. 06.12." */
+export const fmtWeekdayDot = (d: ISODate) => `${fmtWeekdayShort(d)} ${fmtDayDot(d)}`;
+
+/** "So. 06.12. · 07:16": day and time of a progress photo (its day may differ from the clock's). */
+export const fmtPhotoWhen = (p: { date: ISODate; takenAt: string }) =>
+  `${fmtWeekdayDot(p.date)} · ${p.takenAt.slice(11, 16)}`;
+
 /** "Heute", "Gestern", "Morgen", else the long date (or the short one with `short`). */
 export function fmtRelativeDay(d: ISODate, today: ISODate, short = false): string {
   const diff = Math.round((parseISODate(d).getTime() - parseISODate(today).getTime()) / 86_400_000);

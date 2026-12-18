@@ -5,7 +5,7 @@
  */
 import type { PublicUser, ServerInfo, UserFeatures } from '@ft/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ApiError, endpoints } from '@/lib/api';
+import { ApiError, endpoints, errorMessage } from '@/lib/api';
 import { UserDb, userDbName } from '@/db/dexie';
 import { SyncEngine } from '@/sync/syncEngine';
 import { startQueueProcessing } from '@/features/ai/queue';
@@ -13,6 +13,8 @@ import { startAssistantQueue } from '@/features/assistant/queue';
 import { disableReminder } from '@/lib/reminder';
 import { watchDayStart } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
+import { onMediaQuota } from '@/db/progressMedia';
+import { toast } from 'sonner';
 
 const USER_KEY = 'ft.user';
 /** The server's last /api/info answer: a start without connection keeps the features it offers. */
@@ -88,6 +90,9 @@ function storeServerInfo(info: ServerInfo) {
     // Storage blocked: the answer still holds for this run.
   }
 }
+
+// A progress photo the server refused because the account's photo storage is full: one toast.
+onMediaQuota((e) => toast.error(errorMessage(e), { id: 'media-quota' }));
 
 function open(user: PublicUser, onUnauthorized: () => void): Session {
   const db = new UserDb(userDbName(user.id));

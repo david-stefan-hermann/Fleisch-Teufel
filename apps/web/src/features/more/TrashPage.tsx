@@ -1,7 +1,7 @@
-import type { ExerciseEntry, ExerciseTemplate, Meal, WeightEntry } from '@ft/shared';
+import type { ExerciseEntry, ExerciseTemplate, Meal, ProgressPhoto, WeightEntry } from '@ft/shared';
 import { trainingItemsOf, trainingSummary } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Dumbbell, Footprints, Scale, Search, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Dumbbell, Footprints, ImageIcon, Scale, Search, Trash2, UtensilsCrossed } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useDb } from '@/app/session';
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import {
   purgeRecords,
   trashedMeals,
+  trashedProgressPhotos,
   trashedSteps,
   trashedTrainings,
   trashedWeights,
@@ -21,7 +22,10 @@ import {
 import type { PurgeableTable } from '@/db/write';
 import { restoreRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmt2, fmtDate, fmtDateOf, fmtIngredients } from '@/lib/format';
+import { fmt0, fmt2, fmtDate, fmtDateOf, fmtIngredients, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
+import { ProgressImage } from '@/features/progress/photos/ProgressImage';
+import { RevealButton } from '@/features/progress/photos/parts';
+import { useRevealed } from '@/features/progress/photos/reveal';
 import { matchesTrash } from './trashSearch';
 
 /** Rows shown per section; older tombstones stay in the database (and are purged with the section). */
@@ -38,6 +42,8 @@ export function TrashPage() {
   const allMeals = useLiveQuery(() => trashedMeals(db), [db]);
   const allTrainings = useLiveQuery(() => trashedTrainings(db), [db]);
   const allSteps = useLiveQuery(() => trashedSteps(db), [db]);
+  const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
+  const revealed = useRevealed();
   const { run, busy } = useSubmitting();
   const [query, setQuery] = useState('');
   /** The rows "Endgültig löschen" asks about (fixed when the dialog opens, kept while it closes). */
@@ -54,11 +60,21 @@ export function TrashPage() {
   const trainings = allTrainings?.filter((t) =>
     matchesTrash(query, [t.name, trainingSummary(trainingItemsOf(t))]),
   );
+  const photos = allPhotos?.filter((p) =>
+    matchesTrash(query, [
+      p.date,
+      fmtDate(p.date),
+      fmtWeekdayDot(p.date),
+      p.takenAt.slice(11, 16),
+      p.pose ?? '',
+    ]),
+  );
   const visible = [
     ...itemsOf('weightEntries', weights),
     ...itemsOf('exerciseEntries', steps),
     ...itemsOf('meals', meals),
     ...itemsOf('exerciseTemplates', trainings),
+    ...itemsOf('progressPhotos', photos),
   ];
   const searching = query.trim() !== '';
 
@@ -77,6 +93,10 @@ export function TrashPage() {
   async function restoreTraining(t: ExerciseTemplate) {
     await restoreRecord(db, 'exerciseTemplates', t.id);
     toast.success(`„${t.name}“ wiederhergestellt`);
+  }
+  async function restorePhoto(p: ProgressPhoto) {
+    await restoreRecord(db, 'progressPhotos', p.id);
+    toast.success(`Foto vom ${fmtWeekdayDot(p.date)} wiederhergestellt`);
   }
   async function purge() {
     const n = await purgeRecords(db, purging);
@@ -239,6 +259,47 @@ export function TrashPage() {
                   disabled={busy}
                   onClick={() => void run(() => restoreTraining(t))}
                   aria-label={`${t.name} wiederherstellen`}
+                >
+                  Wiederherstellen
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section
+        title="Fotos"
+        action={
+          <span className="flex items-center">
+            {photos && photos.length > 0 && <RevealButton />}
+            {purgeSection('progressPhotos', photos, 'Fotos')}
+          </span>
+        }
+      >
+        {photos?.length === 0 && empty(<ImageIcon />, 'Keine gelöschten Fotos')}
+        {photos && photos.length > 0 && (
+          <ul className="divide-y divide-border/70 pb-1">
+            {photos.slice(0, LIMIT).map((p) => (
+              <li key={p.id} className="flex min-h-16 items-center gap-3 px-4 py-2">
+                <ProgressImage
+                  photo={p}
+                  size="thumb"
+                  blurred={!revealed}
+                  className="h-12 w-9 shrink-0 rounded-md"
+                  alt=""
+                />
+                <div className="tabular min-w-0 flex-1">
+                  <div className="truncate font-medium">{fmtPhotoWhen(p)}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {p.pose ? `${p.pose} · ` : ''}gelöscht am {fmtDateOf(p.updatedAt)}
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void run(() => restorePhoto(p))}
+                  aria-label={`Foto vom ${fmtPhotoWhen(p)} wiederherstellen`}
                 >
                   Wiederherstellen
                 </Button>
