@@ -93,6 +93,7 @@ describe('sync', () => {
       legacyMealNames: ['Frühstück', 'Mittag', 'Abend', 'Snacks'],
       dayStartHour: 3,
       waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
+      poses: ['Vorne', 'Rücken', 'Arme seitlich'],
     };
     const goal = {
       id: dayId.goal('2026-10-01'),
@@ -273,6 +274,24 @@ describe('sync', () => {
           grams: 60,
         },
       },
+      {
+        table: 'progressPhotos',
+        data: {
+          id: uuidv7(),
+          updatedAt: 5,
+          deleted: false,
+          takenAt: '2026-12-03T01:30',
+          date: '2026-12-02',
+          takenAtSource: 'manual',
+          pose: 'Rücken',
+          mediaId: 'media-abc12345',
+          thumbId: 'thumb-abc12345',
+          width: 1920,
+          height: 2560,
+          bytes: 1234567,
+          purgedAt: null,
+        },
+      },
     ];
     const r = await alice.post('/api/sync/push', { records });
     expect(r.status).toBe(200);
@@ -381,7 +400,34 @@ describe('sync', () => {
       legacyMealNames: null,
       dayStartHour: null,
       waterPhases: null,
+      poses: null,
     });
+  });
+
+  it('keeps an empty pose list apart from null', async () => {
+    const c = await registeredClient(ctx, 'poses-empty@example.com');
+    const { changes: before } = await pullAll(c);
+    expect(before).toEqual([]);
+    const settings = {
+      id: 'profile',
+      updatedAt: 7,
+      deleted: false,
+      sex: null,
+      birthDate: null,
+      heightCm: null,
+      activityLevel: 'light',
+      targetWeightKg: null,
+      weeklyRateKg: 0,
+      mealNames: ['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'],
+      addExerciseCalories: true,
+      onboardedAt: null,
+      poses: [],
+    };
+    expect(
+      (await c.post('/api/sync/push', { records: [{ table: 'settings', data: settings }] })).json.rejected,
+    ).toEqual([]);
+    const { changes } = await pullAll(c);
+    expect(changes.find((x) => x.table === 'settings')?.data.poses).toEqual([]);
   });
 
   it('keeps creatine phases with the settings and refuses invalid ones', async () => {

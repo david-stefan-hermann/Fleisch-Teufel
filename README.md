@@ -175,8 +175,13 @@ Postgres ist konsistent, weil Postgres beim Start das WAL nachspielt). Jedes Ger
 ausgegeben, oder als zweites Argument vorgegeben) und meldet alle Geräte ab. In der Entwicklung:
 `pnpm --filter @ft/api user:reset-password <email>`.
 
-Der Server räumt täglich auf: Fotos, die seit 30 Tagen kein Meal und kein Eintrag mehr verwendet, und
+Der Server räumt täglich auf: Fotos, die seit 30 Tagen kein Meal und kein Eintrag mehr verwendet,
+Bilder von Fortschrittsfotos, die nach 30 Tagen kein Foto (auch keines im Papierkorb) mehr nennt, und
 abgelaufene Sitzungen (Sitzungen enden spätestens zwei Jahre nach der Anmeldung).
+
+**Fortschrittsfotos**: liegen in PostgreSQL (Tabelle `progress_media`, gesichert mit den ZFS-Snapshots des
+Datasets). `MEDIA_QUOTA_MB` (Standard 3 000, höchstens 3 500, weil das ZIP-Archiv ohne ZIP64 unter 4 GB
+bleiben muss) begrenzt den Speicher je Konto; darüber meldet die App „Speicher für Fotos voll“.
 
 **Bolus-Empfehlung**: `BOLUS_ACCOUNTS` (E-Mail-Adressen, durch Kommas getrennt) schaltet für genau diese
 Konten an jeder Tagesmahlzeit eine Empfehlung frei, wie der Mahlzeiten-Bolus abgegeben wird (Kohlenhydrate,

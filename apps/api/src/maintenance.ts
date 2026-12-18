@@ -1,5 +1,5 @@
 /**
- * Housekeeping that runs at start and once a day: photos nobody references any more, sessions that
+ * Housekeeping that runs at start and once a day: photos and progress media nobody references any more, sessions that
  * expired, and cached Open Food Facts products nobody uses. All grow without bound otherwise (every
  * analysed plate stays as bytea forever, every online search keeps up to 50 products in memory).
  * The same timer renews the own product catalog once a week (`off/import.ts`).
@@ -29,6 +29,24 @@ export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
         select 1 from food_entries e
         where e.user_id = p.user_id
           and (e.photo_id = p.id or (e.photo_ids is not null and e.photo_ids @> to_jsonb(array[p.id])))
+      )
+  `);
+  return Number((result as unknown as { count?: number }).count ?? 0);
+}
+
+/**
+ * Deletes progress media older than the grace period that no progress photo names as image or
+ * thumbnail, unless that photo was removed from the trash for good (`purged_at`): tombstones still in
+ * the trash keep their media, a purged photo frees them. Returns the number removed.
+ */
+export async function cleanupProgressMedia(db: Db, now = Date.now()): Promise<number> {
+  const cutoff = new Date(now - PHOTO_GRACE_MS).toISOString();
+  const result = await db.execute(sql`
+    delete from progress_media m
+    where m.created_at < ${cutoff}::timestamptz
+      and not exists (
+        select 1 from progress_photos p
+        where p.user_id = m.user_id and p.purged_at is null and (p.media_id = m.id or p.thumb_id = m.id)
       )
   `);
   return Number((result as unknown as { count?: number }).count ?? 0);
@@ -80,12 +98,19 @@ export async function cleanupAssistantAudio(db: Db, now = Date.now()): Promise<n
 export async function runMaintenance(db: Db, catalog?: FoodCatalog): Promise<void> {
   try {
     const photos = await cleanupPhotos(db);
+    const progressMedia = await cleanupProgressMedia(db);
     const sessions = await cleanupSessions(db);
     const off = await cleanupOffFoods(db);
     catalog?.dropOff(off);
     const audio = await cleanupAssistantAudio(db);
-    if (photos || sessions || off.length || audio)
-      log.info('maintenance', { photos, sessions, offFoods: off.length, assistantAudio: audio });
+    if (photos || progressMedia || sessions || off.length || audio)
+      log.info('maintenance', {
+        photos,
+        progressMedia,
+        sessions,
+        offFoods: off.length,
+        assistantAudio: audio,
+      });
   } catch (e) {
     log.warn('maintenance failed', { error: e instanceof Error ? e.message : String(e) });
   }

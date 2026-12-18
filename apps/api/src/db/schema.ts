@@ -109,6 +109,7 @@ export const userSettings = pgTable(
     legacyMealNames: jsonb().$type<string[]>(),
     dayStartHour: integer(),
     waterPhases: jsonb().$type<WaterPhase[]>(),
+    poses: jsonb().$type<string[]>(),
   },
   syncExtras,
 );
@@ -275,6 +276,25 @@ export const dayNotes = pgTable(
     completedAt: bigint({ mode: 'number' }),
   },
   syncExtras,
+);
+
+/** Progress photos (one record per photo); the images are `progressMedia`. */
+export const progressPhotos = pgTable(
+  'progress_photos',
+  {
+    ...syncColumns(),
+    takenAt: text().notNull(),
+    date: date({ mode: 'string' }).notNull(),
+    takenAtSource: text({ enum: ['exif', 'file', 'manual'] }).notNull(),
+    pose: text(),
+    mediaId: text().notNull(),
+    thumbId: text().notNull(),
+    width: integer().notNull(),
+    height: integer().notNull(),
+    bytes: integer().notNull(),
+    purgedAt: bigint({ mode: 'number' }),
+  },
+  (t) => [...syncExtras(t), index().on(t.userId, t.date)],
 );
 
 /** Shared food catalog: BLS (seeded) and Open Food Facts (cached on lookup). Not per user. */
@@ -463,6 +483,26 @@ export const photos = pgTable(
 );
 
 /**
+ * Images of progress photos (big image and thumbnail, immutable, JPEG). Not synced: records name them
+ * by `mediaId`/`thumbId`; devices upload and fetch them via `/api/progress-media/:id`. Own table with
+ * its own size limit, quota and housekeeping (`cleanupProgressMedia`).
+ */
+export const progressMedia = pgTable(
+  'progress_media',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    id: text().notNull(),
+    mime: text().notNull(),
+    bytes: integer().notNull(),
+    data: bytea().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
+);
+
+/**
  * Utterances to the assistant: what was said or typed, the device's context, what the model planned
  * and how it ended on the device. The id is the device's `requestId` (unique per user: a repeated
  * request gets `response` again instead of a second paid call). Server only, not synced.
@@ -540,4 +580,5 @@ export const syncTables = {
   exerciseTemplates,
   weightEntries,
   dayNotes,
+  progressPhotos,
 } as const;

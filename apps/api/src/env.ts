@@ -64,6 +64,11 @@ const envSchema = z.object({
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean),
     ),
+  /**
+   * Storage for progress photos per account in MB (big images and thumbnails); above it an upload
+   * answers 413 `media_quota`. At most 3 500: the photo archive is a ZIP without ZIP64 (4 GB).
+   */
+  MEDIA_QUOTA_MB: z.coerce.number().int().min(1).max(3500).default(3000),
   /** Static files of the web app (production). */
   WEB_DIST: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),

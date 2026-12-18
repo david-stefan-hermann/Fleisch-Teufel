@@ -13,7 +13,8 @@ services:
     ports:
       - '30300:3000'
     env_file: .env
-    # Optional, also from .env: BOLUS_ACCOUNTS=you@example.com (bolus advice for these accounts only).
+    # Optional, also from .env: BOLUS_ACCOUNTS=you@example.com (bolus advice for these accounts only),
+    # MEDIA_QUOTA_MB=3000 (storage for progress photos per account, at most 3500).
     environment:
       DATABASE_URL: postgres://fleisch_teufel:${POSTGRES_PASSWORD}@db:5432/fleisch_teufel
 
