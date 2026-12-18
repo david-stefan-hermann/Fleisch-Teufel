@@ -1,7 +1,8 @@
-import { parseISODate, photoDayChoices, type ProgressPhoto } from '@ft/shared';
-import { useMemo, useState } from 'react';
+import { parseISODate, type ProgressPhoto } from '@ft/shared';
+import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { useDb } from '@/app/session';
+import { TextLink } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,32 +13,37 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Wheel } from '@/components/Wheel';
-import { restorePhotoTimes, setPhotosDay, setPhotoTime } from '@/db/progressPhotos';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { restorePhotoTimes, setPhotosTime } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { today } from '@/lib/day';
 import { fmtWeekdayDot } from '@/lib/format';
 
-const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
-const MINUTES = Array.from({ length: 60 }, (_, m) => String(m).padStart(2, '0'));
-
 /**
- * Day and time of a progress photo: wheels for the day (60 before to 7 after its day), hour and
- * minute, like the time of a diary meal. The day is free: it is the day the photo counts for.
+ * Day and time of one progress photo or of several (the selection on "Fotos"), with the native date
+ * and time fields like the weight and creatine dialogs: any day up to today. The day is free: it is the
+ * day the photos count for. Several photos with different times start without a time ("unverändert":
+ * each keeps its own) until one is set. `onDone` after a change (ends the selection).
  */
 export function PhotoTimeDialog({
-  photo,
+  photos,
   open,
   onOpenChange,
+  onDone,
 }: {
-  photo: ProgressPhoto;
+  photos: readonly ProgressPhoto[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDone?: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent showCloseButton={false}>
-        {/* A new form per opening starts again from the photo's values. */}
-        <PhotoTimeForm key={`${open}-${photo.updatedAt}`} photo={photo} onClose={() => onOpenChange(false)} />
+        {/* A new form per opening starts again from the photos' values. */}
+        {open && photos.length > 0 && (
+          <PhotoTimeForm photos={photos} onClose={() => onOpenChange(false)} onDone={onDone} />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -49,115 +55,40 @@ function shotLabel(takenAt: string): string {
   return `${fmtWeekdayDot(day)} ${parseISODate(day).getFullYear()}, ${takenAt.slice(11, 16)}`;
 }
 
-function PhotoTimeForm({ photo, onClose }: { photo: ProgressPhoto; onClose: () => void }) {
-  const db = useDb();
-  const { run, busy } = useSubmitting();
-  const days = useMemo(() => photoDayChoices(photo.date), [photo.date]);
-  const dayLabels = useMemo(() => days.map(fmtWeekdayDot), [days]);
-  const start = {
-    day: days.indexOf(photo.date),
-    hour: Number(photo.takenAt.slice(11, 13)),
-    minute: Number(photo.takenAt.slice(14, 16)),
-  };
-  const [day, setDay] = useState(start.day);
-  const [hour, setHour] = useState(start.hour);
-  const [minute, setMinute] = useState(start.minute);
-  const changed = day !== start.day || hour !== start.hour || minute !== start.minute;
+const timeOf = (p: ProgressPhoto) => p.takenAt.slice(11, 16);
 
-  async function apply() {
-    const before = { date: photo.date, takenAt: photo.takenAt, takenAtSource: photo.takenAtSource };
-    const date = days[day]!;
-    await setPhotoTime(db, photo.id, { date, takenAt: `${date}T${HOURS[hour]}:${MINUTES[minute]}` });
-    onClose();
-    toast('Tag und Uhrzeit geändert', {
-      action: { label: 'Rückgängig', onClick: () => void setPhotoTime(db, photo.id, before) },
-    });
-  }
-
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Tag und Uhrzeit</DialogTitle>
-        {photo.takenAtSource !== 'manual' && (
-          <DialogDescription className="tabular">Laut Foto: {shotLabel(photo.takenAt)}</DialogDescription>
-        )}
-      </DialogHeader>
-      <DialogBody>
-        <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-center">
-          <span className="text-xs text-muted-foreground">Tag</span>
-          <span className="text-xs text-muted-foreground">Stunde</span>
-          <span className="text-xs text-muted-foreground">Minute</span>
-          <TimeWheel label="Tag" items={dayLabels} index={day} onTurn={setDay} />
-          <TimeWheel label="Stunde" items={HOURS} index={hour} onTurn={setHour} />
-          <TimeWheel label="Minute" items={MINUTES} index={minute} onTurn={setMinute} />
-        </div>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Abbrechen
-        </Button>
-        <Button disabled={!changed || busy} onClick={() => void run(apply)}>
-          Übernehmen
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-/**
- * One day for several photos (the selection on "Fotos"): the day wheel of the time dialog, around
- * the newest photo's day; each photo keeps its time. `onDone` after the change (ends the selection).
- */
-export function PhotosDayDialog({
-  photos,
-  open,
-  onOpenChange,
-  onDone,
-}: {
-  photos: readonly ProgressPhoto[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onDone: () => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
-        {open && photos.length > 0 && (
-          <PhotosDayForm photos={photos} onClose={() => onOpenChange(false)} onDone={onDone} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function PhotosDayForm({
+function PhotoTimeForm({
   photos,
   onClose,
   onDone,
 }: {
   photos: readonly ProgressPhoto[];
   onClose: () => void;
-  onDone: () => void;
+  onDone?: () => void;
 }) {
   const db = useDb();
+  const id = useId();
   const { run, busy } = useSubmitting();
-  const anchor = useMemo(() => photos.reduce((a, p) => (p.date > a ? p.date : a), photos[0]!.date), [photos]);
-  const days = useMemo(() => photoDayChoices(anchor), [anchor]);
-  const dayLabels = useMemo(() => days.map(fmtWeekdayDot), [days]);
-  const [day, setDay] = useState(() => days.indexOf(anchor));
-  const date = days[day]!;
-  const changed = photos.some((p) => p.date !== date);
+  const first = photos[0]!;
   const n = photos.length;
+  // The newest day of the photos; one common time, else none (each keeps its own).
+  const startDate = photos.reduce((a, p) => (p.date > a ? p.date : a), first.date);
+  const sameTime = photos.every((p) => timeOf(p) === timeOf(first));
+  const [date, setDate] = useState(startDate);
+  const [time, setTime] = useState<string | null>(sameTime ? timeOf(first) : null);
+  const max = today();
+  const changed = photos.some((p) => p.date !== date || (time !== null && timeOf(p) !== time));
 
   async function apply() {
-    const before = await setPhotosDay(
+    const before = await setPhotosTime(
       db,
       photos.map((p) => p.id),
-      date,
+      { date, time },
     );
     onClose();
-    onDone();
-    toast(before.length === 1 ? 'Tag von 1 Foto geändert' : `Tag von ${before.length} Fotos geändert`, {
+    onDone?.();
+    if (before.length === 0) return;
+    toast(n === 1 ? 'Tag und Uhrzeit geändert' : `Tag und Uhrzeit von ${before.length} Fotos geändert`, {
       action: { label: 'Rückgängig', onClick: () => void restorePhotoTimes(db, before) },
     });
   }
@@ -165,50 +96,51 @@ function PhotosDayForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Tag</DialogTitle>
-        <DialogDescription className="tabular">
-          {n === 1 ? '1 Foto' : `${n} Fotos`}, die Uhrzeiten bleiben
-        </DialogDescription>
+        <DialogTitle>Tag und Uhrzeit</DialogTitle>
+        {n === 1 && first.takenAtSource !== 'manual' ? (
+          <DialogDescription className="tabular">Laut Foto: {shotLabel(first.takenAt)}</DialogDescription>
+        ) : (
+          n > 1 && <DialogDescription className="tabular">{n} Fotos</DialogDescription>
+        )}
       </DialogHeader>
-      <DialogBody>
-        <div className="mx-auto w-full max-w-48">
-          <TimeWheel label="Tag" items={dayLabels} index={day} onTurn={setDay} />
+      <DialogBody className="grid grid-cols-2 items-start gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-date`}>Tag</Label>
+          <Input
+            id={`${id}-date`}
+            type="date"
+            value={date}
+            max={max}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor={`${id}-time`}>Uhrzeit</Label>
+          <Input
+            id={`${id}-time`}
+            type="time"
+            value={time ?? ''}
+            onChange={(e) => setTime(e.target.value || (sameTime ? timeOf(first) : null))}
+          />
+          {time === null ? (
+            <span className="text-xs text-muted-foreground">unverändert</span>
+          ) : (
+            !sameTime && (
+              <TextLink tone="quiet" className="justify-self-start" onClick={() => setTime(null)}>
+                Uhrzeiten behalten
+              </TextLink>
+            )
+          )}
         </div>
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!changed || busy} onClick={() => void run(apply)}>
+        <Button disabled={!changed || busy || date > max} onClick={() => void run(apply)}>
           Übernehmen
         </Button>
       </DialogFooter>
     </>
-  );
-}
-
-function TimeWheel({
-  label,
-  items,
-  index,
-  onTurn,
-}: {
-  label: string;
-  items: readonly string[];
-  index: number;
-  onTurn: (index: number) => void;
-}) {
-  return (
-    <div className="relative">
-      <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-lg bg-muted" aria-hidden />
-      <Wheel
-        label={label}
-        items={items}
-        index={index}
-        onChange={onTurn}
-        onSettle={onTurn}
-        className="text-lg"
-      />
-    </div>
   );
 }

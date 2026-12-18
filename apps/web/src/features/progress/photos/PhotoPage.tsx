@@ -148,7 +148,7 @@ export function PhotoPage() {
           Herunterladen
         </Button>
       </div>
-      <PhotoTimeDialog photo={photo} open={timeOpen} onOpenChange={setTimeOpen} />
+      <PhotoTimeDialog photos={[photo]} open={timeOpen} onOpenChange={setTimeOpen} />
     </Page>
   );
 }

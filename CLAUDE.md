@@ -822,9 +822,12 @@ label)` in `features/ai/image.ts` (pixel budget and at most 1080p, the stricter 
   old `/progress/photos/upload` redirects there): files being read as placeholders, sections by day with one
   row per photo ("wartet", upload bar, "Gesichert" for this session's and unsaved ones, "N von M gesichert";
   `clearSessionPhotos` when the page is left with all saved), swipe deletes one, footer "Fotos hochladen".
-  Header "Auswählen" turns rows into checkboxes ("Alle"/"Keine" per day): footer "Löschen" and
-  "Tag ändern (N)" (`PhotosDayDialog`, day wheel only, `setPhotosDay` keeps each time, undo
-  `restorePhotoTimes`).
+  Header "Auswählen" or a long press on a row (`usePressSelect`, 400 ms; moving on while pressed marks the
+  rows passed, the page does not scroll, the release click is dropped; rows keep their elements while
+  selecting) turns rows into checkboxes ("Alle"/"Keine" per day): footer "Löschen" and "Datum ändern (N)".
+  `PhotoTimeDialog` (one photo or several) has the native date and time fields like the weight dialog (any
+  day up to today, no wheels: the user rejected them); several photos with different times start without a
+  time ("unverändert", each keeps its own). Writes `setPhotosTime`, undo `restorePhotoTimes`.
 - History on a computer (`/progress/verlauf`, `features/progress/verlauf`): only offered as the header icon
   "Großansicht" on `/progress` while `useMediaQuery(WIDE_QUERY)` (1024 px); `Page wide` (`max-w-7xl`). Search
   params `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and

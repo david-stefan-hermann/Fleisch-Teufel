@@ -199,7 +199,7 @@ export function Lightbox({
           Löschen
         </Button>
       </aside>
-      <PhotoTimeDialog photo={photo} open={timeOpen} onOpenChange={setTimeOpen} />
+      <PhotoTimeDialog photos={[photo]} open={timeOpen} onOpenChange={setTimeOpen} />
     </div>
   );
 }

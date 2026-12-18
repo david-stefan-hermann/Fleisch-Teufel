@@ -2,7 +2,7 @@
  * Progress photos: poses, days, series for the comparison and the time lapse, file names.
  * Pure; the records are `ProgressPhoto` (schemas.ts).
  */
-import { addDays, diffDays, today, toISODate, type ISODate } from './dates.js';
+import { diffDays, today, toISODate, type ISODate } from './dates.js';
 import { DEFAULT_POSES, type ProgressPhoto, type Settings } from './schemas.js';
 
 /** Largest progress image the server takes (the device compresses harder above it). */
@@ -145,11 +145,4 @@ export function downloadName(photo: Pick<ProgressPhoto, 'date' | 'takenAt' | 'po
   const time = timeOfTakenAt(photo.takenAt).replace(':', '');
   const pose = photo.pose ? fileSlug(photo.pose) : '';
   return `fleisch-teufel_${photo.date}_${time}${pose ? `_${pose}` : ''}.jpg`;
-}
-
-/** The days a time dialog offers around `date`: 60 before to 7 after. */
-export function photoDayChoices(date: ISODate, before = 60, after = 7): ISODate[] {
-  const out: ISODate[] = [];
-  for (let i = -before; i <= after; i++) out.push(addDays(date, i));
-  return out;
 }

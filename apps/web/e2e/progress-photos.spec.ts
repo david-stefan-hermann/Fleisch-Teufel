@@ -22,23 +22,29 @@ async function upload(page: Page, files: string[]) {
   await (await chooser).setFiles(files.map((f) => resolve(FIXTURES, f)));
 }
 
-/** Drags a wheel by touch (CDP touch events, like a finger): `rows` up means later values. */
-async function turnByTouch(page: Page, wheel: ReturnType<Page['getByRole']>, rows: number) {
-  const box = (await wheel.boundingBox())!;
+/** A finger resting on `from` for `holdMs`, then moving to `to` and lifting (CDP touch events). */
+async function pressAndDrag(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  holdMs = 600,
+) {
   const cdp = await page.context().newCDPSession(page);
-  const x = box.x + box.width / 2;
-  const y0 = box.y + box.height / 2 + 20;
-  const y1 = y0 - rows * 44;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
-  for (let i = 1; i <= 12; i++)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+  await page.waitForTimeout(holdMs);
+  for (let i = 1; i <= 10; i++)
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: [{ x, y: y0 + ((y1 - y0) * i) / 12 }],
+      touchPoints: [{ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }],
     });
-  await page.waitForTimeout(250);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
 }
+
+const middle = (b: { x: number; y: number; width: number; height: number }) => ({
+  x: b.x + b.width / 2,
+  y: b.y + b.height / 2,
+});
 
 test('progress photos: upload, saved, blurred until revealed, time, pose, delete with undo', async ({
   page,
@@ -71,13 +77,9 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   const dialog = page.getByRole('dialog', { name: 'Tag und Uhrzeit' });
   await expect(dialog.getByText('Laut Foto: Sa. 28.11. 2026, 07:42')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
-  const hour = dialog.getByRole('listbox', { name: 'Stunde' });
-  await turnByTouch(page, hour, 2);
-  await expect(hour.getByRole('option', { selected: true })).toHaveText('09');
-  const day = dialog.getByRole('listbox', { name: 'Tag' });
-  await day.focus();
-  await day.press('ArrowUp');
-  await expect(day.getByRole('option', { selected: true })).toHaveText('Fr. 27.11.');
+  await expect(dialog.getByLabel('Uhrzeit')).toHaveValue('07:42');
+  await dialog.getByLabel('Uhrzeit').fill('09:42');
+  await dialog.getByLabel('Tag').fill('2026-11-27');
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByRole('button', { name: 'Tag und Uhrzeit: Fr. 27.11. · 09:42' })).toBeVisible();
 
@@ -139,28 +141,46 @@ test('progress photos: one page for all photos and uploads, several get one day 
   const dayLists = page.getByRole('list', { name: /^Fotos vom / });
   await expect(dayLists).toHaveCount(2);
 
-  // Select both (one by its row, one by "Alle" of its day) and give them one day.
-  await page.getByRole('button', { name: 'Auswählen' }).click();
-  await expect(page.getByRole('button', { name: 'Tag ändern' })).toBeDisabled();
+  // A long press marks a photo and starts the selection; moving on marks the rows passed.
+  const rows = page.locator('li[data-photo]');
+  const [r1, r2] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+  await pressAndDrag(page, middle(r1), middle(r2));
+  await expect(page).toHaveURL(/\/progress\/photos$/);
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  // (The click that may follow the release is dropped for a moment; a finger is never that fast.)
+  await page.waitForTimeout(200);
+  // A tap on a marked row takes it out again, "Alle" of its day puts it back.
   await page.getByRole('checkbox', { name: 'Sa. 28.11. · 07:42 auswählen' }).click();
-  await expect(page.getByRole('button', { name: 'Tag ändern (1)' })).toBeEnabled();
-  await page.getByRole('button', { name: /^\S+ \d\d\.\d\d\. auswählen$/ }).click();
-  await page.getByRole('button', { name: 'Tag ändern (2)' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Tag' });
-  await expect(dialog.getByText('2 Fotos, die Uhrzeiten bleiben')).toBeVisible();
-  const day = dialog.getByRole('listbox', { name: 'Tag' });
-  await day.focus();
-  await day.press('ArrowUp');
+  await expect(page.getByRole('button', { name: 'Datum ändern (1)' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Sa. 28.11. auswählen' }).click();
+
+  // A day a year back for both; their different times stay.
+  await page.getByRole('button', { name: 'Datum ändern (2)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tag und Uhrzeit' });
+  await expect(dialog.getByText('2 Fotos')).toBeVisible();
+  await expect(dialog.getByLabel('Uhrzeit')).toHaveValue('');
+  await expect(dialog.getByText('unverändert')).toBeVisible();
+  await dialog.getByLabel('Tag').fill('2025-11-20');
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
-  await expect(page.getByText('Tag von 2 Fotos geändert')).toBeVisible();
+  await expect(page.getByText('Tag und Uhrzeit von 2 Fotos geändert')).toBeVisible();
   // The selection ends; both photos sit on one day and keep their times.
   await expect(page.getByRole('button', { name: 'Auswählen' })).toBeVisible();
   await expect(dayLists).toHaveCount(1);
-  await expect(dayLists.first().getByRole('listitem')).toHaveCount(2);
-  await expect(page.getByRole('link', { name: /· 07:42$/ })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Fotos vom Do. 20.11.' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: 'Do. 20.11. · 07:42' })).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(dayLists).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Sa. 28.11. · 07:42' })).toBeVisible();
+
+  // One time for all.
+  await page.getByRole('button', { name: 'Auswählen' }).click();
+  await expect(page.getByRole('button', { name: 'Datum ändern' })).toBeDisabled();
+  for (const box of await page.getByRole('checkbox').all()) await box.click();
+  await page.getByRole('button', { name: 'Datum ändern (2)' }).click();
+  await dialog.getByLabel('Tag').fill('2026-11-28');
+  await dialog.getByLabel('Uhrzeit').fill('08:00');
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByRole('link', { name: 'Sa. 28.11. · 08:00' })).toHaveCount(2);
 
   // Several deleted at once, with undo.
   await page.getByRole('button', { name: 'Auswählen' }).click();
@@ -168,6 +188,10 @@ test('progress photos: one page for all photos and uploads, several get one day 
   await page.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('2 Fotos gelöscht')).toBeVisible();
   await expect(page.getByText('Noch keine Fotos')).toBeVisible();
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(dayLists).toHaveCount(2);
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '2 Fotos gelöscht' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
+  await expect(page.getByRole('link', { name: 'Sa. 28.11. · 08:00' })).toHaveCount(2);
 });
