@@ -12,8 +12,9 @@ import {
   STEPS_MET,
   stepsValues,
   trainingKcal,
+  trainingWeight,
 } from '../src/exercise.js';
-import { weightForDay } from '../src/forecast.js';
+import { weightForDay, weightOn } from '../src/forecast.js';
 
 describe('exercise', () => {
   it('has ~30+ unique activities with sane MET values', () => {
@@ -94,5 +95,37 @@ describe('weightForDay', () => {
     expect(weightForDay(points, '2026-11-10')).toBe(81);
     expect(weightForDay(points, '2026-10-01')).toBe(82);
     expect(weightForDay([], '2026-10-01')).toBeUndefined();
+  });
+});
+
+describe('trainingWeight', () => {
+  const at = (date: string, kg: number) => ({ date, kg });
+  it('takes a weighing on the day', () => {
+    expect(trainingWeight([at('2026-11-01', 82), at('2026-11-05', 80)], '2026-11-05')).toEqual({
+      kg: 80,
+      standard: false,
+    });
+  });
+  it('takes the latest of the weighings before the day', () => {
+    expect(trainingWeight([at('2026-11-03', 81), at('2026-11-01', 82)], '2026-11-10')).toEqual({
+      kg: 81,
+      standard: false,
+    });
+  });
+  it('takes the earlier of one before and one after the day', () => {
+    expect(trainingWeight([at('2026-11-01', 82), at('2026-11-09', 79)], '2026-11-05').kg).toBe(82);
+  });
+  it('takes the earliest weighing after the day when there is none before it', () => {
+    expect(trainingWeight([at('2026-11-09', 79), at('2026-11-07', 80)], '2026-11-05')).toEqual({
+      kg: 80,
+      standard: false,
+    });
+  });
+  it('takes the standard weight, marked, only without any weighing', () => {
+    expect(trainingWeight([], '2026-11-05')).toEqual({ kg: 75, standard: true });
+  });
+  it('resolves two weighings on one date like weightOn', () => {
+    const points = [at('2026-11-05', 80), at('2026-11-05', 81)];
+    expect(trainingWeight(points, '2026-11-05').kg).toBe(weightOn(points, '2026-11-05'));
   });
 });

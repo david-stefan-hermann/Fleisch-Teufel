@@ -7,13 +7,12 @@
  */
 import {
   addDays,
-  DEFAULT_WEIGHT_KG,
   entryMealKey,
   EXERCISE_TYPES,
   rescaleItem,
   sameMealName,
   trainingItemsOf,
-  weightForDay,
+  trainingWeight,
   type AssistantOp,
   type ExerciseEntry,
   type FoodEntry,
@@ -524,7 +523,7 @@ export async function applyOps(
             break;
           }
           case 'logTraining': {
-            const weightKg = weightForDay(weights, op.date) ?? DEFAULT_WEIGHT_KG;
+            const weightKg = trainingWeight(weights, op.date).kg;
             const rows: TrainingToLog[] = [];
             const names: string[] = [];
             for (const item of op.items) {

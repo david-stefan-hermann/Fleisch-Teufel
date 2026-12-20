@@ -159,6 +159,19 @@ describe('applyOps (the assistant carries out its operations on the device)', ()
     expect(entry!.weightKg).toBe(100);
   });
 
+  it('a training before the first weighing counts with that weighing; without any weight 75 kg', async () => {
+    const run = { kind: 'logTraining', date: '2026-11-01', items: [] } as const;
+    const item = { typeKey: 'running', templateId: null, minutes: 60, intensity: 'moderate' } as const;
+    const none = db();
+    await applyOps(none, [{ ...run, items: [item] }], env);
+    expect((await none.exerciseEntries.toArray())[0]!.weightKg).toBe(75);
+    const d = db();
+    await saveRecord(d, 'weightEntries', { id: dayId.weight('2026-11-05'), date: '2026-11-05', kg: 82 });
+    await saveRecord(d, 'weightEntries', { id: dayId.weight('2026-11-10'), date: '2026-11-10', kg: 81 });
+    await applyOps(d, [{ ...run, items: [item] }], env);
+    expect((await d.exerciseEntries.toArray())[0]!.weightKg).toBe(82);
+  });
+
   it('sets a weight over a deleted one and brings the deleted one back on undo', async () => {
     const d = db();
     const id = dayId.weight(TODAY);
@@ -306,6 +319,7 @@ describe('applyOps (the assistant carries out its operations on the device)', ()
       note: null,
       extraItems: null,
       pinned: null,
+      photoId: null,
     });
     await saveRecord(d, 'weightEntries', { id: dayId.weight(TODAY), date: TODAY, kg: 80 });
     const r = await applyOps(

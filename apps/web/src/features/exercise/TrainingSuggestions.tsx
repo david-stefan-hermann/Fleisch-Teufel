@@ -1,11 +1,11 @@
-import { DEFAULT_WEIGHT_KG, trainingSummary, type ISODate } from '@ft/shared';
+import { trainingSummary, type ISODate } from '@ft/shared';
 import type { ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { logTrainings } from '@/db/entries';
+import { logTrainings, readTrainingWeight } from '@/db/entries';
 import type { TrainingSuggestion } from '@/db/trainingSuggestions';
 import { deleteRecord } from '@/db/write';
-import { useCurrentWeight, useTrainingHistory } from '@/hooks/data';
+import { useTrainingHistory } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { SuggestionRow } from '@/components/SuggestionTile';
 import { fmt0 } from '@/lib/format';
@@ -32,7 +32,6 @@ export function TrainingSuggestions({
   const db = useDb();
   const history = useTrainingHistory(date);
   const options = useTypeOptions();
-  const weight = useCurrentWeight(date);
   const { busy, run } = useSubmitting();
   const suggestions = (history?.suggestions ?? []).filter((s) =>
     s.items.some((i) => options.some((o) => o.key === i.typeKey)),
@@ -41,7 +40,9 @@ export function TrainingSuggestions({
 
   const logOne = (s: TrainingSuggestion) =>
     run(async () => {
-      const { rows, missing } = rowsToLog(options, s.items, weight ?? DEFAULT_WEIGHT_KG, s.templateId);
+      // The weight of the day logged on (F3), read at the tap.
+      const { kg } = await readTrainingWeight(db, date);
+      const { rows, missing } = rowsToLog(options, s.items, kg, s.templateId);
       if (missing.length) notify.error(missingSportsText(missing));
       if (rows.length === 0) return;
       const ids = await logTrainings(db, date, rows);

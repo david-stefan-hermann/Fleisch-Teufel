@@ -11,6 +11,8 @@
  * double counting; that is what gets added to the day's budget.
  */
 
+import type { ISODate } from './dates.js';
+import { weightForDay, type WeightPoint } from './forecast.js';
 import {
   dayId,
   STEPS_TYPE_KEY,
@@ -327,6 +329,19 @@ export function netExerciseKcal(met: number, weightKg: number, minutes: number):
 
 /** Fallback body weight when none is logged yet (only used for the estimate, UI asks to log weight). */
 export const DEFAULT_WEIGHT_KG = 75;
+
+/**
+ * The body weight a training's computed kcal use: the weight of the entry's day (`weightForDay`:
+ * the latest weighing on or before it, before the first weighing the earliest one after it); only
+ * without any weighing the standard weight, marked `standard`. Pass live weights only (no tombstones).
+ */
+export function trainingWeight(
+  weights: readonly WeightPoint[],
+  date: ISODate,
+): { kg: number; standard: boolean } {
+  const kg = weightForDay(weights, date);
+  return kg === undefined ? { kg: DEFAULT_WEIGHT_KG, standard: true } : { kg, standard: false };
+}
 
 /** The kcal a training credits to the day, in whole kcal (what an entry stores when nothing was typed). */
 export function trainingKcal(met: number, weightKg: number, minutes: number): number {
