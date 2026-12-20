@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGallery } from './gallery';
+import { expectClosed, openGallery } from './gallery';
 
 /**
  * Keyboard, wide screens and motion on the gallery `/design` (review "Bausteine", "Lücken der
@@ -168,7 +168,8 @@ test.describe('at 820 px width (a tablet)', () => {
   test.use({ viewport: { width: 820, height: 1180 } });
 
   test('every text field of the gallery and its dialogs has at least 16 px text', async ({ page }) => {
-    test.setTimeout(120_000);
+    // Six dialogs, each opened and closed with a slow WebKit frame (`expectClosed`).
+    test.setTimeout(180_000);
     await openGallery(page);
     expect(await page.locator('input, textarea').count()).toBeGreaterThan(10);
     expect(await smallFields(page)).toEqual([]);
@@ -178,7 +179,7 @@ test.describe('at 820 px width (a tablet)', () => {
       await expect(dialog).toBeVisible();
       expect(await smallFields(page, '[role=dialog]'), name).toEqual([]);
       await page.keyboard.press('Escape');
-      await expect(dialog).toHaveCount(0);
+      await expectClosed(dialog);
     }
   });
 });

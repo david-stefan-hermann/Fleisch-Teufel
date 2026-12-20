@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectClosed } from './gallery';
 
 type How = 'tap' | 'click' | 'key';
 
@@ -65,7 +66,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
       const dialog = page.getByRole('dialog');
       await expect(dialog).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(dialog).toHaveCount(0);
+      await expectClosed(dialog);
       await expect(trigger).toBeFocused();
     });
   }
@@ -83,7 +84,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
       await cancel.focus();
       await page.keyboard.press('Enter');
     }
-    await expect(dialog).toHaveCount(0);
+    await expectClosed(dialog);
     await expect(trigger).toBeFocused();
   });
 
@@ -94,7 +95,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
+    await expectClosed(menu);
     await expect(trigger).toBeFocused();
   });
 
@@ -111,7 +112,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
       await item.focus();
       await page.keyboard.press('Enter');
     }
-    await expect(menu).toHaveCount(0);
+    await expectClosed(menu);
     await expect(trigger).toBeFocused();
   });
 
@@ -131,7 +132,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
       else if (how === 'tap') await x.tap();
       else if (how === 'click') await x.click();
       else await page.keyboard.press('Enter');
-      await expect(layer).toHaveCount(0);
+      await expectClosed(layer);
       await expect(trigger).toBeFocused();
     });
   }

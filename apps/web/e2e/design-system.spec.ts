@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGallery } from './gallery';
+import { expectClosed, openGallery } from './gallery';
 import { rowEndViolations } from './rowEnds';
 import { animationsDone, contrastViolations, sliderValueViolations, smallTargets } from './tapTargets';
 
@@ -79,7 +79,7 @@ for (const [label, cls] of THEMES) {
       expect(await rowEndViolations(page, within)).toEqual([]);
       expect(await sliderValueViolations(page, within)).toEqual([]);
       await page.keyboard.press('Escape');
-      await expect(page.locator(within)).toHaveCount(0);
+      await expectClosed(page.locator(within));
     });
   }
 }

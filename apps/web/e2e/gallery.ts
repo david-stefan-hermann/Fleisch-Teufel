@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { animationsDone, networkQuiet } from './tapTargets';
 
 /**
@@ -56,4 +56,18 @@ export async function openGallery(page: Page) {
     document.head.append(style);
   });
   await animationsDone(page);
+}
+
+/**
+ * Waits until a dialog, menu or layer of the gallery has left the page after Escape or a button closed it.
+ * Radix keeps a closed dialog or menu in the DOM (`data-state="closed"`) until its exit animation has
+ * ended, and the animation only advances when the engine draws a frame. On opening and on closing a
+ * dialog WebKit draws the whole gallery again in software (about 28 000 px high, the masked devil pattern
+ * under all of it; without the pattern the frame is short): alone that one frame takes about 2 s, next to
+ * other browsers of a parallel run more than 5 s, while the exit animation stands at 0 ms.
+ * The closing itself has happened at once; only its frames come late. So the wait is as long as the one
+ * for the gallery's heading, and what is asserted (gone from the page) stays the same.
+ */
+export async function expectClosed(layer: Locator) {
+  await expect(layer).toHaveCount(0, { timeout: 20_000 });
 }
