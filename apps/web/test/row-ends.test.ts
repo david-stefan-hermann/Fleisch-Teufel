@@ -217,26 +217,35 @@ describe('IngredientCard and DialogHeader action on the end line', () => {
 /**
  * A list with two columns at the end (`EditableNameList`): deletable rows end with the pencil (the
  * `openIcon` in `RowEnd`, centre 74 px before the edge) and the trash (centre 30 px); a standard row
- * keeps the trash's 44 px place empty (`data-row-end-empty`, 52 to 8 px before the edge) and shows only
- * the pencil.
+ * reserves the trash's 44 px place (`data-row-end-reserved`, 52 to 8 px before the edge) for the lock,
+ * a passive 20 px sign centred in it.
  */
-describe('two columns: a reserved empty end place', () => {
+describe('two columns: a reserved end place with a passive sign', () => {
   const pencil = (centre = RIGHT - 74) => ({ left: centre - 10, width: 20 });
   const both = (label: string, pencilAt?: number): RowEndRow => ({
     label,
     right: RIGHT,
     glyphs: [pencil(pencilAt), { left: 350, width: 20 }],
   });
-  const reserved = (label: string, pencilAt?: number, slotEnd = 8): RowEndRow => ({
+  /** A standard row: the pencil, then the lock centred at `lockAt` (null: the place holds no sign). */
+  const reserved = (
+    label: string,
+    pencilAt?: number,
+    slotEnd = 8,
+    lockAt: number | null = RIGHT - slotEnd - 22,
+  ): RowEndRow => ({
     label,
     right: RIGHT,
-    glyphs: [pencil(pencilAt)],
-    emptyEnd: { left: RIGHT - slotEnd - 44, width: 44 },
+    glyphs: lockAt === null ? [pencil(pencilAt)] : [pencil(pencilAt), { left: lockAt - 10, width: 20 }],
+    reservedEnd: { left: RIGHT - slotEnd - 44, width: 44 },
   });
 
-  it('takes the reserved place as the end sign and the pencil as the sign before it', () => {
+  it('takes the sign in the reserved place as the end sign and the pencil as the sign before it', () => {
     expect(rowEndX(reserved('Frühstück'))).toBe(360);
     expect(innerSignX(reserved('Frühstück'))).toBe(316);
+    // A place without a sign stands for it with its own centre.
+    expect(rowEndX(reserved('Frühstück', undefined, 8, null))).toBe(360);
+    expect(innerSignX(reserved('Frühstück', undefined, 8, null))).toBe(316);
     expect(innerSignX(both('Kuchen'))).toBe(316);
     // A row with a sign only at its end has none before it; a leading icon far left is no column.
     expect(innerSignX(trashRow('a'))).toBeNull();
@@ -280,14 +289,27 @@ describe('two columns: a reserved empty end place', () => {
     ]);
   });
 
-  it('reports a reserved place with a glyph inside it or without a sign before it', () => {
-    // The pencil on the end line inside a place that claims to be empty.
-    const onLine: RowEndRow = { ...reserved('Frühstück'), glyphs: [pencil(360)] };
+  it('reports a lock off the end line, also inside a place that sits right', () => {
+    // The place ends 8 px before the edge, the lock in it 3 px right of its centre.
+    const rows = [reserved('Frühstück', undefined, 8, 363), both('Kuchen'), both('Kino')];
+    expect(misalignedRowEnds([{ label: 'k', rows }])).toEqual([
+      'row end off the line in "k": "Frühstück" +3 px from "Kuchen"',
+      'glyph off the centre of the reserved end place in "k": "Frühstück" +3 px',
+    ]);
+  });
+
+  it('reports a pencil slid into the reserved place and a place without a sign before it', () => {
+    // The pencil on the end line inside the place (and no lock): it is no sign before the end.
+    const onLine: RowEndRow = { ...reserved('Frühstück', undefined, 8, null), glyphs: [pencil(360)] };
+    // A pencil half inside the place, off its centre.
+    const half: RowEndRow = { ...reserved('Abend', undefined, 8, null), glyphs: [pencil(340)] };
     const bare: RowEndRow = { ...reserved('Snacks'), glyphs: [] };
-    expect(misalignedRowEnds([{ label: 'k', rows: [onLine, bare, both('Kuchen')] }])).toEqual([
-      'glyph in the empty end place in "k": "Frühstück"',
-      'empty end place without a sign before it in "k": "Frühstück"',
-      'empty end place without a sign before it in "k": "Snacks"',
+    expect(misalignedRowEnds([{ label: 'k', rows: [onLine, half, bare, both('Kuchen')] }])).toEqual([
+      'row end off the line in "k": "Abend" -20 px from "Frühstück"',
+      'reserved end place without a sign before it in "k": "Frühstück"',
+      'glyph off the centre of the reserved end place in "k": "Abend" -20 px',
+      'reserved end place without a sign before it in "k": "Abend"',
+      'reserved end place without a sign before it in "k": "Snacks"',
     ]);
   });
 

@@ -8,11 +8,11 @@ import type { Page } from '@playwright/test';
  * head of an `IngredientCard` and a dialog's head (`DialogHeader action`). Shared by the gallery spec and
  * the route run like `tapTargets.ts`.
  *
- * A list with two columns at the end (`EditableNameList`: pencil, then trash; a standard name has no
- * trash): a row that keeps the end place empty marks it `data-row-end-empty` (`ItemRow emptyTrailing`).
- * Its reserved place stands for its end sign on the end line, and its own rightmost sign (the pencil)
- * forms a second column with the sign right before the end sign of every other row (see
- * `misalignedRowEnds`).
+ * A list with two columns at the end (`EditableNameList`: pencil, then trash; a standard name has the
+ * lock instead of the trash): a row that reserves the end place for a passive sign marks it
+ * `data-row-end-reserved` (`ItemRow trailingSign`). The sign in that place (or the place itself while it
+ * holds none) is its end sign on the end line, and the sign before it (the pencil) forms a second column
+ * with the sign right before the end sign of every other row (see `misalignedRowEnds`).
  */
 
 export interface GlyphBox {
@@ -27,8 +27,8 @@ export interface RowEndRow {
   right: number;
   /** The visible glyphs (svg) of the row itself, not of rows nested in it. */
   glyphs: GlyphBox[];
-  /** The box of the row's reserved, empty end place (`data-row-end-empty`), when it has one. */
-  emptyEnd?: GlyphBox;
+  /** The box of the row's reserved end place (`data-row-end-reserved`), when it has one. */
+  reservedEnd?: GlyphBox;
 }
 
 /**
@@ -92,23 +92,37 @@ function endGlyph(row: RowEndRow): GlyphBox | null {
   return best;
 }
 
+/** The glyphs that reach into a row's reserved end place (its passive sign, or something astray). */
+function inReserved(row: RowEndRow): GlyphBox[] {
+  const slot = row.reservedEnd;
+  if (!slot) return [];
+  return row.glyphs.filter((g) => g.width > 0 && rightOf(g) > slot.left && g.left < rightOf(slot));
+}
+
 /**
- * The centre x of a row's end sign, or null when the row ends without one. A reserved empty end place
- * (`emptyEnd`) is the end sign of its row: its centre stands where the missing button's glyph would.
+ * The centre x of a row's end sign, or null when the row ends without one. In a reserved end place
+ * (`reservedEnd`) the sign it holds is the end sign (the rightmost glyph reaching into it); a place
+ * without a sign stands for it with its own centre, where the missing button's glyph would stand.
  */
 export function rowEndX(row: RowEndRow): number | null {
-  if (row.emptyEnd) return centre(row.emptyEnd);
+  if (row.reservedEnd) {
+    const sign = inReserved(row).reduce<GlyphBox | null>(
+      (best, g) => (!best || rightOf(g) > rightOf(best) ? g : best),
+      null,
+    );
+    return centre(sign ?? row.reservedEnd);
+  }
   const g = endGlyph(row);
   return g ? centre(g) : null;
 }
 
 /**
  * The centre x of the sign in the column before the end (the pencil left of the trash), or null: the
- * rightmost glyph that ends left of the end sign (the reserved place of a row with `emptyEnd`) and at
- * most `END_ZONE` before its left edge. A row without an end sign has none.
+ * rightmost glyph that ends left of the end sign (the reserved place of a row with `reservedEnd`) and
+ * at most `END_ZONE` before its left edge. A row without an end sign has none.
  */
 export function innerSignX(row: RowEndRow): number | null {
-  const end = row.emptyEnd ?? endGlyph(row);
+  const end = row.reservedEnd ?? endGlyph(row);
   if (!end) return null;
   let best: GlyphBox | null = null;
   for (const g of row.glyphs) {
@@ -148,12 +162,14 @@ const signsOf = (rows: readonly RowEndRow[], at: (row: RowEndRow) => number | nu
  * `tolerance` of one line. The line is the x most end signs share (on a tie the rightmost); every row
  * off it is one finding, with its offset and the row that stands on the line.
  *
- * Reserved end places (`emptyEnd`, a row without the trash of a two-column list): the place counts as
- * the row's end sign on that line, and in its group a second column is checked the same way: the sign
- * right before the end (`innerSignX`: the pencil) of every row that has one, the reserved rows and the
- * rows with a real end sign alike, shares one x within `tolerance`. A reserved row must have such a sign
- * (else its empty place hides nothing it lines up with) and no glyph inside its empty place. Groups
- * without a reserved row are checked as before: there a sign before the end sign is free.
+ * Reserved end places (`reservedEnd`, a row of a two-column list without the trash): the passive sign
+ * in the place (the lock), or the place itself while it is empty, counts as the row's end sign on that
+ * line, and in its group a second column is checked the same way: the sign right before the end
+ * (`innerSignX`: the pencil) of every row that has one, the reserved rows and the rows with a real end
+ * sign alike, shares one x within `tolerance`. A reserved row must have such a sign (else its place
+ * stands for nothing it lines up with), and a glyph reaching into its place must be centred in it (a
+ * passive sign on the end line, not a pencil slid into it). Groups without a reserved row are checked as
+ * before: there a sign before the end sign is free.
  */
 export function misalignedRowEnds(groups: readonly RowEndGroup[], tolerance = 1): string[] {
   const out: string[] = [];
@@ -164,14 +180,17 @@ export function misalignedRowEnds(groups: readonly RowEndGroup[], tolerance = 1)
       out.push(
         `row end off the line in "${group.label}": "${o.sign.row.label}" ${px(o.dx)} from "${o.line.row.label}"`,
       );
-    const reserved = group.rows.filter((r) => r.emptyEnd);
+    const reserved = group.rows.filter((r) => r.reservedEnd);
     if (reserved.length === 0) continue;
     for (const r of reserved) {
-      const slot = r.emptyEnd!;
-      if (r.glyphs.some((g) => g.width > 0 && rightOf(g) > slot.left && g.left < rightOf(slot)))
-        out.push(`glyph in the empty end place in "${group.label}": "${r.label}"`);
+      const middle = centre(r.reservedEnd!);
+      for (const g of inReserved(r))
+        if (Math.abs(centre(g) - middle) > tolerance)
+          out.push(
+            `glyph off the centre of the reserved end place in "${group.label}": "${r.label}" ${px(centre(g) - middle)}`,
+          );
       if (innerSignX(r) === null)
-        out.push(`empty end place without a sign before it in "${group.label}": "${r.label}"`);
+        out.push(`reserved end place without a sign before it in "${group.label}": "${r.label}"`);
     }
     for (const o of offLine(signsOf(group.rows, innerSignX), tolerance))
       out.push(
@@ -226,12 +245,12 @@ export function collectRowEnds([root]: readonly [string | null]): RowEndGroup[] 
       const r = svg.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) glyphs.push({ left: r.left, width: r.width });
     }
-    // The reserved end place of a two-column list (`ItemRow emptyTrailing`), of this row only.
-    let emptyEnd: GlyphBox | undefined;
-    for (const slot of row.querySelectorAll('[data-row-end-empty]')) {
+    // The reserved end place of a two-column list (`ItemRow trailingSign`), of this row only.
+    let reservedEnd: GlyphBox | undefined;
+    for (const slot of row.querySelectorAll('[data-row-end-reserved]')) {
       if (slot.closest(ROW) !== row) continue;
       const r = slot.getBoundingClientRect();
-      if (r.width > 0) emptyEnd = { left: r.left, width: r.width };
+      if (r.width > 0) reservedEnd = { left: r.left, width: r.width };
     }
     const g = row.closest('section, [role=dialog]');
     let group = groups.get(g);
@@ -245,7 +264,7 @@ export function collectRowEnds([root]: readonly [string | null]): RowEndGroup[] 
       row.querySelector('[aria-label]')?.getAttribute('aria-label') ||
       row.tagName.toLowerCase();
     group.rows.push(
-      emptyEnd ? { label, right: box.right, glyphs, emptyEnd } : { label, right: box.right, glyphs },
+      reservedEnd ? { label, right: box.right, glyphs, reservedEnd } : { label, right: box.right, glyphs },
     );
   }
   for (const action of scope.querySelectorAll('[data-section-action], [data-head-action]')) {

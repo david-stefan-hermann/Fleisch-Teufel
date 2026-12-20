@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { TextField } from '@/components/Field';
-import { IconDelete, IconEdit } from '@/components/icons';
+import { IconDelete, IconEdit, IconLocked } from '@/components/icons';
 import { ItemRow } from '@/components/ItemRow';
 import { useOpenCount } from '@/components/NameDialog';
 import { EmptyState, Page, Section } from '@/components/Page';
@@ -81,8 +81,9 @@ export interface NameListProps {
  * renames), the grey pencil its sign. A name that can be deleted has the red trash right of the pencil
  * (at once with undo) and is swiped away too (`ItemRow onDelete`, the same undo). Two columns: the trash
  * stands on the end line of the rows (`RowEnd`), the pencil one column left of it on every row, also on
- * a standard name, which keeps the trash's place empty (`ItemRow emptyTrailing`; only a list that
- * deletes nothing has its pencils on the end line). A list without `onRename` has the trash alone.
+ * a standard name, which shows the grey lock in the trash's place (`ItemRow trailingSign`: a sign, not
+ * a button, a tap on it renames like the rest of the row; screen readers hear ", kann nicht gelöscht
+ * werden" after the name). Only a list that deletes nothing has its pencils on the end line. A list without `onRename` has the trash alone.
  * Adding and renaming share one form (`NameForm`), so a refused name looks the same in both.
  */
 export function EditableNameList({
@@ -135,8 +136,17 @@ export function EditableNameList({
                 subtitle={subtitle?.(name, i)}
                 onOpen={onRename && (() => setRenaming(i))}
                 openIcon={<IconEdit className="size-5 text-muted-foreground" aria-hidden />}
-                // A list that deletes keeps the trash's column on every row, so the pencils line up.
-                emptyTrailing={onRemove !== undefined}
+                // A list that deletes keeps the trash's column on every row, so the pencils line up:
+                // a name that cannot be deleted shows the lock there.
+                trailingSign={
+                  onRemove !== undefined &&
+                  !deletable && (
+                    <>
+                      <IconLocked className="size-5 text-muted-foreground" aria-hidden />
+                      <span className="sr-only">, kann nicht gelöscht werden</span>
+                    </>
+                  )
+                }
                 onDelete={deletable ? () => void remove(name) : undefined}
                 trailing={
                   deletable && (
