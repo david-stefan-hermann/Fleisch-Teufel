@@ -1,12 +1,11 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, UtensilsCrossed } from 'lucide-react';
-import { toast } from 'sonner';
-import { rowClass } from '@/components/tappable';
+import { IconAdd, IconMeals } from '@/components/icons';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { MealPhoto } from '@/components/MealPhoto';
 import { EmptyState, Page } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
 import { startNewMeal } from '@/db/mealDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -26,48 +25,44 @@ export function MealsPage() {
     [db],
   );
   return (
-    <Page title="Meals" back="/more" withTabBar={false}>
-      <Button
-        variant="outline"
-        className="mb-3 w-full"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const mealId = await startNewMeal(db);
-            await navigate({ to: '/meals/$mealId', params: { mealId } });
-          })
-        }
-      >
-        <Plus aria-hidden /> Neues Meal
-      </Button>
-      {meals?.length === 0 && <EmptyState icon={<UtensilsCrossed />} title="Noch keine Meals" />}
-      <ul className="-mx-4 divide-y divide-border/70">
+    <Page
+      title="Meals"
+      back="/more"
+      withTabBar={false}
+      footer={
+        <Button
+          size="lg"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const mealId = await startNewMeal(db);
+              await navigate({ to: '/meals/$mealId', params: { mealId } });
+            })
+          }
+        >
+          <IconAdd aria-hidden /> Neues Meal
+        </Button>
+      }
+    >
+      {meals?.length === 0 && <EmptyState icon={<IconMeals />} title="Noch keine Meals" />}
+      <ItemList onPage label="Meals">
         {meals?.map((m) => (
-          <li key={m.id}>
-            <SwipeToDelete
-              label={`${m.name} löschen`}
-              onPage
-              onDelete={async () => {
-                await deleteRecord(db, 'meals', m.id);
-                toast(`${m.name} gelöscht`, {
-                  action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'meals', m.id) },
-                });
-              }}
-            >
-              <Link to="/meals/$mealId" params={{ mealId: m.id }} className={rowClass}>
-                <MealPhoto photoId={m.photoId} alt="" className="size-12 shrink-0 rounded-lg" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{m.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {fmtIngredients(m.items.length)} · {m.items.map((i) => i.name).join(', ')}
-                  </div>
-                </div>
-                <div className="tabular font-semibold">{fmt0(mealKcal(m))}</div>
-              </Link>
-            </SwipeToDelete>
-          </li>
+          <ItemRow
+            key={m.id}
+            to={{ to: '/meals/$mealId', params: { mealId: m.id } }}
+            leading={<MealPhoto photoId={m.photoId} alt="" className="size-12 rounded-md" />}
+            title={m.name}
+            subtitle={`${fmtIngredients(m.items.length)} · ${m.items.map((i) => i.name).join(', ')}`}
+            value={{ value: fmt0(mealKcal(m)), unit: 'kcal' }}
+            onPage
+            deleteLabel={`${m.name} löschen`}
+            onDelete={async () => {
+              await deleteRecord(db, 'meals', m.id);
+              notify.undo(`„${m.name}“ gelöscht`, () => void restoreRecord(db, 'meals', m.id));
+            }}
+          />
         ))}
-      </ul>
+      </ItemList>
     </Page>
   );
 }

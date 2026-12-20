@@ -11,16 +11,18 @@ import {
 } from '@ft/shared';
 import { Link, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Pencil, Trash2 } from 'lucide-react';
+import { IconDelete, IconEdit } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { DayNote } from '@/components/DayNote';
+import { Footnote } from '@/components/Footnote';
+import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { NumberField } from '@/components/NumberField';
-import { Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,9 +33,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TextField } from '@/components/Field';
+import { PageSkeleton } from '@/components/PageSkeleton';
+import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
@@ -77,6 +79,7 @@ export function FoodLogPage() {
         ? loaded.food
         : undefined;
 
+  const slow = useDelayed(!waitingForEntry && food === undefined);
   useEffect(() => {
     if (waitingForEntry || !foodId) return;
     let cancelled = false;
@@ -86,14 +89,10 @@ export function FoodLogPage() {
     };
   }, [db, foodId, waitingForEntry]);
 
-  if ((params.entryId && entry === undefined) || food === undefined) {
-    return (
-      <Page title="Lebensmittel" back withTabBar={false}>
-        <Skeleton className="mb-4 h-24 rounded-2xl" />
-        <Skeleton className="h-64 rounded-2xl" />
-      </Page>
-    );
-  }
+  // The entry comes from the device (nothing while it reads); the food may need the server
+  // (Open Food Facts): a skeleton only when that takes longer than 300 ms.
+  if (waitingForEntry) return null;
+  if (food === undefined) return slow ? <PageSkeleton title="Lebensmittel" /> : null;
   if (params.entryId && entry === null) return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   // Edit of an entry whose food is gone (deleted custom food, AI estimate): fall back to its stored
   // values. `id: ''` marks this stub: no own portions, no editor link, the entry keeps its `foodId`.
@@ -181,7 +180,8 @@ function FoodLogForm(props: FormProps) {
           )[0] ?? null),
     [db, food.id, entry],
   );
-  if (custom === undefined || lastUsed === undefined) return <Skeleton className="h-64 rounded-2xl" />;
+  // Read from the device: nothing while it reads.
+  if (custom === undefined || lastUsed === undefined) return null;
   const portions = portionsFor(food, custom);
   // Initial portion: the stashed one, the entry's, else the last one used for this food, else the
   // food's own serving / 100 g.
@@ -270,10 +270,10 @@ function FoodLogEditor({
     };
     if (target.kind === 'meal') {
       if (!(await addItemToMeal(db, target.mealId, item)))
-        return void toast.error('Das Meal gibt es nicht mehr.');
+        return void notify.error('Das Meal gibt es nicht mehr');
     } else if (target.kind === 'group') {
       if (!(await addItemToGroupDraft(db, target.groupId, date, item)))
-        return void toast.error('Den Eintrag gibt es nicht mehr.');
+        return void notify.error('Den Eintrag gibt es nicht mehr');
     } else if (
       !(await addFoodToDraft(
         db,
@@ -283,10 +283,10 @@ function FoodLogEditor({
         isBasePortion(effectivePortion) ? null : effectivePortion,
       ))
     ) {
-      return void toast.error('Die Analyse gibt es nicht mehr.');
+      return void notify.error('Die Analyse gibt es nicht mehr');
     }
     if (food.id) await rememberFood(db, food);
-    toast.success(`${food.name} hinzugefügt`);
+    notify.success(`„${food.name}“ hinzugefügt`);
     returnFromInto(router.history, () => openTarget(navigate, target, date, meal, dm));
   }
 
@@ -311,7 +311,7 @@ function FoodLogEditor({
         picked !== null &&
         (picked.dm === undefined ? picked.meal !== entry.meal : picked.dm !== entryMealKey(entry));
       await updateFoodEntry(db, entry, fields, moved ? { date: entry.date, meal, dm } : null);
-      toast.success('Änderungen übernommen');
+      notify.success('Änderungen übernommen');
       if (food.id) await rememberFood(db, food);
       // Back to where the entry was opened (diary, meal page, expanded group).
       return leaveEntry(entry.date);
@@ -319,7 +319,7 @@ function FoodLogEditor({
     const target = await prepareFlowTarget(db, { date, meal, dm });
     const base = { ...fields, meal: target.meal, mealId: null, aiAnalysisId: null };
     const id = await logFoodEntry(db, base, date, target);
-    toast.success(`${food.name} eingetragen`);
+    notify.success(`„${food.name}“ eingetragen`);
     if (food.id) await rememberFood(db, food);
     // "Back" from the diary must not reopen the search or the filled food page (an invitation to log twice).
     await returnToDiary({ date, focus: { rows: [id], mealId: mealIdOf(target) } });
@@ -332,9 +332,7 @@ function FoodLogEditor({
   async function remove() {
     if (!entry) return;
     await deleteRecord(db, 'foodEntries', entry.id);
-    toast(`${entry.name} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'foodEntries', entry.id) },
-    });
+    notify.undo(`„${entry.name}“ gelöscht`, () => void restoreRecord(db, 'foodEntries', entry.id));
     leaveEntry(entry.date);
   }
 
@@ -352,7 +350,7 @@ function FoodLogEditor({
       back
       withTabBar={false}
       footer={
-        <Button size="lg" className="w-full" disabled={!valid || saving} onClick={() => void run(save)}>
+        <Button size="lg" disabled={!valid || saving} onClick={() => void run(save)}>
           {entry
             ? 'Änderungen übernehmen'
             : into
@@ -376,7 +374,7 @@ function FoodLogEditor({
                   search={{ copy: food.id, date, meal, dm, ...(into ? { into: formatInto(into) } : {}) }}
                   aria-label="Werte korrigieren"
                 >
-                  <Pencil aria-hidden />
+                  <IconEdit aria-hidden />
                 </Link>
               </Button>
             )}
@@ -398,7 +396,7 @@ function FoodLogEditor({
                     });
                   }}
                 >
-                  <Pencil aria-hidden />
+                  <IconEdit aria-hidden />
                 </Link>
               </Button>
             )}
@@ -410,7 +408,7 @@ function FoodLogEditor({
                 onClick={() => void run(remove)}
                 aria-label="Eintrag löschen"
               >
-                <Trash2 className="text-destructive" aria-hidden />
+                <IconDelete className="text-destructive" aria-hidden />
               </Button>
             )}
           </>
@@ -419,19 +417,19 @@ function FoodLogEditor({
     >
       {/* The day this goes to (or the entry is on) when it is not today; an ingredient has no day. */}
       {!into && <DayNote date={entry?.date ?? date} />}
-      <div className="mb-4">
-        <h2 className="text-xl font-semibold text-balance break-words">{food.name}</h2>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {food.brand && <span>{food.brand}</span>}
+      <RecordTitle
+        name={food.name}
+        brand={food.brand}
+        source={
           <Badge variant="secondary">
             {food.source === 'bls' ? 'BLS 4.0' : food.source === 'off' ? 'Open Food Facts' : 'Eigenes'}
           </Badge>
-          {food.group && food.source === 'bls' && <span className="truncate">{food.group}</span>}
-        </div>
-      </div>
+        }
+        group={food.source === 'bls' ? food.group : undefined}
+      />
 
       <Section>
-        <div className="grid gap-4 p-4">
+        <SectionBody>
           <AmountEditor
             name={food.name}
             unit={unit}
@@ -442,22 +440,24 @@ function FoodLogEditor({
             onNewPortion={food.id ? () => setPortionDialog(true) : undefined}
           />
           {!into && <MealTargetSelect id="meal" date={date} meal={meal} dm={dm} onChange={setPicked} />}
-        </div>
+        </SectionBody>
       </Section>
 
       <Section title="Nährwerte">
-        <NutrientBreakdown className="px-4 pb-3" nutrients={nutrients} targets={targets} />
+        <SectionBody>
+          <NutrientBreakdown nutrients={nutrients} targets={targets} />
+        </SectionBody>
       </Section>
 
       {food.source === 'bls' && (
-        <p className="mb-4 text-xs text-muted-foreground">
+        <Footnote className="mb-4">
           Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0.
-        </p>
+        </Footnote>
       )}
       {food.source === 'off' && (
-        <p className="mb-4 text-xs text-muted-foreground">
+        <Footnote className="mb-4">
           Quelle: Open Food Facts (ODbL). Angaben der Community, ohne Gewähr.
-        </p>
+        </Footnote>
       )}
 
       <NewPortionDialog
@@ -500,17 +500,14 @@ function NewPortionDialog({
           <DialogTitle>Eigene Portion</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-1.5">
-            <Label htmlFor="portion-label">Bezeichnung</Label>
-            <Input
-              id="portion-label"
-              autoComplete="off"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="z. B. 1 Scheibe…"
-            />
-          </div>
-          <NumberField label={`Menge in ${unit}`} value={grams} onValueChange={setGrams} unit={unit} />
+          <TextField
+            label="Bezeichnung"
+            value={label}
+            onChange={setLabel}
+            maxLength={80}
+            placeholder="z. B. Scheibe…"
+          />
+          <NumberField label="Menge" value={grams} onValueChange={setGrams} unit={unit} />
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

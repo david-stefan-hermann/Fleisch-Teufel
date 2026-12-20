@@ -1,3 +1,4 @@
+import { Callout } from '@/components/Callout';
 import {
   computeItem,
   get,
@@ -12,34 +13,38 @@ import {
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Check, PencilLine, Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import {
+  IconAdd,
+  IconAi,
+  IconCamera,
+  IconEdit,
+  IconReanalyze,
+  IconSaveForReuse,
+  IconSaved,
+} from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { textLinkClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { DashedAddButton, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { DayNote } from '@/components/DayNote';
-import { HintCount, HintField } from '@/components/HintField';
-import { NameDialog } from '@/components/NameDialog';
+import { Footnote } from '@/components/Footnote';
+import { HintField } from '@/components/HintField';
+import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
+import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
+import { IngredientCard } from '@/components/IngredientCard';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Badge } from '@/components/ui/badge';
+import { ActionChips } from '@/components/ChoiceChips';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/Field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   currentDraft,
@@ -53,7 +58,7 @@ import {
 } from '@/db/aiDraft';
 import type { AiDraft, AiDraftRow, AiQueueItem } from '@/db/dexie';
 import { mealIdOf } from '@/db/diaryMeals';
-import { createAiMeal } from '@/db/entries';
+import { aiMealItems, createAiMeal } from '@/db/entries';
 import { patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
@@ -62,7 +67,7 @@ import { useGoals, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { basePortion, editorPortions, isBasePortion } from '@/lib/amounts';
 import { endpoints } from '@/lib/api';
-import { fmt0, fmtIngredients } from '@/lib/format';
+import { fmt0 } from '@/lib/format';
 import { rememberIntoStart } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
@@ -84,7 +89,7 @@ import { useAiImages } from './useAiImage';
  * written through to the queue item (`draft`), so adding an ingredient via the food search (or
  * closing the app) does not lose any edits. The hint stays editable; ↻ sends the photo again with it
  * (asking first when the ingredients were changed). While that runs (`busy`) the review is greyed
- * out under the analysis overlay; X still leaves.
+ * out under the analysis overlay; the back arrow still leaves (`onClose`).
  */
 export function ResultEditor({
   item,
@@ -131,11 +136,6 @@ export function ResultEditor({
   const update = (key: string, patch: Partial<AiDraftRow>) => commitRows(patchRow(draft, key, patch));
   /** Live change while a wheel turns: only the screen follows, saved when it stops. */
   const preview = (key: string, patch: Partial<AiDraftRow>) => setDraft(patchRow(draft, key, patch));
-  const rescale = (factor: number) => {
-    setScale(factor);
-    setDraft(scaleDraft(draft, scaleBase, factor));
-  };
-
   const resolved = rows
     .map((r) => {
       const food = r.candidates.find((c) => c.id === r.foodId);
@@ -150,7 +150,7 @@ export function ResultEditor({
     .filter((x) => x !== null);
   const totals = sumNutrients(resolved.map((r) => r.nutrients));
   const targets = targetsForDate(goals ?? [], item.date);
-  // "N× gegessen" next to the candidates: a food logged before is the safer pick.
+  // "N× eingetragen" next to the candidates: a food logged before is the safer pick.
   const today = useToday();
   const usage = useLiveQuery(async () => (await recentAndFrequent(db, today)).usage, [db, today]);
   // Fat is what photo estimates miss most: offer oil and butter while no ingredient is a fat.
@@ -158,7 +158,7 @@ export function ResultEditor({
 
   async function addFat(opt: FatOption) {
     const food = await getFood(db, opt.foodId);
-    if (!food) return void toast.error('Das Lebensmittel ist auf diesem Gerät nicht verfügbar.');
+    if (!food) return void notify.error('Das Lebensmittel ist auf diesem Gerät nicht verfügbar');
     commitRows({ ...draft, rows: [...rows, userRow(opt.name, food, opt.grams)] });
   }
 
@@ -175,7 +175,19 @@ export function ResultEditor({
     });
   }
 
-  const savedMealId = draft.savedMealId ?? null;
+  // The meal this review was saved as, only while it exists: deleted on another device it is never
+  // updated or revived from here (a deletion is never undone from a draft); saving makes a new one.
+  const savedMeal = useLiveQuery(
+    async () => (draft.savedMealId ? ((await db.meals.get(draft.savedMealId)) ?? null) : null),
+    [db, draft.savedMealId],
+  );
+  const savedMealId = savedMeal === null || savedMeal?.deleted ? null : (draft.savedMealId ?? null);
+  /** The saved meal's id read now, null when it is gone (the live query may be a moment behind). */
+  async function liveSavedMealId(): Promise<string | null> {
+    if (!draft.savedMealId) return null;
+    const m = await db.meals.get(draft.savedMealId);
+    return m && !m.deleted ? m.id : null;
+  }
   const name = mealName.trim() || 'Foto-Meal';
   const [saveOpen, setSaveOpen] = useState(false);
   const [hint, setHint] = useState(item.text);
@@ -185,23 +197,25 @@ export function ResultEditor({
   async function redo() {
     setAskRedo(false);
     const status = await reanalyze(db, item.localId!, hint);
-    if (status === 'pending') toast('Offline. Das Foto wird analysiert, sobald du wieder verbunden bist.');
+    if (status === 'pending') notify('Offline. Das Foto wird analysiert, sobald du wieder verbunden bist');
     else if (status === 'failed') {
       const now = await db.aiQueue.get(item.localId!);
-      toast.error(now?.error ?? 'Analyse fehlgeschlagen');
+      notify.error(now?.error ?? 'Analyse fehlgeschlagen');
     }
   }
 
-  /** "Als Meal speichern": creates the meal with the photo (logs nothing), or renames it later. */
-  async function saveAsMeal(newName: string) {
-    let id = savedMealId;
-    if (id) await patchRecord(db, 'meals', id, { name: newName });
-    else {
-      const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
-      id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
-    }
+  /**
+   * "Als Meal speichern": creates the meal with the photo (logs nothing); once saved, "„…“ aktualisieren"
+   * gives it the current name and ingredients, "Als neues Meal speichern" makes another one.
+   */
+  async function saveAsMeal(newName: string, mode: SaveMealMode) {
+    const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
+    let id = await liveSavedMealId();
+    if (id && mode === 'update')
+      await patchRecord(db, 'meals', id, { name: newName, items: aiMealItems(items) });
+    else id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
     commit({ ...draft, mealName: newName, savedMealId: id });
-    toast.success(`„${newName}“ gespeichert`);
+    notify.success(`„${newName}“ gespeichert`);
   }
 
   /**
@@ -211,7 +225,15 @@ export function ResultEditor({
   async function log() {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
     // Entries, photos and the removal of the analysis in one transaction (`logReview`).
-    const ids = await logReview(db, { item, name, items, meal, diaryMealId: dm, savedMealId });
+    // A saved meal deleted meanwhile is not revived: the entries become a named group without a meal.
+    const ids = await logReview(db, {
+      item,
+      name,
+      items,
+      meal,
+      diaryMealId: dm,
+      savedMealId: await liveSavedMealId(),
+    });
     const mealId = mealIdOf({ date: item.date, meal, diaryMealId: dm === 'new' ? null : dm });
     // Logged already (a second tap that got through, or the queue run): nothing to say twice.
     if (ids === null) {
@@ -222,7 +244,7 @@ export function ResultEditor({
     // Not awaited and allowed to fail (offline): the next analysis just does not know the choice.
     const choices = draftChoices(item, draft);
     if (choices.length > 0) void endpoints.aiChoices(result.analysisId, choices).catch(() => {});
-    toast.success(`„${name}“ eingetragen`);
+    notify.success(`„${name}“ eingetragen`);
     // "Back" from the diary must not reopen the review of a logged analysis.
     await returnToDiary({ date: item.date, focus: { rows: ids, mealId } });
   }
@@ -231,6 +253,7 @@ export function ResultEditor({
     <Page
       title="Ergebnis prüfen"
       back
+      onBack={onClose}
       withTabBar={false}
       footer={
         <Button
@@ -251,18 +274,18 @@ export function ResultEditor({
             disabled={busy}
             onClick={() => (draftChanged({ ...item, draft }) ? setAskRedo(true) : void redo())}
           >
-            <RotateCcw aria-hidden />
+            <IconReanalyze aria-hidden />
           </Button>
           {savedMealId ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               disabled={busy}
               onClick={() => setSaveOpen(true)}
-              aria-label={`Als Meal „${name}“ gespeichert, Namen ändern`}
-              className="flex h-8 items-center gap-1 rounded-full bg-good/10 px-2.5 text-sm font-medium text-good-text focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-40"
+              aria-label={`Als Meal „${name}“ gespeichert, aktualisieren`}
             >
-              <Check className="size-4" aria-hidden /> Gespeichert
-            </button>
+              <IconSaved className="text-good-text" aria-hidden />
+            </Button>
           ) : (
             <Button
               variant="ghost"
@@ -271,12 +294,9 @@ export function ResultEditor({
               disabled={busy || resolved.length === 0}
               onClick={() => setSaveOpen(true)}
             >
-              <Save aria-hidden />
+              <IconSaveForReuse aria-hidden />
             </Button>
           )}
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zurück zur Liste">
-            <X aria-hidden />
-          </Button>
         </>
       }
     >
@@ -301,9 +321,7 @@ export function ResultEditor({
           onRemove={(key) =>
             void removeQueuePhoto(db, Number(key.slice(key.lastIndexOf(':') + 1))).then((row) => {
               if (!row) return;
-              toast('Foto entfernt', {
-                action: { label: 'Rückgängig', onClick: () => void restoreQueuePhoto(db, row) },
-              });
+              notify.undo('Foto entfernt', () => void restoreQueuePhoto(db, row));
             })
           }
         >
@@ -332,7 +350,11 @@ export function ResultEditor({
         />
       )}
       <div className={cn('grid', busy && BUSY)} aria-busy={busy || undefined}>
-        {result.notes && <p className="mb-4 rounded-xl bg-muted p-3 text-sm text-pretty">{result.notes}</p>}
+        {result.notes && (
+          <Callout className="mb-4" icon={<IconAi className="text-muted-foreground" />}>
+            {result.notes}
+          </Callout>
+        )}
         {rows.length === 0 && (
           <EmptyState title="Kein Essen erkannt">
             <div className="flex flex-wrap justify-center gap-2">
@@ -344,37 +366,30 @@ export function ResultEditor({
                   setSheet(true);
                 }}
               >
-                <Camera aria-hidden /> Neues Foto
+                <IconCamera aria-hidden /> Neues Foto
               </Button>
               <Button
                 variant="outline"
                 disabled={busy}
                 onClick={() => document.getElementById('review-hint')?.focus()}
               >
-                <PencilLine aria-hidden /> Hinweis ergänzen
+                <IconEdit aria-hidden /> Hinweis ergänzen
               </Button>
             </div>
           </EmptyState>
         )}
-        <div className="mb-4 grid gap-1.5">
-          <Label htmlFor="review-hint">
-            {item.textOnly ? 'Beschreibung der Mahlzeit' : 'Hinweis für die Analyse'}
-          </Label>
-          <HintField
-            id="review-hint"
-            value={hint}
-            disabled={busy}
-            onChange={(e) => {
-              setHint(e.target.value);
-              void db.aiQueue.update(item.localId!, { text: e.target.value });
-            }}
-            placeholder="z. B. „mit Butter gebraten“, „halbe Portion“, „250 g Hähnchen“…"
-            aria-describedby="review-hint-help"
-          />
-          <p id="review-hint-help" className="text-xs text-muted-foreground">
-            <HintCount length={hint.length} />
-          </p>
-        </div>
+        <HintField
+          id="review-hint"
+          label={item.textOnly ? 'Beschreibung der Mahlzeit' : 'Hinweis für die Analyse'}
+          className="mb-4"
+          value={hint}
+          disabled={busy}
+          onChange={(text) => {
+            setHint(text);
+            void db.aiQueue.update(item.localId!, { text });
+          }}
+          placeholder="z. B. „mit Butter gebraten“, „halbe Portion“, „250 g Hähnchen“…"
+        />
         {rows.map((r) => (
           <ReviewRow
             key={r.key}
@@ -388,39 +403,30 @@ export function ResultEditor({
           />
         ))}
         {fatMissing && (
-          <div
-            className="mb-3 flex flex-wrap items-center gap-2 px-1 text-sm text-muted-foreground"
-            role="group"
-            aria-label="Bratfett ergänzen"
+          <ActionChips
+            label="Bratfett ergänzen"
+            className="mb-4"
+            items={FAT_OPTIONS.map((opt) => ({
+              label: opt.label,
+              icon: <IconAdd aria-hidden />,
+              onClick: () => void addFat(opt),
+            }))}
           >
-            <span>Kein Bratfett dabei?</span>
-            {FAT_OPTIONS.map((opt) => (
-              <Button
-                key={opt.foodId}
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 rounded-full"
-                onClick={() => void addFat(opt)}
-              >
-                <Plus aria-hidden /> {opt.label}
-              </Button>
-            ))}
-          </div>
+            Kein Bratfett dabei?
+          </ActionChips>
         )}
-        <Button variant="outline" className="mb-4 w-full" onClick={() => void searchIngredient()}>
-          <Plus aria-hidden /> Zutat hinzufügen
-        </Button>
+        <DashedAddButton className="mb-4" onClick={() => void searchIngredient()}>
+          Zutat hinzufügen
+        </DashedAddButton>
 
         <Section>
-          <div className="grid gap-3 p-4">
+          <SectionBody>
             {rows.some((r) => (scaleBase[r.key] ?? 0) > 0) && (
               <TotalAmount
                 id="result-scale"
                 scale={scale}
                 baseGrams={rows.reduce((s, r) => s + Math.max(0, scaleBase[r.key] ?? 0), 0)}
                 label="Gegessen gesamt"
-                onChange={rescale}
                 onCommit={(f) => {
                   setScale(f);
                   commit(scaleDraft(draft, scaleBase, f));
@@ -435,39 +441,29 @@ export function ResultEditor({
               dm={dm}
               onChange={(pick) => commit({ ...draft, meal: pick.meal, diaryMealId: pick.dm ?? null })}
             />
-            <p className="text-xs text-muted-foreground">
+            <Footnote>
               Modell {result.model} · {result.usage.inputTokens + result.usage.outputTokens} Tokens · ≈{' '}
               {result.usage.costUsd.toLocaleString('de-DE', {
                 style: 'currency',
                 currency: 'USD',
                 maximumFractionDigits: 3,
               })}
-            </p>
-          </div>
+            </Footnote>
+          </SectionBody>
         </Section>
       </div>
-      <Dialog open={askRedo} onOpenChange={setAskRedo}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>Neu analysieren?</DialogTitle>
-            <DialogDescription>Deine Änderungen an den Zutaten gehen verloren.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAskRedo(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={() => void redo()}>Neu analysieren</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <NameDialog
+      <ReanalyzeDialog
+        open={askRedo}
+        onOpenChange={setAskRedo}
+        description="Deine Änderungen an den Zutaten gehen verloren."
+        onConfirm={() => void redo()}
+      />
+      <SaveMealDialog
         open={saveOpen}
         onOpenChange={setSaveOpen}
-        title="Als Meal speichern"
-        description={`${fmtIngredients(resolved.length)} werden mit dem Foto als wiederverwendbares Meal gespeichert. Eingetragen wird erst mit „Meal eintragen“.`}
-        confirmLabel="Meal speichern"
+        count={resolved.length}
         defaultName={name}
-        placeholder="z. B. Spaghetti Bolognese…"
+        existing={savedMealId ? { name } : null}
         onConfirm={saveAsMeal}
       />
     </Page>
@@ -490,7 +486,7 @@ function ReviewRow({
 }: {
   row: AiDraftRow;
   targets: ResolvedTargets;
-  /** How often each food was logged (candidates say "3× gegessen"). */
+  /** How often each food was logged (candidates say "3× eingetragen"). */
   usage: FoodUsage | undefined;
   onPreview: (patch: Partial<AiDraftRow>) => void;
   onChange: (patch: Partial<AiDraftRow>) => void;
@@ -516,39 +512,33 @@ function ReviewRow({
   });
   const eaten = (id: string) => {
     const n = usage?.get(id)?.count ?? 0;
-    return n > 0 ? ` · ${fmt0(n)}× gegessen` : '';
+    return n > 0 ? ` · ${fmt0(n)}× eingetragen` : '';
   };
   return (
-    <Section>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-semibold break-words">{r.name}</div>
-            {r.confidence ? (
-              <Badge variant={r.confidence === 'low' ? 'outline' : 'secondary'} className="mt-1">
-                KI: {CONFIDENCE[r.confidence]}
-              </Badge>
-            ) : (
-              <Badge variant="secondary" className="mt-1">
-                von dir hinzugefügt
-              </Badge>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="tabular font-semibold">{fmt0(kcal)} kcal</span>
-            <Button variant="ghost" size="icon" aria-label={`${r.name} entfernen`} onClick={onRemove}>
-              <Trash2 aria-hidden />
-            </Button>
-          </div>
-        </div>
-        {r.candidates.length > 1 ? (
-          <div className="grid gap-1.5">
-            <Label htmlFor={`cand-${r.key}`}>Lebensmittel aus der Datenbank</Label>
-            {/* Another food may not have the chosen portion: back to grams, same amount. */}
+    <IngredientCard
+      name={r.name}
+      kcal={kcal}
+      onRemove={onRemove}
+      badge={
+        r.confidence ? (
+          <Badge variant={r.confidence === 'low' ? 'warn' : 'secondary'}>
+            KI: {CONFIDENCE[r.confidence]}
+          </Badge>
+        ) : (
+          <Badge variant="secondary">von dir hinzugefügt</Badge>
+        )
+      }
+    >
+      {r.candidates.length > 1 ? (
+        <Field label="Lebensmittel aus der Datenbank">
+          {(labelId) => (
+            // Another food may not have the chosen portion: back to grams, same amount.
             <Select value={r.foodId ?? ''} onValueChange={(v) => onChange({ foodId: v, portion: null })}>
               <SelectTrigger
                 id={`cand-${r.key}`}
-                className="h-auto min-h-11 w-full py-2 text-left whitespace-normal"
+                aria-labelledby={labelId}
+                size="multiline"
+                className="w-full"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -562,51 +552,51 @@ function ReviewRow({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-        ) : food?.estimated ? (
-          <p className="text-sm text-muted-foreground">
-            Nicht in der Datenbank: Nährwerte von der KI geschätzt ({fmt0(get(food.nutrients, N.kcal))}{' '}
-            kcal/100 g).{' '}
-            <button type="button" onClick={onSearch} className={textLinkClass({ inline: true })}>
-              Selbst suchen
-            </button>
-          </p>
-        ) : r.candidates.length === 1 ? (
-          <p className="text-sm text-muted-foreground">
-            {r.candidates[0]!.name}
-            {r.candidates[0]!.brand ? ` (${r.candidates[0]!.brand})` : ''} ·{' '}
-            {fmt0(get(r.candidates[0]!.nutrients, N.kcal))} kcal/100 g{eaten(r.candidates[0]!.id)}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Kein passendes Lebensmittel gefunden, wird nicht eingetragen.{' '}
-            <button type="button" onClick={onSearch} className={textLinkClass({ inline: true })}>
-              Selbst suchen
-            </button>
-          </p>
-        )}
-        <AmountEditor
-          name={r.name}
-          unit={unit}
-          portions={portions}
-          value={amount}
-          onChange={(a) => onPreview(rowAmount(a))}
-          onCommit={(a) => onChange(rowAmount(a))}
+          )}
+        </Field>
+      ) : food?.estimated ? (
+        <p className="text-sm text-muted-foreground">
+          Nicht in der Datenbank: Nährwerte von der KI geschätzt ({fmt0(get(food.nutrients, N.kcal))} kcal/100
+          g).{' '}
+          <TextLink inline onClick={onSearch}>
+            Selbst suchen
+          </TextLink>
+        </p>
+      ) : r.candidates.length === 1 ? (
+        <p className="text-sm text-muted-foreground">
+          {r.candidates[0]!.name}
+          {r.candidates[0]!.brand ? ` (${r.candidates[0]!.brand})` : ''} ·{' '}
+          {fmt0(get(r.candidates[0]!.nutrients, N.kcal))} kcal/100 g{eaten(r.candidates[0]!.id)}
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Kein passendes Lebensmittel gefunden, wird nicht eingetragen.{' '}
+          <TextLink inline onClick={onSearch}>
+            Selbst suchen
+          </TextLink>
+        </p>
+      )}
+      <AmountEditor
+        name={r.name}
+        unit={unit}
+        portions={portions}
+        value={amount}
+        onChange={(a) => onPreview(rowAmount(a))}
+        onCommit={(a) => onChange(rowAmount(a))}
+      />
+      {food && r.grams ? (
+        <NutrientsDisclosure
+          title={entryAmountLabel({
+            source: 'ai',
+            grams: r.grams,
+            portionLabel: amount.portion.label,
+            portionGrams: amount.portion.grams,
+            quantity: amount.quantity ?? 0,
+          })}
+          nutrients={scaleNutrients(food.nutrients, r.grams)}
+          targets={targets}
         />
-        {food && r.grams ? (
-          <NutrientsDisclosure
-            title={entryAmountLabel({
-              source: 'ai',
-              grams: r.grams,
-              portionLabel: amount.portion.label,
-              portionGrams: amount.portion.grams,
-              quantity: amount.quantity ?? 0,
-            })}
-            nutrients={scaleNutrients(food.nutrients, r.grams)}
-            targets={targets}
-          />
-        ) : null}
-      </div>
-    </Section>
+      ) : null}
+    </IngredientCard>
   );
 }

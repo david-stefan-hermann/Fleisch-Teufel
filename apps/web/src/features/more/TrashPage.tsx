@@ -1,15 +1,15 @@
 import type { ExerciseEntry, ExerciseTemplate, Meal, ProgressPhoto, WeightEntry } from '@ft/shared';
-import { trainingItemsOf, trainingSummary } from '@ft/shared';
+import { trainingItemsOf, trainingSummary, type ISODate } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Dumbbell, Footprints, ImageIcon, Scale, Search, Trash2, UtensilsCrossed } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { IconDelete } from '@/components/icons';
+import { useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MealPhoto } from '@/components/MealPhoto';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
+import { Page, Section, SectionTextAction } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   purgeRecords,
   trashedMeals,
@@ -22,16 +22,47 @@ import {
 import type { PurgeableTable } from '@/db/write';
 import { restoreRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { useToday } from '@/hooks/data';
 import { fmt0, fmt2, fmtDate, fmtDateOf, fmtIngredients, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { ProgressImage } from '@/features/progress/photos/ProgressImage';
 import { RevealButton } from '@/features/progress/photos/parts';
 import { useRevealed } from '@/features/progress/photos/reveal';
 import { matchesTrash } from './trashSearch';
+import { SearchField } from '@/components/SearchField';
 
 /** Rows shown per section; older tombstones stay in the database (and are purged with the section). */
 const LIMIT = 100;
 
 const fmtEntries = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Eintrag' : 'Einträge'}`;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * "gelöscht am 19.12.": the year only when it is not this year's. With the 40 px "Wiederherstellen"
+ * and a photo before the text, a row on a 390 px screen has about 115 px for its lines; the full
+ * date did not fit and was cut off, though it is what the row is about.
+ */
+export function deletedOn(updatedAt: number, today: ISODate): string {
+  const d = new Date(updatedAt);
+  const date =
+    String(d.getFullYear()) === today.slice(0, 4)
+      ? `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.`
+      : fmtDateOf(updatedAt);
+  return `gelöscht am\u00a0${date}`;
+}
+
+/**
+ * The grey lines of a row: what the record held (cut off when too long), then the deletion date on a
+ * line of its own that wraps rather than being cut.
+ */
+function TrashLines({ detail, updatedAt, today }: { detail?: string; updatedAt: number; today: ISODate }) {
+  return (
+    <>
+      {detail && <span className="block truncate">{detail}</span>}
+      <span className="tabular block whitespace-normal">{deletedOn(updatedAt, today)}</span>
+    </>
+  );
+}
 
 const itemsOf = (table: PurgeableTable, rows: readonly { id: string }[] | undefined): TrashItem[] =>
   (rows ?? []).map(({ id }) => ({ table, id }));
@@ -44,6 +75,7 @@ export function TrashPage() {
   const allSteps = useLiveQuery(() => trashedSteps(db), [db]);
   const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
   const revealed = useRevealed();
+  const today = useToday();
   const { run, busy } = useSubmitting();
   const [query, setQuery] = useState('');
   /** The rows "Endgültig löschen" asks about (fixed when the dialog opens, kept while it closes). */
@@ -80,46 +112,49 @@ export function TrashPage() {
 
   async function restoreWeight(w: WeightEntry) {
     await restoreRecord(db, 'weightEntries', w.id);
-    toast.success(`Gewicht vom ${fmtDate(w.date)} wiederhergestellt`);
+    notify.success(`Gewicht vom ${fmtDate(w.date)} wiederhergestellt`);
   }
   async function restoreSteps(e: ExerciseEntry) {
     await restoreRecord(db, 'exerciseEntries', e.id);
-    toast.success(`Schritte vom ${fmtDate(e.date)} wiederhergestellt`);
+    notify.success(`Schritte vom ${fmtDate(e.date)} wiederhergestellt`);
   }
   async function restoreMeal(m: Meal) {
     await restoreRecord(db, 'meals', m.id);
-    toast.success(`„${m.name}“ wiederhergestellt`);
+    notify.success(`„${m.name}“ wiederhergestellt`);
   }
   async function restoreTraining(t: ExerciseTemplate) {
     await restoreRecord(db, 'exerciseTemplates', t.id);
-    toast.success(`„${t.name}“ wiederhergestellt`);
+    notify.success(`„${t.name}“ wiederhergestellt`);
   }
   async function restorePhoto(p: ProgressPhoto) {
     await restoreRecord(db, 'progressPhotos', p.id);
-    toast.success(`Foto vom ${fmtWeekdayDot(p.date)} wiederhergestellt`);
+    notify.success(`Foto vom ${fmtWeekdayDot(p.date)} wiederhergestellt`);
   }
   async function purge() {
     const n = await purgeRecords(db, purging);
-    toast.success(`${fmtEntries(n)} endgültig gelöscht`);
+    notify.success(`${fmtEntries(n)} endgültig gelöscht`);
   }
 
   /** "Alle löschen" in a section's title row, only while it has rows. */
   const purgeSection = (table: PurgeableTable, rows: readonly { id: string }[] | undefined, label: string) =>
     rows && rows.length > 0 ? (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-destructive hover:text-destructive"
+      <SectionTextAction
+        variant="ghost-destructive"
         disabled={busy}
         onClick={() => askPurge(itemsOf(table, rows))}
         aria-label={`${label} alle löschen`}
       >
         Alle löschen
-      </Button>
+      </SectionTextAction>
     ) : undefined;
 
-  const empty = (icon: ReactNode, title: string) => (
-    <EmptyState icon={searching ? <Search /> : icon} title={searching ? 'Keine Treffer' : title} />
+  /** The grey line of an empty section (also while a search finds nothing there). */
+  const empty = (title: string) => (searching ? 'Keine Treffer' : title);
+
+  const restoreAction = (label: string, restore: () => Promise<void>) => (
+    <RowAction disabled={busy} onClick={() => void run(restore)} aria-label={label}>
+      Wiederherstellen
+    </RowAction>
   );
 
   return (
@@ -127,185 +162,150 @@ export function TrashPage() {
       title="Papierkorb"
       back="/more"
       withTabBar={false}
+      headerExtra={
+        <SearchField label="Papierkorb durchsuchen" placeholder="Suchen" value={query} onChange={setQuery} />
+      }
       actions={
         <Button
-          variant="ghost"
+          variant="ghost-destructive"
           size="icon"
-          className="text-destructive hover:text-destructive"
           disabled={busy || visible.length === 0}
           onClick={() => askPurge(visible)}
           aria-label="Papierkorb leeren"
         >
-          <Trash2 />
+          <IconDelete />
         </Button>
       }
     >
-      <div className="relative mb-4">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-label="Papierkorb durchsuchen"
-          placeholder="Suchen"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="pl-9"
-        />
-      </div>
-
       <Section title="Gewicht" action={purgeSection('weightEntries', weights, 'Gewicht')}>
-        {weights?.length === 0 && empty(<Scale />, 'Keine gelöschten Gewichtseinträge')}
-        {weights && weights.length > 0 && (
-          <ul className="divide-y divide-border/70 pb-1">
+        {weights && (
+          <ItemList empty={empty('Keine gelöschten Gewichtseinträge')}>
             {weights.slice(0, LIMIT).map((w) => (
-              <li key={w.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
-                <div className="tabular min-w-0 flex-1">
-                  <div className="font-medium">
+              <ItemRow
+                wrapTitle
+                key={w.id}
+                title={
+                  <span className="tabular">
                     {fmtDate(w.date)} · {fmt2(w.kg)}&nbsp;kg
-                  </div>
-                  <div className="text-xs text-muted-foreground">gelöscht am {fmtDateOf(w.updatedAt)}</div>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(() => restoreWeight(w))}
-                  aria-label={`Gewicht vom ${fmtDate(w.date)} wiederherstellen`}
-                >
-                  Wiederherstellen
-                </Button>
-              </li>
+                  </span>
+                }
+                subtitle={<TrashLines updatedAt={w.updatedAt} today={today} />}
+                trailing={restoreAction(`Gewicht vom ${fmtDate(w.date)} wiederherstellen`, () =>
+                  restoreWeight(w),
+                )}
+              />
             ))}
-          </ul>
+          </ItemList>
         )}
       </Section>
 
       {/* Only for people who use the steps import: no empty section for everybody else. */}
       {allSteps && allSteps.length > 0 && (
         <Section title="Schritte" action={purgeSection('exerciseEntries', steps, 'Schritte')}>
-          {steps?.length === 0 && empty(<Footprints />, 'Keine gelöschten Schritte')}
-          {steps && steps.length > 0 && (
-            <ul className="divide-y divide-border/70 pb-1">
+          {steps && (
+            <ItemList empty={empty('Keine gelöschten Schritte')}>
               {steps.slice(0, LIMIT).map((e) => (
-                <li key={e.id} className="flex min-h-14 items-center gap-3 px-4 py-2">
-                  <div className="tabular min-w-0 flex-1">
-                    <div className="font-medium">
-                      {fmtDate(e.date)} · {fmt0(e.steps ?? 0)}&nbsp;Schritte
-                    </div>
-                    <div className="text-xs text-muted-foreground">gelöscht am {fmtDateOf(e.updatedAt)}</div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void run(() => restoreSteps(e))}
-                    aria-label={`Schritte vom ${fmtDate(e.date)} wiederherstellen`}
-                  >
-                    Wiederherstellen
-                  </Button>
-                </li>
+                <ItemRow
+                  wrapTitle
+                  key={e.id}
+                  title={<span className="tabular">{fmtDate(e.date)}</span>}
+                  subtitle={
+                    <TrashLines
+                      detail={`${fmt0(e.steps ?? 0)}\u00a0Schritte`}
+                      updatedAt={e.updatedAt}
+                      today={today}
+                    />
+                  }
+                  trailing={restoreAction(`Schritte vom ${fmtDate(e.date)} wiederherstellen`, () =>
+                    restoreSteps(e),
+                  )}
+                />
               ))}
-            </ul>
+            </ItemList>
           )}
         </Section>
       )}
 
       <Section title="Meals" action={purgeSection('meals', meals, 'Meals')}>
-        {meals?.length === 0 && empty(<UtensilsCrossed />, 'Keine gelöschten Meals')}
-        {meals && meals.length > 0 && (
-          <ul className="divide-y divide-border/70 pb-1">
+        {meals && (
+          <ItemList empty={empty('Keine gelöschten Meals')}>
             {meals.slice(0, LIMIT).map((m) => (
-              <li key={m.id} className="flex min-h-16 items-center gap-3 px-4 py-2">
-                <MealPhoto photoId={m.photoId} alt="" className="size-12 shrink-0 rounded-lg" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{m.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {fmtIngredients(m.items.length)} · gelöscht am {fmtDateOf(m.updatedAt)}
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(() => restoreMeal(m))}
-                  aria-label={`${m.name} wiederherstellen`}
-                >
-                  Wiederherstellen
-                </Button>
-              </li>
+              <ItemRow
+                wrapTitle
+                key={m.id}
+                leading={<MealPhoto photoId={m.photoId} alt="" className="size-12 rounded-md" />}
+                title={m.name}
+                subtitle={
+                  <TrashLines detail={fmtIngredients(m.items.length)} updatedAt={m.updatedAt} today={today} />
+                }
+                trailing={restoreAction(`${m.name} wiederherstellen`, () => restoreMeal(m))}
+              />
             ))}
-          </ul>
+          </ItemList>
         )}
       </Section>
 
       <Section title="Trainings" action={purgeSection('exerciseTemplates', trainings, 'Trainings')}>
-        {trainings?.length === 0 && empty(<Dumbbell />, 'Keine gelöschten Trainings')}
-        {trainings && trainings.length > 0 && (
-          <ul className="divide-y divide-border/70 pb-1">
+        {trainings && (
+          <ItemList empty={empty('Keine gelöschten Trainings')}>
             {trainings.slice(0, LIMIT).map((t) => (
-              <li key={t.id} className="flex min-h-16 items-center gap-3 px-4 py-2">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{t.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {trainingSummary(trainingItemsOf(t))} · gelöscht am {fmtDateOf(t.updatedAt)}
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(() => restoreTraining(t))}
-                  aria-label={`${t.name} wiederherstellen`}
-                >
-                  Wiederherstellen
-                </Button>
-              </li>
+              <ItemRow
+                wrapTitle
+                key={t.id}
+                title={t.name}
+                subtitle={
+                  <TrashLines
+                    detail={trainingSummary(trainingItemsOf(t))}
+                    updatedAt={t.updatedAt}
+                    today={today}
+                  />
+                }
+                trailing={restoreAction(`${t.name} wiederherstellen`, () => restoreTraining(t))}
+              />
             ))}
-          </ul>
+          </ItemList>
         )}
       </Section>
 
       <Section
         title="Fotos"
         action={
-          <span className="flex items-center">
+          <span className="flex items-center gap-1.5">
             {photos && photos.length > 0 && <RevealButton />}
             {purgeSection('progressPhotos', photos, 'Fotos')}
           </span>
         }
       >
-        {photos?.length === 0 && empty(<ImageIcon />, 'Keine gelöschten Fotos')}
-        {photos && photos.length > 0 && (
-          <ul className="divide-y divide-border/70 pb-1">
+        {photos && (
+          <ItemList empty={empty('Keine gelöschten Fotos')}>
             {photos.slice(0, LIMIT).map((p) => (
-              <li key={p.id} className="flex min-h-16 items-center gap-3 px-4 py-2">
-                <ProgressImage
-                  photo={p}
-                  size="thumb"
-                  blurred={!revealed}
-                  className="h-12 w-9 shrink-0 rounded-md"
-                  alt=""
-                />
-                <div className="tabular min-w-0 flex-1">
-                  <div className="truncate font-medium">{fmtPhotoWhen(p)}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {p.pose ? `${p.pose} · ` : ''}gelöscht am {fmtDateOf(p.updatedAt)}
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run(() => restorePhoto(p))}
-                  aria-label={`Foto vom ${fmtPhotoWhen(p)} wiederherstellen`}
-                >
-                  Wiederherstellen
-                </Button>
-              </li>
+              <ItemRow
+                wrapTitle
+                key={p.id}
+                leading={
+                  <ProgressImage
+                    photo={p}
+                    size="thumb"
+                    blurred={!revealed}
+                    className="h-12 w-9 rounded-md"
+                    alt=""
+                  />
+                }
+                // The day as the title, the time beside the pose: "Do. 10.12. · 07:30" broke at the dot.
+                title={<span className="tabular">{fmtWeekdayDot(p.date)}</span>}
+                subtitle={
+                  <TrashLines
+                    detail={[p.takenAt.slice(11, 16), p.pose].filter(Boolean).join(' · ')}
+                    updatedAt={p.updatedAt}
+                    today={today}
+                  />
+                }
+                trailing={restoreAction(`Foto vom ${fmtPhotoWhen(p)} wiederherstellen`, () =>
+                  restorePhoto(p),
+                )}
+              />
             ))}
-          </ul>
+          </ItemList>
         )}
       </Section>
 

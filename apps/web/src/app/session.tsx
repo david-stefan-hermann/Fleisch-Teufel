@@ -14,7 +14,7 @@ import { disableReminder } from '@/lib/reminder';
 import { watchDayStart } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { onMediaQuota } from '@/db/progressMedia';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 
 const USER_KEY = 'ft.user';
 /** The server's last /api/info answer: a start without connection keeps the features it offers. */
@@ -92,7 +92,7 @@ function storeServerInfo(info: ServerInfo) {
 }
 
 // A progress photo the server refused because the account's photo storage is full: one toast.
-onMediaQuota((e) => toast.error(errorMessage(e), { id: 'media-quota' }));
+onMediaQuota((e) => notify.error(errorMessage(e), { id: 'media-quota' }));
 
 function open(user: PublicUser, onUnauthorized: () => void): Session {
   const db = new UserDb(userDbName(user.id));

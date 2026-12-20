@@ -1,9 +1,9 @@
 /** The uploaded figures on the appearance page: choose, delete, add ("Eigene Figur"). */
 import type { SkinInfo } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { X } from 'lucide-react';
+import type { ChoiceTile } from '@/components/ChoiceTiles';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import type { AssistantSkin } from '@/db/dexie';
@@ -11,13 +11,14 @@ import { errorMessage } from '@/lib/api';
 import { setAssistantSkin, useAppearance } from '@/lib/appearance';
 import { SkinPackError } from './pack';
 import { STANDARD_SKIN } from './SkinFace';
-import { AddSkinTile, SkinTile } from './SkinPicker';
+import { AddSkinPicture, AssistantAppearance, SkinPreview, type SkinUploads } from './SkinPicker';
 import { deleteSkin, dropRemovedSkins, listServerSkins, loadSkin, uploadSkin } from './uploads';
 import { skinView, useSkinUrls } from './useSkin';
 
 const message = (e: unknown) => (e instanceof SkinPackError ? e.message : errorMessage(e));
 
-export function UploadedSkins() {
+/** The uploaded figures as tiles of `AssistantAppearance`: choose, delete, add ("Eigene Figur"). */
+export function useUploadedSkins(): SkinUploads {
   const db = useDb();
   const { assistantSkin } = useAppearance();
   const local = useLiveQuery(() => db.assistantSkins.orderBy('id').toArray(), [db]);
@@ -68,47 +69,52 @@ export function UploadedSkins() {
       await loadSkin(db, info);
       setAssistantSkin(info.id);
     } catch (e) {
-      toast.error(message(e));
+      notify.error(message(e));
     } finally {
       setBusy(null);
     }
   };
 
-  return (
-    <>
-      {(local ?? []).map((s) => (
-        <LocalTile
-          key={s.id}
-          skin={s}
-          selected={assistantSkin === s.id}
-          onRemove={() => setRemoving({ id: s.id, name: s.name })}
-        />
-      ))}
-      {remoteOnly.map((s) => (
-        <SkinTile
-          key={s.id}
-          skin={{ ...STANDARD_SKIN, name: s.name }}
-          selected={false}
-          onSelect={() => void choose(s)}
-        >
-          {(busy === s.id || fetching === s.id) && (
-            <span className="absolute inset-0 animate-pulse rounded-xl bg-background/60 motion-reduce:animate-none" />
-          )}
-        </SkinTile>
-      ))}
-      <AddSkinTile
-        busy={busy !== null}
-        onPick={(file) => {
-          setBusy('upload');
-          void uploadSkin(db, file)
-            .then((s) => {
-              setAssistantSkin(s.id);
-              toast.success(`„${s.name}“ hinzugefügt`);
-            })
-            .catch((e) => toast.error(message(e)))
-            .finally(() => setBusy(null));
-        }}
-      />
+  const options: ChoiceTile<string>[] = [
+    ...(local ?? []).map((s) => ({
+      value: s.id,
+      label: s.name,
+      picture: <LocalSkinPicture skin={s} />,
+      onRemove: () => setRemoving({ id: s.id, name: s.name }),
+      removeLabel: `${s.name} löschen`,
+    })),
+    ...remoteOnly.map((s) => ({
+      value: s.id,
+      label: s.name,
+      picture: <SkinPreview skin={{ ...STANDARD_SKIN, name: s.name }} />,
+      busy: busy === s.id || fetching === s.id,
+    })),
+  ];
+
+  return {
+    options,
+    choose: (id) => {
+      if (mine.has(id)) return setAssistantSkin(id);
+      const info = remoteOnly.find((s) => s.id === id);
+      if (info) void choose(info);
+    },
+    add: {
+      label: 'Eigene Figur',
+      picture: <AddSkinPicture />,
+      accept: '.zip,application/zip',
+      busy: busy !== null,
+      onFile: (file) => {
+        setBusy('upload');
+        void uploadSkin(db, file)
+          .then((s) => {
+            setAssistantSkin(s.id);
+            notify.success(`„${s.name}“ gespeichert`);
+          })
+          .catch((e) => notify.error(message(e)))
+          .finally(() => setBusy(null));
+      },
+    },
+    dialog: (
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
@@ -122,37 +128,24 @@ export function UploadedSkins() {
             await deleteSkin(db, removing.id);
             if (assistantSkin === removing.id) setAssistantSkin('standard');
           } catch (e) {
-            toast.error(message(e));
+            notify.error(message(e));
           }
         }}
       />
-    </>
-  );
+    ),
+  };
 }
 
-function LocalTile({
-  skin,
-  selected,
-  onRemove,
-}: {
-  skin: AssistantSkin;
-  selected: boolean;
-  onRemove: () => void;
-}) {
+/** The section "Assistent" of the appearance page with the uploaded figures among the tiles. */
+export function AssistantAppearanceSection() {
+  return <AssistantAppearance uploads={useUploadedSkins()} />;
+}
+
+/** The picture of a figure this device has a copy of. */
+function LocalSkinPicture({ skin }: { skin: AssistantSkin }) {
   const urls = useSkinUrls(skin);
   const view = urls
     ? skinView(skin.id, skin.manifest, urls, { width: skin.width, grid: 1 })
     : { ...STANDARD_SKIN, name: skin.name };
-  return (
-    <SkinTile skin={view} selected={selected} onSelect={() => setAssistantSkin(skin.id)}>
-      <button
-        type="button"
-        aria-label={`${skin.name} löschen`}
-        onClick={onRemove}
-        className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow-sm"
-      >
-        <X className="size-3.5" aria-hidden />
-      </button>
-    </SkinTile>
-  );
+  return <SkinPreview skin={view} />;
 }

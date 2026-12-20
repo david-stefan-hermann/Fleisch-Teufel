@@ -1,8 +1,7 @@
 import { useParams, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDb } from '@/app/session';
-import { EmptyState, Page } from '@/components/Page';
-import { PageSkeleton } from '@/components/PageSkeleton';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import { newMealPlaceholder, readMealDraft } from '@/db/mealDraft';
 import { parseFoodInto } from '@/lib/into';
 import { MealEditor } from './MealEditor';
@@ -21,15 +20,10 @@ export function MealPage() {
   // "Neues Meal": no record yet, only the editor's draft.
   const isNew = useLiveQuery(async () => (await readMealDraft(db, mealId))?.isNew === true, [db, mealId]);
 
-  if (meal === undefined || isNew === undefined) return <PageSkeleton title="Meal" />;
+  // Read from the device: nothing while it reads.
+  if (meal === undefined || isNew === undefined) return null;
   if (!meal && isNew) return <MealEditor meal={newMealPlaceholder(mealId)} />;
-  if (!meal || meal.deleted) {
-    return (
-      <Page title="Meal" back withTabBar={false}>
-        <EmptyState title="Meal nicht gefunden" />
-      </Page>
-    );
-  }
+  if (!meal || meal.deleted) return <NotFoundPage title="Meal" what="Meal nicht gefunden" />;
   if (search.date !== undefined && search.meal !== undefined)
     // A change of the meal (sync) is taken over while nothing was changed here, else the view asks.
     return (

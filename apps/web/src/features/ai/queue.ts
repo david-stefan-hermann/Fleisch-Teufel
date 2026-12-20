@@ -15,7 +15,7 @@ import {
   type AiAnalysisResult,
   type AiTypedValues,
 } from '@ft/shared';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { draftFromResult, type AiItem } from '@/db/aiDraft';
 import type { AiPhoto, AiQueueItem, UserDb } from '@/db/dexie';
 import { prepareMealTarget, type MealRef } from '@/db/diaryMeals';
@@ -230,7 +230,7 @@ async function logDeferred(db: UserDb): Promise<void> {
     if (items.length === 0) {
       await db.aiQueue.update(item.localId!, { deferred: false });
       // Its placeholder row leaves the diary; say where it went.
-      toast('Kein Essen erkannt', { description: 'Das Foto liegt unter „Analysen“ auf der Foto-Seite.' });
+      notify('Kein Essen erkannt', { description: 'Das Foto liegt unter „Analysen“ auf der Foto-Seite' });
       continue;
     }
     try {
@@ -246,7 +246,7 @@ async function logDeferred(db: UserDb): Promise<void> {
       });
       if (ids === null) continue; // discarded meanwhile
       for (const i of items) await rememberFood(db, i.food);
-      toast.success(`„${draft.mealName}“ analysiert und eingetragen`);
+      notify.success(`„${draft.mealName}“ analysiert und eingetragen`);
     } catch (e) {
       // One item that cannot be written (storage full, invalid data) must not stop the queue: it
       // shows as failed in the diary with "Wiederholen", the others go on.
@@ -325,10 +325,7 @@ async function runQueue(db: UserDb): Promise<void> {
       // it is never repeated by itself. A failed re-analysis keeps the previous result and rows.
       await db.aiQueue.update(item.localId!, {
         status: 'failed',
-        error:
-          e instanceof TimeoutError
-            ? 'Die Analyse hat zu lange gedauert. Die Fotos sind noch da: Wiederholen.'
-            : errorMessage(e),
+        error: e instanceof TimeoutError ? 'Die Analyse hat zu lange gedauert' : errorMessage(e),
       });
       // Without session or budget the next items would fail the same way; they wait (budget: until
       // "Wiederholen", never by themselves).

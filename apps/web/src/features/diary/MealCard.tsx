@@ -12,22 +12,22 @@ import {
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import {
-  Camera,
-  ChevronDown,
-  ChevronRight,
-  ClipboardPaste,
-  ListPlus,
-  Moon,
-  Plus,
-  Syringe,
-} from 'lucide-react';
+  IconAdd,
+  IconBolus,
+  IconCamera,
+  IconForward,
+  IconMealGroup,
+  IconNight,
+  IconPaste,
+} from '@/components/icons';
 import { useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { dashedAddClass, inlineTargetClass, rowClass, rowWithLinkClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { DashedAddButton, InlineTarget, rowClass, RowToggle, rowWithLinkClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
-import { Section } from '@/components/Page';
+import { Section, SectionBody } from '@/components/Page';
+import { SubRow, SubRows, subRowClass } from '@/components/SubRows';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { Button } from '@/components/ui/button';
 import { copyMealToClipboard, copyToClipboard, pasteClipboard, type Clipboard } from '@/db/clipboard';
@@ -40,12 +40,13 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAppearance } from '@/lib/appearance';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { fmt0, fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MacroSummary } from './MacroSummary';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
-import { MealTimeDialog } from './MealTimeDialog';
+import { MealTime } from './MealTimeDialog';
 import { PendingAnalysisRow } from './PendingAnalysisRow';
 import {
   DraggableRow,
@@ -89,7 +90,7 @@ export function MealCard({
   meal: DiaryDayMeal;
   /** What was copied (swipe right); shows the paste icon next to "+". */
   clipboard?: Clipboard | null;
-  /** "Zuletzt hier" of this meal (`useDaySuggestions`), undefined while loading. */
+  /** "Zuletzt" of this meal (`useDaySuggestions`), undefined while loading. */
   suggestions?: MealSuggestionsData;
 }) {
   const db = useDb();
@@ -101,7 +102,7 @@ export function MealCard({
   const bolus = useBolusAdvice(meal);
 
   return (
-    <div ref={setDropRef} data-meal={id} className="mb-[18px]">
+    <div ref={setDropRef} data-meal={id} className="mb-4.5">
       <MealTimeLine meal={meal} marked={!!bolus?.frozen} />
       <Section
         className={cn(
@@ -110,25 +111,24 @@ export function MealCard({
         )}
         titleClassName="min-w-0"
         title={
-          <span className="flex min-h-11 min-w-0 items-center gap-5">
+          <span className="flex min-h-11 min-w-0 items-center">
             {/* A meal of waiting analyses only has no record yet that could take a name. */}
             {entries.length > 0 ? <MealNameMenu meal={meal} /> : <MarqueeText text={name} />}
-            {entries.length > 0 && (
-              // The meal's own page: nutrient overview and its entries.
-              <Link
-                to="/diary-meal"
-                search={target}
-                aria-label={`${name}, ${fmt0(kcal)} kcal`}
-                className={cn(inlineTargetClass, 'shrink-0 gap-2')}
-              >
-                <span className="tabular text-sm font-normal text-muted-foreground">{fmt0(kcal)} kcal</span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              </Link>
-            )}
           </span>
         }
+        meta={
+          entries.length > 0 && (
+            // The meal's own page: nutrient overview and its entries.
+            <InlineTarget asChild className="gap-2">
+              <Link to="/diary-meal" search={target} aria-label={`${name}, ${fmt0(kcal)} kcal`}>
+                {fmt0(kcal)} kcal
+                <IconForward className="size-4 shrink-0" aria-hidden />
+              </Link>
+            </InlineTarget>
+          )
+        }
         action={
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-1.5">
             {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} />}
             {bolus && entries.length > 0 && <BolusSyringeButton state={bolus} mealId={id} mealName={name} />}
             {entries.length > 0 && (
@@ -148,7 +148,7 @@ export function MealCard({
                 search={target}
                 aria-label={`Essen zu ${name} eintragen`}
               >
-                <Plus className="size-5 text-primary" aria-hidden />
+                <IconAdd className="size-5 text-primary" aria-hidden />
               </Link>
             </Button>
           </div>
@@ -171,7 +171,8 @@ export function MealCard({
   );
 }
 
-const TIME_TEXT = 'tabular -m-2 p-2 text-[13px] leading-4 font-medium text-muted-foreground';
+// 16 px like production; one line, so leading-4 keeps the 32 px target box of InlineTarget.
+const TIME_TEXT = 'tabular -m-2 p-2 text-base leading-4 font-medium text-muted-foreground';
 
 /**
  * The line above a meal card: its time (`time` replaces the plain text) and, for a meal eaten in the
@@ -188,33 +189,29 @@ export function MealStamp({
   marked?: boolean;
 }) {
   return (
-    <div className="flex h-[22px] items-center gap-1.5 pl-4">
+    // h-6 plus mb-1: the time's 44 px area (10 px past the line) stays clear of the card's title below.
+    <div className="mb-1 flex h-6 items-center gap-1.5 pl-4">
       {time ?? <span className={cn(TIME_TEXT, marked && 'text-bolus')}>{fmtTime(meal.eatenAt)}</span>}
       {marked && (
-        <span
-          role="img"
-          aria-label="Essenszeit"
-          className="inline-flex h-[18px] items-center rounded-full bg-bolus/15 px-1.5 text-bolus"
-        >
-          <Syringe className="size-[11px]" aria-hidden />
-        </span>
+        <Badge role="img" aria-label="Essenszeit" variant="bolus">
+          <IconBolus aria-hidden />
+        </Badge>
       )}
       {meal.night && (
-        <span className="inline-flex items-center gap-[3px] rounded-full bg-secondary px-1.5 text-[11px] leading-[18px] font-medium text-muted-foreground">
-          <Moon className="size-[11px]" aria-hidden />
+        <Badge variant="muted">
+          <IconNight aria-hidden />
           {fmtWeekdayShort(addDays(meal.date, 1))}
-        </span>
+        </Badge>
       )}
     </div>
   );
 }
 
 /**
- * The time above a meal card: a tap opens the time dialog. A meal of waiting analyses only has no
- * record to take a time.
+ * The time above a meal card: a tap opens the platform's time picker (`MealTime`). A meal of waiting
+ * analyses only has no record to take a time.
  */
 function MealTimeLine({ meal, marked }: { meal: DiaryDayMeal; marked: boolean }) {
-  const [open, setOpen] = useState(false);
   if (meal.entries.length === 0) return <MealStamp meal={meal} marked={marked} />;
   const time = fmtTime(meal.eatenAt);
   const label = meal.night ? `${time}, Nacht auf ${fmtWeekdayShort(addDays(meal.date, 1))}` : time;
@@ -223,21 +220,11 @@ function MealTimeLine({ meal, marked }: { meal: DiaryDayMeal; marked: boolean })
       meal={meal}
       marked={marked}
       time={
-        <>
-          <button
-            type="button"
-            aria-label={`${meal.name} um ${label}, Uhrzeit ändern`}
-            onClick={() => setOpen(true)}
-            className={cn(
-              TIME_TEXT,
-              'rounded-lg hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-              marked && 'text-bolus',
-            )}
-          >
-            {time}
-          </button>
-          <MealTimeDialog meal={meal} open={open} onOpenChange={setOpen} />
-        </>
+        <MealTime
+          meal={meal}
+          label={`${meal.name} um ${label}, Uhrzeit ändern`}
+          className={cn(TIME_TEXT, 'hover:text-foreground', marked && 'text-bolus')}
+        />
       }
     />
   );
@@ -260,11 +247,11 @@ export function EmptyMealCard({
   const target = { date, meal: next.slot, dm: 'new' };
   return (
     <Section
-      className="mb-[18px]"
+      className="mb-4.5"
       titleClassName="min-w-0"
       title={<MarqueeText text={next.name} />}
       action={
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-1.5">
           {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={next.name} />}
           <Button variant="ghost" size="icon" asChild>
             <Link
@@ -274,21 +261,19 @@ export function EmptyMealCard({
               search={target}
               aria-label={`Essen zu ${next.name} eintragen`}
             >
-              <Plus className="size-5 text-primary" aria-hidden />
+              <IconAdd className="size-5 text-primary" aria-hidden />
             </Link>
           </Button>
         </div>
       }
     >
-      <Link
-        to="/photo"
-        preload="intent"
-        onClick={startLogging}
-        search={target}
-        className={cn(dashedAddClass, 'mx-4 mb-4 h-11 w-[calc(100%-2rem)]')}
-      >
-        Essen eintragen
-      </Link>
+      <SectionBody>
+        <DashedAddButton asChild icon={null}>
+          <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
+            Essen eintragen
+          </Link>
+        </DashedAddButton>
+      </SectionBody>
       {/* What this meal usually gets: one tap logs it again. */}
       <MealSuggestions target={target} mealName={next.name} data={suggestions} empty />
     </Section>
@@ -318,28 +303,26 @@ export function AddMealLink({
     <div className="mb-4">
       <div ref={setDropRef} data-new-meal-drop>
         {dragging ? (
-          <div
+          <DashedAddButton
+            asChild
+            size="lg"
             className={cn(
-              'flex h-16 items-center justify-center gap-2 rounded-xl border border-dashed border-input text-sm font-medium text-muted-foreground transition-[box-shadow,background-color] motion-reduce:transition-none',
+              'transition-[box-shadow,background-color] motion-reduce:transition-none',
               isOver && 'bg-primary/5 ring-2 ring-primary/60',
             )}
           >
-            <Plus className="size-4" aria-hidden />
-            Neue Mahlzeit
-            <span className="font-normal">{next.name}</span>
-          </div>
+            <div>
+              Neue Mahlzeit
+              <span className="font-normal">{next.name}</span>
+            </div>
+          </DashedAddButton>
         ) : (
           <div className="flex items-center gap-1">
-            <Link
-              to="/photo"
-              preload="intent"
-              onClick={startLogging}
-              search={target}
-              className={cn(dashedAddClass, 'h-11 min-w-0 flex-1')}
-            >
-              <Plus className="size-4" aria-hidden />
-              Mahlzeit hinzufügen
-            </Link>
+            <DashedAddButton asChild className="min-w-0 flex-1">
+              <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
+                Mahlzeit hinzufügen
+              </Link>
+            </DashedAddButton>
             {clipboard && (
               <PasteButton
                 db={db}
@@ -385,7 +368,7 @@ export function PasteButton({
       disabled={busy}
       onClick={() => void run(() => pasteWithToast(db, clipboard, target, mealName))}
     >
-      <ClipboardPaste className={cn(iconClassName, 'text-primary')} aria-hidden />
+      <IconPaste className={cn(iconClassName, 'text-primary')} aria-hidden />
     </Button>
   );
 }
@@ -413,7 +396,7 @@ export async function copyMealWithToast(
 
 function copiedToast(name: string) {
   // The paste icon in the meal headers shows where it goes.
-  toast(`„${name}“ kopiert`);
+  notify(`„${name}“ kopiert`);
 }
 
 /** Logs the clipboard into a diary meal, with an undo toast. */
@@ -424,12 +407,10 @@ export async function pasteWithToast(
   mealName: string,
 ): Promise<void> {
   const ids = await pasteClipboard(db, clip, await prepareMealTarget(db, into));
-  toast(`„${clip.name}“ in ${mealName} eingetragen`, {
-    action: {
-      label: 'Rückgängig',
-      onClick: () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
-    },
-  });
+  notify.undo(
+    `„${clip.name}“ in ${mealName} eingetragen`,
+    () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
+  );
 }
 
 /** Soft-deletes diary entries with an undo toast. */
@@ -439,12 +420,10 @@ export async function removeEntriesWithUndo(db: UserDb, list: FoodEntry[], messa
   await db.transaction('rw', [db.foodEntries, db.outbox], async () => {
     for (const id of ids) await deleteRecord(db, 'foodEntries', id);
   });
-  toast(message ?? (list.length === 1 ? `${list[0]!.name} gelöscht` : `${list.length} Einträge gelöscht`), {
-    action: {
-      label: 'Rückgängig',
-      onClick: () => void Promise.all(ids.map((id) => restoreRecord(db, 'foodEntries', id))),
-    },
-  });
+  notify.undo(
+    message ?? (list.length === 1 ? `„${list[0]!.name}“ gelöscht` : `${list.length} Einträge gelöscht`),
+    () => void Promise.all(ids.map((id) => restoreRecord(db, 'foodEntries', id))),
+  );
 }
 
 /**
@@ -575,14 +554,31 @@ function EntryRow({
 /** Content of a single diary row (also in the shared day image): name, brand and amount, nutrients. */
 export function EntryRowBody({ entry: e }: { entry: FoodEntry }) {
   return (
+    <DiaryRowBody
+      name={e.name}
+      detail={[e.brand, entryAmountLabel(e)].filter(Boolean).join(' · ')}
+      nutrients={e.nutrients}
+    />
+  );
+}
+
+/** What `EntryRowBody` shows, from its parts (the drag preview of an entry or a group). */
+export function DiaryRowBody({
+  name,
+  detail,
+  nutrients,
+}: {
+  name: ReactNode;
+  detail: ReactNode;
+  nutrients: NutrientMap;
+}) {
+  return (
     <>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{e.name}</div>
-        <div className="truncate text-xs text-muted-foreground">
-          {[e.brand, entryAmountLabel(e)].filter(Boolean).join(' · ')}
-        </div>
+        <div className="truncate font-medium">{name}</div>
+        <div className="truncate text-xs text-muted-foreground">{detail}</div>
       </div>
-      <NutrientSummary nutrients={e.nutrients} />
+      <NutrientSummary nutrients={nutrients} />
     </>
   );
 }
@@ -611,9 +607,9 @@ export function GroupRowBody({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 font-medium">
           {photo ? null : fromPhoto ? (
-            <Camera className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="aus Foto" />
+            <IconCamera className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="aus Foto" />
           ) : (
-            <ListPlus className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="Meal" />
+            <IconMealGroup className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="Meal" />
           )}
           {name}
         </div>
@@ -689,12 +685,12 @@ function GroupRow({
           onCopy={() => onCopy('group', name, entries)}
           disabled={dragging}
         >
-          <div className={cn(rowWithLinkClass, 'relative w-full select-none')}>
+          <div className={cn(rowWithLinkClass, 'relative min-h-19 w-full items-start select-none')}>
             <GroupRowBody
               photo={
                 photoId && (
-                  <div className="relative size-10 shrink-0">
-                    <MealPhoto photoId={photoId} alt="" className="size-10 rounded-lg" placeholder />
+                  <div className="relative size-12 shrink-0">
+                    <MealPhoto photoId={photoId} alt="" className="size-12 rounded-md" placeholder />
                     <PhotoCount count={entries[0] ? photoIdsOf(entries[0]).length : 0} />
                   </div>
                 )
@@ -713,50 +709,41 @@ function GroupRow({
                 </Link>
               }
               detail={
-                /* The tap area is the button's ::before, placed on the row (the nearest positioned ancestor):
-                  left half of the row from below the name line (top-8 = padding + one line) to the bottom,
-                  above the stretched link. Wider instead of higher: the name stays free, the row its height. */
-                <button
-                  type="button"
-                  aria-expanded={expanded}
-                  aria-controls={listId}
-                  aria-label={`${fmtIngredients(entries.length)} von ${name}`}
-                  draggable={false}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggle();
-                  }}
-                  className="flex items-center gap-1 rounded-md text-xs text-muted-foreground before:absolute before:top-8 before:bottom-0 before:left-0 before:z-10 before:w-1/2 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  {fmtIngredients(entries.length)}
-                  <ChevronDown
-                    className={cn(
-                      'size-3.5 transition-transform motion-reduce:transition-none',
-                      expanded && 'rotate-180',
-                    )}
-                    aria-hidden
-                  />
-                </button>
+                /* The tap area is the button's ::before, placed on this line (positioned): 72 px from the start
+                  of the line, from its top to the row's bottom, 44 px (the row is 76 px and starts its content at
+                  the top for that), above the stretched link. The name line, the photo and the rest of the row
+                  stay the link (the line itself lets taps through). */
+                <span className="pointer-events-none relative block">
+                  <RowToggle
+                    expanded={expanded}
+                    onToggle={toggle}
+                    controls={listId}
+                    label={`${fmtIngredients(entries.length)} von ${name}`}
+                    className="pointer-events-auto before:absolute before:top-0 before:-bottom-7 before:left-0 before:z-10 before:w-18"
+                  >
+                    {fmtIngredients(entries.length)}
+                  </RowToggle>
+                </span>
               }
             />
           </div>
         </SwipeToDelete>
       </MaybeDraggable>
       {expanded && (
-        <ul id={listId} className="border-t border-border/70 bg-muted/40" aria-label={`Zutaten von ${name}`}>
+        <SubRows id={listId} label={`Zutaten von ${name}`}>
           {entries.map((e) => (
-            <li key={e.id} className="border-b border-border/50 last:border-b-0">
+            <SubRow key={e.id}>
               <EntryRow
                 entry={e}
                 date={date}
                 meal={meal}
                 onDelete={() => onDelete([e])}
                 onCopy={() => onCopy('entry', e.name, [e])}
-                className="min-h-12 pl-10 text-sm"
+                className={subRowClass}
               />
-            </li>
+            </SubRow>
           ))}
-        </ul>
+        </SubRows>
       )}
     </>
   );

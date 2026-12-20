@@ -1,8 +1,11 @@
 import { Link } from '@tanstack/react-router';
-import { Download, EllipsisVertical, LogIn, Share, SquarePlus, X } from 'lucide-react';
+import { IconChromeMenu, IconDownload, IconHomeScreen, IconShare, IconSignIn } from '@/components/icons';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
 import { encode } from 'uqr';
+import { AppIcon, Banner, BannerPlace } from '@/components/Banner';
+import { Callout } from '@/components/Callout';
+import { StepList } from '@/components/StepList';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ICON_FILES, useAppearance } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 import { useSessionContext } from './session';
 import {
@@ -32,37 +34,6 @@ export const INSTALL_DISMISSED_KEY = 'ft.installHintDismissed';
 /** The install banner slides in this long after the start (once no other banner is up). */
 export const INSTALL_DELAY_MS = 3000;
 
-function Banner({
-  children,
-  onClose,
-  tone = 'default',
-  className,
-}: {
-  children: ReactNode;
-  onClose?: () => void;
-  tone?: 'default' | 'warn';
-  className?: string;
-}) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(
-        'mx-auto mt-[calc(var(--safe-top)+0.5rem)] flex w-[calc(100%-1rem)] max-w-xl items-center gap-3 rounded-xl border px-3 py-2 text-sm shadow-sm',
-        tone === 'warn' ? 'border-warn/40 bg-warn/10' : 'border-border bg-card',
-        className,
-      )}
-    >
-      <div className="min-w-0 flex-1">{children}</div>
-      {onClose && (
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Hinweis schließen">
-          <X aria-hidden />
-        </Button>
-      )}
-    </div>
-  );
-}
-
 /** Where the app runs in a browser; null when it already runs installed. */
 type Platform = 'ios' | 'android' | 'desktop' | 'other';
 
@@ -80,19 +51,6 @@ function readDismissed(): boolean {
   } catch {
     return false;
   }
-}
-
-function AppIcon({ size }: { size: number }) {
-  const { iconMode } = useAppearance();
-  return (
-    <img
-      src={ICON_FILES[iconMode].touch}
-      width={size}
-      height={size}
-      alt=""
-      className="shrink-0 rounded-[22%] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)]"
-    />
-  );
 }
 
 /**
@@ -151,16 +109,22 @@ export function AppBanners() {
   let banner: ReactNode = null;
   if (needsReauth) {
     banner = (
-      <Banner key="reauth" tone="warn">
-        <div className="flex items-center justify-between gap-2">
-          <span>Deine Sitzung ist abgelaufen. Deine Daten bleiben auf dem Gerät.</span>
-          <Button size="sm" asChild>
-            <Link to="/login">
-              <LogIn aria-hidden /> Anmelden
-            </Link>
-          </Button>
-        </div>
-      </Banner>
+      <BannerPlace key="reauth">
+        <Callout
+          tone="warn"
+          role="status"
+          aria-live="polite"
+          actions={
+            <Button size="sm" asChild>
+              <Link to="/login">
+                <IconSignIn aria-hidden /> Anmelden
+              </Link>
+            </Button>
+          }
+        >
+          Deine Sitzung ist abgelaufen. Deine Daten bleiben auf dem Gerät
+        </Callout>
+      </BannerPlace>
     );
   } else if (updateReady) {
     banner = (
@@ -168,7 +132,7 @@ export function AppBanners() {
         <div className="flex items-center justify-between gap-2">
           <span>Eine neue Version ist da.</span>
           <Button size="sm" onClick={applyUpdate}>
-            <Download aria-hidden /> Aktualisieren
+            <IconDownload aria-hidden /> Aktualisieren
           </Button>
         </div>
       </Banner>
@@ -205,6 +169,8 @@ export function AppBanners() {
 }
 
 const inlineIcon = 'mx-0.5 inline size-4 align-[-0.15em]';
+/** A `StepList` in a dialog body: the body has the side padding already. */
+const STEPS_IN_DIALOG = 'pr-0 pb-0 pl-5';
 
 /** Steps for the iPhone (Safari) and for Android without Chrome's dialog, or the QR code for a computer. */
 function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | null; onClose: () => void }) {
@@ -215,17 +181,26 @@ function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | nul
           description:
             'Dann startet Fleisch-Teufel wie eine App, im Vollbild und mit dauerhaft gespeicherten Daten.',
           body: (
-            <ol className="grid list-decimal gap-2 pl-5 text-sm">
-              <li>
-                In Safari auf <Share className={inlineIcon} aria-hidden /> <b>Teilen</b> tippen.
-              </li>
-              <li>
-                <b>„Zum Home-Bildschirm“</b> <SquarePlus className={inlineIcon} aria-hidden /> wählen.
-              </li>
-              <li>
-                Oben rechts <b>„Hinzufügen“</b> tippen.
-              </li>
-            </ol>
+            <StepList
+              className={STEPS_IN_DIALOG}
+              steps={[
+                {
+                  title: (
+                    <>
+                      In Safari auf <IconShare className={inlineIcon} aria-hidden /> Teilen tippen
+                    </>
+                  ),
+                },
+                {
+                  title: (
+                    <>
+                      „Zum Home-Bildschirm“ <IconHomeScreen className={inlineIcon} aria-hidden /> wählen
+                    </>
+                  ),
+                },
+                { title: 'Oben rechts „Hinzufügen“ tippen' },
+              ]}
+            />
           ),
         }
       : kind === 'android'
@@ -234,15 +209,20 @@ function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | nul
             description:
               'Dann startet Fleisch-Teufel wie eine App, im Vollbild und mit dauerhaft gespeicherten Daten.',
             body: (
-              <ol className="grid list-decimal gap-2 pl-5 text-sm">
-                <li>
-                  In Chrome oben rechts auf <EllipsisVertical className={inlineIcon} aria-hidden />{' '}
-                  <b>Menü</b> tippen.
-                </li>
-                <li>
-                  <b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b> wählen.
-                </li>
-              </ol>
+              <StepList
+                className={STEPS_IN_DIALOG}
+                steps={[
+                  {
+                    title: (
+                      <>
+                        In Chrome oben rechts auf <IconChromeMenu className={inlineIcon} aria-hidden /> Menü
+                        tippen
+                      </>
+                    ),
+                  },
+                  { title: '„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen' },
+                ]}
+              />
             ),
           }
         : {
@@ -276,7 +256,7 @@ function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | nul
         <DialogBody>{content.body}</DialogBody>
         <DialogFooter>
           <Button variant={kind === 'qr' ? 'outline' : 'default'} onClick={onClose}>
-            {kind === 'qr' ? 'Schließen' : 'Verstanden'}
+            Schließen
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -301,9 +281,9 @@ export function QrCode({ text, className }: { text: string; className?: string }
       shapeRendering="crispEdges"
       role="img"
       aria-label={`QR-Code: ${text}`}
-      className={cn('rounded-lg bg-white', className)}
+      className={cn('rounded-md bg-on-photo', className)}
     >
-      <path d={d} fill="#111" />
+      <path d={d} fill="var(--photo-bg)" />
     </svg>
   );
 }

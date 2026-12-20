@@ -10,10 +10,11 @@ import {
 } from '@ft/shared';
 import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ClipboardPaste, Dumbbell, Plus } from 'lucide-react';
+import { IconAdd, IconDelete, IconExpand, IconPaste, IconTraining } from '@/components/icons';
 import { useId, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
-import { dashedAddClass, rowClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { SubRow, SubRows, subRowClass } from '@/components/SubRows';
+import { DashedAddButton, RowButton, rowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { Section } from '@/components/Page';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
@@ -50,7 +51,7 @@ import { SortableRow, TrainingSortable } from './TrainingSortable';
  * [paste] [⋯ `TrainingCardMenu`] [+], the day's steps first (from Apple Health, own row, never copied),
  * then rows (a single training, or the activities of a saved training logged together as one row that
  * opens) that a long press drags into another order, swipe left deletes (a package as a whole),
- * "Zuletzt & häufig" below. A tap on a training opens it on its sport page. For the empty state and
+ * "Zuletzt" below. A tap on a training opens it on its sport page. For the empty state and
  * the chips only the trainings count, not the steps.
  */
 export function ExerciseCard({
@@ -79,7 +80,7 @@ export function ExerciseCard({
   const canFetchSteps = useStepsRefreshAvailable();
   /** Swipe right: copies a row (a training or a package). */
   const onCopy = (title: string, list: ExerciseEntry[]) =>
-    void copyTrainingToClipboard(db, title, list).then(() => toast(`„${title}“ kopiert`));
+    void copyTrainingToClipboard(db, title, list).then(() => notify(`„${title}“ kopiert`));
   /** Logs copied trainings on this day (kcal with its weight), with undo. */
   const logCopies = (parts: readonly TrainingPart[], message: string) =>
     run(() => logCopiesWithUndo(db, date, parts, weightKg, message));
@@ -99,7 +100,7 @@ export function ExerciseCard({
       disabled={busy}
       onClick={() => void logCopies(clipboard.parts, `„${clipboard.name}“ eingetragen`)}
     >
-      <ClipboardPaste className="size-5 text-primary" aria-hidden />
+      <IconPaste className="size-5 text-primary" aria-hidden />
     </Button>
   );
   const leadingChips = yesterdayRows > 0 && trainings.length === 0 && (
@@ -122,21 +123,18 @@ export function ExerciseCard({
   const keys = rows.map(trainingRowKey);
   return (
     <Section
-      title={
-        <span className="flex items-baseline gap-2">
-          Training
-          {total > 0 && (
-            <span className="tabular text-sm font-normal text-muted-foreground">{fmt0(total)} kcal</span>
-          )}
-          {!credited && trainings.length > 0 && (
-            <Badge variant="secondary" className="self-center px-1.5 py-0 text-[11px] font-normal">
-              nicht angerechnet
-            </Badge>
-          )}
-        </span>
+      // 44 px like a meal card's title: the header icons keep their 44 px area above the first row.
+      title={<span className="flex min-h-11 items-center">Training</span>}
+      meta={
+        (total > 0 || (!credited && trainings.length > 0)) && (
+          <>
+            {total > 0 && <span>{fmt0(total)} kcal</span>}
+            {!credited && trainings.length > 0 && <Badge variant="secondary">nicht angerechnet</Badge>}
+          </>
+        )
       }
       action={
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {canFetchSteps && <StepsRefreshButton icon="footprints" />}
           {headerAction}
           <TrainingCardMenu
@@ -152,7 +150,7 @@ export function ExerciseCard({
               onClick={() => rememberStart(date)}
               aria-label="Training eintragen"
             >
-              <Plus className="size-5 text-primary" aria-hidden />
+              <IconAdd className="size-5 text-primary" aria-hidden />
             </Link>
           </Button>
         </div>
@@ -172,14 +170,15 @@ export function ExerciseCard({
       )}
       {trainings.length === 0 ? (
         <div className={cn(steps && 'border-t border-border/70 pt-3')}>
-          <Link
-            to="/exercise"
-            search={{ date }}
-            onClick={() => rememberStart(date)}
-            className={cn(dashedAddClass, 'mx-4 mb-4 h-11 w-auto')}
+          <DashedAddButton
+            asChild
+            icon={<IconTraining className="size-4 shrink-0" aria-hidden />}
+            className="mx-4 mb-4 w-auto"
           >
-            <Dumbbell className="size-4" aria-hidden /> Training eintragen
-          </Link>
+            <Link to="/exercise" search={{ date }} onClick={() => rememberStart(date)}>
+              Training eintragen
+            </Link>
+          </DashedAddButton>
           <TrainingSuggestions date={date} leading={leadingChips} />
         </div>
       ) : (
@@ -201,7 +200,7 @@ export function ExerciseCard({
                   <SortableRow key={key} id={key} data-row={e.id}>
                     <SwipeToDelete
                       label={`${title} löschen`}
-                      onDelete={() => void removeTrainingsWithUndo(db, [e], title)}
+                      onDelete={() => void removeTrainingsWithUndo(db, [e], `„${title}“`)}
                       onCopy={() => onCopy(title, [e])}
                       disabled={dragging}
                     >
@@ -222,7 +221,7 @@ export function ExerciseCard({
                   <TrainingGroupRow
                     title={title}
                     entries={row.entries}
-                    onDelete={() => void removeTrainingsWithUndo(db, row.entries, title)}
+                    onDelete={() => void removeTrainingsWithUndo(db, row.entries, `„${title}“`)}
                     onCopy={() => onCopy(title, row.entries)}
                   />
                 </SortableRow>
@@ -291,36 +290,37 @@ function TrainingGroupRow({
   return (
     <>
       <SwipeToDelete label={`${title} löschen`} onDelete={onDelete} onCopy={onCopy} disabled={dragging}>
-        <button
-          type="button"
+        <RowButton
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => setOpen((o) => !o)}
-          className={cn(rowClass, 'w-full text-left select-none')}
+          className="select-none"
         >
           <TrainingGroupRowBody title={title} entries={entries} open={open} />
-        </button>
+        </RowButton>
       </SwipeToDelete>
       {open && (
-        <ul
-          id={listId}
-          className="border-t border-border/70 bg-muted/40"
-          aria-label={`Aktivitäten von ${title}`}
-        >
+        <SubRows id={listId} label={`Aktivitäten von ${title}`}>
           {entries.map((e) => (
-            <li key={e.id} className="border-b border-border/50 last:border-b-0">
+            <SubRow key={e.id}>
               <SwipeToDelete
                 label={`${e.name} löschen`}
-                onDelete={() => void removeTrainingsWithUndo(db, [e], e.name)}
+                onDelete={() => void removeTrainingsWithUndo(db, [e], `„${e.name}“`)}
                 disabled={dragging}
               >
-                <EntryLink entry={e} className="min-h-12 pl-10 text-sm">
+                <EntryLink entry={e} className={subRowClass}>
                   <ExerciseRowBody entry={e} title={e.name} sport={null} />
                 </EntryLink>
               </SwipeToDelete>
-            </li>
+            </SubRow>
           ))}
-        </ul>
+          <SubRow>
+            <RowButton onClick={onDelete} className={cn(subRowClass, 'font-medium')}>
+              <IconDelete className="size-5 shrink-0 text-destructive" aria-hidden />
+              Alle {fmt0(entries.length)} Aktivitäten löschen
+            </RowButton>
+          </SubRow>
+        </SubRows>
       )}
     </>
   );
@@ -344,9 +344,9 @@ export function TrainingGroupRowBody({
         <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
           {activitiesLabel(entries)}
           {open !== undefined && (
-            <ChevronDown
+            <IconExpand
               className={cn(
-                'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+                'size-4 shrink-0 transition-transform motion-reduce:transition-none',
                 open && 'rotate-180',
               )}
               aria-hidden
@@ -370,26 +370,19 @@ export async function logCopiesWithUndo(
   message: string,
 ): Promise<void> {
   const ids = await logTrainings(db, date, copiesOf(parts, weightKg));
-  toast(message, {
-    action: {
-      label: 'Rückgängig',
-      onClick: () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))),
-    },
-  });
+  notify.undo(message, () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))));
 }
 
-/** Deletes trainings in one transaction, with undo for exactly these. */
+/** Deletes trainings in one transaction, with undo for exactly these. `title` is what the toast names (a name in „…“). */
 export async function removeTrainingsWithUndo(db: UserDb, list: readonly ExerciseEntry[], title: string) {
   const ids = list.map((e) => e.id);
   await db.transaction('rw', [db.exerciseEntries, db.outbox], async () => {
     for (const id of ids) await deleteRecord(db, 'exerciseEntries', id);
   });
-  toast(`${title} gelöscht`, {
-    action: {
-      label: 'Rückgängig',
-      onClick: () => void Promise.all(ids.map((id) => restoreRecord(db, 'exerciseEntries', id))),
-    },
-  });
+  notify.undo(
+    `${title} gelöscht`,
+    () => void Promise.all(ids.map((id) => restoreRecord(db, 'exerciseEntries', id))),
+  );
 }
 
 /**

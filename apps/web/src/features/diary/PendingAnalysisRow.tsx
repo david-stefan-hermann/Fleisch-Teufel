@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { LoaderCircle } from 'lucide-react';
-import { toast } from 'sonner';
+import { Spinner } from '@/components/Spinner';
+import { notify } from '@/lib/notify';
 import { rowWithLinkClass, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
@@ -46,9 +46,10 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
   async function discard() {
     const taken = await takeQueueItem(db, item.localId!);
     if (!taken) return;
-    toast(`${name} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restoreQueueItem(db, taken) },
-    });
+    notify.undo(
+      item.text.trim() ? `„${name}“ gelöscht` : `${name} gelöscht`,
+      () => void restoreQueueItem(db, taken),
+    );
   }
 
   return (
@@ -59,12 +60,12 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
             blob={first?.blob ?? null}
             blobKey={`aiPhoto:${item.localId}:${first?.id}`}
             alt=""
-            className={cn('size-12 rounded-lg', item.status !== 'analyzing' && 'saturate-50')}
+            className={cn('size-12 rounded-md', item.status !== 'analyzing' && 'saturate-50')}
           />
           <PhotoCount count={photos?.length ?? 0} />
           {item.status === 'analyzing' && (
-            <div className="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white">
-              <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
+            <div className="absolute inset-0 grid place-items-center rounded-md bg-scrim/45 text-on-photo">
+              <Spinner size={5} />
             </div>
           )}
         </div>
@@ -78,7 +79,7 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
           >
             {name}
           </Link>
-          <div className={cn('text-xs text-muted-foreground', failed && 'text-over')}>{state}</div>
+          <div className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>{state}</div>
           {failed && (
             <TextLink
               draggable={false}

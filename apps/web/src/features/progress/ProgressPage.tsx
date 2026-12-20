@@ -14,15 +14,17 @@ import {
   type WeightEntry,
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { CalendarDays, Monitor, Plus, Scale } from 'lucide-react';
+import { IconAdd, IconDelete, IconScreen, IconWeight } from '@/components/icons';
 import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
-import { DisclosureRow, rowClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { DisclosureRow } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
+import { ChartFrame } from '@/components/ChartFrame';
 import { Chart, CHART_REGION, xOf, type ChartSeries } from '@/components/Chart';
 import { NumberField } from '@/components/NumberField';
-import { EmptyState, Page, Section } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -32,11 +34,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { DateField } from '@/components/DateField';
+import { dayNoteText } from '@/components/DayNote';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { TapeMeasure } from '@/components/TapeMeasure';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
@@ -47,8 +50,8 @@ import { useForecastPref } from './forecastPref';
 import { aheadDaysFor, forecastChartModel } from './forecastChart';
 import { ForecastChart } from './ForecastChart';
 import { ProgressPhotosSection } from './photos/ProgressPhotosSection';
-import { fmt1, fmt2, fmtDate, fmtFixed, fmtRelativeDay, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { weightDelta } from './weightRow';
+import { fmt1, fmt2, fmtDate, fmtDayDot, fmtFixed, NO_VALUE } from '@/lib/format';
 
 const RANGES = [
   { id: '7', label: '7 T', days: 7 },
@@ -60,6 +63,14 @@ const RANGES = [
 const kg = (v: number) => `${fmt2(v)} kg`;
 /** Weight entries shown without opening "Ältere Einträge". */
 const RECENT_ENTRIES = 7;
+
+/**
+ * The grey lines under "Trend / Woche". Each stays whole in a third of a 375 px screen (about 95 px
+ * at 11 px), so the creatine line says "ohne Kreatin" (a "Kreatin-Phase" was cut off).
+ */
+export function trendWeekSub(phaseLeftOut: boolean): string[] {
+  return phaseLeftOut ? ['letzte 30 Tage', 'ohne Kreatin'] : ['letzte 30 Tage'];
+}
 
 export function ProgressPage() {
   const search = useSearch({ from: '/authed/progress' });
@@ -76,9 +87,7 @@ export function ProgressPage() {
   const [shown, setShown] = useState(60);
   async function removeWeight(w: WeightEntry) {
     await deleteRecord(db, 'weightEntries', w.id);
-    toast('Gewicht gelöscht', {
-      action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'weightEntries', w.id) },
-    });
+    notify.undo('Gewicht gelöscht', () => void restoreRecord(db, 'weightEntries', w.id));
   }
   const logOpen = search.log === true || editing !== null;
   const setLogOpen = (open: boolean) => {
@@ -185,26 +194,14 @@ export function ProgressPage() {
     const prev = newest[index + 1];
     const diff = prev ? round(w.kg - prev.kg, 2) : null;
     return (
-      <li key={w.id}>
-        <SwipeToDelete label={`Eintrag vom ${fmtDate(w.date)} löschen`} onDelete={() => void removeWeight(w)}>
-          <button
-            type="button"
-            onClick={() => setEditing(w)}
-            className={cn(rowClass, 'tabular min-h-12 w-full justify-between text-left')}
-          >
-            <span>{fmtDate(w.date)}</span>
-            <span>
-              <span className="font-semibold">{kg(w.kg)}</span>
-              {diff !== null && diff !== 0 && (
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {diff > 0 ? '+' : ''}
-                  {fmt2(diff)}
-                </span>
-              )}
-            </span>
-          </button>
-        </SwipeToDelete>
-      </li>
+      <ItemRow
+        key={w.id}
+        title={fmtDate(w.date)}
+        onOpen={() => setEditing(w)}
+        value={{ value: fmt2(w.kg), unit: 'kg', delta: weightDelta(diff) }}
+        deleteLabel={`Eintrag vom ${fmtDate(w.date)} löschen`}
+        onDelete={() => void removeWeight(w)}
+      />
     );
   };
 
@@ -216,92 +213,74 @@ export function ProgressPage() {
           {wide && (
             <Button variant="ghost" size="icon" asChild>
               <Link to="/progress/verlauf" aria-label="Großansicht">
-                <Monitor aria-hidden />
+                <IconScreen aria-hidden />
               </Link>
             </Button>
           )}
           <Button variant="ghost" size="icon" onClick={() => setLogOpen(true)} aria-label="Gewicht eintragen">
-            <Plus aria-hidden />
+            <IconAdd aria-hidden />
           </Button>
         </>
       }
     >
       {weights && weights.length === 0 ? (
-        <EmptyState icon={<Scale />} title="Noch kein Gewicht eingetragen">
-          <Button className="mt-2" onClick={() => setLogOpen(true)}>
-            Gewicht eintragen
-          </Button>
+        <EmptyState icon={<IconWeight />} title="Noch kein Gewicht eingetragen">
+          <Button onClick={() => setLogOpen(true)}>Gewicht eintragen</Button>
         </EmptyState>
       ) : null}
       {weights && weights.length === 0 && <ProgressPhotosSection />}
       {weights && weights.length > 0 && (
         <>
           <Section>
-            <dl className="tabular grid grid-cols-3 gap-2 p-4 text-center">
-              <div>
-                <dt className="text-xs text-muted-foreground">Trend</dt>
-                <dd className="text-xl font-bold">{trend ? kg(trend.kg) : NO_VALUE}</dd>
-                {latest && (
-                  <dd className="truncate text-[11px] text-muted-foreground">
-                    {kg(latest.kg)} am {fmtDate(latest.date)}
-                  </dd>
-                )}
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Trend / Woche</dt>
-                <dd className="text-xl font-bold">
-                  {weekly === null ? NO_VALUE : `${weekly > 0 ? '+' : ''}${fmt2(weekly)} kg`}
-                </dd>
-                <dd className="text-[11px] text-muted-foreground">
-                  {trend30Phase ? '30 Tage, ohne Kreatin-Phase' : 'letzte 30 Tage'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  {target !== null ? 'Bis zum Ziel' : '30 Tage'}
-                </dt>
-                <dd className="text-xl font-bold">
-                  {target !== null && latest
-                    ? kg(round(Math.abs(latest.kg - target), 2))
-                    : change(30) === null
-                      ? NO_VALUE
-                      : `${change(30)! > 0 ? '+' : ''}${fmt2(change(30)!)} kg`}
-                </dd>
-                {target !== null && <dd className="text-[11px] text-muted-foreground">Ziel {kg(target)}</dd>}
-              </div>
-            </dl>
-            {settings?.heightCm && latest && (
-              <p className="px-4 pb-3 text-center text-xs text-muted-foreground">
-                BMI {fmt1(bmi(latest.kg, settings.heightCm))}
-              </p>
-            )}
+            <SectionBody>
+              <StatGrid columns={3}>
+                <Stat
+                  label="Trend"
+                  value={trend ? fmt2(trend.kg) : NO_VALUE}
+                  unit={trend ? 'kg' : undefined}
+                  sub={[
+                    latest && `${kg(latest.kg)} am ${fmtDayDot(latest.date)}`,
+                    settings?.heightCm && latest && `BMI ${fmt1(bmi(latest.kg, settings.heightCm))}`,
+                  ]}
+                />
+                <Stat
+                  label="Trend / Woche"
+                  value={weekly === null ? NO_VALUE : `${weekly > 0 ? '+' : ''}${fmt2(weekly)}`}
+                  unit={weekly === null ? undefined : 'kg'}
+                  sub={trendWeekSub(trend30Phase)}
+                />
+                <Stat
+                  label={target !== null ? 'Bis zum Ziel' : '30 Tage'}
+                  value={
+                    target !== null && latest
+                      ? fmt2(round(Math.abs(latest.kg - target), 2))
+                      : change(30) === null
+                        ? NO_VALUE
+                        : `${change(30)! > 0 ? '+' : ''}${fmt2(change(30)!)}`
+                  }
+                  unit={(target !== null && latest) || change(30) !== null ? 'kg' : undefined}
+                  sub={[target !== null && `Ziel ${kg(target)}`]}
+                />
+              </StatGrid>
+            </SectionBody>
           </Section>
 
           {settings && goals && (
             <ExpenditureCard today={today} settings={settings} goals={goals} weightKg={latest?.kg ?? null} />
           )}
 
-          <Section
-            title="Gewichtsverlauf"
-            action={
-              <ToggleGroup
-                type="single"
-                size="sm"
-                variant="outline"
+          <Section title="Gewichtsverlauf">
+            <SectionBody>
+              <RangeSwitch
+                label="Zeitraum"
+                options={RANGES.map((r) => ({ value: r.id, label: r.label }))}
                 value={range.id}
-                onValueChange={(v) =>
-                  v && void navigate({ search: (s) => ({ ...s, range: v }), replace: true })
+                onChange={(v) =>
+                  void navigate({ search: (s) => ({ ...s, range: v }), replace: true, resetScroll: false })
                 }
-              >
-                {RANGES.map((r) => (
-                  <ToggleGroupItem key={r.id} value={r.id} className="px-2 text-xs">
-                    {r.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            }
-          >
-            <div className="px-2 pb-3">
+              />
+            </SectionBody>
+            <ChartFrame>
               {visible.length > 0 ? (
                 <>
                   <Chart
@@ -327,42 +306,38 @@ export function ProgressPage() {
                           title={`Niveau des Gewichts und Prognose eines Tages`}
                         />
                       ) : (
-                        weightModel && (
-                          <p className="pb-2 text-sm text-muted-foreground">
-                            Zu wenig Daten für eine Prognose.
-                          </p>
-                        )
+                        weightModel && <EmptyState compact title="Zu wenig Daten für eine Prognose" />
                       )}
                     </CollapsibleContent>
                   </Collapsible>
                 </>
               ) : (
-                <p className="p-4 text-sm text-muted-foreground">Keine Werte in diesem Zeitraum.</p>
+                <EmptyState compact title="Keine Werte in diesem Zeitraum" />
               )}
-            </div>
+            </ChartFrame>
           </Section>
 
           <Section title="Einträge">
-            <ul className="divide-y divide-border/70 pb-1">
+            <ItemList label="Einträge">
               {newest.slice(0, RECENT_ENTRIES).map((w, k) => entryRow(w, k))}
-            </ul>
+            </ItemList>
             {newest.length > RECENT_ENTRIES && (
               <Collapsible className="border-t border-border/70">
                 <DisclosureRow className="px-4">
                   Ältere Einträge ({newest.length - RECENT_ENTRIES})
                 </DisclosureRow>
                 <CollapsibleContent>
-                  <ul className="divide-y divide-border/70 border-t border-border/70 pb-1">
+                  <ItemList label="Ältere Einträge" className="border-t border-border/70">
                     {newest
                       .slice(RECENT_ENTRIES, RECENT_ENTRIES + shown)
                       .map((w, k) => entryRow(w, RECENT_ENTRIES + k))}
-                  </ul>
+                  </ItemList>
                   {newest.length > RECENT_ENTRIES + shown && (
-                    <div className="px-4 pb-4">
-                      <Button variant="outline" className="w-full" onClick={() => setShown((n) => n + 60)}>
+                    <SectionBody divided>
+                      <Button variant="outline" onClick={() => setShown((n) => n + 60)}>
                         Ältere Einträge laden ({newest.length - RECENT_ENTRIES - shown})
                       </Button>
-                    </div>
+                    </SectionBody>
                   )}
                 </CollapsibleContent>
               </Collapsible>
@@ -406,7 +381,6 @@ function WeightDialog({
 }) {
   const db = useDb();
   const [date, setDate] = useState(entry?.date ?? today);
-  const [dateOpen, setDateOpen] = useState(false);
   const [value, setValue] = useState<number | null>(entry?.kg ?? last);
   const [prevKey, setPrevKey] = useState('');
   // Re-initialize when opened, when editing another entry, or once the last weight has loaded.
@@ -414,7 +388,6 @@ function WeightDialog({
   if (key !== prevKey) {
     setPrevKey(key);
     setDate(entry?.date ?? today);
-    setDateOpen(false);
     setValue(entry?.kg ?? last);
   }
   const valid = value !== null && value >= 20 && value <= 400;
@@ -430,14 +403,36 @@ function WeightDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
+        <DialogHeader
+          action={
+            entry &&
+            onDelete && (
+              <Button
+                variant="ghost-destructive"
+                size="icon"
+                aria-label="Gewicht löschen"
+                onClick={() => {
+                  onDelete();
+                  onOpenChange(false);
+                }}
+              >
+                <IconDelete className="size-5" aria-hidden />
+              </Button>
+            )
+          }
+        >
           <DialogTitle>{entry ? 'Gewicht ändern' : 'Gewicht eintragen'}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <div className="tabular text-center">
-            <output className="text-4xl font-bold">{value === null ? NO_VALUE : fmtFixed(value, 2)}</output>
-            <span className="ml-1 text-lg text-muted-foreground">kg</span>
-          </div>
+          <StatGrid columns={1}>
+            <Stat
+              // The dialog's title already says what the figure is: the label is only for screen readers.
+              label={<span className="sr-only">Gewicht</span>}
+              value={<output>{value === null ? NO_VALUE : fmtFixed(value, 2)}</output>}
+              unit="kg"
+              size="xl"
+            />
+          </StatGrid>
           <TapeMeasure
             value={valid ? value : base}
             onChange={setValue}
@@ -451,51 +446,22 @@ function WeightDialog({
             unit="kg"
             value={value}
             onValueChange={setValue}
-            error={value !== null && !valid ? 'Zwischen 20 und 400 kg.' : null}
+            error={value !== null && !valid ? 'Zwischen 20 und 400 kg' : null}
           />
-          {/* The date stays collapsed: almost every entry is for today. */}
-          {entry || !dateOpen ? (
-            <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex items-center gap-2 text-muted-foreground">
-                <CalendarDays className="size-4" aria-hidden />
-                {fmtRelativeDay(date, today)}
-                {replaced && <span className="tabular">· bisher {fmt2(replaced.kg)} kg</span>}
-              </span>
-              {!entry && (
-                <Button variant="ghost" size="sm" onClick={() => setDateOpen(true)}>
-                  Datum ändern
-                </Button>
-              )}
-            </div>
+          {entry ? (
+            // An entry keeps its day (its id is the day): a value to read, not a field.
+            <KeyValueList dense>
+              <KeyValueRow label="Datum" value={dayNoteText(date, today)} />
+            </KeyValueList>
           ) : (
-            <div className="grid gap-1.5">
-              <Label htmlFor="w-date">Datum</Label>
-              <Input
-                id="w-date"
-                type="date"
-                value={date}
-                max={today}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
-              />
+            <DateField label="Datum" value={date} onChange={(v) => v && setDate(v)}>
               {replaced && (
                 <p className="tabular text-sm text-muted-foreground">bisher {fmt2(replaced.kg)} kg</p>
               )}
-            </div>
+            </DateField>
           )}
         </DialogBody>
         <DialogFooter>
-          {entry && onDelete && (
-            <Button
-              variant="ghost"
-              className="text-destructive sm:mr-auto"
-              onClick={() => {
-                onDelete();
-                onOpenChange(false);
-              }}
-            >
-              Löschen
-            </Button>
-          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
@@ -504,7 +470,7 @@ function WeightDialog({
             onClick={() =>
               void run(async () => {
                 await saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg: round(value!, 2) });
-                toast.success(`${fmt2(value!)} kg eingetragen`);
+                notify.success(`${fmt2(value!)} kg eingetragen`);
                 onOpenChange(false);
               })
             }

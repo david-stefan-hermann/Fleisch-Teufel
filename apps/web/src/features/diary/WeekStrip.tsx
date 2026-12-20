@@ -1,6 +1,6 @@
 import { addDays, parseISODate, WEEKDAYS_SHORT_DE, weekdayIndex, type ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { IconBack, IconForward } from '@/components/icons';
 import { choiceHoverClass } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { useStripMarks } from '@/hooks/data';
@@ -21,18 +21,20 @@ export function WeekStrip({ date, today }: { date: ISODate; today: ISODate }) {
   const days = stripDays(date, today, weekStrip);
   const marks = useStripMarks(days[0]!, days[6]!);
   return (
-    <div className="flex items-center gap-1">
-      <Button variant="ghost" size="icon-sm" asChild>
+    <div className="flex items-center gap-1.5">
+      <Button variant="ghost" size="icon" asChild>
         <Link
           to="/"
           search={{ date: dateParam(addDays(date, -7), today) }}
           aria-label="Vorherige Woche"
           activeOptions={{ exact: true }}
         >
-          <ChevronLeft aria-hidden />
+          <IconBack aria-hidden />
         </Link>
       </Button>
-      <ol className="grid flex-1 grid-cols-7 gap-1" data-marks={variant}>
+      {/* Seven days do not fit 44 px each: a dense grid (WCAG 2.5.8 exception, `data-tap-exempt="grid"`),
+          each day 56 px high and 38 px wide, the cells touch, so no tap lands between two days (O8). */}
+      <ol className="grid flex-1 grid-cols-7" data-marks={variant}>
         {days.map((d) => {
           const selected = d === date;
           const mark = marks?.get(d);
@@ -44,10 +46,11 @@ export function WeekStrip({ date, today }: { date: ISODate; today: ISODate }) {
                 // Partly matching search params would make today's link (no `date`) current on every day.
                 activeOptions={{ exact: true }}
                 aria-current={selected ? 'date' : undefined}
+                data-tap-exempt="grid"
                 {...stripDayData(mark, variant)}
                 className={cn(
                   stripDayClass({ mark, selected, today: d === today, variant }),
-                  'touch-manipulation transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                  'touch-manipulation transition-colors focus-visible:ring-3 focus-visible:ring-focus-ring focus-visible:outline-none',
                   !stripDayTinted(mark, selected, variant) && choiceHoverClass,
                 )}
               >
@@ -67,14 +70,14 @@ export function WeekStrip({ date, today }: { date: ISODate; today: ISODate }) {
           );
         })}
       </ol>
-      <Button variant="ghost" size="icon-sm" asChild>
+      <Button variant="ghost" size="icon" asChild>
         <Link
           to="/"
           search={{ date: dateParam(addDays(date, 7), today) }}
           aria-label="Nächste Woche"
           activeOptions={{ exact: true }}
         >
-          <ChevronRight aria-hidden />
+          <IconForward aria-hidden />
         </Link>
       </Button>
     </div>

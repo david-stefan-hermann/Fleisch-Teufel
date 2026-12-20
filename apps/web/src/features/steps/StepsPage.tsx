@@ -8,34 +8,28 @@ import {
 } from '@ft/shared';
 import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Trash2 } from 'lucide-react';
+import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
+import { NotFoundPage } from '@/components/NotFoundPage';
+import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { useSettings, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmtDayLong, fmtRelativeDay, NO_VALUE } from '@/lib/format';
+import { fmt0, fmt1, fmtDayLong, fmtRelativeDay, NO_VALUE } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { fmtReceived, useStepsRefreshAvailable, useStepsStatus } from '@/lib/steps';
 import { StepsRefreshButton } from './StepsRefreshButton';
-import { fmtKm } from './StepsRow';
 
 /**
  * A day's steps from Apple Health (`/steps/$date`): steps and distance are data, only the kcal can
- * be changed (typed kcal stay when the next import updates the steps). Trash deletes for good: the
- * next import leaves the day alone, the trash brings it back.
+ * be changed (typed kcal stay when the next import updates the steps). Trash deletes at once with undo
+ * (plan V1): the next import leaves the day alone, the trash page brings it back.
  */
 export function StepsPage() {
   const { date } = useParams({ strict: false }) as { date: ISODate };
@@ -45,12 +39,7 @@ export function StepsPage() {
     [db, date],
   );
   if (entry === undefined) return null;
-  if (!entry || entry.deleted)
-    return (
-      <Page title="Schritte" back withTabBar={false}>
-        <EmptyState title="Keine Schritte an diesem Tag" />
-      </Page>
-    );
+  if (!entry || entry.deleted) return <NotFoundPage title="Schritte" what="Keine Schritte an diesem Tag" />;
   return <StepsForm key={entry.id} entry={entry} />;
 }
 
@@ -63,7 +52,6 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const status = useStepsStatus();
   const canFetch = useStepsRefreshAvailable();
   const [own, setOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
-  const [confirm, setConfirm] = useState(false);
   const { busy, run } = useSubmitting();
 
   const computed = trainingKcal(STEPS_MET, entry.weightKg, entry.minutes);
@@ -81,16 +69,13 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
 
   async function save() {
     await patchRecord(db, 'exerciseEntries', entry.id, { kcal: Math.round(kcal) });
-    toast.success(`Schritte: ${fmt0(kcal)} kcal`);
+    notify.success(`Schritte: ${fmt0(kcal)} kcal`);
     leave();
   }
 
   async function remove() {
-    setConfirm(false);
     await deleteRecord(db, 'exerciseEntries', entry.id);
-    toast('Schritte gelöscht', {
-      action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'exerciseEntries', entry.id) },
-    });
+    notify.undo('Schritte gelöscht', () => void restoreRecord(db, 'exerciseEntries', entry.id));
     leave();
   }
 
@@ -105,9 +90,9 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
           size="icon"
           aria-label="Schritte löschen"
           disabled={busy}
-          onClick={() => setConfirm(true)}
+          onClick={() => void run(remove)}
         >
-          <Trash2 className="text-destructive" aria-hidden />
+          <IconDelete className="text-destructive" aria-hidden />
         </Button>
       }
       footer={
@@ -116,61 +101,42 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
         </Button>
       }
     >
-      <p className="mb-3 text-sm text-muted-foreground">
-        {relative === long ? long : `${relative}, ${long}`}
-      </p>
+      <PageMeta>{relative === long ? long : `${relative}, ${long}`}</PageMeta>
       <Section>
-        <dl className="grid grid-cols-2 gap-px overflow-hidden bg-border/70">
-          <div className="bg-card px-4 py-3.5">
-            <dd className="tabular text-2xl leading-tight font-bold">{fmt0(entry.steps ?? 0)}</dd>
-            <dt className="text-xs text-muted-foreground">Schritte</dt>
-          </div>
-          <div className="bg-card px-4 py-3.5">
-            <dd className="tabular text-2xl leading-tight font-bold">
-              {entry.distanceM !== null ? fmtKm(entry.distanceM) : NO_VALUE}
-            </dd>
-            <dt className="text-xs text-muted-foreground">
-              {fmt0(entry.minutes)} Min. bei {entry.distanceM !== null ? '4,8 km/h' : '100 Schritten/Min.'}
-            </dt>
-          </div>
-        </dl>
+        <SectionBody>
+          <StatGrid columns={2}>
+            <Stat label="Schritte" value={fmt0(entry.steps ?? 0)} />
+            <Stat
+              label="Distanz"
+              value={entry.distanceM !== null ? fmt1(entry.distanceM / 1000) : NO_VALUE}
+              unit={entry.distanceM !== null ? 'km' : undefined}
+              sub={`${fmt0(entry.minutes)} Min. bei ${entry.distanceM !== null ? '4,8 km/h' : '100 Schritten/Min.'}`}
+            />
+          </StatGrid>
+        </SectionBody>
         {status?.lastUsedAt && (
-          <div className="flex min-h-12 items-center justify-between gap-3 border-t border-border/70 pr-2 pl-4 text-sm">
-            <span>Zuletzt empfangen</span>
-            <span className="tabular flex items-center gap-1 text-muted-foreground">
-              {fmtReceived(status.lastUsedAt, today)}
-              {canFetch ? <StepsRefreshButton /> : <span className="w-2" />}
-            </span>
-          </div>
+          <KeyValueList className="border-t border-border/70">
+            <KeyValueRow
+              label="Zuletzt empfangen"
+              value={fmtReceived(status.lastUsedAt, today)}
+              trailing={canFetch ? <StepsRefreshButton /> : undefined}
+            />
+          </KeyValueList>
         )}
       </Section>
-      <TrainingKcal
-        computed={computed}
-        own={own}
-        onOwnChange={setOwn}
-        met={STEPS_MET}
-        weightKg={entry.weightKg}
-        minutes={entry.minutes}
-        marks={settings?.addStepsCalories === false ? ['nicht angerechnet'] : []}
-      />
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Schritte löschen?</DialogTitle>
-            <DialogDescription>
-              Der nächste Abruf trägt diesen Tag nicht wieder ein. Zurück über den Papierkorb.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Abbrechen
-            </Button>
-            <Button variant="destructive" disabled={busy} onClick={() => void run(remove)}>
-              Löschen
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Section>
+        <SectionBody>
+          <TrainingKcal
+            computed={computed}
+            own={own}
+            onOwnChange={setOwn}
+            met={STEPS_MET}
+            weightKg={entry.weightKg}
+            minutes={entry.minutes}
+            marks={settings?.addStepsCalories === false ? ['nicht angerechnet'] : []}
+          />
+        </SectionBody>
+      </Section>
     </Page>
   );
 }

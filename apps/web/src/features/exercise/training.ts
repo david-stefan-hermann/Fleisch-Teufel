@@ -84,7 +84,7 @@ export function rowsToLog(
 
 /** Toast text for activities whose sport was deleted. */
 export const missingSportsText = (missing: readonly string[]) =>
-  missing.length ? `${missing.join(', ')} gibt es nicht mehr.` : '';
+  missing.length ? `${missing.join(', ')} gibt es nicht mehr` : '';
 
 /** "Zuletzt heute", "Zuletzt gestern", "Zuletzt am Dienstag" (within a week), "Zuletzt am 3. Oktober". */
 export function lastLoggedLabel(lastDate: ISODate, today: ISODate): string {

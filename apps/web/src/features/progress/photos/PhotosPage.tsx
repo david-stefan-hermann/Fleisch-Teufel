@@ -1,22 +1,20 @@
 import { photoDays, type PhotoDay, type ProgressPhoto } from '@ft/shared';
-import { Link } from '@tanstack/react-router';
-import { ChevronRight, ImageIcon, ListChecks, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { IconClose, IconPhoto } from '@/components/icons';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { EmptyState, Page, Section } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
-import { rowWithLinkClass, TextLink } from '@/components/tappable';
+import { EmptyState, Page, PageMeta, Section } from '@/components/Page';
+import { RowArrow, TextLink } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { currentUpload, subscribeUploading } from '@/db/progressMedia';
 import { removePhotos, restorePhotos } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
-import { InfoBadge, RevealButton, SavedBadge } from './parts';
+import { RevealButton, SavedBadge } from './parts';
 import { PhotoTimeDialog } from './PhotoTimeDialog';
 import { usePressSelect } from './pressSelect';
 import { ProgressImage } from './ProgressImage';
@@ -93,9 +91,10 @@ export function PhotosPage() {
 
   async function remove(ids: string[]) {
     await removePhotos(db, ids);
-    toast(ids.length === 1 ? 'Foto gelöscht' : `${ids.length} Fotos gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restorePhotos(db, ids) },
-    });
+    notify.undo(
+      ids.length === 1 ? 'Foto gelöscht' : `${ids.length} Fotos gelöscht`,
+      () => void restorePhotos(db, ids),
+    );
   }
 
   const hasPhotos = !!days && days.length > 0;
@@ -123,14 +122,14 @@ export function PhotosPage() {
       actions={
         selecting ? (
           <Button variant="ghost" size="icon" aria-label="Auswahl beenden" onClick={endSelection}>
-            <X aria-hidden />
+            <IconClose aria-hidden />
           </Button>
         ) : (
           hasPhotos && (
             <>
               <RevealButton />
-              <Button variant="ghost" size="icon" aria-label="Auswählen" onClick={() => setSelecting(true)}>
-                <ListChecks aria-hidden />
+              <Button variant="ghost" onClick={() => setSelecting(true)}>
+                Auswählen
               </Button>
             </>
           )
@@ -165,26 +164,25 @@ export function PhotosPage() {
     >
       {queue.waiting > 0 && (
         <Section>
-          <ul className="divide-y divide-border/70" aria-label="Fotos werden gelesen">
+          <ItemList label="Fotos werden gelesen">
             {Array.from({ length: queue.waiting }, (_, i) => (
-              <li key={`waiting-${i}`} className="flex min-h-20 items-center gap-3 px-4 py-2">
-                <Skeleton className="h-16 w-12 shrink-0 rounded-md" />
-                <div className="min-w-0 flex-1">
-                  <Skeleton className="h-4 w-32" />
-                  <span className="mt-1 block text-xs text-muted-foreground">wartet</span>
-                </div>
-              </li>
+              <ItemRow
+                key={`waiting-${i}`}
+                leading={<Skeleton className="h-16 w-12 rounded-md" />}
+                title={<Skeleton className="h-4 w-32" />}
+                subtitle={<Badge variant="muted">wartet</Badge>}
+              />
             ))}
-          </ul>
+          </ItemList>
         </Section>
       )}
       {total > 0 && (
-        <p className="tabular mb-4 text-center text-sm text-muted-foreground" aria-live="polite">
+        <PageMeta live>
           {savedCount} von {total} gesichert
-        </p>
+        </PageMeta>
       )}
       {days && days.length === 0 && queue.waiting === 0 && (
-        <EmptyState icon={<ImageIcon />} title="Noch keine Fotos" />
+        <EmptyState icon={<IconPhoto />} title="Noch keine Fotos" />
       )}
       <div {...press}>
         {days?.map((day) => (
@@ -199,27 +197,44 @@ export function PhotosPage() {
             {day.photos.map((p) => {
               const isSaved = saved?.get(p.id) === true;
               const sending = uploading !== null && (uploading === p.mediaId || uploading === p.thumbId);
-              const status = (
-                <PhotoStatus
-                  photo={p}
-                  saved={isSaved}
-                  sending={sending}
-                  showSaved={sessionIds.has(p.id) || saved?.get(p.id) === false}
-                />
-              );
               return (
-                <li key={p.id} data-photo={p.id}>
-                  <PhotoRow
-                    photo={p}
-                    revealed={revealed}
-                    selecting={selecting}
-                    checked={chosen.has(p.id)}
-                    onCheck={(on) => toggle([p.id], on)}
-                    onDelete={() => void remove([p.id])}
-                  >
-                    {status}
-                  </PhotoRow>
-                </li>
+                <ItemRow
+                  key={p.id}
+                  data-photo={p.id}
+                  // No iOS link preview or text selection on the long press.
+                  className="[-webkit-touch-callout:none] select-none"
+                  leading={<Thumb photo={p} revealed={revealed} />}
+                  title={<span className="tabular">{p.takenAt.slice(11, 16)}</span>}
+                  badges={
+                    <PhotoBadges
+                      photo={p}
+                      saved={isSaved}
+                      sending={sending}
+                      showSaved={sessionIds.has(p.id) || saved?.get(p.id) === false}
+                    />
+                  }
+                  subtitle={
+                    !isSaved &&
+                    sending && (
+                      <span
+                        className="upload-bar mt-2 block w-full"
+                        role="progressbar"
+                        aria-label="Wird hochgeladen"
+                      />
+                    )
+                  }
+                  to={{ to: '/progress/photos/$photoId', params: { photoId: p.id } }}
+                  openLabel={fmtPhotoWhen(p)}
+                  openIcon={<RowArrow />}
+                  select={{
+                    active: selecting,
+                    checked: chosen.has(p.id),
+                    onCheck: (on) => toggle([p.id], on),
+                    label: `${fmtPhotoWhen(p)} auswählen`,
+                  }}
+                  deleteLabel={`Foto ${fmtPhotoWhen(p)} löschen`}
+                  onDelete={() => void remove([p.id])}
+                />
               );
             })}
           </DaySection>
@@ -252,6 +267,7 @@ function DaySection({
   return (
     <Section
       title={<span className="tabular">{label}</span>}
+      subtitle={`${countLabel(day.photos.length)}${trend !== undefined ? ` · ${fmt1(trend)} kg` : ''}`}
       action={
         selecting ? (
           <TextLink
@@ -261,17 +277,10 @@ function DaySection({
           >
             {all ? 'Keine' : 'Alle'}
           </TextLink>
-        ) : (
-          <span className="tabular text-xs text-muted-foreground">
-            {countLabel(day.photos.length)}
-            {trend !== undefined && ` · ${fmt1(trend)} kg`}
-          </span>
-        )
+        ) : undefined
       }
     >
-      <ul className="divide-y divide-border/70" aria-label={`Fotos vom ${label}`}>
-        {children}
-      </ul>
+      <ItemList label={`Fotos vom ${label}`}>{children}</ItemList>
     </Section>
   );
 }
@@ -289,7 +298,7 @@ function Thumb({ photo, revealed }: { photo: ProgressPhoto; revealed: boolean })
 }
 
 /** Pose, "Dateidatum" and the upload state ("Gesichert" only where uploads are followed). */
-function PhotoStatus({
+function PhotoBadges({
   photo,
   saved,
   sending,
@@ -300,91 +309,13 @@ function PhotoStatus({
   sending: boolean;
   showSaved: boolean;
 }) {
-  const badges = photo.pose || photo.takenAtSource === 'file' || !saved || showSaved;
+  const state = saved ? showSaved && <SavedBadge /> : !sending && <Badge variant="muted">wartet</Badge>;
+  if (!photo.pose && photo.takenAtSource !== 'file' && !state) return null;
   return (
     <>
-      {badges && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          {photo.pose && <InfoBadge>{photo.pose}</InfoBadge>}
-          {photo.takenAtSource === 'file' && <InfoBadge>Dateidatum</InfoBadge>}
-          {saved ? showSaved && <SavedBadge /> : !sending && <span>wartet</span>}
-        </div>
-      )}
-      {!saved && sending && (
-        <div className="upload-bar mt-2 w-full" role="progressbar" aria-label="Wird hochgeladen" />
-      )}
+      {photo.pose && <Badge variant="secondary">{photo.pose}</Badge>}
+      {photo.takenAtSource === 'file' && <Badge variant="secondary">Dateidatum</Badge>}
+      {state}
     </>
-  );
-}
-
-/**
- * One photo. The same elements with and without selection (a long press that starts the selection
- * keeps its finger on them): selecting shows a checkbox, the whole row toggles it and the link rests.
- */
-function PhotoRow({
-  photo,
-  revealed,
-  selecting,
-  checked,
-  onCheck,
-  onDelete,
-  children,
-}: {
-  photo: ProgressPhoto;
-  revealed: boolean;
-  selecting: boolean;
-  checked: boolean;
-  onCheck: (on: boolean) => void;
-  onDelete: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <SwipeToDelete label={`Foto ${fmtPhotoWhen(photo)} löschen`} onDelete={onDelete} disabled={selecting}>
-      <div
-        className={cn(
-          rowWithLinkClass,
-          // No iOS link preview or text selection on the long press.
-          'relative min-h-20 [-webkit-touch-callout:none] select-none',
-          selecting && 'cursor-pointer',
-          checked && 'bg-accent/40',
-        )}
-        onClick={
-          selecting
-            ? (e) => {
-                // The checkbox toggles itself.
-                if (!(e.target as Element).closest('[role="checkbox"]')) onCheck(!checked);
-              }
-            : undefined
-        }
-      >
-        {selecting && (
-          <Checkbox
-            id={id}
-            checked={checked}
-            onCheckedChange={(v) => onCheck(v === true)}
-            aria-label={`${fmtPhotoWhen(photo)} auswählen`}
-          />
-        )}
-        <Thumb photo={photo} revealed={revealed} />
-        <div className="min-w-0 flex-1">
-          <Link
-            to="/progress/photos/$photoId"
-            params={{ photoId: photo.id }}
-            aria-label={fmtPhotoWhen(photo)}
-            tabIndex={selecting ? -1 : undefined}
-            draggable={false}
-            className={cn(
-              'tabular block truncate font-medium after:absolute after:inset-0 focus-visible:outline-none',
-              selecting && 'pointer-events-none',
-            )}
-          >
-            {photo.takenAt.slice(11, 16)}
-          </Link>
-          {children}
-        </div>
-        {!selecting && <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-      </div>
-    </SwipeToDelete>
   );
 }

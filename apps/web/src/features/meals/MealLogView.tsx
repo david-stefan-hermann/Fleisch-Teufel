@@ -1,7 +1,6 @@
 import {
   get,
-  mealFactorForGrams,
-  mealWeightGrams,
+  mealRawGrams,
   N,
   rescaleItem,
   sumNutrients,
@@ -12,26 +11,25 @@ import {
   type MealItem,
 } from '@ft/shared';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
-import { ChevronDown, Pencil } from 'lucide-react';
-import { useState } from 'react';
-import { toast } from 'sonner';
-import { rowClass } from '@/components/tappable';
+import { IconEdit, IconRemove } from '@/components/icons';
+import { useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
+import { RowArrow } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
+import { Footnote } from '@/components/Footnote';
 import { MealPhoto } from '@/components/MealPhoto';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { Page, Section } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { NumberField } from '@/components/NumberField';
-import { Slider } from '@/components/ui/slider';
+import { TotalAmount } from '@/components/TotalAmount';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmtFixed, fmtGrams, fmtIngredients } from '@/lib/format';
+import { fmt0, fmtGrams, fmtIngredients } from '@/lib/format';
 import { addFoodsToDraft, type AiItem } from '@/db/aiDraft';
 import type { UserDb } from '@/db/dexie';
 import { addItemsToGroupDraft } from '@/db/groupDraft';
@@ -41,16 +39,12 @@ import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useReturnToDiary } from '@/lib/logFlow';
 import { DayNote } from '@/components/DayNote';
-import { cn } from '@/lib/utils';
 import { logItems } from './logMeal';
-
-const FACTOR_MIN = 0.5;
-const FACTOR_MAX = 2;
 
 /**
  * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe leaves one
  * out of this entry only (an open row goes with it), a tap shows the nutrients of one ingredient, the
- * amount goes from 0,5× to 2×. The pencil ("Meal bearbeiten") opens the
+ * amount is set with `TotalAmount`. The pencil ("Meal bearbeiten") opens the
  * editor; saving there comes back here with the new ingredients (`MealPage` keys this view by `updatedAt`).
  * With `into` (food search for a meal, an AI review or a diary group) the kept ingredients are added
  * there one by one instead ("N Zutaten hinzufügen"; no pencil, no diary meal to pick).
@@ -75,28 +69,29 @@ export function MealLogView({
   const goals = useGoals();
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
-  // Recipe mode: grams eaten of the cooked meal set the factor (the slider follows, clamped to its range).
-  const cookedWeight = meal.cookedGrams ? mealWeightGrams(meal) : null;
-  const [eatenGrams, setEatenGrams] = useState<number | null>(null);
-  const setGrams = (g: number | null) => {
-    setEatenGrams(g);
-    const f = g && g > 0 && cookedWeight ? mealFactorForGrams(meal, g) : null;
-    if (f !== null) setFactor(f);
-  };
   const [target, setTarget] = useState<MealPick>({ meal: mealIndex, dm });
   // One ingredient row at a time shows its nutrients.
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  // Undo toasts of left-out ingredients: dismissed when the view goes (logged, left), so a late
+  // "Rückgängig" never acts on a page that is gone.
+  const undoToasts = useRef(new Set<string | number>());
+  useEffect(() => {
+    const ids = undoToasts.current;
+    return () => {
+      for (const id of ids) notify.dismiss(id);
+      ids.clear();
+    };
+  }, []);
   const targets = targetsForDate(goals ?? [], date);
   // The meal version this view started from. A change of the meal (another device) is taken over
   // while nothing was changed here; after a change the banner asks (like the editors).
   const [base, setBase] = useState(meal.updatedAt);
-  const touched = excluded.size > 0 || factor !== 1 || eatenGrams !== null;
+  const touched = excluded.size > 0 || factor !== 1;
   if (meal.updatedAt !== base && !touched) setBase(meal.updatedAt);
   const conflict = meal.updatedAt !== base && touched;
   function reload() {
     setExcluded(new Set());
     setFactor(1);
-    setEatenGrams(null);
     setOpenIndex(null);
     setBase(meal.updatedAt);
   }
@@ -116,25 +111,25 @@ export function MealLogView({
   const totals = sumNutrients(scaled.map((i) => i.nutrients));
   const kcal = get(totals, N.kcal);
   const left = meal.items.filter((_, i) => excluded.has(i));
+  // The grams the factor applies to: a recipe's cooked weight (the whole pot), else what is kept here,
+  // so a left-out ingredient does not shrink the others when grams are typed.
+  const baseGrams = meal.cookedGrams ?? mealRawGrams(kept);
 
   function exclude(index: number) {
     if (kept.length <= 1) {
-      toast.error('Mindestens eine Zutat bleibt.');
+      notify.error('Mindestens eine Zutat bleibt');
       return;
     }
     setExcluded((s) => new Set(s).add(index));
     if (openIndex === index) setOpenIndex(null);
-    toast(`${meal.items[index]!.name} entfernt`, {
-      action: {
-        label: 'Rückgängig',
-        onClick: () =>
-          setExcluded((s) => {
-            const next = new Set(s);
-            next.delete(index);
-            return next;
-          }),
-      },
-    });
+    const id = notify.undo(`„${meal.items[index]!.name}“ entfernt`, () =>
+      setExcluded((s) => {
+        const next = new Set(s);
+        next.delete(index);
+        return next;
+      }),
+    );
+    undoToasts.current.add(id);
   }
 
   const { busy, run } = useSubmitting();
@@ -145,7 +140,7 @@ export function MealLogView({
       mealId: meal.id,
       photoIds: meal.photoId ? [meal.photoId] : null,
     });
-    toast.success(`${meal.name}: ${fmtIngredients(ids.length)} eingetragen`);
+    notify.success(`„${meal.name}“: ${fmtIngredients(ids.length)} eingetragen`);
     await returnToDiary({ date, focus: { rows: ids, mealId: mealIdOf(place) } });
   }
 
@@ -157,14 +152,14 @@ export function MealLogView({
           ? await addItemsToGroupDraft(db, target.groupId, date, scaled)
           : await addFoodsToDraft(db, target.localId, await Promise.all(scaled.map((i) => aiItemOf(db, i))));
     if (!ok)
-      return void toast.error(
+      return void notify.error(
         target.kind === 'meal'
-          ? 'Das Meal gibt es nicht mehr.'
+          ? 'Das Meal gibt es nicht mehr'
           : target.kind === 'group'
-            ? 'Den Eintrag gibt es nicht mehr.'
-            : 'Die Analyse gibt es nicht mehr.',
+            ? 'Den Eintrag gibt es nicht mehr'
+            : 'Die Analyse gibt es nicht mehr',
       );
-    toast.success(`„${meal.name}“: ${fmtIngredients(scaled.length)} hinzugefügt`);
+    notify.success(`„${meal.name}“: ${fmtIngredients(scaled.length)} hinzugefügt`);
     returnFromInto(router.history, () => openTarget(navigate, target, date, mealIndex, dm));
   }
 
@@ -182,7 +177,7 @@ export function MealLogView({
               search={{ from: 'log' }}
               aria-label="Meal bearbeiten"
             >
-              <Pencil aria-hidden />
+              <IconEdit aria-hidden />
             </Link>
           </Button>
         )
@@ -202,105 +197,78 @@ export function MealLogView({
       {!into && <DayNote date={date} />}
       {conflict && (
         <ConflictBanner onReload={reload} onKeep={keepChoices}>
-          Auf einem anderen Gerät geändert. Deine Auswahl hier stammt vom alten Stand.
+          Auf einem anderen Gerät geändert. Deine Auswahl hier stammt vom alten Stand
         </ConflictBanner>
       )}
       {meal.photoId && (
-        <div className="mb-4 overflow-hidden rounded-2xl border border-border/70">
+        <Section>
           <MealPhoto photoId={meal.photoId} alt={`Foto von ${meal.name}`} className="aspect-[4/3] w-full" />
-        </div>
+        </Section>
       )}
       <Section title="Zutaten">
-        <ul className="divide-y divide-border/70 border-t border-border/70">
+        <ItemList label="Zutaten" className="border-t border-border/70">
           {meal.items.map((it, i) =>
             excluded.has(i) ? null : (
-              <li key={i}>
-                <SwipeToDelete label={`${it.name} für diesen Eintrag entfernen`} onDelete={() => exclude(i)}>
-                  {/* SwipeToDelete swallows the click after a horizontal move, so a started swipe never opens. */}
-                  <button
-                    type="button"
-                    aria-expanded={openIndex === i}
-                    aria-controls={`ingredient-${i}-nutrients`}
-                    onClick={() => setOpenIndex(openIndex === i ? null : i)}
-                    className={cn(rowClass, 'group w-full pr-3 text-left select-none')}
+              <ItemRow
+                key={i}
+                title={it.name}
+                // The X at the end leaves less room: a long name takes a second line instead of being cut.
+                wrapTitle
+                subtitle={entryAmountLabel(it)}
+                value={{ value: fmt0(get(it.nutrients, N.kcal)), unit: 'kcal' }}
+                // SwipeToDelete swallows the click after a horizontal move, so a started swipe never opens.
+                onOpen={() => setOpenIndex(openIndex === i ? null : i)}
+                expanded={openIndex === i}
+                controls={`ingredient-${i}-nutrients`}
+                openIcon={<RowArrow icon="down" />}
+                trailing={
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={`„${it.name}“ weglassen`}
+                    onClick={() => exclude(i)}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{it.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{entryAmountLabel(it)}</div>
-                    </div>
-                    <div className="tabular font-semibold">{fmt0(get(it.nutrients, N.kcal))}</div>
-                    <ChevronDown
-                      className="size-4 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
-                      aria-hidden
-                    />
-                  </button>
-                  {openIndex === i && (
-                    <div id={`ingredient-${i}-nutrients`} className="px-4 pb-3">
+                    <IconRemove className="size-5 text-muted-foreground" aria-hidden />
+                  </Button>
+                }
+                deleteLabel={`${it.name} für diesen Eintrag entfernen`}
+                onDelete={() => exclude(i)}
+                details={
+                  openIndex === i && (
+                    <SectionBody id={`ingredient-${i}-nutrients`}>
                       <NutrientBreakdown
                         title={entryAmountLabel(it)}
                         nutrients={it.nutrients}
                         targets={targets}
                       />
-                    </div>
-                  )}
-                </SwipeToDelete>
-              </li>
+                    </SectionBody>
+                  )
+                }
+              />
             ),
           )}
-        </ul>
+        </ItemList>
         {left.length > 0 && (
-          <p className="border-t border-border/70 px-4 py-3 text-xs text-muted-foreground text-pretty">
+          <Footnote className="border-t border-border/70 px-4 py-3">
             Ohne {left.map((it) => it.name).join(', ')}. Das gespeicherte Meal bleibt unverändert.
-          </p>
+          </Footnote>
         )}
       </Section>
       <Section title="Nährwerte">
-        <NutrientBreakdown className="px-4 pb-3" nutrients={totals} targets={targets} />
+        <SectionBody>
+          <NutrientBreakdown nutrients={totals} targets={targets} />
+        </SectionBody>
       </Section>
-      <Section title={into ? 'Menge' : 'Eintragen'}>
-        <div className="grid gap-4 px-4 pb-4">
-          <div className="grid gap-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <Label htmlFor="meal-factor">Menge</Label>
-              <output htmlFor="meal-factor" className="tabular text-lg font-semibold">
-                {fmtFixed(factor, eatenGrams ? 2 : 1)}×
-              </output>
-            </div>
-            <Slider
-              id="meal-factor"
-              aria-label="Menge"
-              aria-valuetext={`${fmtFixed(factor, 1)}-fach`}
-              min={FACTOR_MIN}
-              max={FACTOR_MAX}
-              step={0.1}
-              value={[Math.min(FACTOR_MAX, Math.max(FACTOR_MIN, factor))]}
-              onValueChange={([v]) => {
-                if (v === undefined) return;
-                setFactor(Math.round(v * 10) / 10);
-                setEatenGrams(null);
-              }}
-            />
-            <div className="relative h-4 text-xs text-muted-foreground" aria-hidden>
-              <span className="absolute left-0">0,5×</span>
-              <span
-                className="absolute -translate-x-1/2"
-                style={{ left: `${((1 - FACTOR_MIN) / (FACTOR_MAX - FACTOR_MIN)) * 100}%` }}
-              >
-                1×
-              </span>
-              <span className="absolute right-0">2×</span>
-            </div>
-          </div>
-          {cookedWeight && (
-            <NumberField
-              label="Gegessen (gekocht)"
-              unit="g"
-              integer
-              value={eatenGrams}
-              onValueChange={setGrams}
-              hint={`Ganzes Rezept ${fmtGrams(cookedWeight)} gekocht; ${fmt0(factor * 100)} % davon.`}
-            />
-          )}
+      <Section title="Menge">
+        <SectionBody>
+          <TotalAmount
+            id="meal-scale"
+            scale={factor}
+            baseGrams={baseGrams}
+            label={meal.cookedGrams ? 'Gegessen (gekocht)' : 'Gegessen gesamt'}
+            hint={meal.cookedGrams ? `Ganzes Rezept ${fmtGrams(meal.cookedGrams)} gekocht` : undefined}
+            onCommit={setFactor}
+          />
           {!into && (
             <MealTargetSelect
               id="meal-target"
@@ -310,7 +278,7 @@ export function MealLogView({
               onChange={setTarget}
             />
           )}
-        </div>
+        </SectionBody>
       </Section>
     </Page>
   );

@@ -1,19 +1,20 @@
 import { DEFAULT_WEIGHT_KG, trainingSummary, type ISODate } from '@ft/shared';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { logTrainings } from '@/db/entries';
 import type { TrainingSuggestion } from '@/db/trainingSuggestions';
 import { deleteRecord } from '@/db/write';
 import { useCurrentWeight, useTrainingHistory } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { SuggestionRow } from '@/components/SuggestionTile';
 import { fmt0 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { describeValues, missingSportsText, rowsToLog, useTypeOptions } from './training';
-import { ChipRow, TrainingChip } from './TrainingChips';
+import { TrainingChip } from './TrainingChips';
 
 /**
- * "Zuletzt & häufig" under the diary's training card: pinned saved trainings first, then the sports
+ * "Zuletzt" under the diary's training card: pinned saved trainings first, then the sports
  * (values of the last time) and saved trainings (their saved activities) this person logs, without
  * what the day already has. One tap logs it (all activities of a saved training as one group, kcal
  * from the weight of the day), with undo. Nothing while there is nothing to suggest.
@@ -41,21 +42,23 @@ export function TrainingSuggestions({
   const logOne = (s: TrainingSuggestion) =>
     run(async () => {
       const { rows, missing } = rowsToLog(options, s.items, weight ?? DEFAULT_WEIGHT_KG, s.templateId);
-      if (missing.length) toast.error(missingSportsText(missing));
+      if (missing.length) notify.error(missingSportsText(missing));
       if (rows.length === 0) return;
       const ids = await logTrainings(db, date, rows);
       const kcal = rows.reduce((sum, r) => sum + r.kcal, 0);
-      toast(`„${s.title}“ eingetragen: ${fmt0(kcal)} kcal`, {
-        action: {
-          label: 'Rückgängig',
-          onClick: () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))),
-        },
-      });
+      notify.undo(
+        `„${s.title}“ eingetragen: ${fmt0(kcal)} kcal`,
+        () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))),
+      );
     });
 
   return (
     <div className={cn('px-4 pb-4', className)}>
-      <ChipRow caption="Zuletzt & häufig" label="Zuletzt und häufig eingetragene Trainings">
+      <SuggestionRow
+        // One wording for every suggestion row (like the meals' "Zuletzt").
+        caption="Zuletzt"
+        label="Zuletzt und häufig eingetragene Trainings"
+      >
         {leading}
         {suggestions.map((s) => {
           const detail = suggestionDetail(s);
@@ -73,7 +76,7 @@ export function TrainingSuggestions({
             </li>
           );
         })}
-      </ChipRow>
+      </SuggestionRow>
     </div>
   );
 }

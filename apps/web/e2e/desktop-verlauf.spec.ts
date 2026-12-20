@@ -32,7 +32,7 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   // "Großansicht" only on a wide window.
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto('/progress');
-  await expect(page.getByRole('button', { name: 'Gewicht eintragen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gewicht eintragen' }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Großansicht' })).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('link', { name: 'Großansicht' }).click();
@@ -41,6 +41,15 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   // A: the photo bar has pictures, the panel shows the last photo up to today.
   const chart = page.getByTestId('verlauf-weight');
   await expect(chart).toBeVisible({ timeout: 15_000 });
+  // View and period sit in the page header (`headerExtra`), the upload button carries its word.
+  const header = page.locator('header');
+  await expect(header.getByRole('radiogroup', { name: 'Ansicht' })).toBeVisible();
+  await expect(header.getByRole('radiogroup', { name: 'Zeitraum' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Fotos hochladen' })).toBeVisible();
+  // A photo of the bar is reached with the keyboard.
+  const thumb = page.getByTestId('verlauf-thumb').first();
+  await thumb.focus();
+  await expect(thumb).toBeFocused();
   await expect(page.getByTestId('verlauf-thumb').first()).toBeVisible();
   const when = page.getByTestId('verlauf-panel-when');
   await expect(when).toContainText('07:30');
@@ -128,8 +137,7 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   // C: the time lapse plays to the end.
   await page.getByRole('radio', { name: 'Zeitraffer' }).click();
   await expect(page.getByTestId('timelapse-count')).toHaveText('1 / 3');
-  await page.getByRole('combobox', { name: 'Tempo' }).click();
-  await page.getByRole('option', { name: 'schnell' }).click();
+  await page.getByRole('radiogroup', { name: 'Tempo' }).getByRole('radio', { name: 'schnell' }).click();
   await page.getByRole('button', { name: 'Abspielen' }).click();
   await expect(page.getByTestId('timelapse-count')).toHaveText('3 / 3', { timeout: 5_000 });
   await expect(page.getByRole('button', { name: 'Abspielen' })).toBeVisible({ timeout: 3_000 });
@@ -137,7 +145,6 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   // D: gallery; "Hinten" stays a filter after it left the offered poses.
   await page.goto('/settings/poses');
   await page.getByRole('button', { name: '„Hinten“ löschen' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Hinten', { exact: true })).toHaveCount(0);
   await page.goto('/progress/verlauf?view=galerie&range=alles');
   await expect(page.getByTestId('gallery-tile')).toHaveCount(10);
@@ -157,6 +164,14 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(/foto=seed-photo-5/);
   await expect(box2.getByText('Hinten')).toBeVisible();
+  // The film strip's frames are 44 px wide; the day opens the dialog of day and time.
+  const frames = box2.getByRole('list', { name: 'Filmstreifen' }).getByRole('button');
+  expect((await frames.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  await box2.getByRole('button', { name: /^Tag und Uhrzeit:/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Tag und Uhrzeit' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Tag und Uhrzeit' })).toHaveCount(0);
+  await expect(box2.getByRole('button', { name: 'Löschen' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(box2).toHaveCount(0);
   await expect(page.getByTestId('gallery-tile')).toHaveCount(3);

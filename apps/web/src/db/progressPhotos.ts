@@ -148,12 +148,96 @@ export async function addPose(db: UserDb, name: string): Promise<string | null> 
   });
 }
 
-/** Takes a pose out of the offered list (an empty list stays `[]`). Photos keep it. */
-export async function removePose(db: UserDb, name: string) {
-  await db.transaction('rw', [db.settings, db.outbox], async () => {
+/**
+ * Takes a pose out of the offered list (an empty list stays `[]`). Photos keep it. Returns the place
+ * it had (for `restorePose`), or -1 when it was not in the list.
+ */
+export async function removePose(db: UserDb, name: string): Promise<number> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
     const poses = posesOf((await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS);
-    if (!hasPose(poses, name)) return;
+    const index = poses.findIndex((p) => samePose(p, name));
+    if (index < 0) return -1;
     await saveSettings(db, { poses: poses.filter((p) => !samePose(p, name)) });
+    return index;
+  });
+}
+
+/**
+ * Undo of `removePose`: the pose back at its place. `known` when it is there again (nothing to do),
+ * `full` when the list reached `MAX_POSES` meanwhile; nothing is written then.
+ */
+export async function restorePose(
+  db: UserDb,
+  name: string,
+  index: number,
+): Promise<'restored' | 'known' | 'full'> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const poses = posesOf((await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS);
+    if (hasPose(poses, name)) return 'known';
+    if (poses.length >= MAX_POSES) return 'full';
+    const at = Math.min(Math.max(index, 0), poses.length);
+    await saveSettings(db, { poses: [...poses.slice(0, at), name, ...poses.slice(at)] });
+    return 'restored';
+  });
+}
+
+/** What `renamePose` changed, for its undo. */
+export interface PoseRename {
+  from: string;
+  to: string;
+  /** The photos that carried the old pose, with the spelling they had. */
+  photos: { id: string; pose: string }[];
+}
+
+/**
+ * Renames a pose of the offered list in place and moves the photos that carry it (trash included,
+ * so a restored photo does not bring the old name back) onto the new name, in one transaction: a pose
+ * is a filter label, a corrected typo must not leave two. `known` when another pose of the list has
+ * the new name (`samePose`; the same pose in another spelling is a correction of itself), `missing`
+ * when the old one is no longer offered; nothing is written then.
+ */
+export async function renamePose(
+  db: UserDb,
+  from: string,
+  to: string,
+): Promise<PoseRename | 'known' | 'missing'> {
+  const name = to.trim();
+  return db.transaction('rw', [db.settings, db.progressPhotos, db.outbox], async () => {
+    const poses = posesOf((await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS);
+    const index = poses.findIndex((p) => samePose(p, from));
+    if (index < 0) return 'missing';
+    if (!name || poses.some((p, i) => i !== index && samePose(p, name))) return 'known';
+    const old = poses[index]!;
+    const photos: PoseRename['photos'] = [];
+    if (old !== name) {
+      await saveSettings(db, { poses: poses.map((p, i) => (i === index ? name : p)) });
+      for (const photo of await db.progressPhotos.toArray()) {
+        if (photo.purgedAt || !photo.pose || !samePose(photo.pose, old) || photo.pose === name) continue;
+        photos.push({ id: photo.id, pose: photo.pose });
+        await setPhotoPose(db, photo.id, name);
+      }
+    }
+    return { from: old, to: name, photos };
+  });
+}
+
+/**
+ * Undo of `renamePose`: the old name back at the place of the new one and the photos that still carry
+ * the new name back on their old spelling. A pose renamed again or removed since is left alone, and so
+ * is a photo whose pose changed since.
+ */
+export async function restorePoseRename(db: UserDb, rename: PoseRename): Promise<void> {
+  await db.transaction('rw', [db.settings, db.progressPhotos, db.outbox], async () => {
+    const poses = posesOf((await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS);
+    const index = poses.findIndex((p) => p === rename.to);
+    const taken = poses.some((p, i) => i !== index && samePose(p, rename.from));
+    if (index >= 0 && !taken) {
+      await saveSettings(db, { poses: poses.map((p, i) => (i === index ? rename.from : p)) });
+    }
+    for (const { id, pose } of rename.photos) {
+      const photo = await db.progressPhotos.get(id);
+      if (photo?.pose === rename.to) await setPhotoPose(db, id, pose);
+    }
   });
 }
 

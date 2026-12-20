@@ -1,8 +1,8 @@
 import { get, N, sameMealName } from '@ft/shared';
-import { History } from 'lucide-react';
+import { IconHistory } from '@/components/icons';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
-import { choiceHoverClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
 import { prepareMealTarget, type MealRef } from '@/db/diaryMeals';
@@ -19,10 +19,8 @@ import { cn } from '@/lib/utils';
 import { fmt0, fmtIngredients, fmtTime } from '@/lib/format';
 import { entryAmountLabel } from './MealCard';
 
-const undo = (db: UserDb, ids: string[]) => ({
-  label: 'Rückgängig',
-  onClick: () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
-});
+const undo = (db: UserDb, ids: string[]) => () =>
+  void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id)));
 
 /** "Wie gestern": logs the whole meal of the day before (`from`) into this meal, with undo. */
 export async function copyYesterdayWithToast(
@@ -34,13 +32,13 @@ export async function copyYesterdayWithToast(
   const ids = await copyMealFromDay(db, from, await prepareMealTarget(db, into));
   if (ids.length === 0) return;
   const message = sameMealName(from.name, mealName)
-    ? `${mealName} von gestern eingetragen`
-    : `${from.name} von gestern in ${mealName} eingetragen`;
-  toast(message, { action: undo(db, ids) });
+    ? `„${mealName}“ von gestern eingetragen`
+    : `„${from.name}“ von gestern in ${mealName} eingetragen`;
+  notify.undo(message, undo(db, ids));
 }
 
 /**
- * "Zuletzt hier" of a diary meal: what this meal usually gets (foods and groups, with the last amount)
+ * "Zuletzt" of a diary meal: what this meal usually gets (foods and groups, with the last amount)
  * without what it already has, below its entries. While the meal is `empty` "Wie gestern" (the whole
  * meal of the day before with the same name, else the nearest in time) comes first; with entries it is in the ⋯ menu. One tap logs it, with undo.
  */
@@ -69,23 +67,24 @@ export function MealSuggestions({
   const logOne = (s: MealSuggestion) =>
     run(async () => {
       const ids = await logSuggestion(db, s, await prepareMealTarget(db, target));
-      toast(`„${s.name}“ in ${mealName} eingetragen`, { action: undo(db, ids) });
+      notify.undo(`„${s.name}“ in ${mealName} eingetragen`, undo(db, ids));
     });
 
   return (
     <div
       className={variant === 'bare' ? 'mt-2.5' : cn('px-4 pb-4', !empty && 'border-t border-border/70 pt-3')}
     >
-      <p className="mb-2 text-xs text-muted-foreground">
-        {variant === 'bare' ? `${mealName} · Zuletzt` : 'Zuletzt hier'}
-      </p>
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5" aria-label={`Zuletzt in ${mealName}`}>
+      <SuggestionRow
+        // One wording for every suggestion row: "Zuletzt", plus the meal outside its card.
+        caption={variant === 'bare' ? `Zuletzt · ${mealName}` : 'Zuletzt'}
+        label={`Zuletzt in ${mealName}`}
+      >
         {yesterday && (
           <li className="shrink-0">
             <Chip
               title="Wie gestern"
               detail={`${yesterday.name} ${fmtTime(yesterday.eatenAt)} · ${fmt0(yesterday.kcal)} kcal`}
-              icon={<History className="size-3.5 shrink-0" aria-hidden />}
+              icon={<IconHistory className="size-4 shrink-0" aria-hidden />}
               disabled={busy}
               onClick={() => void run(() => copyYesterdayWithToast(db, yesterday, target, mealName))}
             />
@@ -106,7 +105,7 @@ export function MealSuggestions({
             </li>
           );
         })}
-      </ul>
+      </SuggestionRow>
     </div>
   );
 }
@@ -125,21 +124,13 @@ function Chip({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <SuggestionTile
+      title={title}
+      detail={detail}
+      icon={icon}
       disabled={disabled}
       onClick={onClick}
-      aria-label={`${title}, ${detail}, eintragen`}
-      className={cn(
-        'grid h-11 max-w-44 min-w-0 content-center rounded-xl border border-border bg-background px-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50',
-        choiceHoverClass,
-      )}
-    >
-      <span className="flex items-center gap-1 truncate text-sm font-medium">
-        {icon}
-        <span className="truncate">{title}</span>
-      </span>
-      <span className="tabular truncate text-[11px] text-muted-foreground">{detail}</span>
-    </button>
+      ariaLabel={`${title}, ${detail}, eintragen`}
+    />
   );
 }

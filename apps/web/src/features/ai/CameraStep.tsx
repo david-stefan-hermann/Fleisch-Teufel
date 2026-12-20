@@ -1,16 +1,18 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
-import { Camera, Images } from 'lucide-react';
+import { IconLibrary } from '@/components/icons';
 import { useCallback, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import {
   BarcodeScanner,
-  CAM_ERRORS,
   detectBarcodeInImage,
   TorchButton,
   type CaptureFn,
   type ScannerError,
   type TorchState,
 } from '@/components/BarcodeScanner';
+import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
+import { FileInput } from '@/components/FileInput';
+import { ShutterButton } from '@/components/ShutterButton';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -48,7 +50,7 @@ export function CameraCapture({
     (code: string) => {
       if (barcodeSeen.current) return;
       barcodeSeen.current = true;
-      toast(`Barcode ${code} erkannt`);
+      notify(`Barcode ${code} erkannt`);
       onBarcode(code);
     },
     [onBarcode],
@@ -56,7 +58,7 @@ export function CameraCapture({
 
   async function shoot() {
     const blob = await capture.current?.();
-    if (!blob) return toast.error('Die Kamera liefert noch kein Bild.');
+    if (!blob) return notify.error('Die Kamera liefert noch kein Bild');
     navigator.vibrate?.(30);
     onShots([blob]);
   }
@@ -64,7 +66,7 @@ export function CameraCapture({
   /** Picked photos: one with a barcode goes to the product lookup, several go to the preview together. */
   async function pick(files: File[]) {
     if (files.length === 0) return;
-    if (files.length > MAX_ANALYSIS_PHOTOS) toast(`Höchstens ${MAX_ANALYSIS_PHOTOS} Fotos.`);
+    if (files.length > MAX_ANALYSIS_PHOTOS) notify(`Höchstens ${MAX_ANALYSIS_PHOTOS} Fotos`);
     if (files.length === 1) {
       setBusy(true);
       // A photographed barcode skips the AI entirely and goes to the product lookup.
@@ -76,86 +78,46 @@ export function CameraCapture({
   }
 
   const overlay = (
-    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-5 pb-4">
-      <Button
-        variant="secondary"
-        size="icon-lg"
-        className="rounded-xl bg-black/55 text-white hover:bg-black/70"
-        aria-label="Aus der Mediathek wählen"
-        disabled={busy || adding}
-        onClick={() => galleryInput.current?.click()}
-      >
-        <Images className="size-6" aria-hidden />
-      </Button>
-      <button
-        type="button"
-        aria-label="Foto aufnehmen"
-        disabled={busy || adding || !camReady}
-        onClick={() => void shoot()}
-        className="grid size-[4.5rem] touch-manipulation place-items-center rounded-full border-4 border-white/90 bg-white/20 backdrop-blur-sm transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-white/60 focus-visible:outline-none motion-reduce:transition-none"
-      >
-        <span className="size-14 rounded-full bg-white" aria-hidden />
-      </button>
-      {torch ? (
-        <TorchButton torch={torch} />
-      ) : (
-        // Keeps the shutter centered when the camera reports no torch.
-        <span className="size-11" aria-hidden />
-      )}
-    </div>
+    <CameraControls
+      left={
+        <Button
+          variant="on-photo"
+          size="icon-lg"
+          aria-label="Aus der Mediathek wählen"
+          disabled={busy || adding}
+          onClick={() => galleryInput.current?.click()}
+        >
+          <IconLibrary className="size-6" aria-hidden />
+        </Button>
+      }
+      shutter={
+        <ShutterButton
+          label="Foto aufnehmen"
+          disabled={busy || adding || !camReady}
+          onClick={() => void shoot()}
+        />
+      }
+      right={torch && <TorchButton torch={torch} />}
+    />
   );
 
   return (
     <div className="grid gap-3">
-      <input
-        ref={galleryInput}
-        type="file"
-        accept="image/*"
-        multiple
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(e) => {
-          void pick([...(e.target.files ?? [])]);
-          e.target.value = '';
-        }}
-      />
+      <FileInput ref={galleryInput} accept="image/*" multiple onFiles={(files) => void pick(files)} />
       {camError ? (
-        <div data-ai-avoid className="grid gap-3 rounded-2xl border p-4">
-          <p role="alert" className="text-sm">
-            {CAM_ERRORS[camError]} Du kannst stattdessen ein Foto mit der Kamera-App aufnehmen oder aus der
-            Mediathek wählen.
-          </p>
-          <input
+        <>
+          <FileInput
             ref={fallbackCamera}
-            type="file"
             accept="image/*"
             capture="environment"
-            className="sr-only"
-            tabIndex={-1}
-            aria-hidden
-            onChange={(e) => {
-              void pick([...(e.target.files ?? [])]);
-              e.target.value = '';
-            }}
+            onFiles={(files) => void pick(files)}
           />
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant="outline"
-              className="h-24 flex-col gap-2"
-              onClick={() => fallbackCamera.current?.click()}
-            >
-              <Camera className="size-7 text-primary" aria-hidden /> Foto aufnehmen
-            </Button>
-            <Button
-              variant="outline"
-              className="h-24 flex-col gap-2"
-              onClick={() => galleryInput.current?.click()}
-            >
-              <Images className="size-7 text-primary" aria-hidden /> Aus Mediathek
-            </Button>
-          </div>
-        </div>
+          <CameraUnavailable
+            error={camError}
+            onCameraApp={() => fallbackCamera.current?.click()}
+            onLibrary={() => galleryInput.current?.click()}
+          />
+        </>
       ) : (
         <BarcodeScanner
           frame="photo"

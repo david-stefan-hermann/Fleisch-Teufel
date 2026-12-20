@@ -5,7 +5,7 @@
  * ring, the badge, the time and the bubble are the same for every skin.
  */
 import type { SkinManifest } from '@ft/shared';
-import { ArrowUp, Mic } from 'lucide-react';
+import { IconMic, IconSend } from '@/components/icons';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { figureState, IDLE_FACE_MAX_MS, IDLE_FACE_MIN_MS, REST_MS, type MachineState } from '../machine';
 
@@ -78,9 +78,9 @@ function StandardFace({ state }: { state: MachineState }) {
     p === 'recording' || p === 'listening' ? (
       <i className="ai-stop" />
     ) : p === 'typing' ? (
-      <ArrowUp className="size-[26px]" strokeWidth={2.4} aria-hidden />
+      <IconSend className="size-[26px]" strokeWidth={2.4} aria-hidden />
     ) : (
-      <Mic
+      <IconMic
         className="size-[26px]"
         strokeWidth={2.2}
         aria-hidden
@@ -117,13 +117,13 @@ function ActSign({ state }: { state: MachineState }) {
   if (p === 'typing')
     return (
       <span className="ai-act">
-        <ArrowUp className="size-3.5" aria-hidden />
+        <IconSend className="size-3.5" aria-hidden />
       </span>
     );
   if (p === 'idle' || p === 'asking')
     return (
       <span className="ai-act">
-        <Mic className="size-[13px]" aria-hidden />
+        <IconMic className="size-[13px]" aria-hidden />
       </span>
     );
   return null;

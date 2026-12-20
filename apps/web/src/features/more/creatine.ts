@@ -40,7 +40,9 @@ export const earliestSuggestion = (p: WaterPhase): ISODate => addDays(phaseSpan(
 export const weighInsNeeded = (settle: PhaseSettle): number => Math.max(settle.missing, 1);
 
 /** Signed kg of a jump ("+1,2 kg", "-0,9 kg"). */
-export const fmtJump = (kg: number): string => `${kg > 0 ? '+' : ''}${fmt1(kg)}\u00a0kg`;
+/** A signed jump without its unit ("+1,2"), for a row whose value carries "kg" itself. */
+export const fmtSignedKg = (kg: number): string => `${kg > 0 ? '+' : ''}${fmt1(kg)}`;
+export const fmtJump = (kg: number): string => `${fmtSignedKg(kg)}\u00a0kg`;
 
 /** "5. Dez. bis 11. Dez.", with full dates for a phase that does not start in the running year. */
 export function phaseDates(p: WaterPhase, today: ISODate): string {
@@ -82,9 +84,10 @@ export function phaseRowValue(
   weights: readonly WeightPoint[],
   today: ISODate,
 ): { text: string | null; edited: boolean } {
+  // `text` is the signed number; the row shows "kg" behind it.
   const jump = phaseJump(p, phases, weights, today);
   const done = phaseStage(p, phases, weights, today) === 'done';
-  return { text: done && jump.kg !== null ? fmtJump(jump.kg) : null, edited: jump.edited };
+  return { text: done && jump.kg !== null ? fmtSignedKg(jump.kg) : null, edited: jump.edited };
 }
 
 /** The subline of "Kreatin" under Mehr, by date only: while a phase acts, else nothing. */
@@ -187,9 +190,9 @@ export function phaseFormState(
 ): PhaseFormState {
   const errors = {
     start: null as string | null,
-    days: validDays(form.days) ? null : '1 bis 60 Tage.',
-    bufferDays: validBuffer(form.bufferDays) ? null : '0 bis 30 Tage.',
-    own: validOwn(form.own) ? null : `0 bis ${fmt0(MAX_PHASE_OFFSET_KG)} kg.`,
+    days: validDays(form.days) ? null : '1 bis 60 Tage',
+    bufferDays: validBuffer(form.bufferDays) ? null : '0 bis 30 Tage',
+    own: validOwn(form.own) ? null : `0 bis ${fmt0(MAX_PHASE_OFFSET_KG)} kg`,
   };
   // The span and the computed value do not depend on the own water.
   const shape = formToPhase({ ...form, own: null });
@@ -238,6 +241,16 @@ export function holdNote(hold: ExpenditureHold, today: ISODate): string {
     ? 'Neuer Vorschlag nach der nächsten Wiegung'
     : `Neuer Vorschlag nach ${fmt0(n)} weiteren Wiegungen`;
 }
+
+/** "Stand 4. Dez.": the last day of the window while a phase holds the estimate (`ExpenditureState.asOf`). */
+export const holdStand = (asOf: ISODate): string => `Stand ${fmtDayMonthShort(asOf)}`;
+
+/**
+ * The state line of a goal computed from a held estimate ("Neue Bedarfsrechnung"): "Bedarf Stand 4. Dez. ·
+ * Kreatin-Ladephase · Tag 2 von 7".
+ */
+export const holdGoalNote = (hold: ExpenditureHold, asOf: ISODate, today: ISODate): string =>
+  `Bedarf ${holdStand(asOf)} · ${holdFooter(hold, today)}`;
 
 /** The footer row of the card to the creatine page while held: one short line. */
 export function holdFooter(hold: ExpenditureHold, today: ISODate): string {

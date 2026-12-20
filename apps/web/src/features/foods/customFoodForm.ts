@@ -177,7 +177,7 @@ export function toNutrients(state: NutrientFormState, factor: number): NutrientM
 
 /** Error of the nutrient part, or null. */
 export function nutrientError(state: NutrientFormState): string | null {
-  return state.values.kcal === null ? 'Kalorien oder Makros angeben.' : null;
+  return state.values.kcal === null ? 'Kalorien oder Makros angeben' : null;
 }
 
 /** The editor fields a label result can fill (besides the nutrient values). */

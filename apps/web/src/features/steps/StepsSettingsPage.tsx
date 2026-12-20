@@ -1,22 +1,20 @@
 import { DEFAULT_STEPS_MINIMUM } from '@ft/shared';
-import { Copy, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { IconRefresh } from '@/components/icons';
+import { useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
+import { InlineCode, StepList } from '@/components/StepList';
 import { SectionToggle } from '@/components/tappable';
 import { isAndroid, isIos } from '@/app/pwa';
 import { useSession } from '@/app/session';
+import { CardActions } from '@/components/CardActions';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CopyField } from '@/components/CopyField';
 import { NumberField } from '@/components/NumberField';
-import { Page, Section } from '@/components/Page';
+import { ItemList, ItemRow } from '@/components/ItemRow';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { saveSettings } from '@/db/settings';
 import { fetchSteps } from '@/features/steps/StepsRefreshButton';
 import { useSettings, useToday } from '@/hooks/data';
@@ -32,7 +30,6 @@ import {
   useStepsRunning,
   useStepsStatus,
 } from '@/lib/steps';
-import { cn } from '@/lib/utils';
 
 /** Calls listed under "Letzte Abrufe" (the server keeps a few more). */
 const RECENT_SHOWN = 5;
@@ -76,93 +73,78 @@ export function StepsSettingsPage() {
     setToken(null);
     setConfirm(null);
     await refreshStepsStatus(db);
-    toast('Zugang gelöscht');
+    notify('Zugang gelöscht');
   }
 
   return (
-    <Page title="Schritte" back withTabBar={false}>
+    <Page title="Schritte" back="/more" withTabBar={false}>
       <Section title={android ? 'Health Connect' : 'Apple Health'}>
         {status === undefined ? null : token ? (
-          <div className="grid gap-3 px-4 pb-4">
-            <Secret label={android ? 'Wert' : 'Zugang'} value={android ? `Bearer ${token}` : token} />
-            <p className="-mt-1.5 text-xs text-muted-foreground">Nur jetzt sichtbar.</p>
-            <Secret label="Adresse" value={android ? stepsHealthConnectUrl() : stepsImportUrl()} />
-          </div>
+          <SectionBody>
+            <CopyField
+              label={android ? 'Wert' : 'Zugang'}
+              value={android ? `Bearer ${token}` : token}
+              hint="Nur jetzt sichtbar"
+            />
+            <CopyField label="Adresse" value={android ? stepsHealthConnectUrl() : stepsImportUrl()} />
+          </SectionBody>
         ) : configured ? (
           <>
-            <dl className="divide-y divide-border/70 text-sm">
-              <div className="flex min-h-12 items-center justify-between gap-3 px-4">
-                <dt>Zuletzt empfangen</dt>
-                <dd className="tabular text-muted-foreground">
-                  {status!.lastUsedAt ? fmtReceived(status!.lastUsedAt, today) : 'noch nie'}
-                </dd>
-              </div>
-              {status!.createdAt && (
-                <div className="flex min-h-12 items-center justify-between gap-3 px-4">
-                  <dt>Eingerichtet</dt>
-                  <dd className="tabular text-muted-foreground">{fmtDateOf(status!.createdAt)}</dd>
-                </div>
-              )}
-            </dl>
-            <div className="grid gap-2 px-4 pt-2 pb-4">
+            <KeyValueList>
+              <KeyValueRow
+                label="Zuletzt empfangen"
+                value={status!.lastUsedAt ? fmtReceived(status!.lastUsedAt, today) : 'noch nie'}
+              />
+              {status!.createdAt && <KeyValueRow label="Eingerichtet" value={fmtDateOf(status!.createdAt)} />}
+            </KeyValueList>
+            <CardActions className="pt-4">
               {ios && (
-                <Button disabled={running} onClick={() => void fetchSteps(db, () => sync.sync())}>
-                  <RefreshCw
-                    className={cn(running && 'animate-spin motion-reduce:animate-none')}
-                    aria-hidden
-                  />
+                <Button busy={running} onClick={() => void fetchSteps(db, () => sync.sync())}>
+                  {!running && <IconRefresh aria-hidden />}
                   Jetzt abrufen
                 </Button>
               )}
               <Button variant="outline" disabled={busy} onClick={() => setConfirm('replace')}>
                 Zugang ersetzen
               </Button>
-              <Button
-                variant="outline"
-                className="text-destructive"
-                disabled={busy}
-                onClick={() => setConfirm('delete')}
-              >
+              <Button variant="destructive-outline" disabled={busy} onClick={() => setConfirm('delete')}>
                 Zugang löschen
               </Button>
-            </div>
+            </CardActions>
           </>
         ) : (
           <>
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 text-sm">
-              <span>Zugang</span>
-              <span className="text-muted-foreground">nicht eingerichtet</span>
-            </div>
-            <div className="px-4 pt-1 pb-4">
-              <Button className="w-full" disabled={busy} onClick={() => void run(create)}>
+            <KeyValueList>
+              <KeyValueRow label="Zugang" value="nicht eingerichtet" />
+            </KeyValueList>
+            <CardActions className="pt-4">
+              <Button disabled={busy} onClick={() => void run(create)}>
                 Zugang erstellen
               </Button>
-            </div>
+            </CardActions>
           </>
         )}
       </Section>
 
       {configured && !token && status?.recent && status.recent.length > 0 && (
         <Section title="Letzte Abrufe">
-          <ul className="divide-y divide-border/70 pb-1">
+          <ItemList label="Letzte Abrufe">
             {status.recent.slice(0, RECENT_SHOWN).map((r) => (
-              <li key={r.at} className="px-4 py-2.5 text-sm">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="tabular">{fmtReceived(r.at, today)}</span>
-                  <span className="tabular text-xs text-muted-foreground">
-                    {r.error
-                      ? 'nicht übernommen'
-                      : `${fmt0(r.days)} ${r.days === 1 ? 'Tag' : 'Tage'} · ${fmt0(r.written)} geändert · ${fmt0(r.withDistance)} mit Strecke`}
-                  </span>
-                </div>
-                {(r.error ? [r.error] : r.warnings).map((w) => (
-                  <p key={w} className={cn('mt-1 text-xs', r.error ? 'text-destructive' : 'text-warn-text')}>
-                    {w}
-                  </p>
-                ))}
-              </li>
+              <ItemRow
+                key={r.at}
+                title={<span className="tabular">{fmtReceived(r.at, today)}</span>}
+                subtitle={
+                  r.error
+                    ? 'nicht übernommen'
+                    : `${fmt0(r.days)} ${r.days === 1 ? 'Tag' : 'Tage'} · ${fmt0(r.written)} geändert · ${fmt0(r.withDistance)} mit Strecke`
+                }
+                lines={(r.error ? [r.error] : r.warnings).map((text) => ({
+                  text,
+                  tone: r.error ? ('error' as const) : ('warn' as const),
+                }))}
+              />
             ))}
-          </ul>
+          </ItemList>
         </Section>
       )}
 
@@ -175,136 +157,89 @@ export function StepsSettingsPage() {
 
       <MinimumSection />
 
-      <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirm === 'delete' ? 'Zugang löschen?' : 'Zugang ersetzen?'}</DialogTitle>
-            <DialogDescription>
-              {confirm === 'delete'
-                ? `${sender} kann dann keine Schritte mehr senden. Eingetragene Schritte bleiben.`
-                : `Der bisherige Zugang hört sofort auf zu gelten; ${android ? 'HC Webhook' : 'der Kurzbefehl'} braucht den neuen.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(null)}>
-              Abbrechen
-            </Button>
-            <Button
-              variant={confirm === 'delete' ? 'destructive' : 'default'}
-              disabled={busy}
-              onClick={() => void run(confirm === 'delete' ? remove : create)}
-            >
-              {confirm === 'delete' ? 'Löschen' : 'Ersetzen'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm === 'delete' ? 'Zugang löschen?' : 'Zugang ersetzen?'}
+        description={
+          confirm === 'delete'
+            ? `${sender} kann dann keine Schritte mehr senden. Eingetragene Schritte bleiben.`
+            : `Der bisherige Zugang hört sofort auf zu gelten; ${android ? 'HC Webhook' : 'der Kurzbefehl'} braucht den neuen.`
+        }
+        confirmLabel={confirm === 'delete' ? 'Löschen' : 'Ersetzen'}
+        destructive={confirm === 'delete'}
+        busy={busy}
+        onConfirm={confirm === 'delete' ? remove : create}
+      />
     </Page>
   );
 }
 
-/** A value to copy into the shortcut or HC Webhook (token, address). */
-function Secret({ label, value }: { label: string; value: string }) {
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(`${label} kopiert`);
-    } catch {
-      toast.error('Kopieren nicht möglich');
-    }
-  }
-  return (
-    <div className="grid gap-1.5">
-      <div className="text-sm font-medium">{label}</div>
-      <div className="flex items-center gap-2 rounded-xl border border-input bg-background py-2 pr-2 pl-3">
-        <code className="min-w-0 flex-1 font-mono text-[0.8125rem] leading-snug break-all select-all">
-          {value}
-        </code>
-        <Button variant="secondary" size="sm" onClick={() => void copy()} aria-label={`${label} kopieren`}>
-          <Copy aria-hidden />
-          Kopieren
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-const K = ({ children }: { children: string }) => (
-  <code className="rounded bg-muted px-1 py-px font-mono text-xs text-foreground">{children}</code>
-);
-
 /** The setup of HC Webhook: Android has no way to send Health Connect data from a web app. */
 function HcWebhookGuide() {
-  const item = 'pl-1 [&>span]:block';
-  const sub = 'mt-0.5 text-xs text-muted-foreground';
   return (
-    <ol className="list-decimal space-y-2.5 pr-4 pb-4 pl-9 text-sm marker:text-muted-foreground">
-      <li className={item}>
-        <span className="font-medium">HC Webhook aus dem Play Store installieren</span>
-        <span className={sub}>Zugriff auf Health Connect erlauben: Schritte und Distanz</span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Datentypen</span>
-        <span className={sub}>Schritte und Distanz an · Auflösung jeweils Täglich</span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Webhooks → Adresse hinzufügen</span>
-        <span className={cn(sub, 'leading-relaxed')}>
-          Kopfzeile hinzufügen: Schlüssel <K>Authorization</K>, Wert von oben
-        </span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Intervall (Minuten)</span>
-        <span className={sub}>z. B. 60</span>
-      </li>
-    </ol>
+    <StepList
+      steps={[
+        {
+          title: 'HC Webhook aus dem Play Store installieren',
+          detail: 'Zugriff auf Health Connect erlauben: Schritte und Distanz',
+        },
+        { title: 'Datentypen', detail: 'Schritte und Distanz an · Auflösung jeweils Täglich' },
+        {
+          title: 'Webhooks → Adresse hinzufügen',
+          detail: (
+            <>
+              Kopfzeile hinzufügen: Schlüssel <InlineCode>Authorization</InlineCode>, Wert von oben
+            </>
+          ),
+        },
+        { title: 'Intervall (Minuten)', detail: 'z. B. 60' },
+      ]}
+    />
   );
 }
 
 /** The shortcut's actions and the automation: steps iOS makes everyone do by hand. */
 function ShortcutGuide() {
-  // No grid on the items: a grid list item loses its number.
-  const item = 'pl-1 [&>span]:block';
-  const sub = 'mt-0.5 text-xs text-muted-foreground';
+  const K = InlineCode;
   return (
-    <ol className="list-decimal space-y-2.5 pr-4 pb-4 pl-9 text-sm marker:text-muted-foreground">
-      <li className={item}>
-        <span className="font-medium">Einstellungen → Kurzbefehle → Erweitert</span>
-        <span className={sub}>Teilen großer Datenmengen erlauben</span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Health-Messungen suchen</span>
-        <span className={sub}>
-          Steps · Startdatum in den letzten 7 Tagen · Einheit Anzahl · Gruppieren nach Tag
-        </span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Health-Messungen suchen</span>
-        <span className={sub}>
-          Strecke (Gehen und Laufen) · Startdatum in den letzten 7 Tagen · Einheit km · Gruppieren nach Tag
-        </span>
-        <span className={sub}>Als eigene Aktion: „Health-Messungen suchen“, nicht „Steps filtern“</span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Inhalte von URL abrufen</span>
-        <span className={cn(sub, 'leading-relaxed')}>
-          Adresse · Methode POST · Header <K>Authorization</K>: <K>Bearer</K>, Leerzeichen, Zugang ·
-          Anfragetext JSON, Felder vom Typ Text: <K>stepDates</K> und <K>stepValues</K> (Startdatum und Wert
-          aus 2), <K>distanceDates</K> und <K>distanceValues</K> (aus 3), <K>now</K> (Aktuelles Datum) · jedes
-          Datum: Datumsformat Eigenes <K>yyyy-MM-dd</K>
-        </span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Name</span>
-        <span className={sub}>{STEPS_SHORTCUT_NAME}</span>
-      </li>
-      <li className={item}>
-        <span className="font-medium">Automation → + → Tageszeit</span>
-        <span className={sub}>
-          Zeiten wählen (z. B. 12:00, 18:00, 22:00) · Sofort ausführen · {STEPS_SHORTCUT_NAME}
-        </span>
-      </li>
-    </ol>
+    <StepList
+      steps={[
+        { title: 'Einstellungen → Kurzbefehle → Erweitert', detail: 'Teilen großer Datenmengen erlauben' },
+        {
+          title: 'Health-Messungen suchen',
+          detail: 'Steps · Startdatum in den letzten 7 Tagen · Einheit Anzahl · Gruppieren nach Tag',
+        },
+        {
+          title: 'Health-Messungen suchen',
+          detail: (
+            <>
+              Strecke (Gehen und Laufen) · Startdatum in den letzten 7 Tagen · Einheit km · Gruppieren nach
+              Tag
+              <span className="block">
+                Als eigene Aktion: „Health-Messungen suchen“, nicht „Steps filtern“
+              </span>
+            </>
+          ),
+        },
+        {
+          title: 'Inhalte von URL abrufen',
+          detail: (
+            <>
+              Adresse · Methode POST · Header <K>Authorization</K>: <K>Bearer</K>, Leerzeichen, Zugang ·
+              Anfragetext JSON, Felder vom Typ Text: <K>stepDates</K> und <K>stepValues</K> (Startdatum und
+              Wert aus 2), <K>distanceDates</K> und <K>distanceValues</K> (aus 3), <K>now</K> (Aktuelles
+              Datum) · jedes Datum: Datumsformat Eigenes <K>yyyy-MM-dd</K>
+            </>
+          ),
+        },
+        { title: 'Name', detail: STEPS_SHORTCUT_NAME },
+        {
+          title: 'Automation → + → Tageszeit',
+          detail: <>Zeiten wählen (z. B. 12:00, 18:00, 22:00) · Sofort ausführen · {STEPS_SHORTCUT_NAME}</>,
+        },
+      ]}
+    />
   );
 }
 
@@ -313,41 +248,99 @@ function MinimumSection() {
   const settings = useSettings();
   const { db } = useSession();
   if (!settings) return null;
-  return (
-    <MinimumField
-      key={settings.stepsMinimum ?? 'default'}
-      initial={settings.stepsMinimum}
-      save={(v) => saveSettings(db, { stepsMinimum: v })}
-    />
-  );
+  return <MinimumField stored={settings.stepsMinimum} save={(v) => saveSettings(db, { stepsMinimum: v })} />;
 }
 
-function MinimumField({
-  initial,
+const MAX_STEPS_MINIMUM = 100_000;
+
+/** What a typed minimum is stored as (the default is null), or undefined when it cannot be saved. */
+function storedOf(v: number | null): number | null | undefined {
+  if (v === null || Number.isNaN(v) || v < 0 || v > MAX_STEPS_MINIMUM) return undefined;
+  const n = Math.round(v);
+  return n === DEFAULT_STEPS_MINIMUM ? null : n;
+}
+
+/**
+ * The minimum as one value that acts at once (plan Z15): saved when the field is left or the page
+ * closes, never a number on the way to the one meant. A failed save stays unsaved and is tried again
+ * on the next leave. While nothing typed is waiting, the field follows the record (another device).
+ */
+export function MinimumField({
+  stored,
   save,
 }: {
-  initial: number | null;
+  stored: number | null;
   save: (v: number | null) => Promise<unknown>;
 }) {
-  const [value, setValue] = useState<number | null>(initial ?? DEFAULT_STEPS_MINIMUM);
-  const valid = value !== null && value >= 0 && value <= 100_000;
+  // undefined: untouched, the field shows the record.
+  const [draft, setDraft] = useState<number | null | undefined>(undefined);
+  // The draft was saved: once the record says the same, the field follows the record again.
+  const [savedDraft, setSavedDraft] = useState(false);
+  const storedNorm = stored === DEFAULT_STEPS_MINIMUM ? null : stored;
+  if (draft !== undefined && savedDraft && storedOf(draft) === storedNorm) {
+    setDraft(undefined);
+    setSavedDraft(false);
+  }
+  const value = draft === undefined ? (stored ?? DEFAULT_STEPS_MINIMUM) : draft;
+  const valid = draft === undefined || storedOf(draft) !== undefined;
+
+  // For leaving the field and the page: the latest typed value, the record and a save in flight.
+  const latest = useRef<number | null | undefined>(undefined);
+  const record = useRef(storedNorm);
+  const inFlight = useRef<number | null | undefined>(undefined);
+  const saveRef = useRef(save);
+  useEffect(() => {
+    record.current = storedNorm;
+    saveRef.current = save;
+  });
+
+  const commit = useRef(() => {
+    const typed = latest.current;
+    if (typed === undefined) return;
+    const next = storedOf(typed);
+    if (next === undefined || next === inFlight.current) return;
+    const done = () => {
+      if (latest.current === typed) setSavedDraft(true);
+    };
+    if (next === record.current) return done();
+    inFlight.current = next;
+    saveRef.current(next).then(
+      () => {
+        inFlight.current = undefined;
+        done();
+        notify.success('Gespeichert');
+      },
+      () => {
+        inFlight.current = undefined;
+        notify.error('Speichern nicht möglich');
+      },
+    );
+  });
+  // Leaving the page with the field still focused saves the last value too.
+  useEffect(() => {
+    const run = commit.current;
+    return () => run();
+  }, []);
+
+  function change(v: number | null) {
+    latest.current = v;
+    setDraft(v);
+    setSavedDraft(false);
+  }
+
   return (
     <Section title="Eintragen ab">
-      <div className="px-4 pb-4">
+      <SectionBody>
         <NumberField
           aria-label="Eintragen ab"
           value={value}
           unit="Schritte"
           integer
-          onValueChange={setValue}
-          error={valid ? null : '0 bis 100.000 Schritte.'}
-          onBlur={() => {
-            if (!valid) return;
-            const next = Math.round(value) === DEFAULT_STEPS_MINIMUM ? null : Math.round(value);
-            if (next !== initial) void save(next);
-          }}
+          onValueChange={change}
+          onBlur={() => commit.current()}
+          error={valid ? null : '0 bis 100.000 Schritte'}
         />
-      </div>
+      </SectionBody>
     </Section>
   );
 }

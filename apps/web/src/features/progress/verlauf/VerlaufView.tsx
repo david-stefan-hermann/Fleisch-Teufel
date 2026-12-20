@@ -21,25 +21,25 @@ import {
   type PointerEvent,
 } from 'react';
 import { CHART_REGION } from '@/components/Chart';
-import { Section } from '@/components/Page';
+import { ChartButton, ChartSlider } from '@/components/ChartControls';
+import { ChartFrame } from '@/components/ChartFrame';
+import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { EmptyState, Section, SectionBody } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { Badge } from '@/components/ui/badge';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { VerlaufRange } from '@/app/router';
-import { fmt0, fmtDayDot, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
-import { Dash, Dot, Line } from '../chartLegend';
+import { fmt0, fmt2, fmtDayDot, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import { curvePath, tickStep } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
 import {
-  Figure,
   kg2,
-  LegendItem,
   NO_PICK,
   photosByDay,
   pickOfDay,
   signedKg,
   SvgThumb,
-  Swatch,
   type PhotoPick,
   useOpenPhoto,
 } from './parts';
@@ -63,6 +63,7 @@ import {
   yScale,
   type DayAxis,
 } from './verlaufChart';
+import { PhotoButton } from '@/components/PhotoButton';
 
 const monthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
 function tickLabel(t: { date: ISODate; kind: 'month' | 'day' }): string {
@@ -112,16 +113,7 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
         <Figures data={data} />
-        <Section
-          title={
-            <>
-              Gewicht{' '}
-              <span className="text-xs font-normal text-muted-foreground">
-                {RANGE_TITLES[range]} und {AHEAD_DAYS} Tage Prognose
-              </span>
-            </>
-          }
-        >
+        <Section title="Gewicht" subtitle={`${RANGE_TITLES[range]}, ${AHEAD_DAYS} Tage voraus`}>
           <WeightChart
             data={data}
             axis={weightAxis}
@@ -137,32 +129,12 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
           />
         </Section>
         <Section
-          title={
-            <>
-              {kcalMode === 'week' ? 'Kalorien pro Woche' : 'Kalorien pro Tag'}{' '}
-              <span className="text-xs font-normal text-muted-foreground">
-                {kcalMode === 'week' ? 'Ø am Tag gegen Budget' : 'gegen Budget'}
-              </span>
-            </>
-          }
-          action={
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              value={kcalMode}
-              onValueChange={(v) => v && setKcalMode(v as KcalMode)}
-              aria-label="Kalorien pro"
-            >
-              <ToggleGroupItem value="week" className="px-2.5 text-xs">
-                Woche
-              </ToggleGroupItem>
-              <ToggleGroupItem value="day" className="px-2.5 text-xs">
-                Tag
-              </ToggleGroupItem>
-            </ToggleGroup>
-          }
+          title={kcalMode === 'week' ? 'Kalorien pro Woche' : 'Kalorien pro Tag'}
+          subtitle={kcalMode === 'week' ? 'Ø am Tag gegen Budget' : 'gegen Budget'}
         >
+          <SectionBody>
+            <RangeSwitch label="Kalorien pro" options={KCAL_MODES} value={kcalMode} onChange={setKcalMode} />
+          </SectionBody>
           <KcalChart
             data={data}
             axis={kcalAxis}
@@ -187,6 +159,14 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
   );
 }
 
+const KCAL_MODES: { value: KcalMode; label: string }[] = [
+  { value: 'week', label: 'Woche' },
+  { value: 'day', label: 'Tag' },
+];
+
+/** A signed figure without its unit ("+1,20"); the `Stat` shows "kg" behind it. */
+const signed = (v: number) => `${v > 0 ? '+' : ''}${fmt2(v)}`;
+
 function Figures({ data }: { data: VerlaufData }) {
   const { from, today, trend, weights, photos, settings } = data;
   const latest = weights.at(-1);
@@ -206,29 +186,34 @@ function Figures({ data }: { data: VerlaufData }) {
   const photoDayCount = new Set(inRange.map((p) => p.date)).size;
   return (
     <Section>
-      <dl className="tabular grid grid-cols-4 gap-2 p-4 text-center">
-        <Figure
-          label="Trend"
-          value={last ? kg2(last.kg) : NO_VALUE}
-          sub={latest ? `${kg2(latest.kg)} am ${fmtDayDot(latest.date)}` : undefined}
-        />
-        <Figure
-          label="Veränderung"
-          value={change === null ? NO_VALUE : signedKg(change)}
-          sub={start ? `seit ${fmtDayDot(start.date)}${start.date.slice(0, 4)}` : undefined}
-          tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
-        />
-        <Figure
-          label="Trend / Woche"
-          value={weekly === null ? NO_VALUE : signedKg(weekly)}
-          sub={trend30Phase ? '30 Tage, ohne Kreatin-Phase' : 'letzte 30 Tage'}
-        />
-        <Figure
-          label="Fotos"
-          value={fmt0(inRange.length)}
-          sub={`an ${fmt0(photoDayCount)} ${photoDayCount === 1 ? 'Tag' : 'Tagen'}`}
-        />
-      </dl>
+      <SectionBody>
+        <StatGrid columns={4}>
+          <Stat
+            label="Trend"
+            value={last ? fmt2(last.kg) : NO_VALUE}
+            unit={last ? 'kg' : undefined}
+            sub={[latest && `${kg2(latest.kg)} am ${fmtDayDot(latest.date)}`]}
+          />
+          <Stat
+            label="Veränderung"
+            value={change === null ? NO_VALUE : signed(change)}
+            unit={change === null ? undefined : 'kg'}
+            sub={[start && `seit ${fmtDayDot(start.date)}${start.date.slice(0, 4)}`]}
+            tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
+          />
+          <Stat
+            label="Trend / Woche"
+            value={weekly === null ? NO_VALUE : signed(weekly)}
+            unit={weekly === null ? undefined : 'kg'}
+            sub={trend30Phase ? ['letzte 30 Tage', 'ohne Kreatin-Phase'] : ['letzte 30 Tage']}
+          />
+          <Stat
+            label="Fotos"
+            value={fmt0(inRange.length)}
+            sub={`an ${fmt0(photoDayCount)} ${photoDayCount === 1 ? 'Tag' : 'Tagen'}`}
+          />
+        </StatGrid>
+      </SectionBody>
     </Section>
   );
 }
@@ -382,21 +367,86 @@ function WeightChart({
   const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
 
   return (
-    <figure className="px-2 pb-3">
-      <svg
-        role="slider"
-        aria-label="Tag im Diagramm"
-        aria-roledescription="Diagramm"
-        aria-valuemin={0}
-        aria-valuemax={diffDays(from, today)}
-        aria-valuenow={diffDays(from, selected)}
-        aria-valuetext={`${fmtWeekdayDot(selected)}${pinned ? ', festgehalten' : ''}`}
-        tabIndex={0}
+    <ChartFrame as="figure">
+      <ChartSlider
+        label="Tag im Diagramm"
+        min={0}
+        max={diffDays(from, today)}
+        now={diffDays(from, selected)}
+        valueText={`${fmtWeekdayDot(selected)}${pinned ? ', festgehalten' : ''}`}
         viewBox={`0 0 ${CHART_W} ${WEIGHT_H}`}
-        className="block h-auto w-full cursor-crosshair touch-pan-y rounded-md select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="h-auto w-full cursor-crosshair"
         data-testid="verlauf-weight"
         onKeyDown={onKey}
         {...pointer}
+        controls={thumbs
+          .filter((d) => d.thumb)
+          .map((d) => {
+            const x = axis.x(d.date) - THUMB.w / 2;
+            const on = d.date === selected;
+            return (
+              <ChartButton
+                key={d.date}
+                label={`Foto vom ${fmtWeekdayDot(d.date)}`}
+                className="group/thumb"
+                data-testid="verlauf-thumb"
+                onPress={() => onPhoto(d.photo)}
+              >
+                <SvgThumb
+                  photo={d.photo}
+                  x={x}
+                  y={THUMB.top}
+                  width={THUMB.w}
+                  height={THUMB.h}
+                  clipPath={`url(#${id}-thumb)`}
+                />
+                <rect
+                  x={x - 3}
+                  y={THUMB.top - 3}
+                  width={THUMB.w + 6}
+                  height={THUMB.h + 6}
+                  rx={9}
+                  fill="none"
+                  stroke="var(--focus-ring)"
+                  strokeWidth={3}
+                  className="opacity-0 group-focus-visible/thumb:opacity-100"
+                />
+                {on && (
+                  <rect
+                    x={x - 2}
+                    y={THUMB.top - 2}
+                    width={THUMB.w + 4}
+                    height={THUMB.h + 4}
+                    rx={8}
+                    fill="none"
+                    stroke="var(--primary)"
+                    strokeWidth={2.5}
+                  />
+                )}
+                {d.photos.length > 1 && (
+                  <g>
+                    <circle
+                      cx={x + THUMB.w - 6}
+                      cy={THUMB.top + 7}
+                      r={7.5}
+                      fill="var(--foreground)"
+                      fillOpacity={0.75}
+                    />
+                    <text
+                      x={x + THUMB.w - 6}
+                      y={THUMB.top + 10.5}
+                      textAnchor="middle"
+                      className="text-micro"
+                      fontWeight={700}
+                      fill="var(--background)"
+                    >
+                      {d.photos.length}
+                    </text>
+                  </g>
+                )}
+              </ChartButton>
+            );
+          })}
       >
         <defs>
           <clipPath id={`${id}-plot`}>
@@ -424,7 +474,7 @@ function WeightChart({
               x={WEIGHT_PAD.left - 8}
               y={y(v) + 4}
               textAnchor="end"
-              fontSize={11}
+              className="text-micro"
               fill="var(--muted-foreground)"
             >
               {v.toLocaleString('de-DE')}
@@ -437,7 +487,7 @@ function WeightChart({
             x={axis.x(t.date)}
             y={WEIGHT_H - 8}
             textAnchor="middle"
-            fontSize={11}
+            className="text-micro"
             fill="var(--muted-foreground)"
           >
             {tickLabel(t)}
@@ -494,7 +544,12 @@ function WeightChart({
           stroke="var(--border)"
           strokeWidth={1.5}
         />
-        <text x={axis.x(today) + 4} y={WEIGHT_PAD.top + 10} fontSize={10} fill="var(--muted-foreground)">
+        <text
+          x={axis.x(today) + 4}
+          y={WEIGHT_PAD.top + 10}
+          className="text-micro"
+          fill="var(--muted-foreground)"
+        >
           heute
         </text>
         {/* The photo days: a dashed line from the picture down to the trend, a point on the trend. */}
@@ -547,80 +602,34 @@ function WeightChart({
             pointerEvents="none"
           />
         )}
-        {thumbs
-          .filter((d) => d.thumb)
-          .map((d) => {
-            const x = axis.x(d.date) - THUMB.w / 2;
-            const on = d.date === selected;
-            return (
-              <g
-                key={d.date}
-                role="button"
-                aria-label={`Foto vom ${fmtWeekdayDot(d.date)}`}
-                className="cursor-pointer"
-                data-testid="verlauf-thumb"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPhoto(d.photo);
-                }}
-              >
-                <SvgThumb
-                  photo={d.photo}
-                  x={x}
-                  y={THUMB.top}
-                  width={THUMB.w}
-                  height={THUMB.h}
-                  clipPath={`url(#${id}-thumb)`}
-                />
-                {on && (
-                  <rect
-                    x={x - 2}
-                    y={THUMB.top - 2}
-                    width={THUMB.w + 4}
-                    height={THUMB.h + 4}
-                    rx={8}
-                    fill="none"
-                    stroke="var(--primary)"
-                    strokeWidth={2.5}
-                  />
-                )}
-                {d.photos.length > 1 && (
-                  <g>
-                    <circle
-                      cx={x + THUMB.w - 6}
-                      cy={THUMB.top + 7}
-                      r={7.5}
-                      fill="var(--foreground)"
-                      fillOpacity={0.75}
-                    />
-                    <text
-                      x={x + THUMB.w - 6}
-                      y={THUMB.top + 10.5}
-                      textAnchor="middle"
-                      fontSize={10}
-                      fontWeight={700}
-                      fill="var(--background)"
-                    >
-                      {d.photos.length}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-      </svg>
-      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 px-2 text-xs text-muted-foreground">
-        <LegendItem swatch={<Dot />}>Wiegung</LegendItem>
-        <LegendItem swatch={<Line color="var(--foreground)" thick />}>Trend</LegendItem>
-        {forecast.length > 1 && <LegendItem swatch={<Dash color="var(--forecast)" />}>Prognose</LegendItem>}
-        {regions.some((r) => r.to >= from && r.from <= end) && (
-          <LegendItem swatch={<Swatch color={`var(${CHART_REGION.color})`} opacity={0.35} />}>
-            Kreatin-Phase
-          </LegendItem>
-        )}
-        <LegendItem swatch={<Swatch color="var(--muted)" />}>Foto</LegendItem>
-      </ul>
-    </figure>
+      </ChartSlider>
+      <ChartLegend
+        layout="inline"
+        className="mt-1 px-2"
+        items={
+          [
+            { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Wiegung' },
+            { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+            ...(forecast.length > 1
+              ? [{ key: 'forecast', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' } as const]
+              : []),
+            ...(regions.some((r) => r.to >= from && r.from <= end)
+              ? [
+                  {
+                    key: 'phase',
+                    swatch: 'region',
+                    color: `var(${CHART_REGION.color})`,
+                    opacity: CHART_REGION.alpha * 2,
+                    label: 'Kreatin-Phase',
+                  } as const,
+                ]
+              : []),
+            // The mark a photo day leaves on the trend: a ring in the ink colour.
+            { key: 'photo', swatch: 'dot', color: 'var(--foreground)', label: 'Foto' },
+          ] satisfies LegendEntry[]
+        }
+      />
+    </ChartFrame>
   );
 }
 
@@ -692,7 +701,7 @@ function KcalChart({
   });
   const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
   return (
-    <figure className="px-2 pb-3">
+    <ChartFrame as="figure">
       <svg
         aria-hidden
         viewBox={`0 0 ${CHART_W} ${KCAL_H}`}
@@ -719,7 +728,7 @@ function KcalChart({
               x={KCAL_PAD.left - 8}
               y={y(v) + 4}
               textAnchor="end"
-              fontSize={11}
+              className="text-micro"
               fill="var(--muted-foreground)"
             >
               {fmt0(v)}
@@ -732,7 +741,7 @@ function KcalChart({
             x={axis.x(t.date)}
             y={KCAL_H - 8}
             textAnchor="middle"
-            fontSize={11}
+            className="text-micro"
             fill="var(--muted-foreground)"
           >
             {tickLabel(t)}
@@ -791,14 +800,27 @@ function KcalChart({
           pointerEvents="none"
         />
       </svg>
-      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 px-2 text-xs text-muted-foreground">
-        <LegendItem swatch={<Swatch color="var(--good)" />}>im Budget</LegendItem>
-        <LegendItem swatch={<Swatch color="var(--over)" />}>darüber</LegendItem>
-        {mode === 'day' && (
-          <LegendItem swatch={<Swatch color="var(--bar-neutral)" />}>unvollständig</LegendItem>
-        )}
-        <LegendItem swatch={<Line color="var(--foreground)" />}>Budget</LegendItem>
-      </ul>
+      <ChartLegend
+        layout="inline"
+        className="mt-1 px-2"
+        items={
+          [
+            { key: 'ok', swatch: 'point', color: 'var(--good)', label: 'im Budget' },
+            { key: 'over', swatch: 'point', color: 'var(--over)', label: 'darüber' },
+            ...(mode === 'day'
+              ? [
+                  {
+                    key: 'none',
+                    swatch: 'point',
+                    color: 'var(--bar-neutral)',
+                    label: 'unvollständig',
+                  } as const,
+                ]
+              : []),
+            { key: 'budget', swatch: 'line', color: 'var(--foreground)', label: 'Budget' },
+          ] satisfies LegendEntry[]
+        }
+      />
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
           <caption>
@@ -815,7 +837,7 @@ function KcalChart({
           </tbody>
         </table>
       </div>
-    </figure>
+    </ChartFrame>
   );
 }
 
@@ -852,33 +874,37 @@ function DayPhotoPanel({
   const ago = photo ? diffDays(photo.date, selected) : 0;
   const openPhoto = useOpenPhoto();
   return (
-    <Section className="lg:sticky lg:top-[calc(var(--safe-top)+4.5rem)]">
-      <div className="flex min-h-12 items-center justify-between gap-2 px-4 pt-2">
-        <h2 className="tabular text-base font-semibold" data-testid="verlauf-panel-when">
+    <Section
+      className="lg:sticky lg:top-[calc(var(--safe-top)+8rem)]"
+      title={
+        <span className="tabular" data-testid="verlauf-panel-when">
           {photo ? fmtPhotoWhen(photo) : fmtWeekdayDot(selected)}
-        </h2>
-        {pinned && <Badge variant="secondary">festgehalten</Badge>}
-      </div>
+        </span>
+      }
+      action={pinned && <Badge variant="secondary">festgehalten</Badge>}
+    >
       <div className="px-4">
         {photo ? (
-          <button
-            type="button"
+          <PhotoButton
             aria-label={`Großansicht: Foto vom ${fmtWeekdayDot(photo.date)}`}
+            zoom
             onClick={() => openPhoto(photo)}
-            className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="w-full rounded-lg"
             data-testid="verlauf-panel-photo"
           >
             <ProgressImage
               photo={photo}
               size="full"
               alt={`Foto vom ${fmtWeekdayDot(photo.date)}`}
-              className="aspect-[3/4] w-full rounded-xl"
+              className="aspect-[3/4] w-full rounded-lg"
             />
-          </button>
+          </PhotoButton>
         ) : (
-          <div className="grid aspect-[3/4] w-full place-items-center rounded-xl bg-muted text-sm text-muted-foreground">
-            Kein Foto
-          </div>
+          <EmptyState
+            compact
+            title="Kein Foto"
+            className="aspect-[3/4] w-full place-content-center justify-items-center rounded-lg border border-dashed"
+          />
         )}
         {ago > 0 && (
           <p className="mt-2 text-xs text-muted-foreground">
@@ -888,58 +914,45 @@ function DayPhotoPanel({
         {dayPhotos.length > 1 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {dayPhotos.map((p) => (
-              <button
+              <PhotoButton
                 key={p.id}
-                type="button"
                 aria-label={`Foto ${fmtPhotoWhen(p)}${p.pose ? `, ${p.pose}` : ''}`}
-                aria-pressed={p.id === photo?.id}
+                state="pressed"
+                selected={p.id === photo?.id}
                 onClick={() => onPick(p)}
-                className={cn(
-                  'overflow-hidden rounded-lg outline-offset-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                  p.id === photo?.id ? 'ring-2 ring-primary' : 'opacity-80 hover:opacity-100',
-                )}
               >
                 <ProgressImage photo={p} size="thumb" alt="" className="h-16 w-12" />
-              </button>
+              </PhotoButton>
             ))}
           </div>
         )}
       </div>
-      <dl
-        className="tabular grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 p-4 text-sm"
-        data-testid="verlauf-panel"
-      >
-        <dt className="text-muted-foreground">Tag im Diagramm</dt>
-        <dd className="text-right font-semibold">{fmtWeekdayDot(selected)}</dd>
-        <dt className="text-muted-foreground">Gewicht</dt>
-        <dd className="text-right font-semibold">{weighed !== undefined ? kg2(weighed) : NO_VALUE}</dd>
-        <dt className="text-muted-foreground">Trend</dt>
-        <dd className="text-right font-semibold">{t !== undefined ? kg2(t) : NO_VALUE}</dd>
-        <dt className="text-muted-foreground">seit Beginn</dt>
-        <dd
-          className={cn(
-            'text-right font-semibold',
-            since !== null && towardsGoal(since, data) && 'text-good-text',
-          )}
-        >
-          {since !== null ? signedKg(since) : NO_VALUE}
-        </dd>
-        <dt className="text-muted-foreground">
-          {kcalMode === 'week' ? 'Ø kcal dieser Woche' : 'kcal an diesem Tag'}
-        </dt>
-        <dd className="text-right">
-          {kcal ? (
-            <>
-              <span className="font-semibold">{fmt0(kcal.kcal)}</span>
-              {kcal.budget !== null && <span className="text-muted-foreground"> / {fmt0(kcal.budget)}</span>}
-            </>
-          ) : (
-            NO_VALUE
-          )}
-        </dd>
-        <dt className="text-muted-foreground">Pose</dt>
-        <dd className="text-right font-semibold">{photo?.pose ?? NO_VALUE}</dd>
-      </dl>
+      <KeyValueList dense className="p-4" data-testid="verlauf-panel">
+        <KeyValueRow label="Tag im Diagramm" value={fmtWeekdayDot(selected)} />
+        <KeyValueRow label="Gewicht" value={weighed !== undefined ? kg2(weighed) : NO_VALUE} />
+        <KeyValueRow label="Trend" value={t !== undefined ? kg2(t) : NO_VALUE} />
+        <KeyValueRow
+          label="seit Beginn"
+          value={since !== null ? signedKg(since) : NO_VALUE}
+          tone={since !== null && towardsGoal(since, data) ? 'good' : undefined}
+        />
+        <KeyValueRow
+          label={kcalMode === 'week' ? 'Ø kcal dieser Woche' : 'kcal an diesem Tag'}
+          value={
+            kcal ? (
+              <>
+                {fmt0(kcal.kcal)}
+                {kcal.budget !== null && (
+                  <span className="font-normal text-muted-foreground"> / {fmt0(kcal.budget)}</span>
+                )}
+              </>
+            ) : (
+              NO_VALUE
+            )
+          }
+        />
+        <KeyValueRow label="Pose" value={photo?.pose ?? NO_VALUE} />
+      </KeyValueList>
     </Section>
   );
 }

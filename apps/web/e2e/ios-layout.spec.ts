@@ -128,9 +128,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     expect(await animations()).toEqual([]);
   });
 
-  test('the time dialog of a meal fits the screen with wheels, night choice and both buttons', async ({
-    page,
-  }) => {
+  test('the night question of a meal fits the screen with both choices and its button', async ({ page }) => {
     await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
     await page.goto('/login');
     await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
@@ -148,11 +146,16 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await expect(page.getByText('Suppe', { exact: true })).toBeVisible();
     await page.goto('/');
 
-    await page.getByRole('button', { name: /^Mittagessen um .*, Uhrzeit ändern$/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'Mittagessen' });
-    const hour = dialog.getByRole('listbox', { name: 'Stunde' });
-    await hour.focus();
-    await hour.press('Home');
+    // The time field lies over the time above the card; its blur is the picker closing. Only a time that
+    // moves into the night from a day time asks; a meal logged after midnight (the run's clock) already lies
+    // in the night range and keeps its side, so the meal first gets a day time.
+    const time = page.getByLabel(/^Mittagessen um .*, Uhrzeit ändern$/);
+    await time.fill('12:00');
+    await time.blur();
+    await expect(page.getByLabel('Mittagessen um 12:00, Uhrzeit ändern')).toBeVisible();
+    await time.fill('00:30');
+    await time.blur();
+    const dialog = page.getByRole('dialog', { name: 'Mittagessen um 00:30' });
     await expect(dialog.getByRole('radio', { name: /^Nacht auf / })).toBeVisible();
 
     const viewport = page.viewportSize()!;
@@ -161,10 +164,8 @@ test.describe('375 px (iPhone mini and SE)', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
     for (const control of [
-      hour,
-      dialog.getByRole('listbox', { name: 'Minute' }),
       dialog.getByRole('radio', { name: /^Nacht auf / }),
-      dialog.getByRole('button', { name: 'Änderungen übernehmen' }),
+      dialog.getByRole('radio', { name: /^\D+\., \d/ }),
       dialog.getByRole('button', { name: 'Abbrechen' }),
     ]) {
       await expect(control).toBeInViewport({ ratio: 1 });
@@ -253,7 +254,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     expect(await fitsScreen()).toBe(true);
     await page.screenshot({ path: info.outputPath('reports-375.png'), fullPage: true });
 
-    // Goals: the macro fields show their whole number, the unit sits next to them.
+    // Goals: the macro fields show their whole number, the unit sits inside them.
     await page.goto('/goals');
     for (const label of ['Protein', 'Kohlenh.', 'Fett']) {
       const field = page.getByLabel(label, { exact: true });
@@ -280,4 +281,56 @@ test.describe('375 px (iPhone mini and SE)', () => {
     const date = page.getByRole('heading', { level: 1 }).locator('label > span').first();
     expect(await date.evaluate((s) => s.scrollWidth <= s.clientWidth)).toBe(true);
   });
+});
+
+test('date and time fields keep their box', async ({ page }) => {
+  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
+  await page.getByLabel('E-Mail').fill(`ios-fields-${Date.now()}@example.com`);
+  await page.getByLabel('Passwort').fill('e2e-password-123');
+  await page.getByRole('button', { name: 'Konto erstellen' }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  // The app may still be settling on the onboarding page and interrupt this navigation.
+  await expect(async () => {
+    await page.goto('/design');
+    await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+
+  // iOS gives date and time inputs their own width, height and a centred value: both are reset to a
+  // plain box (index.css); WebKit on Linux lacks the intrinsic width, so the computed style is the proof.
+  const boxes = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLInputElement>('main input[type=date], main input[type=time]')].map(
+      (el) => {
+        const r = el.getBoundingClientRect();
+        const p = el.parentElement!.getBoundingClientRect();
+        return {
+          label: el.labels?.[0]?.textContent ?? el.type,
+          appearance: getComputedStyle(el).webkitAppearance,
+          height: r.height,
+          inside: r.left >= p.left - 0.5 && r.right <= p.right + 0.5,
+        };
+      },
+    ),
+  );
+  expect(boxes.length).toBeGreaterThanOrEqual(5);
+  for (const b of boxes) {
+    expect(b.appearance, b.label).toBe('none');
+    expect(b.inside, b.label).toBe(true);
+    expect(Math.abs(b.height - (b.label === 'Uhrzeit der Mahlzeit' ? 48 : 44)), b.label).toBeLessThanOrEqual(
+      1,
+    );
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // The photo time dialog: date and time side by side, the time stays inside its column.
+  const pair = page.getByTestId('date-time-pair');
+  const column = await pair.evaluate((el) => {
+    const time = el.querySelector('input[type=time]')!;
+    const cell = time.closest('.grid')!.getBoundingClientRect();
+    const r = time.getBoundingClientRect();
+    return { right: r.right, cell: cell.right, pair: el.getBoundingClientRect().right };
+  });
+  expect(column.right).toBeLessThanOrEqual(column.cell + 0.5);
+  expect(column.right).toBeLessThanOrEqual(column.pair + 0.5);
 });

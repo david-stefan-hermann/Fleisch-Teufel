@@ -16,11 +16,12 @@ import {
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { reorderTrainings } from '@/db/entries';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { liftedRowClass } from '@/components/tappable';
 import { DragStateProvider, useDragSensors } from './DiaryDnd';
 
 /** A click right after a drop is the end of the drag, not a tap on the row's link or button. */
@@ -122,11 +123,7 @@ export function SortableRow({
         }
       }}
       // No iOS link preview / text selection on the long press.
-      className={cn(
-        '[-webkit-touch-callout:none] select-none',
-        isDragging && 'relative z-10 bg-card opacity-90 shadow-lg',
-        className,
-      )}
+      className={cn('[-webkit-touch-callout:none] select-none', isDragging && liftedRowClass, className)}
     >
       {children}
     </li>
@@ -156,11 +153,9 @@ export function TrainingSortable({
     writing.current = true;
     try {
       const previous = await reorderTrainings(db, date, next);
-      toast('Reihenfolge geändert', {
-        action: { label: 'Rückgängig', onClick: () => void reorderTrainings(db, date, previous) },
-      });
+      notify.undo('Reihenfolge geändert', () => void reorderTrainings(db, date, previous));
     } catch (err) {
-      toast.error(errorMessage(err));
+      notify.error(errorMessage(err));
     } finally {
       writing.current = false;
     }

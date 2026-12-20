@@ -1,15 +1,16 @@
-import { kcalFromMacros } from '@ft/shared';
-import { textLinkClass } from '@/components/tappable';
-import { HintCount, HintField } from '@/components/HintField';
+import { kcalFromMacrosEu, N } from '@ft/shared';
+import { ComputedValueField } from '@/components/ComputedValueField';
+import { HintField } from '@/components/HintField';
 import { NumberField } from '@/components/NumberField';
-import { Label } from '@/components/ui/label';
 import type { QuickEntryValues } from '@/db/entries';
-import { fmt0 } from '@/lib/format';
 
 /** The quick entry form as typed: a text and optional values. */
 export interface QuickEntryState {
   text: string;
+  /** The calories that count: typed (`kcalOwn`), else computed from the macros (null without any). */
   kcal: number | null;
+  /** The calories were typed; until then they follow the macros (plan V9, like an own food). */
+  kcalOwn: boolean;
   protein: number | null;
   carbs: number | null;
   fat: number | null;
@@ -18,10 +19,31 @@ export interface QuickEntryState {
 export const emptyQuickEntry = (): QuickEntryState => ({
   text: '',
   kcal: null,
+  kcalOwn: false,
   protein: null,
   carbs: null,
   fat: null,
 });
+
+/** kcal of the typed macros by the EU label formula (4/4/9), rounded; null while no macro is above 0. */
+export function quickEntryMacroKcal(s: Pick<QuickEntryState, 'protein' | 'carbs' | 'fat'>): number | null {
+  const kcal = kcalFromMacrosEu({
+    [N.protein]: s.protein ?? 0,
+    [N.carbs]: s.carbs ?? 0,
+    [N.fat]: s.fat ?? 0,
+  });
+  return kcal > 0 ? Math.round(kcal) : null;
+}
+
+/**
+ * The form state of a stored entry: its kcal count as typed unless they are what the macros give
+ * (then they follow the macros again, as in the custom food editor).
+ */
+export function quickEntryFrom(values: Omit<QuickEntryState, 'kcalOwn'>): QuickEntryState {
+  const computed = quickEntryMacroKcal(values);
+  const own = values.kcal !== null && (computed === null || Math.abs(values.kcal - computed) > 0.5);
+  return { ...values, kcalOwn: own };
+}
 
 /** Something was written into the text field. */
 export const quickEntryHasText = (s: QuickEntryState) => s.text.trim().length > 0;
@@ -53,47 +75,47 @@ export function QuickEntryFields({
   onChange,
   disabled,
   autoFocus,
-  hint,
 }: {
   value: QuickEntryState;
   onChange: (next: QuickEntryState) => void;
   disabled?: boolean;
   autoFocus?: boolean;
-  /** Line under the text field (what the buttons will do with it). */
-  hint?: string;
 }) {
-  const set = (patch: Partial<QuickEntryState>) => onChange({ ...value, ...patch });
-  const macroKcal = kcalFromMacros({
-    proteinG: value.protein ?? 0,
-    carbsG: value.carbs ?? 0,
-    fatG: value.fat ?? 0,
-  });
+  // Until typed over, the calories follow every change of the macros.
+  const set = (patch: Partial<QuickEntryState>) => {
+    const next = { ...value, ...patch };
+    onChange(next.kcalOwn ? next : { ...next, kcal: quickEntryMacroKcal(next) });
+  };
+  const computed = quickEntryMacroKcal(value);
   return (
     <div className="grid gap-4">
-      <div className="grid gap-1.5">
-        <Label htmlFor="qe-text">Was hast du gegessen?</Label>
-        <HintField
-          id="qe-text"
-          value={value.text}
-          disabled={disabled}
-          autoFocus={autoFocus}
-          onChange={(e) => set({ text: e.target.value })}
-          placeholder="z. B. „Döner mit allem, kleine Pommes“"
-          aria-describedby="qe-text-hint"
-        />
-        <p id="qe-text-hint" className="text-xs text-muted-foreground text-pretty">
-          <HintCount length={value.text.length} />
-          {hint}
-        </p>
-      </div>
-      <NumberField
-        label="Kalorien"
-        unit="kcal"
-        value={value.kcal}
+      <HintField
+        id="qe-text"
+        label="Was hast du gegessen?"
+        value={value.text}
         disabled={disabled}
-        onValueChange={(kcal) => set({ kcal })}
-        integer
+        autoFocus={autoFocus}
+        onChange={(text) => set({ text })}
+        placeholder="z. B. „Döner mit allem, kleine Pommes“"
       />
+      {/* One plain field with and without macros (logging and editing look the same); without
+          macros there is nothing to compute and the field is just a number. */}
+      <ComputedValueField
+        layout="field"
+        label="Kalorien"
+        computed={computed}
+        own={value.kcalOwn ? (value.kcal ?? Number.NaN) : null}
+        onOwnChange={(own) =>
+          own === null
+            ? set({ kcalOwn: false })
+            : set({ kcalOwn: true, kcal: Number.isNaN(own) ? null : own })
+        }
+        unit="kcal"
+        tone="neutral"
+        note={computed === null ? undefined : 'aus den Makros berechnet'}
+        disabled={disabled}
+      />
+
       <div className="grid grid-cols-3 gap-3">
         <NumberField
           label="Protein"
@@ -117,20 +139,6 @@ export function QuickEntryFields({
           onValueChange={(fat) => set({ fat })}
         />
       </div>
-      {macroKcal > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Makros ergeben ≈ {fmt0(macroKcal)} kcal.{' '}
-          {value.kcal === null && !disabled && (
-            <button
-              type="button"
-              className={textLinkClass({ inline: true })}
-              onClick={() => set({ kcal: Math.round(macroKcal) })}
-            >
-              Übernehmen
-            </button>
-          )}
-        </p>
-      )}
     </div>
   );
 }

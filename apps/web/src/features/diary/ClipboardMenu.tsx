@@ -1,6 +1,6 @@
-import { ClipboardList, ClipboardX, Save } from 'lucide-react';
+import { IconClipboard, IconClipboardClear, IconSaveForReuse } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { Button } from '@/components/ui/button';
@@ -39,34 +39,30 @@ export function ClipboardMenu({ clipboard }: { clipboard: AnyClipboard }) {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Zwischenablage" className="text-muted-foreground">
-            <ClipboardList aria-hidden />
+            <IconClipboard aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuLabel>
-            <span className="block text-xs font-normal text-muted-foreground">Kopiert</span>
-            <span className="block truncate">{clipboard.name}</span>
-            <span className="tabular block text-xs font-normal text-muted-foreground">{detail}</span>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel overline="Kopiert" subtitle={detail}>
+            {clipboard.name}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           {food && food.kind !== 'entry' && (
             <DropdownMenuItem onSelect={() => setSaveOpen(true)}>
-              <Save aria-hidden /> Als Meal speichern
+              <IconSaveForReuse aria-hidden /> Als Meal speichern
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
             onSelect={() =>
               void clearClipboard(db).then(() =>
-                toast('Zwischenablage geleert', {
-                  action: {
-                    label: 'Rückgängig',
-                    onClick: () => void db.kv.put({ key: CLIPBOARD_KEY, value: clipboard }),
-                  },
-                }),
+                notify.undo(
+                  'Zwischenablage geleert',
+                  () => void db.kv.put({ key: CLIPBOARD_KEY, value: clipboard }),
+                ),
               )
             }
           >
-            <ClipboardX aria-hidden /> Zwischenablage leeren
+            <IconClipboardClear aria-hidden /> Zwischenablage leeren
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -78,7 +74,7 @@ export function ClipboardMenu({ clipboard }: { clipboard: AnyClipboard }) {
           defaultName={food.name}
           onConfirm={async (name) => {
             await saveMealFromItems(db, name, food.items, food.photoIds[0] ?? null);
-            toast.success(`„${name}“ gespeichert`);
+            notify.success(`„${name}“ gespeichert`);
           }}
         />
       )}

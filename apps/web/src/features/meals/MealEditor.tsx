@@ -11,22 +11,31 @@ import {
 } from '@ft/shared';
 import { useBlocker, useNavigate, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, ImagePlus, Plus, Salad, Trash2, X } from 'lucide-react';
+import {
+  IconCamera,
+  IconLibrary,
+  IconClose,
+  IconDelete,
+  IconPhotoAdd,
+  IconSaveAsFood,
+} from '@/components/icons';
+import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useRef, useState, useEffect } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { ActionTile } from '@/components/ActionTile';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { MealPhoto } from '@/components/MealPhoto';
 import { NameDialog } from '@/components/NameDialog';
 import { NumberField } from '@/components/NumberField';
+import { Footnote } from '@/components/Footnote';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { Page, Section } from '@/components/Page';
-import { PageSkeleton } from '@/components/PageSkeleton';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
+import { FileInput } from '@/components/FileInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { TextField } from '@/components/Field';
 import {
   clearMealDraft,
   draftFromMeal,
@@ -49,7 +58,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
-import { IngredientCard, scaleItems } from './IngredientCard';
+import { MealItemCard, scaleItems } from './IngredientCard';
 
 /**
  * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels,
@@ -69,8 +78,8 @@ export function MealEditor({ meal, fromLog = false }: { meal: Meal; fromLog?: bo
     if (stale && !conflict) void clearMealDraft(db, meal.id);
   }, [stale, conflict, db, meal.id]);
   // Mount only once both answered, or the form would start from the saved meal and miss the draft.
-  if (draft === undefined || photo === undefined || (stale && !conflict))
-    return <PageSkeleton title={meal.name || 'Neues Meal'} />;
+  // Read from the device: nothing while it reads.
+  if (draft === undefined || photo === undefined || (stale && !conflict)) return null;
   return (
     <MealEditorForm
       // Without a draft the form follows the meal; with one it keeps its base until the person decides.
@@ -135,11 +144,6 @@ function MealEditorForm({
     setScaleBase(items);
   };
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
-  const rescale = (factor: number) => {
-    setScale(factor);
-    setDraft((d) => ({ ...d, items: scaleItems(scaleBase, factor) }));
-  };
-
   const isNew = draft.isNew === true;
   const dirty = isDirty(draft, meal);
   // A new meal needs a name and an ingredient (the schema wants at least one).
@@ -172,26 +176,24 @@ function MealEditorForm({
   async function saveAsFood(foodName: string) {
     const id = await saveMealAsFood(db, { name, items: draft.items, cookedGrams: cooked }, foodName);
     if (!id)
-      return void toast.error(
-        'Das Meal hat kein Gewicht: trage Mengen oder das Gewicht nach dem Kochen ein.',
+      return void notify.error(
+        'Das Meal hat kein Gewicht: trage Mengen oder das Gewicht nach dem Kochen ein',
       );
-    toast.success(`„${foodName}“ als Lebensmittel gespeichert`, {
-      description: 'Unter „Eigene Lebensmittel“ und in der Suche, pro 100 g.',
-    });
+    notify.success(`„${foodName}“ als Lebensmittel gespeichert`);
   }
 
   async function save(): Promise<boolean> {
     if (!canSave) {
-      toast.error('Ein neues Meal braucht einen Namen und mindestens eine Zutat.');
+      notify.error('Ein neues Meal braucht einen Namen und mindestens eine Zutat');
       return false;
     }
     const ok = await saveMealDraft(db, draft);
     if (!ok) {
-      toast.error('Das Meal gibt es nicht mehr.');
+      notify.error('Das Meal gibt es nicht mehr');
       return false;
     }
     setDraft((d) => ({ ...d, photo: 'keep' }));
-    toast.success(`„${name}“ gespeichert`);
+    notify.success(`„${name}“ gespeichert`);
     return true;
   }
 
@@ -206,9 +208,7 @@ function MealEditorForm({
   async function remove() {
     await deleteRecord(db, 'meals', meal.id);
     await clearMealDraft(db, meal.id);
-    toast(`${meal.name} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'meals', meal.id) },
-    });
+    notify.undo(`„${meal.name}“ gelöscht`, () => void restoreRecord(db, 'meals', meal.id));
     leaving.current = true;
     // From "Meal eintragen" back past that page (it would show a deleted meal), else to the list.
     goBackOr(router.history, fromLog ? 2 : 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
@@ -233,7 +233,7 @@ function MealEditorForm({
             disabled={saving || !per100}
             onClick={() => setFoodOpen(true)}
           >
-            <Salad aria-hidden />
+            <IconSaveAsFood aria-hidden />
           </Button>
           {!isNew && (
             <Button
@@ -243,7 +243,7 @@ function MealEditorForm({
               disabled={saving}
               onClick={() => void run(remove)}
             >
-              <Trash2 className="text-destructive" aria-hidden />
+              <IconDelete className="text-destructive" aria-hidden />
             </Button>
           )}
         </>
@@ -257,20 +257,19 @@ function MealEditorForm({
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <PhotoSection meal={meal} draft={draft} photo={photo} name={name} onChange={commit} />
       <Section>
-        <div className="grid gap-1.5 p-4">
-          <Label htmlFor="meal-name">Name</Label>
-          <Input
+        <SectionBody>
+          <TextField
             id="meal-name"
-            autoComplete="off"
+            label="Name"
             maxLength={120}
             value={draft.name}
             placeholder={isNew ? 'z. B. Overnight Oats' : undefined}
-            onChange={(e) => commit({ name: e.target.value })}
+            onChange={(name) => commit({ name })}
           />
-        </div>
+        </SectionBody>
       </Section>
       {draft.items.map((item: KeyedItem, i) => (
-        <IngredientCard
+        <MealItemCard
           key={item.key ?? i}
           item={item}
           removable={draft.items.length > 1}
@@ -287,27 +286,26 @@ function MealEditorForm({
           onRemove={() => commitItems(draft.items.filter((_, j) => j !== i))}
         />
       ))}
-      <Button variant="outline" className="mb-2 w-full" onClick={addIngredient}>
-        <Plus aria-hidden /> Zutat hinzufügen
-      </Button>
+      <DashedAddButton className="mb-4" onClick={addIngredient}>
+        Zutat hinzufügen
+      </DashedAddButton>
       <Section>
-        <div className="grid gap-3 p-4">
+        <SectionBody>
           <TotalAmount
             id="meal-scale"
             scale={scale}
             baseGrams={mealRawGrams(scaleBase)}
             label="Menge gesamt"
-            onChange={rescale}
             onCommit={(f) => {
               setScale(f);
               commit({ items: scaleItems(scaleBase, f) });
             }}
           />
           <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
-        </div>
+        </SectionBody>
       </Section>
       <Section title="Rezept">
-        <div className="grid gap-3 px-4 pb-4">
+        <SectionBody>
           <NumberField
             label="Gewicht nach dem Kochen (optional)"
             unit="g"
@@ -317,18 +315,18 @@ function MealEditorForm({
             hint={rawGrams > 0 ? `Zutaten roh ${fmtGrams(rawGrams)}` : undefined}
           />
           {per100 && (
-            <p className="tabular text-sm text-muted-foreground">
+            <Footnote size="sm" className="tabular">
               Pro 100 g {cooked ? 'gekocht' : 'roh'}: {fmt0(get(per100, N.kcal))} kcal · P{' '}
               {fmt0(get(per100, N.protein))} · K {fmt0(get(per100, N.carbs))} · F {fmt0(get(per100, N.fat))}
-            </p>
+            </Footnote>
           )}
-        </div>
+        </SectionBody>
       </Section>
       <NameDialog
         open={foodOpen}
         onOpenChange={setFoodOpen}
         title="Als Lebensmittel speichern"
-        description={`Die Zutaten werden pro 100 g ${cooked ? 'gekocht' : ''} als eigenes Lebensmittel gespeichert, mit der Portion „Ganzes Rezept“. Das Meal bleibt erhalten.`}
+        description={`Erscheint unter „Eigene Lebensmittel“, pro 100 g${cooked ? ' gekocht' : ''} mit der Portion „Ganzes Rezept“. Das Meal bleibt erhalten.`}
         confirmLabel="Lebensmittel speichern"
         defaultName={name}
         maxLength={200}
@@ -385,7 +383,7 @@ function PhotoSection({
       });
       onChange({ photo: 'pending' });
     } catch {
-      toast.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto.');
+      notify.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto');
     } finally {
       setBusy(false);
     }
@@ -397,18 +395,11 @@ function PhotoSection({
   }
 
   const input = (ref: typeof camera, capture: boolean) => (
-    <input
+    <FileInput
       ref={ref}
-      type="file"
       accept="image/*"
-      {...(capture ? { capture: 'environment' as const } : {})}
-      className="sr-only"
-      tabIndex={-1}
-      aria-hidden
-      onChange={(e) => {
-        void pick(e.target.files?.[0]);
-        e.target.value = '';
-      }}
+      capture={capture ? 'environment' : undefined}
+      onFiles={([file]) => void pick(file)}
     />
   );
 
@@ -430,43 +421,39 @@ function PhotoSection({
           )}
           <div className="absolute right-2 bottom-2 flex gap-2">
             <Button
-              variant="secondary"
+              variant="on-photo"
               size="sm"
               disabled={busy}
               onClick={() => gallery.current?.click()}
               aria-label="Foto ändern"
             >
-              <ImagePlus aria-hidden /> Ändern
+              <IconPhotoAdd aria-hidden /> Ändern
             </Button>
             <Button
-              variant="secondary"
+              variant="on-photo"
               size="icon-sm"
               disabled={busy}
               aria-label="Foto entfernen"
               onClick={() => void removePhoto()}
             >
-              <X aria-hidden />
+              <IconClose aria-hidden />
             </Button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 p-4">
-          <Button
-            variant="outline"
-            className="h-20 flex-col gap-1"
+          <ActionTile
+            icon={<IconCamera aria-hidden />}
+            label="Foto aufnehmen"
             disabled={busy}
             onClick={() => camera.current?.click()}
-          >
-            <Camera className="size-6 text-primary" aria-hidden /> Foto aufnehmen
-          </Button>
-          <Button
-            variant="outline"
-            className="h-20 flex-col gap-1"
+          />
+          <ActionTile
+            icon={<IconLibrary aria-hidden />}
+            label="Aus Mediathek"
             disabled={busy}
             onClick={() => gallery.current?.click()}
-          >
-            <ImagePlus className="size-6 text-primary" aria-hidden /> Aus Mediathek
-          </Button>
+          />
         </div>
       )}
     </Section>

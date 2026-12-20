@@ -1,18 +1,19 @@
 import { ALL_POSES, photoSeries, round, weightOn, type ISODate, type ProgressPhoto } from '@ft/shared';
-import { Pause, Play } from 'lucide-react';
+import { IconPause, IconPlay } from '@/components/icons';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CHART_REGION } from '@/components/Chart';
+import { Field } from '@/components/Field';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { EmptyState, Section } from '@/components/Page';
+import { RangeSwitch } from '@/components/RangeSwitch';
+import { Scrubber } from '@/components/Scrubber';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import type { VerlaufSearch } from '@/app/router';
 import { progressMediaPath } from '@/db/progressMedia';
 import { fmt0, fmtDayDot, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { curvePath, tickStep } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
-import { kg2, signedKg, usePoseFilter } from './parts';
+import { kg2, PoseFilterChips, signedKg, usePoseFilter } from './parts';
 import type { VerlaufData } from './useVerlaufData';
 import { towardsGoal } from './VerlaufView';
 import {
@@ -29,7 +30,11 @@ import {
 /** Milliseconds per photo. */
 const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
 type Speed = keyof typeof SPEEDS;
-const SPEED_LABELS: Record<Speed, string> = { slow: 'langsam', normal: 'normal', fast: 'schnell' };
+const SPEED_OPTIONS: { value: Speed; label: string }[] = [
+  { value: 'slow', label: 'langsam' },
+  { value: 'normal', label: 'normal' },
+  { value: 'fast', label: 'schnell' },
+];
 /** Big images loaded at the same time ahead of playing. */
 const PRELOAD_PARALLEL = 4;
 const PAD: Pad = { left: 44, right: 14, top: 14, bottom: 28 };
@@ -94,7 +99,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   if (series.length === 0)
     return (
       <Section>
-        <EmptyState title="Keine Fotos mit dieser Pose" />
+        <EmptyState compact title="Keine Fotos mit dieser Pose" />
       </Section>
     );
   const photo = series[index]!;
@@ -114,7 +119,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
         <div
-          className="relative mx-auto aspect-[3/4] w-full max-w-[calc((100dvh-15rem)*0.75)] overflow-hidden rounded-2xl bg-muted"
+          className="relative mx-auto aspect-[3/4] w-full max-w-[calc((100dvh-19rem)*0.75)] overflow-hidden rounded-lg bg-photo-bg"
           data-testid="timelapse-stage"
           data-index={index}
         >
@@ -134,35 +139,40 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             alt={`Foto vom ${fmtWeekdayDot(photo.date)}`}
             className="absolute inset-0 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-350"
           />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/55 to-transparent p-3 pt-16 text-white">
+          <Button
+            variant="on-photo"
+            size="icon-lg"
+            className="absolute top-3 right-3"
+            aria-label={playing ? 'Anhalten' : 'Abspielen'}
+            onClick={togglePlay}
+          >
+            {playing ? (
+              <IconPause className="size-5" aria-hidden />
+            ) : (
+              <IconPlay className="size-5" aria-hidden />
+            )}
+          </Button>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-scrim/55 to-transparent p-4 pt-16 text-on-photo">
             <div>
               <p className="tabular text-sm opacity-90">
                 {fmtWeekdayDot(photo.date)} {photo.date.slice(0, 4)}
               </p>
-              <p className="tabular text-3xl font-bold">{tShown !== undefined ? kg2(tShown) : NO_VALUE}</p>
+              <p className="tabular text-stat-lg font-bold">
+                {tShown !== undefined ? kg2(tShown) : NO_VALUE}
+              </p>
             </div>
             <p className="tabular text-sm opacity-90">{change !== null ? signedKg(change) : ''}</p>
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-3">
-          <Button
-            size="icon"
-            className="size-11 shrink-0 rounded-full"
-            aria-label={playing ? 'Anhalten' : 'Abspielen'}
-            onClick={togglePlay}
-          >
-            {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-          </Button>
-          <Slider
-            aria-label="Foto im Zeitraffer"
-            aria-valuetext={fmtWeekdayDot(photo.date)}
+        <div className="mt-2 flex items-center gap-3">
+          <Scrubber
+            label="Foto im Zeitraffer"
+            valueText={fmtWeekdayDot(photo.date)}
             min={0}
             max={Math.max(1, series.length - 1)}
-            step={1}
-            value={[index]}
+            value={index}
             disabled={series.length < 2}
-            onValueChange={([v]) => {
-              if (v === undefined) return;
+            onChange={(v) => {
               setPlaying(false);
               show(v);
             }}
@@ -171,57 +181,44 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             {fmt0(index + 1)} / {fmt0(series.length)}
           </span>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Select value={speed} onValueChange={(v) => setSpeed(v as Speed)}>
-            <SelectTrigger className="w-32" aria-label="Tempo">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(SPEEDS) as Speed[]).map((s) => (
-                <SelectItem key={s} value={s}>
-                  {SPEED_LABELS[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={pose ?? ALL_POSES}
-            onValueChange={(v) => {
+        <div className="mt-4 grid gap-4">
+          <Field label="Tempo">
+            {(labelId) => (
+              <RangeSwitch
+                aria-labelledby={labelId}
+                options={SPEED_OPTIONS}
+                value={speed}
+                onChange={setSpeed}
+              />
+            )}
+          </Field>
+          <PoseFilterChips
+            poses={poses}
+            value={pose}
+            onChange={(p) => {
               setPlaying(false);
-              setPose(v === ALL_POSES ? null : v);
+              setPose(p);
             }}
-          >
-            <SelectTrigger className="w-40" aria-label="Pose">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_POSES}>Alle</SelectItem>
-              {poses.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {p}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
       </div>
       <Section title="Gewicht im Zeitraffer">
         <TimelapseChart data={data} series={series} index={index} />
-        <dl className="tabular grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-4 pb-4 text-sm">
-          <dt className="text-muted-foreground">Start {fmtDayDot(first.date)}</dt>
-          <dd className="text-right font-semibold">{tFirst !== undefined ? kg2(tFirst) : NO_VALUE}</dd>
-          <dt className="text-muted-foreground">Gezeigt {fmtDayDot(photo.date)}</dt>
-          <dd className="text-right font-semibold">{tShown !== undefined ? kg2(tShown) : NO_VALUE}</dd>
-          <dt className="text-muted-foreground">Veränderung</dt>
-          <dd
-            className={cn(
-              'text-right font-semibold',
-              change !== null && towardsGoal(change, data) && 'text-good-text',
-            )}
-          >
-            {change !== null ? signedKg(change) : NO_VALUE}
-          </dd>
-        </dl>
+        <KeyValueList dense className="px-4 pb-4">
+          <KeyValueRow
+            label={`Start ${fmtDayDot(first.date)}`}
+            value={tFirst !== undefined ? kg2(tFirst) : NO_VALUE}
+          />
+          <KeyValueRow
+            label={`Gezeigt ${fmtDayDot(photo.date)}`}
+            value={tShown !== undefined ? kg2(tShown) : NO_VALUE}
+          />
+          <KeyValueRow
+            label="Veränderung"
+            value={change !== null ? signedKg(change) : NO_VALUE}
+            tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
+          />
+        </KeyValueList>
       </Section>
     </div>
   );
@@ -271,7 +268,13 @@ function TimelapseChart({
       {gridLines(yr, tickStep(yr[1] - yr[0])).map((v) => (
         <g key={v}>
           <line x1={PAD.left} x2={CHART_W - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-          <text x={PAD.left - 8} y={y(v) + 4} textAnchor="end" fontSize={12} fill="var(--muted-foreground)">
+          <text
+            x={PAD.left - 8}
+            y={y(v) + 4}
+            textAnchor="end"
+            className="text-xs"
+            fill="var(--muted-foreground)"
+          >
             {v.toLocaleString('de-DE')}
           </text>
         </g>
@@ -282,7 +285,7 @@ function TimelapseChart({
           x={axis.x(t.date)}
           y={WEIGHT_H - 8}
           textAnchor="middle"
-          fontSize={12}
+          className="text-xs"
           fill="var(--muted-foreground)"
         >
           {t.kind === 'day'

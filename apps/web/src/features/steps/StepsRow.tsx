@@ -1,7 +1,8 @@
 import type { ExerciseEntry } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { Footprints } from 'lucide-react';
+import { IconSteps } from '@/components/icons';
 import type { ReactNode } from 'react';
+import { RowIcon } from '@/components/RowIcon';
 import { rowWithLinkClass } from '@/components/tappable';
 import { Badge } from '@/components/ui/badge';
 import { fmt0, fmt1 } from '@/lib/format';
@@ -26,18 +27,12 @@ export function StepsRowBody({
 }) {
   return (
     <>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-exercise/15 text-exercise-text">
-        <Footprints className="size-4" aria-hidden />
-      </span>
+      <RowIcon tone="exercise" icon={<IconSteps aria-hidden />} />
       <div className="min-w-0 flex-1">
         <div className="tabular truncate font-medium">{title ?? stepsTitle(entry)}</div>
         <div className="tabular flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <span>{entry.distanceM !== null ? fmtKm(entry.distanceM) : 'ohne Strecke'}</span>
-          {!credited && (
-            <Badge variant="secondary" className="px-1.5 py-0 text-[11px] font-normal">
-              nicht angerechnet
-            </Badge>
-          )}
+          {!credited && <Badge variant="muted">nicht angerechnet</Badge>}
         </div>
       </div>
       <div className="tabular font-semibold text-exercise">+{fmt0(entry.kcal)}</div>

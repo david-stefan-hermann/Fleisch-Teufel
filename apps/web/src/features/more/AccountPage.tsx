@@ -1,11 +1,21 @@
 import { credentialsSchema, type SessionInfo } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { LogOut } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { IconSignOut } from '@/components/icons';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useDelayed } from '@/hooks/useDelayed';
+import { useEffect, useState, type FormEvent } from 'react';
+import { notify } from '@/lib/notify';
 import { useSessionContext } from '@/app/session';
-import { Page, Section } from '@/components/Page';
+import { CardActions } from '@/components/CardActions';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TextField } from '@/components/Field';
+import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
+import { RowArrow } from '@/components/tappable';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
+import { Badge } from '@/components/ui/badge';
+import { UsernameHint } from '@/components/UsernameHint';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,27 +26,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useSyncState } from '@/components/SyncIndicator';
 import { hasUploads, localOnlyData } from '@/db/localOnly';
 import { wipeWarning } from '@/features/more/wipeWarning';
 import { endpoints, errorMessage } from '@/lib/api';
-import { fmtAgo, fmtDate } from '@/lib/format';
+import { useSubmitting } from '@/hooks/useSubmitting';
+import { fmt0, fmtAgo, fmtDate } from '@/lib/format';
 
 export function AccountPage() {
   const { session, signOut } = useSessionContext();
   const navigate = useNavigate();
   const sync = useSyncState();
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | 'logout' | 'wipe'>(null);
   const [leaving, setLeaving] = useState(false);
+  // The last upload before wiping failed: the dialog says so and the next tap wipes anyway.
+  const [uploadFailed, setUploadFailed] = useState(false);
+  const closeConfirm = () => {
+    setConfirm(null);
+    setUploadFailed(false);
+  };
   const engine = session?.sync;
   const local = useLiveQuery(async () => (session ? localOnlyData(session.db) : undefined), [session]);
-  // Signed-in devices (online only; the list is informational and loaded once per visit).
+  // Signed-in devices (online only; the list is informational, loaded once per visit and again after
+  // a password change, which signs the other devices out).
   const [devices, setDevices] = useState<SessionInfo[] | null | 'offline'>(null);
+  const [devicesLoad, setDevicesLoad] = useState(0);
   useEffect(() => {
     let alive = true;
     endpoints.sessions().then(
@@ -46,8 +61,13 @@ export function AccountPage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [devicesLoad]);
+  // A server request: a skeleton only when it takes longer than 300 ms.
+  const slowDevices = useDelayed(devices === null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  /** The other device "Abmelden" asks about (kept while the dialog closes, so its title stays). */
+  const [deviceOut, setDeviceOut] = useState<SessionInfo | null>(null);
+  const [deviceOutOpen, setDeviceOutOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   if (!session) return null;
 
@@ -55,9 +75,9 @@ export function AccountPage() {
     try {
       await endpoints.deleteSession(s.id);
       setDevices((list) => (Array.isArray(list) ? list.filter((x) => x.id !== s.id) : list));
-      toast.success('Gerät abgemeldet');
+      notify.success('Gerät abgemeldet');
     } catch (e) {
-      toast.error(errorMessage(e));
+      notify.error(errorMessage(e));
     }
   }
 
@@ -67,133 +87,108 @@ export function AccountPage() {
       await endpoints.deleteAccount(deletePassword);
       // The account is gone; the device copy goes with it (the logout call inside fails harmlessly).
       await signOut({ wipeLocal: true });
-      toast.success('Konto gelöscht');
+      notify.success('Konto gelöscht');
       await navigate({ to: '/login' });
     } catch (e) {
-      toast.error(errorMessage(e));
+      notify.error(errorMessage(e));
     } finally {
       setLeaving(false);
     }
   }
-  const nextValid = credentialsSchema.shape.password.safeParse(next).success;
+
+  /** "Abmelden" or "Gerätedaten löschen": false keeps the question open when the last upload failed. */
+  async function leave(): Promise<boolean> {
+    // Wiping with changes or photos not uploaded: one last upload attempt; the person decides on failure.
+    if (confirm === 'wipe' && !uploadFailed && local && hasUploads(local)) {
+      const ok = await (engine?.sync() ?? Promise.reject(new Error('no session'))).then(
+        () => true,
+        () => false,
+      );
+      if (!ok) {
+        setUploadFailed(true);
+        return false;
+      }
+    }
+    await signOut({ wipeLocal: confirm === 'wipe' });
+    await navigate({ to: '/login' });
+    return true;
+  }
+  const pending = sync.pending;
 
   return (
     <Page title="Konto" back="/more" withTabBar={false}>
       <Section>
-        <dl className="grid gap-1 p-4 text-sm">
-          <dt className="text-muted-foreground">E-Mail</dt>
-          <dd className="font-medium break-all">{session.user.email}</dd>
-          <dt className="mt-2 text-muted-foreground">Konto seit</dt>
-          <dd>{fmtDate(session.user.createdAt.slice(0, 10))}</dd>
-        </dl>
+        <KeyValueList>
+          <KeyValueRow label="E-Mail" value={session.user.email} />
+          <KeyValueRow label="Konto seit" value={fmtDate(session.user.createdAt.slice(0, 10))} />
+        </KeyValueList>
+        <ItemList label="Zugang" className="border-t border-border/70">
+          <ItemRow title="Passwort ändern" onOpen={() => setPasswordOpen(true)} openIcon={<RowArrow />} />
+        </ItemList>
       </Section>
-      <Section title="Passwort ändern">
-        <form
-          className="grid gap-3 px-4 pb-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            try {
-              await endpoints.changePassword(current, next);
-              toast.success('Passwort geändert. Andere Geräte wurden abgemeldet');
-              setCurrent('');
-              setNext('');
-            } catch (err) {
-              toast.error(errorMessage(err));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <input
-            type="email"
-            name="username"
-            autoComplete="username"
-            value={session.user.email}
-            readOnly
-            hidden
-          />
-          <div className="grid gap-1.5">
-            <Label htmlFor="pw-current">Aktuelles Passwort</Label>
-            <Input
-              id="pw-current"
-              name="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="pw-new">Neues Passwort</Label>
-            <Input
-              id="pw-new"
-              name="new-password"
-              type="password"
-              autoComplete="new-password"
-              value={next}
-              onChange={(e) => setNext(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">Mindestens 8 Zeichen.</p>
-          </div>
-          <Button type="submit" disabled={busy || !current || !nextValid}>
-            {busy ? 'Speichere…' : 'Passwort ändern'}
-          </Button>
-        </form>
-      </Section>
+      <PasswordDialog
+        open={passwordOpen}
+        onOpenChange={setPasswordOpen}
+        email={session.user.email}
+        onChanged={() => setDevicesLoad((n) => n + 1)}
+      />
       <Section title="Angemeldete Geräte">
-        <div className="grid gap-2 px-4 pb-4 text-sm">
-          {devices === null ? (
-            <p className="text-muted-foreground">Wird geladen…</p>
-          ) : devices === 'offline' ? (
-            <p className="text-muted-foreground">Nur online verfügbar.</p>
-          ) : (
-            <ul className="divide-y divide-border/70">
-              {devices.map((d) => (
-                <li key={d.id} className="flex items-center gap-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">
-                      {describeAgent(d.userAgent)}
-                      {d.current && (
-                        <span className="ml-1 text-xs text-muted-foreground">(dieses Gerät)</span>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      Zuletzt aktiv {fmtAgo(d.lastSeenAt)} · angemeldet seit{' '}
-                      {fmtDate(new Date(d.createdAt).toISOString().slice(0, 10))}
-                    </div>
-                  </div>
-                  {!d.current && (
-                    <Button variant="ghost" size="sm" onClick={() => void signOutDevice(d)}>
+        {devices === null ? (
+          slowDevices && (
+            <SectionBody aria-busy="true">
+              <Skeleton className="h-11" />
+            </SectionBody>
+          )
+        ) : devices === 'offline' ? (
+          <EmptyState compact title="Nur online verfügbar" className="pt-0" />
+        ) : (
+          <ItemList label="Angemeldete Geräte">
+            {devices.map((d) => (
+              <ItemRow
+                key={d.id}
+                title={describeAgent(d.userAgent)}
+                badges={d.current && <Badge variant="muted">dieses Gerät</Badge>}
+                subtitle={`Zuletzt aktiv ${fmtAgo(d.lastSeenAt)} · angemeldet seit ${fmtDate(
+                  new Date(d.createdAt).toISOString().slice(0, 10),
+                )}`}
+                trailing={
+                  !d.current && (
+                    <RowAction
+                      onClick={() => {
+                        setDeviceOut(d);
+                        setDeviceOutOpen(true);
+                      }}
+                      aria-label={`„${describeAgent(d.userAgent)}“ abmelden`}
+                    >
                       Abmelden
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                    </RowAction>
+                  )
+                }
+              />
+            ))}
+          </ItemList>
+        )}
       </Section>
-      <Section>
-        <div className="grid grid-cols-1 gap-2 p-4">
+      <ConfirmDialog
+        open={deviceOutOpen}
+        onOpenChange={setDeviceOutOpen}
+        title={`„${deviceOut ? describeAgent(deviceOut.userAgent) : ''}“ abmelden?`}
+        description="Das Gerät muss sich danach neu anmelden."
+        confirmLabel="Abmelden"
+        onConfirm={() => (deviceOut ? signOutDevice(deviceOut) : undefined)}
+      />
+      <Section aria-label="Abmelden und löschen">
+        <CardActions className="pt-4">
           <Button variant="outline" onClick={() => setConfirm('logout')}>
-            <LogOut aria-hidden /> Abmelden
+            <IconSignOut aria-hidden /> Abmelden
           </Button>
-          <Button
-            variant="ghost"
-            className="h-auto min-h-10 py-2 whitespace-normal text-destructive"
-            onClick={() => setConfirm('wipe')}
-          >
+          <Button variant="destructive-outline" onClick={() => setConfirm('wipe')}>
             Abmelden und Daten von diesem Gerät löschen
           </Button>
-          <Button
-            variant="ghost"
-            className="h-auto min-h-10 py-2 whitespace-normal text-destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
+          <Button variant="destructive-outline" onClick={() => setDeleteOpen(true)}>
             Konto und alle Daten endgültig löschen
           </Button>
-        </div>
+        </CardActions>
       </Section>
       <Dialog
         open={deleteOpen}
@@ -210,76 +205,159 @@ export function AccountPage() {
               lässt sich nicht rückgängig machen. Lade vorher unter „Daten & Sync“ eine Sicherung herunter.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody>
-            <div className="grid gap-1.5">
-              <Label htmlFor="delete-pw">Passwort zur Bestätigung</Label>
-              <Input
-                id="delete-pw"
+          <form
+            id="delete-account"
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (deletePassword && !leaving) void deleteAccount();
+            }}
+          >
+            <DialogBody>
+              <UsernameHint email={session.user.email} />
+              <TextField
+                label="Passwort zur Bestätigung"
                 type="password"
                 autoComplete="current-password"
+                enterKeyHint="go"
                 value={deletePassword}
-                onChange={(e) => setDeletePassword(e.target.value)}
+                onChange={setDeletePassword}
               />
-            </div>
-          </DialogBody>
+            </DialogBody>
+          </form>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)}>
               Abbrechen
             </Button>
             <Button
+              type="submit"
+              form="delete-account"
               variant="destructive"
-              disabled={!deletePassword || leaving}
-              onClick={() => void deleteAccount()}
+              disabled={!deletePassword}
+              busy={leaving}
             >
               Konto endgültig löschen
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirm === 'wipe' ? 'Gerätedaten löschen?' : 'Abmelden?'}</DialogTitle>
-            <DialogDescription>
-              {confirm === 'wipe'
-                ? wipeWarning(local)
-                : sync.pending > 0
-                  ? `Deine Daten bleiben auf diesem Gerät; ${sync.pending} Änderung(en) werden nach der nächsten Anmeldung hochgeladen.`
-                  : 'Deine Daten bleiben auf diesem Gerät.'}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(null)}>
-              Abbrechen
-            </Button>
-            <Button
-              variant={confirm === 'wipe' ? 'destructive' : 'default'}
-              disabled={leaving}
-              onClick={async () => {
-                setLeaving(true);
-                try {
-                  // Wiping with changes or photos not uploaded: one last upload attempt; the person
-                  // decides on failure.
-                  if (confirm === 'wipe' && local && hasUploads(local)) {
-                    const ok = await (engine?.sync() ?? Promise.reject(new Error('no session'))).then(
-                      () => true,
-                      () => false,
-                    );
-                    if (!ok && !window.confirm('Hochladen nicht möglich. Trotzdem löschen?')) return;
-                  }
-                  await signOut({ wipeLocal: confirm === 'wipe' });
-                  await navigate({ to: '/login' });
-                } finally {
-                  setLeaving(false);
-                }
-              }}
-            >
-              {confirm === 'wipe' ? 'Löschen und abmelden' : 'Abmelden'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(o) => !o && closeConfirm()}
+        title={confirm === 'wipe' ? 'Gerätedaten löschen?' : 'Abmelden?'}
+        description={
+          uploadFailed
+            ? 'Hochladen nicht möglich. Was noch nicht hochgeladen ist, geht verloren.'
+            : confirm === 'wipe'
+              ? wipeWarning(local)
+              : pending > 0
+                ? `Deine Daten bleiben auf diesem Gerät; ${fmt0(pending)} ${pending === 1 ? 'Änderung wird' : 'Änderungen werden'} nach der nächsten Anmeldung hochgeladen.`
+                : 'Deine Daten bleiben auf diesem Gerät.'
+        }
+        confirmLabel={
+          uploadFailed ? 'Trotzdem löschen' : confirm === 'wipe' ? 'Löschen und abmelden' : 'Abmelden'
+        }
+        destructive={confirm === 'wipe'}
+        onConfirm={leave}
+      />
     </Page>
+  );
+}
+
+/**
+ * "Passwort ändern" (plan V4): current and new password, "Speichern". Other devices are signed out by
+ * the server; the toast says so.
+ */
+function PasswordDialog({
+  open,
+  onOpenChange,
+  email,
+  onChanged,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  email: string;
+  /** After the server took the new password (the other devices are signed out now). */
+  onChanged: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        {/* A new form per opening starts empty. */}
+        <PasswordForm
+          key={String(open)}
+          email={email}
+          onClose={() => onOpenChange(false)}
+          onChanged={onChanged}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PasswordForm({
+  email,
+  onClose,
+  onChanged,
+}: {
+  email: string;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const { busy, run } = useSubmitting();
+  const nextValid = credentialsSchema.shape.password.safeParse(next).success;
+  const valid = current.length > 0 && nextValid;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return;
+    void run(async () => {
+      await endpoints.changePassword(current, next);
+      notify.success('Passwort geändert. Andere Geräte wurden abgemeldet');
+      onChanged();
+      onClose();
+    });
+  }
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Passwort ändern</DialogTitle>
+      </DialogHeader>
+      <form id="change-password" className="contents" onSubmit={submit}>
+        <DialogBody>
+          <UsernameHint email={email} />
+          <TextField
+            label="Aktuelles Passwort"
+            name="current-password"
+            type="password"
+            autoComplete="current-password"
+            enterKeyHint="next"
+            autoFocus
+            value={current}
+            onChange={setCurrent}
+          />
+          <TextField
+            label="Neues Passwort"
+            name="new-password"
+            type="password"
+            autoComplete="new-password"
+            enterKeyHint="done"
+            hint="Mindestens 8 Zeichen"
+            value={next}
+            onChange={setNext}
+          />
+        </DialogBody>
+      </form>
+      <DialogFooter>
+        <Button variant="outline" disabled={busy} onClick={onClose}>
+          Abbrechen
+        </Button>
+        <Button type="submit" form="change-password" disabled={!valid} busy={busy}>
+          Speichern
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 

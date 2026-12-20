@@ -568,12 +568,78 @@ export async function chooseMealName(
   });
 }
 
-/** Takes a name out of the picker. Meals that carry it keep it. */
-export async function removeOwnMealName(db: UserDb, name: string): Promise<void> {
-  await db.transaction('rw', [db.settings, db.outbox], async () => {
+/**
+ * Adds an own name for the picker (Mehr → Mahlzeiten-Namen). `known` when it is a standard name or
+ * already listed, `full` at `MAX_CUSTOM_MEAL_NAMES`; nothing is written then.
+ */
+export async function addOwnMealName(db: UserDb, chosen: string): Promise<'added' | 'known' | 'full'> {
+  const name = chosen.trim();
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
     const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
     const own = ownMealNames(settings);
+    const known = [...settings.mealNames, EXTRA_MEAL_NAME, ...own].some((n) => sameMealName(n, name));
+    if (!name || known) return 'known';
+    if (own.length >= MAX_CUSTOM_MEAL_NAMES) return 'full';
+    await saveSettings(db, { customMealNames: [...own, name] });
+    return 'added';
+  });
+}
+
+/** Takes a name out of the picker. Meals that carry it keep it. */
+export async function removeOwnMealName(db: UserDb, name: string): Promise<number> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    const own = ownMealNames(settings);
+    const index = own.findIndex((n) => sameMealName(n, name));
+    if (index < 0) return -1;
     await saveSettings(db, { customMealNames: own.filter((n) => !sameMealName(n, name)) });
+    return index;
+  });
+}
+
+/**
+ * Undo of `removeOwnMealName`: the name back at its place. `known` when it is there again (nothing to
+ * do), `full` when the list reached `MAX_CUSTOM_MEAL_NAMES` meanwhile; nothing is written then.
+ */
+export async function restoreOwnMealName(
+  db: UserDb,
+  name: string,
+  index: number,
+): Promise<'restored' | 'known' | 'full'> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    const own = ownMealNames(settings);
+    const known = [...settings.mealNames, EXTRA_MEAL_NAME, ...own].some((n) => sameMealName(n, name));
+    if (known) return 'known';
+    if (own.length >= MAX_CUSTOM_MEAL_NAMES) return 'full';
+    const at = Math.min(Math.max(index, 0), own.length);
+    await saveSettings(db, { customMealNames: [...own.slice(0, at), name, ...own.slice(at)] });
+    return 'restored';
+  });
+}
+
+/**
+ * Renames an own name of the picker in place (Mehr → Mahlzeiten-Namen); meals that carry the old name
+ * keep it. `known` when the new name is a standard name or another own name (compared like
+ * `addOwnMealName`; the same name in another spelling is a correction of itself), `missing` when the
+ * old one is no longer listed; nothing is written then. Its own undo is the same call reversed.
+ */
+export async function renameOwnMealName(
+  db: UserDb,
+  from: string,
+  to: string,
+): Promise<'renamed' | 'known' | 'missing'> {
+  const name = to.trim();
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    const own = ownMealNames(settings);
+    const index = own.findIndex((n) => sameMealName(n, from));
+    if (index < 0) return 'missing';
+    const others = [...settings.mealNames, EXTRA_MEAL_NAME, ...own.filter((_, i) => i !== index)];
+    if (!name || others.some((n) => sameMealName(n, name))) return 'known';
+    if (own[index] === name) return 'renamed';
+    await saveSettings(db, { customMealNames: own.map((n, i) => (i === index ? name : n)) });
+    return 'renamed';
   });
 }
 
@@ -591,6 +657,123 @@ export async function saveStandardMealNames(db: UserDb, names: readonly string[]
       legacyMealNames: settings.legacyMealNames ?? settings.mealNames,
     });
   });
+}
+
+/** What a rename of an own meal name changed, for its undo (`undoRenameOwnMealName`). */
+export interface OwnMealNameRename {
+  from: string;
+  to: string;
+}
+
+/**
+ * Undo of `renameOwnMealName`: the old name back at the place of the new one, in one transaction.
+ * `changed` when the new name is no longer listed in that spelling (renamed again or removed since),
+ * `known` when the old name is a standard name or another own name meanwhile; nothing is written then.
+ */
+export async function undoRenameOwnMealName(
+  db: UserDb,
+  rename: OwnMealNameRename,
+): Promise<'restored' | 'changed' | 'known'> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    const own = ownMealNames(settings);
+    const index = own.indexOf(rename.to);
+    if (index < 0) return 'changed';
+    const others = [...settings.mealNames, EXTRA_MEAL_NAME, ...own.filter((_, i) => i !== index)];
+    if (others.some((n) => sameMealName(n, rename.from))) return 'known';
+    await saveSettings(db, { customMealNames: own.map((n, i) => (i === index ? rename.from : n)) });
+    return 'restored';
+  });
+}
+
+/** What a rename of a standard meal name changed, for its undo (`undoRenameStandardMealName`). */
+export interface StandardMealNameRename {
+  index: number;
+  from: string;
+  to: string;
+  /** `legacyMealNames` before the rename (null until the first rename of a standard name). */
+  legacy: string[] | null;
+}
+
+/**
+ * Renames standard meal `index` alone and answers what it changed (for the undo), or null when
+ * nothing was written (index out of range, empty or unchanged name). Read and written in one
+ * transaction, so a rename of another standard name on another device is kept.
+ */
+export async function renameStandardMealNameWithUndo(
+  db: UserDb,
+  index: number,
+  name: string,
+): Promise<StandardMealNameRename | null> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    const to = name.trim();
+    const from = settings.mealNames[index];
+    if (!to || from === undefined || from === to) return null;
+    const legacy = settings.legacyMealNames ? [...settings.legacyMealNames] : null;
+    await saveStandardMealNames(
+      db,
+      settings.mealNames.map((n, i) => (i === index ? to : n)),
+    );
+    return { index, from, to, legacy };
+  });
+}
+
+/**
+ * Undo of `renameStandardMealNameWithUndo`, in one transaction: the old name back at its index, but
+ * only while that index still carries the new name (false otherwise, nothing written). The first
+ * rename stored `legacyMealNames`; it goes back to null when the names are again exactly those it
+ * stored, so a rename of another standard name made since keeps the names its old days read.
+ */
+export async function undoRenameStandardMealName(
+  db: UserDb,
+  rename: StandardMealNameRename,
+): Promise<boolean> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    if (settings.mealNames[rename.index] !== rename.to) return false;
+    const mealNames = settings.mealNames.map((n, i) => (i === rename.index ? rename.from : n));
+    const current = settings.legacyMealNames ?? null;
+    const backToNone =
+      rename.legacy === null &&
+      current !== null &&
+      current.length === mealNames.length &&
+      current.every((n, i) => n === mealNames[i]);
+    await saveSettings(db, { mealNames, legacyMealNames: backToNone ? null : current });
+    return true;
+  });
+}
+
+/**
+ * "Standard-Namen wiederherstellen": the default names again. Returns the names they replace, read in
+ * the transaction (for the undo), or null when the defaults were set already.
+ */
+export async function resetStandardMealNames(db: UserDb): Promise<string[] | null> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    if (isDefaultMealNames(settings.mealNames)) return null;
+    const before = [...settings.mealNames];
+    await saveStandardMealNames(db, DEFAULT_MEAL_NAMES);
+    return before;
+  });
+}
+
+/**
+ * Undo of `resetStandardMealNames`: the names from before, but only while the defaults still hold.
+ * A rename made since (here or on another device) is kept. False when nothing was written.
+ */
+export async function undoResetStandardMealNames(db: UserDb, before: readonly string[]): Promise<boolean> {
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
+    const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
+    if (!isDefaultMealNames(settings.mealNames)) return false;
+    await saveStandardMealNames(db, before);
+    return true;
+  });
+}
+
+/** The standard names are the defaults. */
+export function isDefaultMealNames(names: readonly string[]): boolean {
+  return names.length === DEFAULT_MEAL_NAMES.length && names.every((n, i) => n === DEFAULT_MEAL_NAMES[i]);
 }
 
 /** Sets the time of a meal. `timeEdited` is false only when undoing the first change. */

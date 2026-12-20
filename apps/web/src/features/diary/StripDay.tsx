@@ -55,9 +55,11 @@ export function stripDayClass({
   const verdict = verdictOf(mark, variant);
   const field = isField(variant) && !selected && verdict;
   return cn(
-    'relative flex h-14 flex-col items-center justify-center overflow-hidden rounded-xl text-xs',
+    'relative flex h-14 flex-col items-center justify-center overflow-hidden rounded-lg text-xs',
     selected && 'bg-primary text-primary-foreground',
-    !selected && today && 'font-semibold text-primary',
+    !selected && today && 'font-semibold',
+    // Red today text reads on the ground only: on a tinted field today stays bold in the text colour.
+    !selected && today && !field && 'text-primary',
     field && (verdict === 'ok' ? 'bg-strip-ok' : FIELD_OVER[mark!.level ?? 1]),
   );
 }
@@ -113,7 +115,7 @@ export function StripDay({
   const trainingDot = training && (variant === 'dots' || variant === 'ring' || variant === 'field');
   return (
     <>
-      <span aria-hidden className={cn('opacity-80', selected && 'opacity-100', ringed && 'leading-[15px]')}>
+      <span aria-hidden className={cn(ringed && 'leading-4')}>
         {weekday}
       </span>
       {ringed ? (
@@ -123,13 +125,18 @@ export function StripDay({
           aria-hidden
           className={cn(
             'tabular text-base font-semibold',
-            variant === 'field' && verdict === 'over' && !selected && 'text-strip-over-num',
+            // The darkest red field (`--strip-over-3`) keeps the text colour: the red number would not read.
+            variant === 'field' &&
+              verdict === 'over' &&
+              !selected &&
+              (mark?.level ?? 1) < 3 &&
+              'text-strip-over-num',
           )}
         >
           {day}
         </span>
       )}
-      <span aria-hidden className="mt-0.5 flex h-1 gap-[3px]">
+      <span aria-hidden className="mt-0.5 flex h-1 gap-0.75">
         {foodDot && (
           <span
             data-dot="food"
@@ -143,10 +150,10 @@ export function StripDay({
           aria-hidden
           data-mark="frame"
           className={cn(
-            'pointer-events-none absolute rounded-[inherit] border-2',
+            'pointer-events-none absolute border-2',
             selected
-              ? 'inset-[2px] rounded-[calc(var(--radius-xl)-2px)] border-primary-foreground'
-              : 'inset-0 border-exercise',
+              ? 'inset-0.5 rounded-md border-primary-foreground'
+              : 'inset-0 rounded-lg border-exercise',
           )}
         />
       )}
@@ -154,7 +161,7 @@ export function StripDay({
         <span
           aria-hidden
           data-mark="foot"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[5px] bg-exercise"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-1.25 bg-exercise"
         />
       )}
     </>
@@ -194,11 +201,7 @@ function DayRing({
                 {...at}
                 data-mark="ring"
                 strokeWidth={2.5}
-                className={
-                  selected
-                    ? 'stroke-[color-mix(in_oklch,var(--primary-foreground)_30%,transparent)]'
-                    : 'stroke-strip-track'
-                }
+                className={selected ? 'stroke-primary-foreground/30' : 'stroke-strip-track'}
               />
               <circle
                 {...at}
@@ -209,7 +212,7 @@ function DayRing({
                   selected
                     ? verdict === 'ok'
                       ? 'stroke-primary-foreground'
-                      : 'stroke-[color-mix(in_oklch,var(--primary-foreground)_55%,transparent)]'
+                      : 'stroke-primary-foreground/55'
                     : verdict === 'ok'
                       ? 'stroke-good'
                       : 'stroke-strip-over-ring-1'
@@ -243,7 +246,7 @@ function DayRing({
           )}
         </g>
       </svg>
-      <span className={cn('tabular relative leading-none font-semibold', arc ? 'text-[13px]' : 'text-sm')}>
+      <span className={cn('tabular relative leading-none font-semibold', arc ? 'text-caption' : 'text-sm')}>
         {day}
       </span>
     </span>

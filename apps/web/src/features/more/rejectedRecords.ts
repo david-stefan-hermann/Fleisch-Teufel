@@ -19,6 +19,7 @@ export const TABLE_LABELS: Record<string, string> = {
   exerciseTypes: 'Eigene Sportarten',
   exerciseTemplates: 'Trainings (gespeichert)',
   settings: 'Einstellungen',
+  progressPhotos: 'Fortschrittsfotos',
 };
 
 /** One record of a table, for the list of refused records. */
@@ -35,6 +36,7 @@ const TABLE_ITEM: Record<string, string> = {
   exerciseTypes: 'Eigene Sportart',
   exerciseTemplates: 'Gespeichertes Training',
   settings: 'Einstellungen',
+  progressPhotos: 'Fortschrittsfoto',
 };
 
 /** "Doppelter Tageseintrag, gehört zu s:2026-11-10", "Ungültige Werte (kcal)". */

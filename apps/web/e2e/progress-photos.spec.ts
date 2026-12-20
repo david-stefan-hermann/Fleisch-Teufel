@@ -84,7 +84,7 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(page.getByRole('button', { name: 'Tag und Uhrzeit: Fr. 27.11. · 09:42' })).toBeVisible();
 
   // Pose: a chip sets it, "+ Pose" makes a new one and sets it at once.
-  const poses = page.getByRole('group', { name: 'Pose' });
+  const poses = page.getByRole('group', { name: 'Pose', exact: true });
   await poses.getByRole('button', { name: 'Hinten' }).click();
   await expect(poses.getByRole('button', { name: 'Hinten' })).toHaveAttribute('aria-pressed', 'true');
   await poses.getByRole('button', { name: 'Pose', exact: true }).click();
@@ -102,7 +102,6 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(page).toHaveURL(/\/settings\/poses$/);
   await expect(page.getByText('Lat-Spread')).toBeVisible();
   await page.getByRole('button', { name: '„Hinten“ löschen' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Hinten', { exact: true })).toHaveCount(0);
   await page.goto(photoUrl);
   await expect(poses.getByRole('button', { name: 'Hinten' })).toHaveAttribute('aria-pressed', 'true');
@@ -121,7 +120,9 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await page.getByRole('button', { name: 'Löschen' }).click();
   await page.goto('/settings/trash');
   const trash = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Fotos' }) });
-  await expect(trash.getByText('Fr. 27.11. · 09:42')).toBeVisible();
+  await expect(trash.getByText('Fr. 27.11.', { exact: true })).toBeVisible();
+  await expect(trash.getByText(/^09:42( · |$)/)).toBeVisible();
+  await expect(trash.getByText(/^gelöscht am/)).toBeVisible();
   await expect(trash.getByRole('img', { name: 'Foto verborgen' })).toBeVisible();
   await trash.getByRole('button', { name: /wiederherstellen$/ }).click();
   await expect(page.getByText(/^Foto vom Fr\. 27\.11\. wiederhergestellt$/)).toBeVisible();

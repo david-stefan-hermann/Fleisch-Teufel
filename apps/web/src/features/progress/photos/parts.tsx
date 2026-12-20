@@ -1,27 +1,18 @@
-import { Check, Eye, EyeOff, Loader2, Plus, Upload } from 'lucide-react';
+import { IconAdd, IconCheck, IconHide, IconShow, IconUpload } from '@/components/icons';
 import { useNavigate } from '@tanstack/react-router';
 import { useDb } from '@/app/session';
 import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { toggleRevealed, useRevealed } from './reveal';
 import { pickProgressPhotos, useUploadQueue } from './upload';
 
 /** "Gesichert": both images are on the server and the record went up. */
 export function SavedBadge({ className }: { className?: string }) {
   return (
-    <Badge variant="secondary" className={cn('px-1.5 py-0 text-[11px] text-good-text', className)}>
-      <Check aria-hidden />
+    <Badge variant="good" className={className}>
+      <IconCheck aria-hidden />
       Gesichert
-    </Badge>
-  );
-}
-
-/** A small grey tag (pose, "Dateidatum"). */
-export function InfoBadge({ children, className }: { children: string; className?: string }) {
-  return (
-    <Badge variant="secondary" className={cn('px-1.5 py-0 text-[11px] font-normal', className)}>
-      {children}
     </Badge>
   );
 }
@@ -37,33 +28,35 @@ export function RevealButton() {
       aria-label={revealed ? 'Fotos verbergen' : 'Fotos zeigen'}
       aria-pressed={revealed}
     >
-      {revealed ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+      {revealed ? <IconHide aria-hidden /> : <IconShow aria-hidden />}
     </Button>
   );
 }
 
-/** "+": picks photos from the library and opens "Fotos hochladen" (`stay`: keeps the page, wide view). */
+/**
+ * "Fotos hochladen": picks photos from the library. On the phone the "+" of the photos card opens the
+ * page "Fotos" with them; in the wide view (`stay`) a button with the word that keeps its page and
+ * turns its icon while photos are read and stored.
+ */
 export function AddPhotosButton({ stay = false }: { stay?: boolean }) {
   const db = useDb();
   const navigate = useNavigate();
-  // The wide view stays on its page: the icon turns while photos are read and stored.
   const busy = useUploadQueue().waiting > 0;
+  if (stay)
+    return (
+      <Button variant="outline" onClick={() => pickProgressPhotos(db)}>
+        {busy ? <Spinner /> : <IconUpload aria-hidden />}
+        Fotos hochladen
+      </Button>
+    );
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label="Fotos hochladen"
-      onClick={() =>
-        pickProgressPhotos(db, stay ? undefined : () => void navigate({ to: '/progress/photos' }))
-      }
+      onClick={() => pickProgressPhotos(db, () => void navigate({ to: '/progress/photos' }))}
     >
-      {!stay ? (
-        <Plus aria-hidden />
-      ) : busy ? (
-        <Loader2 aria-hidden className="motion-safe:animate-spin" />
-      ) : (
-        <Upload aria-hidden />
-      )}
+      <IconAdd aria-hidden />
     </Button>
   );
 }

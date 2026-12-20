@@ -1,3 +1,5 @@
+import { TextLink } from '@/components/tappable';
+import { ChoiceList } from '@/components/ChoiceList';
 import {
   ACTIVITY_LABELS_DE,
   ageOn,
@@ -20,25 +22,27 @@ import {
 } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { choiceHoverClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { Footnote } from '@/components/Footnote';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { Stat, StatGrid } from '@/components/StatGrid';
 import { MacroPlanPicker } from '@/components/MacroPlanPicker';
 import { NumberField } from '@/components/NumberField';
-import { Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { initialPlan } from './goalPlan';
+import { DateField } from '@/components/DateField';
+import { Field } from '@/components/Field';
+import { Stepper } from '@/components/Stepper';
+import { RangeSwitch } from '@/components/RangeSwitch';
+import { initialPlan, SEX_OPTIONS } from './goalPlan';
 import { saveOnboarding } from './saveOnboarding';
-import { DEFAULT_SETTINGS, useSettings, useWeights } from '@/hooks/data';
+import { useSettings, useWeights } from '@/hooks/data';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { today as todayOf } from '@/lib/day';
 import { fmt0, fmt1, fmt2, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 const STEPS = ['Profil', 'Aktivität', 'Ziel', 'Ergebnis'] as const;
 
@@ -91,6 +95,8 @@ function OnboardingForm({
   const [fat, setFat] = useState<number | null>(null);
   const [carbs, setCarbs] = useState<number | null>(null);
   const [plan, setPlanState] = useState<MacroPlan>(() => initialPlan(settings, goalKind, known));
+  // False while a field of the own macro split holds a value it refuses (the plan keeps the last valid one).
+  const [planValid, setPlanValid] = useState(true);
 
   const age = birthDate ? ageOn(birthDate, today) : null;
   const profileValid =
@@ -115,6 +121,7 @@ function OnboardingForm({
   function chooseGoal(kind: GoalKind) {
     setGoalKind(kind);
     setPlanState(planFromPreset(GOALS[kind].preset));
+    setPlanValid(true);
   }
 
   function applyMacros(kcalTarget: number, p: MacroPlan) {
@@ -138,7 +145,6 @@ function OnboardingForm({
   async function finish() {
     if (!profileValid || kcal === null || protein === null || fat === null || carbs === null) return;
     await saveOnboarding(db, {
-      base: known ? settings : DEFAULT_SETTINGS,
       profile: {
         sex,
         birthDate,
@@ -152,7 +158,7 @@ function OnboardingForm({
       target: { kcal, proteinG: protein, fatG: fat, carbsG: carbs },
       today,
     });
-    toast.success('Ziele gespeichert');
+    notify.success('Ziele gespeichert');
     // Never back into the finished form.
     await navigate({ to: '/', replace: true });
   }
@@ -165,134 +171,130 @@ function OnboardingForm({
   // Weeks to the target only when the goal points towards it (losing with a target above = never).
   const toGo = targetWeight !== null && weight !== null ? targetWeight - weight : null;
   const weeks = toGo !== null && rate !== 0 && Math.sign(toGo) === Math.sign(rate) ? toGo / rate : null;
-  const profileHint =
-    age !== null && (age < 14 || age > 110)
-      ? 'Der Rechner gilt für 14 bis 110 Jahre.'
-      : height !== null && (height < 120 || height > 230)
-        ? 'Größe zwischen 120 und 230 cm.'
-        : weight !== null && (weight < 30 || weight > 300)
-          ? 'Gewicht zwischen 30 und 300 kg.'
-          : null;
+  // Each mistake stands under its field.
+  const ageError = age !== null && (age < 14 || age > 110) ? 'Der Rechner gilt für 14 bis 110 Jahre' : null;
+  const heightError = height !== null && (height < 120 || height > 230) ? 'Zwischen 120 und 230 cm' : null;
+  const weightError = weight !== null && (weight < 30 || weight > 300) ? 'Zwischen 30 und 300 kg' : null;
 
   return (
-    <Page title="Ziele einrichten" back withTabBar={false}>
-      <ol className="mb-4 grid grid-cols-4 gap-2" aria-label="Fortschritt">
-        {STEPS.map((s, i) => (
-          <li
-            key={s}
-            aria-current={i === step ? 'step' : undefined}
-            className="grid gap-1 text-center text-xs"
-          >
-            <span className={cn('h-1.5 rounded-full', i <= step ? 'bg-primary' : 'bg-muted')} />
-            <span className={i === step ? 'font-semibold' : 'text-muted-foreground'}>{s}</span>
-          </li>
-        ))}
-      </ol>
+    <Page
+      title="Ziele einrichten"
+      back
+      footer={
+        <div className="flex gap-3">
+          {step > 0 && (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => {
+                // The picker mounts anew with the plan's (valid) values when this step shows again.
+                setPlanValid(true);
+                setStep(step - 1);
+              }}
+            >
+              Zurück
+            </Button>
+          )}
+          {step < 3 ? (
+            <Button size="lg" className="flex-1" disabled={!canNext} onClick={next}>
+              Weiter
+            </Button>
+          ) : (
+            <Button
+              size="lg"
+              className="flex-1"
+              disabled={busy || !planValid}
+              onClick={() => void run(finish)}
+            >
+              Ziele speichern
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <Stepper steps={STEPS} current={step} className="mb-4" />
 
       {step === 0 && (
         <Section>
-          <div className="grid gap-4 p-4">
-            <div className="grid gap-1.5">
-              <span className="text-sm font-medium">Geschlecht (für die Grundumsatz-Formel)</span>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                value={sex ?? ''}
-                onValueChange={(v) => v && setSex(v as Sex)}
-                className="w-full"
-              >
-                <ToggleGroupItem value="male" className="flex-1">
-                  Männlich
-                </ToggleGroupItem>
-                <ToggleGroupItem value="female" className="flex-1">
-                  Weiblich
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="birth">Geburtsdatum</Label>
-              <Input
-                id="birth"
-                type="date"
-                autoComplete="bday"
-                value={birthDate}
-                max={today}
-                onChange={(e) => setBirthDate(e.target.value)}
-              />
-              {age !== null && <p className="text-xs text-muted-foreground">{age} Jahre</p>}
-            </div>
+          <SectionBody>
+            <Field label="Geschlecht (für die Grundumsatz-Formel)">
+              {(labelId) => (
+                <RangeSwitch aria-labelledby={labelId} options={SEX_OPTIONS} value={sex} onChange={setSex} />
+              )}
+            </Field>
+            <DateField
+              label="Geburtsdatum"
+              autoComplete="bday"
+              clearable
+              value={birthDate}
+              error={ageError}
+              onChange={(v) => setBirthDate(v ?? '')}
+              hint={age !== null ? `${age} Jahre` : undefined}
+            />
             <div className="grid grid-cols-2 items-start gap-3">
-              <NumberField label="Größe" unit="cm" value={height} onValueChange={setHeight} integer />
-              <NumberField label="Aktuelles Gewicht" unit="kg" value={weight} onValueChange={setWeight} />
+              <NumberField
+                label="Größe"
+                unit="cm"
+                value={height}
+                onValueChange={setHeight}
+                error={heightError}
+                integer
+              />
+              <NumberField
+                label="Aktuelles Gewicht"
+                unit="kg"
+                value={weight}
+                onValueChange={setWeight}
+                error={weightError}
+              />
             </div>
-          </div>
+          </SectionBody>
         </Section>
       )}
 
       {step === 1 && (
         <Section title="Wie aktiv ist dein Alltag, ohne Sport?">
-          <div className="grid gap-2 px-4 pb-4" role="radiogroup" aria-label="Aktivität">
-            {(Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => (
-              <button
-                key={a}
-                type="button"
-                role="radio"
-                aria-checked={activity === a}
-                onClick={() => setActivity(a)}
-                className={cn(
-                  'rounded-xl border p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                  activity === a ? 'border-primary bg-primary/5' : choiceHoverClass,
-                )}
-              >
-                <div className="font-medium">{ACTIVITY_LABELS_DE[a].title}</div>
-                <div className="text-sm text-muted-foreground">{ACTIVITY_LABELS_DE[a].hint}</div>
-              </button>
-            ))}
-          </div>
+          <ChoiceList
+            label="Aktivität"
+            value={activity}
+            onChange={setActivity}
+            options={(Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => ({
+              value: a,
+              title: ACTIVITY_LABELS_DE[a].title,
+              hint: ACTIVITY_LABELS_DE[a].hint,
+            }))}
+          />
         </Section>
       )}
 
       {step === 2 && (
         <>
           <Section>
-            <div className="grid gap-2 p-4" role="radiogroup" aria-label="Ziel">
-              {GOAL_KINDS.map((k) => {
+            <ChoiceList
+              label="Ziel"
+              value={goalKind}
+              onChange={chooseGoal}
+              options={GOAL_KINDS.map((k) => {
                 const g = goalFor(k);
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={goalKind === k}
-                    onClick={() => chooseGoal(k)}
-                    className={cn(
-                      'flex items-center gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                      goalKind === k ? 'border-primary bg-primary/5' : choiceHoverClass,
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium">{GOAL_LABELS_DE[k].title}</div>
-                      {GOAL_LABELS_DE[k].hint && (
-                        <div className="text-sm text-muted-foreground">{GOAL_LABELS_DE[k].hint}</div>
-                      )}
-                    </div>
-                    <div className="tabular shrink-0 text-right text-sm text-muted-foreground">
-                      {k === 'maintain' ? (
-                        '±0'
-                      ) : (
-                        <>
-                          <div>{signed(rateOf(k), fmt2)} kg pro Woche</div>
-                          {g && <div>{signed(g.kcal - g.tdee, fmt0)} kcal</div>}
-                        </>
-                      )}
-                    </div>
-                  </button>
-                );
+                return {
+                  value: k,
+                  title: GOAL_LABELS_DE[k].title,
+                  hint: GOAL_LABELS_DE[k].hint,
+                  trailing:
+                    k === 'maintain' ? (
+                      '±0'
+                    ) : (
+                      <>
+                        <span className="block">{signed(rateOf(k), fmt2)} kg pro Woche</span>
+                        {g && <span className="block">{signed(g.kcal - g.tdee, fmt0)} kcal</span>}
+                      </>
+                    ),
+                };
               })}
-            </div>
+            />
           </Section>
           <Section>
-            <div className="grid gap-2 p-4">
+            <SectionBody className="gap-2">
               <NumberField
                 label="Zielgewicht (optional)"
                 unit="kg"
@@ -300,16 +302,18 @@ function OnboardingForm({
                 onValueChange={setTargetWeight}
               />
               {toGo !== null && Math.abs(toGo) >= 0.1 && (
-                <div className="flex items-baseline justify-between text-sm">
-                  <span className="text-muted-foreground">Dauer</span>
-                  <span className="tabular">
-                    {weeks !== null && weeks < 300
-                      ? `frühestens in ${fmt0(Math.max(1, Math.ceil(weeks)))} Wochen`
-                      : NO_VALUE}
-                  </span>
-                </div>
+                <KeyValueList dense>
+                  <KeyValueRow
+                    label="Dauer"
+                    value={
+                      weeks !== null && weeks < 300
+                        ? `frühestens in ${fmt0(Math.max(1, Math.ceil(weeks)))} Wochen`
+                        : NO_VALUE
+                    }
+                  />
+                </KeyValueList>
               )}
-            </div>
+            </SectionBody>
           </Section>
         </>
       )}
@@ -317,45 +321,45 @@ function OnboardingForm({
       {step === 3 && goal && (
         <>
           <Section>
-            <dl className="tabular grid grid-cols-3 gap-2 p-4 text-center">
-              <div>
-                <dt className="text-xs text-muted-foreground">Grundumsatz</dt>
-                <dd className="text-lg font-semibold">{fmt0(goal.bmr)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Gesamtumsatz</dt>
-                <dd className="text-lg font-semibold">{fmt0(goal.tdee)}</dd>
-                {goal.source === 'data' && (
-                  <dd>
-                    <Badge variant="secondary">aus deinen Daten</Badge>
-                  </dd>
-                )}
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Ziel</dt>
-                <dd className="text-lg font-bold text-primary">{fmt0(goal.kcal)}</dd>
-                {goal.clamped && (
-                  <dd>
-                    <Badge variant="outline" className="text-warn-text">
-                      {goal.clamped === 'deficit' ? 'Defizit begrenzt' : 'Untergrenze'}
-                    </Badge>
-                  </dd>
-                )}
-              </div>
-            </dl>
-            <p className="px-4 pb-4 text-xs text-muted-foreground">
+            <SectionBody>
+              <StatGrid columns={3}>
+                <Stat label="Grundumsatz" value={fmt0(goal.bmr)} />
+                <Stat
+                  label="Gesamtumsatz"
+                  value={fmt0(goal.tdee)}
+                  sub={goal.source === 'data' && <Badge variant="secondary">aus deinen Daten</Badge>}
+                />
+                <Stat
+                  label="Ziel"
+                  value={fmt0(goal.kcal)}
+                  tone="primary"
+                  sub={
+                    goal.clamped && (
+                      <Badge variant="warn">
+                        {goal.clamped === 'deficit' ? 'Defizit begrenzt' : 'Untergrenze'}
+                      </Badge>
+                    )
+                  }
+                />
+              </StatGrid>
+            </SectionBody>
+            <Footnote className="px-4 pb-4">
               {formulaTdee !== null
                 ? `Aus Essen und Gewichtstrend der letzten ${EXPENDITURE_WINDOW_DAYS} Tage · Formel ${fmt0(formulaTdee)} kcal`
                 : 'Mifflin-St Jeor × Aktivitätsfaktor, plus/minus 7700 kcal je kg Wochenziel.'}
-            </p>
+            </Footnote>
           </Section>
           <Section title="Makro-Verteilung">
-            <div className="px-4 pb-4">
-              <MacroPlanPicker plan={plan} onChange={setPlan} kcal={kcal ?? goal.kcal} weightKg={weight} />
-            </div>
+            <MacroPlanPicker
+              plan={plan}
+              onChange={setPlan}
+              onValidChange={setPlanValid}
+              kcal={kcal ?? goal.kcal}
+              weightKg={weight}
+            />
           </Section>
           <Section title="Tagesziele (anpassbar)">
-            <div className="grid gap-3 px-4 pb-4">
+            <SectionBody>
               <NumberField label="Kalorien" unit="kcal" value={kcal} onValueChange={setKcal} integer />
               <div className="grid grid-cols-3 gap-3">
                 <NumberField label="Protein" unit="g" value={protein} onValueChange={setProtein} integer />
@@ -368,37 +372,25 @@ function OnboardingForm({
                 carbs !== null &&
                 Math.abs(kcalFromMacros({ proteinG: protein, fatG: fat, carbsG: carbs }) - kcal) > 50 && (
                   <p className="text-xs text-warn-text">
-                    Die Makros ergeben {fmt0(kcalFromMacros({ proteinG: protein, fatG: fat, carbsG: carbs }))}{' '}
-                    kcal. Passe sie an dein Kalorienziel an.
+                    Makros ergeben {fmt0(kcalFromMacros({ proteinG: protein, fatG: fat, carbsG: carbs }))}{' '}
+                    kcal{' '}
+                    <TextLink
+                      inline
+                      onClick={() =>
+                        setKcal(Math.round(kcalFromMacros({ proteinG: protein, fatG: fat, carbsG: carbs })))
+                      }
+                    >
+                      Kalorien anpassen
+                    </TextLink>
                   </p>
                 )}
               <p className="text-xs text-muted-foreground">
                 Das sind {fmt1(protein && weight ? protein / weight : 0)} g Eiweiß pro kg Körpergewicht.
               </p>
-            </div>
+            </SectionBody>
           </Section>
         </>
       )}
-
-      <div className="mt-2 flex gap-3">
-        {step > 0 && (
-          <Button variant="outline" size="lg" onClick={() => setStep(step - 1)}>
-            Zurück
-          </Button>
-        )}
-        {step < 3 ? (
-          <div className="grid flex-1 gap-1">
-            <Button size="lg" disabled={!canNext} onClick={next}>
-              Weiter
-            </Button>
-            {step === 0 && profileHint && <p className="text-center text-xs text-warn-text">{profileHint}</p>}
-          </div>
-        ) : (
-          <Button size="lg" className="flex-1" disabled={busy} onClick={() => void run(finish)}>
-            Ziele speichern
-          </Button>
-        )}
-      </div>
     </Page>
   );
 }

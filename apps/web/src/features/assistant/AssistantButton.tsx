@@ -8,7 +8,7 @@
  * (`scale`); the gap to the screen edge counts from what is visible (ring, figure).
  */
 import { RECORD_WARN_MS } from '@ft/shared';
-import { Keyboard, X } from 'lucide-react';
+import { IconClose, IconKeyboard } from '@/components/icons';
 import {
   useEffect,
   useRef,
@@ -18,10 +18,14 @@ import {
   type ReactNode,
 } from 'react';
 import { isComposingKey } from '@/lib/keys';
+import { BOTTOM_BARS } from '@/lib/notify';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
 import { placeButton } from './place';
 import { SkinFace, skinOverhang, type SkinView } from './skins/SkinFace';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { ActionChips } from '@/components/ChoiceChips';
 
 /** The button at the smallest size. */
 const BASE = 56;
@@ -69,9 +73,8 @@ function measure(size: number) {
   const root = getComputedStyle(document.documentElement);
   // Without anything at the bottom the home indicator is the floor.
   let floor = top + height - (parseFloat(root.getPropertyValue('--safe-bottom')) || 0);
-  const obstacles = document.querySelectorAll(
-    'nav[aria-label="Hauptnavigation"], [data-page-footer], [data-sonner-toast]',
-  );
+  // The bars a toast keeps free (`BOTTOM_BARS`) and the toasts themselves.
+  const obstacles = document.querySelectorAll(`${BOTTOM_BARS}, [data-sonner-toast]`);
   for (const el of obstacles) {
     const r = el.getBoundingClientRect();
     if (r.height > 0 && r.top > top + height / 2) floor = Math.min(floor, r.top);
@@ -247,17 +250,18 @@ export function AssistantButton({
     sideButtons.push({
       key: 'keyboard',
       label: 'Tastatur',
-      icon: <Keyboard className="size-5" aria-hidden />,
+      icon: <IconKeyboard className="size-5" aria-hidden />,
       run: () => controller.keyboard(),
     });
   if (recording || typing)
     sideButtons.push({
       key: 'discard',
       label: 'Verwerfen',
-      icon: <X className="size-5" aria-hidden />,
+      icon: <IconClose className="size-5" aria-hidden />,
       run: () => controller.discard(),
     });
-  const sideH = sideButtons.length * 50;
+  // 44 px buttons, 8 px apart (`.ai-side` in index.css).
+  const sideH = sideButtons.length * 52;
   const above = y - m.minY > sideH + 8;
 
   if (hidden) return null;
@@ -282,7 +286,7 @@ export function AssistantButton({
           data-dragging={drag ? '' : undefined}
           style={{
             flexDirection: above ? 'column' : 'column-reverse',
-            transform: `translate(${x + S / 2 - 21}px, ${above ? y - sideH - 4 : y + S + 12}px)`,
+            transform: `translate(${x + S / 2 - 22}px, ${above ? y - sideH - 4 : y + S + 12}px)`,
           }}
         >
           {sideButtons.map((b) => (
@@ -375,28 +379,22 @@ function QuestionBubble({
     >
       <div className="flex items-start gap-1.5 font-semibold">
         <span className="flex-1">{bubble.text}</span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon-sm"
           aria-label="Schließen"
-          className="-mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground"
+          className="-mt-1 -mr-1 rounded-full text-muted-foreground"
           onClick={() => controller.closeBubble()}
         >
-          <X className="size-4" aria-hidden />
-        </button>
+          <IconClose aria-hidden />
+        </Button>
       </div>
       {bubble.options.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {bubble.options.map((o) => (
-            <button
-              key={o}
-              type="button"
-              className="min-h-10 rounded-full border border-border bg-secondary px-3.5 py-1.5 font-semibold text-secondary-foreground"
-              onClick={() => controller.answer(o)}
-            >
-              {o}
-            </button>
-          ))}
-        </div>
+        <ActionChips
+          label="Antworten"
+          className="mt-2.5"
+          items={bubble.options.map((o) => ({ label: o, onClick: () => controller.answer(o) }))}
+        />
       )}
       {state.phase === 'listening' && (
         <div className="ai-hear" data-on={state.hearing ? '' : undefined}>
@@ -428,9 +426,12 @@ function TextLayer({ controller, state }: { controller: AssistantController; sta
       <div className="ai-dim" onClick={() => ref.current?.focus()} />
       <div className="ai-typing">
         {text === null && <div className="ai-shimmer" />}
-        <textarea
+        <Textarea
           ref={ref}
+          autoGrow
           rows={1}
+          // The look comes from `.ai-typing textarea` (index.css): no box, ring or minimum height here.
+          className="min-h-0 rounded-none shadow-none focus-visible:ring-0"
           hidden={text === null}
           value={text ?? ''}
           enterKeyHint="send"

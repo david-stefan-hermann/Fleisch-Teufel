@@ -1,13 +1,15 @@
+import { Callout } from '@/components/Callout';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Keyboard, LoaderCircle, Search, TriangleAlert } from 'lucide-react';
+import { IconKeyboard, IconSearch } from '@/components/icons';
+import { Spinner } from '@/components/Spinner';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { MealPick } from '@/db/diaryMeals';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { DayNote } from '@/components/DayNote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
-import { Page } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { QuickEntryFields, quickEntryHasText, quickEntryValid } from '@/features/foods/QuickEntryFields';
 import { endpoints } from '@/lib/api';
@@ -104,7 +106,7 @@ export function PhotoPage() {
   const busy = analyzing || adding || logging;
   const analyzeLabel = analyzing ? (
     <>
-      <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden /> Wird analysiert…
+      <Spinner /> Wird analysiert…
     </>
   ) : shots.length > 1 ? (
     `Analysieren (${shots.length} Fotos)`
@@ -162,36 +164,29 @@ export function PhotoPage() {
           onAnalyze={(text, replaces) => void flow.analyze(text, replaces)}
         />
       ) : typing ? (
-        <div className="grid gap-3">
-          <QuickEntryFields
-            value={entry}
-            onChange={flow.setEntry}
-            disabled={analyzing || logging}
-            autoFocus
-            hint={
-              analyzing
-                ? 'Du kannst zurück ins Tagebuch gehen. Das Ergebnis wird dort eingetragen.'
-                : aiEnabled === false
-                  ? 'Der Text steht als Titel im Tagebuch. Eingetragen werden die Werte, die du angibst.'
-                  : undefined
-            }
-          />
-          {analyzing && (
-            <div className="relative h-28 overflow-hidden rounded-2xl border border-border/70 bg-muted">
+        <Section>
+          <SectionBody>
+            <QuickEntryFields
+              value={entry}
+              onChange={flow.setEntry}
+              disabled={analyzing || logging}
+              autoFocus
+            />
+            {analyzing && (
               <AnalyzingOverlay
+                box
                 title="Analysiere Beschreibung…"
                 steps={['Lese die Beschreibung', 'Suche die Lebensmittel', 'Schätze die Mengen']}
               />
-            </div>
-          )}
-        </div>
+            )}
+          </SectionBody>
+        </Section>
       ) : (
         <>
           {aiEnabled === false && (
-            <p role="alert" data-ai-avoid className="mb-4 flex gap-2 rounded-xl bg-warn/10 p-3 text-sm">
-              <TriangleAlert className="size-5 shrink-0 text-warn" aria-hidden />
+            <Callout tone="warn" role="alert" data-ai-avoid className="mb-4">
               KI-Analyse auf dem Server ausgeschaltet
-            </p>
+            </Callout>
           )}
           <CameraCapture
             busy={adding}
@@ -202,11 +197,11 @@ export function PhotoPage() {
           {/* The two other ways to log, where the thumb is: typing it in, or the food search. */}
           <div data-ai-avoid className="mt-3 grid grid-cols-2 gap-2">
             <Button variant="outline" size="lg" disabled={analyzing} onClick={openForm}>
-              <Keyboard aria-hidden /> Eingeben
+              <IconKeyboard aria-hidden /> Eingeben
             </Button>
             <Button variant="outline" size="lg" asChild>
               <Link to="/add" search={{ date, meal, dm }}>
-                <Search aria-hidden /> Suchen
+                <IconSearch aria-hidden /> Suchen
               </Link>
             </Button>
           </div>

@@ -6,7 +6,7 @@ export const CHART_W = 900;
 export const WEIGHT_H = 420;
 export const KCAL_H = 200;
 /** The photo bar sits above the plot of the weight chart. */
-export const THUMB = { w: 42, h: 56, top: 8 } as const;
+export const THUMB = { w: 44, h: 59, top: 8 } as const;
 /** Closer photo days than this (px) share one picture: the first keeps it, the points stay. */
 export const MIN_THUMB_GAP = 50;
 /** Days the forecast reaches beyond today. */

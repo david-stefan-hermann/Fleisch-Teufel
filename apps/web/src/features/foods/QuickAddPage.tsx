@@ -1,12 +1,12 @@
 import { get, N, type FoodEntry } from '@ft/shared';
 import { Navigate, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Trash2 } from 'lucide-react';
+import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { quickEntryText, saveQuickEntry } from '@/db/entries';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -14,6 +14,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import {
   QuickEntryFields,
+  quickEntryFrom,
   quickEntryValid,
   quickEntryValues,
   type QuickEntryState,
@@ -43,13 +44,15 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const [state, setState] = useState<QuickEntryState>(() => ({
-    text: quickEntryText(entry),
-    kcal: get(entry.nutrients, N.kcal),
-    protein: entry.nutrients[N.protein] ?? null,
-    carbs: entry.nutrients[N.carbs] ?? null,
-    fat: entry.nutrients[N.fat] ?? null,
-  }));
+  const [state, setState] = useState<QuickEntryState>(() =>
+    quickEntryFrom({
+      text: quickEntryText(entry),
+      kcal: get(entry.nutrients, N.kcal),
+      protein: entry.nutrients[N.protein] ?? null,
+      carbs: entry.nutrients[N.carbs] ?? null,
+      fat: entry.nutrients[N.fat] ?? null,
+    }),
+  );
   const valid = quickEntryValid(state);
   /** Leaves the page of an entry that was changed or deleted: the page before, never this one again. */
   const leave = () =>
@@ -63,7 +66,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
   async function save() {
     if (!valid) return;
     await saveQuickEntry(db, entry, quickEntryValues(state, entry.meal));
-    toast.success('Änderungen übernommen');
+    notify.success('Änderungen übernommen');
     leave();
   }
 
@@ -86,24 +89,19 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
           onClick={() =>
             void run(async () => {
               await deleteRecord(db, 'foodEntries', entry.id);
-              toast('Eintrag gelöscht', {
-                action: {
-                  label: 'Rückgängig',
-                  onClick: () => void restoreRecord(db, 'foodEntries', entry.id),
-                },
-              });
+              notify.undo(`„${entry.name}“ gelöscht`, () => void restoreRecord(db, 'foodEntries', entry.id));
               leave();
             })
           }
         >
-          <Trash2 className="text-destructive" aria-hidden />
+          <IconDelete className="text-destructive" aria-hidden />
         </Button>
       }
     >
       <Section>
-        <div className="p-4">
+        <SectionBody>
           <QuickEntryFields value={state} onChange={setState} />
-        </div>
+        </SectionBody>
       </Section>
     </Page>
   );

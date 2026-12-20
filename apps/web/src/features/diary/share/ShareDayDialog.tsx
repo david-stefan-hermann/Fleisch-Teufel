@@ -1,15 +1,15 @@
 import type { DayMeal, DaySummary, ExerciseEntry, ISODate } from '@ft/shared';
-import { Share } from 'lucide-react';
-import { useId, useState } from 'react';
-import { toast } from 'sonner';
+import { IconShare } from '@/components/icons';
+import { Spinner } from '@/components/Spinner';
+import { useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { CheckboxRow } from '@/components/ChoiceRows';
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -45,7 +45,7 @@ export interface ShareDayDialogProps {
 export function ShareDayDialog({ open, onOpenChange, ...props }: ShareDayDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         {/* A new form per opening starts again from the defaults. */}
         <ShareDayForm key={String(open)} {...props} onClose={() => onOpenChange(false)} />
       </DialogContent>
@@ -76,7 +76,7 @@ function ShareDayForm({
       setReady(file);
       return;
     }
-    if (result === 'downloaded') toast.success('Bild erstellt');
+    if (result === 'downloaded') notify.success('Bild erstellt');
     if (result !== 'aborted') onClose();
   }
 
@@ -93,30 +93,35 @@ function ShareDayForm({
     });
   }
 
-  const set = (key: keyof ShareParts) => (v: boolean | 'indeterminate') => {
+  const set = (key: keyof ShareParts) => (v: boolean) => {
     setReady(null);
-    setParts((p) => ({ ...p, [key]: v === true }));
+    setParts((p) => ({ ...p, [key]: v }));
   };
 
   return (
     <>
       <DialogHeader>
         <DialogTitle>Tag teilen</DialogTitle>
-        <DialogDescription>Als Bild, wie ein Screenshot des Tages.</DialogDescription>
       </DialogHeader>
       <DialogBody className="gap-1">
-        <PartRow label="Essen" checked={parts.food} onChange={set('food')} />
-        <PartRow
+        {/* Rows edge to edge: the checkbox lines up with the dialog's text; 4 px between them keeps the
+            48 px rhythm of the rows before the design system. */}
+        <CheckboxRow label="Essen" checked={parts.food} onCheckedChange={set('food')} className="-mx-4" />
+        <CheckboxRow
           label="Training"
           checked={chosen.training}
-          onChange={set('training')}
-          disabledHint={hasTraining ? undefined : 'Kein Training eingetragen'}
+          onCheckedChange={set('training')}
+          disabled={!hasTraining}
+          hint={hasTraining ? undefined : 'Kein Training eingetragen'}
+          className="-mx-4"
         />
-        <PartRow
+        <CheckboxRow
           label="Notiz"
           checked={chosen.note}
-          onChange={set('note')}
-          disabledHint={hasNote ? undefined : 'Keine Notiz'}
+          onCheckedChange={set('note')}
+          disabled={!hasNote}
+          hint={hasNote ? undefined : 'Keine Notiz'}
+          className="-mx-4"
         />
       </DialogBody>
       <DialogFooter>
@@ -124,44 +129,9 @@ function ShareDayForm({
           Abbrechen
         </Button>
         <Button onClick={share} disabled={none || busy}>
-          {busy ? (
-            'Bild wird erstellt …'
-          ) : (
-            <>
-              <Share aria-hidden /> {ready ? 'Bild teilen' : 'Teilen'}
-            </>
-          )}
+          {busy ? <Spinner /> : <IconShare aria-hidden />} {ready ? 'Bild teilen' : 'Teilen'}
         </Button>
       </DialogFooter>
     </>
-  );
-}
-
-function PartRow({
-  label,
-  checked,
-  onChange,
-  disabledHint,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean | 'indeterminate') => void;
-  disabledHint?: string;
-}) {
-  const id = useId();
-  const disabled = !!disabledHint;
-  return (
-    <div className="flex min-h-11 items-center gap-3">
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} />
-      <label
-        htmlFor={id}
-        className={disabled ? 'text-sm font-medium opacity-50' : 'cursor-pointer text-sm font-medium'}
-      >
-        {label}
-        {disabledHint && (
-          <span className="block text-xs font-normal text-muted-foreground">{disabledHint}</span>
-        )}
-      </label>
-    </div>
   );
 }

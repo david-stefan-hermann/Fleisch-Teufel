@@ -281,8 +281,7 @@ async function runQueue(db: UserDb): Promise<void> {
         await db.assistantTurns.update(turn.localId!, { status: 'waiting', late: true });
         break;
       }
-      const error =
-        e instanceof TimeoutError ? 'Der Server hat zu lange nicht geantwortet.' : errorMessage(e);
+      const error = e instanceof TimeoutError ? 'Der Server hat zu lange nicht geantwortet' : errorMessage(e);
       await db.assistantTurns.update(turn.localId!, { status: 'failed', error });
       const failed = (await db.assistantTurns.get(turn.localId!))!;
       emit({ turn: failed, result: null, late: !!turn.late, error });

@@ -1,3 +1,4 @@
+import { Callout } from '@/components/Callout';
 import {
   targetsForDate,
   uuidv7,
@@ -8,28 +9,29 @@ import {
 } from '@ft/shared';
 import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, ScanBarcode, ScanText, Sparkles, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
-import { choiceHoverClass } from '@/components/tappable';
+import { IconAdd, IconAi, IconBarcode, IconDelete, IconLabel } from '@/components/icons';
+import { useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { BarcodeScanSheet } from '@/components/BarcodeScanSheet';
 import { LabelCaptureSheet } from '@/components/LabelCaptureSheet';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { NumberField } from '@/components/NumberField';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientEditor } from '@/components/NutrientEditor';
-import { Page, Section } from '@/components/Page';
+import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
+import { ActionTile } from '@/components/ActionTile';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Field, TextField } from '@/components/Field';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { deleteRecord, restoreRecord, upsertRecord } from '@/db/write';
 import { getFood } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { goBackOr } from '@/lib/history';
+import { fmt2 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   applyLabel,
@@ -43,6 +45,10 @@ import {
 
 /** How long a field filled from outside stays marked (matches `.field-flash`). */
 const FLASH_MS = 1200;
+const UNIT_OPTIONS = [
+  { value: 'g', label: 'Gramm (fest)' },
+  { value: 'ml', label: 'Milliliter (flüssig)' },
+] as const;
 
 export function CustomFoodPage() {
   const { id } = useParams({ from: '/authed/custom-food/$id' });
@@ -90,6 +96,30 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     label: '',
     grams: null,
   });
+
+  /**
+   * Removes a portion from the form (saved with the food); the toast puts it back at its place. The
+   * undo lives only as long as the form: leaving it (saved or not) closes those toasts, so "Rückgängig"
+   * is never offered for a form that is gone.
+   */
+  const portionToasts = useRef(new Set<string | number>());
+  useEffect(() => {
+    const toasts = portionToasts.current;
+    return () => {
+      for (const t of toasts) notify.dismiss(t);
+      toasts.clear();
+    };
+  }, []);
+  function removePortion(index: number) {
+    const removed = portions[index];
+    if (!removed) return;
+    setPortions((list) => list.filter((_, j) => j !== index));
+    const toastId = notify.undo(`„${removed.label}“ gelöscht`, () => {
+      portionToasts.current.delete(toastId);
+      setPortions((list) => [...list.slice(0, index), removed, ...list.slice(index)]);
+    });
+    portionToasts.current.add(toastId);
+  }
   const [touched, setTouched] = useState(false);
   const [scanning, setScanning] = useState(false);
   const ai = useAiStatus();
@@ -127,11 +157,11 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     [db, barcodeClean, existing?.id],
   );
   const errors = {
-    name: !name.trim() ? 'Bitte einen Namen eingeben.' : null,
+    name: !name.trim() ? 'Bitte einen Namen eingeben' : null,
     nutrients: nutrientError(nutrients),
-    serving: mode === 'perPortion' && !factor ? 'Portionsgröße angeben.' : null,
+    serving: mode === 'perPortion' && !factor ? 'Portionsgröße angeben' : null,
     barcode:
-      barcodeClean && (barcodeClean.length < 6 || barcodeClean.length > 14) ? '6 bis 14 Ziffern.' : null,
+      barcodeClean && (barcodeClean.length < 6 || barcodeClean.length > 14) ? '6 bis 14 Ziffern' : null,
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -153,7 +183,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     setLabelOpen(false);
     setFilledFromLabel(true);
     flashFields(changed);
-    toast.success('Vom Etikett übernommen, bitte prüfen');
+    notify.success('Vom Etikett übernommen, bitte prüfen');
   }
 
   const { busy: saving, run } = useSubmitting();
@@ -176,8 +206,8 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
       nutrients: toNutrients(nutrients, factor),
       portions: allPortions,
     }));
-    toast.success(isNew ? 'Lebensmittel angelegt' : 'Gespeichert');
-    // "Anlegen und eintragen" opens the new food's page; everything else closes the editor.
+    notify.success(`„${record.name}“ gespeichert`);
+    // "Speichern und eintragen" opens the new food's page; everything else closes the editor.
     if (isNew && search.date !== undefined) {
       await navigate({
         to: '/food/$foodId',
@@ -202,7 +232,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
       withTabBar={false}
       footer={
         <Button size="lg" type="submit" form="custom-food" disabled={saving || (!isNew && !changed)}>
-          {isNew ? (search.date !== undefined ? 'Anlegen und eintragen' : 'Anlegen') : 'Speichern'}
+          {isNew ? (search.date !== undefined ? 'Speichern und eintragen' : 'Speichern') : 'Speichern'}
         </Button>
       }
       actions={
@@ -215,18 +245,16 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
             onClick={() =>
               void run(async () => {
                 await deleteRecord(db, 'customFoods', existing.id);
-                toast(`${existing.name} gelöscht`, {
-                  action: {
-                    label: 'Rückgängig',
-                    onClick: () => void restoreRecord(db, 'customFoods', existing.id),
-                  },
-                });
+                notify.undo(
+                  `„${existing.name}“ gelöscht`,
+                  () => void restoreRecord(db, 'customFoods', existing.id),
+                );
                 // From the food page back past it (it would show the deleted food), else to the list.
                 goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);
               })
             }
           >
-            <Trash2 className="text-destructive" aria-hidden />
+            <IconDelete className="text-destructive" aria-hidden />
           </Button>
         ) : undefined
       }
@@ -239,11 +267,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           void run(save);
         }}
       >
-        {template && (
-          <Badge variant="secondary" className="mb-4">
-            Kopie von Open Food Facts
-          </Badge>
-        )}
+        {template && <PageMeta badges={<Badge variant="secondary">Kopie von Open Food Facts</Badge>} />}
         {ai !== 'loading' && ai !== 'off' && (
           <LabelEntry
             compact={!isNew || filledFromLabel || template !== null}
@@ -252,111 +276,86 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           />
         )}
         <Section>
-          <div className="grid gap-4 p-4">
-            <div className="grid gap-1.5">
-              <Label htmlFor="cf-name">Name</Label>
-              <Input
-                id="cf-name"
-                name="name"
-                autoComplete="off"
-                maxLength={200}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="z. B. Omas Apfelkuchen…"
-                aria-invalid={touched && errors.name ? true : undefined}
-                className={cn(flash.has('name') && 'field-flash')}
+          <SectionBody>
+            <TextField
+              id="cf-name"
+              label="Name"
+              name="name"
+              maxLength={200}
+              value={name}
+              onChange={setName}
+              placeholder="z. B. Omas Apfelkuchen…"
+              error={touched ? errors.name : null}
+              highlight={flash.has('name')}
+            />
+            <TextField
+              id="cf-brand"
+              label="Marke (optional)"
+              maxLength={200}
+              value={brand}
+              onChange={setBrand}
+              highlight={flash.has('brand')}
+            />
+            {/* 13 digits and the scan button do not fit half a row, so the field has its own. */}
+            <div className="flex items-start gap-2">
+              <TextField
+                id="cf-barcode"
+                label="Barcode (optional)"
+                className="flex-1"
+                inputMode="numeric"
+                value={barcode}
+                onChange={setBarcode}
+                error={errors.barcode}
+                hint={duplicate ? `Schon bei „${duplicate.name}“ hinterlegt` : undefined}
+                highlight={flash.has('barcode')}
               />
-              {touched && errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="cf-brand">Marke (optional)</Label>
-              <Input
-                id="cf-brand"
-                autoComplete="off"
-                maxLength={200}
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-                className={cn(flash.has('brand') && 'field-flash')}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="cf-barcode">Barcode (optional)</Label>
-              {/* 13 digits and the scan button do not fit half a row, so the field has its own. */}
-              <div className="relative">
-                <Input
-                  id="cf-barcode"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={barcode}
-                  onChange={(e) => setBarcode(e.target.value)}
-                  aria-invalid={errors.barcode ? true : undefined}
-                  aria-describedby="cf-barcode-hint"
-                  className={cn('pr-12', flash.has('barcode') && 'field-flash')}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Barcode scannen"
-                  className="absolute top-0.5 right-0.5 text-muted-foreground"
-                  onClick={() => setScanning(true)}
-                >
-                  <ScanBarcode className="size-5" aria-hidden />
-                </Button>
-              </div>
-              <p id="cf-barcode-hint" aria-live="polite" className="empty:hidden">
-                {errors.barcode ? (
-                  <span className="text-xs text-destructive">{errors.barcode}</span>
-                ) : duplicate ? (
-                  <span className="text-xs text-muted-foreground">
-                    Schon bei „{duplicate.name}“ hinterlegt.
-                  </span>
-                ) : null}
-              </p>
-            </div>
-            <div className="grid gap-1.5">
-              <span className="text-sm font-medium">Einheit</span>
-              <ToggleGroup
-                type="single"
+              {/* Lines up with the input under the 14 px label (label plus gap-1.5). */}
+              <Button
+                type="button"
                 variant="outline"
-                value={unit}
-                onValueChange={(v) => v && setUnit(v as 'g' | 'ml')}
-                className={cn('w-full rounded-lg', flash.has('unit') && 'field-flash')}
+                size="icon-lg"
+                aria-label="Barcode scannen"
+                className="mt-5"
+                onClick={() => setScanning(true)}
               >
-                <ToggleGroupItem value="g" className="flex-1">
-                  Gramm (fest)
-                </ToggleGroupItem>
-                <ToggleGroupItem value="ml" className="flex-1">
-                  Milliliter (flüssig)
-                </ToggleGroupItem>
-              </ToggleGroup>
+                <IconBarcode className="size-5" aria-hidden />
+              </Button>
             </div>
-          </div>
+            <Field label="Einheit">
+              {(labelId) => (
+                <RangeSwitch
+                  aria-labelledby={labelId}
+                  options={UNIT_OPTIONS}
+                  value={unit}
+                  onChange={setUnit}
+                  className={cn(flash.has('unit') && 'field-flash')}
+                />
+              )}
+            </Field>
+          </SectionBody>
         </Section>
 
         {labelNote && (
-          <p className="mb-4 flex gap-2 rounded-xl bg-muted p-3 text-sm text-pretty">
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span>{labelNote}</span>
-          </p>
+          <Callout className="mb-4" icon={<IconAi className="text-muted-foreground" />}>
+            {labelNote}
+          </Callout>
         )}
         <Section title="Nährwerte">
-          <div className="grid gap-4 px-4 pb-4">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={mode}
-              onValueChange={(v) => v && setMode(v as typeof mode)}
-              className={cn('w-full rounded-lg', flash.has('mode') && 'field-flash')}
-              aria-label="Bezug der Nährwerte"
-            >
-              <ToggleGroupItem value="per100" className="flex-1">
-                pro 100 {unit}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="perPortion" className="flex-1">
-                pro Portion
-              </ToggleGroupItem>
-            </ToggleGroup>
+          <SectionBody>
+            <Field label="Angaben">
+              {(labelId) => (
+                <RangeSwitch
+                  aria-labelledby={labelId}
+                  options={[
+                    { value: 'per100', label: `pro 100 ${unit}` },
+                    { value: 'perPortion', label: 'pro Portion' },
+                  ]}
+                  value={mode}
+                  onChange={setMode}
+                  className={cn(flash.has('mode') && 'field-flash')}
+                />
+              )}
+            </Field>
             {mode === 'perPortion' && (
               <NumberField
                 label="Portionsgröße"
@@ -364,7 +363,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 value={servingGrams}
                 onValueChange={setServingGrams}
                 error={touched ? errors.serving : null}
-                inputClassName={cn(flash.has('servingGrams') && 'field-flash')}
+                highlight={flash.has('servingGrams')}
               />
             )}
             <NutrientEditor
@@ -377,47 +376,45 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
               defaultMicrosOpen={!isNew}
               highlighted={flash as ReadonlySet<FormCode>}
             />
-          </div>
+          </SectionBody>
         </Section>
 
         <Section title="Portionen">
-          <div className="grid gap-3 px-4 pb-4">
-            <ul className="grid gap-2">
-              {portions.map((p, i) => (
-                <li
-                  key={`${p.label}-${i}`}
-                  className="flex items-center justify-between rounded-lg bg-muted px-3 py-2 text-sm"
-                >
-                  <span>
-                    {p.label} · {p.grams} {unit}
-                  </span>
+          <ItemList label="Portionen">
+            {portions.map((p, i) => (
+              <ItemRow
+                key={`${p.label}-${i}`}
+                title={p.label}
+                value={{ value: fmt2(p.grams), unit }}
+                trailing={
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${p.label} entfernen`}
-                    onClick={() => setPortions(portions.filter((_, j) => j !== i))}
+                    size="icon-lg"
+                    aria-label={`„${p.label}“ löschen`}
+                    onClick={() => removePortion(i)}
                   >
-                    <X aria-hidden />
+                    <IconDelete className="size-5 text-destructive" aria-hidden />
                   </Button>
-                </li>
-              ))}
-            </ul>
+                }
+              />
+            ))}
+          </ItemList>
+          <SectionBody className="gap-3">
             <div className="flex items-end gap-2">
-              <div className="grid flex-1 gap-1.5">
-                <Label htmlFor="cf-portion">Bezeichnung</Label>
-                <Input
-                  id="cf-portion"
-                  autoComplete="off"
-                  maxLength={80}
-                  placeholder="1 Stück…"
-                  value={newPortion.label}
-                  onChange={(e) => setNewPortion({ ...newPortion, label: e.target.value })}
-                />
-              </div>
+              <TextField
+                id="cf-portion"
+                label="Bezeichnung"
+                className="flex-1"
+                maxLength={80}
+                placeholder="z. B. Scheibe…"
+                value={newPortion.label}
+                onChange={(label) => setNewPortion({ ...newPortion, label })}
+              />
               <NumberField
                 className="w-28"
-                label={unit}
+                label="Menge"
+                unit={unit}
                 value={newPortion.grams}
                 onValueChange={(g) => setNewPortion({ ...newPortion, grams: g })}
               />
@@ -425,17 +422,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 type="button"
                 variant="outline"
                 size="icon-lg"
-                aria-label="Portion hinzufügen"
+                aria-label="Portion speichern"
                 disabled={!newPortion.label.trim() || !newPortion.grams}
                 onClick={() => {
                   setPortions([...portions, { label: newPortion.label.trim(), grams: newPortion.grams! }]);
                   setNewPortion({ label: '', grams: null });
                 }}
               >
-                <Plus aria-hidden />
+                <IconAdd aria-hidden />
               </Button>
             </div>
-          </div>
+          </SectionBody>
         </Section>
       </form>
       {labelOpen && <LabelCaptureSheet onResult={fillFromLabel} onClose={() => setLabelOpen(false)} />}
@@ -446,7 +443,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
             setScanning(false);
             setBarcode(code);
             flashFields(['barcode']);
-            toast.success('Barcode übernommen');
+            notify.success('Barcode übernommen');
           }}
         />
       )}
@@ -470,27 +467,19 @@ function LabelEntry({
   if (compact)
     return (
       <Button type="button" variant="outline" className="mb-4 w-full" disabled={offline} onClick={onOpen}>
-        <ScanText className="text-primary" aria-hidden />
+        <IconLabel className="text-primary" aria-hidden />
         {offline ? 'Vom Etikett neu ausfüllen (nur online)' : 'Vom Etikett neu ausfüllen'}
       </Button>
     );
   return (
-    <button
-      type="button"
+    <ActionTile
+      orientation="horizontal"
+      icon={<IconLabel aria-hidden />}
+      label="Etikett fotografieren"
+      detail={offline ? 'Nur online' : 'Name, Barcode und Nährwerte per KI ausfüllen'}
       disabled={offline}
       onClick={onOpen}
-      className={cn(
-        'mb-4 flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left shadow-xs focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50',
-        choiceHoverClass,
-      )}
-    >
-      <ScanText className="size-7 shrink-0 text-primary" aria-hidden />
-      <span>
-        <span className="block font-semibold">Etikett fotografieren</span>
-        <span className="block text-[0.8125rem] text-muted-foreground">
-          {offline ? 'Nur online' : 'Name, Barcode und Nährwerte per KI ausfüllen'}
-        </span>
-      </span>
-    </button>
+      className="mb-4"
+    />
   );
 }

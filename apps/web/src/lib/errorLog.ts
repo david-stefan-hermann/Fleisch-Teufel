@@ -52,8 +52,16 @@ export function recordError(e: unknown, source: string): void {
   write([entry, ...read()].slice(0, MAX_ENTRIES));
 }
 
-export function clearErrorLog(): void {
+/** Empties the log and returns what it held (for the undo toast). */
+export function clearErrorLog(): LoggedError[] {
+  const before = read();
   write([]);
+  return before;
+}
+
+/** Puts cleared entries back, behind anything recorded since (newest first). */
+export function restoreErrorLog(entries: LoggedError[]): void {
+  write([...read(), ...entries].sort((a, b) => b.at - a.at).slice(0, MAX_ENTRIES));
 }
 
 /** Plain text of the log for the clipboard (newest first). */

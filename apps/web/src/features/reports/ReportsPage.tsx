@@ -14,25 +14,33 @@ import {
 } from '@ft/shared';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { IconDownload } from '@/components/icons';
 import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { ChartFrame } from '@/components/ChartFrame';
+import { Footnote } from '@/components/Footnote';
 import { Chart } from '@/components/Chart';
+import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
 import { mealRecordsFor } from '@/db/diaryMeals';
 import { earliestDate } from '@/db/earliest';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { Page, Section } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
+import { Field } from '@/components/Field';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useGoals, useSettings, useToday } from '@/hooks/data';
 import { fmt0, fmt2, fmtDate, fmtMonth, NO_VALUE } from '@/lib/format';
 import { buildChart, METRICS, type Metric } from './chartData';
 import { dailyCsv, shareOrDownloadText, entriesCsv, exerciseCsv, weightsCsv } from './export';
 
 type Range = 'week' | 'month' | '90';
+const RANGES: { value: Range; label: string }[] = [
+  { value: 'week', label: 'Woche' },
+  { value: 'month', label: 'Monat' },
+  { value: '90', label: '90 Tage' },
+];
 
 function period(
   range: Range,
@@ -138,117 +146,91 @@ export function ReportsPage() {
 
   return (
     <Page title="Berichte">
-      <div className="mb-4 grid gap-3">
-        <ToggleGroup
-          type="single"
-          variant="outline"
+      <div className="mb-4 grid gap-2">
+        <RangeSwitch
+          label="Zeitraum"
+          options={RANGES}
           value={range}
-          onValueChange={(v) => v && set({ range: v, end: undefined as never })}
-          className="w-full"
-        >
-          <ToggleGroupItem value="week" className="flex-1">
-            Woche
-          </ToggleGroupItem>
-          <ToggleGroupItem value="month" className="flex-1">
-            Monat
-          </ToggleGroupItem>
-          <ToggleGroupItem value="90" className="flex-1">
-            90 Tage
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <div className="flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Vorheriger Zeitraum"
-            onClick={() => set({ end: p.prev })}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <span className="font-medium">{p.label}</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Nächster Zeitraum"
-            disabled={isCurrent}
-            onClick={() => set({ end: p.next > today ? today : p.next })}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
-        </div>
+          onChange={(v) => set({ range: v, end: undefined as never })}
+        />
+        <PeriodNav
+          label={p.label}
+          onPrev={() => set({ end: p.prev })}
+          onNext={() => set({ end: p.next > today ? today : p.next })}
+          nextDisabled={isCurrent}
+        />
       </div>
 
       {stats && (
         <Section>
-          <dl className="tabular grid grid-cols-2 gap-x-2 gap-y-4 p-4 pb-3.5 text-center">
-            <Stat
-              label="Ø kcal"
-              value={stats.loggedDays ? fmt0(stats.avg.kcal) : NO_VALUE}
-              sub={`Budget Ø ${stats.loggedDays ? fmt0(stats.avgBudgetKcal) : NO_VALUE}`}
-            />
-            <Stat
-              label="Vollständige Tage"
-              value={`${stats.completeDays}/${stats.days}`}
-              sub={`${stats.daysOnTarget} im Ziel (±10 %)`}
-            />
-            <Stat
-              label="Trend"
-              value={
-                stats.weightTrendKg === null
-                  ? NO_VALUE
-                  : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)} kg`
-              }
-              sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
-            />
-            <Stat
-              label="Training"
-              value={`${fmt0(stats.totalExerciseMinutes)} Min.`}
-              sub={k(stats.totalExerciseKcal)}
-            />
-          </dl>
+          <SectionBody>
+            <StatGrid columns={2}>
+              <Stat
+                label="Ø kcal"
+                value={stats.loggedDays ? fmt0(stats.avg.kcal) : NO_VALUE}
+                sub={`Budget Ø ${stats.loggedDays ? fmt0(stats.avgBudgetKcal) : NO_VALUE}`}
+              />
+              <Stat
+                label="Vollständige Tage"
+                value={`${stats.completeDays}/${stats.days}`}
+                sub={`${stats.daysOnTarget} im Ziel (±10 %)`}
+              />
+              <Stat
+                label="Trend"
+                value={
+                  stats.weightTrendKg === null
+                    ? NO_VALUE
+                    : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
+                }
+                unit={stats.weightTrendKg === null ? undefined : 'kg'}
+                sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
+              />
+              <Stat
+                label="Training"
+                value={fmt0(stats.totalExerciseMinutes)}
+                unit="Min."
+                sub={k(stats.totalExerciseKcal)}
+              />
+            </StatGrid>
+          </SectionBody>
           {stats.loggedDays > 0 && (
-            <NutrientBreakdown
-              variant="day"
-              className="mx-4 border-t border-border/70 pt-3.5"
-              title="Ø pro Tag"
-              nutrients={stats.avgNutrients}
-              targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
-            />
+            <SectionBody divided>
+              <NutrientBreakdown
+                variant="day"
+                title="Ø pro Tag"
+                nutrients={stats.avgNutrients}
+                targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
+              />
+            </SectionBody>
           )}
-          <p className="px-4 pt-2.5 pb-3 text-xs text-muted-foreground text-pretty">
+          <Footnote className="px-4 pb-4">
             {stats.basis === 'complete'
-              ? `Durchschnitte über vollständige Tage (abgeschlossen oder mindestens zwei Mahlzeiten).${
-                  stats.loggedDays > stats.completeDays
-                    ? ` ${stats.loggedDays - stats.completeDays} ${stats.loggedDays - stats.completeDays === 1 ? 'Tag' : 'Tage'} nur zum Teil erfasst, ${stats.loggedDays - stats.completeDays === 1 ? 'zählt' : 'zählen'} nicht mit.`
-                    : ''
-                }`
-              : 'Noch kein vollständiger Tag im Zeitraum (zwei Mahlzeiten oder „Tag abschließen“): Durchschnitte über alle Tage mit Einträgen.'}
-          </p>
+              ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
+              : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
+          </Footnote>
         </Section>
       )}
 
-      <Section
-        title={
-          <div className="grid gap-1.5">
-            <Label htmlFor="metric" className="sr-only">
-              Kennzahl
-            </Label>
-            <Select value={metric} onValueChange={(v) => set({ metric: v })}>
-              <SelectTrigger id="metric" className="w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {METRICS.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        }
-      >
-        <div className="px-2 pb-3">
+      <Section title="Verlauf">
+        <SectionBody>
+          <Field label="Kennzahl">
+            {(labelId) => (
+              <Select value={metric} onValueChange={(v) => set({ metric: v })}>
+                <SelectTrigger id="metric" className="w-full" aria-labelledby={labelId}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {METRICS.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </Field>
+        </SectionBody>
+        <ChartFrame>
           {chart && chart.hasData && shown ? (
             <Chart
               xRange={xRange(shown)}
@@ -258,23 +240,13 @@ export function ReportsPage() {
               yRange={Y_FROM_ZERO}
             />
           ) : (
-            <p className="p-4 text-sm text-muted-foreground">Keine Daten in diesem Zeitraum.</p>
+            <EmptyState compact title="Keine Daten in diesem Zeitraum" />
           )}
-        </div>
+        </ChartFrame>
       </Section>
 
       <ExportSection from={p.from} to={p.to > today ? today : p.to} today={today} rows={rows} />
     </Page>
-  );
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate text-lg font-semibold">{value}</dd>
-      {sub && <dd className="truncate text-[11px] text-muted-foreground">{sub}</dd>}
-    </div>
   );
 }
 
@@ -340,57 +312,57 @@ function ExportSection({
       csv = dailyCsv(r, dialect, today);
     }
     const name = { entries: 'eintraege', daily: 'tage', weights: 'gewicht', exercise: 'training' }[kind];
-    if (await shareOrDownloadText(`fleisch-teufel_${name}_${suffix}.csv`, csv)) toast.success('CSV erstellt');
+    if (await shareOrDownloadText(`fleisch-teufel_${name}_${suffix}.csv`, csv))
+      notify.success('CSV erstellt');
   }
 
   return (
     <Section title="Export (CSV)">
-      <div className="grid gap-3 px-4 pb-4">
-        <div className="grid grid-cols-2 gap-3">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={scope}
-            onValueChange={(v) => v && setScope(v as typeof scope)}
-          >
-            <ToggleGroupItem value="period" className="flex-1">
-              Zeitraum
-            </ToggleGroupItem>
-            <ToggleGroupItem value="all" className="flex-1">
-              Alles
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={dialect}
-            onValueChange={(v) => v && setDialect(v as typeof dialect)}
-          >
-            <ToggleGroupItem value="excel-de" className="flex-1" title="Semikolon, Dezimalkomma">
-              Excel
-            </ToggleGroupItem>
-            <ToggleGroupItem value="standard" className="flex-1" title="Komma, Dezimalpunkt">
-              Standard
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+      <SectionBody>
+        <Field label="Umfang">
+          {(labelId) => (
+            <RangeSwitch
+              aria-labelledby={labelId}
+              options={[
+                { value: 'period', label: 'Zeitraum' },
+                { value: 'all', label: 'Alles' },
+              ]}
+              value={scope}
+              onChange={setScope}
+            />
+          )}
+        </Field>
+        <Field
+          label="Format"
+          hint={dialect === 'excel-de' ? 'Semikolon, Dezimalkomma' : 'Komma, Dezimalpunkt'}
+        >
+          {(labelId) => (
+            <RangeSwitch
+              aria-labelledby={labelId}
+              options={[
+                { value: 'excel-de', label: 'Excel' },
+                { value: 'standard', label: 'Standard' },
+              ]}
+              value={dialect}
+              onChange={setDialect}
+            />
+          )}
+        </Field>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => void run('entries')}>
-            <Download aria-hidden /> Einträge
+            <IconDownload aria-hidden /> Einträge
           </Button>
           <Button variant="outline" onClick={() => void run('daily')}>
-            <Download aria-hidden /> Tageswerte
+            <IconDownload aria-hidden /> Tageswerte
           </Button>
           <Button variant="outline" onClick={() => void run('weights')}>
-            <Download aria-hidden /> Gewicht
+            <IconDownload aria-hidden /> Gewicht
           </Button>
           <Button variant="outline" onClick={() => void run('exercise')}>
-            <Download aria-hidden /> Training
+            <IconDownload aria-hidden /> Training
           </Button>
         </div>
-      </div>
+      </SectionBody>
     </Section>
   );
 }

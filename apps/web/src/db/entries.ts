@@ -33,7 +33,7 @@ import {
 } from './diaryMeals';
 import { addItemToMealDraft } from './mealDraft';
 import { storePhoto, storePhotoBytes } from './photos';
-import { patchRecord, restoreRecord, saveRecord, upsertRecord } from './write';
+import { patchRecord, saveRecord, upsertRecord } from './write';
 
 export type NewFoodEntry = Omit<
   FoodEntry,
@@ -308,7 +308,7 @@ export async function reorderTrainings(
 /** The fields of a saved training from its activities: activity 1 in the flat fields, the rest in `extraItems`. */
 function trainingFields(items: readonly TrainingItem[]) {
   const [first, ...rest] = items;
-  if (!first) throw new Error('A saved training needs an activity.');
+  if (!first) throw new Error('A saved training needs an activity');
   return {
     typeKey: first.typeKey,
     typeName: first.typeName,
@@ -481,8 +481,10 @@ export async function createAiMeal(
 
 /**
  * "Meal eintragen" of an AI analysis that was saved as a meal: the meal first takes over the current
- * ingredients and name (it always matches what gets logged; a meal deleted meanwhile comes back),
- * then the items are logged as a group attached to it. The entries keep the analysed photos (stored
+ * ingredients and name (it always matches what gets logged), then the items are logged as a group
+ * attached to it. A meal deleted meanwhile (another device, the trash) is never revived from the
+ * review (a deletion is never undone from a draft): the items are logged as a named group without a
+ * meal, as the review does when it sees the deletion first (`logAiItemsRows`). The entries keep the analysed photos (stored
  * and uploaded); without any, the meal's photo of this moment. Returns the ids of the logged entries.
  *
  * Takes the photos as bytes (`readPhotoBytes` before), so it awaits only IndexedDB and runs inside
@@ -501,7 +503,7 @@ export async function logAiMeal(
   const mealItems = aiMealItems(items);
   return db.transaction('rw', [db.meals, db.foodEntries, db.diaryMeals, db.outbox, db.photos], async () => {
     const existing = await db.meals.get(mealId);
-    if (existing?.deleted) await restoreRecord(db, 'meals', mealId);
+    if (existing?.deleted) return logAiItemsRows(db, name, items, target, analysis, photos);
     if (existing)
       await patchRecord(db, 'meals', mealId, { name: name.trim().slice(0, 120), items: mealItems });
     else

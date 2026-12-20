@@ -1,13 +1,14 @@
 import { type DayNote, type ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { CheckCircle2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { IconDone } from '@/components/icons';
+import { useEffect, useId, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
 import { TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
-import { Section } from '@/components/Page';
+import { TextAreaField } from '@/components/Field';
+import { Footnote } from '@/components/Footnote';
+import { Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import type { UserDb } from '@/db/dexie';
 import { completeDays, reopenDays, saveDayNote } from '@/db/notes';
 import { useDayNote, useOpenPastDays } from '@/hooks/data';
@@ -63,35 +64,37 @@ function NoteForm({ date, note }: { date: ISODate; note: DayNote | null }) {
     };
   }, [db, date]);
 
+  const titleId = useId();
   return (
-    <Section title="Notiz">
-      <div className="grid gap-3 px-4 pb-4">
-        <Textarea
-          aria-label="Tagesnotiz"
+    <Section title={<span id={titleId}>Notiz</span>}>
+      <SectionBody>
+        <TextAreaField
+          labelledBy={titleId}
           placeholder="Wie lief der Tag? Hunger, Schlaf, Besonderheiten…"
           value={text}
           maxLength={NOTE_MAX_LENGTH}
-          onChange={(e) => setLocal(e.target.value)}
-          className="min-h-20"
+          onChange={setLocal}
         />
         {note?.completedAt ? (
-          <Link
-            to="/day/$date/complete"
-            params={{ date }}
-            className="flex items-center gap-2 text-sm text-good-text hover:underline"
-          >
-            <CheckCircle2 className="size-4" aria-hidden /> Tag abgeschlossen um {fmtTime(note.completedAt)}.
-            Prognose ansehen
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <Footnote icon={<IconDone className="text-good-text" aria-hidden />}>
+              Abgeschlossen um {fmtTime(note.completedAt)}
+            </Footnote>
+            <TextLink asChild>
+              <Link to="/day/$date/complete" params={{ date }}>
+                Prognose ansehen
+              </Link>
+            </TextLink>
+          </div>
         ) : (
           <Button variant="secondary" asChild>
             <Link to="/day/$date/complete" params={{ date }}>
-              <CheckCircle2 aria-hidden /> Tag abschließen
+              <IconDone aria-hidden /> Tag abschließen
             </Link>
           </Button>
         )}
         <CompletePastDays date={date} />
-      </div>
+      </SectionBody>
     </Section>
   );
 }
@@ -114,12 +117,13 @@ function CompletePastDays({ date }: { date: ISODate }) {
         void run(async () => {
           const closed = await completeDays(db, open);
           if (closed.length === 0) return;
-          toast(closed.length === 1 ? '1 Tag abgeschlossen' : `${closed.length} Tage abgeschlossen`, {
-            action: { label: 'Rückgängig', onClick: () => void reopenDays(db, closed) },
-          });
+          notify.undo(
+            closed.length === 1 ? '1 Tag abgeschlossen' : `${closed.length} Tage abgeschlossen`,
+            () => void reopenDays(db, closed),
+          );
         })
       }
-      className="-my-1 min-h-11 justify-self-center px-2 disabled:opacity-50"
+      className="justify-self-center disabled:opacity-50"
     >
       Alle vergangenen Tage abschließen
     </TextLink>
@@ -134,6 +138,6 @@ async function flush(db: UserDb, date: ISODate, pending: { current: string | nul
     await saveDayNote(db, date, text);
   } catch (e) {
     pending.current = text;
-    toast.error(errorMessage(e));
+    notify.error(errorMessage(e));
   }
 }

@@ -1,15 +1,24 @@
-import { overLevel, parseISODate, WEEKDAYS_SHORT_DE, weekdayIndex, type StripMark } from '@ft/shared';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { SwitchRow } from '@/components/tappable';
+import {
+  overLevel,
+  parseISODate,
+  WEEKDAYS_SHORT_DE,
+  weekdayIndex,
+  type ISODate,
+  type StripMark,
+} from '@ft/shared';
+import { IconLight, IconNight, IconScreen } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { isIos } from '@/app/pwa';
 import { useSessionContext } from '@/app/session';
-import { Page, Section } from '@/components/Page';
-import { AssistantAppearance } from '@/features/assistant/skins/SkinPicker';
-import { UploadedSkins } from '@/features/assistant/skins/UploadedSkins';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ItemList } from '@/components/ItemRow';
+import { Page, Section, SectionBody } from '@/components/Page';
+import { AssistantAppearanceSection } from '@/features/assistant/skins/UploadedSkins';
+import { Callout } from '@/components/Callout';
+import { StepList } from '@/components/StepList';
+import { ChoiceList } from '@/components/ChoiceList';
+import { ChoiceTiles } from '@/components/ChoiceTiles';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { MacroSummary } from '@/features/diary/MacroSummary';
 import { StripDay, stripDayClass } from '@/features/diary/StripDay';
 import { stripDays } from '@/features/diary/stripDays';
@@ -30,12 +39,11 @@ import {
   type WeekMarksPref,
   type WeekStripPref,
 } from '@/lib/appearance';
-import { cn } from '@/lib/utils';
 
 const THEMES: { value: ThemePref; label: string; icon: ReactNode }[] = [
-  { value: 'system', label: 'System', icon: <Monitor aria-hidden /> },
-  { value: 'light', label: 'Hell', icon: <Sun aria-hidden /> },
-  { value: 'dark', label: 'Dunkel', icon: <Moon aria-hidden /> },
+  { value: 'system', label: 'System', icon: <IconScreen aria-hidden /> },
+  { value: 'light', label: 'Hell', icon: <IconLight aria-hidden /> },
+  { value: 'dark', label: 'Dunkel', icon: <IconNight aria-hidden /> },
 ];
 
 const DIARY_MACROS: { value: DiaryMacrosPref; label: string }[] = [
@@ -93,6 +101,46 @@ function ExampleWeek({ variant }: { variant: WeekMarksPref }) {
   );
 }
 
+/** A diary row in one look of the macros (not operable). */
+function ExampleRow({ variant }: { variant: DiaryMacrosPref }) {
+  return (
+    <span aria-hidden className="flex items-center gap-3">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">Hühner Frikassee</span>
+        <span className="block truncate text-xs text-muted-foreground">500 g</span>
+      </span>
+      <MacroSummary nutrients={PREVIEW} variant={variant} />
+    </span>
+  );
+}
+
+/** The seven days the week strip shows in one mode, today selected, drawn like the strip (not operable). */
+function ExampleDays({ mode, today }: { mode: WeekStripPref; today: ISODate }) {
+  return (
+    <span aria-hidden className="grid grid-cols-7 gap-1">
+      {stripDays(today, today, mode).map((d) => (
+        <span
+          key={d}
+          className={stripDayClass({
+            mark: undefined,
+            selected: d === today,
+            today: d === today,
+            variant: 'dots',
+          })}
+        >
+          <StripDay
+            weekday={WEEKDAYS_SHORT_DE[weekdayIndex(d)]!}
+            day={parseISODate(d).getDate()}
+            mark={undefined}
+            selected={d === today}
+            variant="dots"
+          />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Mehr → Aussehen: app theme, diary macros and logo variant of this device. */
 export function AppearancePage() {
   const a = useAppearance();
@@ -106,119 +154,76 @@ export function AppearancePage() {
   return (
     <Page title="Aussehen" back="/more" withTabBar={false}>
       <Section title="Darstellung">
-        <div className="grid gap-2 px-4 pb-4">
-          <ToggleGroup
-            type="single"
-            variant="outline"
+        <SectionBody className="gap-2">
+          <RangeSwitch
+            label="Darstellung der App"
+            size="lg"
+            options={THEMES}
             value={a.theme}
-            onValueChange={(v) => v && setThemePref(v as ThemePref)}
-            className="w-full"
-            aria-label="Darstellung der App"
-          >
-            {THEMES.map((t) => (
-              <ToggleGroupItem key={t.value} value={t.value} className="h-12 flex-1 gap-2">
-                {t.icon}
-                {t.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-        <div className="flex min-h-14 items-center gap-3 border-t border-border/70 px-4 py-2">
-          <label htmlFor="teufel-icons" className="min-w-0 flex-1 font-medium">
-            Teufel-Icons
-          </label>
-          <Switch id="teufel-icons" checked={a.teufelIcons} onCheckedChange={setTeufelIcons} />
-        </div>
+            onChange={setThemePref}
+          />
+        </SectionBody>
+        <ItemList className="border-t border-border/70">
+          <li>
+            <SwitchRow label="Teufel-Icons" checked={a.teufelIcons} onCheckedChange={setTeufelIcons} />
+          </li>
+        </ItemList>
       </Section>
 
-      <Section title="Tagebuch">
-        <div className="grid gap-3 px-4 pb-4">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            value={a.diaryMacros}
-            onValueChange={(v) => v && setDiaryMacrosPref(v as DiaryMacrosPref)}
-            className="w-full"
-            aria-label="Makros in den Tagebuchzeilen"
-          >
-            {DIARY_MACROS.map((m) => (
-              <ToggleGroupItem key={m.value} value={m.value} className="h-12 flex-1">
-                {m.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <div className="flex min-h-13 items-center gap-3 rounded-xl bg-muted px-4 py-2" aria-hidden>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">Hühner Frikassee</div>
-              <div className="truncate text-xs text-muted-foreground">500 g</div>
-            </div>
-            <MacroSummary nutrients={PREVIEW} variant={a.diaryMacros} />
-          </div>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            value={a.weekStrip}
-            onValueChange={(v) => v && setWeekStripPref(v as WeekStripPref)}
-            className="mt-1 w-full"
-            aria-label="Tage in der Wochenleiste"
-          >
-            {WEEK_STRIP.map((m) => (
-              <ToggleGroupItem key={m.value} value={m.value} className="h-12 flex-1">
-                {m.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <ol className="grid grid-cols-7 gap-1 rounded-xl bg-muted p-1" aria-hidden>
-            {stripDays(today, today, a.weekStrip).map((d) => (
-              <li
-                key={d}
-                className={cn(
-                  'flex h-12 flex-col items-center justify-center rounded-lg text-xs',
-                  d === today && 'font-semibold text-primary',
-                )}
-              >
-                <span className="opacity-80">{WEEKDAYS_SHORT_DE[weekdayIndex(d)]}</span>
-                <span className="tabular text-base font-semibold">{parseISODate(d).getDate()}</span>
-              </li>
-            ))}
-          </ol>
-          <RadioGroup
-            value={a.weekMarks}
-            onValueChange={(v) => setWeekMarksPref(v as WeekMarksPref)}
-            aria-label="Zeichen in der Wochenleiste"
-            className="mt-1 gap-2"
-          >
-            {WEEK_MARKS.map((m) => (
-              <Label
-                key={m.value}
-                className="grid cursor-pointer gap-2 rounded-xl border border-border p-3 font-normal has-data-[state=checked]:border-primary has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-primary"
-              >
-                <span className="flex items-center gap-3">
-                  <RadioGroupItem value={m.value} />
-                  {m.label}
-                </span>
-                <ExampleWeek variant={m.value} />
-              </Label>
-            ))}
-          </RadioGroup>
-        </div>
+      {/* Three separate choices, each a ChoiceList in its own card (design system: ChoiceList). */}
+      <Section title="Makros in den Tagebuchzeilen">
+        <ChoiceList
+          label="Makros in den Tagebuchzeilen"
+          value={a.diaryMacros}
+          onChange={(v) => setDiaryMacrosPref(v)}
+          options={DIARY_MACROS.map((m) => ({
+            value: m.value,
+            title: m.label,
+            preview: <ExampleRow variant={m.value} />,
+          }))}
+        />
       </Section>
 
-      {serverInfo?.assistantEnabled && <AssistantAppearance uploads={<UploadedSkins />} />}
+      <Section title="Tage in der Wochenleiste">
+        <ChoiceList
+          label="Tage in der Wochenleiste"
+          value={a.weekStrip}
+          onChange={(v) => setWeekStripPref(v)}
+          options={WEEK_STRIP.map((m) => ({
+            value: m.value,
+            title: m.label,
+            preview: <ExampleDays mode={m.value} today={today} />,
+          }))}
+        />
+      </Section>
+
+      <Section title="Zeichen in der Wochenleiste">
+        <ChoiceList
+          label="Zeichen in der Wochenleiste"
+          value={a.weekMarks}
+          onChange={(v) => setWeekMarksPref(v)}
+          options={WEEK_MARKS.map((m) => ({
+            value: m.value,
+            title: m.label,
+            preview: <ExampleWeek variant={m.value} />,
+          }))}
+        />
+      </Section>
+
+      {serverInfo?.assistantEnabled && <AssistantAppearanceSection />}
 
       <Section title="App-Icon">
-        <div className="grid gap-3 px-4 pb-4">
-          <ToggleGroup
-            type="single"
-            variant="outline"
+        <SectionBody>
+          <ChoiceTiles
+            label="App-Icon"
+            columns={3}
             value={a.icon}
-            onValueChange={(v) => v && setIconPref(v as IconPref)}
-            className="w-full"
-            aria-label="App-Icon"
-          >
-            {icons.map((i) => (
-              <ToggleGroupItem key={i.value} value={i.value} className="h-auto flex-1 flex-col gap-2 py-3">
-                <span className="flex h-12 items-center" aria-hidden>
+            onChange={(v) => setIconPref(v)}
+            options={icons.map((i) => ({
+              value: i.value,
+              label: i.label,
+              picture: (
+                <span className="flex items-center">
                   {i.files.map((f, n) => (
                     <img
                       key={f}
@@ -230,25 +235,31 @@ export function AppearancePage() {
                     />
                   ))}
                 </span>
-                <span className="text-sm">{i.label}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+              ),
+            }))}
+          />
           {isIos() && (
-            <div className="grid gap-1.5 rounded-xl bg-muted p-3 text-xs text-pretty">
-              <p className="font-medium text-foreground">Icon auf dem Home-Bildschirm</p>
-              <p className="text-muted-foreground">
+            <Callout title="Icon auf dem Home-Bildschirm">
+              <p>
                 iOS übernimmt das Icon einmal beim Hinzufügen zum Home-Bildschirm und tauscht es danach nicht
-                mehr. Für ein anderes Icon: diese Einstellung wählen, die App vom Home-Bildschirm entfernen
-                und in Safari über Teilen → „Zum Home-Bildschirm“ neu hinzufügen.
+                mehr.
               </p>
-              <p className="text-muted-foreground">
+              <StepList
+                className="mt-2 pr-0 pb-0 pl-5"
+                steps={[
+                  { title: 'Diese Einstellung wählen' },
+                  { title: 'Die App vom Home-Bildschirm entfernen' },
+                  { title: 'In Safari über Teilen → „Zum Home-Bildschirm“ neu hinzufügen' },
+                ]}
+              />
+              {/* The consequence of removing the app (allowed); in the callout's 14 px, not as a 12 px step detail. */}
+              <p className="mt-2">
                 Beim Entfernen löscht iOS die Daten auf dem Gerät; nach dem Anmelden kommen sie vom Server
-                zurück. Prüfe vorher unter „Daten &amp; Synchronisation“, dass alles synchronisiert ist.
+                zurück.
               </p>
-            </div>
+            </Callout>
           )}
-        </div>
+        </SectionBody>
       </Section>
     </Page>
   );

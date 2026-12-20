@@ -1,6 +1,6 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { mealIdOf } from '@/db/diaryMeals';
 import { logQuickEntry } from '@/db/entries';
@@ -92,7 +92,7 @@ export function usePhotoFlow({
       try {
         added.push({ id: nextShot.current++, blob: await compressImage(blob, IMAGE_PRESETS.analysis) });
       } catch {
-        toast.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto.');
+        notify.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto');
       }
     }
     setAdding(false);
@@ -132,7 +132,8 @@ export function usePhotoFlow({
   async function describeMeal() {
     if (analyzing || !quickEntryHasText(entry)) return;
     const typed = {
-      kcal: entry.kcal ?? undefined,
+      // Calories computed from the macros say nothing the macros do not.
+      kcal: entry.kcalOwn ? (entry.kcal ?? undefined) : undefined,
       proteinG: entry.protein ?? undefined,
       carbsG: entry.carbs ?? undefined,
       fatG: entry.fat ?? undefined,
@@ -149,7 +150,7 @@ export function usePhotoFlow({
     const target = await prepareFlowTarget(db, { date, meal, dm });
     const values = quickEntryValues(entry, target.meal);
     const id = await logQuickEntry(db, date, values, target);
-    toast.success(`${fmt0(values.kcal)} kcal eingetragen`);
+    notify.success(`${fmt0(values.kcal)} kcal eingetragen`);
     await returnToDiary({ date, focus: { rows: [id], mealId: mealIdOf(target) } });
   }
 
@@ -164,7 +165,7 @@ export function usePhotoFlow({
       id = await enqueue();
     } catch (e) {
       // Only storing can fail here; the analysis itself reports through the queue item.
-      toast.error(errorMessage(e));
+      notify.error(errorMessage(e));
       setAnalyzing(false);
       return;
     }
@@ -186,17 +187,17 @@ export function usePhotoFlow({
       if (item?.status === 'done' && !item.deferred) return openReview(id, fromForm);
       if (item?.status === 'pending') {
         // Offline: the photos are safe and already show in the diary; logged once analysed.
-        toast(
+        notify(
           item?.textOnly
-            ? 'Offline gespeichert. Die Beschreibung steht im Tagebuch und wird analysiert, sobald du wieder verbunden bist.'
-            : 'Offline gespeichert. Das Foto steht im Tagebuch und wird analysiert, sobald du wieder verbunden bist.',
+            ? 'Offline gespeichert. Die Beschreibung steht im Tagebuch und wird analysiert, sobald du wieder verbunden bist'
+            : 'Offline gespeichert. Das Foto steht im Tagebuch und wird analysiert, sobald du wieder verbunden bist',
         );
         return void returnToDiary({
           date,
           focus: { rows: [`pending:${id}`], mealId: mealIdOf(item) },
         });
       }
-      if (item?.status === 'failed') toast.error(item.error ?? 'Analyse fehlgeschlagen');
+      if (item?.status === 'failed') notify.error(item.error ?? 'Analyse fehlgeschlagen');
       // The description waits under "Offene Analysen" now (to repeat or discard), not in the form.
       if (fromForm) closeForm();
     } finally {

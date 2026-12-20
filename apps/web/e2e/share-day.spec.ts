@@ -44,7 +44,7 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
   await expect(page.getByRole('banner').getByRole('button', { name: /^Synchronisiert/ })).toBeVisible();
 
   // The picture shows each meal with its time above it, like the diary (watched while it is built).
-  const time = await page.locator('[data-meal] button[aria-label*="Uhrzeit ändern"]').first().textContent();
+  const time = await page.locator('[data-meal] input[aria-label*="Uhrzeit ändern"]').first().inputValue();
   expect(time).toMatch(/^\d\d:\d\d$/);
   await page.evaluate((time) => {
     const w = window as unknown as { __mealInImage?: boolean };

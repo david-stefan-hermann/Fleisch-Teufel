@@ -12,7 +12,7 @@
  * entry on its detail page instead. While a drag runs, "Mahlzeit hinzufügen" below the last meal is a
  * drop target too: a row dropped there begins a new meal (`moveEntriesToNewDiaryMeal`).
  */
-import { get, N, type ISODate, type NutrientMap } from '@ft/shared';
+import type { ISODate, NutrientMap } from '@ft/shared';
 import {
   DndContext,
   DragOverlay,
@@ -29,7 +29,7 @@ import {
 } from '@dnd-kit/core';
 import { restrictToWindowEdges } from '@dnd-kit/modifiers';
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import {
   moveEntriesToDiaryMeal,
@@ -39,8 +39,10 @@ import {
   type EntryMealPlace,
 } from '@/db/diaryMeals';
 import { errorMessage } from '@/lib/api';
-import { fmt0 } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { Section } from '@/components/Page';
+import { liftedRowClass, rowClass } from '@/components/tappable';
+import { DiaryRowBody } from './MealCard';
 
 /** Long press before a row lifts, and how far the finger may wander meanwhile. */
 export const DRAG_ACTIVATION = { delay: 300, tolerance: 8 } as const;
@@ -102,22 +104,19 @@ export function DiaryDnd({
     // One move at a time: a second drop while the first is written is ignored.
     if (moving.current) return;
     moving.current = true;
-    const undo = (moved: EntryMealPlace[]) => ({
-      label: 'Rückgängig',
-      onClick: () => void restoreEntryMeals(db, moved),
-    });
+    const undo = (moved: EntryMealPlace[]) => () => void restoreEntryMeals(db, moved);
     try {
       if (newMeal) {
         const result = await moveEntriesToNewDiaryMeal(db, date, row.ids);
         if (!result) return;
-        toast(`${row.name} in neue Mahlzeit „${result.name}“ verschoben`, { action: undo(result.moved) });
+        notify.undo(`„${row.name}“ in neue Mahlzeit „${result.name}“ verschoben`, undo(result.moved));
         return;
       }
       const moved = await moveEntriesToDiaryMeal(db, row.ids, target!);
       if (moved.length === 0) return;
-      toast(`${row.name} zu ${target!.name} verschoben`, { action: undo(moved) });
+      notify.undo(`„${row.name}“ zu ${target!.name} verschoben`, undo(moved));
     } catch (err) {
-      toast.error(errorMessage(err));
+      notify.error(errorMessage(err));
     } finally {
       moving.current = false;
     }
@@ -169,15 +168,14 @@ export function DiaryDnd({
 
 function DragPreview({ row }: { row: DragRowData }) {
   return (
-    <div
-      className="flex min-h-14 cursor-grabbing items-center gap-3 rounded-xl border border-primary/40 bg-card px-4 py-2 shadow-lg ring-1 ring-primary/20"
-      aria-hidden
-    >
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{row.name}</div>
-        <div className="truncate text-xs text-muted-foreground">{row.detail}</div>
-      </div>
-      <div className="tabular font-semibold">{fmt0(get(row.nutrients, N.kcal))} kcal</div>
+    <div aria-hidden>
+      <Section
+        className={cn(liftedRowClass, 'mb-0 cursor-grabbing border-primary/40 ring-1 ring-primary/20')}
+      >
+        <div className={rowClass}>
+          <DiaryRowBody name={row.name} detail={row.detail} nutrients={row.nutrients} />
+        </div>
+      </Section>
     </div>
   );
 }

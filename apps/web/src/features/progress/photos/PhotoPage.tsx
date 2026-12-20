@@ -1,11 +1,12 @@
 import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
-import { Download, Share, Trash2 } from 'lucide-react';
+import { IconDelete, IconDownload, IconShare } from '@/components/icons';
 import { useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { Page } from '@/components/Page';
-import { choiceHoverClass, InlineTarget } from '@/components/tappable';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { Page, Section, SectionBody } from '@/components/Page';
+import { InlineTarget } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { removePhotos, restorePhotos } from '@/db/progressPhotos';
 import { downloadBlob, shareOrDownloadFile } from '@/features/reports/export';
@@ -13,13 +14,13 @@ import { useWeights } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import { fmt2, fmtPhotoWhen } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { useProgressPhoto, useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
 import { SavedBadge } from './parts';
 import { PhotoTimeDialog } from './PhotoTimeDialog';
 import { PoseChips } from './PoseChips';
 import { ProgressImage } from './ProgressImage';
 import { photoFile } from './share';
+import { PhotoButton } from '@/components/PhotoButton';
 
 /**
  * One progress photo, always sharp (it was tapped on purpose): the big image, day and time (tap to
@@ -48,9 +49,7 @@ export function PhotoPage() {
 
   async function remove() {
     await removePhotos(db, [photoId]);
-    toast('Foto gelöscht', {
-      action: { label: 'Rückgängig', onClick: () => void restorePhotos(db, [photoId]) },
-    });
+    notify.undo('Foto gelöscht', () => void restorePhotos(db, [photoId]));
     goBackOr(router.history, 1, () => void navigate({ to: '/progress/photos', replace: true }));
   }
 
@@ -62,92 +61,88 @@ export function PhotoPage() {
       pattern={false}
       actions={
         <Button variant="ghost" size="icon" aria-label="Löschen" onClick={() => void run(remove)}>
-          <Trash2 aria-hidden />
+          <IconDelete className="text-destructive" aria-hidden />
         </Button>
       }
     >
-      <ProgressImage
-        photo={photo}
-        size="full"
-        fit="contain"
-        className="aspect-[3/4] w-full rounded-2xl"
-        alt={`Foto vom ${fmtPhotoWhen(photo)}`}
-      />
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <InlineTarget
-          className="tabular font-semibold"
-          onClick={() => setTimeOpen(true)}
-          aria-label={`Tag und Uhrzeit: ${fmtPhotoWhen(photo)}`}
-        >
-          {fmtPhotoWhen(photo)}
-        </InlineTarget>
-        {saved?.get(photo.id) && <SavedBadge />}
-      </div>
-      {(weighed !== undefined || trend !== undefined) && (
-        <dl className="tabular mt-2 grid grid-cols-[1fr_auto] gap-y-1 text-sm">
-          {weighed !== undefined && (
-            <>
-              <dt className="text-muted-foreground">Gewicht</dt>
-              <dd className="font-semibold">{fmt2(weighed)} kg</dd>
-            </>
+      <Section>
+        <ProgressImage
+          photo={photo}
+          size="full"
+          fit="contain"
+          className="aspect-[3/4] w-full"
+          alt={`Foto vom ${fmtPhotoWhen(photo)}`}
+        />
+      </Section>
+      <Section>
+        <SectionBody>
+          <div className="flex items-center justify-between gap-2">
+            <InlineTarget
+              className="tabular font-semibold"
+              onClick={() => setTimeOpen(true)}
+              aria-label={`Tag und Uhrzeit: ${fmtPhotoWhen(photo)}`}
+            >
+              {fmtPhotoWhen(photo)}
+            </InlineTarget>
+            {saved?.get(photo.id) && <SavedBadge />}
+          </div>
+          {(weighed !== undefined || trend !== undefined) && (
+            <KeyValueList dense>
+              {weighed !== undefined && <KeyValueRow label="Gewicht" value={`${fmt2(weighed)} kg`} />}
+              {trend !== undefined && <KeyValueRow label="Trend" value={`${fmt2(trend)} kg`} />}
+            </KeyValueList>
           )}
-          {trend !== undefined && (
-            <>
-              <dt className="text-muted-foreground">Trend</dt>
-              <dd className="font-semibold">{fmt2(trend)} kg</dd>
-            </>
+          <PoseChips photo={photo} />
+          {sameDay.length > 1 && (
+            <ul className="flex gap-2 overflow-x-auto overscroll-x-contain" aria-label="Fotos dieses Tages">
+              {sameDay.map((p) => (
+                <li key={p.id} className="shrink-0">
+                  <PhotoButton
+                    aria-label={`Foto ${fmtPhotoWhen(p)}${p.pose ? `, ${p.pose}` : ''}`}
+                    state="current"
+                    selected={p.id === photo.id}
+                    onClick={() =>
+                      void navigate({
+                        to: '/progress/photos/$photoId',
+                        params: { photoId: p.id },
+                        replace: true,
+                      })
+                    }
+                    className="p-0.5"
+                  >
+                    <ProgressImage photo={p} size="thumb" className="h-16 w-12 rounded-md" alt="" />
+                  </PhotoButton>
+                </li>
+              ))}
+            </ul>
           )}
-        </dl>
-      )}
-      <div className="mt-4">
-        <PoseChips photo={photo} />
-      </div>
-      {sameDay.length > 1 && (
-        <ul className="mt-4 flex gap-2 overflow-x-auto" aria-label="Fotos dieses Tages">
-          {sameDay.map((p) => (
-            <li key={p.id} className="shrink-0">
-              <button
-                type="button"
-                aria-label={`Foto ${fmtPhotoWhen(p)}${p.pose ? `, ${p.pose}` : ''}`}
-                aria-current={p.id === photo.id}
-                onClick={() =>
-                  void navigate({ to: '/progress/photos/$photoId', params: { photoId: p.id }, replace: true })
-                }
-                className={cn(
-                  'block rounded-lg p-0.5 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                  choiceHoverClass,
-                  p.id === photo.id && 'ring-2 ring-primary',
-                )}
-              >
-                <ProgressImage photo={p} size="thumb" className="h-16 w-12 rounded-md" alt="" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))}
-        >
-          <Share aria-hidden />
-          Teilen
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              const file = await photoFile(db, photo);
-              downloadBlob(file.name, file);
-            })
-          }
-        >
-          <Download aria-hidden />
-          Herunterladen
-        </Button>
-      </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))
+              }
+            >
+              <IconShare aria-hidden />
+              Teilen
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const file = await photoFile(db, photo);
+                  downloadBlob(file.name, file);
+                })
+              }
+            >
+              <IconDownload aria-hidden />
+              Herunterladen
+            </Button>
+          </div>
+        </SectionBody>
+      </Section>
       <PhotoTimeDialog photos={[photo]} open={timeOpen} onOpenChange={setTimeOpen} />
     </Page>
   );

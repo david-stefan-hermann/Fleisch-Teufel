@@ -1,10 +1,11 @@
 import { addDays, dailyRows, startOfWeek, weekdayIndex, weekSummary, type ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { X } from 'lucide-react';
+import { IconClose } from '@/components/icons';
 import { FooterRow } from '@/components/tappable';
 import { useDb } from '@/app/session';
-import { Section } from '@/components/Page';
+import { Section, SectionBody } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
 import { mealRecordsFor } from '@/db/diaryMeals';
 import { Button } from '@/components/ui/button';
 import { useSettings } from '@/hooks/data';
@@ -76,44 +77,40 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
       action={
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label="Wochenrückblick ausblenden"
           onClick={() => void db.kv.put({ key: DISMISS_KEY, value: startOfWeek(today) })}
         >
-          <X aria-hidden />
+          <IconClose aria-hidden />
         </Button>
       }
     >
-      <dl className="tabular grid grid-cols-3 gap-2 px-4 pb-2 text-center">
-        <div>
-          <dt className="text-xs text-muted-foreground">Ø kcal</dt>
-          <dd className="text-lg font-semibold">{s.avgKcal === null ? NO_VALUE : fmt0(s.avgKcal)}</dd>
-          <dd className="text-[11px] text-muted-foreground">
-            Budget Ø {s.avgBudgetKcal === null ? NO_VALUE : fmt0(s.avgBudgetKcal)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Ø Protein</dt>
-          <dd className="text-lg font-semibold">
-            {s.avgProteinG === null ? NO_VALUE : `${fmt0(s.avgProteinG)} g`}
-          </dd>
-          <dd className="text-[11px] text-muted-foreground">
-            Ziel {s.avgProteinTargetG === null ? NO_VALUE : `${fmt0(s.avgProteinTargetG)} g`}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">Trend</dt>
-          <dd className="text-lg font-semibold">
-            {s.weightDeltaKg === null
-              ? NO_VALUE
-              : `${s.weightDeltaKg > 0 ? '+' : ''}${fmt2(s.weightDeltaKg)} kg`}
-          </dd>
-          <dd className="text-[11px] text-muted-foreground">
-            {s.weighIns === 0 ? 'nicht gewogen' : `${fmt0(s.weighIns)}× gewogen`}
-          </dd>
-        </div>
-      </dl>
-      <FooterRow icon="right" className="border-t border-border/70 px-4" asChild>
+      <SectionBody>
+        <StatGrid columns={3}>
+          <Stat
+            label="Ø kcal"
+            value={s.avgKcal === null ? NO_VALUE : fmt0(s.avgKcal)}
+            sub={`Budget Ø ${s.avgBudgetKcal === null ? NO_VALUE : fmt0(s.avgBudgetKcal)}`}
+          />
+          <Stat
+            label="Ø Protein"
+            value={s.avgProteinG === null ? NO_VALUE : fmt0(s.avgProteinG)}
+            unit={s.avgProteinG === null ? undefined : 'g'}
+            sub={`Ziel ${s.avgProteinTargetG === null ? NO_VALUE : `${fmt0(s.avgProteinTargetG)} g`}`}
+          />
+          <Stat
+            label="Trend"
+            value={
+              s.weightDeltaKg === null
+                ? NO_VALUE
+                : `${s.weightDeltaKg > 0 ? '+' : ''}${fmt2(s.weightDeltaKg)}`
+            }
+            unit={s.weightDeltaKg === null ? undefined : 'kg'}
+            sub={s.weighIns === 0 ? 'nicht gewogen' : `${fmt0(s.weighIns)}× gewogen`}
+          />
+        </StatGrid>
+      </SectionBody>
+      <FooterRow icon="right" asChild>
         <Link to="/reports" search={{ range: 'week', end: sunday }}>
           <span>
             {fmt0(s.completeDays)} von 7 Tagen vollständig erfasst

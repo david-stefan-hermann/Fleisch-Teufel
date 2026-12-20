@@ -1,32 +1,33 @@
-import { EXERCISE_TYPE_MAP, INTENSITY_LABELS_DE, uuidv7, type Intensity } from '@ft/shared';
-import { useId, useState, type ReactNode } from 'react';
+import { INTENSITY_LABELS_DE, uuidv7, type Intensity } from '@ft/shared';
+import { useState, type ReactNode } from 'react';
 import { ComputedValueField } from '@/components/ComputedValueField';
-import { DurationWheel } from '@/components/DurationWheel';
+import { DurationField } from '@/components/DurationField';
 import { useDb } from '@/app/session';
+import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NumberField } from '@/components/NumberField';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { saveRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, NO_VALUE } from '@/lib/format';
 
 /**
- * Duration (wheel), intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
+ * Duration, intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
  * editor of a saved training a total) and note of one activity. An own sport has a single MET
  * value: the intensity is locked on "Mittel".
  */
+const INTENSITY_OPTIONS = (['light', 'moderate', 'vigorous'] as const satisfies readonly Intensity[]).map(
+  (i) => ({ value: i, label: INTENSITY_LABELS_DE[i] }),
+);
+
 export function TrainingFields({
   name,
   intensity,
@@ -34,59 +35,45 @@ export function TrainingFields({
   intensityDisabled,
   minutes,
   onMinutesChange,
-  onMinutesLive,
   note,
   onNoteChange,
   kcal,
 }: {
-  /** The sport, for the accessible name of the wheel. */
+  /** The sport, for the accessible name of the duration chips. */
   name?: string;
   intensity: Intensity;
   onIntensityChange: (i: Intensity) => void;
   /** Own sports have a single MET value. */
   intensityDisabled?: boolean;
   minutes: number | null;
-  /** The final duration (wheel stopped, typed). */
+  /** A valid duration (chip or typed); null while the field holds none. */
   onMinutesChange: (m: number | null) => void;
-  /** The duration while the wheel turns. */
-  onMinutesLive?: (m: number) => void;
   note: string;
   onNoteChange: (note: string) => void;
   kcal?: ReactNode;
 }) {
-  const noteId = useId();
   return (
     <>
-      <DurationWheel name={name} value={minutes} onChange={onMinutesLive} onCommit={onMinutesChange} />
-      <div className="grid gap-1.5">
-        <span className="text-sm font-medium">Intensität</span>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          value={intensityDisabled ? 'moderate' : intensity}
-          onValueChange={(v) => v && onIntensityChange(v as Intensity)}
-          className="w-full"
-          disabled={intensityDisabled}
-        >
-          {(['light', 'moderate', 'vigorous'] as const).map((i) => (
-            <ToggleGroupItem key={i} value={i} className="flex-1">
-              {INTENSITY_LABELS_DE[i]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
+      <DurationField name={name} value={minutes} onCommit={onMinutesChange} />
+      <Field label="Intensität">
+        {(labelId) => (
+          <RangeSwitch
+            aria-labelledby={labelId}
+            options={INTENSITY_OPTIONS}
+            value={intensityDisabled ? 'moderate' : intensity}
+            onChange={onIntensityChange}
+            disabled={intensityDisabled}
+          />
+        )}
+      </Field>
       {kcal}
-      <div className="grid gap-1.5">
-        <Label htmlFor={noteId}>Notiz (optional)</Label>
-        <Textarea
-          id={noteId}
-          value={note}
-          maxLength={2000}
-          onChange={(e) => onNoteChange(e.target.value)}
-          placeholder="z. B. Bankdrücken 3 × 8 à 60 kg, Kniebeugen 4 × 10…"
-          className="min-h-20"
-        />
-      </div>
+      <TextAreaField
+        label="Notiz (optional)"
+        value={note}
+        maxLength={2000}
+        onChange={onNoteChange}
+        placeholder="z. B. Bankdrücken 3 × 8 à 60 kg, Kniebeugen 4 × 10…"
+      />
     </>
   );
 }
@@ -110,31 +97,24 @@ export function CustomTypeDialog({
   const valid = name.trim().length > 0 && met !== null && met >= 1 && met <= 25;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Eigene Sportart</DialogTitle>
-          <DialogDescription>
-            MET = Vielfaches des Ruheumsatzes. Orientierung: Gehen 3,5 · Radfahren 7 · Joggen 10. Werte
-            findest du im Compendium of Physical Activities ({EXERCISE_TYPE_MAP.size} Arten sind schon
-            enthalten).
-          </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-1.5">
-            <Label htmlFor="ct-name">Name</Label>
-            <Input
-              id="ct-name"
-              autoComplete="off"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="z. B. Stand-up-Paddling…"
-            />
-          </div>
+          <TextField
+            label="Name"
+            value={name}
+            onChange={setName}
+            enterKeyHint="next"
+            placeholder="z. B. Stand-up-Paddling…"
+          />
           <NumberField
             label="MET-Wert"
+            hint="Gehen 3,5 · Radfahren 7 · Joggen 10"
             value={met}
             onValueChange={setMet}
-            error={met !== null && (met < 1 || met > 25) ? 'Zwischen 1 und 25.' : null}
+            error={met !== null && (met < 1 || met > 25) ? 'Zwischen 1 und 25' : null}
           />
         </DialogBody>
         <DialogFooter>
@@ -153,7 +133,7 @@ export function CustomTypeDialog({
               })
             }
           >
-            Anlegen
+            Speichern
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -203,7 +183,7 @@ export function TrainingKcal({
       unit="kcal"
       decimals={0}
       tone="exercise"
-      error={validOwnKcal(own) ? null : `0 bis ${fmt0(MAX_TRAINING_KCAL)} kcal.`}
+      error={validOwnKcal(own) ? null : `0 bis ${fmt0(MAX_TRAINING_KCAL)} kcal`}
       note={
         <>
           (MET {met ? fmt1(met) : NO_VALUE} − 1) × {fmt1(weightKg)} kg ×{' '}

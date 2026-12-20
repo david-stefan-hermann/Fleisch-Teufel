@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  durationWheelValues,
   EXERCISE_TYPE_MAP,
   EXERCISE_TYPES,
   exerciseKcal,
@@ -49,18 +48,6 @@ describe('training durations and kcal', () => {
     expect(formatDuration(60)).toBe('1 Std.');
     expect(formatDuration(75)).toBe('1 Std. 15 Min.');
     expect(formatDuration(360)).toBe('6 Std.');
-  });
-
-  it('builds the wheel raster with an extra value at its place', () => {
-    const v = durationWheelValues();
-    expect(v[0]).toBe(5);
-    expect(v.slice(22, 26)).toEqual([115, 120, 135, 150]);
-    expect(v.at(-1)).toBe(360);
-    const with47 = durationWheelValues(47);
-    expect(with47.slice(8, 11)).toEqual([45, 47, 50]);
-    expect(durationWheelValues(45)).toEqual(v);
-    expect(durationWheelValues(MAX_MINUTES + 1)).toEqual(v);
-    expect(durationWheelValues(500).at(-1)).toBe(500);
   });
 });
 

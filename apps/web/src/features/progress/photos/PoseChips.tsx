@@ -1,14 +1,12 @@
 import { MAX_POSES, offeredPoses, samePose, type ProgressPhoto } from '@ft/shared';
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { NameDialog } from '@/components/NameDialog';
-import { dashedAddClass } from '@/components/tappable';
-import { Button } from '@/components/ui/button';
+import { ChoiceChips } from '@/components/ChoiceChips';
+import { Field } from '@/components/Field';
 import { addPose, setPhotoPose } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { cn } from '@/lib/utils';
 import { useOfferedPoses } from './hooks';
 
 /**
@@ -24,32 +22,18 @@ export function PoseChips({ photo }: { photo: ProgressPhoto }) {
   if (!offered) return null;
   const poses = offeredPoses(offered, photo.pose);
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Pose">
-      {poses.map((pose) => {
-        const active = photo.pose !== null && samePose(photo.pose, pose);
-        return (
-          <Button
-            key={pose}
-            type="button"
-            size="sm"
-            variant={active ? 'default' : 'secondary'}
-            className="h-8 rounded-full"
-            aria-pressed={active}
-            disabled={busy}
-            onClick={() => void run(() => setPhotoPose(db, photo.id, active ? null : pose))}
-          >
-            {pose}
-          </Button>
-        );
-      })}
-      <button
-        type="button"
-        className={cn(dashedAddClass, 'h-8 w-auto rounded-full px-3')}
-        onClick={() => setAdding(true)}
-      >
-        <Plus className="size-3.5" aria-hidden />
-        Pose
-      </button>
+    <>
+      <Field label="Pose">
+        <ChoiceChips
+          label="Pose wählen"
+          options={poses.map((pose) => ({ value: pose, label: pose }))}
+          value={photo.pose === null ? null : (poses.find((p) => samePose(p, photo.pose!)) ?? null)}
+          allowNone
+          disabled={busy}
+          onChange={(pose) => void run(() => setPhotoPose(db, photo.id, pose))}
+          add={{ label: 'Pose', onAdd: () => setAdding(true) }}
+        />
+      </Field>
       <NameDialog
         open={adding}
         onOpenChange={setAdding}
@@ -60,12 +44,12 @@ export function PoseChips({ photo }: { photo: ProgressPhoto }) {
         onConfirm={async (name) => {
           const pose = await addPose(db, name);
           if (pose === null) {
-            toast.error(`Höchstens ${MAX_POSES} Posen.`);
+            notify.error(`Höchstens ${MAX_POSES} Posen`);
             return;
           }
           await setPhotoPose(db, photo.id, pose);
         }}
       />
-    </div>
+    </>
   );
 }

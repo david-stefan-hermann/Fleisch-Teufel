@@ -11,9 +11,10 @@ import {
   type ExerciseEntry,
   type ISODate,
 } from '@ft/shared';
-import { Utensils } from 'lucide-react';
+import { MealPhoto } from '@/components/MealPhoto';
 import { AppLogo } from '@/components/AppLogo';
-import { Section } from '@/components/Page';
+import { Section, SectionBody } from '@/components/Page';
+import { rowClass } from '@/components/tappable';
 import { fmt0, fmtDayLongYear, fmtIngredients } from '@/lib/format';
 import { CalorieOverview } from '../CalorieCard';
 import { trainingTitle } from '@/features/exercise/training';
@@ -45,7 +46,8 @@ export interface DayShareData {
   parts: ShareParts;
 }
 
-const ROW = 'flex min-h-14 items-center gap-3 px-4 py-2';
+/** A diary row as the diary draws it (the image has no pointer, so its hover never shows). */
+const ROW = rowClass;
 
 /**
  * The shared day as one long picture, like a screenshot of the diary without what only matters in
@@ -60,17 +62,19 @@ export function DayShareImage({ data }: { data: DayShareData }) {
   const steps = stepsEntryOf(exercises, date);
   const trainings = exercises.filter((e) => !isStepsEntry(e));
   return (
-    <div className="w-[390px] bg-background p-4 text-foreground">
-      <h1 className="mt-1 mb-3.5 text-xl font-semibold tracking-tight">{fmtDayLongYear(date)}</h1>
+    <div className="w-97.5 bg-background p-4 text-foreground">
+      <h1 className="mt-1 mb-3.5 text-title font-semibold tracking-tight">{fmtDayLongYear(date)}</h1>
       {parts.food && (
         <>
-          <section className="mb-4 rounded-2xl border border-border/70 bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
-            <CalorieOverview summary={summary} exerciseCredited={data.exerciseCredited} />
-          </section>
+          <Section>
+            <SectionBody className="block">
+              <CalorieOverview summary={summary} exerciseCredited={data.exerciseCredited} />
+            </SectionBody>
+          </Section>
           {meals
             .filter((m) => m.entries.length > 0)
             .map((m) => (
-              <div key={m.id} className="mb-[18px]">
+              <div key={m.id} className="mb-4.5">
                 <MealStamp meal={m} />
                 <MealSection meal={m} data={data} />
               </div>
@@ -78,7 +82,7 @@ export function DayShareImage({ data }: { data: DayShareData }) {
         </>
       )}
       {parts.training && exercises.length > 0 && (
-        <Section title={<Title name="Training" kcal={trainingKcal} />}>
+        <Section title="Training" meta={trainingKcal > 0 && `${fmt0(trainingKcal)} kcal`}>
           <ul className="divide-y divide-border/70">
             {steps && (
               <li className={ROW}>
@@ -104,7 +108,9 @@ export function DayShareImage({ data }: { data: DayShareData }) {
       )}
       {parts.note && note.trim() && (
         <Section title="Notiz">
-          <p className="px-4 pb-4 text-[0.9375rem] whitespace-pre-wrap">{note.trim()}</p>
+          <SectionBody>
+            <p className="text-base whitespace-pre-wrap">{note.trim()}</p>
+          </SectionBody>
         </Section>
       )}
       <div className="flex items-center justify-center gap-1.5 pb-0.5 text-xs text-muted-foreground">
@@ -115,22 +121,16 @@ export function DayShareImage({ data }: { data: DayShareData }) {
   );
 }
 
-function Title({ name, kcal }: { name: string; kcal: number }) {
-  return (
-    <span className="flex min-w-0 items-baseline gap-2">
-      {/* No marquee in a picture: a long name is cut off. */}
-      <span className="truncate">{name}</span>
-      {kcal > 0 && (
-        <span className="tabular shrink-0 text-sm font-normal text-muted-foreground">{fmt0(kcal)} kcal</span>
-      )}
-    </span>
-  );
-}
-
 function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
   const kcal = get(sumNutrients(meal.entries.map((e) => e.nutrients)), N.kcal);
   return (
-    <Section className="mb-0" titleClassName="min-w-0" title={<Title name={meal.name} kcal={kcal} />}>
+    <Section
+      className="mb-0"
+      titleClassName="min-w-0"
+      // No marquee in a picture: a long name is cut off.
+      title={<span className="block truncate">{meal.name}</span>}
+      meta={kcal > 0 && `${fmt0(kcal)} kcal`}
+    >
       <ul className="divide-y divide-border/70">
         {groupDiaryEntries(meal.entries).map((row) => {
           if (row.kind === 'entry') {
@@ -149,11 +149,10 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
                 photo={
                   photoId &&
                   (src ? (
-                    <img src={src} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
+                    <img src={src} alt="" className="size-12 shrink-0 rounded-md object-cover" />
                   ) : (
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                      <Utensils className="size-4 text-muted-foreground" aria-hidden />
-                    </div>
+                    // No data URL: the placeholder of `MealPhoto` (it has nothing to load).
+                    <MealPhoto alt="" className="size-12 shrink-0 rounded-md" />
                   ))
                 }
                 fromPhoto={row.entries.some((e) => e.source === 'ai')}

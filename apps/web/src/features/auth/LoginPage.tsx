@@ -1,14 +1,14 @@
+import { Callout } from '@/components/Callout';
 import { credentialsSchema } from '@ft/shared';
 import { Navigate, useNavigate } from '@tanstack/react-router';
-import { LoaderCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useSessionContext } from '@/app/session';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { TextField } from '@/components/Field';
+import { TextLink } from '@/components/tappable';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { endpoints, errorMessage } from '@/lib/api';
-import { AppLogo } from '@/components/AppLogo';
+import { BrandHeader } from '@/components/BrandHeader';
 
 export function LoginPage() {
   const { session, needsReauth, serverInfo, signIn } = useSessionContext();
@@ -17,7 +17,9 @@ export function LoginPage() {
   const [email, setEmail] = useState(session?.user.email ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  /** A failure of the server (wrong password, offline); a mistake in a field stands at the field. */
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: 'email' | 'password'; text: string } | null>(null);
   // After a successful submit the page navigates itself (register → onboarding).
   const [done, setDone] = useState(false);
   usePageTitle(mode === 'login' ? 'Anmelden' : 'Konto erstellen');
@@ -29,13 +31,14 @@ export function LoginPage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setFieldError(null);
     if (mode === 'register') {
       const v = credentialsSchema.safeParse({ email, password });
       if (!v.success) {
-        setError(
+        setFieldError(
           v.error.issues[0]?.path[0] === 'password'
-            ? 'Das Passwort braucht mindestens 8 Zeichen.'
-            : 'Bitte gib eine gültige E-Mail-Adresse ein.',
+            ? { field: 'password', text: 'Mindestens 8 Zeichen' }
+            : { field: 'email', text: 'Keine gültige E-Mail-Adresse' },
         );
         return;
       }
@@ -58,70 +61,59 @@ export function LoginPage() {
     <div className="relative min-h-dvh">
       <div aria-hidden className="page-pattern" data-strength="strong" />
       <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pt-[var(--safe-top)] pb-[var(--safe-bottom)]">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <AppLogo size={72} />
-          <h1 className="text-2xl font-bold tracking-tight" translate="no">
-            Fleisch-Teufel
-          </h1>
-          <p className="text-sm text-muted-foreground text-pretty">
+        <BrandHeader size="lg" className="mb-8">
+          <p>
             {needsReauth
               ? 'Melde dich erneut an, um weiter zu synchronisieren.'
               : 'Dein Ernährungstagebuch: offline auf dem Gerät, synchron auf deinem Server.'}
           </p>
-        </div>
+        </BrandHeader>
         <form onSubmit={submit} className="grid gap-4" noValidate>
-          <div className="grid gap-1.5">
-            <Label htmlFor="email">E-Mail</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              spellCheck={false}
-              autoCapitalize="none"
-              placeholder="du@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="password">Passwort</Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={mode === 'register' ? 8 : undefined}
-            />
-            {mode === 'register' && <p className="text-xs text-muted-foreground">Mindestens 8 Zeichen.</p>}
-          </div>
-          {error && (
-            <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <Button type="submit" size="lg" disabled={busy}>
-            {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />}
-            {mode === 'login'
-              ? busy
-                ? 'Anmelden…'
-                : 'Anmelden'
-              : busy
-                ? 'Konto wird erstellt…'
-                : 'Konto erstellen'}
+          <TextField
+            id="email"
+            label="E-Mail"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            enterKeyHint="next"
+            spellCheck={false}
+            autoCapitalize="none"
+            placeholder="du@example.com"
+            value={email}
+            onChange={setEmail}
+            error={fieldError?.field === 'email' ? fieldError.text : undefined}
+            required
+          />
+          <TextField
+            id="password"
+            label="Passwort"
+            name="password"
+            type="password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            enterKeyHint="go"
+            value={password}
+            onChange={setPassword}
+            hint={mode === 'register' ? 'Mindestens 8 Zeichen' : undefined}
+            error={fieldError?.field === 'password' ? fieldError.text : undefined}
+            required
+            minLength={mode === 'register' ? 8 : undefined}
+          />
+          {error && <Callout tone="error">{error}</Callout>}
+          <Button type="submit" size="lg" busy={busy}>
+            {mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
           </Button>
           {(canRegister || mode === 'register') && (
-            <Button
-              type="button"
-              variant="link"
-              onClick={() => setMode(mode === 'login' ? 'register' : 'login')}
+            <TextLink
+              className="justify-self-center"
+              onClick={() => {
+                setMode(mode === 'login' ? 'register' : 'login');
+                setError(null);
+                setFieldError(null);
+              }}
             >
               {mode === 'login' ? 'Neues Konto erstellen' : 'Ich habe schon ein Konto'}
-            </Button>
+            </TextLink>
           )}
         </form>
       </main>

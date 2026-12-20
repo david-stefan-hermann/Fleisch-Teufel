@@ -10,25 +10,24 @@ import {
   N,
   uniformWeek,
   WEEKDAYS_LONG_DE,
-  WEEKDAYS_SHORT_DE,
   type DayTarget,
   type Goal,
   type MacroPlan,
   type MicroKey,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { Calculator, History } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { choiceHoverClass, textLinkClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { FooterRow, SwitchRow, TextLink } from '@/components/tappable';
+import { CardActions } from '@/components/CardActions';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { MacroPlanPicker } from '@/components/MacroPlanPicker';
+import { WeekdayPicker } from '@/components/WeekdayPicker';
 import { NumberField } from '@/components/NumberField';
-import { Page, Section } from '@/components/Page';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { saveSettings } from '@/db/settings';
 import { upsertRecord } from '@/db/write';
 import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data';
@@ -39,7 +38,7 @@ import { cn } from '@/lib/utils';
 
 const MICRO_ROWS: { key: MicroKey; label: string }[] = [
   { key: N.fiber, label: 'Ballaststoffe (mind.)' },
-  { key: N.sugar, label: 'Zucker gesamt (Orientierung)' },
+  { key: N.sugar, label: 'Zucker (Orientierung)' },
   { key: N.satFat, label: 'Ges. Fettsäuren (max.)' },
   { key: N.salt, label: 'Salz (max.)' },
 ];
@@ -82,6 +81,8 @@ function GoalsForm({
 }) {
   const db = useDb();
   const [plan, setPlan] = useState(initialPlan);
+  // False while a field of the own macro split holds a value it refuses (the plan keeps the last valid one).
+  const [planValid, setPlanValid] = useState(true);
   const current = goalForDate(goals, today);
   const [days, setDays] = useState<DayTarget[]>(() =>
     (current?.days ?? uniformWeek(FALLBACK_TARGET)).map((x) => ({ ...x })),
@@ -109,7 +110,6 @@ function GoalsForm({
         perDay && i !== idx ? d : { ...d, ...macrosForPlan(d.kcal, weightKg, plan), kcal: d.kcal },
       ),
     );
-    toast.success('Makros nach Vorlage berechnet. Speichern nicht vergessen');
   }
 
   const { busy: saving, run } = useSubmitting();
@@ -121,7 +121,7 @@ function GoalsForm({
       days: weekDays,
       micros,
     }));
-    toast.success('Ziele gespeichert, gelten ab heute');
+    notify.success('Ziele gespeichert, gelten ab heute');
   }
 
   return (
@@ -132,7 +132,7 @@ function GoalsForm({
       footer={
         <Button
           size="lg"
-          disabled={!dirty || saving}
+          disabled={!dirty || !planValid || saving}
           onClick={() =>
             void run(async () => {
               await save();
@@ -140,60 +140,39 @@ function GoalsForm({
             })
           }
         >
-          Ziele speichern
-        </Button>
-      }
-      actions={
-        <Button variant="ghost" size="icon" asChild>
-          <Link to="/onboarding" aria-label="Neu berechnen">
-            <Calculator aria-hidden />
-          </Link>
+          Speichern
         </Button>
       }
     >
       <Section>
-        <div className="flex items-center justify-between gap-3 p-4">
-          <Label htmlFor="per-day" className="flex-1">
-            Unterschiedliche Ziele je Wochentag
-          </Label>
-          <Switch
-            id="per-day"
-            checked={perDay}
-            onCheckedChange={(v) => {
-              // Off: the shown day's values become the week's (said out loud, nothing silently lost).
-              if (!v && days.some((d) => JSON.stringify(d) !== JSON.stringify(day))) {
-                setDays(uniformWeek(day));
-                toast(`Alle Wochentage übernehmen die Werte von ${WEEKDAYS_LONG_DE[idx] ?? 'Montag'}`);
-              }
-              setPerDay(v);
-            }}
-          />
-        </div>
+        <SwitchRow
+          label="Unterschiedliche Ziele je Wochentag"
+          checked={perDay}
+          onCheckedChange={(v) => {
+            // Off: the shown day's values become the week's (said out loud, nothing silently lost).
+            if (!v && days.some((d) => JSON.stringify(d) !== JSON.stringify(day))) {
+              setDays(uniformWeek(day));
+              notify(`Werte von ${WEEKDAYS_LONG_DE[idx] ?? 'Montag'} für alle Tage übernommen`);
+            }
+            setPerDay(v);
+          }}
+        />
         {perDay && (
-          <div className="grid grid-cols-7 gap-1 px-4 pb-4" role="tablist" aria-label="Wochentag">
-            {WEEKDAYS_SHORT_DE.map((w, i) => (
-              <button
-                key={w}
-                type="button"
-                role="tab"
-                aria-selected={selected === i}
-                aria-label={`${WEEKDAYS_LONG_DE[i]}, ${fmt0(days[i]!.kcal)} kcal`}
-                onClick={() => setSelected(i)}
-                className={cn(
-                  'flex h-14 flex-col items-center justify-center rounded-lg border text-xs transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                  selected === i ? 'border-primary bg-primary text-primary-foreground' : choiceHoverClass,
-                )}
-              >
-                <span>{w}</span>
-                <span className="tabular font-semibold">{fmt0(days[i]!.kcal)}</span>
-              </button>
-            ))}
-          </div>
+          // Right under the switch row: no space of its own above.
+          <SectionBody className="pt-0">
+            <WeekdayPicker
+              label="Wochentag"
+              value={selected}
+              onChange={setSelected}
+              sub={(i) => fmt0(days[i]!.kcal)}
+              subLabel={(i) => `${fmt0(days[i]!.kcal)} kcal`}
+            />
+          </SectionBody>
         )}
       </Section>
 
       <Section title={perDay ? WEEKDAYS_LONG_DE[idx] : 'Jeden Tag'}>
-        <div className="grid gap-3 px-4 pb-4">
+        <SectionBody>
           <NumberField
             label="Kalorien"
             unit="kcal"
@@ -201,12 +180,11 @@ function GoalsForm({
             onValueChange={(v) => setDay({ kcal: v ?? 0 })}
             integer
           />
+          {/* The macro row of every form (quick entry, onboarding): three fields side by side. */}
           <div className="grid grid-cols-3 gap-3">
             <NumberField
               label="Protein"
               unit="g"
-              unitAfter
-              className="min-w-0"
               value={day.proteinG}
               onValueChange={(v) => setDay({ proteinG: v ?? 0 })}
               integer
@@ -214,8 +192,6 @@ function GoalsForm({
             <NumberField
               label="Kohlenh."
               unit="g"
-              unitAfter
-              className="min-w-0"
               value={day.carbsG}
               onValueChange={(v) => setDay({ carbsG: v ?? 0 })}
               integer
@@ -223,8 +199,6 @@ function GoalsForm({
             <NumberField
               label="Fett"
               unit="g"
-              unitAfter
-              className="min-w-0"
               value={day.fatG}
               onValueChange={(v) => setDay({ fatG: v ?? 0 })}
               integer
@@ -238,39 +212,47 @@ function GoalsForm({
           >
             Makros ergeben {fmt0(macroKcal)} kcal
             {day.kcal > 0 &&
-              ` · ${fmt0(((day.proteinG * 4) / day.kcal) * 100)} % Protein, ${fmt0(((day.carbsG * 4) / day.kcal) * 100)} % KH, ${fmt0(((day.fatG * 9) / day.kcal) * 100)} % Fett`}
+              ` · ${fmt0(((day.proteinG * 4) / day.kcal) * 100)}\u00a0% Protein, ${fmt0(((day.carbsG * 4) / day.kcal) * 100)}\u00a0% KH, ${fmt0(((day.fatG * 9) / day.kcal) * 100)}\u00a0% Fett`}
             {Math.abs(macroKcal - day.kcal) > 50 && (
               <>
                 {' '}
-                <button
-                  type="button"
-                  className={textLinkClass({ inline: true })}
-                  onClick={() => setDay({ kcal: Math.round(macroKcal) })}
-                >
+                <TextLink inline onClick={() => setDay({ kcal: Math.round(macroKcal) })}>
                   Kalorien anpassen
-                </button>
+                </TextLink>
               </>
             )}
           </p>
-          {perDay && (
-            <Button variant="outline" size="sm" onClick={() => setDays(days.map(() => ({ ...day })))}>
+        </SectionBody>
+        {perDay && (
+          <CardActions>
+            <Button variant="outline" onClick={() => setDays(days.map(() => ({ ...day })))}>
               Für alle Tage übernehmen
             </Button>
-          )}
-        </div>
+          </CardActions>
+        )}
+        <FooterRow asChild icon="right">
+          <Link to="/onboarding">
+            <span>Ziele neu berechnen</span>
+          </Link>
+        </FooterRow>
       </Section>
 
       <Section title="Makro-Verteilung">
-        <div className="grid gap-3 px-4 pb-4">
-          <MacroPlanPicker plan={plan} onChange={setPlan} kcal={day.kcal} weightKg={weightKg} />
-          <Button variant="outline" disabled={!weightKg} onClick={applyPlan}>
+        <MacroPlanPicker
+          plan={plan}
+          onChange={setPlan}
+          onValidChange={setPlanValid}
+          kcal={day.kcal}
+          weightKg={weightKg}
+        >
+          <Button variant="outline" disabled={!weightKg || !planValid} onClick={applyPlan}>
             {perDay ? `Auf ${WEEKDAYS_LONG_DE[idx]} anwenden` : 'Makros übernehmen'}
           </Button>
-        </div>
+        </MacroPlanPicker>
       </Section>
 
       <Section title="Nährstoff-Ziele">
-        <div className="grid gap-3 px-4 pb-4">
+        <SectionBody>
           <div className="grid grid-cols-2 items-start gap-3">
             {MICRO_ROWS.map((m) => (
               <NumberField
@@ -284,29 +266,24 @@ function GoalsForm({
               />
             ))}
           </div>
-        </div>
+        </SectionBody>
       </Section>
 
       {goals && goals.length > 0 && (
-        <Section
-          title={
-            <span className="flex items-center gap-2">
-              <History className="size-4" aria-hidden /> Verlauf
-            </span>
-          }
-        >
-          <ul className="divide-y divide-border/70 pb-1">
+        <Section title="Verlauf">
+          <KeyValueList>
             {[...goals].reverse().map((g) => (
-              <li key={g.id} className="tabular flex justify-between px-4 py-2 text-sm">
-                <span>ab {fmtDate(g.validFrom)}</span>
-                <span className="text-muted-foreground">
-                  {new Set(g.days.map((d) => d.kcal)).size > 1
+              <KeyValueRow
+                key={g.id}
+                label={`ab ${fmtDate(g.validFrom)}`}
+                value={
+                  new Set(g.days.map((d) => d.kcal)).size > 1
                     ? `${fmt0(Math.min(...g.days.map((d) => d.kcal)))} bis ${fmt0(Math.max(...g.days.map((d) => d.kcal)))} kcal`
-                    : `${fmt0(g.days[0]!.kcal)} kcal`}
-                </span>
-              </li>
+                    : `${fmt0(g.days[0]!.kcal)} kcal`
+                }
+              />
             ))}
-          </ul>
+          </KeyValueList>
         </Section>
       )}
       <DiscardDialog
@@ -314,6 +291,7 @@ function GoalsForm({
         name="die Ziele"
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={() => blocker.proceed?.()}
+        canSave={planValid}
         onSave={async () => {
           await save();
           blocker.proceed?.();

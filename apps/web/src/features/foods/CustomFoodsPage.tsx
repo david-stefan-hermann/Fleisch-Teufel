@@ -1,8 +1,8 @@
 import { get, N } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Salad } from 'lucide-react';
-import { rowClass } from '@/components/tappable';
+import { IconAdd, IconOwnFood } from '@/components/icons';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { EmptyState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
@@ -16,33 +16,26 @@ export function CustomFoodsPage() {
       title="Eigene Lebensmittel"
       back="/more"
       withTabBar={false}
-      actions={
-        <Button variant="ghost" size="icon" asChild>
-          <Link to="/custom-food/$id" params={{ id: 'new' }} aria-label="Neues Lebensmittel">
-            <Plus aria-hidden />
+      footer={
+        <Button size="lg" asChild>
+          <Link to="/custom-food/$id" params={{ id: 'new' }}>
+            <IconAdd aria-hidden /> Neues Lebensmittel
           </Link>
         </Button>
       }
     >
-      {foods?.length === 0 && <EmptyState icon={<Salad />} title="Noch keine eigenen Lebensmittel" />}
-      <ul className="-mx-4 divide-y divide-border/70">
+      {foods?.length === 0 && <EmptyState icon={<IconOwnFood />} title="Noch keine eigenen Lebensmittel" />}
+      <ItemList onPage label="Eigene Lebensmittel">
         {foods?.map((f) => (
-          <li key={f.id}>
-            <Link to="/custom-food/$id" params={{ id: f.id }} className={rowClass}>
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{f.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
-                  {[f.brand, f.barcode].filter(Boolean).join(' · ') || 'Eigenes Lebensmittel'}
-                </div>
-              </div>
-              <div className="tabular text-right text-sm">
-                <div className="font-semibold">{fmt0(get(f.nutrients, N.kcal))}</div>
-                <div className="text-[11px] text-muted-foreground">kcal/100&nbsp;{f.unit}</div>
-              </div>
-            </Link>
-          </li>
+          <ItemRow
+            key={f.id}
+            to={{ to: '/custom-food/$id', params: { id: f.id } }}
+            title={f.name}
+            subtitle={[f.brand, f.barcode].filter(Boolean).join(' · ') || 'Eigenes Lebensmittel'}
+            value={{ value: fmt0(get(f.nutrients, N.kcal)), unit: `kcal/100\u00a0${f.unit}` }}
+          />
         ))}
-      </ul>
+      </ItemList>
     </Page>
   );
 }

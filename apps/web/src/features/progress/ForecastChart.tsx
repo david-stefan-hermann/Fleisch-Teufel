@@ -2,7 +2,8 @@ import { addDays, BAND_Z } from '@ft/shared';
 import { useCallback, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
-import { Band, Dash, Dot, LegendRow, Line } from './chartLegend';
+import { ChartLegend } from '@/components/ChartLegend';
+import { ChartSlider } from '@/components/ChartControls';
 import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -102,7 +103,7 @@ export function ForecastChart({
           x={anchor === 'end' ? width - 2 : x}
           y={h - 6}
           textAnchor={anchor}
-          fontSize={11}
+          className="text-micro"
           fill="var(--muted-foreground)"
         >
           {fmtDayMonthShort(addDays(model.dates[0]!, i))}
@@ -142,19 +143,15 @@ export function ForecastChart({
   return (
     <figure className="ft-chart" ref={measure}>
       {/* The chart itself chooses the day: touch or drag it, or the arrow keys once focused. */}
-      <svg
-        role="slider"
-        aria-label="Tag der Prognose"
-        aria-roledescription="Diagramm"
-        aria-valuemin={model.firstChoice}
-        aria-valuemax={last}
-        aria-valuenow={sel}
-        aria-valuetext={fmtDayShort(view.date)}
-        tabIndex={0}
+      <ChartSlider
+        label="Tag der Prognose"
+        min={model.firstChoice}
+        max={last}
+        now={sel}
+        valueText={fmtDayShort(view.date)}
         width={width}
         height={HEIGHT}
         viewBox={`0 0 ${width} ${HEIGHT}`}
-        className="block touch-pan-y rounded-md select-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         onKeyDown={(e) => {
           const next =
             e.key === 'ArrowLeft'
@@ -191,7 +188,7 @@ export function ForecastChart({
               x={PAD.left - 6}
               y={sy(v) + 4}
               textAnchor="end"
-              fontSize={11}
+              className="text-micro"
               fill="var(--muted-foreground)"
             >
               {v.toLocaleString('de-DE')}
@@ -258,7 +255,7 @@ export function ForecastChart({
             strokeWidth={2}
           />
         )}
-      </svg>
+      </ChartSlider>
       {/* The calories the model ran on: logged, learned maintenance, assumed eating after the chosen day. */}
       <svg
         aria-hidden
@@ -276,7 +273,7 @@ export function ForecastChart({
         {[k0, k1].map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={width - PAD.right} y1={ky(v)} y2={ky(v)} stroke="var(--border)" />
-            <text x={0} y={ky(v) + 4} fontSize={11} fill="var(--muted-foreground)">
+            <text x={0} y={ky(v) + 4} className="text-micro" fill="var(--muted-foreground)">
               {v.toLocaleString('de-DE')}
             </text>
           </g>
@@ -332,60 +329,97 @@ export function ForecastChart({
         {dayLine(KCAL_HEIGHT)}
       </svg>
       <figcaption className="tabular px-2 pt-1 text-sm" data-testid="forecast-legend">
-        <p className="font-semibold">
-          {isToday ? `Heute, ${fmtDayShort(view.date)}` : fmtDayShort(view.date)}
-        </p>
-        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-          <LegendRow swatch={<Dot />} label="Gewogen">
-            {view.weighed !== null ? kg1(view.weighed) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Line color="var(--primary)" thick />} label="Niveau">
-            {view.level !== null ? kg1(view.level) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Line color="var(--primary)" thick />} label="Bedarf (gelernt)">
-            {view.maintenance !== null ? fmtKcal(Math.round(view.maintenance / 10) * 10) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Dash color="var(--forecast)" />} label="Gegessen Ø 28 T">
-            {eat ? fmtKcal(Math.round(eat.mean / 10) * 10) : NO_VALUE}
-          </LegendRow>
-          <LegendRow
-            swatch={<Line color="var(--forecast)" />}
-            label={`Prognose ${fmtDayMonthShort(view.end?.date ?? addDays(model.dates[last]!, model.aheadDays))}`}
-          >
-            {view.end ? kg1(view.end.level) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Band opacity={0.55} />} label="Kurve (80 %)">
-            {view.end ? range(view.end.curve) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Band opacity={0.3} />} label="Wiegung (80 %)">
-            {view.end ? range(view.end.weighIn) : NO_VALUE}
-          </LegendRow>
-          <LegendRow swatch={<Dash color="var(--muted-foreground)" />} label="Ohne Kalorien">
-            {view.trendEnd !== null ? kg1(view.trendEnd) : NO_VALUE}
-          </LegendRow>
-          {model.regions.length > 0 && (
-            <LegendRow
-              swatch={<Band color={`var(${CHART_REGION.color})`} opacity={CHART_REGION.alpha} />}
-              label="Kreatin-Phase"
-            >
-              {model.regions.some((r) => sel >= r.from && sel <= r.to) ? 'nicht gewertet' : NO_VALUE}
-            </LegendRow>
-          )}
-        </dl>
+        <ChartLegend
+          layout="rows"
+          title={isToday ? `Heute, ${fmtDayShort(view.date)}` : fmtDayShort(view.date)}
+          items={[
+            {
+              key: 'weighed',
+              swatch: 'dot',
+              color: 'var(--muted-foreground)',
+              label: 'Gewogen',
+              value: view.weighed !== null ? kg1(view.weighed) : NO_VALUE,
+            },
+            {
+              key: 'level',
+              swatch: 'thickLine',
+              color: 'var(--primary)',
+              label: 'Niveau',
+              value: view.level !== null ? kg1(view.level) : NO_VALUE,
+            },
+            {
+              key: 'maintenance',
+              swatch: 'thickLine',
+              color: 'var(--primary)',
+              label: 'Bedarf (gelernt)',
+              value: view.maintenance !== null ? fmtKcal(Math.round(view.maintenance / 10) * 10) : NO_VALUE,
+            },
+            {
+              key: 'eat',
+              swatch: 'dash',
+              color: 'var(--forecast)',
+              label: 'Gegessen Ø 28 T',
+              value: eat ? fmtKcal(Math.round(eat.mean / 10) * 10) : NO_VALUE,
+            },
+            {
+              key: 'forecast',
+              swatch: 'line',
+              color: 'var(--forecast)',
+              label: `Prognose ${fmtDayMonthShort(view.end?.date ?? addDays(model.dates[last]!, model.aheadDays))}`,
+              value: view.end ? kg1(view.end.level) : NO_VALUE,
+            },
+            {
+              key: 'curve',
+              swatch: 'band',
+              color: 'var(--forecast)',
+              opacity: 0.55,
+              label: 'Kurve (80 %)',
+              value: view.end ? range(view.end.curve) : NO_VALUE,
+            },
+            {
+              key: 'weighIn',
+              swatch: 'band',
+              color: 'var(--forecast)',
+              opacity: 0.3,
+              label: 'Wiegung (80 %)',
+              value: view.end ? range(view.end.weighIn) : NO_VALUE,
+            },
+            {
+              key: 'trend',
+              swatch: 'dash',
+              color: 'var(--muted-foreground)',
+              label: 'Ohne Kalorien',
+              value: view.trendEnd !== null ? kg1(view.trendEnd) : NO_VALUE,
+            },
+            ...(model.regions.length > 0
+              ? [
+                  {
+                    key: 'phase',
+                    swatch: 'region' as const,
+                    color: `var(${CHART_REGION.color})`,
+                    opacity: CHART_REGION.alpha * 2,
+                    label: 'Kreatin-Phase',
+                    value: model.regions.some((r) => sel >= r.from && sel <= r.to)
+                      ? 'nicht gewertet'
+                      : NO_VALUE,
+                  },
+                ]
+              : []),
+          ]}
+        />
         <p className="mt-3 text-muted-foreground">Treffer nach Abstand ({cal.checks} Prüfungen)</p>
         <div className="relative mt-1 grid h-11 grid-cols-14 items-end gap-0.5" data-testid="forecast-hits">
           {cal.coverByDays.slice(1).map((c, k) => (
             <i
               key={k}
-              className="block rounded-t-sm bg-muted-foreground/70"
+              className="block rounded-t-md bg-muted-foreground/70"
               style={{ height: `${(c ?? 0) * 100}%` }}
               title={c !== null ? fmtPercent(c) : undefined}
             />
           ))}
           <span
             aria-hidden
-            className="absolute inset-x-0 bottom-[80%] border-t border-dashed"
-            style={{ borderColor: 'var(--forecast)' }}
+            className="absolute inset-x-0 bottom-4/5 border-t border-dashed border-(--forecast)"
           />
         </div>
         <div className="flex justify-between text-xs text-muted-foreground">

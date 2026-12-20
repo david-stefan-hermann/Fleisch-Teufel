@@ -9,11 +9,11 @@ async function addOats(page: Page, grams: string) {
   await page.getByRole('link', { name: 'Essen zu Frühstück eintragen' }).click();
   await page.getByRole('link', { name: 'Suchen' }).click();
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
-  // Logged before, the row says so ("1× gegessen") between the name and the source.
-  await page.getByRole('link', { name: /^Hafer Flocken (1× gegessen )?BLS/ }).click();
+  // Logged before, the row says so: "1× eingetragen" opens the subline, before the source.
+  await page.getByRole('link', { name: /^Hafer Flocken\s*(1× eingetragen\s*)?BLS/ }).click();
   await page.getByLabel('Menge', { exact: true }).fill(grams);
   await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
-  await expect(page.getByText('Hafer Flocken eingetragen')).toBeVisible();
+  await expect(page.getByText('„Hafer Flocken“ eingetragen')).toBeVisible();
 }
 
 test('register, log food, survive offline reload, sync to a second device', async ({

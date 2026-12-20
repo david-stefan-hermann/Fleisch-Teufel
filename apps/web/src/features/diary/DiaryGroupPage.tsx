@@ -16,34 +16,25 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { IconCamera, IconDelete, IconReanalyze, IconSaveForReuse } from '@/components/icons';
+import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
-import { HintCount, HintField } from '@/components/HintField';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
+import { TextField } from '@/components/Field';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import {
   addGroupDraftPhotos,
   clearGroupDraft,
@@ -66,7 +57,7 @@ import {
 import { loadPhoto } from '@/db/photos';
 import { IMAGE_PRESETS } from '@/features/ai/image';
 import { analyzePhotos } from '@/features/ai/queue';
-import { IngredientCard, scaleItems } from '@/features/meals/IngredientCard';
+import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -84,7 +75,7 @@ interface GroupData {
   /** The name the diary row shows (own name, else the saved meal's). */
   name: string;
   /** Saved meal the group was logged from (also a deleted one), for the photo and "Als Meal speichern". */
-  meal: { name: string; photoId: string | null } | null;
+  meal: { name: string; photoId: string | null; deleted: boolean } | null;
 }
 
 /**
@@ -108,7 +99,7 @@ export function DiaryGroupPage() {
     return {
       entries,
       name: await groupName(db, entries),
-      meal: meal ? { name: meal.name, photoId: meal.photoId ?? null } : null,
+      meal: meal ? { name: meal.name, photoId: meal.photoId ?? null, deleted: meal.deleted } : null,
     };
   }, [db, groupId, date]);
   const draft = useLiveQuery(() => readGroupDraft(db, groupId), [db, groupId]);
@@ -126,21 +117,9 @@ export function DiaryGroupPage() {
   }, [stale, conflict, draftPhotoCount, db, groupId]);
 
   // Mount only once both answered, or the form would start from the entries and miss the draft.
-  if (data === undefined || draft === undefined || draftPhotoCount === undefined)
-    return (
-      <Page title="Eintrag" back="/" withTabBar={false}>
-        <div className="grid gap-4">
-          <Skeleton className="h-48 rounded-2xl" />
-          <Skeleton className="h-32 rounded-2xl" />
-        </div>
-      </Page>
-    );
-  if (data.entries.length === 0)
-    return (
-      <Page title="Eintrag" back="/" withTabBar={false}>
-        <EmptyState title="Eintrag nicht gefunden" />
-      </Page>
-    );
+  // Read from the device: nothing while it reads.
+  if (data === undefined || draft === undefined || draftPhotoCount === undefined) return null;
+  if (data.entries.length === 0) return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   if (stale && !conflict) return null;
   return (
     <DiaryGroupForm
@@ -190,11 +169,6 @@ function DiaryGroupForm({
     setScaleBase(items);
   };
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
-  const rescale = (factor: number) => {
-    setScale(factor);
-    setDraft({ ...draft, items: scaleItems(scaleBase, factor) });
-  };
-
   // Photos taken in this editor, saved with the draft (blobs built once per read, stable keys by `at`).
   const draftPhotos =
     useLiveQuery(
@@ -242,10 +216,10 @@ function DiaryGroupForm({
   async function save(): Promise<boolean> {
     const ok = await saveGroupDraft(db, draft);
     if (!ok) {
-      toast.error('Den Eintrag gibt es nicht mehr.');
+      notify.error('Den Eintrag gibt es nicht mehr');
       return false;
     }
-    toast.success('Änderungen übernommen');
+    notify.success('Änderungen übernommen');
     return true;
   }
 
@@ -262,17 +236,17 @@ function DiaryGroupForm({
   async function saveAsMeal(mealName: string, mode: SaveMealMode) {
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
     if (mealId === null) {
-      toast.error('Den Eintrag gibt es nicht mehr.');
+      notify.error('Den Eintrag gibt es nicht mehr');
       return;
     }
-    toast.success(`„${mealName}“ gespeichert`);
+    notify.success(`„${mealName}“ gespeichert`);
     leaving.current = true;
     goBackOr(router.history, 1, back);
   }
 
   async function remove() {
     await clearGroupDraft(db, draft.groupId);
-    await removeEntriesWithUndo(db, entries, `${data.name} gelöscht`);
+    await removeEntriesWithUndo(db, entries, `„${data.name}“ gelöscht`);
     leaving.current = true;
     goBackOr(router.history, 1, back);
   }
@@ -317,24 +291,24 @@ function DiaryGroupForm({
       const loaded = await Promise.all(stored.map((id) => loadPhoto(db, id, fetchFn).catch(() => null)));
       const photos = [...loaded.filter((b) => b !== null), ...draftPhotos.map((p) => p.blob)];
       if (photos.length === 0) {
-        toast.error('Foto nicht mehr vorhanden');
+        notify.error('Foto nicht mehr vorhanden');
         return;
       }
       const result = await analyzePhotos(photos, hint ?? '');
       if (!alive.current) return;
       const next = groupDraftFromAnalysis(draft, result, Boolean(first.mealId));
       if (!next) {
-        toast.error('Kein Essen erkannt', { description: result.notes ?? undefined });
+        notify.error('Kein Essen erkannt', { description: result.notes ?? undefined });
         return;
       }
       commit(next.draft);
       setScale(1);
       setScaleBase(next.draft.items);
       for (const food of next.foods) if (!food.estimated) await rememberFood(db, food);
-      toast.success('Analyse fertig');
+      notify.success('Analyse fertig');
     } catch (e) {
-      toast.error(
-        e instanceof OfflineError ? 'Offline. Neu analysieren geht nur mit Verbindung.' : errorMessage(e),
+      notify.error(
+        e instanceof OfflineError ? 'Offline. Neu analysieren geht nur mit Verbindung' : errorMessage(e),
       );
     } finally {
       setBusy(false);
@@ -361,7 +335,7 @@ function DiaryGroupForm({
               disabled={busy}
               onClick={() => setRedoOpen(true)}
             >
-              <RotateCcw aria-hidden />
+              <IconReanalyze aria-hidden />
             </Button>
           )}
           <Button
@@ -371,7 +345,7 @@ function DiaryGroupForm({
             disabled={busy || saving}
             onClick={() => setSaveMealOpen(true)}
           >
-            <Save aria-hidden />
+            <IconSaveForReuse aria-hidden />
           </Button>
           <Button
             variant="ghost"
@@ -380,7 +354,7 @@ function DiaryGroupForm({
             disabled={busy || saving}
             onClick={() => void run(remove)}
           >
-            <Trash2 className="text-destructive" aria-hidden />
+            <IconDelete className="text-destructive" aria-hidden />
           </Button>
         </>
       }
@@ -419,9 +393,13 @@ function DiaryGroupForm({
           </PhotoStrip>
         </div>
       ) : (
-        <Button variant="outline" className="mb-4 w-full" onClick={openSheet}>
-          <Camera aria-hidden /> Foto aufnehmen oder wählen
-        </Button>
+        <DashedAddButton
+          className="mb-4"
+          icon={<IconCamera className="size-4 shrink-0" aria-hidden />}
+          onClick={openSheet}
+        >
+          Foto aufnehmen oder wählen
+        </DashedAddButton>
       )}
       {sheet && (
         <PhotoCaptureSheet
@@ -429,7 +407,7 @@ function DiaryGroupForm({
           max={MAX_ANALYSIS_PHOTOS - photoCount}
           preset={IMAGE_PRESETS.analysis}
           footerLabel={(n) => (n === 0 ? 'Hinzufügen' : `Hinzufügen (${n} ${n === 1 ? 'Foto' : 'Fotos'})`)}
-          hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt.`}
+          hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
           onSubmit={(blobs) => {
             setSheet(false);
             void addGroupDraftPhotos(db, draft.groupId, blobs);
@@ -439,19 +417,18 @@ function DiaryGroupForm({
       )}
       <div className={cn(busy && BUSY)} aria-busy={busy || undefined}>
         <Section>
-          <div className="grid gap-1.5 p-4">
-            <Label htmlFor="group-name">Name</Label>
-            <Input
+          <SectionBody>
+            <TextField
               id="group-name"
-              autoComplete="off"
+              label="Name"
               maxLength={120}
               value={draft.name}
-              onChange={(e) => commit({ ...draft, name: e.target.value })}
+              onChange={(name) => commit({ ...draft, name })}
             />
-          </div>
+          </SectionBody>
         </Section>
         {draft.items.map((item, i) => (
-          <IngredientCard
+          <MealItemCard
             key={item.entryId ?? `new-${i}`}
             item={item}
             removable={draft.items.length > 1}
@@ -468,62 +445,38 @@ function DiaryGroupForm({
             onRemove={() => commitItems(draft.items.filter((_, j) => j !== i))}
           />
         ))}
-        <Button variant="outline" className="mb-2 w-full" onClick={addIngredient}>
-          <Plus aria-hidden /> Zutat hinzufügen
-        </Button>
+        <DashedAddButton className="mb-4" onClick={addIngredient}>
+          Zutat hinzufügen
+        </DashedAddButton>
         <Section>
-          <div className="grid gap-3 p-4">
+          <SectionBody>
             <TotalAmount
               id="group-scale"
               scale={scale}
               baseGrams={mealRawGrams(scaleBase)}
               label="Gegessen gesamt"
-              onChange={rescale}
               onCommit={(f) => {
                 setScale(f);
                 commit({ ...draft, items: scaleItems(scaleBase, f) });
               }}
             />
             <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
-          </div>
+          </SectionBody>
         </Section>
       </div>
-      <Dialog open={redoOpen} onOpenChange={setRedoOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Neu analysieren?</DialogTitle>
-            <DialogDescription>
-              Die KI sieht sich {photoCount > 1 ? `die ${photoCount} Fotos` : 'das Foto'} noch einmal an. Ihr
-              Ergebnis ersetzt die Zutaten dieses Eintrags; geschrieben wird erst mit „Änderungen übernehmen“.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="gap-1.5">
-            <Label htmlFor="group-hint">Hinweis für die Analyse (optional)</Label>
-            <HintField
-              id="group-hint"
-              value={hint ?? ''}
-              placeholder="z. B. „mit Butter gebraten“, „halbe Portion“, „250 g Hähnchen“…"
-              aria-describedby="group-hint-count"
-              onChange={(e) => setHint(e.target.value)}
-            />
-            <p id="group-hint-count" className="text-xs text-muted-foreground empty:hidden">
-              <HintCount length={(hint ?? '').length} />
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRedoOpen(false)}>
-              Abbrechen
-            </Button>
-            <Button onClick={() => void reanalyze()}>Analysieren</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReanalyzeDialog
+        open={redoOpen}
+        onOpenChange={setRedoOpen}
+        description={`Die KI sieht sich ${photoCount > 1 ? `die ${photoCount} Fotos` : 'das Foto'} noch einmal an. Ihr Ergebnis ersetzt die Zutaten dieses Eintrags; geschrieben wird erst mit „Änderungen übernehmen“.`}
+        hint={{ value: hint ?? '', onChange: setHint }}
+        onConfirm={() => void reanalyze()}
+      />
       <SaveMealDialog
         open={saveMealOpen}
         onOpenChange={setSaveMealOpen}
         count={draft.items.length}
         defaultName={name}
-        existing={first.mealId && meal ? { name: meal.name } : null}
+        existing={first.mealId && meal && !meal.deleted ? { name: meal.name } : null}
         dirty={dirty}
         onConfirm={saveAsMeal}
       />

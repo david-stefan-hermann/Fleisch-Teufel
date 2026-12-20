@@ -1,9 +1,9 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { ChartLine, Columns2, ImageOff, Images, LayoutGrid, Play } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { IconChart, IconCompare, IconGallery, IconLibrary, IconPlay } from '@/components/icons';
+import { useMemo } from 'react';
 import { EmptyState, Page } from '@/components/Page';
-import { Skeleton } from '@/components/ui/skeleton';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { NotFoundPage } from '@/components/NotFoundPage';
+import { RangeSwitch, type RangeOption } from '@/components/RangeSwitch';
 import {
   VERLAUF_RANGES,
   type VerlaufRange,
@@ -19,11 +19,11 @@ import { Lightbox } from './Lightbox';
 import { TimelapseView } from './TimelapseView';
 import { VerlaufView } from './VerlaufView';
 
-const VIEWS: { id: View; label: string; icon: ReactNode }[] = [
-  { id: 'verlauf', label: 'Verlauf', icon: <ChartLine aria-hidden /> },
-  { id: 'vergleich', label: 'Vergleich', icon: <Columns2 aria-hidden /> },
-  { id: 'zeitraffer', label: 'Zeitraffer', icon: <Play aria-hidden /> },
-  { id: 'galerie', label: 'Galerie', icon: <LayoutGrid aria-hidden /> },
+const VIEW_OPTIONS: RangeOption<View>[] = [
+  { value: 'verlauf', label: 'Verlauf', icon: <IconChart aria-hidden /> },
+  { value: 'vergleich', label: 'Vergleich', icon: <IconCompare aria-hidden /> },
+  { value: 'zeitraffer', label: 'Zeitraffer', icon: <IconPlay aria-hidden /> },
+  { value: 'galerie', label: 'Galerie', icon: <IconGallery aria-hidden /> },
 ];
 
 /**
@@ -39,6 +39,9 @@ export function VerlaufPage() {
   const set = (patch: Partial<VerlaufSearch>) =>
     void navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
   const hasRange = view === 'verlauf' || view === 'galerie';
+  // The big view of a photo this device does not have.
+  if (data && search.foto && !data.photos.some((p) => p.id === search.foto))
+    return <NotFoundPage title="Foto" what="Foto nicht gefunden" />;
 
   return (
     <Page
@@ -46,52 +49,31 @@ export function VerlaufPage() {
       title="Verlauf"
       back="/progress"
       withTabBar={false}
-      actions={
-        <>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
+      actions={<AddPhotosButton stay />}
+      headerExtra={
+        <div className="grid gap-2 sm:grid-cols-2">
+          <RangeSwitch
+            label="Ansicht"
+            options={VIEW_OPTIONS}
             value={view}
-            onValueChange={(v) => v && set({ view: v as View })}
-            aria-label="Ansicht"
-            className="mr-3"
-          >
-            {VIEWS.map((v) => (
-              <ToggleGroupItem key={v.id} value={v.id} className="gap-1.5 px-3 [&_svg]:size-4">
-                {v.icon}
-                {v.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            onChange={(v) => set({ view: v })}
+            // On a phone the four words alone fill the width.
+            iconsFrom="sm"
+          />
           {hasRange && (
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
+            <RangeSwitch
+              label="Zeitraum"
+              options={VERLAUF_RANGES.map((r) => ({ value: r, label: RANGE_LABELS[r] }))}
               value={range}
-              onValueChange={(v) => v && set({ range: v as VerlaufRange })}
-              aria-label="Zeitraum"
-              className="mr-1"
-            >
-              {VERLAUF_RANGES.map((r) => (
-                <ToggleGroupItem key={r} value={r} className="px-2.5 text-xs">
-                  {RANGE_LABELS[r]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              onChange={(r) => set({ range: r })}
+            />
           )}
-          <AddPhotosButton stay />
-        </>
+        </div>
       }
     >
-      {!data ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <Skeleton className="h-[640px] rounded-2xl" />
-          <Skeleton className="h-[560px] rounded-2xl" />
-        </div>
-      ) : data.weights.length === 0 && data.photos.length === 0 ? (
-        <EmptyState icon={<Images />} title="Noch keine Gewichte und Fotos" />
+      {/* Read from the device: nothing while it reads. */}
+      {!data ? null : data.weights.length === 0 && data.photos.length === 0 ? (
+        <EmptyState icon={<IconLibrary />} title="Noch keine Gewichte und Fotos" />
       ) : (
         <>
           {search.foto && <BigView data={data} search={search} view={view} />}
@@ -115,8 +97,9 @@ function BigView({ data, search, view }: { data: VerlaufData; search: VerlaufSea
     () => (view === 'galerie' ? galleryPhotos(data, pose) : data.photos),
     [view, data, pose],
   );
+  // A missing photo is caught by the page (`NotFoundPage`).
   const photo = data.photos.find((p) => p.id === search.foto);
-  if (!photo) return <EmptyState icon={<ImageOff />} title="Foto nicht gefunden" />;
+  if (!photo) return null;
   return (
     <Lightbox data={data} list={list.some((p) => p.id === photo.id) ? list : data.photos} photo={photo} />
   );

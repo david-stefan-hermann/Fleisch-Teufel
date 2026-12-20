@@ -5,20 +5,22 @@
  * other devices are added from the server (read only). A recording plays while it is there (on the
  * device while it waits, on the server for `ASSISTANT_AUDIO_DAYS`).
  */
+import { Badge } from '@/components/ui/badge';
 import { type AssistantOp, type AssistantTurnRow } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Pause, Play } from 'lucide-react';
+import { IconMic, IconPause, IconPlay } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/app/session';
-import { Page, Section } from '@/components/Page';
+import { ItemList, ItemRow } from '@/components/ItemRow';
+import { EmptyState, Page, Section } from '@/components/Page';
 import { useObjectUrl } from '@/components/MealPhoto';
 import { Button } from '@/components/ui/button';
+import { TextLink } from '@/components/tappable';
 import type { AssistantTurn } from '@/db/dexie';
 import { useSettings } from '@/hooks/data';
 import { api } from '@/lib/api';
 import { today as todayOf } from '@/lib/day';
 import { fmtRelativeDay, fmtTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { discardTurn, retryTurn, undoTurn } from './queue';
 
 /** One line of the history, from this device or from the server. */
@@ -160,7 +162,7 @@ export function AssistantHistoryPage() {
 
   if (!local)
     return (
-      <Page title="Assistent" back="/more">
+      <Page title="Assistent" back="/more" withTabBar={false}>
         {null}
       </Page>
     );
@@ -177,25 +179,22 @@ export function AssistantHistoryPage() {
     days.set(d, [...(days.get(d) ?? []), l]);
   }
 
+  const dayList = [...days];
+  const more = server?.more
+    ? { label: 'Ältere laden', onClick: () => setBefore(server.turns.at(-1)!.createdAt) }
+    : undefined;
   return (
-    <Page title="Assistent" back="/more">
-      {lines.length === 0 && (
-        <p className="px-2 py-6 text-center text-muted-foreground">Noch nichts gesagt</p>
-      )}
-      {[...days].map(([day, rows]) => (
+    <Page title="Assistent" back="/more" withTabBar={false}>
+      {lines.length === 0 && <EmptyState icon={<IconMic />} title="Noch nichts gesagt" />}
+      {dayList.map(([day, rows], i) => (
         <Section key={day} title={fmtRelativeDay(day, today)}>
-          <ul className="divide-y divide-border/70">
+          <ItemList more={i === dayList.length - 1 ? more : undefined}>
             {rows.map((l) => (
               <HistoryRow key={l.key} line={l} />
             ))}
-          </ul>
+          </ItemList>
         </Section>
       ))}
-      {server?.more && (
-        <Button variant="ghost" className="mx-auto" onClick={() => setBefore(server.turns.at(-1)!.createdAt)}>
-          Ältere laden
-        </Button>
-      )}
     </Page>
   );
 }
@@ -211,50 +210,30 @@ function HistoryRow({ line }: { line: Line }) {
         ? { label: 'Wiederholen', run: () => void retryTurn(db, t.localId!) }
         : null;
   return (
-    <li className="grid grid-cols-[1fr_auto] gap-x-2.5 gap-y-0.5 py-3 pr-3.5 pl-4">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="tabular-nums">{fmtTime(line.at)}</span>
-        {line.typed && <span>getippt</span>}
-        {line.badges.map((b) => (
-          <span
-            key={b.label}
-            className={cn(
-              'rounded-full bg-muted px-1.5 py-px text-[11px] whitespace-nowrap',
-              b.tone === 'wait' && 'text-warn-text',
-            )}
-          >
-            {b.label}
-          </span>
-        ))}
-      </div>
-      <div className="col-start-2 row-span-3 row-start-1 self-center">
-        <PlayButton turn={t} serverId={line.serverAudio} />
-      </div>
-      <div className="col-start-1 font-semibold">{line.said}</div>
-      {line.did.map((d, i) => (
-        <div key={i} className="col-start-1 text-sm text-muted-foreground">
-          {d}
-        </div>
-      ))}
-      {(action || waiting) && (
-        <div className="col-start-1 flex gap-4 pt-0.5">
-          {action && (
-            <button type="button" className="text-sm font-semibold text-primary" onClick={action.run}>
-              {action.label}
-            </button>
-          )}
-          {waiting && (
-            <button
-              type="button"
-              className="text-sm font-semibold text-primary"
-              onClick={() => void discardTurn(db, t.localId!)}
-            >
-              Verwerfen
-            </button>
-          )}
-        </div>
-      )}
-    </li>
+    <ItemRow
+      title={line.said}
+      multiline
+      badges={
+        <>
+          {line.typed && <Badge variant="muted">getippt</Badge>}
+          {line.badges.map((b) => (
+            <Badge key={b.label} variant={b.tone === 'wait' ? 'warn' : 'muted'}>
+              {b.label}
+            </Badge>
+          ))}
+        </>
+      }
+      subtitle={[fmtTime(line.at), ...line.did].join('\n')}
+      trailing={<PlayButton turn={t} serverId={line.serverAudio} />}
+      below={
+        (action || waiting) && (
+          <>
+            {action && <TextLink onClick={action.run}>{action.label}</TextLink>}
+            {waiting && <TextLink onClick={() => void discardTurn(db, t.localId!)}>Verwerfen</TextLink>}
+          </>
+        )
+      }
+    />
   );
 }
 
@@ -299,14 +278,15 @@ function PlayButton({ turn, serverId }: { turn?: AssistantTurn; serverId?: strin
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="icon-lg"
         aria-label={playing ? 'Anhalten' : 'Aufnahme abspielen'}
-        className="grid size-10 place-items-center rounded-full border border-border"
+        className="rounded-full"
         onClick={() => void toggle()}
       >
-        {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
-      </button>
+        {playing ? <IconPause className="size-4" aria-hidden /> : <IconPlay className="size-4" aria-hidden />}
+      </Button>
       {url && (
         <audio
           ref={audio}

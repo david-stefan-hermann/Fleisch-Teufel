@@ -1,3 +1,4 @@
+import { ChoiceList } from '@/components/ChoiceList';
 import {
   ACTIVITY_LABELS_DE,
   ageOn,
@@ -11,21 +12,20 @@ import {
   type ActivityLevel,
   type GoalKind,
   type Settings,
-  type Sex,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { textLinkClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { FooterRow } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NumberField } from '@/components/NumberField';
-import { Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Field } from '@/components/Field';
+import { DateField } from '@/components/DateField';
+import { RangeSwitch } from '@/components/RangeSwitch';
+import { SEX_OPTIONS } from '@/features/goals/goalPlan';
 import { saveSettings } from '@/db/settings';
 import { useCurrentWeight, useSettings, useToday } from '@/hooks/data';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
@@ -72,7 +72,7 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
 
   async function save() {
     await saveSettings(db, profileFields(s));
-    toast.success('Profil gespeichert');
+    notify.success('Profil gespeichert');
   }
 
   return (
@@ -96,36 +96,26 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
       }
     >
       <Section>
-        <div className="grid gap-4 p-4">
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Geschlecht</span>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={s.sex ?? ''}
-              onValueChange={(v) => v && set({ sex: v as Sex })}
-              className="w-full"
-            >
-              <ToggleGroupItem value="male" className="flex-1">
-                Männlich
-              </ToggleGroupItem>
-              <ToggleGroupItem value="female" className="flex-1">
-                Weiblich
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-          <div className="grid grid-cols-2 items-start gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="p-birth">Geburtsdatum</Label>
-              <Input
-                id="p-birth"
-                type="date"
-                autoComplete="bday"
-                value={s.birthDate ?? ''}
-                onChange={(e) => set({ birthDate: e.target.value || null })}
+        <SectionBody>
+          <Field label="Geschlecht">
+            {(labelId) => (
+              <RangeSwitch
+                aria-labelledby={labelId}
+                options={SEX_OPTIONS}
+                value={s.sex}
+                onChange={(sex) => set({ sex })}
               />
-              {age !== null && <p className="text-xs text-muted-foreground">{age} Jahre</p>}
-            </div>
+            )}
+          </Field>
+          <div className="grid grid-cols-2 items-start gap-3">
+            <DateField
+              label="Geburtsdatum"
+              autoComplete="bday"
+              clearable
+              value={s.birthDate ?? ''}
+              onChange={(v) => set({ birthDate: v })}
+              hint={age !== null ? `${age} Jahre` : undefined}
+            />
             <NumberField
               label="Größe"
               unit="cm"
@@ -134,46 +124,34 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
               integer
             />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="p-activity">Aktivität im Alltag</Label>
-            <Select value={s.activityLevel} onValueChange={(v) => set({ activityLevel: v as ActivityLevel })}>
-              <SelectTrigger id="p-activity" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => (
-                  <SelectItem key={a} value={a}>
-                    {ACTIVITY_LABELS_DE[a].title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="p-goal">Ziel</Label>
-            {/* Set up before the goals: shows the goal the stored rate means, saved only when changed. */}
-            <Select
-              value={s.goalKind ?? goalKindOf(s)}
-              onValueChange={(v) => {
-                const goalKind = v as GoalKind;
-                set({
-                  goalKind,
-                  weeklyRateKg: weightKg !== null ? weeklyRateForGoal(goalKind, weightKg) : s.weeklyRateKg,
-                });
-              }}
-            >
-              <SelectTrigger id="p-goal" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {GOAL_KINDS.map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {GOAL_OPTIONS[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        </SectionBody>
+      </Section>
+      <Section title="Aktivität im Alltag">
+        <ChoiceList
+          label="Aktivität im Alltag"
+          value={s.activityLevel}
+          onChange={(activityLevel) => set({ activityLevel })}
+          options={(Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => ({
+            value: a,
+            title: ACTIVITY_LABELS_DE[a].title,
+            hint: ACTIVITY_LABELS_DE[a].hint,
+          }))}
+        />
+      </Section>
+      <Section title="Ziel">
+        {/* Set up before the goals: shows the goal the stored rate means, saved only when changed. */}
+        <ChoiceList
+          label="Ziel"
+          value={s.goalKind ?? goalKindOf(s)}
+          onChange={(goalKind) =>
+            set({
+              goalKind,
+              weeklyRateKg: weightKg !== null ? weeklyRateForGoal(goalKind, weightKg) : s.weeklyRateKg,
+            })
+          }
+          options={GOAL_KINDS.map((k) => ({ value: k, title: GOAL_OPTIONS[k] }))}
+        />
+        <SectionBody divided>
           <div className="grid grid-cols-2 items-start gap-3">
             <NumberField
               label="Zielgewicht"
@@ -182,55 +160,35 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
               onValueChange={(v) => set({ targetWeightKg: v })}
             />
           </div>
-        </div>
+        </SectionBody>
+        <FooterRow icon="right" asChild>
+          <Link to="/onboarding">Ziele neu berechnen</Link>
+        </FooterRow>
       </Section>
       <Section title="Gewichtseingabe">
-        <div className="grid gap-4 p-4">
-          <div className="grid grid-cols-2 items-start gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="p-weight-step">Raster</Label>
-              <Select
+        <SectionBody>
+          <Field label="Raster">
+            {(labelId) => (
+              <RangeSwitch
+                aria-labelledby={labelId}
+                options={WEIGHT_STEPS.map((w) => ({ value: String(w), label: `${fmtFixed(w, 2)} kg` }))}
                 value={String(s.weightStepKg ?? DEFAULT_WEIGHT_STEP)}
-                onValueChange={(v) => set({ weightStepKg: Number(v) as Settings['weightStepKg'] })}
-              >
-                <SelectTrigger id="p-weight-step" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {WEIGHT_STEPS.map((w) => (
-                    <SelectItem key={w} value={String(w)}>
-                      {fmtFixed(w, 2)} kg
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="p-weight-range">Sichtbarer Bereich</Label>
-              <Select
+                onChange={(v) => set({ weightStepKg: Number(v) as Settings['weightStepKg'] })}
+              />
+            )}
+          </Field>
+          <Field label="Sichtbarer Bereich">
+            {(labelId) => (
+              <RangeSwitch
+                aria-labelledby={labelId}
+                options={WEIGHT_RANGES.map((w) => ({ value: String(w), label: `±${fmtFixed(w, 1)} kg` }))}
                 value={String(s.weightRangeKg ?? DEFAULT_WEIGHT_RANGE)}
-                onValueChange={(v) => set({ weightRangeKg: Number(v) as Settings['weightRangeKg'] })}
-              >
-                <SelectTrigger id="p-weight-range" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {WEIGHT_RANGES.map((w) => (
-                    <SelectItem key={w} value={String(w)}>
-                      ±{fmtFixed(w, 1)} kg
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
+                onChange={(v) => set({ weightRangeKg: Number(v) as Settings['weightRangeKg'] })}
+              />
+            )}
+          </Field>
+        </SectionBody>
       </Section>
-      <p className="mt-3 text-center text-sm text-muted-foreground">
-        <Link to="/onboarding" className={textLinkClass({ inline: true })}>
-          Ziele neu berechnen
-        </Link>
-      </p>
       <DiscardDialog
         open={blocker.status === 'blocked'}
         name="das Profil"

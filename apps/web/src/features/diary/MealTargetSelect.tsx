@@ -1,4 +1,4 @@
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/Field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { MealPick } from '@/db/diaryMeals';
 import { useMealChoice } from '@/hooks/data';
@@ -32,26 +32,27 @@ export function MealTargetSelect({
   const { meals, next } = mealOptions(choice);
   const options = [...meals, next];
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>Mahlzeit</Label>
-      <Select
-        value={choice.current.id}
-        onValueChange={(value) => {
-          const option = options.find((o) => o.value === value);
-          if (option) onChange(option.pick);
-        }}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              <OptionRow option={o} />
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+    <Field label="Mahlzeit">
+      {(labelId) => (
+        <Select
+          value={choice.current.id}
+          onValueChange={(value) => {
+            const option = options.find((o) => o.value === value);
+            if (option) onChange(option.pick);
+          }}
+        >
+          <SelectTrigger id={id} aria-labelledby={labelId} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                <OptionRow option={o} />
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </Field>
   );
 }

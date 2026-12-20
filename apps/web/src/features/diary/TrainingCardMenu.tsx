@@ -1,6 +1,6 @@
 import type { ExerciseEntry, ISODate } from '@ft/shared';
-import { Copy, History, MoreHorizontal, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { IconCopy, IconDelete, IconHistory, IconMore } from '@/components/icons';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,20 +40,20 @@ export function TrainingCardMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Aktionen für Training">
-          <MoreHorizontal className="size-5 text-muted-foreground" aria-hidden />
+          <IconMore className="size-5 text-muted-foreground" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="end">
         <DropdownMenuItem
           disabled={empty || busy}
           onSelect={() =>
             void run(async () => {
               const clip = await copyTrainingToClipboard(db, `Training ${fmtDate(date)}`, trainings);
-              toast(`„${clip.name}“ kopiert`);
+              notify(`„${clip.name}“ kopiert`);
             })
           }
         >
-          <Copy aria-hidden /> Kopieren
+          <IconCopy aria-hidden /> Kopieren
         </DropdownMenuItem>
         {yesterdayParts.length > 0 && (
           <DropdownMenuItem
@@ -64,7 +64,7 @@ export function TrainingCardMenu({
               )
             }
           >
-            <History aria-hidden /> Wie gestern eintragen
+            <IconHistory aria-hidden /> Wie gestern eintragen
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
@@ -73,7 +73,7 @@ export function TrainingCardMenu({
           disabled={empty || busy}
           onSelect={() => void run(() => removeTrainingsWithUndo(db, trainings, 'Alle Trainings'))}
         >
-          <Trash2 aria-hidden /> Alle Trainings löschen
+          <IconDelete aria-hidden /> Alle Trainings löschen
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

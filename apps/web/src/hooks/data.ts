@@ -116,7 +116,7 @@ export function useDayExercises(date: ISODate): ExerciseEntry[] | undefined {
   );
 }
 
-/** "Zuletzt & häufig" of the trainings for a date and the last values per sport (`trainingHistory`). */
+/** "Zuletzt" of the trainings for a date and the last values per sport (`trainingHistory`). */
 export function useTrainingHistory(date: ISODate, withLogged = false): TrainingHistory | undefined {
   const db = useDb();
   return useLiveQuery(() => trainingHistory(db, date, { withLogged }), [db, date, withLogged]);
@@ -200,7 +200,7 @@ export function useMealInfo(
 }
 
 /**
- * "Zuletzt hier" of every diary meal of a day (`db/suggestions.ts`, one live query for all cards): per
+ * "Zuletzt" of every diary meal of a day (`db/suggestions.ts`, one live query for all cards): per
  * meal id (`NEXT_MEAL_KEY` for the card of a day without meals) the suggestions and the meal of the
  * day before that "Wie gestern" copies. Undefined while loading.
  */

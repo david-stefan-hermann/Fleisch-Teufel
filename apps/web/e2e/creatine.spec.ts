@@ -121,7 +121,7 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await expect(dialog.getByText(`bis ${await dayMonth(page, 4)}`)).toBeVisible();
   await expect(dialog.getByText(`bis ${await dayMonth(page, 7)}`)).toBeVisible();
   await expect(dialog.getByText(`wird ab ${await dayMonth(page, 15)} berechnet`)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Eintragen' }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   const row = page.getByRole('button', { name: /^Ladephase/ });
   await expect(row).toContainText('Tag 3 von 7');
@@ -138,10 +138,10 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await dialog.getByLabel('Wasser').fill('1,5');
   await expect(dialog.getByRole('button', { name: 'Berechneten Wert verwenden' })).toBeVisible();
   await dialog.getByLabel('Wasser').fill('6');
-  await expect(dialog.getByText('0 bis 5 kg.')).toBeVisible();
+  await expect(dialog.getByText('0 bis 5 kg')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Änderungen übernehmen' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Berechneten Wert verwenden' }).click();
-  await expect(dialog.getByText('0 bis 5 kg.')).toBeHidden();
+  await expect(dialog.getByText('0 bis 5 kg')).toBeHidden();
   await dialog.getByLabel('Wasser').fill('1,5');
   await dialog.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await expect(row).toContainText('geändert');
@@ -154,6 +154,14 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(row).toContainText('Tag 3 von 5');
   await expect(row).toContainText('geändert');
+
+  // The red trash in the dialog's head deletes at once too, with undo.
+  await row.click();
+  await dialog.getByRole('button', { name: 'Phase löschen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Noch keine Phasen')).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).last().click();
+  await expect(row).toContainText('Tag 3 von 5');
 
   // Mehr names the running phase.
   await page.goto('/more');

@@ -11,14 +11,14 @@ import {
 } from '@ft/shared';
 import { Navigate, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BookmarkCheck, BookmarkPlus, Trash2 } from 'lucide-react';
+import { IconDelete, IconSaved, IconSaveForReuse } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
 import { NameDialog } from '@/components/NameDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { Page, Section } from '@/components/Page';
+import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveExercise, saveTraining } from '@/db/entries';
@@ -146,7 +146,7 @@ function SportForm({
         intensity,
         note: note.trim() || null,
       });
-      if (!ok) return void toast.error('Das Training gibt es nicht mehr.');
+      if (!ok) return void notify.error('Das Training gibt es nicht mehr');
       returnFromInto(router.history, () =>
         openTarget(navigate, { kind: 'training', templateId: into }, date, 0),
       );
@@ -155,11 +155,11 @@ function SportForm({
     if (entry) {
       const { templateId: _t, ...changes } = row();
       await saveExercise(db, { ...changes, date: entry.date }, entry);
-      toast.success(`${trainingTitle(entry, names).title}: ${fmt0(kcal)} kcal`);
+      notify.success(`„${trainingTitle(entry, names).title}“: ${fmt0(kcal)} kcal`);
       return leave();
     }
     const ids = await logTrainings(db, date, [row()]);
-    toast.success(`${saved?.name ?? type.name}: ${fmt0(kcal)} kcal`);
+    notify.success(`„${saved?.name ?? type.name}“: ${fmt0(kcal)} kcal`);
     await returnToDiary({ date, focus: { rows: ids } });
   }
 
@@ -171,9 +171,7 @@ function SportForm({
     if (!entry) return;
     const title = trainingTitle(entry, names).title;
     await deleteRecord(db, 'exerciseEntries', entry.id);
-    toast(`${title} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restoreRecord(db, 'exerciseEntries', entry.id) },
-    });
+    notify.undo(`„${title}“ gelöscht`, () => void restoreRecord(db, 'exerciseEntries', entry.id));
     leave();
   }
 
@@ -194,7 +192,7 @@ function SportForm({
               disabled={!minutes || !!saved}
               onClick={() => setSaveOpen(true)}
             >
-              {saved ? <BookmarkCheck aria-hidden /> : <BookmarkPlus aria-hidden />}
+              {saved ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
             </Button>
           )}
           {entry && (
@@ -205,7 +203,7 @@ function SportForm({
               disabled={busy}
               onClick={() => void run(remove)}
             >
-              <Trash2 className="text-destructive" aria-hidden />
+              <IconDelete className="text-destructive" aria-hidden />
             </Button>
           )}
         </>
@@ -219,32 +217,25 @@ function SportForm({
     >
       {!into && <DayNote date={date} />}
       {(last || saved) && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <PageMeta
+          badges={
+            <>
+              {stats && stats.count > 0 && <Badge variant="exercise">{fmt0(stats.count)}× eingetragen</Badge>}
+              {saved && <Badge variant="secondary">Gespeichert als „{saved.name}“</Badge>}
+            </>
+          }
+        >
           {last && <span>Zuletzt {describeValues(last)}</span>}
-          {stats && stats.count > 0 && (
-            <Badge
-              variant="secondary"
-              className="bg-exercise/15 px-1.5 py-0 text-[11px] font-normal text-exercise-text"
-            >
-              {fmt0(stats.count)}× eingetragen
-            </Badge>
-          )}
-          {saved && (
-            <Badge variant="secondary" className="px-1.5 py-0 text-[11px] font-normal">
-              Gespeichert als „{saved.name}“
-            </Badge>
-          )}
-        </div>
+        </PageMeta>
       )}
       <Section>
-        <div className="grid gap-4 p-4">
+        <SectionBody>
           <TrainingFields
             name={type.name}
             intensity={intensity}
             onIntensityChange={setIntensity}
             intensityDisabled={type.custom}
             minutes={minutes}
-            onMinutesLive={setMinutes}
             onMinutesChange={setMinutes}
             note={note}
             onNoteChange={setNote}
@@ -262,7 +253,7 @@ function SportForm({
               )
             }
           />
-        </div>
+        </SectionBody>
       </Section>
       <NameDialog
         open={saveOpen}

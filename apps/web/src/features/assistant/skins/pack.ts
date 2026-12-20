@@ -48,7 +48,7 @@ export function imageInfo(
 
 /** Unpacks and checks a pack; throws `SkinPackError` with a German message. */
 export function readSkinPack(zip: Uint8Array): SkinPack {
-  if (zip.length > MAX_SKIN_BYTES) throw new SkinPackError('Die Figur ist größer als 3 MB.');
+  if (zip.length > MAX_SKIN_BYTES) throw new SkinPackError('Die Figur ist größer als 3 MB');
   let files: Record<string, Uint8Array>;
   try {
     // Only files a pack can use, each no larger than a whole pack unpacked (no zip bombs).
@@ -61,7 +61,7 @@ export function readSkinPack(zip: Uint8Array): SkinPack {
         ++count <= 2 * MAX_SKIN_IMAGES,
     });
   } catch {
-    throw new SkinPackError('Die Datei ist keine lesbare Zip-Datei.');
+    throw new SkinPackError('Die Datei ist keine lesbare Zip-Datei');
   }
   // Packs zipped with their folder: names are taken without the folder.
   const byName = new Map(
@@ -70,24 +70,24 @@ export function readSkinPack(zip: Uint8Array): SkinPack {
       .map(([name, data]) => [name.split('/').pop()!, data]),
   );
   const json = byName.get('skin.json');
-  if (!json) throw new SkinPackError('In der Zip-Datei fehlt skin.json.');
+  if (!json) throw new SkinPackError('In der Zip-Datei fehlt skin.json');
   let manifest: SkinManifest;
   try {
     manifest = skinManifestSchema.parse(JSON.parse(new TextDecoder().decode(json)));
   } catch {
-    throw new SkinPackError('skin.json passt nicht zum Format einer Figur.');
+    throw new SkinPackError('skin.json passt nicht zum Format einer Figur');
   }
   const used = [...new Set(Object.values(manifest.images))];
-  if (used.length > MAX_SKIN_IMAGES) throw new SkinPackError(`Höchstens ${MAX_SKIN_IMAGES} Bilder je Figur.`);
+  if (used.length > MAX_SKIN_IMAGES) throw new SkinPackError(`Höchstens ${MAX_SKIN_IMAGES} Bilder je Figur`);
   const images: SkinPack['images'] = {};
   let width = 0;
   for (const file of used) {
     const data = byName.get(file);
-    if (!data) throw new SkinPackError(`Das Bild ${file} fehlt in der Zip-Datei.`);
+    if (!data) throw new SkinPackError(`Das Bild ${file} fehlt in der Zip-Datei`);
     const info = imageInfo(data);
-    if (!info) throw new SkinPackError(`${file} ist kein PNG- oder WebP-Bild.`);
+    if (!info) throw new SkinPackError(`${file} ist kein PNG- oder WebP-Bild`);
     if (info.width > MAX_SKIN_PX || info.height > MAX_SKIN_PX)
-      throw new SkinPackError(`${file} ist größer als ${MAX_SKIN_PX} × ${MAX_SKIN_PX} Pixel.`);
+      throw new SkinPackError(`${file} ist größer als ${MAX_SKIN_PX} × ${MAX_SKIN_PX} Pixel`);
     images[file] = { bytes: data.slice().buffer, type: info.type };
     if (file === manifest.images[manifest.states.idle!]) width = info.width;
   }

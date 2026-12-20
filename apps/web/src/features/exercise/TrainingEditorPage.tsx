@@ -1,3 +1,4 @@
+import { DashedAddButton, SwitchRow } from '@/components/tappable';
 import {
   DEFAULT_WEIGHT_KG,
   formatDuration,
@@ -15,17 +16,17 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { IconDelete } from '@/components/icons';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
+import { ComputedValueField } from '@/components/ComputedValueField';
 import { DiscardDialog } from '@/components/DiscardDialog';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
+import { NotFoundPage } from '@/components/NotFoundPage';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import { TextField } from '@/components/Field';
 import {
   clearTrainingDraft,
   draftFromTraining,
@@ -40,7 +41,6 @@ import {
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useCurrentWeight, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto, rememberIntoStart } from '@/lib/into';
 import { describe, useTypeOptions, type TypeOption } from './training';
@@ -67,13 +67,7 @@ export function TrainingEditorPage() {
   );
   if (template === undefined || isNew === undefined) return null;
   if (!template && isNew) return <TrainingEditor template={newTrainingPlaceholder(templateId)} />;
-  if (!template || template.deleted) {
-    return (
-      <Page title="Training" back="/trainings" withTabBar={false}>
-        <EmptyState title="Training nicht gefunden" />
-      </Page>
-    );
-  }
+  if (!template || template.deleted) return <NotFoundPage title="Training" what="Training nicht gefunden" />;
   if (search.date !== undefined)
     // A new key after an edit (pencil and back, or saved from here) starts again from the saved values.
     return <TrainingLogView key={template.updatedAt} template={template} date={search.date} />;
@@ -129,26 +123,49 @@ function TrainingEditorForm({
   const today = useToday();
   const options = useTypeOptions();
   const weight = useCurrentWeight(today) ?? DEFAULT_WEIGHT_KG;
-  const nameId = useId();
   const [draft, setDraft] = useState(initial);
+  // The newest draft for an undo that comes after further edits.
+  const latest = useRef(initial);
   // Back from "Aktivität hinzufügen" the new activity is open, else the first.
   const [open, setOpen] = useState<number | null>(fromDraft ? initial.items.length - 1 : 0);
+  // The open row's duration field holds no valid duration: saving waits (like the sport page). A
+  // closed row shows its saved duration again, so this belongs to the open row only.
+  const [badMinutes, setBadMinutes] = useState(false);
+  const toggle = (i: number | null) => {
+    setOpen(i);
+    setBadMinutes(false);
+  };
+  // An undo toast that outlives the form (saved, deleted, left) must not write a draft again.
+  const mounted = useRef(true);
+  const undoToast = useRef<string | number | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (undoToast.current !== null) notify.dismiss(undoToast.current);
+    };
+  }, []);
   /** Write-through: local state for smooth typing, the `kv` draft for surviving navigation. */
   const commit = (next: TrainingDraft) => {
+    if (!mounted.current) return;
+    latest.current = next;
     setDraft(next);
     void writeTrainingDraft(db, next);
   };
   const updateItem = (i: number, patch: Partial<TrainingItem>, persist = true) => {
     const next = { ...draft, items: draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) };
     if (persist) commit(next);
-    else setDraft(next);
+    else {
+      latest.current = next;
+      setDraft(next);
+    }
   };
 
   const isNew = draft.isNew === true;
   const dirty = isNew
     ? draft.name.trim().length > 0 || draft.items.length > 0 || draft.pinned
     : isTrainingDirty(draft, template);
-  const canSave = dirty && draft.name.trim().length > 0 && draft.items.length > 0;
+  const canSave = dirty && draft.name.trim().length > 0 && draft.items.length > 0 && !badMinutes;
   const into = formatInto({ kind: 'training', templateId: template.id });
   // Set right before leaving after a save or delete: the template prop still shows the old state then.
   const leaving = useRef(false);
@@ -178,10 +195,10 @@ function TrainingEditorForm({
   async function save(): Promise<boolean> {
     if (!canSave) return false;
     if (!(await saveTrainingDraft(db, draft))) {
-      toast.error('Das Training gibt es nicht mehr.');
+      notify.error('Das Training gibt es nicht mehr');
       return false;
     }
-    toast.success(`„${name}“ gespeichert`);
+    notify.success(`„${name}“ gespeichert`);
     return true;
   }
 
@@ -190,18 +207,17 @@ function TrainingEditorForm({
   async function saveAndClose() {
     if (!(await save())) return;
     leaving.current = true;
+    if (undoToast.current !== null) notify.dismiss(undoToast.current);
     goBackOr(router.history, 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
   }
 
   async function remove() {
     await deleteRecord(db, 'exerciseTemplates', template.id);
     await clearTrainingDraft(db, template.id);
-    toast(`„${template.name}“ gelöscht`, {
-      action: {
-        label: 'Rückgängig',
-        onClick: () => void restoreRecord(db, 'exerciseTemplates', template.id),
-      },
-    });
+    notify.undo(
+      `„${template.name}“ gelöscht`,
+      () => void restoreRecord(db, 'exerciseTemplates', template.id),
+    );
     leaving.current = true;
     // From "Training eintragen" back past that page (it would show a deleted training).
     goBackOr(router.history, fromLog ? 2 : 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
@@ -226,7 +242,7 @@ function TrainingEditorForm({
             disabled={saving}
             onClick={() => void run(remove)}
           >
-            <Trash2 className="text-destructive" aria-hidden />
+            <IconDelete className="text-destructive" aria-hidden />
           </Button>
         )
       }
@@ -238,30 +254,17 @@ function TrainingEditorForm({
     >
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <Section>
-        <div className="grid gap-1.5 p-4">
-          <Label htmlFor={nameId}>Name</Label>
-          <Input
-            id={nameId}
-            autoComplete="off"
+        <SectionBody>
+          <TextField
+            label="Name"
             maxLength={80}
             value={draft.name}
             placeholder={isNew ? 'z. B. Gym-Besuch' : undefined}
-            onChange={(e) => commit({ ...draft, name: e.target.value })}
+            onChange={(name) => commit({ ...draft, name })}
           />
-        </div>
+        </SectionBody>
       </Section>
-      <Section
-        title={
-          <span className="flex items-baseline gap-2">
-            Aktivitäten
-            {totalMinutes > 0 && (
-              <span className="tabular text-sm font-normal text-muted-foreground">
-                {formatDuration(totalMinutes)}
-              </span>
-            )}
-          </span>
-        }
-      >
+      <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
         <ul className="divide-y divide-border/70">
           {draft.items.map((item, i) => {
             const type = typeOf(item.typeKey);
@@ -272,11 +275,17 @@ function TrainingEditorForm({
                   detail={describe(null, item.minutes, item.intensity, item.note?.trim() || null)}
                   kcal={kcalOf(item)}
                   open={open === i}
-                  onToggle={() => setOpen(open === i ? null : i)}
+                  onToggle={() => toggle(open === i ? null : i)}
+                  removeKind="delete"
                   removeDisabled={draft.items.length === 1}
                   onRemove={() => {
                     commit({ ...draft, items: draft.items.filter((_, j) => j !== i) });
-                    setOpen(null);
+                    toggle(null);
+                    undoToast.current = notify.undo(`„${type?.name ?? item.typeName}“ entfernt`, () => {
+                      const items = [...latest.current.items];
+                      items.splice(Math.min(i, items.length), 0, item);
+                      commit({ ...latest.current, items });
+                    });
                   }}
                 >
                   <TrainingFields
@@ -285,8 +294,10 @@ function TrainingEditorForm({
                     onIntensityChange={(intensity) => updateItem(i, { intensity })}
                     intensityDisabled={type?.custom}
                     minutes={item.minutes}
-                    onMinutesLive={(minutes) => updateItem(i, { minutes }, false)}
-                    onMinutesChange={(minutes) => minutes && updateItem(i, { minutes })}
+                    onMinutesChange={(minutes) => {
+                      setBadMinutes(minutes === null);
+                      if (minutes !== null) updateItem(i, { minutes });
+                    }}
                     note={item.note ?? ''}
                     onNoteChange={(note) => updateItem(i, { note })}
                   />
@@ -296,27 +307,33 @@ function TrainingEditorForm({
           })}
         </ul>
         <div className="px-4 pt-1 pb-4">
-          <Button variant="outline" size="sm" className="w-full" onClick={addActivity}>
-            <Plus aria-hidden /> Aktivität hinzufügen
-          </Button>
+          <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
       </Section>
       <Section>
-        <label className="flex min-h-14 items-center justify-between gap-3 px-4">
-          <span className="font-medium">Anpinnen</span>
-          <Switch checked={draft.pinned} onCheckedChange={(pinned) => commit({ ...draft, pinned })} />
-        </label>
+        <SwitchRow
+          label="Anpinnen"
+          checked={draft.pinned}
+          onCheckedChange={(pinned) => commit({ ...draft, pinned })}
+        />
       </Section>
       {!isNew && draft.items.length > 0 && (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-muted p-4">
-          <span className="text-sm">Verbrauch beim aktuellen Gewicht</span>
-          <span className="tabular shrink-0 text-2xl font-bold text-exercise">{fmt0(totalKcal)} kcal</span>
-        </div>
+        <Section>
+          <SectionBody>
+            <ComputedValueField
+              label="Verbrauch beim aktuellen Gewicht"
+              computed={totalKcal}
+              unit="kcal"
+              tone="exercise"
+            />
+          </SectionBody>
+        </Section>
       )}
       <DiscardDialog
         open={blocker.status === 'blocked'}
         name={name}
         onKeepEditing={() => blocker.reset?.()}
+        canSave={canSave}
         onDiscard={async () => {
           await clearTrainingDraft(db, template.id);
           blocker.proceed?.();

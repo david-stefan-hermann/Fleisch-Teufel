@@ -7,16 +7,15 @@ import {
   trainingSummary,
   type ExerciseTemplate,
 } from '@ft/shared';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bookmark, Pin, Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rowClass } from '@/components/tappable';
+import { DashedAddButton } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
+import { IconPinned, IconSavedItem } from '@/components/icons';
 import { useDb } from '@/app/session';
-import { Page } from '@/components/Page';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { EmptyState, ListHeading, Page } from '@/components/Page';
+import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
 import {
   trainingHistory,
@@ -28,7 +27,6 @@ import { useCurrentWeight } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { trainingTarget } from '@/lib/into';
-import { cn } from '@/lib/utils';
 import {
   DEFAULT_SPORT_VALUES,
   describeValues,
@@ -38,6 +36,8 @@ import {
   type TypeOption,
 } from './training';
 import { CustomTypeDialog } from './TrainingFields';
+import { UsageSubtitle } from '@/components/UsageSubtitle';
+import { SearchField } from '@/components/SearchField';
 
 type Tab = 'frequent' | 'recent' | 'mine';
 const TABS: { id: Tab; label: string }[] = [
@@ -144,16 +144,9 @@ export function TrainingSearchPage() {
   const targetName = target?.name || targetDraftName || 'Training';
   const custom = rows?.all.filter((r) => r.kind === 'sport' && r.type.custom) ?? [];
   const createRow = typing && (
-    <li>
-      <button
-        type="button"
-        onClick={() => setCustomName(q)}
-        className={cn(rowClass, 'min-h-12 w-full gap-2 text-left text-primary')}
-      >
-        <Plus className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">Eigene Sportart „{q}“ anlegen</span>
-      </button>
-    </li>
+    <DashedAddButton className="mb-4" onClick={() => setCustomName(q)}>
+      <span className="truncate">Eigene Sportart „{q}“ anlegen</span>
+    </DashedAddButton>
   );
 
   let body: ReactNode = null;
@@ -161,9 +154,10 @@ export function TrainingSearchPage() {
     if (typing && filter === null) {
       const found = rows.all.filter(matches).sort(byUse);
       body = (
-        <RowList rows={found} search={linkSearch}>
+        <>
+          <RowList rows={found} search={linkSearch} />
           {createRow}
-        </RowList>
+        </>
       );
     } else if ((filter ?? tab) === 'frequent') {
       const frequent = shown(rows.frequent);
@@ -184,32 +178,27 @@ export function TrainingSearchPage() {
       body = (
         <>
           {!intoId && (
-            <RowList caption="Trainings" rows={saved} search={linkSearch}>
-              <li className="px-4 py-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full"
-                  disabled={busy}
-                  onClick={() => void newTraining()}
-                >
-                  <Plus aria-hidden /> Neues Training
-                </Button>
-              </li>
-            </RowList>
+            <RowList
+              caption="Trainings"
+              rows={saved}
+              search={linkSearch}
+              add={
+                <DashedAddButton disabled={busy} onClick={() => void newTraining()}>
+                  Neues Training
+                </DashedAddButton>
+              }
+            />
           )}
-          <RowList caption="Eigene Sportarten" rows={own} search={linkSearch}>
-            <li className="px-4 py-3">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => setCustomName(typing ? q : '')}
-              >
-                <Plus aria-hidden /> Eigene Sportart
-              </Button>
-            </li>
-          </RowList>
+          <RowList
+            caption="Eigene Sportarten"
+            rows={own}
+            search={linkSearch}
+            add={
+              <DashedAddButton onClick={() => setCustomName(typing ? q : '')}>
+                Eigene Sportart
+              </DashedAddButton>
+            }
+          />
         </>
       );
     }
@@ -222,47 +211,19 @@ export function TrainingSearchPage() {
       withTabBar={false}
       headerExtra={
         <div className="grid gap-3">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-label={intoId ? 'Sportart suchen' : 'Sportart oder Training suchen'}
-              placeholder={intoId ? 'Sportart suchen…' : 'Sportart oder Training suchen…'}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          {/* Like the food search: everything runs on the click (see AddFoodPage). */}
-          <Tabs value={filter ?? (typing ? '' : tab)}>
-            <TabsList className="grid w-full grid-cols-3">
-              {TABS.map((t) => (
-                <TabsTrigger
-                  key={t.id}
-                  value={t.id}
-                  onClick={() => pickTab(t.id)}
-                  // Every tab filters the one result list below (Radix would point at panels that do not exist).
-                  aria-controls="training-search-results"
-                  aria-label={t.id === filter ? `${t.label}, Filter aufheben` : undefined}
-                  className="relative px-1 text-xs"
-                >
-                  {t.label}
-                  {t.id === filter && (
-                    <X className="absolute top-1 right-1 size-3 text-muted-foreground" aria-hidden />
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <SearchField
+            label={intoId ? 'Sportart suchen' : 'Sportart oder Training suchen'}
+            placeholder={intoId ? 'Sportart suchen…' : 'Sportart oder Training suchen…'}
+            value={query}
+            onChange={setQuery}
+          />
+          <SearchScopeTabs
+            tabs={TABS}
+            value={filter ?? (typing ? '' : tab)}
+            filter={filter}
+            onPick={pickTab}
+            controls="training-search-results"
+          />
         </div>
       }
     >
@@ -287,11 +248,7 @@ const byUse = (a: Row, b: Row) => b.count - a.count || rowName(a).localeCompare(
 const rowName = (r: Row) => (r.kind === 'training' ? r.training.name : r.type.name);
 
 function Nothing({ typing }: { typing?: boolean }) {
-  return (
-    <p className="py-6 text-center text-sm text-muted-foreground">
-      {typing ? 'Nichts gefunden.' : 'Noch nichts eingetragen.'}
-    </p>
-  );
+  return <EmptyState compact title={typing ? 'Nichts gefunden' : 'Noch nichts eingetragen'} />;
 }
 
 /**
@@ -345,77 +302,65 @@ function RowList({
   caption,
   rows,
   search,
-  children,
+  add,
 }: {
   caption?: string;
   rows: Row[];
   search: { date: string; into?: string };
-  children?: ReactNode;
+  /** The dashed "anlegen" area under the caption, above the rows (like "Eigenes Lebensmittel anlegen"). */
+  add?: ReactNode;
 }) {
   return (
-    <section className="mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card">
-      {caption && (
-        <h2 className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {caption}
-        </h2>
-      )}
-      <ul className="divide-y divide-border/70">
+    <>
+      {caption && <ListHeading>{caption}</ListHeading>}
+      {add && <div className={rows.length > 0 ? 'mb-2' : 'mb-4'}>{add}</div>}
+      <ItemList onPage label={caption} className="mb-4">
         {rows.map((r) => (
           <SearchRow key={r.key} row={r} search={search} />
         ))}
-        {children}
-      </ul>
-    </section>
+      </ItemList>
+    </>
   );
 }
 
+/**
+ * A row of the training search, the twin of the food search's rows (`AddFoodPage`): the title wraps,
+ * "N× eingetragen" opens the subline (`UsageSubtitle`, the same place as there), the kcal at the
+ * right. A saved training is told from a sport by its mark in front (pin when pinned), as a saved
+ * meal by its photo.
+ */
 function SearchRow({ row, search }: { row: Row; search: { date: string; into?: string } }) {
-  const className = rowClass;
-  const tail = (
-    <div className="tabular shrink-0 text-right">
-      <div className="font-semibold">{fmt0(row.kcal)} kcal</div>
-      {row.count > 0 && (
-        <div className="text-[11px] text-muted-foreground">{fmt0(row.count)}× eingetragen</div>
-      )}
-    </div>
-  );
+  const value = { value: fmt0(row.kcal), unit: 'kcal' };
+  // The parts break only between each other, so a duration never gets cut by the badge.
+  const subline = (text: string) => <UsageSubtitle count={row.count} parts={text.split(' · ')} />;
   if (row.kind === 'training') {
     const t = row.training;
-    const Icon = t.pinned === true ? Pin : Bookmark;
+    const pinned = t.pinned === true;
+    const Mark = pinned ? IconPinned : IconSavedItem;
     return (
-      <li>
-        <Link
-          to="/trainings/$templateId"
-          params={{ templateId: t.id }}
-          search={{ date: search.date }}
-          className={className}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 font-medium">
-              <Icon
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-label={t.pinned === true ? 'angepinnt' : 'gespeichert'}
-              />
-              <span className="truncate">{t.name}</span>
-            </div>
-            <div className="truncate text-xs text-muted-foreground">
-              {trainingSummary(trainingItemsOf(t))}
-            </div>
-          </div>
-          {tail}
-        </Link>
-      </li>
+      <ItemRow
+        to={{ to: '/trainings/$templateId', params: { templateId: t.id }, search: { date: search.date } }}
+        leading={
+          <Mark
+            role="img"
+            aria-label={pinned ? 'Angepinntes Training' : 'Training'}
+            className="size-5 text-muted-foreground"
+          />
+        }
+        title={t.name}
+        wrapTitle
+        subtitle={subline(trainingSummary(trainingItemsOf(t)))}
+        value={value}
+      />
     );
   }
   return (
-    <li>
-      <Link to="/sport/$typeKey" params={{ typeKey: row.type.key }} search={search} className={cn(className)}>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium">{row.type.name}</div>
-          <div className="truncate text-xs text-muted-foreground">{describeValues(row.values)}</div>
-        </div>
-        {tail}
-      </Link>
-    </li>
+    <ItemRow
+      to={{ to: '/sport/$typeKey', params: { typeKey: row.type.key }, search }}
+      title={row.type.name}
+      wrapTitle
+      subtitle={subline(describeValues(row.values))}
+      value={value}
+    />
   );
 }

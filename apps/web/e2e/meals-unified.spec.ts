@@ -45,7 +45,7 @@ async function lunch(page: Page) {
   await mealMenu(page, 'Frühstück', 'Als Meal speichern');
   await saveMealDialog(page, 'Bowl');
   await mealMenu(page, 'Frühstück', 'Mahlzeit löschen');
-  await expect(page.getByText('Frühstück gelöscht')).toBeVisible();
+  await expect(page.getByText('„Frühstück“ gelöscht')).toBeVisible();
   await quickAdd(page, 1, 'Brot', '250');
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
@@ -101,11 +101,11 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
 
   // Delete the meal, then undo.
   await mealMenu(page, 'Mittagessen', 'Mahlzeit löschen');
-  await expect(page.getByText('Mittagessen gelöscht')).toBeVisible();
+  await expect(page.getByText('„Mittagessen“ gelöscht')).toBeVisible();
   await expect(lunchCard.getByText('Brot', { exact: true })).toHaveCount(0);
   await page
     .locator('[data-sonner-toast]')
-    .filter({ hasText: 'Mittagessen gelöscht' })
+    .filter({ hasText: '„Mittagessen“ gelöscht' })
     .getByRole('button', { name: 'Rückgängig' })
     .click();
   await expect(lunchCard.getByText('Brot', { exact: true })).toBeVisible();
@@ -114,12 +114,12 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
   await page.goto('/meals');
   await expect(page.getByRole('link', { name: /Mittag komplett/ })).toContainText(/3\sZutaten/);
 
-  // "Zuletzt hier" stays under a meal with entries and leaves out what it already has.
+  // "Zuletzt" stays under a meal with entries and leaves out what it already has.
   await page.goto('/');
   await quickAdd(page, 2, 'Tee', '5');
   await page.goto('/');
   const today = mealCard(page, 'Abendessen');
-  await expect(today.getByText('Zuletzt hier')).toBeVisible();
+  await expect(today.getByText('Zuletzt', { exact: true })).toBeVisible();
   // Yesterday's Brot was a quick add (never suggested); the meal "Bowl" is.
   await today.getByRole('button', { name: /^Bowl, / }).click();
   await expect(page.getByText('„Bowl“ in Abendessen eingetragen')).toBeVisible();

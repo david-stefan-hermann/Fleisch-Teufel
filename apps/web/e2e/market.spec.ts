@@ -18,7 +18,7 @@ const mealCard = (page: Page, name: string) =>
 
 const yesterday = (page: Page) => appDay(page, -1);
 
-test('"Zuletzt hier" logs yesterday\'s food again with one tap; "Wie gestern" copies a meal; both undo', async ({
+test('"Zuletzt" logs yesterday\'s food again with one tap; "Wie gestern" copies a meal; both undo', async ({
   page,
 }) => {
   await register(page);
@@ -32,7 +32,7 @@ test('"Zuletzt hier" logs yesterday\'s food again with one tap; "Wie gestern" co
   const picked = (await first.locator('.line-clamp-2').textContent())!.trim();
   await first.click();
   await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
-  await expect(page.getByText(`${picked} eingetragen`)).toBeVisible();
+  await expect(page.getByText(`„${picked}“ eingetragen`)).toBeVisible();
   await page.goto(`/photo?form=1&date=${y}&meal=1`);
   // The form names the day it logs for when that is not today.
   await expect(page.getByText(/^Gestern, /)).toBeVisible();
@@ -44,7 +44,7 @@ test('"Zuletzt hier" logs yesterday\'s food again with one tap; "Wie gestern" co
   // Today: the card of the next meal offers the food (last amount) and yesterday's breakfast.
   await page.goto('/');
   const breakfast = mealCard(page, 'Frühstück');
-  await expect(breakfast.getByText('Zuletzt hier')).toBeVisible();
+  await expect(breakfast.getByText('Zuletzt', { exact: true })).toBeVisible();
   const chip = breakfast.getByRole('button', { name: new RegExp(`^${picked},.*eintragen$`) });
   await expect(chip).toBeVisible();
   // "Wie gestern" names the meal of yesterday it copies.
@@ -55,15 +55,15 @@ test('"Zuletzt hier" logs yesterday\'s food again with one tap; "Wie gestern" co
   // One tap logs it; the chips make way for the entries; undo brings them back.
   await chip.click();
   await expect(breakfast.getByRole('link', { name: new RegExp(picked) })).toBeVisible();
-  await expect(breakfast.getByText('Zuletzt hier')).toHaveCount(0);
+  await expect(breakfast.getByText('Zuletzt', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(breakfast.getByRole('link', { name: new RegExp(picked) })).toHaveCount(0);
-  await expect(breakfast.getByText('Zuletzt hier')).toBeVisible();
+  await expect(breakfast.getByText('Zuletzt', { exact: true })).toBeVisible();
 
   // "Wie gestern" copies the whole meal.
   await breakfast.getByRole('button', { name: /^Wie gestern/ }).click();
   await expect(breakfast.getByRole('link', { name: new RegExp(picked) })).toBeVisible();
-  await expect(page.getByText('Frühstück von gestern eingetragen')).toBeVisible();
+  await expect(page.getByText('„Frühstück“ von gestern eingetragen')).toBeVisible();
 });
 
 test('chips of the next meal under "Mahlzeit hinzufügen" log into a new meal of that name', async ({
@@ -81,7 +81,7 @@ test('chips of the next meal under "Mahlzeit hinzufügen" log into a new meal of
     const name = (await first.locator('.line-clamp-2').textContent())!.trim();
     await first.click();
     await page.getByRole('button', { name: `Zu ${mealName} eintragen` }).click();
-    await expect(page.getByText(`${name} eingetragen`)).toBeVisible();
+    await expect(page.getByText(`„${name}“ eingetragen`)).toBeVisible();
     return name;
   };
   const oats = await logFood(0, 'haferflocken', 'Frühstück');
@@ -93,7 +93,7 @@ test('chips of the next meal under "Mahlzeit hinzufügen" log into a new meal of
     .getByRole('button', { name: new RegExp(`^${oats},.*eintragen$`) })
     .click();
   await expect(mealCard(page, 'Frühstück').getByRole('link', { name: new RegExp(oats) })).toBeVisible();
-  await expect(page.getByText('Mittagessen · Zuletzt')).toBeVisible();
+  await expect(page.getByText('Zuletzt · Mittagessen', { exact: true })).toBeVisible();
   const lunchChips = page.getByRole('list', { name: 'Zuletzt in Mittagessen' });
   const chip = lunchChips.getByRole('button', { name: new RegExp(`^${apple},.*eintragen$`) });
   await expect(chip).toBeVisible();

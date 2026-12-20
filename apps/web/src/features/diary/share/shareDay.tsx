@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { UserDb } from '@/db/dexie';
 import { loadPhoto } from '@/db/photos';
+import { MessageError } from '@/lib/api';
 import { canShareFiles, downloadBlob } from '@/features/reports/export';
 import { DayShareImage, type DayShareData } from './DayShareImage';
 
@@ -57,7 +58,7 @@ function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result as string);
-    r.onerror = () => reject(r.error ?? new Error('Foto konnte nicht gelesen werden.'));
+    r.onerror = () => reject(r.error ?? new Error('Foto konnte nicht gelesen werden'));
     r.readAsDataURL(blob);
   });
 }
@@ -91,7 +92,7 @@ export async function renderDayImage(data: DayShareData): Promise<Blob> {
     };
     if (isWebKit()) await domToBlob(node, options);
     const blob = await domToBlob(node, options);
-    if (!blob) throw new Error('Das Bild konnte nicht erstellt werden.');
+    if (!blob) throw new MessageError('Das Bild konnte nicht erstellt werden');
     return blob;
   } finally {
     root.unmount();

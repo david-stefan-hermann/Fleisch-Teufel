@@ -1,15 +1,17 @@
-import { LoaderCircle } from 'lucide-react';
+import { IconDelete } from '@/components/icons';
+import { Spinner } from '@/components/Spinner';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { SectionToggle, TextLink } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
 import { Section } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import type { AiQueueItem } from '@/db/dexie';
 import { fmtTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { restoreQueueItem, retryQueueItem, takeQueueItem } from './queue';
 import { useAiImages } from './useAiImage';
 
@@ -34,7 +36,7 @@ function writeQueueOpen(open: boolean) {
 export function QueueList({ queue, onOpen }: { queue: AiQueueItem[]; onOpen: (localId: number) => void }) {
   const [open, setOpen] = useState(readQueueOpen);
   return (
-    <Section className="mt-4">
+    <Section>
       <Collapsible
         open={open}
         onOpenChange={(next) => {
@@ -44,11 +46,11 @@ export function QueueList({ queue, onOpen }: { queue: AiQueueItem[]; onOpen: (lo
       >
         <SectionToggle>Offene Analysen ({queue.length})</SectionToggle>
         <CollapsibleContent>
-          <ul className="divide-y divide-border/70 border-t border-border/70">
+          <ItemList label="Offene Analysen" className="border-t border-border/70">
             {queue.map((q) => (
               <QueueRow key={q.localId} item={q} onOpen={() => onOpen(q.localId!)} />
             ))}
-          </ul>
+          </ItemList>
         </CollapsibleContent>
       </Collapsible>
     </Section>
@@ -57,8 +59,9 @@ export function QueueList({ queue, onOpen }: { queue: AiQueueItem[]; onOpen: (lo
 
 /**
  * One open analysis on the food page: waiting, running, failed, or finished and waiting for its
- * review (a tap opens it). Swipe left discards it with undo, like the rows of the diary; a failed
- * one has "Wiederholen".
+ * review (a tap opens it). The hint is the title and the state a badge, like `PendingAnalysisRow` in
+ * the diary. The trash (or a swipe to the left) discards it with undo; a failed one has
+ * "Wiederholen".
  */
 function QueueRow({ item, onOpen }: { item: AiQueueItem; onOpen: () => void }) {
   const db = useDb();
@@ -66,63 +69,61 @@ function QueueRow({ item, onOpen }: { item: AiQueueItem; onOpen: () => void }) {
   const first = photos?.[0];
   const failed = item.status === 'failed' && !item.result;
   const name = item.text.trim() || (item.textOnly ? 'Beschreibung' : 'Foto-Analyse');
-  const label =
-    item.status === 'pending'
-      ? 'Wartet auf Verbindung'
-      : item.status === 'analyzing'
-        ? 'Wird analysiert…'
-        : item.result
-          ? `${item.result.items.length} Lebensmittel erkannt, bitte prüfen`
-          : (item.error ?? 'Fehlgeschlagen');
+  const state =
+    item.status === 'pending' ? (
+      <Badge variant="muted">Wartet auf Verbindung</Badge>
+    ) : item.status === 'analyzing' ? (
+      <Badge variant="muted">Wird analysiert…</Badge>
+    ) : item.result ? (
+      <Badge variant="secondary">{item.result.items.length} Lebensmittel erkannt</Badge>
+    ) : (
+      <Badge variant="warn">Fehlgeschlagen</Badge>
+    );
 
   /** A paid result and its photos: gone only once the undo toast has passed. */
   async function discard() {
     const taken = await takeQueueItem(db, item.localId!);
     if (!taken) return;
-    toast(`${name} gelöscht`, {
-      action: { label: 'Rückgängig', onClick: () => void restoreQueueItem(db, taken) },
-    });
+    notify.undo(
+      item.text.trim() ? `„${name}“ gelöscht` : `${name} gelöscht`,
+      () => void restoreQueueItem(db, taken),
+    );
   }
 
   return (
-    <li>
-      <SwipeToDelete label={`${name} löschen`} onDelete={() => void discard()}>
-        <div className="flex min-h-14 items-center gap-3 px-4 py-2 select-none">
-          <div className="relative size-12 shrink-0">
-            <MealPhoto
-              blob={first?.blob ?? null}
-              blobKey={`aiPhoto:${item.localId}:${first?.id}`}
-              alt=""
-              className="size-12 rounded-lg"
-            />
-            <PhotoCount count={photos?.length ?? 0} />
-            {item.status === 'analyzing' && (
-              <div className="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white">
-                <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <button
-              type="button"
-              className="block w-full min-w-0 rounded-md text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-default"
-              disabled={!item.result}
-              onClick={onOpen}
-            >
-              <div className={cn('truncate text-sm font-medium', failed && 'text-over')}>{label}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {fmtTime(item.createdAt)}
-                {item.text ? ` · ${item.text}` : ''}
-              </div>
-            </button>
-            {failed && (
-              <TextLink onClick={() => void retryQueueItem(db, item.localId!)} className="-my-1 py-2 pr-3">
-                Wiederholen
-              </TextLink>
-            )}
-          </div>
-        </div>
-      </SwipeToDelete>
-    </li>
+    <ItemRow
+      className="select-none"
+      leading={
+        <span className="relative block size-12">
+          <MealPhoto
+            blob={first?.blob ?? null}
+            blobKey={`aiPhoto:${item.localId}:${first?.id}`}
+            alt=""
+            className="size-12 rounded-md"
+          />
+          <PhotoCount count={photos?.length ?? 0} />
+          {item.status === 'analyzing' && (
+            <span className="absolute inset-0 grid place-items-center rounded-md bg-scrim/45 text-on-photo">
+              <Spinner size={5} />
+            </span>
+          )}
+        </span>
+      }
+      title={name}
+      badges={state}
+      subtitle={fmtTime(item.createdAt)}
+      lines={failed && item.error ? [{ text: item.error, tone: 'error' }] : undefined}
+      below={
+        failed && <TextLink onClick={() => void retryQueueItem(db, item.localId!)}>Wiederholen</TextLink>
+      }
+      onOpen={item.result ? onOpen : undefined}
+      trailing={
+        <Button variant="ghost" size="icon-lg" aria-label={`${name} löschen`} onClick={() => void discard()}>
+          <IconDelete className="size-5 text-destructive" aria-hidden />
+        </Button>
+      }
+      deleteLabel={`${name} löschen`}
+      onDelete={() => void discard()}
+    />
   );
 }

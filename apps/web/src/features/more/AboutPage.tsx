@@ -1,66 +1,49 @@
-import { textLinkClass } from '@/components/tappable';
-import { AppLogo } from '@/components/AppLogo';
-import { Page, Section } from '@/components/Page';
+import { TextLink } from '@/components/tappable';
+import { BrandHeader } from '@/components/BrandHeader';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { useSessionContext } from '@/app/session';
 
 export function AboutPage() {
   const { serverInfo } = useSessionContext();
   return (
     <Page title="Über" back="/more" withTabBar={false}>
-      <div className="mb-6 flex flex-col items-center gap-2 text-center">
-        <AppLogo size={64} />
-        <h2 className="text-xl font-bold" translate="no">
-          Fleisch-Teufel
-        </h2>
-        <p className="text-sm text-muted-foreground">
+      <BrandHeader className="mb-6">
+        <p>
           App {__APP_VERSION__}
           {serverInfo && ` · Server ${serverInfo.version} · BLS ${serverInfo.blsVersion.split('+')[0]}`}
         </p>
-        <p className="text-sm text-muted-foreground text-pretty">
-          Selbst gehostetes Ernährungstagebuch, offline-fähig. Open Source (MIT-Lizenz).
-        </p>
-        <p className="text-sm text-muted-foreground text-pretty">
-          Zeichnungen: Annabell Kästner, alle Rechte vorbehalten.
-        </p>
-      </div>
+        <p>Selbst gehostetes Ernährungstagebuch, offline-fähig. Open Source (MIT-Lizenz).</p>
+        <p>Zeichnungen: Annabell Kästner, alle Rechte vorbehalten.</p>
+      </BrandHeader>
       <Section title="Datenquellen">
-        <div className="grid gap-4 px-4 pb-4 text-sm text-pretty">
+        <SectionBody className="text-sm text-pretty">
           <div>
             <h3 className="font-medium">Bundeslebensmittelschlüssel (BLS) 4.0</h3>
             <p className="text-muted-foreground">
               Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0. Karlsruhe. 7.140
               Lebensmittel mit 138 Nährstoffen, kostenfrei bereitgestellt.{' '}
-              <a
-                href="https://www.blsdb.de"
-                className={textLinkClass({ inline: true })}
-                rel="noreferrer"
-                target="_blank"
-              >
-                blsdb.de
-              </a>
+              <TextLink inline asChild>
+                <a href="https://www.blsdb.de" rel="noreferrer" target="_blank">
+                  blsdb.de
+                </a>
+              </TextLink>
             </p>
           </div>
           <div>
             <h3 className="font-medium">Open Food Facts</h3>
             <p className="text-muted-foreground">
               Produktdaten © Open-Food-Facts-Mitwirkende, lizenziert unter der{' '}
-              <a
-                href="https://opendatacommons.org/licenses/odbl/1-0/"
-                className={textLinkClass({ inline: true })}
-                rel="noreferrer"
-                target="_blank"
-              >
-                Open Database License (ODbL)
-              </a>
+              <TextLink inline asChild>
+                <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noreferrer" target="_blank">
+                  Open Database License (ODbL)
+                </a>
+              </TextLink>
               . Angaben ohne Gewähr.{' '}
-              <a
-                href="https://world.openfoodfacts.org"
-                className={textLinkClass({ inline: true })}
-                rel="noreferrer"
-                target="_blank"
-              >
-                openfoodfacts.org
-              </a>
+              <TextLink inline asChild>
+                <a href="https://world.openfoodfacts.org" rel="noreferrer" target="_blank">
+                  openfoodfacts.org
+                </a>
+              </TextLink>
             </p>
           </div>
           <div>
@@ -90,7 +73,7 @@ export function AboutPage() {
               („KI-Schätzung“).
             </p>
           </div>
-        </div>
+        </SectionBody>
       </Section>
       <p className="text-center text-xs text-muted-foreground">
         Kein Medizinprodukt. Bei gesundheitlichen Fragen ärztlichen Rat einholen.

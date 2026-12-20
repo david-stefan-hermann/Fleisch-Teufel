@@ -8,7 +8,7 @@
  */
 import { MAX_PROGRESS_BYTES, takenAtOf } from '@ft/shared';
 import { useSyncExternalStore } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import type { UserDb } from '@/db/dexie';
 import { addProgressPhoto } from '@/db/progressPhotos';
 import { encodeBitmap, IMAGE_PRESETS } from '@/features/ai/image';
@@ -137,9 +137,9 @@ export function addProgressFiles(db: UserDb, files: readonly File[]): Promise<vo
         update({ added: [...state.added, id] });
       } catch (e) {
         recordError(e, 'progress-photo');
-        toast.error(
+        notify.error(
           e instanceof DOMException || (e instanceof Error && /decode|image|bitmap/i.test(e.message))
-            ? `„${file.name}“ konnte nicht gelesen werden.`
+            ? `„${file.name}“ konnte nicht gelesen werden`
             : errorMessage(e),
         );
       } finally {

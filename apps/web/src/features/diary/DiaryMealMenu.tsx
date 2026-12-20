@@ -1,7 +1,7 @@
 import type { FoodEntry } from '@ft/shared';
-import { Copy, History, MoreHorizontal, Save, Trash2 } from 'lucide-react';
+import { IconCopy, IconDelete, IconHistory, IconMore, IconSaveForReuse } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { Button } from '@/components/ui/button';
@@ -55,25 +55,25 @@ export function DiaryMealMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={`Aktionen für ${mealName}`}>
-            <MoreHorizontal className={cn(iconClassName, 'text-muted-foreground')} aria-hidden />
+            <IconMore className={cn(iconClassName, 'text-muted-foreground')} aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end">
           <DropdownMenuItem
             disabled={empty || busy}
             onSelect={() => void run(() => copyMealWithToast(db, mealName, entries))}
           >
-            <Copy aria-hidden /> Kopieren
+            <IconCopy aria-hidden /> Kopieren
           </DropdownMenuItem>
           <DropdownMenuItem disabled={empty} onSelect={() => setSaveOpen(true)}>
-            <Save aria-hidden /> Als Meal speichern
+            <IconSaveForReuse aria-hidden /> Als Meal speichern
           </DropdownMenuItem>
           {yesterday && (
             <DropdownMenuItem
               disabled={busy}
               onSelect={() => void run(() => copyYesterdayWithToast(db, yesterday, target, mealName))}
             >
-              <History aria-hidden /> Wie gestern eintragen
+              <IconHistory aria-hidden /> Wie gestern eintragen
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
@@ -82,12 +82,12 @@ export function DiaryMealMenu({
             disabled={empty || busy}
             onSelect={() =>
               void run(async () => {
-                await removeEntriesWithUndo(db, [...entries], `${mealName} gelöscht`);
+                await removeEntriesWithUndo(db, [...entries], `„${mealName}“ gelöscht`);
                 onDeleted?.();
               })
             }
           >
-            <Trash2 aria-hidden /> Mahlzeit löschen
+            <IconDelete aria-hidden /> Mahlzeit löschen
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -98,7 +98,7 @@ export function DiaryMealMenu({
         defaultName={`${mealName} ${fmtDate(target.date)}`}
         onConfirm={async (name) => {
           await saveMealFromEntries(db, name, entries);
-          toast.success(`„${name}“ gespeichert`);
+          notify.success(`„${name}“ gespeichert`);
         }}
       />
     </>

@@ -22,7 +22,7 @@ import type { UserDb } from './dexie';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
 import { storePhotoBytes } from './photos';
-import { deleteRecord, patchRecord, restoreRecord, saveRecord } from './write';
+import { deleteRecord, patchRecord, saveRecord } from './write';
 
 /** An ingredient of the draft; `entryId` links it to its diary entry, null for one added in the editor. */
 export type GroupDraftItem = MealItem & { entryId: string | null };
@@ -251,8 +251,9 @@ export interface GroupAsMeal {
  * "Als Meal speichern" in the group editor: what the editor shows (the draft) becomes a saved meal and
  * the group's entries take over the draft like `saveGroupDraft`, now attached to that meal (`mealId`;
  * the own name is dropped when it equals the meal's, analysis and photos stay). `update` replaces name
- * and ingredients of the group's meal (a deleted one comes back) and keeps its photo (without one: the
- * group's first) and cooked weight; `new` creates a meal with the group's first photo. Days logged
+ * and ingredients of the group's meal and keeps its photo (without one: the
+ * group's first) and cooked weight; `new`, and `update` of a meal deleted meanwhile (a deletion is never
+ * undone from a draft), creates a meal with the group's first photo. Days logged
  * before stay as they are. Returns the meal id, or null when the group is gone.
  */
 export async function saveGroupAsMeal(
@@ -300,8 +301,8 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
       const mealName = asMeal.name.trim().slice(0, 120);
       const items = draft.items.map(mealItem);
       const groupPhoto = photos.photoIds?.[0] ?? photos.photoId ?? meal?.photoId ?? null;
-      if (asMeal.mode === 'update' && first.mealId && meal) {
-        if (meal.deleted) await restoreRecord(db, 'meals', meal.id);
+      // A deleted meal is never revived from a draft: "update" of a meal deleted meanwhile saves a new one.
+      if (asMeal.mode === 'update' && first.mealId && meal && !meal.deleted) {
         await patchRecord(db, 'meals', meal.id, {
           name: mealName,
           items,

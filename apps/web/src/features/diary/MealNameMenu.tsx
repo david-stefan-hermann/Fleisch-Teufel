@@ -1,8 +1,8 @@
 import { sameMealName } from '@ft/shared';
-import { Pencil } from 'lucide-react';
+import { IconEdit } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { inlineTargetClass } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { InlineTarget } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
 import { NameDialog } from '@/components/NameDialog';
@@ -18,7 +18,6 @@ import { chooseMealName, ownMealNames, type DiaryDayMeal } from '@/db/diaryMeals
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { useSettings } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { cn } from '@/lib/utils';
 
 /** The name of a diary meal in its card header: a tap offers the standard names, own ones and a new one. */
 export function MealNameMenu({ meal }: { meal: DiaryDayMeal }) {
@@ -33,13 +32,12 @@ export function MealNameMenu({ meal }: { meal: DiaryDayMeal }) {
 
   async function choose(name: string) {
     const { listed } = await chooseMealName(db, meal, name);
-    if (!listed) toast('Die Auswahl ist voll. Der Name gilt nur für diese Mahlzeit.');
+    if (!listed) notify('Die Auswahl ist voll. Der Name gilt nur für diese Mahlzeit');
   }
 
   const option = (name: string) => (
     <DropdownMenuCheckboxItem
       key={name}
-      className="min-h-11 data-[state=checked]:bg-accent"
       checked={sameMealName(name, meal.name)}
       disabled={busy}
       onSelect={() => void run(() => choose(name))}
@@ -51,13 +49,17 @@ export function MealNameMenu({ meal }: { meal: DiaryDayMeal }) {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={`${meal.name}, Name ändern`}
-          className={cn(inlineTargetClass, 'max-w-full min-w-0 text-left font-semibold')}
-        >
-          <MarqueeText text={meal.name} />
+        <DropdownMenuTrigger asChild>
+          <InlineTarget
+            aria-label={`${meal.name}, Name ändern`}
+            // No max-w-full: as a flex item of the title it shrinks by itself; a percentage of the
+            // shrink-wrapped title (its -mx-2 counted off) made the name overflow and the marquee flicker.
+            className="min-w-0 text-left font-semibold"
+          >
+            <MarqueeText text={meal.name} />
+          </InlineTarget>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-59 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuContent align="start">
           {standard.map(option)}
           <DropdownMenuSeparator />
           {own.length > 0 && (
@@ -67,7 +69,7 @@ export function MealNameMenu({ meal }: { meal: DiaryDayMeal }) {
             </>
           )}
           <DropdownMenuItem onSelect={() => setOwnOpen(true)}>
-            <Pencil aria-hidden /> Eigener Name
+            <IconEdit aria-hidden /> Eigener Name
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { errorMessage } from '@/lib/api';
 
 /**
@@ -18,7 +18,7 @@ export function useSubmitting() {
     try {
       return await fn();
     } catch (e) {
-      toast.error(errorMessage(e));
+      notify.error(errorMessage(e));
       return undefined;
     } finally {
       running.current = false;

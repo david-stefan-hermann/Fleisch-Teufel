@@ -1,5 +1,4 @@
-import { useId, useState } from 'react';
-import { toast } from 'sonner';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,11 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { errorMessage } from '@/lib/api';
-import { isComposingKey } from '@/lib/keys';
+import { ChoiceList } from '@/components/ChoiceList';
+import { NameField } from '@/components/NameDialog';
+import { useSubmitting } from '@/hooks/useSubmitting';
 
 export type SaveTrainingMode = 'update' | 'new';
 
@@ -49,23 +46,17 @@ function SaveTrainingForm({
   onConfirm,
   onClose,
 }: Omit<SaveTrainingDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
-  const id = useId();
   const [mode, setMode] = useState<SaveTrainingMode>(existing ? 'update' : 'new');
   const [name, setName] = useState(defaultName);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSubmitting();
   const valid = mode === 'update' || name.trim().length > 0;
-  async function confirm() {
-    if (!valid || busy) return;
-    setBusy(true);
-    try {
+  const confirm = () => {
+    if (!valid) return;
+    void run(async () => {
       await onConfirm(mode === 'update' && existing ? existing.name : name.trim(), mode);
       onClose();
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
+  };
   return (
     <>
       <DialogHeader>
@@ -77,53 +68,35 @@ function SaveTrainingForm({
           </DialogDescription>
         )}
       </DialogHeader>
-      <DialogBody className="gap-4">
+      <DialogBody>
         {existing && (
-          <RadioGroup
+          <ChoiceList
+            label="Speichern als"
             value={mode}
-            onValueChange={(v) => setMode(v as SaveTrainingMode)}
-            aria-label="Speichern als"
-            className="gap-1"
-          >
-            <Label className="flex min-h-11 items-center gap-3 font-normal">
-              <RadioGroupItem value="update" />
-              <span className="min-w-0">„{existing.name}“ aktualisieren</span>
-            </Label>
-            <Label className="flex min-h-11 items-center gap-3 font-normal">
-              <RadioGroupItem value="new" /> Als neues Training speichern
-            </Label>
-          </RadioGroup>
+            onChange={setMode}
+            options={[
+              { value: 'update', title: `„${existing.name}“ aktualisieren` },
+              { value: 'new', title: 'Als neues Training speichern' },
+            ]}
+            className="-mx-4"
+          />
         )}
         {mode === 'new' && (
-          <div className="grid gap-1.5">
-            <Label htmlFor={id}>Name</Label>
-            <Input
-              id={id}
-              value={name}
-              maxLength={80}
-              autoFocus
-              autoComplete="off"
-              enterKeyHint="done"
-              placeholder="z. B. Gym-Besuch…"
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
-                  if (isComposingKey(e)) return;
-                  void confirm();
-                }
-              }}
-            />
-          </div>
+          <NameField
+            value={name}
+            onChange={setName}
+            onEnter={confirm}
+            maxLength={80}
+            placeholder="z. B. Gym-Besuch…"
+          />
         )}
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!valid || busy} onClick={() => void confirm()}>
-          Speichern
+        <Button disabled={!valid || busy} onClick={confirm}>
+          Training speichern
         </Button>
       </DialogFooter>
     </>

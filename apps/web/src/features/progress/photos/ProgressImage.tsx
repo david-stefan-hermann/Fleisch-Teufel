@@ -1,6 +1,6 @@
 import type { ProgressPhoto } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ImageOff } from 'lucide-react';
+import { IconPhotoMissing } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import { useObjectUrl } from '@/components/MealPhoto';
@@ -113,7 +113,7 @@ export function ProgressImage({
   const imgClass = cn(
     'absolute inset-0 size-full',
     fitClass,
-    blurred && 'scale-[1.15] blur-[12px] motion-safe:transition-[filter]',
+    blurred && 'scale-115 blur-md motion-safe:transition-[filter]',
   );
   return (
     <div
@@ -134,7 +134,7 @@ export function ProgressImage({
       )}
       {!thumb && !fullReady && (
         <span className="absolute inset-0 grid place-items-center text-muted-foreground">
-          <ImageOff className="size-5" aria-hidden />
+          <IconPhotoMissing className="size-5" aria-hidden />
         </span>
       )}
     </div>

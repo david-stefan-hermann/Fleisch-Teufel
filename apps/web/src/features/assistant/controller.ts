@@ -4,7 +4,7 @@
  * signed-in session; React reads it with `useSyncExternalStore`.
  */
 import { MAX_RECORD_MS, uuidv7, type ISODate } from '@ft/shared';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import type { UserDb } from '@/db/dexie';
 import { errorMessage } from '@/lib/api';
 import { dayStartHour, today as todayOf } from '@/lib/day';
@@ -175,7 +175,7 @@ export class AssistantController {
           text = await transcribeTurn(recording.blob, carried.requestId);
         } catch (e) {
           carried.failed = true;
-          toast.error(errorMessage(e));
+          notify.error(errorMessage(e));
         }
         this.dispatch({ type: 'transcribed', text });
       });
@@ -232,7 +232,7 @@ export class AssistantController {
       rec = await startRecorder();
     } catch (e) {
       this.dispatch({ type: 'recordFailed' });
-      toast.error(recorderMessage(e));
+      notify.error(recorderMessage(e));
       return;
     }
     // Kept only while this start is still wanted (no other recorder can have taken its place).
@@ -354,7 +354,7 @@ export class AssistantController {
       // Not even stored (storage full, database closed): nothing waits, the button is free again.
       this.dispatch({ type: 'failed' });
       this.later('mood', 1500, () => this.dispatch({ type: 'mood', mood: null }));
-      toast.error(errorMessage(e));
+      notify.error(errorMessage(e));
       return;
     }
     this.waitingFor = localId;
@@ -377,7 +377,7 @@ export class AssistantController {
       if (waited) {
         this.dispatch({ type: 'failed' });
         this.later('mood', 1500, () => this.dispatch({ type: 'mood', mood: null }));
-        toast.error(e.error);
+        notify.error(e.error);
       }
       return;
     }
@@ -385,15 +385,13 @@ export class AssistantController {
     const turn = e.turn;
     if (r.applied.length > 0) {
       const id = turn.localId!;
-      toast(summaryText(r.applied), {
-        action: {
-          label: 'Rückgängig',
-          onClick: () =>
-            void undoTurn(this.deps.db, id).then((ok) => {
-              if (ok) this.mood('undone', 1500);
-            }),
-        },
-      });
+      notify.undo(
+        summaryText(r.applied),
+        () =>
+          void undoTurn(this.deps.db, id).then((ok) => {
+            if (ok) this.mood('undone', 1500);
+          }),
+      );
     }
     let bubble: Bubble | null = null;
     if (turn.question) bubble = { turnId: turn.localId!, kind: 'question', ...turn.question };
@@ -422,7 +420,7 @@ export class AssistantController {
     }
     if (r.applied.length === 0 && !r.camera) {
       this.dispatch({ type: 'notUnderstood' });
-      toast(r.skipped ? 'Eintrag nicht gefunden' : 'Nicht verstanden');
+      notify(r.skipped ? 'Eintrag nicht gefunden' : 'Nicht verstanden');
       this.later('confused', CONFUSED_MS, () => this.dispatch({ type: 'confusedEnd' }));
       return;
     }
@@ -446,8 +444,8 @@ export class AssistantController {
 export function recorderMessage(e: unknown): string {
   const name = e instanceof Error ? e.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError')
-    return 'Kein Zugriff auf das Mikrofon. Erlaube es in den Einstellungen des Browsers.';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Kein Mikrofon gefunden.';
-  if (name === 'NotSupportedError') return 'Aufnahmen gehen in diesem Browser nicht.';
-  return 'Das Mikrofon konnte nicht gestartet werden.';
+    return 'Kein Zugriff auf das Mikrofon. Erlaube es in den Einstellungen des Browsers';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Kein Mikrofon gefunden';
+  if (name === 'NotSupportedError') return 'Aufnahmen gehen in diesem Browser nicht';
+  return 'Das Mikrofon konnte nicht gestartet werden';
 }

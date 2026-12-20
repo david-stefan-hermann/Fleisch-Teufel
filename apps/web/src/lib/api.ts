@@ -36,6 +36,15 @@ export class TimeoutError extends Error {
   }
 }
 
+/**
+ * A failure whose message is written for the person (German, no final period, like every message):
+ * `errorMessage` shows it as it is. Any other error keeps the general text, so internal details never
+ * reach a toast.
+ */
+export class MessageError extends Error {
+  override name = 'MessageError';
+}
+
 export async function api<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const { timeoutMs = 15_000, signal: callerSignal, ...rest } = init;
   // The caller's signal (cancel) and the timeout both end the request (linked by hand: Safari before
@@ -133,66 +142,67 @@ function budgetScope(body: unknown): unknown {
 /** German user-facing message for an error, including the next step. */
 export function errorMessage(e: unknown): string {
   if (e instanceof OfflineError)
-    return 'Keine Verbindung zum Server. Prüfe WLAN bzw. WireGuard und versuche es erneut.';
-  if (e instanceof TimeoutError) return 'Der Server hat zu lange nicht geantwortet. Versuche es erneut.';
+    return 'Keine Verbindung zum Server. Prüfe WLAN bzw. WireGuard und versuche es erneut';
+  if (e instanceof TimeoutError) return 'Der Server hat zu lange nicht geantwortet. Versuche es erneut';
   if (e instanceof ApiError) {
     switch (e.code) {
       case 'invalid_credentials':
-        return 'E-Mail oder Passwort stimmt nicht.';
+        return 'E-Mail oder Passwort stimmt nicht';
       case 'too_many_requests':
-        return 'Zu viele Versuche. Bitte warte ein paar Minuten.';
+        return 'Zu viele Versuche. Bitte warte ein paar Minuten';
       case 'registration_closed':
-        return 'Registrierung ist auf diesem Server geschlossen.';
+        return 'Registrierung ist auf diesem Server geschlossen';
       case 'email_taken':
-        return 'Für diese E-Mail gibt es schon ein Konto. Melde dich an.';
+        return 'Für diese E-Mail gibt es schon ein Konto. Melde dich an';
       case 'validation':
-        return 'Bitte prüfe deine Eingaben.';
+        return 'Bitte prüfe deine Eingaben';
       case 'rate_limited':
       case 'upstream_rate_limited':
-        return 'Der Dienst ist gerade ausgelastet. Versuche es in einer Minute erneut.';
+        return 'Der Dienst ist gerade ausgelastet. Versuche es in einer Minute erneut';
       case 'upstream_unavailable':
       case 'upstream_error':
-        return 'Der externe Dienst antwortet nicht. Versuche es später erneut.';
+        return 'Der externe Dienst antwortet nicht. Versuche es später erneut';
       case 'ai_disabled':
       case 'ai_misconfigured':
-        return 'Die Foto-Analyse ist auf dem Server nicht eingerichtet.';
+        return 'Die Foto-Analyse ist auf dem Server nicht eingerichtet';
       case 'refused':
-        return 'Das Foto konnte nicht analysiert werden. Versuche ein anderes Foto oder trage das Essen manuell ein.';
+        return 'Das Foto konnte nicht analysiert werden. Versuche ein anderes Foto oder trage das Essen manuell ein';
       case 'too_large':
-        return 'Das Foto ist zu groß.';
+        return 'Das Foto ist zu groß';
       case 'ai_budget':
         return budgetScope(e.body) === 'month'
-          ? 'Das Monatsbudget für die Foto-Analyse ist aufgebraucht.'
-          : 'Das Tagesbudget für die Foto-Analyse ist aufgebraucht. Morgen geht es weiter.';
+          ? 'Das Monatsbudget für die Foto-Analyse ist aufgebraucht'
+          : 'Das Tagesbudget für die Foto-Analyse ist aufgebraucht. Morgen geht es weiter';
       case 'ai_timeout':
-        return 'Die Analyse hat zu lange gedauert und wurde abgebrochen.';
+        return 'Die Analyse hat zu lange gedauert und wurde abgebrochen';
       case 'no_result':
-        return 'Die Analyse hat kein verwertbares Ergebnis geliefert. Versuche es erneut.';
+        return 'Die Analyse hat kein verwertbares Ergebnis geliefert. Versuche es erneut';
       case 'too_many_images':
-        return `Höchstens ${MAX_ANALYSIS_PHOTOS} Fotos je Analyse.`;
+        return `Höchstens ${MAX_ANALYSIS_PHOTOS} Fotos je Analyse`;
       case 'unsupported_image_type':
-        return 'Dieses Bildformat wird nicht unterstützt.';
+        return 'Dieses Bildformat wird nicht unterstützt';
       case 'voice_disabled':
-        return 'Sprachaufnahmen sind auf dem Server nicht eingerichtet. Tippe stattdessen.';
+        return 'Sprachaufnahmen sind auf dem Server nicht eingerichtet. Tippe stattdessen';
       case 'bad_audio':
       case 'unsupported_audio_type':
       case 'audio_missing':
-        return 'Die Aufnahme konnte nicht gelesen werden. Versuche es noch einmal.';
+        return 'Die Aufnahme konnte nicht gelesen werden. Versuche es noch einmal';
       case 'push_disabled':
-        return 'Erinnerungen sind auf dem Server nicht eingerichtet.';
+        return 'Erinnerungen sind auf dem Server nicht eingerichtet';
       case 'push_endpoint':
-        return 'Dieser Push-Dienst wird nicht unterstützt.';
+        return 'Dieser Push-Dienst wird nicht unterstützt';
       case 'media_quota':
         return 'Speicher für Fotos voll';
       default:
-        return `Fehler (${e.status}). Versuche es erneut.`;
+        return `Fehler (${e.status}). Versuche es erneut`;
     }
   }
+  if (e instanceof MessageError) return e.message;
   if (e instanceof Error && e.message === 'media_quota') return 'Speicher für Fotos voll';
   const name = e instanceof Error ? e.name : '';
   if (/Quota/i.test(name))
-    return 'Der Speicher des Geräts ist voll. Lösche Fotos oder Apps und versuche es erneut.';
+    return 'Der Speicher des Geräts ist voll. Lösche Fotos oder Apps und versuche es erneut';
   if (name === 'ZodError')
-    return 'Ein Wert liegt außerhalb des erlaubten Bereichs. Bitte prüfe deine Eingaben.';
-  return 'Unerwarteter Fehler. Versuche es erneut.';
+    return 'Ein Wert liegt außerhalb des erlaubten Bereichs. Bitte prüfe deine Eingaben';
+  return 'Unerwarteter Fehler. Versuche es erneut';
 }

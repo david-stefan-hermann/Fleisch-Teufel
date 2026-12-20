@@ -1,5 +1,5 @@
 /**
- * "Zuletzt hier": what a diary meal usually gets, from the diary itself. A food or a group (saved
+ * "Zuletzt": what a diary meal usually gets, from the diary itself. A food or a group (saved
  * meal, named group) logged lately in meals of the same name scores by how often and how recently it
  * was logged, the same weekday a little higher (the Sunday breakfast). One tap logs it again with the
  * last amount (`logSuggestion`). Shown under every diary meal, without what the meal already has.
@@ -85,7 +85,7 @@ export interface YesterdayMeal {
   kcal: number;
 }
 
-/** "Zuletzt hier" of one diary meal: the suggestions and the meal of the day before that fits it. */
+/** "Zuletzt" of one diary meal: the suggestions and the meal of the day before that fits it. */
 export interface MealSuggestions {
   suggestions: MealSuggestion[];
   yesterday: YesterdayMeal | null;

@@ -3,11 +3,10 @@ import { useEffect, useState } from 'react';
 import { clearAssistantHint, readAssistantHint } from '@/features/assistant/hint';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
-import { HintCount, HintField } from '@/components/HintField';
+import { HintField } from '@/components/HintField';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import { ActionChips } from '@/components/ChoiceChips';
 import { IMAGE_PRESETS } from './image';
 import { addLabel, HINT_CHIPS, type CapturedShot } from './types';
 
@@ -64,46 +63,32 @@ export function PhotoPreview({
       >
         {busy && <AnalyzingOverlay />}
       </PhotoStrip>
-      <div className="grid gap-1.5">
-        <Label htmlFor="ai-text">Hinweis für die Analyse (optional)</Label>
-        <HintField
-          id="ai-text"
-          value={text}
-          disabled={busy}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="z. B. „mit Butter gebraten“, „halbe Portion“, „250 g Hähnchen“…"
-          aria-describedby="ai-text-hint"
-        />
+      <HintField
+        id="ai-text"
+        label="Hinweis für die Analyse (optional)"
+        value={text}
+        disabled={busy}
+        onChange={setText}
+        placeholder="z. B. „mit Butter gebraten“, „halbe Portion“, „250 g Hähnchen“…"
+      >
         {!busy && (
-          <div className="flex flex-wrap gap-2" aria-label="Häufige Hinweise">
-            {HINT_CHIPS.map((chip) => (
-              <Button
-                key={chip}
-                type="button"
-                size="sm"
-                variant="secondary"
-                className="h-8 rounded-full"
-                onClick={() =>
-                  setText((t) => (t.trim() ? `${t.trim()}, ${chip}` : chip).slice(0, MAX_HINT_LENGTH))
-                }
-              >
-                {chip}
-              </Button>
-            ))}
-          </div>
+          <ActionChips
+            label="Häufige Hinweise"
+            items={HINT_CHIPS.map((chip) => ({
+              label: chip,
+              onClick: () =>
+                setText((t) => (t.trim() ? `${t.trim()}, ${chip}` : chip).slice(0, MAX_HINT_LENGTH)),
+            }))}
+          />
         )}
-        <p id="ai-text-hint" className="text-xs text-muted-foreground">
-          <HintCount length={text.length} />
-          {busy && 'Du kannst zurück ins Tagebuch gehen. Das Ergebnis wird dort eingetragen.'}
-        </p>
-      </div>
+      </HintField>
       {sheet && (
         <PhotoCaptureSheet
           title="Fotos hinzufügen"
           max={room}
           preset={IMAGE_PRESETS.analysis}
           footerLabel={addLabel}
-          hint={`Weitere Teller, Gänge oder die Nährwerttabelle, bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
+          hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
           onSubmit={(photos) => {
             setSheet(false);
             onAdd(photos);

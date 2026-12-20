@@ -1,8 +1,11 @@
 import { get, N, type DaySummary } from '@ft/shared';
 import { useState } from 'react';
-import { FooterRow, TextLink } from '@/components/tappable';
+import { FooterRow, RowButton, TextLink } from '@/components/tappable';
+import { Section, SectionBody } from '@/components/Page';
 import { CalorieRing } from '@/components/CalorieRing';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { MacroBars } from '@/components/MacroBars';
+import { Badge } from '@/components/ui/badge';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { fmt0 } from '@/lib/format';
 
@@ -21,20 +24,19 @@ export function CalorieCard({
     writeOpen(o);
   };
   return (
-    <section
-      className="mb-4 cursor-pointer rounded-2xl border border-border/70 bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
-      aria-label="Kalorienübersicht des Tages"
-      // Tapping anywhere on the overview toggles the details; the button below is the accessible control.
-      onClick={(e) => {
-        if ((e.target as Element).closest('a, button, input, select, textarea')) return;
-        if (window.getSelection()?.toString()) return;
-        setOpen(!open);
-      }}
-    >
-      {/* Closed: the three target bars. Open: the nutrient overview replaces them. */}
-      <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} bars={!open} />
+    <Section aria-label="Kalorienübersicht des Tages">
+      {/* The whole overview is the tap target that opens or closes the details (closed: the three target
+          bars, open: the nutrient overview replaces them); the foot row is the same switch in words. */}
+      <RowButton
+        aria-expanded={open}
+        aria-controls="day-details"
+        onClick={() => setOpen(!open)}
+        className="block p-4"
+      >
+        <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} bars={!open} />
+      </RowButton>
       {open && (
-        <div id="day-details" className="mt-4 cursor-auto border-t border-border/70 pt-3.5">
+        <SectionBody id="day-details" divided className="gap-3">
           <NutrientBreakdown
             variant="day"
             nutrients={summary.food}
@@ -43,21 +45,15 @@ export function CalorieCard({
             showMicroSources={sources}
             defaultMicrosOpen
           />
-          <TextLink tone="quiet" onClick={() => setSources(!sources)} className="mt-1 min-h-8">
+          <TextLink tone="quiet" onClick={() => setSources(!sources)}>
             {sources ? 'Quellen ausblenden' : 'Woher kommen die Zielwerte?'}
           </TextLink>
-        </div>
+        </SectionBody>
       )}
-      <FooterRow
-        icon="down"
-        aria-expanded={open}
-        aria-controls="day-details"
-        onClick={() => setOpen(!open)}
-        className="-mx-4 -mb-4 mt-4 w-[calc(100%+2rem)] border-t border-border/70 px-4"
-      >
+      <FooterRow icon="down" aria-expanded={open} aria-controls="day-details" onClick={() => setOpen(!open)}>
         {open ? 'Weniger' : 'Nährstoffe'}
       </FooterRow>
-    </section>
+    </Section>
   );
 }
 
@@ -83,22 +79,29 @@ export function CalorieOverview({
     <>
       <div className="flex items-center gap-4">
         <CalorieRing eaten={eaten} budget={summary.budgetKcal} />
-        <dl className="tabular grid min-w-0 flex-1 gap-2 text-sm">
-          <Row label="Ziel" value={fmt0(t.kcal)} />
-          <Row label="Essen" value={`− ${fmt0(eaten)}`} />
-          <Row
-            label={nothingCredited ? 'Training (nicht angerechnet)' : 'Training'}
+        <KeyValueList dense className="min-w-0 flex-1">
+          <KeyValueRow label="Ziel" value={fmt0(t.kcal)} />
+          <KeyValueRow label="Essen" value={`− ${fmt0(eaten)}`} />
+          <KeyValueRow
+            label={
+              nothingCredited ? (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  Training <Badge variant="muted">nicht angerechnet</Badge>
+                </span>
+              ) : (
+                'Training'
+              )
+            }
             value={`+ ${fmt0(summary.creditedKcal)}`}
-            muted={nothingCredited}
+            tone={nothingCredited ? 'muted' : undefined}
           />
-          <Row
+          <KeyValueRow
             label={over ? 'Zu viel' : 'Übrig'}
             value={fmt0(Math.abs(summary.remainingKcal))}
             strong
-            over={over}
-            className="border-t border-border pt-2"
+            tone={over ? 'over' : undefined}
           />
-        </dl>
+        </KeyValueList>
       </div>
       {bars && (
         <MacroBars
@@ -131,32 +134,4 @@ function writeOpen(open: boolean) {
   } catch {
     // ignore
   }
-}
-
-function Row({
-  label,
-  value,
-  strong,
-  muted,
-  over,
-  className = '',
-}: {
-  label: string;
-  value: string;
-  strong?: boolean;
-  muted?: boolean;
-  over?: boolean;
-  className?: string;
-}) {
-  // One div per dt/dd pair, directly in the dl (the only wrapper a dl allows).
-  return (
-    <div
-      className={`flex items-baseline justify-between gap-2 ${muted ? 'text-muted-foreground' : ''} ${className}`}
-    >
-      <dt className={strong ? 'font-semibold' : 'text-muted-foreground'}>{label}</dt>
-      <dd className={`${strong ? 'text-lg font-bold' : 'font-medium'} ${over ? 'text-over' : ''}`}>
-        {value}
-      </dd>
-    </div>
-  );
 }

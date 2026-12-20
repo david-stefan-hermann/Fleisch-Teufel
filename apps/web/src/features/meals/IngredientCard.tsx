@@ -11,17 +11,14 @@ import {
   type ResolvedTargets,
 } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
-import { Section } from '@/components/Page';
-import { Button } from '@/components/ui/button';
+import { IngredientCard } from '@/components/IngredientCard';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { getFood, userPortions } from '@/foods/foodService';
 import { editorPortions } from '@/lib/amounts';
-import { fmt0 } from '@/lib/format';
 
 /** Ingredients counted in grams (1 g / 1 ml portions); everything else counts pieces of a portion. */
 export function isGramItem(item: Pick<MealItem, 'portionLabel'>): boolean {
@@ -108,12 +105,12 @@ export function itemWithAmount(item: MealItem, amount: { portion: Portion; quant
 }
 
 /**
- * One ingredient of the meal editor and the diary group editor, laid out like an ingredient of the
- * AI review: name, kcal and remove in the head, then the amount editor (wheels for amount and unit, and
- * field). "Nährwerte" at the bottom opens the overview of the current amount (it follows the
- * editor).
+ * One ingredient of the meal editor and the diary group editor (`IngredientCard` from the library, like
+ * an ingredient of the AI review): name, kcal and remove in the head, then the amount editor (wheels for
+ * amount and unit, and field). "Nährwerte" at the bottom opens the overview of the current amount (it
+ * follows the editor).
  */
-export function IngredientCard({
+export function MealItemCard({
   item,
   removable,
   targets,
@@ -136,36 +133,22 @@ export function IngredientCard({
     if (a.quantity !== null) cb(itemWithAmount(item, { portion: a.portion, quantity: a.quantity }));
   };
   return (
-    <Section>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="font-semibold break-words">{item.name}</div>
-            {item.brand && <div className="text-xs text-muted-foreground">{item.brand}</div>}
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="tabular font-semibold">{fmt0(get(item.nutrients, N.kcal))} kcal</span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`${item.name} entfernen`}
-              disabled={!removable}
-              onClick={onRemove}
-            >
-              <Trash2 aria-hidden />
-            </Button>
-          </div>
-        </div>
-        <AmountEditor
-          name={item.name}
-          unit={unit}
-          portions={portions}
-          value={{ portion: itemPortion(item), quantity: item.quantity }}
-          onChange={apply(onChange)}
-          onCommit={apply(onCommit)}
-        />
-        <NutrientsDisclosure title={entryAmountLabel(item)} nutrients={item.nutrients} targets={targets} />
-      </div>
-    </Section>
+    <IngredientCard
+      name={item.name}
+      brand={item.brand}
+      kcal={get(item.nutrients, N.kcal)}
+      removable={removable}
+      onRemove={onRemove}
+    >
+      <AmountEditor
+        name={item.name}
+        unit={unit}
+        portions={portions}
+        value={{ portion: itemPortion(item), quantity: item.quantity }}
+        onChange={apply(onChange)}
+        onCommit={apply(onCommit)}
+      />
+      <NutrientsDisclosure title={entryAmountLabel(item)} nutrients={item.nutrients} targets={targets} />
+    </IngredientCard>
   );
 }

@@ -1,18 +1,18 @@
 import { get, N, uuidv7, type Food, type Meal, type Portion } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Globe, Plus, Search, WifiOff, X } from 'lucide-react';
+import { IconAdd, IconOffline, IconOnline } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
-import { DisclosureRow, rowClass, TextLink } from '@/components/tappable';
+import { notify } from '@/lib/notify';
+import { DashedAddButton, DisclosureRow, TextLink } from '@/components/tappable';
+import { Footnote } from '@/components/Footnote';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { MealPhoto } from '@/components/MealPhoto';
-import { EmptyState, Page } from '@/components/Page';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodToDraft } from '@/db/aiDraft';
 import type { UserDb } from '@/db/dexie';
 import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
@@ -42,7 +42,8 @@ import { fmt0 } from '@/lib/format';
 import { parseFoodInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { cn } from '@/lib/utils';
+import { SearchField } from '@/components/SearchField';
+import { UsageSubtitle } from '@/components/UsageSubtitle';
 
 type Tab = 'frequent' | 'recent' | 'mine';
 const TABS: { id: Tab; label: string }[] = [
@@ -232,10 +233,10 @@ export function AddFoodPage() {
   /** "+" on a recent food: logs the last amount again, with undo like every diary action. */
   async function quickRelog(r: RecentFood) {
     if (into) {
-      if (await addRecentToTarget(db, into, r, date)) toast.success(`${r.name} hinzugefügt`);
+      if (await addRecentToTarget(db, into, r, date)) notify.success(`„${r.name}“ hinzugefügt`);
       else
-        toast.error(
-          into.kind === 'group' ? 'Den Eintrag gibt es nicht mehr.' : 'Das Meal gibt es nicht mehr.',
+        notify.error(
+          into.kind === 'group' ? 'Den Eintrag gibt es nicht mehr' : 'Das Meal gibt es nicht mehr',
         );
       return;
     }
@@ -257,9 +258,7 @@ export function AddFoodPage() {
         photoIds: null,
       });
     });
-    toast.success(`${r.name} eingetragen`, {
-      action: { label: 'Rückgängig', onClick: () => void deleteRecord(db, 'foodEntries', id) },
-    });
+    notify.undo(`„${r.name}“ eingetragen`, () => void deleteRecord(db, 'foodEntries', id));
     // This page stays open: the next "+" belongs to the meal that has just begun.
     if (dm === 'new')
       await navigate({
@@ -276,53 +275,23 @@ export function AddFoodPage() {
       withTabBar={false}
       headerExtra={
         <div className="grid gap-3">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              aria-label="Lebensmittel suchen"
-              placeholder={
-                tab === 'mine'
-                  ? 'Eigene Lebensmittel und Meals suchen…'
-                  : 'Lebensmittel suchen, z. B. Haferflocken…'
-              }
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          {/* No tab is active while the text searches everything; the tab that filters it is active and
-              carries a small x. Everything runs on the click: Radix reports no tap on the active tab,
-              and its own change (on mouse down) followed by the click would switch the filter twice. */}
-          <Tabs value={filter ?? (typing ? '' : tab)}>
-            <TabsList className="grid w-full grid-cols-3">
-              {TABS.map((t) => (
-                <TabsTrigger
-                  key={t.id}
-                  value={t.id}
-                  onClick={() => pickTab(t.id)}
-                  // Every tab filters the one result list below (Radix would point at panels that do not exist).
-                  aria-controls="food-search-results"
-                  aria-label={t.id === filter ? `${t.label}, Filter aufheben` : undefined}
-                  className="relative px-1 text-xs"
-                >
-                  {t.label}
-                  {t.id === filter && (
-                    <X className="absolute top-1 right-1 size-3 text-muted-foreground" aria-hidden />
-                  )}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <SearchField
+            label="Lebensmittel suchen"
+            placeholder={
+              tab === 'mine'
+                ? 'Eigene Lebensmittel und Meals suchen…'
+                : 'Lebensmittel suchen, z. B. Haferflocken…'
+            }
+            value={query}
+            onChange={setQuery}
+          />
+          <SearchScopeTabs
+            tabs={TABS}
+            value={filter ?? (typing ? '' : tab)}
+            filter={filter}
+            onPick={pickTab}
+            controls="food-search-results"
+          />
         </div>
       }
     >
@@ -332,7 +301,7 @@ export function AddFoodPage() {
             {local?.suggestion && (
               <p className="mb-2 text-sm text-muted-foreground">
                 Meintest du{' '}
-                <TextLink className="min-h-10" onClick={() => setQuery(local.suggestion!)}>
+                <TextLink inline onClick={() => setQuery(local.suggestion!)}>
                   „{local.suggestion}“
                 </TextLink>
                 ?
@@ -357,8 +326,8 @@ export function AddFoodPage() {
               </ul>
             )}
             {rows && rows.length === 0 && onlineState !== 'loading' && (
-              <EmptyState icon={<Search />} title={`Nichts gefunden für „${q}“`}>
-                <TextLink inline asChild>
+              <EmptyState compact title={`Nichts gefunden für „${q}“`}>
+                <TextLink asChild>
                   <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
                     Eigenes Lebensmittel anlegen
                   </Link>
@@ -395,13 +364,8 @@ export function AddFoodPage() {
               showCount={filter === 'frequent'}
             />
           ) : (
-            <EmptyState
-              icon={<Search />}
-              title={`Nichts in „${TABS.find((t) => t.id === filter)?.label}“ für „${q}“`}
-            >
-              <TextLink className="min-h-10" onClick={searchEverywhere}>
-                Überall suchen
-              </TextLink>
+            <EmptyState compact title={`Nichts in „${TABS.find((t) => t.id === filter)?.label}“ für „${q}“`}>
+              <TextLink onClick={searchEverywhere}>Überall suchen</TextLink>
             </EmptyState>
           ))}
 
@@ -409,9 +373,7 @@ export function AddFoodPage() {
           <>
             {own.meals.length > 0 && (
               <>
-                <h2 className="mb-2 text-sm font-semibold text-muted-foreground">
-                  Meals ({own.meals.length})
-                </h2>
+                <ListHeading>Meals ({own.meals.length})</ListHeading>
                 <div className="mb-4">
                   <MealList meals={own.meals} search={linkSearch} />
                 </div>
@@ -419,17 +381,17 @@ export function AddFoodPage() {
             )}
             {own.custom.length > 0 && (
               <>
-                <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Eigene Lebensmittel</h2>
-                <ul className="-mx-4 divide-y divide-border/70">
+                <ListHeading>Eigene Lebensmittel</ListHeading>
+                <ItemList onPage label="Eigene Lebensmittel">
                   {own.custom.map((c) => (
                     <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} />
                   ))}
-                </ul>
+                </ItemList>
               </>
             )}
             {own.meals.length === 0 && own.custom.length === 0 && (
-              <EmptyState icon={<Search />} title="Nichts Eigenes gefunden">
-                <TextLink inline asChild>
+              <EmptyState compact title="Nichts Eigenes gefunden">
+                <TextLink asChild>
                   <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
                     Eigenes Lebensmittel anlegen
                   </Link>
@@ -447,18 +409,18 @@ export function AddFoodPage() {
                 <MealList meals={meals} search={linkSearch} />
               </CollapsibleContent>
             </Collapsible>
-            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Eigene Lebensmittel</h2>
-            <Button variant="outline" className="mb-3 w-full" asChild>
+            <ListHeading>Eigene Lebensmittel</ListHeading>
+            <DashedAddButton asChild className="mb-2">
               <Link to="/custom-food/$id" params={{ id: 'new' }} search={linkSearch}>
-                <Plus aria-hidden /> Eigenes Lebensmittel anlegen
+                Eigenes Lebensmittel anlegen
               </Link>
-            </Button>
-            {custom && custom.length === 0 && <EmptyState title="Noch keine eigenen Lebensmittel" />}
-            <ul className="-mx-4 divide-y divide-border/70">
+            </DashedAddButton>
+            {custom && custom.length === 0 && <EmptyState compact title="Noch keine eigenen Lebensmittel" />}
+            <ItemList onPage label="Eigene Lebensmittel">
               {custom?.map((c) => (
                 <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} />
               ))}
-            </ul>
+            </ItemList>
           </>
         )}
       </div>
@@ -507,23 +469,34 @@ function OnlineStatus({ state }: { state: 'loading' | 'done' | 'offline' | 'limi
           ? 'Open Food Facts antwortet gerade nicht.'
           : 'Markenprodukte: Open Food Facts.';
   return (
-    <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-      {state === 'offline' ? (
-        <WifiOff className="size-4 shrink-0" aria-hidden />
-      ) : (
-        <Globe className="size-4 shrink-0" aria-hidden />
-      )}
-      <span role="status">{text}</span>
-    </p>
+    <Footnote
+      role="status"
+      className="mt-3"
+      icon={state === 'offline' ? <IconOffline aria-hidden /> : <IconOnline aria-hidden />}
+    >
+      {text}
+    </Footnote>
   );
 }
 
-/** "3× gegessen": how often the person logged the food in the last 90 days. */
-function UsageBadge({ count }: { count: number }) {
+function mealRowKcal(m: Meal): number {
+  return m.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0);
+}
+
+/**
+ * A saved meal as a row of the food search: its photo or the placeholder at the start says it is a meal (no
+ * badge); the picture is named "Meal" for screen readers, like the mark of a saved training.
+ */
+export function MealRow({ meal: m, search }: { meal: Meal; search: FoodLinkSearch }) {
   return (
-    <Badge variant="secondary" className="px-1.5 py-0 text-[11px]" aria-label={`${count}× gegessen`}>
-      {count}× gegessen
-    </Badge>
+    <ItemRow
+      to={{ to: '/meals/$mealId', params: { mealId: m.id }, search }}
+      leading={<MealPhoto photoId={m.photoId} alt="Meal" className="size-12 rounded-md" />}
+      title={m.name}
+      wrapTitle
+      subtitle={m.items.map((i) => i.name).join(', ')}
+      value={{ value: fmt0(mealRowKcal(m)), unit: 'kcal' }}
+    />
   );
 }
 
@@ -538,31 +511,7 @@ function SearchResultRow({
   userPortions: Map<string, Portion>;
   search: FoodLinkSearch;
 }) {
-  if (row.kind === 'meal') {
-    const m = row.meal;
-    return (
-      <li>
-        <Link to="/meals/$mealId" params={{ mealId: m.id }} search={search} className={rowClass}>
-          <MealPhoto photoId={m.photoId} alt="" className="size-10 shrink-0 rounded-lg" />
-          <div className="min-w-0 flex-1">
-            <div className="line-clamp-2 font-medium break-words">{m.name}</div>
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
-                Meal
-              </Badge>
-              <span className="truncate">{m.items.map((i) => i.name).join(', ')}</span>
-            </div>
-          </div>
-          <div className="tabular shrink-0 text-right">
-            <div className="font-semibold">
-              {fmt0(m.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0))}
-            </div>
-            <div className="text-[11px] text-muted-foreground">kcal</div>
-          </div>
-        </Link>
-      </li>
-    );
-  }
+  if (row.kind === 'meal') return <MealRow meal={row.meal} search={search} />;
   return (
     <FoodRow food={row.food} search={search} usage={usage} userPortion={userPortions.get(row.food.id)} />
   );
@@ -584,49 +533,29 @@ function FoodRow({
   const amount = rowAmount(food, usage, userPortion);
   const origin = food.brand ?? (food.source === 'bls' ? 'BLS' : food.source === 'custom' ? 'Eigenes' : null);
   return (
-    <li>
-      <Link to="/food/$foodId" params={{ foodId: food.id }} search={search} className={rowClass}>
-        <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 font-medium break-words">{food.name}</div>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            {count > 0 && <UsageBadge count={count} />}
-            <span className="truncate">{[origin, amount?.label].filter(Boolean).join(' · ')}</span>
-          </div>
-        </div>
-        <div className="tabular shrink-0 text-right">
-          <div className="font-semibold">{fmt0(amount ? amount.kcal : get(food.nutrients, N.kcal))}</div>
-          <div className="text-[11px] text-muted-foreground">
-            {amount ? 'kcal' : <>kcal/100&nbsp;{unit}</>}
-          </div>
-        </div>
-      </Link>
-    </li>
+    <ItemRow
+      to={{ to: '/food/$foodId', params: { foodId: food.id }, search }}
+      title={food.name}
+      wrapTitle
+      subtitle={<UsageSubtitle count={count} parts={[origin, amount?.label]} />}
+      value={{
+        value: fmt0(amount ? amount.kcal : get(food.nutrients, N.kcal)),
+        unit: 'kcal',
+        // "/100 g" small under the figure: one line "219 kcal/100 g" took the name's room.
+        sub: amount ? undefined : `/100\u00a0${unit}`,
+      }}
+    />
   );
 }
 
 function MealList({ meals, search }: { meals: Meal[] | undefined; search: FoodLinkSearch }) {
   if (!meals) return null;
-  if (meals.length === 0)
-    return <p className="py-2 text-sm text-muted-foreground text-pretty">Noch keine Meals.</p>;
   return (
-    <ul className="-mx-4 divide-y divide-border/70">
+    <ItemList onPage label="Meals" empty="Noch keine Meals">
       {meals.map((m) => (
-        <li key={m.id}>
-          <Link to="/meals/$mealId" params={{ mealId: m.id }} search={search} className={rowClass}>
-            <MealPhoto photoId={m.photoId} alt="" className="size-10 shrink-0 rounded-lg" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{m.name}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {m.items.map((i) => i.name).join(', ')}
-              </div>
-            </div>
-            <div className="tabular font-semibold">
-              {fmt0(m.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0))}
-            </div>
-          </Link>
-        </li>
+        <MealRow key={m.id} meal={m} search={search} />
       ))}
-    </ul>
+    </ItemList>
   );
 }
 
@@ -644,38 +573,31 @@ function RecentList({
   empty?: string;
 }) {
   if (!items) return null;
-  if (items.length === 0) return <EmptyState title={empty} />;
+  if (items.length === 0) return <EmptyState compact title={empty} />;
   return (
-    <ul className="-mx-4 divide-y divide-border/70">
+    <ItemList onPage>
       {items.map((r) => (
-        <li key={r.foodId} className="flex items-center">
-          <Link
-            to="/food/$foodId"
-            params={{ foodId: r.foodId }}
-            search={search}
-            className={cn(rowClass, 'min-w-0 flex-1 pr-0')}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{r.name}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {[r.brand, entryAmountLabel(r.last), showCount ? `${r.count}× eingetragen` : null]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-            </div>
-            <div className="tabular font-semibold">{fmt0(get(r.last.nutrients, N.kcal))}</div>
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            className="mr-2 text-primary"
-            onClick={() => onQuick(r)}
-            aria-label={`${r.name} mit gleicher Menge eintragen`}
-          >
-            <Plus aria-hidden />
-          </Button>
-        </li>
+        <ItemRow
+          key={r.foodId}
+          to={{ to: '/food/$foodId', params: { foodId: r.foodId }, search }}
+          title={r.name}
+          subtitle={
+            <UsageSubtitle count={showCount ? r.count : 0} parts={[r.brand, entryAmountLabel(r.last)]} />
+          }
+          value={{ value: fmt0(get(r.last.nutrients, N.kcal)), unit: 'kcal' }}
+          trailing={
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="text-primary"
+              onClick={() => onQuick(r)}
+              aria-label={`${r.name} mit gleicher Menge eintragen`}
+            >
+              <IconAdd aria-hidden />
+            </Button>
+          }
+        />
       ))}
-    </ul>
+    </ItemList>
   );
 }

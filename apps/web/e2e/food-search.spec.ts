@@ -65,14 +65,15 @@ test('food search: tabs as filters, used foods first, own foods with collapsible
   const picked = plain[3]!;
   await page.locator('main ul').first().getByRole('link').nth(3).click();
   await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
-  await expect(page.getByText(`${picked} eingetragen`)).toBeVisible();
+  await expect(page.getByText(`„${picked}“ eingetragen`)).toBeVisible();
   await page.goto('/add?meal=0');
   await page.getByLabel('Lebensmittel suchen').fill('brötchen');
   await expect.poll(async () => (await resultNames(page))[0]).toBe(picked);
   // The row says how often it was eaten and shows the logged amount with its kcal.
   const first = page.locator('main ul').first().getByRole('link').first();
-  await expect(first.getByText('1× gegessen')).toBeVisible();
-  await expect(first).not.toContainText('kcal/100');
+  await expect(first.getByText('1× eingetragen')).toBeVisible();
+  // A row without a logged amount shows "/100 g" under the kcal; this one shows the amount instead.
+  await expect(first).not.toContainText('/100');
 
   // Tapping a tab keeps the text and searches only in that tab: it is active and carries an x.
   const field = page.getByLabel('Lebensmittel suchen');
@@ -166,7 +167,7 @@ test('food search: tabs as filters, used foods first, own foods with collapsible
     .locator('a[href^="/meals/"]')
     .filter({ hasText: 'Sonntagsfrühstück' });
   await expect(mealRow).toHaveCount(1);
-  await expect(mealRow.getByText('Meal', { exact: true })).toBeVisible();
+  await expect(mealRow.getByRole('img', { name: 'Meal' })).toBeVisible();
   await page.getByLabel('Lebensmittel suchen').fill('jogurt');
   await page.getByRole('button', { name: '„Joghurt“' }).click();
   await expect(page.getByLabel('Lebensmittel suchen')).toHaveValue('Joghurt');
@@ -180,7 +181,7 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await page.getByRole('link', { name: 'Eigenes Lebensmittel anlegen' }).click();
   await page.getByLabel('Name').fill('Omas Apfelkuchen');
   await page.getByLabel('Kalorien', { exact: true }).fill('285');
-  await page.getByRole('button', { name: 'Anlegen und eintragen' }).click();
+  await page.getByRole('button', { name: 'Speichern und eintragen' }).click();
   await expect(page).toHaveURL(/\/food\//);
   const foodUrl = page.url();
   await expect(page.getByRole('heading', { level: 2, name: 'Omas Apfelkuchen' })).toBeVisible();
@@ -196,7 +197,7 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await expect(page.getByRole('heading', { level: 1, name: 'Lebensmittel bearbeiten' })).toBeVisible();
   await page.getByLabel('Kalorien', { exact: true }).fill('300');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(page.getByText('Gespeichert', { exact: true })).toBeVisible();
+  await expect(page.getByText('„Omas Apfelkuchen“ gespeichert', { exact: true }).last()).toBeVisible();
   await expect(page).toHaveURL(foodUrl);
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('200');
   await expect(page.getByRole('button', { name: /^600 kcal, Anteil/ })).toBeVisible();
@@ -210,20 +211,20 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await page.getByRole('link', { name: 'Lebensmittel bearbeiten' }).click();
   await page.getByRole('button', { name: 'Lebensmittel löschen' }).click();
   await expect(page).toHaveURL(/\/add\?/);
-  await expect(page.getByText('Omas Apfelkuchen gelöscht')).toBeVisible();
+  await expect(page.getByText('„Omas Apfelkuchen“ gelöscht')).toBeVisible();
 });
 
 test('own food: kcal from the macros, ten values saved, sticky save, barcode hint', async ({ page }) => {
   await register(page);
   await page.goto('/custom-foods');
   await page.goto('/custom-food/new');
-  const save = page.getByRole('button', { name: 'Anlegen', exact: true });
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
   // The save button stays at the bottom of the screen while the form is longer than the screen.
   const viewport = page.viewportSize()!;
   const box = (await save.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
   await save.click();
-  await expect(page.getByText('Kalorien oder Makros angeben.')).toBeVisible();
+  await expect(page.getByText('Kalorien oder Makros angeben')).toBeVisible();
 
   await page.getByLabel('Name').fill('Omas Apfelkuchen');
   await page.getByLabel('Barcode (optional)').fill('4006040123453');
@@ -241,7 +242,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await page.getByRole('button', { name: 'Alle 10 Nährstoffe' }).click();
   await expect(page.getByLabel('Natrium', { exact: true })).toHaveValue('80');
   await save.click();
-  await expect(page.getByText('Lebensmittel angelegt')).toBeVisible();
+  await expect(page.getByText('„Omas Apfelkuchen“ gespeichert')).toBeVisible();
   await expect(page).toHaveURL(/\/custom-foods$/);
 
   // On the food page the overview shows the computed kcal and all ten values.
@@ -262,10 +263,10 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await page.goto('/custom-food/new');
   await page.getByLabel('Name').fill('Apfelkuchen (Blech)');
   await page.getByLabel('Barcode (optional)').fill('4006040123453');
-  await expect(page.getByText('Schon bei „Omas Apfelkuchen“ hinterlegt.')).toBeVisible();
+  await expect(page.getByText('Schon bei „Omas Apfelkuchen“ hinterlegt')).toBeVisible();
   await page.getByLabel('Kalorien', { exact: true }).fill('250');
-  await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
-  await expect(page.getByText('Lebensmittel angelegt')).toBeVisible();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('„Apfelkuchen (Blech)“ gespeichert')).toBeVisible();
 
   // Per portion: converted to 100 g, the portion is kept.
   await page.goto('/custom-food/new');
@@ -273,7 +274,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await page.getByRole('radio', { name: 'pro Portion' }).click();
   await page.getByLabel('Portionsgröße').fill('45');
   await page.getByLabel('Kalorien', { exact: true }).fill('175');
-  await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page).toHaveURL(/\/custom-foods$/);
   await page.goto('/add?meal=0&tab=mine');
   await page.getByRole('link', { name: /Proteinriegel/ }).click();
@@ -285,8 +286,8 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   // old position landed on).
   const amount = page.getByRole('slider', { name: 'Menge Proteinriegel' });
   await amount.focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('2');
   await page.getByRole('option', { name: 'Gramm' }).click();
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('2');
@@ -295,7 +296,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await expect(amount).toHaveAttribute('aria-valuenow', '2');
   await expect(page.getByRole('button', { name: /^8 kcal, Anteil/ })).toBeVisible();
   await page.getByRole('button', { name: /eintragen$/ }).click();
-  await expect(page.getByText('Proteinriegel eingetragen')).toBeVisible();
+  await expect(page.getByText('„Proteinriegel“ eingetragen')).toBeVisible();
   await expect(page.getByRole('link', { name: /Proteinriegel/ })).toContainText('2 g');
 });
 
@@ -362,7 +363,7 @@ test('own food from a label photo: two photos, one call, form filled and highlig
   await analyze.click();
   await expect(
     page.getByText(
-      'Das Etikett konnte nicht gelesen werden. Versuche ein schärferes Foto der Nährwerttabelle.',
+      'Das Etikett konnte nicht gelesen werden. Versuche ein schärferes Foto der Nährwerttabelle',
     ),
   ).toBeVisible();
   await expect(sheet.getByRole('img', { name: /^Foto \d$/ })).toHaveCount(2);
@@ -383,10 +384,12 @@ test('own food from a label photo: two photos, one call, form filled and highlig
   await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('389');
   await expect(page.getByText(/eigene Eingabe/)).toBeVisible();
   await expect(page.getByText('Ballaststoffe nicht angegeben.')).toBeVisible();
-  await expect(page.getByText('1 Riegel · 45 g')).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Portionen' }).getByRole('listitem').filter({ hasText: '1 Riegel' }),
+  ).toContainText('45 g');
   await expect(page.getByRole('button', { name: 'Vom Etikett neu ausfüllen' })).toBeVisible();
-  await page.getByRole('button', { name: 'Anlegen', exact: true }).click();
-  await expect(page.getByText('Lebensmittel angelegt')).toBeVisible();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.getByText('„Proteinriegel Schoko“ gespeichert')).toBeVisible();
 
   // Scan page, unknown product with the AI available: the panel names the code and offers the label
   // camera, the empty editor and scanning on; only a tap opens the editor (code filled in, camera open).

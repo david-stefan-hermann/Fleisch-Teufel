@@ -10,12 +10,12 @@ import {
   type TrainingItem,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { BookmarkPlus, Pencil } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
+import { IconEdit, IconSaveForReuse } from '@/components/icons';
+import { useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
-import { Page, Section } from '@/components/Page';
+import { Page, PageMeta, Section } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveTraining, updateTraining, type TrainingToLog } from '@/db/entries';
@@ -23,6 +23,7 @@ import { trainingKey } from '@/db/trainingSuggestions';
 import { useCurrentWeight, useSettings, useToday, useTrainingHistory } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
+import { MessageError } from '@/lib/api';
 import { useReturnToDiary } from '@/lib/logFlow';
 import { SaveTrainingDialog } from './SaveTrainingDialog';
 import {
@@ -108,11 +109,19 @@ function TrainingLogForm({
   );
   // An activity whose sport was deleted is left out; said once when the page opens.
   useEffect(() => {
-    if (missingText) toast.error(missingText, { id: 'missing-sports' });
+    if (missingText) notify.error(missingText, { id: 'missing-sports' });
   }, [missingText]);
   const [open, setOpen] = useState<number | null>(0);
   const [saveOpen, setSaveOpen] = useState(false);
   const { busy, run } = useSubmitting();
+  // "Rückgängig" of a left-out activity belongs to this page: once it is gone the toast goes too.
+  const undoToast = useRef<string | number | null>(null);
+  useEffect(
+    () => () => {
+      if (undoToast.current !== null) notify.dismiss(undoToast.current);
+    },
+    [],
+  );
 
   const kept = rows;
   const update = (index: number, patch: Partial<Row>) =>
@@ -139,12 +148,9 @@ function TrainingLogForm({
     const row = kept.find((r) => r.index === index)!;
     setRows(kept.filter((r) => r.index !== index));
     if (open === index) setOpen(null);
-    toast(`${row.type.name} entfernt`, {
-      action: {
-        label: 'Rückgängig',
-        onClick: () => setRows((rs) => [...rs, row].sort((a, b) => a.index - b.index)),
-      },
-    });
+    undoToast.current = notify.undo(`„${row.type.name}“ entfernt`, () =>
+      setRows((rs) => [...rs, row].sort((a, b) => a.index - b.index)),
+    );
   }
 
   async function log() {
@@ -154,7 +160,7 @@ function TrainingLogForm({
       return { ...row, group: template.id, ...(r.own !== null && { kcal: Math.round(r.own) }) };
     });
     const ids = await logTrainings(db, date, toLogRows);
-    toast.success(`„${template.name}“: ${fmt0(total)} kcal`);
+    notify.success(`„${template.name}“: ${fmt0(total)} kcal`);
     await returnToDiary({ date, focus: { rows: ids } });
   }
 
@@ -177,7 +183,7 @@ function TrainingLogForm({
             disabled={!differs || !valid}
             onClick={() => setSaveOpen(true)}
           >
-            <BookmarkPlus aria-hidden />
+            <IconSaveForReuse aria-hidden />
           </Button>
           <Button variant="ghost" size="icon" asChild>
             <Link
@@ -186,7 +192,7 @@ function TrainingLogForm({
               search={{ from: 'log' }}
               aria-label="Training bearbeiten"
             >
-              <Pencil aria-hidden />
+              <IconEdit aria-hidden />
             </Link>
           </Button>
         </>
@@ -200,26 +206,11 @@ function TrainingLogForm({
     >
       <DayNote date={date} />
       {stats && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <PageMeta badges={<Badge variant="exercise">{fmt0(stats.count)}× eingetragen</Badge>}>
           <span>{lastLoggedLabel(stats.lastDate, today)}</span>
-          <Badge
-            variant="secondary"
-            className="bg-exercise/15 px-1.5 py-0 text-[11px] font-normal text-exercise-text"
-          >
-            {fmt0(stats.count)}× eingetragen
-          </Badge>
-        </div>
+        </PageMeta>
       )}
-      <Section
-        title={
-          <span className="flex items-baseline gap-2">
-            Aktivitäten
-            <span className="tabular text-sm font-normal text-muted-foreground">
-              {formatDuration(totalMinutes)}
-            </span>
-          </span>
-        }
-      >
+      <Section title="Aktivitäten" subtitle={formatDuration(totalMinutes)}>
         <ul className="divide-y divide-border/70">
           {kept.map((r) => (
             <li key={r.index}>
@@ -230,6 +221,10 @@ function TrainingLogForm({
                 changed={changed(r)}
                 open={open === r.index}
                 onToggle={() => setOpen(open === r.index ? null : r.index)}
+                onRemove={() => exclude(r.index)}
+                removeKind="leaveOut"
+                removeLabel={`„${r.type.name}“ weglassen`}
+                removeDisabled={kept.length <= 1}
                 onSwipe={
                   kept.length > 1
                     ? { label: `${r.type.name} heute weglassen`, onDelete: () => exclude(r.index) }
@@ -242,7 +237,6 @@ function TrainingLogForm({
                   onIntensityChange={(intensity) => update(r.index, { intensity })}
                   intensityDisabled={r.type.custom}
                   minutes={r.minutes}
-                  onMinutesLive={(minutes) => update(r.index, { minutes })}
                   onMinutesChange={(minutes) => update(r.index, { minutes })}
                   note={r.note}
                   onNoteChange={(note) => update(r.index, { note })}
@@ -272,11 +266,11 @@ function TrainingLogForm({
           if (mode === 'update') {
             // The page is mounted with the template's `updatedAt` as key: it starts again from the new values.
             if (!(await updateTraining(db, template.id, { items: asItems() })))
-              throw new Error('Das Training gibt es nicht mehr.');
-            toast.success(`„${template.name}“ aktualisiert`);
+              throw new MessageError('Das Training gibt es nicht mehr');
+            notify.success(`„${template.name}“ aktualisiert`);
           } else {
             await saveTraining(db, { name, items: asItems() });
-            toast.success(`„${name}“ gespeichert`);
+            notify.success(`„${name}“ gespeichert`);
           }
         }}
       />

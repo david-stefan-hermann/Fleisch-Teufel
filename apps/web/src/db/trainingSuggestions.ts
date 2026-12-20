@@ -1,5 +1,5 @@
 /**
- * "Zuletzt & häufig": the trainings a person usually logs, from the diary itself. Every sport and
+ * "Zuletzt": the trainings a person usually logs, from the diary itself. Every sport and
  * every saved training logged in the last `SUGGESTION_DAYS` scores by how often and how recently it
  * was logged, the same weekday a little higher (the Monday gym day). A sport carries the duration,
  * intensity and note of its last entry (the values from last time); a saved training carries its

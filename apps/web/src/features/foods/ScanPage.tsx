@@ -1,23 +1,15 @@
+import { Callout } from '@/components/Callout';
+import { Footnote } from '@/components/Footnote';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Keyboard, LoaderCircle, PackageSearch, ScanText } from 'lucide-react';
+import { IconKeyboard, IconLabel, IconUnknownProduct } from '@/components/icons';
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
-import { BarcodeScanner, validGtin, type ScannerError } from '@/components/BarcodeScanner';
+import { BarcodeScanner, CAM_ERRORS, validGtin, type ScannerError } from '@/components/BarcodeScanner';
 import { Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { TextField } from '@/components/Field';
 import { lookupBarcode } from '@/foods/foodService';
 import { useAiStatus } from '@/hooks/useAiStatus';
-
-const ERRORS: Record<ScannerError, string> = {
-  permission:
-    'Kein Kamerazugriff. Stelle in den iOS-Einstellungen unter Apps → Safari → Kamera „Erlauben“ ein oder gib den Code unten ein.',
-  'no-camera': 'Keine Kamera gefunden. Gib den Code unten ein.',
-  unsupported: 'Dieser Browser unterstützt keinen Kamerazugriff. Gib den Code unten ein.',
-  other: 'Die Kamera konnte nicht gestartet werden. Gib den Code unten ein.',
-};
 
 type State =
   | { kind: 'scanning' }
@@ -106,101 +98,97 @@ export function ScanPage() {
           paused={state.kind !== 'scanning'}
         />
       ) : (
-        <p role="alert" className="rounded-xl bg-muted p-4 text-sm">
-          {ERRORS[camError]}
-        </p>
+        <Callout tone="warn" role="alert">
+          {CAM_ERRORS[camError]}
+        </Callout>
       )}
 
       <div className="mt-4 min-h-24" aria-live="polite">
         {state.kind === 'looking' && (
-          <p className="flex items-center justify-center gap-2 text-sm">
-            <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> Suche{' '}
-            {state.code}…
-          </p>
+          <Footnote busy size="sm" className="justify-center">
+            Suche {state.code}…
+          </Footnote>
         )}
         {state.kind === 'notfound' && (
-          <div className="grid gap-3 rounded-xl border p-4">
-            <p className="flex items-center gap-2 font-medium">
-              <PackageSearch className="size-5" aria-hidden /> Produkt {state.code} unbekannt
-            </p>
-            {ai === 'on' ? (
+          <Callout
+            icon={<IconUnknownProduct />}
+            actions={
               <>
-                {/* The label photo fills the new food; "Selbst anlegen" is the empty editor. */}
-                <div className="flex flex-wrap gap-2">
-                  <Button className="flex-1" onClick={() => create(state.code, true)}>
-                    <ScanText aria-hidden /> Etikett fotografieren
-                  </Button>
-                  <Button variant="outline" onClick={() => create(state.code, false)}>
-                    Selbst anlegen
-                  </Button>
-                </div>
-                <TextLink onClick={() => setState({ kind: 'scanning' })} className="justify-self-center">
-                  Weiter scannen
-                </TextLink>
-              </>
-            ) : (
-              <div className="flex gap-2">
-                <Button className="flex-1" onClick={() => create(state.code, false)}>
-                  Produkt anlegen
-                </Button>
+                {ai === 'on' ? (
+                  <>
+                    {/* The label photo fills the new food; "Selbst anlegen" is the empty editor. */}
+                    <Button onClick={() => create(state.code, true)}>
+                      <IconLabel aria-hidden /> Etikett fotografieren
+                    </Button>
+                    <Button variant="outline" onClick={() => create(state.code, false)}>
+                      Selbst anlegen
+                    </Button>
+                  </>
+                ) : (
+                  <Button onClick={() => create(state.code, false)}>Produkt anlegen</Button>
+                )}
                 <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
                   Weiter scannen
                 </Button>
-              </div>
-            )}
-          </div>
+              </>
+            }
+          >
+            <span className="font-medium text-foreground">Produkt {state.code} unbekannt</span>
+          </Callout>
         )}
         {(state.kind === 'offline' || state.kind === 'timeout' || state.kind === 'error') && (
-          <div className="grid gap-3 rounded-xl border p-4">
-            <p className="text-sm">
-              {state.kind === 'offline'
-                ? `Offline: ${state.code} ist noch nicht auf dem Gerät. Prüfe die Verbindung (WireGuard) oder lege das Produkt selbst an.`
-                : state.kind === 'timeout'
-                  ? 'Open Food Facts hat nicht rechtzeitig geantwortet.'
-                  : 'Open Food Facts antwortet gerade nicht. Versuche es gleich noch einmal.'}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button className="flex-1" onClick={() => void handle(state.code)}>
-                Erneut versuchen
-              </Button>
-              {state.kind === 'offline' && (
-                <Button variant="outline" onClick={() => create(state.code, false)}>
-                  Selbst anlegen
+          <Callout
+            tone="warn"
+            actions={
+              <>
+                <Button onClick={() => void handle(state.code)}>Erneut versuchen</Button>
+                {state.kind === 'offline' && (
+                  <Button variant="outline" onClick={() => create(state.code, false)}>
+                    Selbst anlegen
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
+                  Weiter scannen
                 </Button>
-              )}
-              <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
-                Weiter scannen
-              </Button>
-            </div>
-          </div>
+              </>
+            }
+          >
+            {state.kind === 'offline'
+              ? `Offline: ${state.code} ist noch nicht auf dem Gerät. Prüfe die Verbindung (WireGuard)`
+              : state.kind === 'timeout'
+                ? 'Open Food Facts hat nicht rechtzeitig geantwortet'
+                : 'Open Food Facts antwortet gerade nicht'}
+          </Callout>
         )}
       </div>
 
       <form
-        className="mt-2 grid gap-1.5"
+        className="mt-2 flex items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           const code = manual.replace(/\D/g, '');
           if (code) void handle(code);
         }}
       >
-        <Label htmlFor="manual-code" className="flex items-center gap-2">
-          <Keyboard className="size-4" aria-hidden /> Code eingeben
-        </Label>
-        <div className="flex gap-2">
-          <Input
-            id="manual-code"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="z. B. 4000417025005…"
-            value={manual}
-            onChange={(e) => setManual(e.target.value)}
-            aria-invalid={manual.length >= 6 && !validGtin(manual.replace(/\D/g, '')) ? true : undefined}
-          />
-          <Button type="submit" disabled={manual.replace(/\D/g, '').length < 6}>
-            Suchen
-          </Button>
-        </div>
+        <TextField
+          id="manual-code"
+          className="flex-1"
+          label={
+            <>
+              <IconKeyboard className="size-4" aria-hidden /> Code eingeben
+            </>
+          }
+          inputMode="numeric"
+          enterKeyHint="search"
+          placeholder="z. B. 4000417025005…"
+          value={manual}
+          onChange={setManual}
+          aria-invalid={manual.length >= 6 && !validGtin(manual.replace(/\D/g, '')) ? true : undefined}
+        />
+        {/* As high as the field next to it. */}
+        <Button type="submit" size="field" disabled={manual.replace(/\D/g, '').length < 6}>
+          Suchen
+        </Button>
       </form>
     </Page>
   );

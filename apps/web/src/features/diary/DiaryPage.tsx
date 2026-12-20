@@ -1,11 +1,11 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Share, Target } from 'lucide-react';
+import { IconGoal, IconShare } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
-import { inlineTargetClass } from '@/components/tappable';
+import { DateTrigger } from '@/components/DateField';
 import { Page } from '@/components/Page';
 import { SyncIndicator } from '@/components/SyncIndicator';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Callout } from '@/components/Callout';
 import {
   useClipboard,
   useDaySuggestions,
@@ -32,7 +32,6 @@ import { NoteCard } from './NoteCard';
 import { ShareDayDialog } from './share/ShareDayDialog';
 import { showsWeekReview, WeekReviewCard } from './WeekReviewCard';
 import { RecalcGoalCard } from '@/features/goals/RecalcGoalCard';
-import { cn } from '@/lib/utils';
 import { WeekStrip } from './WeekStrip';
 
 export function DiaryPage() {
@@ -70,13 +69,7 @@ export function DiaryPage() {
             The transparent date input lies on top of the label: a tap hits the input itself, which is
             the only way iOS Safari opens its picker (showPicker() on a hidden input does nothing there).
           */}
-          <label
-            className={cn(
-              inlineTargetClass,
-              // The input below is the tap area (iOS opens its picker only on a direct tap).
-              'min-w-0 cursor-pointer focus-within:ring-[3px] focus-within:ring-ring/50 after:hidden',
-            )}
-          >
+          <DateTrigger label="Datum wählen" value={date} onChange={go}>
             <span ref={dateText} className="block truncate">
               {fitsLong ? longDate : fmtRelativeDay(date, today, true)}
             </span>
@@ -88,21 +81,7 @@ export function DiaryPage() {
               // Generated content: the probe's text is no text of the page (searches, screen readers).
               className="invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-text)]"
             />
-            <input
-              type="date"
-              aria-label="Datum wählen"
-              className="absolute -top-1.5 left-0 h-[calc(100%+0.75rem)] w-full cursor-pointer opacity-0"
-              value={date}
-              onClick={(e) => {
-                try {
-                  e.currentTarget.showPicker?.();
-                } catch {
-                  // Not allowed in this browser/context: the native tap behaviour still applies.
-                }
-              }}
-              onChange={(e) => e.target.value && go(e.target.value)}
-            />
-          </label>
+          </DateTrigger>
         </span>
       }
       docTitle={`Tagebuch, ${longDate}`}
@@ -119,33 +98,27 @@ export function DiaryPage() {
             disabled={!canShare}
             aria-label="Tag teilen"
           >
-            <Share aria-hidden />
+            <IconShare aria-hidden />
           </Button>
         </>
       }
       headerExtra={<WeekStrip date={date} today={today} />}
     >
       {goals && goals.length === 0 && (
-        <Link
-          to="/onboarding"
-          className="mb-4 flex items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 transition-colors hover:bg-primary/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        <Callout
+          className="mb-4"
+          icon={<IconGoal className="text-primary" />}
+          actions={
+            <Button asChild>
+              <Link to="/onboarding">Ziele einrichten</Link>
+            </Button>
+          }
         >
-          <Target className="size-8 shrink-0 text-primary" aria-hidden />
-          <div>
-            <div className="font-semibold">Ziele einrichten</div>
-            <div className="text-sm text-muted-foreground">
-              Berechne deinen Kalorienbedarf und deine Makroziele in einer Minute.
-            </div>
-          </div>
-        </Link>
+          Noch keine Ziele
+        </Callout>
       )}
-      {!summary || !exercises || !settings || !meals || !next ? (
-        <div className="grid gap-4">
-          <Skeleton className="h-56 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
-        </div>
-      ) : (
+      {/* Read from the device: nothing while it reads (no skeleton). */}
+      {!summary || !exercises || !settings || !meals || !next ? null : (
         <>
           <CalorieCard summary={summary} exerciseCredited={settings.addExerciseCalories} />
           {/* Monday only: last week in three numbers, hidden with X until the next Monday. */}

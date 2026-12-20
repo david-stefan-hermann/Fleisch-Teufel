@@ -10,11 +10,14 @@ import {
   type ProgressPhoto,
 } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { Section, EmptyState } from '@/components/Page';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Field } from '@/components/Field';
+import { Section, SectionBody, EmptyState } from '@/components/Page';
+import { PhotoBadge } from '@/components/PhotoBadge';
+import { Stat, StatGrid } from '@/components/StatGrid';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import type { VerlaufSearch } from '@/app/router';
-import { fmt0, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
+import { fmt0, fmt2, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { curvePath } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
@@ -22,12 +25,17 @@ import { kg2, PoseFilterChips, signedKg, useOpenPhoto, usePoseFilter } from './p
 import { useDailyRows, type VerlaufData } from './useVerlaufData';
 import { towardsGoal } from './VerlaufView';
 import { CHART_W, dayAxis, gridLines, weightRange, yScale } from './verlaufChart';
+import { PhotoButton } from '@/components/PhotoButton';
+import { ChartMark } from '@/components/ChartControls';
+import { PhotoCompare } from '@/components/PhotoCompare';
 
 /** Height of the small chart under the comparison. */
 const STRIP_H = 150;
 const STRIP_PAD = { left: 44, right: 14, top: 30, bottom: 24 };
-/** Arrow keys move the slider by this share of the width. */
-const SLIDER_STEP = 5;
+const COMPARE_MODES = [
+  { value: 'side', label: 'Nebeneinander' },
+  { value: 'slider', label: 'Schieber' },
+] as const;
 
 /**
  * B: two photos of a series (a pose, or the first photo of each day) side by side or on top of each other
@@ -48,81 +56,58 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
     });
 
   return (
-    <Section>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-3">
-        <h2 className="text-base font-semibold">Vergleich</h2>
-        <div className="flex flex-wrap items-center gap-3">
+    <Section title="Vergleich">
+      <SectionBody>
+        <div className="flex flex-wrap items-end gap-4">
           <PoseFilterChips poses={poses} value={pose} onChange={setPose} />
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={mode}
-            onValueChange={(v) => v && setMode(v as 'side' | 'slider')}
-            aria-label="Darstellung"
-          >
-            <ToggleGroupItem value="side" className="px-3">
-              Nebeneinander
-            </ToggleGroupItem>
-            <ToggleGroupItem value="slider" className="px-3">
-              Schieber
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <Field label="Darstellung">
+            {(labelId) => (
+              <RangeSwitch
+                aria-labelledby={labelId}
+                options={COMPARE_MODES}
+                value={mode}
+                onChange={setMode}
+              />
+            )}
+          </Field>
         </div>
-      </div>
-      {!a || !b ? (
-        <EmptyState title="Keine Fotos mit dieser Pose" />
-      ) : (
-        <div className="p-4">
-          {mode === 'side' ? (
-            <SideBySide data={data} a={a} b={b} />
-          ) : (
-            <SliderCompare data={data} a={a} b={b} />
-          )}
-          <CompareStrip data={data} series={series} a={a} b={b} onChoose={choose} />
-        </div>
-      )}
+        {!a || !b ? (
+          <EmptyState compact title="Keine Fotos mit dieser Pose" />
+        ) : (
+          <div>
+            {mode === 'side' ? (
+              <SideBySide data={data} a={a} b={b} />
+            ) : (
+              <SliderCompare data={data} a={a} b={b} />
+            )}
+            <CompareStrip data={data} series={series} a={a} b={b} onChoose={choose} />
+          </div>
+        )}
+      </SectionBody>
     </Section>
   );
 }
 
 /** The images stay on the screen with the strip below them: their height follows the window. */
-const imageBox = 'mx-auto w-full max-w-[calc((100dvh-21rem)*0.75)] min-w-48';
+const imageBox = 'mx-auto w-full max-w-[calc((100dvh-27rem)*0.75)] sm:min-w-48';
 
-function Caption({
-  data,
-  photo,
-  label,
-  compact = false,
-}: {
-  data: VerlaufData;
-  photo: ProgressPhoto;
-  label: 'A' | 'B';
-  /** Under the slider, two captions share the width of one image: stacked lines. */
-  compact?: boolean;
-}) {
+/** Under a photo: its letter and time, then the trend of its day as a figure. */
+function Caption({ data, photo, label }: { data: VerlaufData; photo: ProgressPhoto; label: 'A' | 'B' }) {
   const t = weightOn(data.trend, photo.date);
   const weighed = data.weights.find((w) => w.date === photo.date)?.kg;
-  const trendText = `Trend${weighed !== undefined ? `, gewogen ${kg2(weighed)}` : ''}`;
-  if (compact)
-    return (
-      <div className={cn('tabular mt-2 text-sm', label === 'B' && 'text-right')}>
-        <p>
-          <span className="font-semibold">{label}</span> · {fmtPhotoWhen(photo)}
-        </p>
-        <p className="text-base font-bold">{t !== undefined ? kg2(t) : NO_VALUE}</p>
-        <p className="text-xs text-muted-foreground">{trendText}</p>
-      </div>
-    );
   return (
-    <div className="tabular mt-2 flex items-start justify-between gap-2 text-sm">
-      <span>
+    <div className="mt-2 grid gap-1">
+      <p className="tabular text-sm">
         <span className="font-semibold">{label}</span> · {fmtPhotoWhen(photo)}
-      </span>
-      <span className="text-right">
-        <span className="block text-base font-bold">{t !== undefined ? kg2(t) : NO_VALUE}</span>
-        <span className="block text-xs text-muted-foreground">{trendText}</span>
-      </span>
+      </p>
+      <StatGrid columns={1}>
+        <Stat
+          align="start"
+          label={`Trend${weighed !== undefined ? `, gewogen ${kg2(weighed)}` : ''}`}
+          value={t !== undefined ? fmt2(t) : NO_VALUE}
+          unit={t !== undefined ? 'kg' : undefined}
+        />
+      </StatGrid>
     </div>
   );
 }
@@ -130,38 +115,39 @@ function Caption({
 function SideBySide({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
   const openPhoto = useOpenPhoto();
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
+    // On a narrow window the two photos stand side by side and the change under them.
+    <div className="grid grid-cols-2 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className={imageBox}>
-        <button
-          type="button"
+        <PhotoButton
           aria-label={`Großansicht: Foto A`}
+          zoom
           onClick={() => openPhoto(a)}
-          className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="w-full rounded-lg"
         >
           <ProgressImage
             photo={a}
             size="full"
             alt={`Foto A, ${fmtPhotoWhen(a)}`}
-            className="aspect-[3/4] w-full rounded-xl"
+            className="aspect-[3/4] w-full rounded-lg"
           />
-        </button>
+        </PhotoButton>
         <Caption data={data} photo={a} label="A" />
       </div>
       <Between data={data} a={a} b={b} />
       <div className={imageBox}>
-        <button
-          type="button"
+        <PhotoButton
           aria-label={`Großansicht: Foto B`}
+          zoom
           onClick={() => openPhoto(b)}
-          className="block w-full cursor-zoom-in rounded-xl focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="w-full rounded-lg"
         >
           <ProgressImage
             photo={b}
             size="full"
             alt={`Foto B, ${fmtPhotoWhen(b)}`}
-            className="aspect-[3/4] w-full rounded-xl"
+            className="aspect-[3/4] w-full rounded-lg"
           />
-        </button>
+        </PhotoButton>
         <Caption data={data} photo={b} label="B" />
       </div>
     </div>
@@ -185,15 +171,20 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
     : null;
   const perWeek = change !== null && days !== 0 ? round((change / days) * 7, 2) : null;
   return (
-    <div className="tabular w-36 shrink-0 text-center" data-testid="compare-between">
-      <p
-        className={cn('text-3xl font-bold', change !== null && towardsGoal(change, data) && 'text-good-text')}
-      >
-        {change !== null ? signedKg(change) : NO_VALUE}
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        in {fmt0(Math.abs(days))} {Math.abs(days) === 1 ? 'Tag' : 'Tagen'}
-      </p>
+    <div
+      className="tabular order-last col-span-2 text-center sm:order-none sm:col-span-1 sm:w-36 sm:shrink-0"
+      data-testid="compare-between"
+    >
+      <StatGrid columns={1}>
+        <Stat
+          size="lg"
+          label="Veränderung"
+          value={change !== null ? `${change > 0 ? '+' : ''}${fmt2(change)}` : NO_VALUE}
+          unit={change !== null ? 'kg' : undefined}
+          tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
+          sub={`in ${fmt0(Math.abs(days))} ${Math.abs(days) === 1 ? 'Tag' : 'Tagen'}`}
+        />
+      </StatGrid>
       {stats && stats.loggedDays > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">Ø {fmt0(stats.avg.kcal)} kcal am Tag</p>
       )}
@@ -204,82 +195,30 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
 
 function SliderCompare({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
   const [at, setAt] = useState(50);
-  const box = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const follow = (e: PointerEvent) => {
-    const r = box.current!.getBoundingClientRect();
-    setAt(Math.max(0, Math.min(100, ((e.clientX - r.left) / (r.width || 1)) * 100)));
-  };
-  const onKey = (e: KeyboardEvent) => {
-    const next =
-      e.key === 'ArrowLeft'
-        ? at - SLIDER_STEP
-        : e.key === 'ArrowRight'
-          ? at + SLIDER_STEP
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? 100
-              : null;
-    if (next === null) return;
-    e.preventDefault();
-    setAt(Math.max(0, Math.min(100, next)));
-  };
   return (
-    <div className="flex items-center justify-center gap-10">
+    <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
       <div className={cn(imageBox, 'mx-0')}>
-        <div
-          ref={box}
-          className="relative aspect-[3/4] w-full cursor-ew-resize touch-none overflow-hidden rounded-xl select-none"
-          data-testid="compare-slider"
-          onPointerDown={(e) => {
-            dragging.current = true;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            follow(e);
-          }}
-          onPointerMove={(e) => dragging.current && follow(e)}
-          onPointerUp={() => (dragging.current = false)}
-          onPointerCancel={() => (dragging.current = false)}
-        >
-          <ProgressImage
-            photo={a}
-            size="full"
-            alt={`Foto A, ${fmtPhotoWhen(a)}`}
-            className="absolute inset-0"
-          />
-          <div
-            className="absolute inset-0"
-            style={{ clipPath: `inset(0 0 0 ${at}%)` }}
-            data-testid="compare-top"
-          >
+        <PhotoCompare
+          at={at}
+          onChange={setAt}
+          first={
+            <ProgressImage
+              photo={a}
+              size="full"
+              alt={`Foto A, ${fmtPhotoWhen(a)}`}
+              className="absolute inset-0"
+            />
+          }
+          second={
             <ProgressImage photo={b} size="full" alt={`Foto B, ${fmtPhotoWhen(b)}`} className="size-full" />
-          </div>
-          <span className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-semibold text-white">
-            A
-          </span>
-          <span className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-semibold text-white">
-            B
-          </span>
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label="Schieber"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(at)}
-            aria-valuetext={`${Math.round(at)} %`}
-            onKeyDown={onKey}
-            className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.25)] focus-visible:outline-none [&:focus-visible>span]:ring-[3px] [&:focus-visible>span]:ring-ring/60"
-            style={{ left: `${at}%` }}
-          >
-            <span className="absolute top-1/2 left-1/2 grid size-9 -translate-1/2 place-items-center rounded-full bg-white text-sm font-bold text-black shadow">
-              ⇔
-            </span>
-          </div>
-        </div>
+          }
+        >
+          <PhotoBadge className="absolute top-2 left-2">A</PhotoBadge>
+          <PhotoBadge className="absolute top-2 right-2">B</PhotoBadge>
+        </PhotoCompare>
         <div className="grid grid-cols-2 gap-4">
-          <Caption data={data} photo={a} label="A" compact />
-          <Caption data={data} photo={b} label="B" compact />
+          <Caption data={data} photo={a} label="A" />
+          <Caption data={data} photo={b} label="B" />
         </div>
       </div>
       <Between data={data} a={a} b={b} />
@@ -335,16 +274,14 @@ function CompareStrip({
   const mark = (which: 'a' | 'b', photo: ProgressPhoto) => {
     const x = axis.x(photo.date);
     return (
-      <g
+      <ChartMark
         key={which}
-        role="slider"
-        tabIndex={0}
-        aria-label={`Foto ${which.toUpperCase()}`}
-        aria-valuemin={0}
-        aria-valuemax={series.length - 1}
-        aria-valuenow={series.findIndex((p) => p.id === photo.id)}
-        aria-valuetext={fmtPhotoWhen(photo)}
-        className="cursor-ew-resize outline-none [&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-[4]"
+        label={`Foto ${which.toUpperCase()}`}
+        min={0}
+        max={series.length - 1}
+        now={series.findIndex((p) => p.id === photo.id)}
+        valueText={fmtPhotoWhen(photo)}
+        className="[&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-4"
         data-testid={`compare-mark-${which}`}
         onKeyDown={(e) => {
           const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -358,19 +295,22 @@ function CompareStrip({
           (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId);
         }}
       >
+        {/* The area to grab: 44 across along the whole mark, invisible (a circle around the knob would
+            reach above the strip). */}
+        <rect x={x - 22} y={0} width={44} height={bottom} fill="transparent" />
         <line x1={x} x2={x} y1={14} y2={bottom} stroke="var(--primary)" strokeWidth={2} />
         <circle cx={x} cy={13} r={11} fill="var(--primary)" stroke="var(--card)" strokeWidth={1.5} />
         <text
           x={x}
           y={17.5}
           textAnchor="middle"
-          fontSize={12}
+          className="text-xs"
           fontWeight={700}
           fill="var(--primary-foreground)"
         >
           {which.toUpperCase()}
         </text>
-      </g>
+      </ChartMark>
     );
   };
   return (
@@ -421,7 +361,7 @@ function CompareStrip({
             x={STRIP_PAD.left - 8}
             y={y(v) + 4}
             textAnchor="end"
-            fontSize={11}
+            className="text-micro"
             fill="var(--muted-foreground)"
           >
             {v.toLocaleString('de-DE')}

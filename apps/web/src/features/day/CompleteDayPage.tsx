@@ -1,3 +1,4 @@
+import { Callout } from '@/components/Callout';
 import {
   bodyProfile,
   currentWeeklyRate,
@@ -11,11 +12,12 @@ import {
   tdee,
 } from '@ft/shared';
 import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router';
-import { CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react';
-import { toast } from 'sonner';
-import { textLinkClass } from '@/components/tappable';
+import { IconDone, IconTrendDown, IconTrendUp } from '@/components/icons';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { Page, Section } from '@/components/Page';
+import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
+import { TextLink } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { upsertRecord } from '@/db/write';
 import {
@@ -91,69 +93,71 @@ export function CompleteDayPage() {
       note: prev && !prev.deleted ? prev.note : '',
       completedAt: done ? Date.now() : null,
     }));
-    if (done) toast.success('Tag abgeschlossen');
+    if (done) notify.success('Tag abgeschlossen');
     // Back to the diary the page was opened from, not a second diary on top of it.
     goBackOr(router.history, 1, () => void navigate({ to: '/', search: { date }, replace: true }));
   }
 
   return (
-    <Page title="Tag abschließen" back withTabBar={false}>
-      <p className="mb-4 text-sm text-muted-foreground">{fmtDayLong(date)}</p>
+    <Page
+      title="Tag abschließen"
+      back
+      footer={
+        note?.completedAt ? (
+          <Button variant="outline" size="lg" disabled={busy} onClick={() => void run(() => complete(false))}>
+            Tag wieder öffnen
+          </Button>
+        ) : (
+          <Button size="lg" disabled={busy} onClick={() => void run(() => complete(true))}>
+            <IconDone aria-hidden /> Tag abschließen
+          </Button>
+        )
+      }
+    >
+      <PageMeta>{fmtDayLong(date)}</PageMeta>
       <Section>
-        <dl className="tabular grid grid-cols-3 gap-2 p-4 text-center">
-          <div>
-            <dt className="text-xs text-muted-foreground">Gegessen</dt>
-            <dd className="text-lg font-semibold">{fmt0(eaten)}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Training</dt>
-            <dd className="text-lg font-semibold">
-              {Math.round(credited) > 0 ? '−' : ''}
-              {fmt0(credited)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Ziel</dt>
-            <dd className="text-lg font-semibold">{fmt0(summary.targets.kcal)}</dd>
-          </div>
-        </dl>
+        <SectionBody>
+          <StatGrid columns={3}>
+            <Stat label="Gegessen" value={fmt0(eaten)} />
+            <Stat label="Training" value={`${Math.round(credited) > 0 ? '−' : ''}${fmt0(credited)}`} />
+            <Stat label="Ziel" value={fmt0(summary.targets.kcal)} />
+          </StatGrid>
+        </SectionBody>
       </Section>
 
       {maybeMissing.length > 0 && (
+        // As compact as one line: the state, and the way to fill it in as a text link (44 px area).
         <Section>
-          <p className="p-4 text-sm text-pretty">
-            {maybeMissing.length === 1
-              ? `${maybeMissing[0]} ist leer.`
-              : `${maybeMissing.join(', ')} sind leer.`}{' '}
-            Nichts gegessen, oder nur nicht eingetragen?{' '}
-            <Link
-              to="/photo"
-              search={{ date, meal: next.slot, dm: 'new', form: true }}
-              className={textLinkClass({ inline: true })}
-            >
-              Schnell schätzen
-            </Link>
-          </p>
+          <SectionBody className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 text-sm">
+            <p className="text-pretty">
+              {maybeMissing.length === 1
+                ? `${maybeMissing[0]} ist leer.`
+                : `${maybeMissing.join(', ')} sind leer.`}
+            </p>
+            <TextLink tone="primary" asChild>
+              <Link to="/photo" search={{ date, meal: next.slot, dm: 'new', form: true }}>
+                Schnell schätzen
+              </Link>
+            </TextLink>
+          </SectionBody>
         </Section>
       )}
       {empty ? (
-        <Section>
-          <p className="p-4 text-sm text-muted-foreground">
-            An diesem Tag ist noch nichts eingetragen, die Prognose wäre nicht aussagekräftig.
-          </p>
-        </Section>
+        <Callout className="mb-4">
+          An diesem Tag ist noch nichts eingetragen, die Prognose wäre nicht aussagekräftig.
+        </Callout>
       ) : forecast ? (
         <Section>
-          <div className="flex flex-col items-center gap-2 p-6 text-center">
+          <SectionBody className="justify-items-center gap-2 text-center">
             {forecast.deltaKg <= 0 ? (
-              <TrendingDown className="size-8 text-good" aria-hidden />
+              <IconTrendDown className="size-8 text-good" aria-hidden />
             ) : (
-              <TrendingUp className="size-8 text-warn" aria-hidden />
+              <IconTrendUp className="size-8 text-warn" aria-hidden />
             )}
             <p className="text-sm text-muted-foreground text-balance">
               Wenn jeder Tag so wäre wie dieser, würdest du in 5 Wochen etwa so viel wiegen:
             </p>
-            <p className="tabular text-4xl font-bold">{fmt1(forecast.kg)} kg</p>
+            <p className="tabular text-stat-xl font-bold">{fmt1(forecast.kg)} kg</p>
             <p className="tabular text-sm text-muted-foreground">
               {round(forecast.deltaKg, 1) > 0 ? '+' : ''}
               {fmt1(round(forecast.deltaKg, 1))} kg gegenüber {fmt1(weight!)} kg
@@ -167,33 +171,21 @@ export function CompleteDayPage() {
                   ? ' Der Erhaltungsbedarf ist aus dem Ziel geschätzt; genauer wird es mit vollständigem Profil.'
                   : ''}
             </p>
-          </div>
+          </SectionBody>
         </Section>
       ) : (
-        <Section>
-          <p className="p-4 text-sm text-muted-foreground">
-            Für die Prognose fehlt dein Gewicht.{' '}
-            <Link to="/progress" search={{ log: true }} className={textLinkClass({ inline: true })}>
-              Gewicht eintragen
-            </Link>
-          </p>
-        </Section>
-      )}
-
-      {note?.completedAt ? (
-        <Button
-          variant="outline"
-          size="lg"
-          className="w-full"
-          disabled={busy}
-          onClick={() => void run(() => complete(false))}
+        <Callout
+          className="mb-4"
+          actions={
+            <Button variant="outline" asChild>
+              <Link to="/progress" search={{ log: true }}>
+                Gewicht eintragen
+              </Link>
+            </Button>
+          }
         >
-          Tag wieder öffnen
-        </Button>
-      ) : (
-        <Button size="lg" className="w-full" disabled={busy} onClick={() => void run(() => complete(true))}>
-          <CheckCircle2 aria-hidden /> Tag abschließen
-        </Button>
+          Für die Prognose fehlt dein Gewicht.
+        </Callout>
       )}
     </Page>
   );

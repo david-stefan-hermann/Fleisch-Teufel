@@ -27,7 +27,7 @@ export function MacroSummary({
     return (
       <div className={cn('tabular text-right', className)}>
         {kcal}
-        <div className="text-[11px] text-muted-foreground">
+        <div className="text-micro text-muted-foreground">
           P {fmt0(get(nutrients, N.protein))} · K {fmt0(get(nutrients, N.carbs))} · F{' '}
           {fmt0(get(nutrients, N.fat))}
         </div>
@@ -40,7 +40,7 @@ export function MacroSummary({
       {kcal}
       {/* Shrink-to-fit: the bar takes the width of the text line above it. */}
       <div className="inline-flex flex-col items-stretch">
-        <div className="flex gap-1.5 text-[11px] whitespace-nowrap text-muted-foreground">
+        <div className="flex gap-1.5 text-micro whitespace-nowrap text-muted-foreground">
           {MACRO_KEYS.map((k) => (
             <span key={k} className="inline-flex items-center gap-0.5">
               <span className={cn('size-1.5 shrink-0 rounded-full', MACRO_BG[k])} aria-hidden />

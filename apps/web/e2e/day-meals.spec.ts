@@ -207,9 +207,9 @@ test('deleting a meal takes its entries, undo brings it back with name and time'
 
   await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
   await page.getByRole('menuitem', { name: 'Mahlzeit löschen' }).click();
-  await expect(page.getByText('Frühstück gelöscht')).toBeVisible();
+  await expect(page.getByText('„Frühstück“ gelöscht')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Frühstück' })).toHaveCount(0);
-  await undo(page, 'Frühstück gelöscht');
+  await undo(page, '„Frühstück“ gelöscht');
   await expect(row(page, 'Frühstück', 'Haferbrei')).toBeVisible();
   await expect(timeOf(page, 'Frühstück')).toHaveText('12:00');
 
@@ -220,7 +220,7 @@ test('deleting a meal takes its entries, undo brings it back with name and time'
   await page.getByRole('menuitem', { name: 'Mahlzeit löschen' }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(page.getByRole('heading', { level: 2, name: 'Mittagessen' })).toHaveCount(0);
-  await undo(page, 'Mittagessen gelöscht');
+  await undo(page, '„Mittagessen“ gelöscht');
   await expect(row(page, 'Mittagessen', 'Linseneintopf')).toBeVisible();
   await expect(timeOf(page, 'Mittagessen')).toHaveText('13:00');
 });
@@ -235,13 +235,13 @@ test('a meal dragged empty disappears, undo brings it back with name and time', 
 
   await dragTo(page, 'Apfel', 'Mittagessen');
   // `exact`: the drag announcement of dnd-kit says the same with a period.
-  await expect(page.getByText('Apfel zu Mittagessen verschoben', { exact: true })).toBeVisible();
+  await expect(page.getByText('„Apfel“ zu Mittagessen verschoben', { exact: true })).toBeVisible();
   await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Frühstück' })).toHaveCount(0);
   // The meal it went to keeps its time, although the entry is older.
   await expect(timeOf(page, 'Mittagessen')).toHaveText('13:00');
 
-  await undo(page, 'Apfel zu Mittagessen verschoben');
+  await undo(page, '„Apfel“ zu Mittagessen verschoben');
   await expect(row(page, 'Frühstück', 'Apfel')).toBeVisible();
   await expect(timeOf(page, 'Frühstück')).toHaveText('12:00');
   await expect(row(page, 'Mittagessen', 'Apfel')).toHaveCount(0);
@@ -281,7 +281,7 @@ test('a row dropped below the last meal begins a new one at the time of the entr
     await expect(page.locator('[data-new-meal-drop]')).toContainText('Mittagessen');
     await expect(page.getByRole('link', { name: 'Mahlzeit hinzufügen' })).toHaveCount(0);
   });
-  const message = 'Apfel in neue Mahlzeit „Mittagessen“ verschoben';
+  const message = '„Apfel“ in neue Mahlzeit „Mittagessen“ verschoben';
   await expect(page.getByText(message, { exact: true })).toBeVisible();
   await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
   // The time of the entry, not of the drop.
@@ -306,7 +306,7 @@ test('the only entry of a meal dropped below: the meal stays during the drag, th
   await dragToNewMeal(page, 'Apfel', async () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Frühstück' })).toBeVisible();
   });
-  const message = 'Apfel in neue Mahlzeit „Mittagessen“ verschoben';
+  const message = '„Apfel“ in neue Mahlzeit „Mittagessen“ verschoben';
   await expect(page.getByText(message, { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Frühstück' })).toHaveCount(0);
   await expect(row(page, 'Mittagessen', 'Apfel')).toBeVisible();
@@ -331,7 +331,7 @@ test('a group dropped below the last meal moves whole', async ({ page }) => {
   await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
   await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
   await page.getByRole('menuitem', { name: 'Mahlzeit löschen' }).click();
-  await expect(page.getByText('Frühstück gelöscht')).toBeVisible();
+  await expect(page.getByText('„Frühstück“ gelöscht')).toBeVisible();
   await openFoodPage(page);
   await logQuick(page, 'Brot', 200);
   await page.clock.setFixedTime(noon + 10 * MINUTE);
@@ -343,7 +343,7 @@ test('a group dropped below the last meal moves whole', async ({ page }) => {
 
   await dragToNewMeal(page, 'Bowl');
   await expect(
-    page.getByText('Bowl in neue Mahlzeit „Mittagessen“ verschoben', { exact: true }),
+    page.getByText('„Bowl“ in neue Mahlzeit „Mittagessen“ verschoben', { exact: true }),
   ).toBeVisible();
   const lunch = mealCard(page, 'Mittagessen');
   await expect(lunch.getByRole('link', { name: 'Bowl', exact: true })).toBeVisible();
@@ -367,21 +367,16 @@ test('a day from before the meals keeps the order of its four slots', async ({ p
   await expect(timeOf(page, 'Abendessen')).toHaveText('12:00');
 });
 
-/** Opens the time dialog of a meal and turns its wheels by keyboard to `hour:minute`. */
+/**
+ * Sets the time of a meal through the field over its time (`fill` fires change, the blur is the picker
+ * closing) and returns the night question, which shows only for a time before the day's start.
+ */
 async function setTime(page: Page, meal: string, hour: number, minute: number) {
-  await page.getByRole('button', { name: new RegExp(`^${meal} um .*, Uhrzeit ändern$`) }).click();
-  const dialog = page.getByRole('dialog', { name: meal });
-  for (const [label, value] of [
-    ['Stunde', hour],
-    ['Minute', minute],
-  ] as const) {
-    const wheel = dialog.getByRole('listbox', { name: label });
-    await wheel.focus();
-    await wheel.press('Home');
-    for (let i = 0; i < value; i++) await wheel.press('ArrowDown');
-    await expect(wheel.getByRole('option', { selected: true })).toHaveText(String(value).padStart(2, '0'));
-  }
-  return dialog;
+  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const field = page.getByLabel(new RegExp(`^${meal} um .*, Uhrzeit ändern$`));
+  await field.fill(time);
+  await field.blur();
+  return page.getByRole('dialog', { name: `${meal} um ${time}` });
 }
 
 const mealOrder = async (page: Page) =>
@@ -401,14 +396,13 @@ test('the time of a meal: 07:40 to 14:00 sorts the day anew, the name stays, und
   await expect.poll(() => mealOrder(page)).toEqual(['Frühstück', 'Mittagessen']);
 
   const dialog = await setTime(page, 'Frühstück', 14, 0);
-  await expect(dialog.getByRole('radio')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Änderungen übernehmen' }).click();
-  await expect(page.getByText('Frühstück auf 14:00 geändert')).toBeVisible();
+  await expect(page.getByText('„Frühstück“ auf 14:00 geändert')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
   await expect(timeOf(page, 'Frühstück')).toHaveText('14:00');
   await expect.poll(() => mealOrder(page)).toEqual(['Mittagessen', 'Frühstück']);
   await expect(row(page, 'Frühstück', 'Haferflocken')).toBeVisible();
 
-  await undo(page, 'Frühstück auf 14:00 geändert');
+  await undo(page, '„Frühstück“ auf 14:00 geändert');
   await expect(timeOf(page, 'Frühstück')).toHaveText('07:40');
   await expect.poll(() => mealOrder(page)).toEqual(['Frühstück', 'Mittagessen']);
 });
@@ -426,12 +420,11 @@ test('on a day from before the meals a new time switches to the clock, undo brin
   await expect(page.locator('[data-meal] h2')).toHaveCount(2);
   await expect.poll(() => mealOrder(page)).toEqual(['Frühstück', 'Abendessen']);
 
-  const dialog = await setTime(page, 'Frühstück', 13, 5);
-  await dialog.getByRole('button', { name: 'Änderungen übernehmen' }).click();
+  await setTime(page, 'Frühstück', 13, 5);
   await expect(timeOf(page, 'Frühstück')).toHaveText('13:05');
   await expect.poll(() => mealOrder(page)).toEqual(['Abendessen', 'Frühstück']);
 
-  await undo(page, 'Frühstück auf 13:05 geändert');
+  await undo(page, '„Frühstück“ auf 13:05 geändert');
   await expect(timeOf(page, 'Frühstück')).toHaveText('13:00');
   await expect.poll(() => mealOrder(page)).toEqual(['Frühstück', 'Abendessen']);
 });
@@ -453,12 +446,9 @@ test('00:30 as the night after the day stays on that day, at its end, with a moo
   });
 
   const dialog = await setTime(page, 'Frühstück', 0, 30);
-  const night = dialog.getByRole('radio', { name: `Nacht auf ${tomorrow}` });
-  await expect(night).toHaveAttribute('aria-checked', 'false');
-  await night.click();
-  await expect(night).toHaveAttribute('aria-checked', 'true');
-  await dialog.getByRole('button', { name: 'Änderungen übernehmen' }).click();
-  await expect(page.getByText('Frühstück auf 00:30 geändert')).toBeVisible();
+  await dialog.getByRole('radio', { name: `Nacht auf ${tomorrow}` }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('„Frühstück“ auf 00:30 geändert')).toBeVisible();
 
   await expect.poll(() => mealOrder(page)).toEqual(['Mittagessen', 'Frühstück']);
   const stamp = page.locator('[data-meal]').last().locator('div').first();
@@ -491,7 +481,7 @@ test('the last entry swiped away on the meal page leaves the page open, undo fil
 
   await expect(page.getByText('Noch nichts eingetragen')).toBeVisible();
   await expect(page.getByText('Mahlzeit nicht gefunden')).toHaveCount(0);
-  await undo(page, 'Haferbrei gelöscht');
+  await undo(page, '„Haferbrei“ gelöscht');
   await expect(entry).toBeVisible();
 });
 
@@ -533,16 +523,19 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await expect(nameButton('Kuchen bei Oma')).toBeVisible();
   await expect(row(page, 'Kuchen bei Oma', 'Suppe')).toBeVisible();
 
-  // Uploaded: a second device offers the own name.
+  // Uploaded: a second device offers the own name. The push waits 800 ms after the write and, when a
+  // run fails under the load of the full suite, tries again after 5 s: more than the default 5 s here.
   await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
-        return changes.some(
-          (c: { table: string; data: { customMealNames?: string[] | null } }) =>
-            c.table === 'settings' && c.data.customMealNames?.includes('Kuchen bei Oma'),
-        );
-      }),
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+          return changes.some(
+            (c: { table: string; data: { customMealNames?: string[] | null } }) =>
+              c.table === 'settings' && c.data.customMealNames?.includes('Kuchen bei Oma'),
+          );
+        }),
+      { timeout: 15_000 },
     )
     .toBe(true);
   const other = await browser.newContext();
@@ -560,11 +553,11 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await page.goto('/more');
   await expect(page.getByRole('link', { name: /Mahlzeiten-Namen/ })).toContainText('4 Standard · 1 eigene');
   await page.getByRole('link', { name: /Mahlzeiten-Namen/ }).click();
-  await page.getByRole('button', { name: '„Kuchen bei Oma“ löschen' }).click();
-  const confirm = page.getByRole('dialog', { name: '„Kuchen bei Oma“ löschen?' });
-  await expect(confirm).toContainText('Eingetragene Mahlzeiten behalten diesen Namen.');
-  await confirm.getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByRole('heading', { name: 'Eigene Namen' })).toBeHidden();
+  await page
+    .getByRole('list', { name: 'Name' })
+    .getByRole('button', { name: '„Kuchen bei Oma“ löschen' })
+    .click();
+  await expect(page.getByRole('list', { name: 'Name' }).getByText('Kuchen bei Oma')).toHaveCount(0);
 
   await page.goto('/');
   await nameButton('Kuchen bei Oma').click();
@@ -577,9 +570,11 @@ test('renaming a standard name leaves the meals already logged as they are', asy
   await fillQuickForm(page, 'Haferbrei', 300);
 
   await page.goto('/settings/meals');
-  await page.getByLabel('Mahlzeit 1').fill('Morgens');
-  await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page).toHaveURL(/\/more$/);
+  await page.getByRole('button', { name: /^Frühstück/ }).click();
+  const rename = page.getByRole('dialog', { name: 'Umbenennen' });
+  await rename.getByRole('textbox').fill('Morgens');
+  await rename.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Umbenannt', { exact: true })).toBeVisible();
 
   await page.goto('/');
   await expect(mealCard(page, 'Frühstück')).toBeVisible();

@@ -1,16 +1,18 @@
-import { ChevronDown, X } from 'lucide-react';
+import { IconDelete, IconRemove } from '@/components/icons';
 import type { ReactNode } from 'react';
-import { rowClass } from '@/components/tappable';
+import { RowArrow, RowButton, RowEnd } from '@/components/tappable';
 import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { fmt0 } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 /**
  * One activity as a row that opens to its fields ("Training eintragen" of a saved training, the
  * editor of a saved training): the sport, below it duration · intensity · note, "+N" kcal, the arrow,
- * optionally an X to remove it. `changed` marks a row that differs from the saved values.
+ * optionally an action at the end (the caller offers undo): `removeKind="delete"` the red trash of an
+ * editor (removes it from the saved training, like `EditableNameList`), `"leaveOut"` the X of logging
+ * (leaves it out of this entry only, like `MealLogView`). `changed` marks a row that differs from the
+ * saved values.
  */
 export function TrainingRow({
   title,
@@ -19,6 +21,8 @@ export function TrainingRow({
   open,
   onToggle,
   onRemove,
+  removeKind = 'delete',
+  removeLabel,
   removeDisabled,
   changed,
   onSwipe,
@@ -30,6 +34,10 @@ export function TrainingRow({
   open: boolean;
   onToggle: () => void;
   onRemove?: () => void;
+  /** Trash in an editor, X when logging (design system: a second way to a swipe). */
+  removeKind?: 'delete' | 'leaveOut';
+  /** The name of the action ("<title> entfernen" unless given). */
+  removeLabel?: string;
   removeDisabled?: boolean;
   changed?: boolean;
   /** Swipe left on the row (not on its open fields) leaves the activity out. */
@@ -38,18 +46,13 @@ export function TrainingRow({
   children: ReactNode;
 }) {
   const header = (
-    <div className="flex items-center">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className={cn(rowClass, 'min-w-0 flex-1 text-left')}
-      >
+    <div className={onRemove ? 'flex items-center pr-2' : 'flex items-center'}>
+      <RowButton aria-expanded={open} onClick={onToggle} className="group min-w-0 flex-1">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">{title}</span>
             {changed && (
-              <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[11px] font-normal">
+              <Badge variant="secondary" className="shrink-0">
                 geändert
               </Badge>
             )}
@@ -57,24 +60,23 @@ export function TrainingRow({
           <div className="truncate text-xs text-muted-foreground">{detail}</div>
         </div>
         <span className="tabular font-semibold text-exercise">+{fmt0(kcal)}</span>
-        <ChevronDown
-          className={cn(
-            'size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-            open && 'rotate-180',
-          )}
-          aria-hidden
-        />
-      </button>
+        <RowEnd>
+          <RowArrow icon="down" />
+        </RowEnd>
+      </RowButton>
       {onRemove && (
         <Button
           variant="ghost"
-          size="icon"
-          className="mr-2"
-          aria-label={`${title} entfernen`}
+          size="icon-lg"
+          aria-label={removeLabel ?? `${title} entfernen`}
           disabled={removeDisabled}
           onClick={onRemove}
         >
-          <X aria-hidden />
+          {removeKind === 'delete' ? (
+            <IconDelete className="size-5 text-destructive" aria-hidden />
+          ) : (
+            <IconRemove className="size-5 text-muted-foreground" aria-hidden />
+          )}
         </Button>
       )}
     </div>
@@ -88,7 +90,7 @@ export function TrainingRow({
       ) : (
         header
       )}
-      {open && <div className="grid gap-4 bg-muted/30 px-4 pt-1 pb-4">{children}</div>}
+      {open && <div className="grid gap-4 px-4 pt-1 pb-4">{children}</div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { FooterRow } from '@/components/tappable';
 import {
   bodyProfile,
   calorieGoal,
@@ -9,13 +10,16 @@ import {
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { X } from 'lucide-react';
+import { IconClose } from '@/components/icons';
 import { useDb } from '@/app/session';
-import { Section } from '@/components/Page';
+import { Footnote } from '@/components/Footnote';
+import { Section, SectionBody } from '@/components/Page';
+import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
 import { useCurrentWeight, useGoals, useSettings } from '@/hooks/data';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { fmt0, NO_VALUE } from '@/lib/format';
+import { holdGoalNote } from '@/features/more/creatine';
 import { initialPlan } from './goalPlan';
 
 const DISMISS_KEY = 'goalRecalc.dismissed';
@@ -48,8 +52,8 @@ export function RecalcGoalCard({ today }: { today: ISODate }) {
           return macrosForPlan(g.kcal, weight, initialPlan(settings, kind, true));
         })()
       : null;
-  const line = (t: { kcal: number; proteinG: number } | null) =>
-    t ? `${fmt0(t.kcal)} kcal · ${fmt0(t.proteinG)} g Eiweiß` : NO_VALUE;
+  // The estimate a creatine phase holds on the day before it: the new goal stands on that day.
+  const held = next && expenditure.estimate && expenditure.hold ? expenditure.hold : null;
 
   return (
     <Section
@@ -57,31 +61,52 @@ export function RecalcGoalCard({ today }: { today: ISODate }) {
       action={
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label="Neue Bedarfsrechnung ausblenden"
           onClick={() => void db.kv.put({ key: DISMISS_KEY, value: true })}
         >
-          <X aria-hidden />
+          <IconClose aria-hidden />
         </Button>
       }
     >
-      <div className="grid gap-3 px-4 pb-4">
-        {(current || next) && (
-          <dl className="tabular grid grid-cols-2 gap-2 text-sm">
-            <div>
-              <dt className="text-xs text-muted-foreground">Bisher</dt>
-              <dd className="font-medium">{line(current)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted-foreground">Neu</dt>
-              <dd className="font-semibold text-primary">{line(next)}</dd>
-            </div>
-          </dl>
-        )}
-        <Button asChild size="sm" className="justify-self-start">
-          <Link to="/onboarding">Ziel neu berechnen</Link>
-        </Button>
-      </div>
+      {(current || next || held) && (
+        <SectionBody>
+          {(current || next) && (
+            <StatGrid columns={2}>
+              <GoalStat label="Bisher" goal={current} />
+              <GoalStat label="Neu" goal={next} tone="primary" />
+            </StatGrid>
+          )}
+          {held && <Footnote>{holdGoalNote(held, expenditure.asOf, today)}</Footnote>}
+        </SectionBody>
+      )}
+      <FooterRow asChild icon="right">
+        <Link to="/onboarding">
+          <span>Ziel neu berechnen</span>
+        </Link>
+      </FooterRow>
     </Section>
+  );
+}
+
+/** One goal: kcal as the figure, protein under it. */
+function GoalStat({
+  label,
+  goal,
+  tone,
+}: {
+  label: string;
+  goal: { kcal: number; proteinG: number } | null;
+  tone?: 'primary';
+}) {
+  return (
+    <Stat
+      align="start"
+      label={label}
+      value={goal ? fmt0(goal.kcal) : NO_VALUE}
+      unit={goal ? 'kcal' : undefined}
+      sub={goal ? `${fmt0(goal.proteinG)} g Eiweiß` : undefined}
+      tone={goal ? tone : undefined}
+    />
   );
 }

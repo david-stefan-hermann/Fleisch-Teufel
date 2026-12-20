@@ -1,12 +1,11 @@
 import { DEFAULT_WEIGHT_KG, metFor, trainingItemsOf, trainingKcal, trainingSummary } from '@ft/shared';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bookmark, Pin, Plus } from 'lucide-react';
-import { toast } from 'sonner';
-import { rowClass } from '@/components/tappable';
+import { IconAdd, IconPinned, IconSavedItem, IconTraining } from '@/components/icons';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { Page } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { EmptyState, Page } from '@/components/Page';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
 import { startNewTraining } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -27,24 +26,27 @@ export function TrainingsPage() {
     [db],
   );
   return (
-    <Page title="Trainings" back="/more" withTabBar={false}>
-      <Button
-        variant="outline"
-        className="mb-3 w-full"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const templateId = await startNewTraining(db);
-            await navigate({ to: '/trainings/$templateId', params: { templateId } });
-          })
-        }
-      >
-        <Plus aria-hidden /> Neues Training
-      </Button>
-      {trainings?.length === 0 && (
-        <p className="py-6 text-center text-sm text-muted-foreground">Noch keine Trainings.</p>
-      )}
-      <ul className="-mx-4 divide-y divide-border/70">
+    <Page
+      title="Trainings"
+      back="/more"
+      withTabBar={false}
+      footer={
+        <Button
+          size="lg"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const templateId = await startNewTraining(db);
+              await navigate({ to: '/trainings/$templateId', params: { templateId } });
+            })
+          }
+        >
+          <IconAdd aria-hidden /> Neues Training
+        </Button>
+      }
+    >
+      {trainings?.length === 0 && <EmptyState icon={<IconTraining />} title="Noch keine Trainings" />}
+      <ItemList onPage label="Trainings">
         {trainings?.map((t) => {
           const items = trainingItemsOf(t);
           // With the current weight: what logging it today would count.
@@ -52,41 +54,33 @@ export function TrainingsPage() {
             const type = options.find((o) => o.key === i.typeKey);
             return type ? sum + trainingKcal(metFor(type, i.intensity), weight, i.minutes) : sum;
           }, 0);
-          const Icon = t.pinned === true ? Pin : Bookmark;
+          const pinned = t.pinned === true;
+          // The same mark as in the training search (`SearchRow`): pin when pinned.
+          const Mark = pinned ? IconPinned : IconSavedItem;
           return (
-            <li key={t.id}>
-              <SwipeToDelete
-                label={`${t.name} löschen`}
-                onPage
-                onDelete={async () => {
-                  await deleteRecord(db, 'exerciseTemplates', t.id);
-                  toast(`„${t.name}“ gelöscht`, {
-                    action: {
-                      label: 'Rückgängig',
-                      onClick: () => void restoreRecord(db, 'exerciseTemplates', t.id),
-                    },
-                  });
-                }}
-              >
-                <Link to="/trainings/$templateId" params={{ templateId: t.id }} className={rowClass}>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 font-medium">
-                      <Icon
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                        aria-label={t.pinned === true ? 'angepinnt' : undefined}
-                        aria-hidden={t.pinned !== true}
-                      />
-                      <span className="truncate">{t.name}</span>
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">{trainingSummary(items)}</div>
-                  </div>
-                  <div className="tabular font-semibold">{fmt0(kcal)} kcal</div>
-                </Link>
-              </SwipeToDelete>
-            </li>
+            <ItemRow
+              key={t.id}
+              to={{ to: '/trainings/$templateId', params: { templateId: t.id } }}
+              title={t.name}
+              leading={
+                <Mark
+                  role="img"
+                  aria-label={pinned ? 'Angepinntes Training' : 'Training'}
+                  className="size-5 text-muted-foreground"
+                />
+              }
+              subtitle={trainingSummary(items)}
+              value={{ value: fmt0(kcal), unit: 'kcal' }}
+              onPage
+              deleteLabel={`${t.name} löschen`}
+              onDelete={async () => {
+                await deleteRecord(db, 'exerciseTemplates', t.id);
+                notify.undo(`„${t.name}“ gelöscht`, () => void restoreRecord(db, 'exerciseTemplates', t.id));
+              }}
+            />
           );
         })}
-      </ul>
+      </ItemList>
     </Page>
   );
 }

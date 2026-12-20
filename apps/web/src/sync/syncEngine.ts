@@ -490,6 +490,22 @@ export class SyncEngine {
     this.set({ rejected: 0 });
   }
 
+  /**
+   * Puts a cleared list back (undo of "Liste leeren"), before anything rejected since. A record
+   * rejected again since the list was cleared is listed once, with its newer rejection; an entry
+   * already in the list (the same undo twice) is not added again.
+   */
+  async restoreRejected(list: RejectedRecord[]): Promise<void> {
+    const since = ((await this.db.kv.get(REJECTED_KEY))?.value as RejectedRecord[] | undefined) ?? [];
+    const keyOf = (r: RejectedRecord) =>
+      r.id === null ? `${r.table}::${r.at}:${r.error}` : `${r.table}:${r.id}`;
+    const newer = new Set(since.map(keyOf));
+    const back = list.filter((r) => !newer.has(keyOf(r)));
+    const next = [...back, ...since].slice(-MAX_REJECTED);
+    await this.db.kv.put({ key: REJECTED_KEY, value: next });
+    this.set({ rejected: next.length });
+  }
+
   /** Forget the cursor and re-download everything (repair tool in settings). */
   async resetAndPull(): Promise<number> {
     this.fullPull = true;

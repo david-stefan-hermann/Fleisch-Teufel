@@ -1,32 +1,31 @@
-import { Link } from '@tanstack/react-router';
+import type { LinkProps } from '@tanstack/react-router';
 import {
-  BellRing,
-  Dumbbell,
-  ChevronRight,
-  Database,
-  Droplet,
-  Footprints,
-  Info,
-  Palette,
-  ListOrdered,
-  PersonStanding,
-  Mic,
-  Salad,
-  Sunrise,
-  Target,
-  Trash2,
-  User,
-  UserCog,
-  UtensilsCrossed,
-  type LucideIcon,
-} from 'lucide-react';
+  IconAccount,
+  IconAppearance,
+  IconBody,
+  IconCreatine,
+  IconData,
+  IconDayStart,
+  IconDelete,
+  IconGoal,
+  IconInfo,
+  IconMealNames,
+  IconMeals,
+  IconMic,
+  IconOwnFood,
+  IconProfile,
+  IconReminder,
+  IconSteps,
+  IconTraining,
+  type IconType,
+} from '@/components/icons';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DEFAULT_DAY_START_HOUR, dayStartOf, MEAL_COUNT, posesHint, type Settings } from '@ft/shared';
-import { rowClass } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
+import { RowArrow, SwitchRow } from '@/components/tappable';
 import { useSession, useSessionContext } from '@/app/session';
 import { Page, Section } from '@/components/Page';
 import { syncLabel, useSyncState } from '@/components/SyncIndicator';
-import { Switch } from '@/components/ui/switch';
 import { TeufelIcon } from '@/components/TeufelIcon';
 import { ownMealNames } from '@/db/diaryMeals';
 import { trashCount } from '@/db/trash';
@@ -46,39 +45,42 @@ function mealNamesHint(settings: Settings): string {
   return own > 0 ? `${MEAL_COUNT} Standard · ${own} eigene` : `${MEAL_COUNT} Standard`;
 }
 
+/** One 28 px place for a drawing or an icon, so the label stays put when the switch changes. */
+function MoreIcon({ icon: Icon, teufel }: { icon: IconType; teufel?: TeufelIconName }) {
+  const { teufelIcons } = useAppearance();
+  return (
+    <span className="grid size-7 place-items-center">
+      {teufelIcons && teufel ? (
+        <TeufelIcon name={teufel} className="size-7 text-primary" />
+      ) : (
+        <Icon className="size-5 text-muted-foreground" aria-hidden />
+      )}
+    </span>
+  );
+}
+
 function Row({
   to,
-  icon: Icon,
+  icon,
   teufel,
   label,
   hint,
 }: {
-  to: string;
-  icon: LucideIcon;
+  to: LinkProps['to'];
+  icon: IconType;
   /** The devil drawing; without one the lucide icon shows in both modes. */
   teufel?: TeufelIconName;
   label: string;
   hint?: string;
 }) {
-  const { teufelIcons } = useAppearance();
   return (
-    <li>
-      <Link to={to} className={rowClass}>
-        {/* One 28 px place for both, so the label stays put when the switch changes. */}
-        <span className="grid size-7 shrink-0 place-items-center">
-          {teufelIcons && teufel ? (
-            <TeufelIcon name={teufel} className="size-7 text-primary" />
-          ) : (
-            <Icon className="size-5 text-muted-foreground" aria-hidden />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="font-medium">{label}</div>
-          {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
-        </div>
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      </Link>
-    </li>
+    <ItemRow
+      to={{ to }}
+      leading={<MoreIcon icon={icon} teufel={teufel} />}
+      title={label}
+      subtitle={hint}
+      openIcon={<RowArrow />}
+    />
   );
 }
 
@@ -100,94 +102,93 @@ export function MorePage() {
   return (
     <Page title="Mehr">
       <Section>
-        <ul className="divide-y divide-border/70">
+        <ItemList>
           <Row
             to="/goals"
-            icon={Target}
+            icon={IconGoal}
             teufel="pyramide-1"
             label="Ziele"
             hint="Kalorien, Makros je Wochentag, Nährstoffe"
           />
           <Row
             to="/settings/profile"
-            icon={User}
+            icon={IconProfile}
             teufel="hoerner-1"
             label="Profil"
             hint="Körperdaten, Aktivität, Zielgewicht"
           />
           <Row
             to="/settings/meals"
-            icon={ListOrdered}
+            icon={IconMealNames}
             teufel="dreizack-1"
             label="Mahlzeiten-Namen"
             hint={settings && mealNamesHint(settings)}
           />
           <Row
             to="/settings/poses"
-            icon={PersonStanding}
+            icon={IconBody}
+            teufel="fluegel-1"
             label="Posen"
             hint={settings ? posesHint(settings.poses) : undefined}
           />
           <Row
             to="/settings/day-start"
-            icon={Sunrise}
+            icon={IconDayStart}
             teufel="sanduhr-1"
             label="Tagesbeginn"
             hint={settings && dayStartHint(settings)}
           />
           <Row
             to="/settings/creatine"
-            icon={Droplet}
+            icon={IconCreatine}
             teufel="blitz-1"
             label="Kreatin"
             hint={settings?.waterPhases ? creatineMoreHint(settings.waterPhases, today) : undefined}
           />
-        </ul>
+        </ItemList>
       </Section>
       <Section>
-        <ul className="divide-y divide-border/70">
-          <Row to="/custom-foods" icon={Salad} teufel="kohle-1" label="Eigene Lebensmittel" />
-          <Row to="/meals" icon={UtensilsCrossed} teufel="flamme-1" label="Meals" />
-          <Row to="/trainings" icon={Dumbbell} teufel="schwert-2" label="Trainings" />
-        </ul>
+        <ItemList>
+          <Row to="/custom-foods" icon={IconOwnFood} teufel="kohle-1" label="Eigene Lebensmittel" />
+          <Row to="/meals" icon={IconMeals} teufel="flamme-1" label="Meals" />
+          <Row to="/trainings" icon={IconTraining} teufel="schwert-2" label="Trainings" />
+        </ItemList>
       </Section>
       <Section>
-        <div className="flex min-h-14 items-center gap-3 px-4 py-2">
-          <label htmlFor="exercise-credit" className="min-w-0 flex-1">
-            <div className="font-medium">Training aufs Ziel anrechnen</div>
-          </label>
-          <Switch
-            id="exercise-credit"
-            checked={settings?.addExerciseCalories ?? true}
-            onCheckedChange={async (v) => {
-              if (!settings) return;
-              await saveSettings(db, { addExerciseCalories: v });
-            }}
-          />
-        </div>
-        <div className="flex min-h-14 items-center gap-3 border-t border-border/70 px-4 py-2">
-          <label htmlFor="steps-credit" className="min-w-0 flex-1">
-            <div className="font-medium">Schritte aufs Ziel anrechnen</div>
-          </label>
-          <Switch
-            id="steps-credit"
-            checked={settings?.addStepsCalories !== false}
-            onCheckedChange={async (v) => {
-              if (!settings) return;
-              await saveSettings(db, { addStepsCalories: v });
-            }}
-          />
-        </div>
+        <ItemList>
+          <li>
+            <SwitchRow
+              icon={<MoreIcon icon={IconTraining} teufel="schwert-2" />}
+              label="Training aufs Ziel anrechnen"
+              checked={settings?.addExerciseCalories ?? true}
+              onCheckedChange={async (v) => {
+                if (!settings) return;
+                await saveSettings(db, { addExerciseCalories: v });
+              }}
+            />
+          </li>
+          <li>
+            <SwitchRow
+              icon={<MoreIcon icon={IconSteps} teufel="fluegel-5" />}
+              label="Schritte aufs Ziel anrechnen"
+              checked={settings?.addStepsCalories !== false}
+              onCheckedChange={async (v) => {
+                if (!settings) return;
+                await saveSettings(db, { addStepsCalories: v });
+              }}
+            />
+          </li>
+        </ItemList>
       </Section>
       <Section>
-        <ul className="divide-y divide-border/70">
+        <ItemList>
           {serverInfo?.assistantEnabled && (
-            <Row to="/settings/assistant" icon={Mic} teufel="daemonenschaedel-1" label="Assistent" />
+            <Row to="/settings/assistant" icon={IconMic} teufel="daemonenschaedel-1" label="Assistent" />
           )}
-          <Row to="/settings/reminder" icon={BellRing} teufel="ouroboros-1" label="Erinnerung" />
+          <Row to="/settings/reminder" icon={IconReminder} teufel="ouroboros-1" label="Erinnerung" />
           <Row
             to="/settings/steps"
-            icon={Footprints}
+            icon={IconSteps}
             teufel="fluegel-5"
             label="Schritte"
             hint={
@@ -202,21 +203,21 @@ export function MorePage() {
           />
           <Row
             to="/settings/appearance"
-            icon={Palette}
+            icon={IconAppearance}
             teufel="auge-1"
             label="Aussehen"
             hint={`${THEME_LABEL[look.theme]} · Icon ${ICON_LABEL[look.icon]}${look.diaryMacros === 'bar' ? ' · Tagebuch mit Balken' : ''}${look.weekStrip === 'recent' ? ' · Letzte Tage' : ''}${look.weekMarks === DEFAULT_WEEK_MARKS ? '' : ` · ${WEEK_MARKS.find((m) => m.value === look.weekMarks)!.label}`}${look.teufelIcons ? '' : ' · Standard-Icons'}`}
           />
           <Row
             to="/settings/data"
-            icon={Database}
+            icon={IconData}
             teufel="wolke-1"
             label="Daten & Synchronisation"
             hint={syncLabel(sync)}
           />
           <Row
             to="/settings/trash"
-            icon={Trash2}
+            icon={IconDelete}
             teufel="asche-1"
             label="Papierkorb"
             hint={
@@ -227,15 +228,21 @@ export function MorePage() {
                   : `${trashed} ${trashed === 1 ? 'Eintrag' : 'Einträge'}`
             }
           />
-          <Row to="/settings/account" icon={UserCog} teufel="schluessel-1" label="Konto" hint={user.email} />
+          <Row
+            to="/settings/account"
+            icon={IconAccount}
+            teufel="schluessel-1"
+            label="Konto"
+            hint={user.email}
+          />
           <Row
             to="/about"
-            icon={Info}
+            icon={IconInfo}
             teufel="auge-pyramide-1"
             label="Über Fleisch-Teufel"
             hint="Quellen, Lizenzen, Version"
           />
-        </ul>
+        </ItemList>
       </Section>
     </Page>
   );

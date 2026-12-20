@@ -1,13 +1,12 @@
 import { sumNutrients, targetsForDate } from '@ft/shared';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { Plus, UtensilsCrossed } from 'lucide-react';
+import { IconAdd } from '@/components/icons';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { EmptyState, Page, Section } from '@/components/Page';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { foodClipboard } from '@/db/clipboard';
 import type { DiaryDayMeal } from '@/db/diaryMeals';
 import {
@@ -32,7 +31,7 @@ import { useBolusAdvice } from './bolus/useBolusAdvice';
 /**
  * One diary meal (Frühstück, Mittagessen, ...) of a day, opened from its card header: the nutrient
  * overview of the meal against the day's targets, then its entries (swipe to delete, tap to edit) and
- * "Zuletzt hier". Header like the diary card: the paste icon (when something is copied) logs the
+ * "Zuletzt". Header like the diary card: the paste icon (when something is copied) logs the
  * clipboard into this meal, ⋯ (`DiaryMealMenu`) copies, saves or deletes it, "+" opens the food page.
  * A meal whose last entry goes while the page is open stays here, empty: undo brings it back.
  */
@@ -44,22 +43,12 @@ export function DiaryMealPage() {
   const found = choice && meals?.find((m) => m.id === choice.current.id);
   if (found && found !== kept) setKept(found);
 
-  if (!meals || !choice) return <MealPageLoading />;
+  // Read from the device: nothing while it reads.
+  if (!meals || !choice) return null;
   const emptied = kept && kept.date === date && (!dm || kept.id === dm);
   const meal = found ?? (emptied ? { ...kept, entries: [], pending: [] } : null);
   if (!meal) return <NotFoundPage title="Mahlzeit" what="Mahlzeit nicht gefunden" />;
   return <MealPageContent meal={meal} />;
-}
-
-function MealPageLoading() {
-  return (
-    <Page title="Mahlzeit" back="/" withTabBar={false}>
-      <div className="grid gap-4">
-        <Skeleton className="h-64 rounded-2xl" />
-        <Skeleton className="h-28 rounded-2xl" />
-      </div>
-    </Page>
-  );
 }
 
 function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
@@ -119,33 +108,25 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
               search={target}
               aria-label={`Essen zu ${name} eintragen`}
             >
-              <Plus className="text-primary" aria-hidden />
+              <IconAdd className="text-primary" aria-hidden />
             </Link>
           </Button>
         </>
       }
     >
-      {!goals ? (
-        <div className="grid gap-4">
-          <Skeleton className="h-64 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
-        </div>
-      ) : (
+      {!goals ? null : (
         <>
           <Section>
-            <NutrientBreakdown
-              className="p-4 pb-3"
-              title="Summe"
-              nutrients={totals}
-              targets={targetsForDate(goals, date)}
-            />
+            <SectionBody>
+              <NutrientBreakdown title="Summe" nutrients={totals} targets={targetsForDate(goals, date)} />
+            </SectionBody>
           </Section>
           <Section title="Einträge">
             {entries.length === 0 ? (
-              <EmptyState icon={<UtensilsCrossed />} title="Noch nichts eingetragen">
-                <Button variant="outline" className="mt-2" asChild>
+              <EmptyState compact title="Noch nichts eingetragen">
+                <Button variant="outline" className="justify-self-start" asChild>
                   <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
-                    <Plus aria-hidden /> Essen eintragen
+                    <IconAdd aria-hidden /> Essen eintragen
                   </Link>
                 </Button>
               </EmptyState>

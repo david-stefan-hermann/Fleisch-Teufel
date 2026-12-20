@@ -1,6 +1,6 @@
 import { parseISODate, type ProgressPhoto } from '@ft/shared';
-import { useId, useState } from 'react';
-import { toast } from 'sonner';
+import { useState } from 'react';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { TextLink } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { DateField, TimeField } from '@/components/DateField';
 import { restorePhotoTimes, setPhotosTime } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { today } from '@/lib/day';
@@ -39,7 +38,7 @@ export function PhotoTimeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent>
         {/* A new form per opening starts again from the photos' values. */}
         {open && photos.length > 0 && (
           <PhotoTimeForm photos={photos} onClose={() => onOpenChange(false)} onDone={onDone} />
@@ -67,7 +66,6 @@ function PhotoTimeForm({
   onDone?: () => void;
 }) {
   const db = useDb();
-  const id = useId();
   const { run, busy } = useSubmitting();
   const first = photos[0]!;
   const n = photos.length;
@@ -88,9 +86,10 @@ function PhotoTimeForm({
     onClose();
     onDone?.();
     if (before.length === 0) return;
-    toast(n === 1 ? 'Tag und Uhrzeit geändert' : `Tag und Uhrzeit von ${before.length} Fotos geändert`, {
-      action: { label: 'Rückgängig', onClick: () => void restorePhotoTimes(db, before) },
-    });
+    notify.undo(
+      n === 1 ? 'Tag und Uhrzeit geändert' : `Tag und Uhrzeit von ${before.length} Fotos geändert`,
+      () => void restorePhotoTimes(db, before),
+    );
   }
 
   return (
@@ -104,24 +103,13 @@ function PhotoTimeForm({
         )}
       </DialogHeader>
       <DialogBody className="grid grid-cols-2 items-start gap-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-date`}>Tag</Label>
-          <Input
-            id={`${id}-date`}
-            type="date"
-            value={date}
-            max={max}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-time`}>Uhrzeit</Label>
-          <Input
-            id={`${id}-time`}
-            type="time"
-            value={time ?? ''}
-            onChange={(e) => setTime(e.target.value || (sameTime ? timeOf(first) : null))}
-          />
+        <DateField label="Tag" value={date} max={max} onChange={(v) => v && setDate(v)} />
+        <TimeField
+          label="Uhrzeit"
+          clearable
+          value={time ?? ''}
+          onChange={(v) => setTime(v ?? (sameTime ? timeOf(first) : null))}
+        >
           {time === null ? (
             <span className="text-xs text-muted-foreground">unverändert</span>
           ) : (
@@ -131,14 +119,14 @@ function PhotoTimeForm({
               </TextLink>
             )
           )}
-        </div>
+        </TimeField>
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
         <Button disabled={!changed || busy || date > max} onClick={() => void run(apply)}>
-          Übernehmen
+          Änderungen übernehmen
         </Button>
       </DialogFooter>
     </>

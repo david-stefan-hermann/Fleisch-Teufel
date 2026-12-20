@@ -1,13 +1,12 @@
 import { MAX_WATER_PHASES, type ISODate, type WaterPhase, type WeightPoint } from '@ft/shared';
-import { Droplet, Plus } from 'lucide-react';
+import { IconAdd, IconCreatine, IconDelete } from '@/components/icons';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { NumberField } from '@/components/NumberField';
 import { EmptyState, Page } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
-import { rowClass } from '@/components/tappable';
+import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,14 +17,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { DateField } from '@/components/DateField';
+import { RangeSwitch } from '@/components/RangeSwitch';
 import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
 import { useSettings, useToday, useWeights } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtDate } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import {
   newPhaseForm,
   PHASE_TITLE,
@@ -39,6 +36,10 @@ import {
 } from './creatine';
 
 /** Mehr → Kreatin: the creatine phases whose days the expenditure, the trends and the forecast leave out. */
+const PHASE_OPTIONS = (['creatine_load', 'creatine_stop'] as const satisfies readonly PhaseKind[]).map(
+  (k) => ({ value: k, label: PHASE_TITLE[k] }),
+);
+
 export function CreatinePage() {
   const db = useDb();
   const today = useToday();
@@ -49,64 +50,50 @@ export function CreatinePage() {
   const [editing, setEditing] = useState<WaterPhase | null | undefined>(undefined);
   const remove = async (p: WaterPhase) => {
     await removeWaterPhase(db, p.start);
-    toast(`${PHASE_TITLE[p.kind]} gelöscht`, {
-      action: {
-        label: 'Rückgängig',
-        onClick: () =>
-          void restoreWaterPhase(db, p).then(
-            (ok) => ok || toast.error('Nicht wiederhergestellt: überschneidet sich mit einer anderen Phase.'),
-          ),
-      },
-    });
+    notify.undo(
+      `${PHASE_TITLE[p.kind]} gelöscht`,
+      () =>
+        void restoreWaterPhase(db, p).then(
+          (ok) => ok || notify.error('Nicht wiederhergestellt: überschneidet sich mit einer anderen Phase'),
+        ),
+    );
   };
   const newestFirst = [...phases].sort((a, b) => b.start.localeCompare(a.start));
   return (
-    <Page title="Kreatin" back="/more" withTabBar={false}>
-      <Button
-        variant="outline"
-        className="mb-3 w-full"
-        disabled={!settings || phases.length >= MAX_WATER_PHASES}
-        onClick={() => setEditing(null)}
-      >
-        <Plus aria-hidden /> Neue Phase
-      </Button>
-      {settings && phases.length === 0 && <EmptyState icon={<Droplet />} title="Noch keine Phasen" />}
-      <ul className="-mx-4 divide-y divide-border/70">
+    <Page
+      title="Kreatin"
+      back="/more"
+      withTabBar={false}
+      footer={
+        <Button
+          size="lg"
+          disabled={!settings || phases.length >= MAX_WATER_PHASES}
+          onClick={() => setEditing(null)}
+        >
+          <IconAdd aria-hidden /> Neue Phase
+        </Button>
+      }
+    >
+      {settings && phases.length === 0 && <EmptyState icon={<IconCreatine />} title="Noch keine Phasen" />}
+      <ItemList onPage label="Phasen">
         {weights &&
           newestFirst.map((p) => {
             const value = phaseRowValue(p, phases, weights, today);
             return (
-              <li key={p.start}>
-                <SwipeToDelete
-                  label={`${PHASE_TITLE[p.kind]} vom ${fmtDate(p.start)} löschen`}
-                  onPage
-                  onDelete={() => void remove(p)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setEditing(p)}
-                    className={cn(rowClass, 'w-full text-left')}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-medium">{PHASE_TITLE[p.kind]}</span>
-                        {value.edited && (
-                          <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[11px] font-normal">
-                            geändert
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        {phaseRowDetail(p, phases, weights, today)}
-                      </div>
-                    </div>
-                    {value.text && <div className="tabular font-semibold">{value.text}</div>}
-                  </button>
-                </SwipeToDelete>
-              </li>
+              <ItemRow
+                key={p.start}
+                title={PHASE_TITLE[p.kind]}
+                badges={value.edited && <Badge variant="secondary">geändert</Badge>}
+                subtitle={phaseRowDetail(p, phases, weights, today)}
+                value={value.text ? { value: value.text, unit: 'kg' } : undefined}
+                onOpen={() => setEditing(p)}
+                onPage
+                deleteLabel={`${PHASE_TITLE[p.kind]} vom ${fmtDate(p.start)} löschen`}
+                onDelete={() => void remove(p)}
+              />
             );
           })}
-      </ul>
+      </ItemList>
       {weights && (
         <PhaseDialog
           open={editing !== undefined}
@@ -155,34 +142,40 @@ function PhaseDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
+        <DialogHeader
+          action={
+            phase &&
+            onDelete && (
+              <Button
+                variant="ghost-destructive"
+                size="icon"
+                aria-label="Phase löschen"
+                onClick={() => {
+                  onDelete();
+                  onOpenChange(false);
+                }}
+              >
+                <IconDelete className="size-5" aria-hidden />
+              </Button>
+            )
+          }
+        >
           <DialogTitle>Kreatin-Phase</DialogTitle>
         </DialogHeader>
         <DialogBody className="grid gap-4">
-          <ToggleGroup
-            type="single"
-            variant="outline"
+          <RangeSwitch
+            label="Art der Phase"
+            options={PHASE_OPTIONS}
             value={form.kind}
-            onValueChange={(v) => v && setForm((f) => switchKind(f, v as PhaseKind))}
-            className="w-full rounded-lg"
-          >
-            <ToggleGroupItem value="creatine_load" className="h-10 flex-1">
-              {PHASE_TITLE.creatine_load}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="creatine_stop" className="h-10 flex-1">
-              {PHASE_TITLE.creatine_stop}
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <div className="grid gap-1.5">
-            <Label htmlFor="phase-start">{form.kind === 'creatine_load' ? 'Beginn' : 'Abgesetzt am'}</Label>
-            <Input
-              id="phase-start"
-              type="date"
-              value={form.start}
-              onChange={(e) => e.target.value && set({ start: e.target.value })}
-            />
-            {state.errors.start && <p className="text-xs text-destructive">{state.errors.start}</p>}
-          </div>
+            onChange={(kind) => setForm((f) => switchKind(f, kind))}
+          />
+          <DateField
+            label={form.kind === 'creatine_load' ? 'Beginn' : 'Abgesetzt am'}
+            value={form.start}
+            max={null}
+            onChange={(v) => v && set({ start: v })}
+            error={state.errors.start}
+          />
           <div className="grid grid-cols-2 items-start gap-3">
             <NumberField
               label="Dauer"
@@ -216,18 +209,6 @@ function PhaseDialog({
           />
         </DialogBody>
         <DialogFooter>
-          {phase && onDelete && (
-            <Button
-              variant="ghost"
-              className="text-destructive sm:mr-auto"
-              onClick={() => {
-                onDelete();
-                onOpenChange(false);
-              }}
-            >
-              Löschen
-            </Button>
-          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
@@ -240,7 +221,7 @@ function PhaseDialog({
               })
             }
           >
-            {phase ? 'Änderungen übernehmen' : 'Eintragen'}
+            {phase ? 'Änderungen übernehmen' : 'Speichern'}
           </Button>
         </DialogFooter>
       </DialogContent>

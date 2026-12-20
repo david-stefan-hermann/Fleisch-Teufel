@@ -109,6 +109,16 @@ export function fmtAgo(ms: number, now = Date.now()): string {
   return rtf.format(Math.round(h / 24), 'day');
 }
 
+const KB = 1024;
+const MB = 1024 * KB;
+const GB = 1024 * MB;
+/** A size in bytes: "830 KB", "4,2 MB", "1,3 GB". */
+export function fmtBytes(bytes: number): string {
+  if (bytes < MB) return `${fmt0(bytes / KB)}\u00a0KB`;
+  if (bytes < GB) return `${fmt1(bytes / MB)}\u00a0MB`;
+  return `${fmt1(bytes / GB)}\u00a0GB`;
+}
+
 /** "1 Zutat", "3 Zutaten". */
 export const fmtIngredients = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Zutat' : 'Zutaten'}`;
 

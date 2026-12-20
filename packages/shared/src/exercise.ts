@@ -345,21 +345,6 @@ export function formatDuration(minutes: number): string {
   return rest ? `${h} Std. ${rest} Min.` : `${h} Std.`;
 }
 
-/**
- * Durations on the wheel, ascending: every 5 minutes up to 2 hours, then every 15 minutes up to 6
- * hours, plus `extra` (a typed or stored duration off the raster, e.g. 47) at its place.
- */
-export function durationWheelValues(extra: number | null = null): number[] {
-  const out: number[] = [];
-  for (let m = 5; m <= 120; m += 5) out.push(m);
-  for (let m = 135; m <= 360; m += 15) out.push(m);
-  if (extra !== null && extra >= 1 && extra <= MAX_MINUTES && !out.includes(extra)) {
-    out.push(extra);
-    out.sort((a, b) => a - b);
-  }
-  return out;
-}
-
 /** The activities of a saved training in order: the flat fields (activity 1), then `extraItems`. */
 export function trainingItemsOf(
   t: Pick<ExerciseTemplate, 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note'> & {

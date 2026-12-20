@@ -43,7 +43,8 @@ test('weight chart: a finger sliding sideways moves the day, a vertical swipe do
   await page.goto('/progress');
   const chart = page.getByRole('img', { name: /^Gewicht der letzten 30 Tage/ });
   await expect(chart).toBeVisible();
-  const day = page.locator('figure.ft-chart .u-legend .u-series').first().locator('.u-value');
+  // The legend names the chosen day (the newest without one) above the values of that day.
+  const day = page.getByTestId('chart-legend').locator('[data-slot=legend-title]');
   await expect(day).not.toHaveText('');
   await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const over = (await page.locator('figure.ft-chart .u-over').first().boundingBox())!;
@@ -72,4 +73,29 @@ test('weight chart: a finger sliding sideways moves the day, a vertical swipe do
   await touch('touchEnd');
   await page.waitForTimeout(300);
   await expect(day).toHaveText(scrubbed ?? '');
+});
+
+test('weight chart: the period sits under the title, a legend entry switches its series', async ({
+  page,
+}) => {
+  await register(page);
+  await seedWeights(page);
+  await page.goto('/progress');
+  const range = page.getByRole('radiogroup', { name: 'Zeitraum' });
+  await expect(range.getByRole('radio', { name: '30 T' })).toHaveAttribute('aria-checked', 'true');
+  // Full width of the card, under its title.
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Gewichtsverlauf' }) });
+  const [cardBox, rangeBox] = [(await card.boundingBox())!, (await range.boundingBox())!];
+  expect(rangeBox.width).toBeGreaterThan(cardBox.width - 40);
+  await range.getByRole('radio', { name: '7 T' }).click();
+  await expect(page.getByRole('img', { name: /^Gewicht der letzten 7 Tage/ })).toBeVisible();
+
+  // A legend entry is a 44 px button that hides and shows its series.
+  const mean = page.getByTestId('chart-legend').getByRole('button', { name: /7-Tage-Mittel/ });
+  await expect(mean).toHaveAttribute('aria-pressed', 'true');
+  expect((await mean.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await mean.click();
+  await expect(mean).toHaveAttribute('aria-pressed', 'false');
+  await mean.click();
+  await expect(mean).toHaveAttribute('aria-pressed', 'true');
 });

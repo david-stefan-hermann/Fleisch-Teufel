@@ -92,7 +92,7 @@ test('account page fits, toasts sit at the bottom, swipe action fills the card c
   // Last row: the red button reaches the bottom edge of the card (border 1px), no gap.
   expect(Math.abs(btn.y + btn.height - (sec.y + sec.height - 1))).toBeLessThanOrEqual(1.5);
   await del.click();
-  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Leberkäse gelöscht' });
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: '„Leberkäse“ gelöscht' });
   await expect(toast).toBeVisible();
   const t = (await toast.boundingBox())!;
   expect(t.y).toBeGreaterThan(page.viewportSize()!.height / 2);
@@ -203,7 +203,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
   // The wheel turns in 5 g steps and the field follows.
   const wheel = page.getByRole('slider', { name: 'Menge Hafer Flocken' });
   await wheel.focus();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
   await expect(grams).toHaveValue('105');
   await expect(page.getByRole('button', { name: /^365 kcal, Anteil/ })).toBeVisible();
   // A scroll without any input (`scrollBy` from a script) is not a turn: the value stays, and the
@@ -274,7 +274,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
   await expect(page.getByRole('link', { name: /Porridge Deluxe/ })).toBeVisible();
 });
 
-test('log a saved meal: leave out an ingredient for this entry, amount slider, pencil to the editor', async ({
+test('log a saved meal: leave out an ingredient for this entry, total amount, pencil to the editor', async ({
   page,
 }) => {
   await register(page);
@@ -317,22 +317,14 @@ test('log a saved meal: leave out an ingredient for this entry, amount slider, p
   await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
   await expect(logButton).toHaveText('200 kcal eintragen');
 
-  // Amount 0,5× to 2× in tenths.
-  const amount = page.getByRole('slider', { name: 'Menge' });
-  await expect(amount).toHaveAttribute('aria-valuenow', '1');
-  await amount.focus();
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
-  await expect(page.getByText('1,5×', { exact: true })).toBeVisible();
+  // The amount: quick factors (the same "Gesamtmenge" as in the editors).
+  await page.getByRole('button', { name: /^150\s%$/ }).click();
   await expect(logButton).toHaveText('300 kcal eintragen');
-  await page.keyboard.press('End');
-  await expect(amount).toHaveAttribute('aria-valuenow', '2');
-  await page.keyboard.press('Home');
-  await expect(amount).toHaveAttribute('aria-valuenow', '0.5');
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await page.getByRole('button', { name: /^100\s%$/ }).click();
   await expect(logButton).toHaveText('200 kcal eintragen');
 
   await logButton.click();
-  await expect(page.getByText(/^Bowl: 2\sZutaten eingetragen$/)).toBeVisible();
+  await expect(page.getByText(/^„Bowl“: 2\sZutaten eingetragen$/)).toBeVisible();
   const group = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { level: 2, name: 'Mittagessen' }) })
@@ -364,6 +356,33 @@ test('log a saved meal: leave out an ingredient for this entry, amount slider, p
   await expect(page).toHaveURL(/\/add\?/);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByRole('link', { name: /Bowl/ })).toBeVisible();
+});
+
+test('X lässt eine Zutat weg, Rückgängig holt sie zurück', async ({ page }) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 0, 'Honig', '60');
+  await saveDiaryMeal(page, 'Frühstück', 'Bowl');
+
+  await page.goto('/add?meal=1&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).click();
+  const logButton = page.getByRole('button', { name: /kcal eintragen$/ });
+  await expect(logButton).toHaveText('210 kcal eintragen');
+
+  // The visible second way to the swipe: the X at the end of the ingredient leaves it out of this entry.
+  await page.getByRole('button', { name: '„Honig“ weglassen' }).click();
+  await expect(page.getByText('„Honig“ entfernt')).toBeVisible();
+  await expect(logButton).toHaveText('150 kcal eintragen');
+  await expect(page.getByRole('button', { name: /^Honig/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(logButton).toHaveText('210 kcal eintragen');
+  await expect(page.getByRole('button', { name: /^Honig/ })).toBeVisible();
+
+  // The last ingredient stays.
+  await page.getByRole('button', { name: '„Honig“ weglassen' }).click();
+  await page.getByRole('button', { name: '„Joghurt“ weglassen' }).click();
+  await expect(page.getByText('Mindestens eine Zutat bleibt')).toBeVisible();
+  await expect(logButton).toHaveText('150 kcal eintragen');
 });
 
 test('AI result shows the photo, takes extra ingredients and becomes a meal with photo', async ({ page }) => {
@@ -457,29 +476,27 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('180');
 
   // "Gesamtmenge" scales every ingredient; a manual change becomes the new 100 %.
-  const scale = page.getByRole('slider', { name: 'Gesamtmenge skalieren' });
   const summary = page.locator('section').filter({ hasText: 'Summe' });
   const before = Number((await page.getByLabel('Menge', { exact: true }).nth(1).inputValue()) || '0');
-  await scale.focus();
-  for (let i = 0; i < 10; i++) await scale.press('ArrowRight');
-  // The output, not the 150 % preset button next to the slider.
+  await page.getByRole('button', { name: /^150\s%$/ }).click();
+  // The output, not the 150 % quick factor.
   await expect(summary.locator('output')).toHaveText('150 %');
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('270');
   await expect(page.getByLabel('Menge', { exact: true }).nth(1)).toHaveValue(
     String(Math.round(before * 1.5)),
   );
-  for (let i = 0; i < 4; i++) await scale.press('ArrowLeft');
-  await expect(summary.getByText('130 %')).toBeVisible();
-  await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('234');
+  await page.getByRole('button', { name: /^75\s%$/ }).click();
+  await expect(summary.locator('output')).toHaveText('75 %');
+  await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('135');
   await page.getByLabel('Menge', { exact: true }).first().fill('200');
   await expect(summary.locator('output')).toHaveText('100 %');
   await expect(page.getByLabel('Menge', { exact: true }).nth(1)).toHaveValue(
-    String(Math.round(before * 1.3)),
+    String(Math.round(before * 0.75)),
   );
   // "Gegessen gesamt" in grams sets the factor too.
   const total = page.getByLabel('Gegessen gesamt');
-  await expect(total).toHaveValue(String(200 + Math.round(before * 1.3)));
-  await total.fill(String(2 * (200 + Math.round(before * 1.3))));
+  await expect(total).toHaveValue(String(200 + Math.round(before * 0.75)));
+  await total.fill(String(2 * (200 + Math.round(before * 0.75))));
   await expect(summary.locator('output')).toHaveText('200 %');
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('400');
 
@@ -487,12 +504,12 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await expect(page.getByLabel('Name des Meals')).toHaveCount(0);
   await page.getByRole('button', { name: 'Als Meal speichern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
-  await expect(dialog).toContainText('Eingetragen wird erst mit „Meal eintragen“');
+  await expect(dialog).toContainText('Alle 2 Zutaten werden einzeln als wiederverwendbares Meal gespeichert');
   await expect(dialog.getByLabel('Name')).toHaveValue('Nudeln mit Soße');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Nudeln mit Soße“ gespeichert', { exact: true })).toBeVisible();
   const chip = page.getByRole('button', { name: /Als Meal „Nudeln mit Soße“ gespeichert/ });
-  await expect(chip).toContainText('Gespeichert');
+  await expect(chip).toBeVisible();
   // The chip reopens the dialog to rename the meal.
   await chip.click();
   await dialog.getByLabel('Name').fill('Nudeln Bolo');
@@ -566,7 +583,8 @@ test('AI result logged without saving becomes a named group without a saved meal
     )
     .toBe(192);
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('200');
-  await page.getByRole('button', { name: 'Zurück zur Liste' }).click();
+  // The review has one way back (V13): the header's back arrow.
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   // "Offene Analysen" is closed by default, with the number in its title; the state is kept per device.
   const open = page.getByRole('button', { name: 'Offene Analysen (1)' });
   await expect(open).toHaveAttribute('aria-expanded', 'false');
@@ -576,9 +594,10 @@ test('AI result logged without saving becomes a named group without a saved meal
   expect(await page.evaluate(() => localStorage.getItem('ft:photo:queueOpen'))).toBe('1');
   const thumb = page.locator('section', { hasText: 'Offene Analysen' }).locator('img');
   await expect.poll(() => thumb.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(192);
-  // No bin and no ↻ icon: a swipe to the left discards the analysis, with undo like in the diary.
+  // The hint is the title, the state a badge. The trash (the visible way next to the swipe) discards
+  // the analysis, with undo like in the diary.
   await expect(page.getByRole('button', { name: 'Verwerfen' })).toHaveCount(0);
-  await swipeLeft(page, '2 Lebensmittel erkannt, bitte prüfen');
+  await expect(page.getByText('2 Lebensmittel erkannt', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Foto-Analyse löschen' }).click();
   await expect(page.getByText('Foto-Analyse gelöscht')).toBeVisible();
   await expect(page.getByRole('button', { name: /Lebensmittel erkannt/ })).toHaveCount(0);
@@ -707,7 +726,7 @@ test('goals: muscle gain after two years starts with the template "Muskelaufbau"
   await expect(page.getByRole('region', { name: 'Kalorienübersicht des Tages' })).toBeVisible();
   await expect(page.getByText('Neue Bedarfsrechnung')).toHaveCount(0);
   await page.goto('/settings/profile');
-  await expect(page.getByLabel('Ziel', { exact: true })).toContainText('Muskeln aufbauen · ab 2 Jahren');
+  await expect(page.getByRole('radio', { name: 'Muskeln aufbauen · ab 2 Jahren' })).toBeChecked();
 });
 
 test('macro templates: protein follows body weight', async ({ page }) => {
@@ -726,19 +745,19 @@ test('macro templates: protein follows body weight', async ({ page }) => {
   await page.getByRole('radio', { name: /Proteinreich/ }).click();
   await expect(page.getByLabel('Protein')).toHaveValue('160');
   await page.getByRole('radio', { name: /Eigene/ }).click();
-  await page.getByRole('slider', { name: 'Eiweiß' }).focus();
-  await page.keyboard.press('ArrowLeft');
+  const proteinPerKg = page.getByLabel('Eiweiß', { exact: true });
+  await proteinPerKg.fill('1,9');
   await expect(page.getByLabel('Protein')).toHaveValue('152'); // 1.9 g/kg × 80 kg
   // No cap on protein: 3.0 g/kg are 240 g.
-  await page.keyboard.press('End');
+  await proteinPerKg.fill('3');
   await expect(page.getByLabel('Protein')).toHaveValue('240');
-  await page.keyboard.press('Home');
+  await proteinPerKg.fill('0,8');
   await page.getByRole('button', { name: 'Ziele speichern' }).click();
   await expect(page.getByText('Ziele gespeichert')).toBeVisible();
 
   await page.goto('/goals');
   await expect(page.getByRole('radio', { name: /Eigene/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('slider', { name: 'Eiweiß' })).toHaveAttribute('aria-valuenow', '0.8');
+  await expect(page.getByLabel('Eiweiß', { exact: true })).toHaveValue('0,8');
   await page.getByRole('radio', { name: /Low Carb/ }).click();
   await page.getByRole('button', { name: 'Makros übernehmen' }).click();
   const kcal = Number(await page.getByLabel('Kalorien', { exact: true }).inputValue());
@@ -826,7 +845,7 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
   // New hint, ↻, confirm: the review is greyed out under the overlay, ↻ is locked meanwhile.
   await hint.fill('ohne Butter, mit Reis');
   await redo.click();
-  await ask.getByRole('button', { name: 'Neu analysieren' }).click();
+  await ask.getByRole('button', { name: 'Neu analysieren', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Analysiere Foto…' })).toBeVisible();
   await expect(redo).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Meal eintragen' })).toBeDisabled();
@@ -843,9 +862,10 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
     'ohne Butter, mit Reis',
   );
   // Still one analysis in the list (replaced, not added).
-  await page.getByRole('button', { name: 'Zurück zur Liste' }).click();
+  // The review has one way back (V13): the header's back arrow.
+  await page.getByRole('button', { name: 'Zurück', exact: true }).click();
   await page.getByRole('button', { name: 'Offene Analysen (1)' }).click();
-  await expect(page.getByText(/1 Lebensmittel erkannt, bitte prüfen/)).toHaveCount(1);
+  await expect(page.getByText(/1 Lebensmittel erkannt/)).toHaveCount(1);
 });
 
 test('a photo taken offline shows in the diary right away and is logged once analysed', async ({
@@ -1092,9 +1112,7 @@ test('leaving during the analysis goes to the diary; the result is logged there,
     .setInputFiles(['public/pwa-192x192.png', 'public/pwa-512x512.png']);
   await expect(page.getByRole('button', { name: 'Analysieren (2 Fotos)' })).toBeVisible();
   await page.getByRole('button', { name: 'Analysieren (2 Fotos)' }).click();
-  await expect(
-    page.getByText('Du kannst zurück ins Tagebuch gehen. Das Ergebnis wird dort eingetragen.'),
-  ).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Analysiere Foto…' })).toBeVisible();
   await expect.poll(() => releases.length).toBe(1);
   expect(photos).toBe(2);
   await page.getByRole('button', { name: 'Zurück' }).click();
@@ -1223,7 +1241,7 @@ test('several photos: preview, review and diary group editor add photos, ↻ sen
   await page.getByRole('button', { name: 'Neu analysieren' }).click();
   const redo = page.getByRole('dialog', { name: 'Neu analysieren?' });
   await expect(redo).toContainText('die 4 Fotos');
-  await redo.getByRole('button', { name: 'Analysieren' }).click();
+  await redo.getByRole('button', { name: 'Neu analysieren', exact: true }).click();
   await expect.poll(() => sent).toEqual([2, 3, 4]);
   await expect(page.getByText('Analyse fertig', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();

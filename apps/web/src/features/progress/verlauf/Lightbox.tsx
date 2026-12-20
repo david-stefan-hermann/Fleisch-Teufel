@@ -1,16 +1,17 @@
 import { weightOn, type ProgressPhoto } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, Clock, Download, Share, Trash2, X } from 'lucide-react';
+import { IconBack, IconClose, IconDelete, IconDownload, IconForward, IconShare } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { Button } from '@/components/ui/button';
 import { removePhotos, restorePhotos } from '@/db/progressPhotos';
 import { downloadBlob, shareOrDownloadFile } from '@/features/reports/export';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
-import { fmt0, fmt1, fmtDate, fmtWeekdayShort, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { InlineTarget } from '@/components/tappable';
+import { fmt0, fmtBytes, fmtDate, fmtPhotoWhen, fmtWeekdayShort, NO_VALUE } from '@/lib/format';
 import { useSavedStates } from '../photos/hooks';
 import { SavedBadge } from '../photos/parts';
 import { PhotoTimeDialog } from '../photos/PhotoTimeDialog';
@@ -18,17 +19,17 @@ import { ProgressImage } from '../photos/ProgressImage';
 import { photoFile } from '../photos/share';
 import { kg2 } from './parts';
 import type { VerlaufData } from './useVerlaufData';
+import { PhotoButton } from '@/components/PhotoButton';
 
-const MB = 1024 * 1024;
 /** Outline buttons on the dark area. */
 const darkOutline =
-  'border-neutral-700 bg-transparent text-neutral-100 hover:bg-neutral-800 hover:text-neutral-50 dark:bg-transparent';
-const sizeText = (bytes: number) => (bytes < MB ? `${fmt0(bytes / 1024)} KB` : `${fmt1(bytes / MB)} MB`);
+  'border-photo-surface-2 bg-transparent text-on-photo hover:bg-photo-surface hover:text-on-photo dark:bg-transparent';
 
 /**
  * E: one photo big on a dark area in place of the page's content (search param `foto`, pushed: back closes
- * it). Arrows and arrow keys step through `list`, Esc closes, the film strip jumps; on the right its data and
- * the actions (time, download, share, delete with undo, which moves on to the next photo).
+ * it). Arrows and arrow keys step through `list`, Esc closes, the film strip jumps; on the right its day
+ * (tap: day and time), its data and the actions (share, download; the red trash at the top deletes with
+ * undo and moves on to the next photo). On a narrow window the panel stands under the photo.
  */
 export function Lightbox({
   data,
@@ -80,9 +81,7 @@ export function Lightbox({
   async function remove() {
     const id = photo.id;
     await removePhotos(db, [id]);
-    toast('Foto gelöscht', {
-      action: { label: 'Rückgängig', onClick: () => void restorePhotos(db, [id]) },
-    });
+    notify.undo('Foto gelöscht', () => void restorePhotos(db, [id]));
     const after = next ?? prev;
     if (after) show(after);
     else close();
@@ -90,13 +89,13 @@ export function Lightbox({
 
   return (
     <div
-      className="grid h-[calc(100dvh-var(--safe-top)-6rem)] min-h-[28rem] grid-cols-[minmax(0,1fr)_20rem] overflow-hidden rounded-2xl bg-neutral-950 text-neutral-100"
+      className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-lg bg-photo-bg text-on-photo lg:h-[calc(100dvh-var(--safe-top)-9.5rem)] lg:min-h-112 lg:grid-cols-[minmax(0,1fr)_20rem]"
       data-testid="lightbox"
       role="region"
       aria-label="Großansicht"
     >
       <div className="relative flex min-h-0 flex-col p-4">
-        <div className="relative min-h-0 flex-1">
+        <div className="relative h-[60dvh] min-h-0 lg:h-auto lg:flex-1">
           <ProgressImage
             key={photo.id}
             photo={photo}
@@ -107,63 +106,78 @@ export function Lightbox({
           />
           {prev && (
             <Button
-              variant="secondary"
-              size="icon"
-              className="absolute top-1/2 left-2 size-12 -translate-y-1/2 rounded-full bg-neutral-800/90 text-neutral-100 hover:bg-neutral-700"
+              variant="on-photo"
+              size="icon-xl"
+              className="absolute top-1/2 left-2 -translate-y-1/2"
               aria-label="Vorheriges Foto"
               onClick={() => show(prev)}
             >
-              <ChevronLeft className="size-6" aria-hidden />
+              <IconBack className="size-6" aria-hidden />
             </Button>
           )}
           {next && (
             <Button
-              variant="secondary"
-              size="icon"
-              className="absolute top-1/2 right-2 size-12 -translate-y-1/2 rounded-full bg-neutral-800/90 text-neutral-100 hover:bg-neutral-700"
+              variant="on-photo"
+              size="icon-xl"
+              className="absolute top-1/2 right-2 -translate-y-1/2"
               aria-label="Nächstes Foto"
               onClick={() => show(next)}
             >
-              <ChevronRight className="size-6" aria-hidden />
+              <IconForward className="size-6" aria-hidden />
             </Button>
           )}
         </div>
         <FilmStrip list={list} index={index} onPick={show} />
       </div>
-      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-l border-neutral-800 bg-neutral-900 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="tabular text-lg font-semibold">
-            {fmtWeekdayShort(photo.date)} {fmtDate(photo.date)}
+      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain border-t border-photo-surface-2 bg-photo-surface p-4 lg:border-t-0 lg:border-l">
+        <div className="flex items-center justify-between gap-1.5">
+          <h2 className="tabular min-w-0 text-lg font-semibold">
+            <InlineTarget
+              onPhoto
+              onClick={() => setTimeOpen(true)}
+              aria-label={`Tag und Uhrzeit: ${fmtPhotoWhen(photo)}`}
+            >
+              {fmtWeekdayShort(photo.date)} {fmtDate(photo.date)}
+            </InlineTarget>
           </h2>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-mt-1 -mr-2 text-neutral-200 hover:bg-neutral-800 hover:text-neutral-50"
-            aria-label="Schließen"
-            onClick={close}
-          >
-            <X className="size-5" aria-hidden />
-          </Button>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {/* The trash is red everywhere; on the dark panel in the dark theme's red (`--on-photo-destructive`),
+                the light theme's red reaches only 2.8:1 here. */}
+            <Button
+              variant="on-photo-destructive"
+              size="icon"
+              aria-label="Löschen"
+              disabled={busy}
+              onClick={() => void run(remove)}
+            >
+              <IconDelete className="size-5" aria-hidden />
+            </Button>
+            <Button variant="on-photo" size="icon" aria-label="Schließen" onClick={close}>
+              <IconClose className="size-5" aria-hidden />
+            </Button>
+          </span>
         </div>
-        <dl className="tabular grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-          <dt className="text-neutral-400">Uhrzeit</dt>
-          <dd className="text-right font-semibold">{photo.takenAt.slice(11, 16)}</dd>
-          <dt className="text-neutral-400">Pose</dt>
-          <dd className="text-right font-semibold">{photo.pose ?? NO_VALUE}</dd>
-          <dt className="text-neutral-400">Gewicht</dt>
-          <dd className="text-right font-semibold">{weighed !== undefined ? kg2(weighed) : NO_VALUE}</dd>
-          <dt className="text-neutral-400">Trend</dt>
-          <dd className="text-right font-semibold">{trend !== undefined ? kg2(trend) : NO_VALUE}</dd>
-          <dt className="text-neutral-400">Größe</dt>
-          <dd className="text-right font-semibold">
-            {fmt0(photo.width)} × {fmt0(photo.height)} · {sizeText(photo.bytes)}
-          </dd>
-        </dl>
+        <KeyValueList dense onPhoto>
+          <KeyValueRow label="Uhrzeit" value={photo.takenAt.slice(11, 16)} />
+          <KeyValueRow label="Pose" value={photo.pose ?? NO_VALUE} />
+          <KeyValueRow label="Gewicht" value={weighed !== undefined ? kg2(weighed) : NO_VALUE} />
+          <KeyValueRow label="Trend" value={trend !== undefined ? kg2(trend) : NO_VALUE} />
+          <KeyValueRow
+            label="Größe"
+            value={`${fmt0(photo.width)} × ${fmt0(photo.height)} · ${fmtBytes(photo.bytes)}`}
+          />
+        </KeyValueList>
         {saved?.get(photo.id) && <SavedBadge className="self-start" />}
+        {/* The same order as on the photo page. */}
         <div className="mt-1 grid gap-2">
-          <Button variant="outline" className={darkOutline} onClick={() => setTimeOpen(true)}>
-            <Clock aria-hidden />
-            Tag und Uhrzeit ändern
+          <Button
+            variant="outline"
+            className={darkOutline}
+            disabled={busy}
+            onClick={() => void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))}
+          >
+            <IconShare aria-hidden />
+            Teilen
           </Button>
           <Button
             variant="outline"
@@ -176,28 +190,10 @@ export function Lightbox({
               })
             }
           >
-            <Download aria-hidden />
+            <IconDownload aria-hidden />
             Herunterladen
           </Button>
-          <Button
-            variant="outline"
-            className={darkOutline}
-            disabled={busy}
-            onClick={() => void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))}
-          >
-            <Share aria-hidden />
-            Teilen
-          </Button>
         </div>
-        <Button
-          variant="ghost"
-          className="mt-auto text-destructive hover:bg-neutral-800 hover:text-destructive"
-          disabled={busy}
-          onClick={() => void run(remove)}
-        >
-          <Trash2 aria-hidden />
-          Löschen
-        </Button>
       </aside>
       <PhotoTimeDialog photos={[photo]} open={timeOpen} onOpenChange={setTimeOpen} />
     </div>
@@ -218,23 +214,24 @@ function FilmStrip({
   const shown = list.slice(start, start + 15);
   if (shown.length < 2) return null;
   return (
-    <ul className="mt-3 flex shrink-0 justify-center gap-1.5" aria-label="Filmstreifen">
+    // Centred while the frames fit, scrolling sideways when they do not (`ms-auto`/`me-auto`).
+    <ul
+      className="mt-2 flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain p-1 [&>li:first-child]:ms-auto [&>li:last-child]:me-auto"
+      aria-label="Filmstreifen"
+    >
       {shown.map((p, k) => {
         const current = start + k === index;
         return (
           <li key={p.id}>
-            <button
-              type="button"
+            <PhotoButton
               aria-label={`Foto vom ${fmtDate(p.date)}`}
-              aria-current={current}
+              state="current"
+              selected={current}
+              onPhoto
               onClick={() => onPick(p)}
-              className={cn(
-                'block overflow-hidden rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/60 focus-visible:outline-none',
-                current ? 'ring-2 ring-neutral-100' : 'opacity-60 hover:opacity-100',
-              )}
             >
-              <ProgressImage photo={p} size="thumb" alt="" className="h-11 w-8" />
-            </button>
+              <ProgressImage photo={p} size="thumb" alt="" className="h-15 w-11" />
+            </PhotoButton>
           </li>
         );
       })}

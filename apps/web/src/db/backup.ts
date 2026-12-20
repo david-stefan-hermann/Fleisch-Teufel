@@ -37,10 +37,10 @@ export function parseBackup(text: string): Backup {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error('Die Datei ist kein JSON.');
+    throw new Error('Die Datei ist kein JSON');
   }
   if (!data || typeof data !== 'object' || (data as Backup).app !== 'fleisch-teufel')
-    throw new Error('Das ist keine Fleisch-Teufel-Sicherung.');
+    throw new Error('Das ist keine Fleisch-Teufel-Sicherung');
   return data as Backup;
 }
 
