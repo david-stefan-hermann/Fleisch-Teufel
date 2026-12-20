@@ -35,10 +35,24 @@ jobs:
       - name: Build
         run: pnpm build
 
-  e2e:
+  # The Playwright suite in five runners at once: all projects in one runner with 2 workers took more
+  # than 19 minutes. Each iPhone project runs as the gallery spec (`design-system.spec.ts`, about half of
+  # its time) and the rest (`E2E_PART`, see playwright.config.ts). Each runner builds the app and starts
+  # its own API with a throwaway database.
+  e2e-shard:
+    name: e2e (${{ matrix.project }}${{ matrix.part && format(' {0}', matrix.part) || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium-iphone, part: gallery, browser: chromium }
+          - { project: chromium-iphone, part: rest, browser: chromium }
+          - { project: webkit-iphone, part: gallery, browser: webkit }
+          - { project: webkit-iphone, part: rest, browser: webkit }
+          - { project: chromium-desktop, part: '', browser: chromium }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -47,15 +61,28 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @ft/web exec playwright install --with-deps chromium webkit
-      - name: Playwright smoke test (offline reload, sync)
-        run: pnpm e2e
-      - if: failure()
+      - run: pnpm --filter @ft/web exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Playwright
+        run: pnpm e2e --project=${{ matrix.project }}
+        env:
+          E2E_PART: ${{ matrix.part }}
+      # Also when the job ran out of time: the traces of the tests that failed until then.
+      - if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.project }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
           path: apps/web/test-results
           retention-days: 7
+
+  # The status check that branch protection requires: green only when every part above is green.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Every E2E part passed
+        run: test "${{ needs.e2e-shard.result }}" = success
 
   # Publishes the image only for main and only after every check above is green (see docker.yml).
   image:

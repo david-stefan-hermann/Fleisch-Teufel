@@ -39,8 +39,10 @@ Serve the production web build through the API (same origin, service worker acti
 `WEB_DIST=$PWD/apps/web/dist pnpm --filter @ft/api dev` after `pnpm --filter @ft/web build`.
 
 E2E projects (`apps/web/playwright.config.ts`): `chromium-iphone` (every spec but `ios-layout` and `desktop-*`),
-`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`; needs
-`playwright install webkit`), `chromium-desktop` (`desktop-*.spec.ts`).
+`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`; needs
+`playwright install webkit`; its tests run fully parallel), `chromium-desktop` (`desktop-*.spec.ts`). One project:
+`pnpm e2e --project=<name>`; `E2E_PART=gallery` (only `design-system`) or `E2E_PART=rest` (all other specs) splits
+an iPhone project.
 
 The dev database lives in the home directory because PostgreSQL's `initdb` refuses a data directory that is not
 0700 or 0750 (on file systems with inherited ACLs a new directory gets 0770).
@@ -96,7 +98,9 @@ new building block) in the same change. Decisions are written as rules, not as h
 - Commit or push only when the owner asks. Commit subjects: `Area: what changed` in plain English (for example
   "Progress photos: date and time fields instead of wheels").
 - CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, build and E2E on every pull request and every push to
-  `main`. Only on `main` (or a manual run), and only after both are green, its job `image` calls
+  `main`. E2E runs in five parallel jobs `e2e (…)` (both iPhone projects as `gallery` and `rest`,
+  `chromium-desktop`); the job `e2e` (the required check) is green only when all five are. Only on
+  `main` (or a manual run), and only after `check` and `e2e` are green, its job `image` calls
   `.github/workflows/docker.yml`: build and push `ghcr.io/david-stefan-hermann/fleisch-teufel:sha-<7>`, smoke-test that
   tag (PostgreSQL, `/health`, `/`, `/api/info`, `reset-password.js`), then tag it `:latest`. Watch a run with
   `gh run watch`.

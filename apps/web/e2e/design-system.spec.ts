@@ -11,6 +11,10 @@ import { animationsDone, contrastViolations, sliderValueViolations, smallTargets
  * opened and checked inside its layer, one test each, so a slow engine never runs into the timeout.
  */
 
+// Each test opens the gallery with its own account: they share nothing, so they spread over the
+// workers (one after the other they take about 11 minutes in Chromium, 19 in WebKit).
+test.describe.configure({ mode: 'parallel' });
+
 const THEMES = [
   ['Hell', 'light'],
   ['Dunkel', 'dark'],

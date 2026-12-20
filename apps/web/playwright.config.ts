@@ -9,6 +9,18 @@ import { join } from 'node:path';
  */
 const PORT = 3100;
 const dbDir = join(mkdtempSync(join(tmpdir(), 'ft-e2e-')), 'db');
+/**
+ * CI runs each iPhone project in two runners (`.github/workflows/ci.yml`): `E2E_PART=gallery` is
+ * `design-system.spec.ts` alone (about half of the time of either project), `rest` every other spec of the
+ * project. Unset: all of them.
+ */
+const GALLERY_SPEC = /[/\\]design-system\.spec\.ts$/;
+const partIgnore: RegExp[] =
+  process.env.E2E_PART === 'gallery'
+    ? [/^(?!.*[/\\]design-system\.spec\.ts$)/] // every path that does not end in the gallery spec
+    : process.env.E2E_PART === 'rest'
+      ? [GALLERY_SPEC]
+      : [];
 
 export default defineConfig({
   testDir: './e2e',
@@ -24,13 +36,18 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-iphone',
-      testIgnore: /ios-layout|desktop-/,
+      testIgnore: [/ios-layout|desktop-/, ...partIgnore],
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },
     {
       // Real WebKit engine for iOS-specific layout checks (`playwright install webkit`).
       name: 'webkit-iphone',
       testMatch: /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll/,
+      // The tests of one file go to every worker, not one file to one worker: in WebKit
+      // `design-system.spec.ts` takes about 19 minutes one after the other, `routes.spec.ts` 11. Each
+      // test opens its own account (`routes.spec.ts`: one per worker), so none depends on another.
+      fullyParallel: true,
+      testIgnore: partIgnore,
       use: {
         ...devices['iPhone 15'],
         launchOptions: {
