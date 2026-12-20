@@ -7,13 +7,21 @@ import {
   type Food,
   type Portion,
 } from '@ft/shared';
-import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
+import {
+  useBlocker,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch,
+  type ShouldBlockFn,
+} from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconAi, IconBarcode, IconDelete, IconLabel } from '@/components/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { BarcodeScanSheet } from '@/components/BarcodeScanSheet';
+import { DiscardDialog } from '@/components/DiscardDialog';
 import { LabelCaptureSheet } from '@/components/LabelCaptureSheet';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { NumberField } from '@/components/NumberField';
@@ -165,6 +173,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
   };
   const valid = !Object.values(errors).some(Boolean);
 
+  // Leaving with changes asks first (like the meal and training editors); an untouched form, also a
+  // prefilled new one, leaves without a question. Set right before leaving after a save or delete.
+  const leaving = useRef(false);
+  const shouldBlockFn = useCallback<ShouldBlockFn>(
+    // Dropping `?label=1` from the URL stays on the page.
+    ({ current, next }) => !leaving.current && changed && next.pathname !== current.pathname,
+    [changed],
+  );
+  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
+  const title = name.trim() || existing?.name || 'Neues Lebensmittel';
+
   function fillFromLabel(label: AiLabelResult, localBarcode: string | null) {
     const { next, changed } = applyLabel(
       { name, brand, barcode, unit, mode, servingGrams, portions, nutrients },
@@ -186,10 +205,11 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     notify.success('Vom Etikett übernommen, bitte prüfen');
   }
 
-  const { busy: saving, run } = useSubmitting();
-  async function save() {
+  const { busy: saving, run, active } = useSubmitting();
+  /** Writes the food; null when the form holds a refused value (its error shows at the field). */
+  async function persist(): Promise<CustomFood | null> {
     setTouched(true);
-    if (!valid || !factor) return;
+    if (!valid || !factor) return null;
     const allPortions = [...portions];
     if (mode === 'perPortion' && servingGrams && !allPortions.some((p) => p.grams === servingGrams)) {
       allPortions.unshift({ label: `Portion (${servingGrams} ${unit})`, grams: servingGrams });
@@ -207,6 +227,13 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
       portions: allPortions,
     }));
     notify.success(`„${record.name}“ gespeichert`);
+    leaving.current = true;
+    return record;
+  }
+
+  async function save() {
+    const record = await persist();
+    if (!record) return;
     // "Speichern und eintragen" opens the new food's page; everything else closes the editor.
     if (isNew && search.date !== undefined) {
       await navigate({
@@ -231,7 +258,13 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
       back="/custom-foods"
       withTabBar={false}
       footer={
-        <Button size="lg" type="submit" form="custom-food" disabled={saving || (!isNew && !changed)}>
+        <Button
+          size="lg"
+          type="submit"
+          form="custom-food"
+          disabled={(!isNew && !changed) || saving}
+          busy={active === 'save'}
+        >
           {isNew ? (search.date !== undefined ? 'Speichern und eintragen' : 'Speichern') : 'Speichern'}
         </Button>
       }
@@ -242,6 +275,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
             size="icon"
             aria-label="Lebensmittel löschen"
             disabled={saving}
+            busy={active === 'delete'}
             onClick={() =>
               void run(async () => {
                 await deleteRecord(db, 'customFoods', existing.id);
@@ -249,9 +283,10 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                   `„${existing.name}“ gelöscht`,
                   () => void restoreRecord(db, 'customFoods', existing.id),
                 );
+                leaving.current = true;
                 // From the food page back past it (it would show the deleted food), else to the list.
                 goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);
-              })
+              }, 'delete')
             }
           >
             <IconDelete className="text-destructive" aria-hidden />
@@ -264,7 +299,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void run(save);
+          void run(save, 'save');
         }}
       >
         {template && <PageMeta badges={<Badge variant="secondary">Kopie von Open Food Facts</Badge>} />}
@@ -447,6 +482,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           }}
         />
       )}
+      <DiscardDialog
+        open={blocker.status === 'blocked'}
+        name={title}
+        onKeepEditing={() => blocker.reset?.()}
+        canSave={valid && factor !== null}
+        onDiscard={() => blocker.proceed?.()}
+        onSave={async () => {
+          if (await persist()) blocker.proceed?.();
+          else blocker.reset?.();
+        }}
+      />
     </Page>
   );
 }

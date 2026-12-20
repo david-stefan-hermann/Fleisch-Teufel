@@ -33,6 +33,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouter: () => ({ history: { back: vi.fn(), length: 1 } }),
   useCanGoBack: () => true,
+  useBlocker: () => ({ status: 'idle' }),
 }));
 vi.mock('@/components/Page', () => ({
   Page: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => (
