@@ -1,6 +1,6 @@
-import { ChevronDown, Plus } from 'lucide-react';
+import { IconAdd, IconExpand } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { InlineTarget } from '@/components/tappable';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,36 +44,35 @@ export function HeaderMealPicker({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
+        <InlineTarget
+          twoLine
           disabled={disabled}
           aria-label={`Mahlzeit: ${current.name}, ${current.eatenAt === null ? 'Neu' : fmtTime(current.eatenAt)}`}
-          className="h-11 max-w-[45vw] gap-1 px-2 font-normal has-[>svg]:px-2"
+          className="max-w-[45vw]"
         >
-          <span className="flex min-w-0 flex-col items-end leading-tight">
+          <span className="flex min-w-0 flex-col items-end">
             <span className="max-w-full truncate text-sm font-medium">{current.name}</span>
             {current.eatenAt === null ? (
-              <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
-                Neu
-              </Badge>
+              <Badge variant="secondary">Neu</Badge>
             ) : (
               <span className="tabular text-xs text-muted-foreground">{fmtTime(current.eatenAt)}</span>
             )}
           </span>
-          <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
-        </Button>
+          {/* A dropdown: its own arrow (inline targets carry none). */}
+          <IconExpand className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </InlineTarget>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-w-[80vw] min-w-56">
+      <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={current.id} onValueChange={pick}>
           {meals.map((o) => (
-            <DropdownMenuRadioItem key={o.value} value={o.value} className="min-h-11">
+            <DropdownMenuRadioItem key={o.value} value={o.value}>
               <span className="min-w-0 flex-1 truncate">{o.name}</span>
               <span className="tabular shrink-0 text-xs text-muted-foreground">{o.detail}</span>
             </DropdownMenuRadioItem>
           ))}
           {meals.length > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuRadioItem value={next.value} className="min-h-11">
-            <Plus className="size-4" aria-hidden />
+          <DropdownMenuRadioItem value={next.value}>
+            <IconAdd className="size-4" aria-hidden />
             <span className="min-w-0 flex-1 truncate">{next.name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{next.detail}</span>
           </DropdownMenuRadioItem>

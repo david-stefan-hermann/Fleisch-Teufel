@@ -22,7 +22,8 @@ export function CalorieRing({ eaten, budget, size = 148 }: { eaten: number; budg
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="var(--primary)"
+          // Nothing used, nothing drawn: a zero dash with round caps would still paint a dot.
+          stroke={used > 0 ? 'var(--primary)' : 'none'}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${used * c} ${c}`}
@@ -42,7 +43,7 @@ export function CalorieRing({ eaten, budget, size = 148 }: { eaten: number; budg
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className={`tabular text-3xl font-bold tracking-tight ${remaining < 0 ? 'text-over' : ''}`}>
+        <span className={`tabular text-stat-lg font-bold tracking-tight ${remaining < 0 ? 'text-over' : ''}`}>
           {fmt0(Math.abs(remaining))}
         </span>
         <span className="text-xs text-muted-foreground">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>

@@ -30,7 +30,9 @@ export function isOverTarget(value: number, target: number): boolean {
  * left shows the excess as a share of the target (76 g of 55 g: full bar, red 38 %). Once the red
  * bar is full (twice the target), a darker red step fills on top of it the same way (250 %: red full,
  * dark red 50 %; from 300 % both are full). No legend: the red grams next to it say the same.
- * With `overTone="good"` (protein) the excess is green and has no second step.
+ * With `overTone="good"` (protein) the excess is green and has no second step. `variant="min"` is a
+ * target to reach (micros with a minimum): the fill only, capped at full, never an excess.
+ * `size="lg"` is the 8 px bar of the day's macro targets (`MacroBars`).
  */
 export function TargetBar({
   value,
@@ -40,6 +42,8 @@ export function TargetBar({
   valueText,
   over = isOverTarget(value, target),
   overTone = 'bad',
+  variant = 'max',
+  size = 'default',
   className,
 }: {
   value: number;
@@ -56,22 +60,35 @@ export function TargetBar({
   over?: boolean;
   /** Whether going above the target is bad (red) or good (green, protein). */
   overTone?: OverTone;
+  /** `max` (default): a target with an excess; `min`: a minimum to reach, no excess. */
+  variant?: 'max' | 'min';
+  size?: 'default' | 'lg';
   className?: string;
 }) {
   const good = overTone === 'good';
+  const min = variant === 'min';
   const fill = target > 0 ? Math.min(100, (value / target) * 100) : 0;
-  const excess = over && target > 0 ? Math.min(100, ((value - target) / target) * 100) : 0;
+  const excess = !min && over && target > 0 ? Math.min(100, ((value - target) / target) * 100) : 0;
   const excess2 =
-    over && !good && target > 0 ? Math.min(100, Math.max(0, ((value - 2 * target) / target) * 100)) : 0;
+    !min && over && !good && target > 0
+      ? Math.min(100, Math.max(0, ((value - 2 * target) / target) * 100))
+      : 0;
   return (
     <div
-      className={cn('relative h-1.5 overflow-hidden rounded-full bg-muted', className)}
+      className={cn(
+        'relative overflow-hidden rounded-full bg-muted',
+        size === 'lg' ? 'h-2' : 'h-1.5',
+        className,
+      )}
       role="meter"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={Math.round(target)}
-      // A meter's value never exceeds its maximum; the text next to it carries the real number.
-      aria-valuenow={Math.min(Math.round(value), Math.round(target))}
+      aria-valuemax={min ? target : Math.round(target)}
+      // A meter's value never exceeds its maximum; the text next to it carries the real number. A
+      // minimum keeps one decimal (micros of a few mg).
+      aria-valuenow={
+        min ? Math.min(Math.round(value * 10) / 10, target) : Math.min(Math.round(value), Math.round(target))
+      }
       aria-valuetext={valueText}
     >
       <div data-part="fill" className={cn('h-full rounded-full', color)} style={{ width: `${fill}%` }} />
@@ -103,11 +120,10 @@ export function MacroBars({ macros, className }: { macros: MacroValue[]; classNa
         const tone = overToneOf(m.key);
         return (
           <div key={m.key} className="min-w-0">
-            <div className="flex items-baseline justify-between gap-1 text-xs">
-              <span className="truncate font-medium">{m.label}</span>
-            </div>
+            <div className="truncate text-xs font-medium">{m.label}</div>
             <TargetBar
-              className="mt-1 h-2"
+              size="lg"
+              className="mt-1"
               value={m.value}
               target={m.target}
               color={MACRO_BG[m.key]}

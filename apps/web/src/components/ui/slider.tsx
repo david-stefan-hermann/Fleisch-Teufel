@@ -55,7 +55,7 @@ function Slider({
           aria-describedby={ariaDescribedBy}
           // 16 px thumb with a 40 px touch target.
           className={cn(
-            "relative block size-4 shrink-0 after:absolute after:-inset-3 after:content-[''] rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50",
+            "relative block size-4 shrink-0 after:absolute after:-inset-3 after:content-[''] rounded-full border border-primary bg-on-photo shadow-sm ring-primary/25 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:ring-focus-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50",
             thumbClassName,
           )}
         />

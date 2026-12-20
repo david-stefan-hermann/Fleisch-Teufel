@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react';
+import { Callout } from '@/components/Callout';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -17,22 +17,24 @@ export function ConflictBanner({
   children?: ReactNode;
 }) {
   return (
-    <div role="status" className="mb-4 grid gap-2 rounded-2xl border border-warn/40 bg-warn/10 p-4 text-sm">
-      <div className="flex items-start gap-2">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn-text" aria-hidden />
-        <p>
-          {children ??
-            'Auf einem anderen Gerät geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben.'}
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={onReload}>
-          Neu laden
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onKeep}>
-          Meine Änderungen behalten
-        </Button>
-      </div>
-    </div>
+    <Callout
+      tone="warn"
+      // An alert is read when it appears; a status inserted with its text is often not.
+      role="alert"
+      className="mb-4"
+      actions={
+        <>
+          <Button variant="outline" size="sm" onClick={onReload}>
+            Neu laden
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onKeep}>
+            Meine Änderungen behalten
+          </Button>
+        </>
+      }
+    >
+      {children ??
+        'Auf einem anderen Gerät geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben'}
+    </Callout>
   );
 }

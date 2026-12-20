@@ -1,6 +1,14 @@
 import { useRouter } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
+import { IconBack } from '@/components/icons';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { PageFooter } from '@/components/PageFooter';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -77,7 +85,7 @@ export function Page({
         <div className={cn('mx-auto flex h-14 w-full items-center gap-1 px-2', width)}>
           {back ? (
             <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück">
-              <ChevronLeft className="size-6" aria-hidden />
+              <IconBack className="size-6" aria-hidden />
             </Button>
           ) : (
             <span className="w-2" />
@@ -87,7 +95,7 @@ export function Page({
           </h1>
           {actions && (
             // Header icons are 24 px (the button default is 16 px); an explicit size- class still wins.
-            <div className="flex items-center gap-1 [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
+            <div className="flex items-center gap-1.5 [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
               {actions}
             </div>
           )}
@@ -114,57 +122,227 @@ export function Page({
   );
 }
 
-/** Card section with optional title row. */
+const SectionTitled = createContext(false);
+
+/**
+ * A card (plan K5): optional title row with `subtitle` (grey, after the title, wraps below it), `meta`
+ * next to the title ("N kcal", badges, a link to the record's page) and `action` at its end. Content
+ * that is text or a form goes into `SectionBody`; lists (`ItemList`) stand edge to edge without it.
+ */
 export function Section({
   title,
+  subtitle,
+  meta,
   titleClassName,
   action,
   children,
   className,
   ref,
+  'aria-label': ariaLabel,
 }: {
   title?: ReactNode;
+  /** A grey addition to the title ("3 Aktivitäten", "Nichts wird gesendet"). */
+  subtitle?: ReactNode;
+  /** Next to the title: "N kcal", badges, a link to the record's own page. */
+  meta?: ReactNode;
   /** For a title that has to give way to the action next to it. */
   titleClassName?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
   ref?: Ref<HTMLElement>;
+  /** Names a card without a title (a region for screen readers and tests). */
+  'aria-label'?: string;
 }) {
+  const head = !!(title || action);
   return (
     <section
       ref={ref}
+      aria-label={ariaLabel}
       className={cn(
         // overflow-hidden: full-bleed rows (swipe actions, hover backgrounds) follow the rounded corners.
-        'mb-4 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]',
+        'mb-4 overflow-hidden rounded-lg border border-border/70 bg-card shadow-card',
         className,
       )}
     >
-      {(title || action) && (
-        <div className="flex min-h-12 items-center justify-between gap-2 px-4 pt-2">
-          {title && <h2 className={cn('text-base font-semibold', titleClassName)}>{title}</h2>}
-          {action}
+      {head && (
+        // The end line (`RowEnd` in `components/tappable.tsx`): a 40 px icon button (`size="icon"`, the
+        // one size of card heads) ends 10 px from the edge, so its glyph centre lies 30 px from it like
+        // the end signs of the rows below (with 8 px it sat at 28). Its 46 px hit area keeps 7 px.
+        <div
+          className={cn(
+            'flex min-h-12 items-center justify-between gap-2 pt-2 pl-4',
+            action ? 'pr-2.5' : 'pr-4',
+          )}
+        >
+          {title && (
+            // gap-5: a title that is a control (the meal name menu) keeps its hit area apart from `meta`.
+            <div className="flex min-w-0 items-center gap-x-5">
+              <h2 className={cn('min-w-0 text-base font-semibold', titleClassName)}>
+                {title}
+                {subtitle && (
+                  <>
+                    {' '}
+                    <span className="tabular text-sm font-normal text-muted-foreground">{subtitle}</span>
+                  </>
+                )}
+              </h2>
+              {meta && (
+                <div className="tabular flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                  {meta}
+                </div>
+              )}
+            </div>
+          )}
+          {/* `contents`: no box of its own; marks the action for the end line check (`e2e/rowEnds.ts`). */}
+          {action && (
+            <div className="contents" data-section-action="">
+              {action}
+            </div>
+          )}
         </div>
       )}
-      {children}
+      <SectionTitled.Provider value={head}>{children}</SectionTitled.Provider>
     </section>
+  );
+}
+
+/**
+ * A word as the action of a card head ("Alle löschen"): a ghost `Button` whose word, not its invisible
+ * box, ends 8 px from the card edge, on the edge of the `RowAction` boxes below. The head keeps 10 px
+ * for icon buttons (`Section`); this button cancels that with its margin, so its box (hover, hit
+ * area) reaches exactly to the card edge and is never cut. Next to icon buttons put it last. A word
+ * has no glyph: the end line check leaves it out.
+ */
+export function SectionTextAction({
+  variant = 'ghost',
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Button>, 'size' | 'variant'> & { variant?: 'ghost' | 'ghost-destructive' }) {
+  return <Button variant={variant} size="sm" className={cn('-mr-2.5 px-2', className)} {...props} />;
+}
+
+/**
+ * The content of a card (plan K5, spacing convention): `px-4 pb-4` under a title, `p-4` in a card
+ * without one (the card tells it), `gap-4` between fields and groups. Lists stand without it.
+ */
+export function SectionBody({
+  divided = false,
+  className,
+  children,
+  ...props
+}: ComponentProps<'div'> & {
+  /** After a list or another body in the same card: a line above and its own top space. */
+  divided?: boolean;
+  children: ReactNode;
+}) {
+  const titled = useContext(SectionTitled);
+  return (
+    <div
+      {...props}
+      className={cn(
+        'grid gap-4 px-4 pb-4',
+        (!titled || divided) && 'pt-4',
+        divided && 'border-t border-border/70',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One grey line over a page's content (plan K4, design system Z5): the day a form is for, the state of
+ * a page ("3 von 5 gesichert"), with `badges` after it ("Kopie von Open Food Facts", "23× eingetragen").
+ * `DayNote` renders through it.
+ */
+export function PageMeta({
+  children,
+  badges,
+  live = false,
+}: {
+  children?: ReactNode;
+  badges?: ReactNode;
+  /** The line follows a running process (uploads): screen readers announce its changes. */
+  live?: boolean;
+}) {
+  return (
+    <p
+      aria-live={live ? 'polite' : undefined}
+      className="tabular mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+    >
+      {children}
+      {badges}
+    </p>
+  );
+}
+
+/**
+ * A heading over a list outside a card ("Eigene Lebensmittel", "Zuletzt").
+ * It starts on the page edge, where the text of an `ItemList onPage` row starts.
+ */
+export function ListHeading({
+  children,
+  inset = false,
+  className,
+}: {
+  children: ReactNode;
+  /**
+   * Inside a card's content (which has its own padding): no top space of its own, and an `h3` under
+   * the card's `h2` title (same look).
+   */
+  inset?: boolean;
+  className?: string;
+}) {
+  const Heading = inset ? 'h3' : 'h2';
+  return (
+    <Heading
+      className={cn(
+        'flex items-center justify-between gap-2 pt-2 pb-2 text-sm font-semibold text-muted-foreground',
+        inset && 'pt-0',
+        className,
+      )}
+    >
+      {children}
+    </Heading>
   );
 }
 
 export function EmptyState({
   icon,
   title,
+  compact = false,
+  className,
   children,
 }: {
   icon?: ReactNode;
+  /** What is missing, without a period at the end. */
   title: string;
+  /** Inside a card or under a heading: one grey line instead of the centred block. */
+  compact?: boolean;
+  className?: string;
+  /** The next step (a button or a text link) where there is one. */
   children?: ReactNode;
 }) {
+  if (compact) {
+    return (
+      <div className={cn('grid gap-2 p-4 text-sm text-muted-foreground text-pretty', className)}>
+        <p>{title}</p>
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+    // `data-empty-state`: the route run (`e2e/routes.spec.ts`) refuses this block with an icon inside a card.
+    <div
+      data-empty-state
+      className={cn('flex flex-col items-center gap-2 px-6 py-10 text-center', className)}
+    >
       {icon && <div className="text-muted-foreground [&_svg]:size-10">{icon}</div>}
       <p className="font-medium text-pretty">{title}</p>
-      {children && <div className="text-sm text-muted-foreground text-pretty">{children}</div>}
+      {/* The next step keeps its distance from the title (a button, a text link, a line). */}
+      {children && <div className="pt-2 text-sm text-muted-foreground text-pretty">{children}</div>}
     </div>
   );
 }

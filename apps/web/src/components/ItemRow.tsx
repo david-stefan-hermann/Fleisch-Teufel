@@ -1,0 +1,369 @@
+import { Link, type LinkProps } from '@tanstack/react-router';
+import { Children, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
+import { IconError, IconWarning } from '@/components/icons';
+import { EmptyState } from '@/components/Page';
+import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
+
+/** The figure at the end of a row: number 16 px, the unit small right behind it, `sub` under it. */
+export interface ItemValue {
+  value: ReactNode;
+  unit?: string;
+  /** A change on the line of the value, small and grey behind the unit ("+0,2" in the weight list). */
+  delta?: string;
+  sub?: ReactNode;
+  tone?: 'exercise' | 'over' | 'good';
+}
+
+const VALUE_TONE = {
+  exercise: 'text-exercise-text',
+  over: 'text-over',
+  good: 'text-good-text',
+} as const;
+
+function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
+  return (
+    <span className="shrink-0 text-right">
+      <span className="block whitespace-nowrap">
+        <span className={cn('tabular text-base font-semibold', tone && VALUE_TONE[tone])}>{value}</span>
+        {unit && <span className="text-xs text-muted-foreground"> {unit}</span>}
+        {delta && <span className="tabular ml-2 text-xs text-muted-foreground">{delta}</span>}
+      </span>
+      {sub && <span className="block text-xs whitespace-nowrap text-muted-foreground">{sub}</span>}
+    </span>
+  );
+}
+
+/**
+ * The one row of a list of records (plan K1, design system Z1): a record in a card or on the page
+ * ground, at least 56 px high, 16 px in from the left, 16 px from the right (8 px before an action at
+ * its end). The row either opens a page (`to`, the row up to the action is the link), opens a dialog
+ * or expands (`onOpen`, a `RowButton`), or does nothing by itself. One action at its end goes into
+ * `trailing` (`RowAction` for a word, an icon `Button size="icon-lg"` for trash or X); the figure
+ * goes into `value`. `onDelete` lets the row be swiped away (always with an undo toast, and a visible
+ * second way). Put rows into an `ItemList`.
+ *
+ * The end line (`RowEnd` in `components/tappable.tsx`): every sign at the end of a row has its glyph
+ * centre 30 px from the row's right edge, whatever made it: the `openIcon` (wrapped in the 28 px
+ * `RowEnd` on the 16 px padding), a 44 px icon button in `trailing` (ending 8 px before the edge), the
+ * arrow of a `FooterRow` or `DisclosureRow` under the list. A word button (`RowAction`) ends where the
+ * icon buttons end, 8 px before the edge (box on box); a `value` ends on the 16 px padding (text on
+ * text), before the `openIcon` or 8 px before a `trailing` action. The e2e helper `rowEnds.ts` checks the
+ * line in the gallery and on every route.
+ *
+ * Rows of one list where only some have a `trailing` icon button (deletable names beside standard ones):
+ * the others take `emptyTrailing`, so their `openIcon` stands in the same column, left of the end line,
+ * as the `openIcon` of the rows with the button. The empty place lies inside the link or button (a tap
+ * there opens too) and is marked `data-row-end-empty`, which `rowEnds.ts` reads as a reserved end.
+ *
+ * `select` turns the row into one of a selection: a checkbox before `leading`, a click anywhere on the
+ * row toggles it, a checked row is `bg-accent`. The link or button stays the same element (resting,
+ * out of the tab order), so a long press that starts the selection keeps its finger on it.
+ */
+export function ItemRow({
+  title,
+  subtitle,
+  lines,
+  multiline = false,
+  wrapTitle = false,
+  badges,
+  leading,
+  value,
+  to,
+  onOpen,
+  openIcon,
+  openLabel,
+  expanded,
+  controls,
+  details,
+  trailing,
+  emptyTrailing = false,
+  below,
+  onDelete,
+  deleteLabel,
+  onPage = false,
+  select,
+  className,
+  ...data
+}: {
+  title: ReactNode;
+  /** One grey line under the title (truncated unless `multiline`). */
+  subtitle?: ReactNode;
+  /** Further lines with an icon each (a log line that failed or warned). */
+  lines?: { text: ReactNode; tone: 'error' | 'warn' }[];
+  /** Title and subtitle wrap, the subtitle in 14 px with its line breaks (error log, assistant turns). */
+  multiline?: boolean;
+  /** The title may take two lines (search hits with long food names). */
+  wrapTitle?: boolean;
+  /** `Badge`s right after the title. */
+  badges?: ReactNode;
+  /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12`, a progress photo 48 x 64. */
+  leading?: ReactNode;
+  value?: ItemValue;
+  /** Opens a page: the row up to `trailing` is the link. */
+  to?: LinkProps;
+  /** Opens a dialog or expands: the row up to `trailing` is a `RowButton`. */
+  onOpen?: () => void;
+  /**
+   * At the right end of the link or button (`RowArrow`, a pencil `size-5`), on the row's end line
+   * (`RowEnd`); not shown without `to` or `onOpen`.
+   */
+  openIcon?: ReactNode;
+  /** The accessible name of the open button or link (its text otherwise). */
+  openLabel?: string;
+  /** `onOpen` opens and closes `details`: the button reports `aria-expanded` (a `RowArrow icon="down"` turns). */
+  expanded?: boolean;
+  /** The id of what `onOpen` opens. */
+  controls?: string;
+  /** Shown under the row, inside its swipe (the opened nutrients of an ingredient). */
+  details?: ReactNode;
+  /** One action at the end. */
+  trailing?: ReactNode;
+  /**
+   * Keeps the place of a 44 px icon button in `trailing` free (no effect with `trailing` or on a row
+   * that opens nothing): the `openIcon` stands where it stands on the rows with the button.
+   */
+  emptyTrailing?: boolean;
+  /** Actions under the text (`TextLink`s of an assistant turn). */
+  below?: ReactNode;
+  /** The row can be swiped away (`SwipeToDelete`). */
+  onDelete?: () => void;
+  /** The name of the swipe's delete button; default „<title>“ löschen for a text title. */
+  deleteLabel?: string;
+  /** A row on the page ground (`SwipeToDelete onPage`). */
+  onPage?: boolean;
+  /** A selection mode: while `active` the row toggles `checked` instead of opening. */
+  select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
+  className?: string;
+} & { [key: `data-${string}`]: string | undefined }) {
+  const interactive = Boolean(to || onOpen);
+  const reserved = emptyTrailing && interactive && !trailing;
+  const sel = select?.active ? select : undefined;
+  const selecting = sel !== undefined;
+  const marked = sel?.checked === true;
+  // While selecting the whole row toggles; the checkbox toggles itself.
+  const onRowClick = sel
+    ? (e: MouseEvent) => {
+        // The checkbox toggles itself; a `trailing` action does its own thing.
+        if (!(e.target as Element).closest('[role="checkbox"], [data-row-trailing]'))
+          sel.onCheck(!sel.checked);
+      }
+    : undefined;
+  const check = sel && (
+    <Checkbox checked={sel.checked} onCheckedChange={(v) => sel.onCheck(v === true)} aria-label={sel.label} />
+  );
+  // The link or button rests while selecting (same element, so a running press keeps it).
+  const resting = selecting && 'pointer-events-none';
+  const text = (
+    <span className="min-w-0 flex-1">
+      {/* Badges wrap under a long title instead of squeezing it to a few letters. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span
+          className={cn(
+            'min-w-0 text-base font-medium',
+            multiline ? 'break-words' : wrapTitle ? 'line-clamp-2 break-words' : 'truncate',
+          )}
+        >
+          {title}
+        </span>
+        {badges && <span className="flex max-w-full min-w-0 items-center gap-1">{badges}</span>}
+      </span>
+      {subtitle && (
+        <span
+          className={cn(
+            'block text-muted-foreground',
+            multiline ? 'text-sm break-words whitespace-pre-line' : 'truncate text-xs',
+          )}
+        >
+          {subtitle}
+        </span>
+      )}
+      {lines?.map((line, i) => (
+        <span
+          key={i}
+          className={cn(
+            'mt-0.5 flex items-start gap-1.5 text-xs',
+            line.tone === 'error' ? 'text-destructive' : 'text-warn-text',
+          )}
+        >
+          {line.tone === 'error' ? (
+            <IconError className="mt-px size-3.5 shrink-0" aria-hidden />
+          ) : (
+            <IconWarning className="mt-px size-3.5 shrink-0" aria-hidden />
+          )}
+          <span className="min-w-0 break-words">{line.text}</span>
+        </span>
+      ))}
+      {below && !interactive && <span className="mt-1 flex flex-wrap items-center gap-x-4">{below}</span>}
+    </span>
+  );
+  const body = (
+    <>
+      {leading && <span className="flex shrink-0 items-center">{leading}</span>}
+      {text}
+      {value && <RowValue {...value} />}
+      {/* Only on a row that opens something: a pencil on a plain row promises an action it lacks. */}
+      {interactive && !selecting && openIcon && <RowEnd>{openIcon}</RowEnd>}
+      {/* The 44 px place of the missing button, ending 8 px before the edge like it: the gap of 12 px
+          less 4 px gives the 8 px a button keeps from the link or button before it. */}
+      {reserved && <span data-row-end-empty="" aria-hidden className="-ml-1 w-11 shrink-0 self-stretch" />}
+    </>
+  );
+  const end = trailing && (
+    <span data-row-trailing="" className="flex shrink-0 items-center">
+      {trailing}
+    </span>
+  );
+  // Before an action the link or button keeps 8 px, like a plain row (`pr-2`): the title gets the room.
+  const openClass = cn('min-w-0 flex-1', (trailing || reserved) && 'pr-2', check && 'pl-3');
+  const lead = check && <span className="flex shrink-0 items-center pl-4">{check}</span>;
+  const wrapClass = cn(
+    'flex items-stretch',
+    trailing && 'pr-2',
+    selecting && 'cursor-pointer',
+    marked && 'bg-accent',
+    className,
+  );
+  let row: ReactNode;
+  if (to) {
+    row = (
+      <div className={wrapClass} onClick={onRowClick}>
+        {lead}
+        <Link
+          {...to}
+          aria-label={openLabel}
+          tabIndex={selecting ? -1 : undefined}
+          // A row that can be selected by a long press: no native drag of the link under the finger.
+          draggable={select ? false : undefined}
+          className={cn(rowClass, openClass, resting)}
+        >
+          {body}
+        </Link>
+        {end}
+      </div>
+    );
+  } else if (onOpen) {
+    row = (
+      <div className={wrapClass} onClick={onRowClick}>
+        {lead}
+        <RowButton
+          className={cn(openClass, expanded !== undefined && 'group', resting)}
+          onClick={selecting ? undefined : onOpen}
+          tabIndex={selecting ? -1 : undefined}
+          aria-label={openLabel}
+          aria-expanded={expanded}
+          aria-controls={controls}
+        >
+          {body}
+        </RowButton>
+        {end}
+      </div>
+    );
+  } else {
+    row = (
+      <div
+        className={cn(
+          'flex min-h-14 items-center gap-3 py-2 pl-4',
+          trailing ? 'pr-2' : 'pr-4',
+          selecting && 'cursor-pointer',
+          marked && 'bg-accent',
+          className,
+        )}
+        onClick={onRowClick}
+      >
+        {check}
+        {body}
+        {/* The action hangs into the row's 8 px padding, as it does beside a link or button (where it
+            stands outside the padded element): a 44 px button keeps both kinds of rows at 56 px. */}
+        {trailing && (
+          <span data-row-trailing="" className="-my-2 flex shrink-0 items-center">
+            {trailing}
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (below && interactive) {
+    row = (
+      <>
+        {row}
+        {/* 12 px above and below and 24 px between wrapped lines: the 44 px areas of the `TextLink`s
+            stay off the row above and the next row. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-6 px-4 py-3">{below}</div>
+      </>
+    );
+  }
+  if (details) {
+    row = (
+      <>
+        {row}
+        {details}
+      </>
+    );
+  }
+  if (onDelete) {
+    return (
+      <li {...data}>
+        <SwipeToDelete
+          label={deleteLabel ?? (typeof title === 'string' ? `„${title}“ löschen` : 'Löschen')}
+          onDelete={onDelete}
+          onPage={onPage}
+          disabled={selecting}
+        >
+          {row}
+        </SwipeToDelete>
+      </li>
+    );
+  }
+  return <li {...data}>{row}</li>;
+}
+
+/**
+ * The list around `ItemRow`s: borderless, a hairline between rows. `onPage` for a list on the page
+ * ground (edge to edge), `empty` the grey line while there are no rows, `more` a footer row that
+ * loads or shows more ("Ältere laden").
+ */
+export function ItemList({
+  label,
+  onPage = false,
+  empty,
+  more,
+  className,
+  children,
+}: {
+  /** The accessible name of the list. */
+  label?: string;
+  onPage?: boolean;
+  /** Shown (`EmptyState compact`) while there are no rows. */
+  empty?: string;
+  more?: { label: string; onClick: () => void };
+  className?: string;
+  children?: ReactNode;
+}) {
+  const hasRows = Children.toArray(children).length > 0;
+  if (!hasRows && !empty && !more) return null;
+  return (
+    <div className={cn(onPage && '-mx-4', className)}>
+      {hasRows ? (
+        <ul role="list" className="divide-y divide-border/70" aria-label={label}>
+          {children}
+        </ul>
+      ) : (
+        empty && <EmptyState compact title={empty} />
+      )}
+      {more && (
+        <FooterRow icon="down" onClick={more.onClick}>
+          {more.label}
+        </FooterRow>
+      )}
+    </div>
+  );
+}
+
+/** A word as the action at the end of a row ("Wiederherstellen", "Abmelden"): 40 px to see, 44 px to hit. */
+export function RowAction({ className, ...props }: ComponentProps<typeof Button>) {
+  return <Button variant="outline" size="default" className={cn('shrink-0', className)} {...props} />;
+}

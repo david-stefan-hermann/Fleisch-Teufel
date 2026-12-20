@@ -60,4 +60,36 @@ describe('ComputedValueField', () => {
     fireEvent.change(input(), { target: { value: '' } });
     expect(own()).toBe('null');
   });
+
+  it('renders no empty line without a note', () => {
+    const { container } = render(
+      <ComputedValueField label="Wasser" computed={1.2} onOwnChange={() => {}} unit="kg" tone="neutral" />,
+    );
+    expect(container.querySelectorAll('p')).toHaveLength(0);
+    cleanup();
+    const empty = render(
+      <ComputedValueField label="Wasser" computed={1.2} unit="kg" tone="neutral" note="" />,
+    );
+    expect(empty.container.querySelectorAll('p')).toHaveLength(0);
+  });
+
+  it('shows the link once a value is typed, also without a note', () => {
+    function NoNote() {
+      const [value, setValue] = useState<number | null>(null);
+      return (
+        <ComputedValueField
+          label="Wasser"
+          computed={1.2}
+          own={value}
+          onOwnChange={setValue}
+          unit="kg"
+          decimals={1}
+          tone="neutral"
+        />
+      );
+    }
+    render(<NoNote />);
+    fireEvent.change(input(), { target: { value: '2' } });
+    expect(screen.getByRole('button', { name: 'Berechneten Wert verwenden (1,2 kg)' })).toBeTruthy();
+  });
 });

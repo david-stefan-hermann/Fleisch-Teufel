@@ -37,7 +37,10 @@ const PENDING_MS = 300;
  * on a row. A finger that rests and turns on is still the same turn (reporting the pause as the stop
  * dropped everything after it: the wheel showed one row, the value stayed on another).
  *
- * `valueNow` makes it a `slider` for screen readers (amounts), otherwise it is a `listbox`.
+ * `values` (the number of each row) makes it a `slider` for screen readers (amounts): up and right
+ * step to the next larger row, every key step is final. Otherwise it is a `listbox` (the unit), and
+ * its arrows only move the choice: Enter, Space or leaving the wheel takes it, Escape goes back. A
+ * unit switch per arrow key would run every step through the editor and lose a typed amount.
  */
 export function Wheel({
   items,
@@ -45,7 +48,7 @@ export function Wheel({
   onChange,
   onSettle,
   label,
-  valueNow,
+  values,
   className,
 }: {
   items: readonly string[];
@@ -54,7 +57,8 @@ export function Wheel({
   onSettle: (index: number) => void;
   /** Accessible name. */
   label: string;
-  valueNow?: number;
+  /** The number of each row: makes the wheel a slider with these amounts as its values. */
+  values?: readonly number[];
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -88,6 +92,11 @@ export function Wheel({
   }, [stopped]);
   const last = items.length - 1;
   const id = useId();
+  const slider = values !== undefined;
+  // A row chosen by the arrow keys of the listbox and not taken yet, for the `index` it started from
+  // (a new `index` from outside ends it without an effect).
+  const [keyRow, setKeyRow] = useState<{ row: number; base: number } | null>(null);
+  const shown = keyRow && keyRow.base === index ? keyRow.row : index;
   const clamp = (i: number) => Math.max(0, Math.min(last, i));
   const rowAt = (el: HTMLElement) => clamp(Math.round(el.scrollTop / ROW));
 
@@ -204,70 +213,110 @@ export function Wheel({
     turned.current = false;
     moved.current = false;
     clearTimeout(timer.current);
+    setKeyRow(null);
     onChange?.(next);
     onSettle(next);
     if (ref.current) ref.current.scrollTop = next * ROW;
   };
+  /** Listbox arrows: the wheel shows the row, nothing is reported until it is taken. */
+  const moveTo = (i: number) => {
+    const next = clamp(i);
+    setKeyRow({ row: next, base: index });
+    current.current = next;
+    if (ref.current) scrollToRow(ref.current, next);
+  };
+  /** Takes the row the arrows chose (Enter, Space, leaving the wheel). */
+  const take = () => {
+    if (!keyRow || keyRow.base !== index) return;
+    setKeyRow(null);
+    if (keyRow.row === index) return;
+    // Back to the value unless the parent takes the row (then `index` follows before the timer).
+    current.current = index;
+    realignSoon();
+    onChange?.(keyRow.row);
+    onSettle(keyRow.row);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (!slider && (e.key === 'Enter' || e.key === ' ')) {
+      if (keyRow) e.preventDefault();
+      take();
+      return;
+    }
+    if (!slider && e.key === 'Escape' && keyRow) {
+      e.preventDefault();
+      moveTo(index);
+      setKeyRow(null);
+      return;
+    }
+    // A slider counts up (WAI-ARIA): up and right are the next larger amount, the row below.
+    const up = slider ? 1 : -1;
     const to: Record<string, number> = {
-      ArrowDown: index + 1,
-      ArrowRight: index + 1,
-      ArrowUp: index - 1,
-      ArrowLeft: index - 1,
-      PageDown: index + 5,
-      PageUp: index - 5,
+      ArrowDown: shown - up,
+      ArrowRight: shown + 1,
+      ArrowUp: shown + up,
+      ArrowLeft: shown - 1,
+      PageDown: shown + 5 * (slider ? -1 : 1),
+      PageUp: shown - 5 * (slider ? -1 : 1),
       Home: 0,
       End: last,
     };
     const next = to[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    jump(next);
+    if (slider) jump(next);
+    else moveTo(next);
   };
 
-  const slider = valueNow !== undefined;
   return (
+    // The ring sits on a frame: the wheel's mask (`.wheel`) would cut a ring on the wheel itself away.
     <div
-      ref={ref}
-      role={slider ? 'slider' : 'listbox'}
-      aria-label={label}
-      aria-orientation="vertical"
-      {...(slider && {
-        'aria-valuenow': valueNow,
-        'aria-valuemin': 0,
-        'aria-valuemax': last,
-        'aria-valuetext': items[index],
-      })}
-      {...(!slider && { 'aria-activedescendant': `${id}-opt-${index}` })}
-      tabIndex={0}
-      onScroll={onScroll}
-      onPointerDown={touch}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
-      onWheel={touch}
-      onKeyDown={onKeyDown}
       className={cn(
-        'wheel relative h-[132px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-lg py-11 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'relative rounded-md has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-focus-ring',
         className,
       )}
     >
-      {items.map((text, i) => (
-        <div
-          key={`${i}:${text}`}
-          role={slider ? undefined : 'option'}
-          id={slider ? undefined : `${id}-opt-${i}`}
-          aria-selected={slider ? undefined : i === index}
-          aria-hidden={slider ? true : undefined}
-          onClick={() => jump(i)}
-          className={cn(
-            'tabular flex h-11 snap-center items-center justify-center truncate px-2 select-none',
-            i === index ? 'font-medium text-foreground' : 'text-muted-foreground',
-          )}
-        >
-          <span className="truncate">{text}</span>
-        </div>
-      ))}
+      <div
+        ref={ref}
+        role={slider ? 'slider' : 'listbox'}
+        aria-label={label}
+        aria-orientation="vertical"
+        {...(slider && {
+          'aria-valuenow': values[index],
+          'aria-valuemin': values[0],
+          'aria-valuemax': values.at(-1),
+          'aria-valuetext': items[index],
+        })}
+        {...(!slider && { 'aria-activedescendant': `${id}-opt-${shown}` })}
+        tabIndex={0}
+        // Scrolling the wheel turns it: checks that bring a text into view scroll around it, never it.
+        data-keep-scroll=""
+        onScroll={onScroll}
+        onPointerDown={touch}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        onWheel={touch}
+        onKeyDown={onKeyDown}
+        onBlur={take}
+        className="wheel relative h-[132px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-md py-11 outline-none"
+      >
+        {items.map((text, i) => (
+          <div
+            key={`${i}:${text}`}
+            role={slider ? undefined : 'option'}
+            id={slider ? undefined : `${id}-opt-${i}`}
+            aria-selected={slider ? undefined : i === index}
+            aria-hidden={slider ? true : undefined}
+            onClick={() => jump(i)}
+            className={cn(
+              'tabular flex h-11 snap-center items-center justify-center truncate px-2 select-none',
+              i === shown ? 'font-medium text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            <span className="truncate">{text}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

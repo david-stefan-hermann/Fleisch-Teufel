@@ -9,6 +9,7 @@ import {
 } from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  addOwnMealName,
   applyLogTarget,
   chooseMealName,
   moveEntriesToDiaryMeal,
@@ -664,6 +665,19 @@ describe('meal names', () => {
     await removeOwnMealName(d, 'Kuchen bei Oma');
     expect(ownMealNames(await settingsOf(d))).toEqual([]);
     expect((await readDay(d, DATE))[0]!.name).toBe('Kuchen bei Oma');
+  });
+
+  it('adds an own name from the settings page once, never a standard name, up to the maximum', async () => {
+    const d = db();
+    expect(await addOwnMealName(d, '  Kuchen bei Oma ')).toBe('added');
+    expect(ownMealNames(await settingsOf(d))).toEqual(['Kuchen bei Oma']);
+    expect(await addOwnMealName(d, 'kuchen bei oma')).toBe('known');
+    expect(await addOwnMealName(d, 'Frühstück')).toBe('known');
+    expect(ownMealNames(await settingsOf(d))).toEqual(['Kuchen bei Oma']);
+    const full = Array.from({ length: MAX_CUSTOM_MEAL_NAMES }, (_, i) => `Name ${i}`);
+    await saveSettings(d, { customMealNames: full });
+    expect(await addOwnMealName(d, 'Noch einer')).toBe('full');
+    expect(ownMealNames(await settingsOf(d))).toEqual(full);
   });
 
   it('an own name equal to a renamed standard name is offered once', () => {

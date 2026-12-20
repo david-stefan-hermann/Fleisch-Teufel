@@ -1,7 +1,8 @@
 /**
  * Thin uPlot wrapper: responsive width, theme-aware colors (CSS custom properties, re-read on
- * light/dark switches), one y-axis only, live legend that doubles as hover tooltip (values of the
- * hovered day), and a visually hidden data table for screen readers.
+ * light/dark switches), one y-axis only, a `ChartLegend layout="table"` under the plot that shows the
+ * values of the chosen day (the newest without one) and switches series on and off (uPlot's own legend
+ * is off), and a visually hidden data table for screen readers.
  *
  * The plot is built once per series structure, height and theme; new data (another period) goes
  * in with `setData`, so switching periods does not flash a fresh chart.
@@ -14,9 +15,10 @@
  * Regions (days a creatine phase leaves out) are grey areas behind the series, without text; a
  * `kind: 'legend'` series with `swatch: 'region'` names them in the legend with a filled marker.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import uPlot, { type AlignedData, type Options, type Series } from 'uplot';
 import 'uplot/dist/uPlot.min.css';
+import { ChartLegend, type LegendEntry, type LegendSwatch } from '@/components/ChartLegend';
 import { useAppearance } from '@/lib/appearance';
 import { NO_VALUE } from '@/lib/format';
 import { xOf } from '@/lib/time';
@@ -63,6 +65,23 @@ function cssVar(name: string, el: Element): string {
   return getComputedStyle(el).getPropertyValue(name).trim() || '#888';
 }
 
+/** The size of a text token (`--text-micro`, in rem) in CSS px, for the canvas font of the axes. */
+function textPx(name: string, el: Element): number {
+  const raw = cssVar(name, el);
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n)) return 11;
+  return raw.endsWith('rem') ? n * parseFloat(getComputedStyle(document.documentElement).fontSize) : n;
+}
+
+/** The legend mark of a series: the mark it draws. */
+function swatchOf(s: ChartSeries): LegendSwatch {
+  if (s.swatch === 'region') return 'region';
+  if (s.kind === 'points') return 'dot';
+  if (s.kind === 'bars' || s.kind === 'legend') return 'point';
+  if (s.dash) return 'dash';
+  return (s.width ?? 2) >= 2.5 ? 'thickLine' : 'line';
+}
+
 const dateFmt = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short' });
 const dateLong = new Intl.DateTimeFormat('de-DE', {
   weekday: 'short',
@@ -81,6 +100,13 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
   useEffect(() => {
     latest.current = { data, series, yRange, xRange, regions };
   });
+  // The day the cursor is on (null: none, the legend shows the newest day) and the series switched off.
+  const [cursorIdx, setCursorIdx] = useState<number | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const hiddenNow = useRef(hidden);
+  useEffect(() => {
+    hiddenNow.current = hidden;
+  });
   // Rebuild only when the series change in shape or style, not for new values or ranges.
   const structure = JSON.stringify(series.map(({ format: _format, ...rest }) => rest));
   const hasYRange = yRange !== undefined;
@@ -92,12 +118,14 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
     const ink = cssVar('--muted-foreground', el);
     const grid = cssVar('--border', el);
     const surface = cssVar('--card', el);
+    const font = `${textPx('--text-micro', el)}px ${cssVar('--font-sans', el)}`;
     const s: Series[] = [
       { label: 'Datum', value: (_u, v) => (v == null ? NO_VALUE : dateLong.format(new Date(v * 1000))) },
       ...cfgs.map((cfg, i): Series => {
         const color = cssVar(cfg.color, el);
         const base: Series = {
           label: cfg.label,
+          show: !hiddenNow.current.has(cfg.label),
           stroke: color,
           width: cfg.width ?? 2,
           dash: cfg.dash,
@@ -160,26 +188,18 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
           stroke: () => surface,
         },
       },
-      legend: { live: true },
+      // The legend is a `ChartLegend` under the plot (14 px, 44 px buttons to switch a series).
+      legend: { show: false },
       hooks: {
-        // Without hover the legend shows the most recent values instead of dashes.
-        setCursor: [
-          (u) => {
-            if (u.cursor.idx == null) u.setLegend({ idx: lastIndex(u.data) });
-          },
-        ],
+        setCursor: [(u) => setCursorIdx(u.cursor.idx ?? null)],
         ready: [
           (u) => {
-            // Stack segments have no legend row (and so cannot be hidden by a click on one) and no
-            // cursor point; the legend-only total marks the top of the stack instead.
-            const rows = u.root.querySelectorAll<HTMLElement>('.u-legend .u-series');
+            // Stack segments have no legend entry and no cursor point; the legend-only total marks the
+            // top of the stack instead.
             const pts = u.root.querySelectorAll<HTMLElement>('.u-cursor-pt');
             cfgs.forEach((cfg, i) => {
-              if (cfg.legend !== false) return;
-              if (rows[i + 1]) rows[i + 1]!.style.display = 'none';
-              if (pts.length === cfgs.length) pts[i]!.style.display = 'none';
+              if (cfg.legend === false && pts.length === cfgs.length) pts[i]!.style.display = 'none';
             });
-            u.setLegend({ idx: lastIndex(u.data) });
           },
         ],
         drawClear: [(u) => drawRegions(u, latest.current.regions, cssVar(CHART_REGION.color, el))],
@@ -209,14 +229,14 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
           grid: { show: false },
           ticks: { stroke: grid, size: 4 },
           values: (_u, ticks) => ticks.map((t) => dateFmt.format(new Date(t * 1000))),
-          font: '11px Inter Variable, system-ui',
+          font,
         },
         {
           stroke: ink,
           grid: { stroke: grid, width: 1 },
           ticks: { show: false },
           size: 44,
-          font: '11px Inter Variable, system-ui',
+          font,
           values: (_u, ticks) => ticks.map((t) => t.toLocaleString('de-DE')),
         },
       ],
@@ -247,18 +267,47 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
     if (!u || u.data === data) return;
     u.setData(data);
     // A day chosen by finger or mouse keeps its values; without one the legend shows the newest day.
-    if (u.cursor.idx == null) u.setLegend({ idx: lastIndex(data) });
+    setCursorIdx(u.cursor.idx ?? null);
   }, [data]);
 
   const xs = data[0] as number[];
   const tableSeries = series.map((s, si) => ({ s, si })).filter(({ s }) => s.legend !== false);
+  const idx = cursorIdx !== null && cursorIdx < xs.length ? cursorIdx : lastIndex(data);
+  const toggle = (si: number, label: string) => {
+    const next = new Set(hidden);
+    if (next.has(label)) next.delete(label);
+    else next.add(label);
+    setHidden(next);
+    plot.current?.setSeries(si + 1, { show: !next.has(label) });
+  };
+  const legend: LegendEntry[] = tableSeries.map(({ s, si }) => {
+    const v = (data[si + 1] as (number | null | undefined)[])[idx];
+    return {
+      key: s.label,
+      swatch: swatchOf(s),
+      color: `var(${s.color})`,
+      opacity: s.swatch === 'region' ? CHART_REGION.alpha * 2 : undefined,
+      label: s.label,
+      value: v == null ? NO_VALUE : (s.format?.(v) ?? String(Math.round(v))),
+      hidden: hidden.has(s.label),
+      // Only a series with a mark of its own can be switched off.
+      onToggle: s.kind === 'legend' ? undefined : () => toggle(si, s.label),
+    };
+  });
   return (
     <figure className="ft-chart">
       <div ref={wrap} role="img" aria-label={title} className="w-full" />
+      <ChartLegend
+        layout="table"
+        items={legend}
+        title={xs[idx] !== undefined ? dateLong.format(new Date(xs[idx]! * 1000)) : undefined}
+        className="mt-2 px-2"
+        data-testid="chart-legend"
+      />
       {/* sr-only alone still lets the wide table stretch the page sideways on a small screen. */}
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
-          <caption>{title}</caption>
+          <caption>{tableCaption(title, xs.length)}</caption>
           <thead>
             <tr>
               <th>Datum</th>
@@ -268,8 +317,8 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
             </tr>
           </thead>
           <tbody>
-            {xs.slice(-60).map((x, i0) => {
-              const i = xs.length - Math.min(60, xs.length) + i0;
+            {xs.slice(-TABLE_DAYS).map((x, i0) => {
+              const i = xs.length - Math.min(TABLE_DAYS, xs.length) + i0;
               return (
                 <tr key={x}>
                   <td>{dateLong.format(new Date(x * 1000))}</td>
@@ -285,6 +334,14 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
       </div>
     </figure>
   );
+}
+
+/** Rows of the screen reader table: the newest days, a long range would be a table nobody reads. */
+export const TABLE_DAYS = 60;
+
+/** The caption of the screen reader table: says when it holds only the newest days of the range. */
+export function tableCaption(title: string, days: number): string {
+  return days > TABLE_DAYS ? `${title}, Tabelle der letzten ${TABLE_DAYS} von ${days} Tagen` : title;
 }
 
 /** Half a day in x units (seconds): one day's step reaches from half a day before to half a day after. */

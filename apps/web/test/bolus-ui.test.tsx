@@ -106,12 +106,12 @@ describe('bolus advice of a diary meal', () => {
     expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
     expect(within(panel).getByText('halbe KH')).toBeTruthy();
 
-    // The three glucose rows mark the start; the notes below them do not.
+    // The three glucose rows mark the start, the highest glucose first; the notes below them do not.
     const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
     expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Essbeginn bei unter 4,3: erst essen, bolen ab 5,6 oder steigend',
-      'Essbeginn bei 4,3 bis 5,6 oder fallend: direkt',
       'Essbeginn bei über 5,6 und gleich oder steigend: direkt',
+      'Essbeginn bei 4,3 bis 5,6 oder fallend: direkt',
+      'Essbeginn bei unter 4,3: erst essen, bolen ab 5,6 oder steigend',
     ]);
 
     fireEvent.click(marks[1]!);
@@ -138,14 +138,15 @@ describe('bolus advice of a diary meal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Bolus ?70 g KH/ }));
     expect(screen.queryByRole('button', { name: /^Essbeginn bei / })).toBeNull();
     const check = screen.getByRole('img', { name: 'Essbeginn' });
-    expect(check.closest('li')!.textContent).toContain('über 5,6');
+    expect(check.closest('dl > div')!.textContent).toContain('über 5,6');
     expect(screen.queryByText('geändert')).toBeNull();
 
     await logEntry('Apfelschorle', { CHO: 16 });
     await live.rerender();
     expect(await screen.findByText('geändert')).toBeTruthy();
     expect(screen.getByText('Gespeichert: 70 g KH · direkt vorher · 70/30 über 3 Std.')).toBeTruthy();
-    expect(screen.getByText('86 g')).toBeTruthy();
+    // The figure and its unit are two nodes of one `Stat`.
+    expect(screen.getByText((_, el) => el?.tagName === 'DD' && el.textContent === '86\u00a0g')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Essbeginn bei / })).toHaveLength(3);
   });
 

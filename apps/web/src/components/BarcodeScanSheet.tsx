@@ -1,3 +1,4 @@
+import { Callout } from '@/components/Callout';
 import { useCallback, useRef, useState } from 'react';
 import { BarcodeScanner, CAM_ERRORS, type ScannerError } from '@/components/BarcodeScanner';
 import { FullscreenOverlay } from '@/components/FullscreenOverlay';
@@ -22,9 +23,9 @@ export function BarcodeScanSheet({
     <FullscreenOverlay title="Barcode scannen" onClose={onClose}>
       {error ? (
         <div className="grid gap-4">
-          <p role="alert" className="rounded-xl bg-muted p-4 text-sm">
+          <Callout tone="warn" role="alert">
             {CAM_ERRORS[error]}
-          </p>
+          </Callout>
           <Button variant="outline" size="lg" onClick={onClose}>
             Schließen
           </Button>

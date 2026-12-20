@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ImageOff, Utensils } from 'lucide-react';
+import { IconFood, IconPhotoMissing } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
@@ -165,9 +165,9 @@ export function MealPhoto({
       className={cn('grid place-items-center bg-muted text-muted-foreground', className)}
     >
       {broken || (photoId && stored === null) ? (
-        <ImageOff className="size-5" aria-hidden />
+        <IconPhotoMissing className="size-5" aria-hidden />
       ) : (
-        <Utensils className="size-5" aria-hidden />
+        <IconFood className="size-5" aria-hidden />
       )}
     </div>
   );
@@ -181,8 +181,9 @@ export function PhotoCount({ count }: { count: number }) {
   if (count < 2) return null;
   return (
     <span
+      role="img"
       aria-label={`${count} Fotos`}
-      className="tabular absolute -right-1 -bottom-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 text-[0.6875rem] leading-none font-semibold text-background ring-2 ring-card"
+      className="tabular absolute -right-1 -bottom-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 text-micro leading-none font-semibold text-background ring-2 ring-card"
     >
       {count}
     </span>

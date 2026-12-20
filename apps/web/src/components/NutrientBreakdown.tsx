@@ -12,9 +12,10 @@ import {
   type ResolvedTargets,
 } from '@ft/shared';
 import catalog from '@ft/shared/nutrients-catalog.json';
-import { Fragment, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { DisclosureRow } from '@/components/tappable';
 import { isOverTarget, MACRO_BG, OVER_TEXT, overToneOf, TargetBar } from '@/components/MacroBars';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { fmt0, fmtGrams, fmtPercent, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -91,7 +92,7 @@ export function NutrientBreakdown({
       {/* Flex items drop their leading spaces (kept for the text content); `gap-1` spaces them. */}
       <span className={cn(kcalOver && 'text-over')}>{fmt0(b.kcal)}</span>
       {relative && <span className="text-lg font-medium text-muted-foreground"> / {fmt0(targets.kcal)}</span>}
-      <span className="text-[0.8125rem] font-normal text-muted-foreground"> kcal</span>
+      <span className="text-sm font-normal text-muted-foreground"> kcal</span>
     </>
   );
 
@@ -107,12 +108,13 @@ export function NutrientBreakdown({
               aria-describedby={dayMode ? `${id}-mode` : undefined}
               aria-label={`${fmt0(b.kcal)} kcal, Anteil am Tagesziel anzeigen`}
               onClick={() => setDayMode(!dayMode)}
-              className="-mx-1.5 -my-0.5 inline-flex items-baseline gap-1 rounded-lg bg-foreground/[0.06] px-1.5 py-0.5 text-[1.75rem] leading-tight font-bold hover:bg-foreground/10 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              // 42 px to see; the `after:` area makes it 50 px to hit (design system E37).
+              className="relative -mx-1.5 -my-0.5 inline-flex items-baseline gap-1 rounded-md bg-muted px-1.5 py-0.5 text-stat-lg leading-tight font-bold transition-colors hover:bg-foreground/10 focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
             >
               {kcalText}
             </button>
           ) : (
-            <span className="inline-flex items-baseline gap-1 text-[1.75rem] leading-tight font-bold">
+            <span className="inline-flex items-baseline gap-1 text-stat-lg leading-tight font-bold">
               {kcalText}
             </span>
           )}
@@ -138,26 +140,33 @@ export function NutrientBreakdown({
               {fmtGrams(m.grams)}
             </span>
           );
-          const parts = dayMode
-            ? [`/ ${fmtGrams(target)}`, fmtPercent(target > 0 ? m.grams / target : 0)]
+          // The energy share is also in the split bar above: in a row with a target it is the part that
+          // gives way on a narrow card (`@max-sm`), so label and values keep one line at 375 px.
+          const parts: { text: string; narrow?: boolean }[] = dayMode
+            ? [{ text: `/ ${fmtGrams(target)}` }, { text: fmtPercent(target > 0 ? m.grams / target : 0) }]
             : relative
-              ? [`/ ${fmtGrams(target)}`, fmtPercent(m.percent / 100), `${fmt0(m.kcal)} kcal`]
-              : [fmtPercent(m.percent / 100), `${fmt0(m.kcal)} kcal`];
+              ? [
+                  { text: `/ ${fmtGrams(target)}` },
+                  { text: fmtPercent(m.percent / 100), narrow: true },
+                  { text: `${fmt0(m.kcal)} kcal` },
+                ]
+              : [{ text: fmtPercent(m.percent / 100) }, { text: `${fmt0(m.kcal)} kcal` }];
           return (
-            <li key={k} data-macro={k}>
+            <li key={k} data-macro={k} className="@container">
               <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="flex min-w-0 items-center gap-1.5">
+                {/* The label is never cut ("Kohlenhydrate" is the longest). */}
+                <span className="flex shrink-0 items-center gap-1.5">
                   <span className={cn('size-2 shrink-0 rounded-full', MACRO_BG[k])} aria-hidden />
-                  <span className="truncate">{label}</span>
+                  <span>{label}</span>
                 </span>
                 {/* On a narrow screen the line breaks between the parts, never inside one. */}
                 <span className="min-w-0 text-right text-muted-foreground">
                   <span className="whitespace-nowrap">{grams}</span>
                   {parts.map((part, i) => (
-                    <Fragment key={i}>
+                    <span key={i} className={cn(part.narrow && '@max-sm:hidden')}>
                       {i === 0 && (dayMode || relative) ? ' ' : ' · '}
-                      <span className="whitespace-nowrap">{part}</span>
-                    </Fragment>
+                      <span className="whitespace-nowrap">{part.text}</span>
+                    </span>
                   ))}
                 </span>
               </div>
@@ -202,17 +211,11 @@ export function NutrientBreakdown({
             <Collapsible className="mt-2">
               <DisclosureRow>Alle {catalogRows.length} Nährstoffe</DisclosureRow>
               <CollapsibleContent>
-                <dl className="grid text-xs">
+                <KeyValueList size="xs">
                   {catalogRows.map((c) => (
-                    <div
-                      key={c.code}
-                      className="flex justify-between gap-3 border-b border-border/40 py-1.5 last:border-b-0"
-                    >
-                      <dt className="min-w-0 text-muted-foreground">{c.de}</dt>
-                      <dd className="shrink-0">{fmtGrams(nutrients[c.code]!, c.unit)}</dd>
-                    </div>
+                    <KeyValueRow key={c.code} label={c.de} value={fmtGrams(nutrients[c.code]!, c.unit)} />
                   ))}
-                </dl>
+                </KeyValueList>
               </CollapsibleContent>
             </Collapsible>
           )}
@@ -291,54 +294,34 @@ export function EnergySplitBar({
   );
 }
 
-/**
- * One micro with its daily target and bar. `field` replaces the value (custom food editor), the
- * label then becomes the field's label (`fieldId`).
- */
+/** One micro with its daily target and bar (the custom food editor has its own `MicroFieldRow`). */
 export function MicroRow({
   code,
   value,
   target,
   showSource = false,
-  field,
-  fieldId,
 }: {
   code: (typeof MICRO_NUTRIENTS)[number];
   value: number | undefined;
   target: ResolvedTargets['micros'][(typeof MICRO_NUTRIENTS)[number]];
   showSource?: boolean;
-  field?: ReactNode;
-  fieldId?: string;
 }) {
   const label = LABEL.get(code)!;
   const v = value ?? 0;
   const status = value === undefined ? null : microStatus(v, target);
-  const pct = value !== undefined && target.grams > 0 ? Math.min(100, (v / target.grams) * 100) : 0;
   const goal = `${target.kind === 'min' ? 'von mind.' : 'von max.'} ${fmtGrams(target.grams)}`;
   const valueText = value === undefined ? 'keine Angabe' : `${fmtGrams(v)} ${goal}`;
   return (
     <li>
-      {field ? (
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <label htmlFor={fieldId} className="min-w-0">
-            {label}
-          </label>
-          <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
-            {field}
-            <span className="text-[0.8125rem]">{goal} pro Tag</span>
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-baseline justify-between gap-2 text-sm">
-          <span className="min-w-0">{label}</span>
-          <span className="text-right whitespace-nowrap text-muted-foreground">
-            <span className={cn('font-semibold', status === 'high' ? 'text-over' : 'text-foreground')}>
-              {value === undefined ? NO_VALUE : fmtGrams(v)}
-            </span>{' '}
-            {goal}
-          </span>
-        </div>
-      )}
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="min-w-0">{label}</span>
+        <span className="text-right whitespace-nowrap text-muted-foreground">
+          <span className={cn('font-semibold', status === 'high' ? 'text-over' : 'text-foreground')}>
+            {value === undefined ? NO_VALUE : fmtGrams(v)}
+          </span>{' '}
+          {goal}
+        </span>
+      </div>
       {target.kind === 'max' ? (
         // Maximums stack like the macros: grey up to the maximum, then red, then dark red.
         <TargetBar
@@ -351,20 +334,15 @@ export function MicroRow({
           over={status === 'high'}
         />
       ) : (
-        <div
-          className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
-          role="meter"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={target.grams}
-          aria-valuenow={Math.round(v * 10) / 10}
-          aria-valuetext={valueText}
-        >
-          <div
-            className={cn('h-full rounded-full', status === 'ok' ? 'bg-good' : 'bg-foreground/40')}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
+        <TargetBar
+          variant="min"
+          className="mt-1"
+          value={v}
+          target={target.grams}
+          color={status === 'ok' ? 'bg-good' : 'bg-foreground/40'}
+          label={label}
+          valueText={valueText}
+        />
       )}
       {showSource && (
         <p className="mt-1 text-xs text-muted-foreground">

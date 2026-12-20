@@ -16,13 +16,19 @@ function subscribeReducedMotion(onChange: () => void) {
 }
 
 /**
- * One line of text. When it does not fit, it runs through its place after a pause, endlessly and
- * without a seam (a second copy follows it); with reduced motion it is cut off instead.
+ * One line of text. When it does not fit, it runs through its place twice after a pause, without a seam
+ * (a second copy follows it), then stands cut off with an ellipsis; a tap on it runs it once more (the tap
+ * still reaches a control around it, such as the meal name's menu). With reduced motion it is only cut off.
  */
 export function MarqueeText({ text, className }: { text: string; className?: string }) {
   const boxRef = useRef<HTMLSpanElement>(null);
+  const trackRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const [overflows, setOverflows] = useState(false);
+  /** The text whose rounds have ended: it stands still until a tap. */
+  const [finished, setFinished] = useState<string | null>(null);
+  /** The text a tap started again: one round instead of two. */
+  const [again, setAgain] = useState<string | null>(null);
   const still = useSyncExternalStore(
     subscribeReducedMotion,
     () => reducedMotion()?.matches ?? false,
@@ -51,10 +57,32 @@ export function MarqueeText({ text, className }: { text: string; className?: str
     return () => observer.disconnect();
   }, []);
 
-  const running = overflows && !still;
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    // The rounds of the track ended (not an animation inside it): the shown text stands still.
+    const end = (e: Event) => {
+      if (e.target === track) setFinished(textRef.current?.textContent ?? null);
+    };
+    track.addEventListener('animationend', end);
+    return () => track.removeEventListener('animationend', end);
+  }, []);
+
+  const running = overflows && !still && finished !== text;
   return (
-    <span ref={boxRef} className={cn('marquee', className)} data-running={running ? '' : undefined}>
-      <span className="marquee-track">
+    <span
+      ref={boxRef}
+      className={cn('marquee', className)}
+      data-running={running ? '' : undefined}
+      data-again={running && again === text ? '' : undefined}
+      // Only restarts the motion: the click goes on to a control around it (never stopped).
+      onClick={() => {
+        if (finished !== text || still || !overflows) return;
+        setAgain(text);
+        setFinished(null);
+      }}
+    >
+      <span ref={trackRef} className="marquee-track">
         <span ref={textRef}>{text}</span>
         {running && <span aria-hidden="true">{text}</span>}
       </span>

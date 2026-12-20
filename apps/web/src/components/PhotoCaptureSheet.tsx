@@ -1,16 +1,18 @@
-import { Images, X } from 'lucide-react';
+import { IconLibrary } from '@/components/icons';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import {
   BarcodeScanner,
-  CAM_ERRORS,
   TorchButton,
   type CaptureFn,
   type ScannerError,
   type TorchState,
 } from '@/components/BarcodeScanner';
 import { FullscreenOverlay } from '@/components/FullscreenOverlay';
-import { useObjectUrl } from '@/components/MealPhoto';
+import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
+import { PhotoStrip } from '@/components/PhotoStrip';
+import { FileInput } from '@/components/FileInput';
+import { ShutterButton } from '@/components/ShutterButton';
 import { Button } from '@/components/ui/button';
 import { compressImage, type ImagePreset } from '@/features/ai/image';
 import type { CapturedShot } from '@/features/ai/types';
@@ -76,18 +78,26 @@ export function PhotoCaptureSheet({
   const full = shots.length + adding >= max;
   const locked = busy || adding > 0;
 
+  // Photos taken or being added, counted at once (state only arrives with the next render, so a
+  // quick second tap or a library pick would still see the old count and pass `max`).
+  const reserved = useRef(0);
+  // A shutter tap waiting for the camera's still.
+  const taking = useRef(false);
+
   async function add(blobs: Blob[]) {
-    const room = max - shots.length - adding;
-    if (blobs.length > room) toast(`Höchstens ${max} ${max === 1 ? 'Foto' : 'Fotos'}.`);
+    const room = max - reserved.current;
+    if (blobs.length > room) notify(`Höchstens ${max} ${max === 1 ? 'Foto' : 'Fotos'}`);
     const taken = blobs.slice(0, Math.max(0, room));
     if (taken.length === 0) return;
+    reserved.current += taken.length;
     setAdding((n) => n + taken.length);
     const added: CapturedShot[] = [];
     for (const blob of taken) {
       try {
         added.push({ id: nextId.current++, blob: preset ? await compressImage(blob, preset) : blob });
       } catch {
-        toast.error('Ein Foto konnte nicht gelesen werden. Versuche ein anderes Foto.');
+        reserved.current--;
+        notify.error('Ein Foto konnte nicht gelesen werden. Versuche ein anderes Foto');
       }
     }
     setAdding((n) => n - taken.length);
@@ -96,25 +106,35 @@ export function PhotoCaptureSheet({
   }
 
   async function shoot() {
-    // A second tap while a photo is still being compressed, or past the limit, does nothing.
-    if (locked || full) return;
-    const blob = await capture.current?.();
-    if (!blob) return toast.error('Die Kamera liefert noch kein Bild.');
-    navigator.vibrate?.(30);
-    void add([blob]);
+    // A second tap while a photo is still being taken or compressed, or past the limit, does nothing.
+    if (locked || taking.current || reserved.current >= max) return;
+    taking.current = true;
+    try {
+      const blob = await capture.current?.();
+      if (!blob) return notify.error('Die Kamera liefert noch kein Bild');
+      navigator.vibrate?.(30);
+      await add([blob]);
+    } finally {
+      taking.current = false;
+    }
   }
 
   function remove(id: number) {
+    if (shots.some((x) => x.id === id)) reserved.current--;
     setShots((all) => all.filter((x) => x.id !== id));
     onRemoved?.(id);
   }
 
-  const strip = shots.length > 0 && (
-    <ul className="absolute inset-x-5 bottom-24 z-10 flex gap-3" aria-label="Fotos">
-      {shots.map((s, i) => (
-        <ShotThumb key={s.id} shot={s} index={i} disabled={busy} onRemove={() => remove(s.id)} />
-      ))}
-    </ul>
+  const strip = (absolute: boolean) => (
+    <PhotoStrip
+      tone="onPhoto"
+      className={absolute ? 'absolute inset-x-5 bottom-24 z-10' : undefined}
+      photos={shots.map((s) => ({ key: `shot:${s.id}`, blob: s.blob }))}
+      alt=""
+      max={max}
+      busy={busy}
+      onRemove={(key) => remove(Number(key.slice('shot:'.length)))}
+    />
   );
 
   return (
@@ -132,33 +152,16 @@ export function PhotoCaptureSheet({
         </Button>
       }
     >
-      <input
-        ref={library}
-        type="file"
-        accept="image/*"
-        multiple
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(e) => {
-          void add([...(e.target.files ?? [])]);
-          e.target.value = '';
-        }}
-      />
+      <FileInput ref={library} accept="image/*" multiple onFiles={(files) => void add(files)} />
       {camError ? (
-        <div className="relative grid min-h-[28rem] content-start gap-4 overflow-hidden rounded-2xl border p-4 pb-40">
-          <p role="alert" className="text-sm">
-            {CAM_ERRORS[camError]} Wähle die Fotos aus der Mediathek.
-          </p>
-          <Button
-            variant="outline"
-            className="h-20 flex-col gap-1"
+        <div className="relative min-h-[28rem]">
+          <CameraUnavailable
+            error={camError}
             disabled={busy || full}
-            onClick={() => library.current?.click()}
+            onLibrary={() => library.current?.click()}
           >
-            <Images className="size-6 text-primary" aria-hidden /> Aus Mediathek
-          </Button>
-          {strip}
+            {strip(false)}
+          </CameraUnavailable>
           {overlay}
         </div>
       ) : (
@@ -171,69 +174,32 @@ export function PhotoCaptureSheet({
           onTorchState={setTorch}
           onReady={onReady}
         >
-          {strip}
-          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between px-5 pb-4">
-            <Button
-              variant="secondary"
-              size="icon-lg"
-              className="rounded-xl bg-black/55 text-white hover:bg-black/70"
-              aria-label="Fotos aus der Mediathek"
-              disabled={busy || full}
-              onClick={() => library.current?.click()}
-            >
-              <Images className="size-6" aria-hidden />
-            </Button>
-            <button
-              type="button"
-              aria-label="Foto aufnehmen"
-              disabled={busy || full || !camReady}
-              onClick={() => void shoot()}
-              className="grid size-[4.5rem] touch-manipulation place-items-center rounded-full border-4 border-white/90 bg-white/20 backdrop-blur-sm transition-transform active:scale-95 disabled:opacity-40 focus-visible:ring-[3px] focus-visible:ring-white/60 focus-visible:outline-none motion-reduce:transition-none"
-            >
-              <span className="size-14 rounded-full bg-white" aria-hidden />
-            </button>
-            {torch ? <TorchButton torch={torch} /> : <span className="size-11" aria-hidden />}
-          </div>
+          {strip(true)}
+          <CameraControls
+            left={
+              <Button
+                variant="on-photo"
+                size="icon-lg"
+                aria-label="Fotos aus der Mediathek"
+                disabled={busy || full}
+                onClick={() => library.current?.click()}
+              >
+                <IconLibrary className="size-6" aria-hidden />
+              </Button>
+            }
+            shutter={
+              <ShutterButton
+                label="Foto aufnehmen"
+                disabled={busy || full || !camReady}
+                onClick={() => void shoot()}
+              />
+            }
+            right={torch && <TorchButton torch={torch} />}
+          />
           {overlay}
         </BarcodeScanner>
       )}
       <p className="mt-3 text-center text-sm text-muted-foreground">{hint}</p>
     </FullscreenOverlay>
-  );
-}
-
-function ShotThumb({
-  shot,
-  index,
-  disabled,
-  onRemove,
-}: {
-  shot: CapturedShot;
-  index: number;
-  disabled: boolean;
-  onRemove: () => void;
-}) {
-  const url = useObjectUrl(shot.blob, `shot:${shot.id}`);
-  return (
-    <li className="relative size-16 shrink-0">
-      {url && (
-        <img
-          src={url}
-          alt={`Foto ${index + 1}`}
-          className="size-16 rounded-xl border-2 border-white object-cover shadow-lg"
-        />
-      )}
-      {!disabled && (
-        <button
-          type="button"
-          aria-label={`Foto ${index + 1} entfernen`}
-          onClick={onRemove}
-          // Small on purpose (it sits on the photo); the invisible ring makes the touch target 44 px.
-          className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full border-2 border-white bg-neutral-800 text-white after:absolute after:-inset-2 focus-visible:ring-[3px] focus-visible:ring-white/60 focus-visible:outline-none"
-        >
-          <X className="size-3.5" strokeWidth={3} aria-hidden />
-        </button>
-      )}
-    </li>
   );
 }

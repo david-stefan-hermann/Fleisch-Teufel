@@ -1,4 +1,4 @@
-import { Copy, Trash2 } from 'lucide-react';
+import { IconCopy, IconDelete } from '@/components/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -97,12 +97,12 @@ export function SwipeToDelete({
           onDelete();
         }}
         className={cn(
-          'absolute inset-y-0 right-0 flex items-center justify-center bg-destructive text-white focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset',
+          'absolute inset-y-0 right-0 flex items-center justify-center bg-destructive text-destructive-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-destructive-foreground focus-visible:ring-inset',
           offset >= 0 && 'invisible',
         )}
         style={{ width: ACTION_WIDTH }}
       >
-        <Trash2 className="size-5" aria-hidden />
+        <IconDelete className="size-5" aria-hidden />
       </button>
       {onCopy && (
         <div
@@ -114,7 +114,7 @@ export function SwipeToDelete({
           )}
           style={{ width: Math.max(ACTION_WIDTH, offset) }}
         >
-          <Copy
+          <IconCopy
             className={cn(
               'size-5 transition-transform duration-150 motion-reduce:transition-none',
               copyArmed && 'scale-125',

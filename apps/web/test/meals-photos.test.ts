@@ -655,7 +655,7 @@ describe('AI review: re-analyze with the hint', () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(await d.aiQueue.get(first)).toMatchObject({
       status: 'failed',
-      error: 'Das Tagesbudget für die Foto-Analyse ist aufgebraucht. Morgen geht es weiter.',
+      error: 'Das Tagesbudget für die Foto-Analyse ist aufgebraucht. Morgen geht es weiter',
     });
     expect((await d.aiQueue.get(second))!.status).toBe('pending');
   });

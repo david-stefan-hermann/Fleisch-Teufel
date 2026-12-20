@@ -1,0 +1,116 @@
+/**
+ * Every icon of the app, by what it means (design system E21, E22, E23). Pages import from here, never
+ * from `lucide-react` (ESLint): an action or a thing has exactly one icon, and a new one is added here
+ * with a name that says what it is for.
+ *
+ * Sizes: 16 px (`size-4`, the default inside a `Button`) in text and buttons, 20 px (`size-5`) in rows,
+ * 24 px (`size-6`) in the header and in bars. "Speichern zur Wiederverwendung" is `IconSaveForReuse`,
+ * once saved `IconSaved`, without a word next to it.
+ */
+export type { LucideIcon as IconType } from 'lucide-react';
+
+// Actions. One icon per action in the whole app: never import another one for the same thing.
+export {
+  Plus as IconAdd,
+  Trash2 as IconDelete,
+  X as IconClose,
+  // Leaving a part out of this one logging (an ingredient, an activity): the X at the end of its row.
+  X as IconRemove,
+  Pencil as IconEdit,
+  MoreHorizontal as IconMore,
+  BookmarkPlus as IconSaveForReuse,
+  BookmarkCheck as IconSaved,
+  Copy as IconCopy,
+  ClipboardPaste as IconPaste,
+  ClipboardList as IconClipboard,
+  ClipboardX as IconClipboardClear,
+  Share as IconShare,
+  Download as IconDownload,
+  Upload as IconUpload,
+  RefreshCw as IconRefresh,
+  RotateCcw as IconReanalyze,
+  Search as IconSearch,
+  ArrowUp as IconSend,
+  ListChecks as IconSelect,
+  Eye as IconShow,
+  EyeOff as IconHide,
+  Play as IconPlay,
+  Pause as IconPause,
+  Flashlight as IconTorch,
+  Keyboard as IconKeyboard,
+  Mic as IconMic,
+  Camera as IconCamera,
+  Images as IconLibrary,
+  ImagePlus as IconPhotoAdd,
+  ScanBarcode as IconBarcode,
+  ScanText as IconLabel,
+  Calculator as IconCalculate,
+  LogIn as IconSignIn,
+  LogOut as IconSignOut,
+  History as IconHistory,
+} from 'lucide-react';
+
+// Direction and state.
+export {
+  ChevronLeft as IconBack,
+  ChevronRight as IconForward,
+  ChevronDown as IconExpand,
+  ChevronUpIcon as IconCollapse,
+  Check as IconCheck,
+  CheckCircle2 as IconDone,
+  CircleIcon as IconDot,
+  LoaderCircle as IconBusy,
+  TriangleAlert as IconWarning,
+  CircleAlert as IconError,
+  Info as IconInfo,
+  Cloud as IconSynced,
+  CloudOff as IconNotSynced,
+  WifiOff as IconOffline,
+  Globe as IconOnline,
+  Pin as IconPinned,
+  Bookmark as IconSavedItem,
+  TrendingUp as IconTrendUp,
+  TrendingDown as IconTrendDown,
+} from 'lucide-react';
+
+// Things of the app.
+export {
+  BookOpen as IconDiary,
+  BarChart3 as IconReports,
+  ChartLine as IconChart,
+  Menu as IconMenu,
+  Utensils as IconFood,
+  UtensilsCrossed as IconMeals,
+  Salad as IconOwnFood,
+  Salad as IconSaveAsFood,
+  ListPlus as IconMealGroup,
+  Dumbbell as IconTraining,
+  Footprints as IconSteps,
+  Scale as IconWeight,
+  Syringe as IconBolus,
+  Droplet as IconCreatine,
+  Target as IconGoal,
+  Sparkles as IconAi,
+  ImageIcon as IconPhoto,
+  ImageOff as IconPhotoMissing,
+  Scan as IconScanFrame,
+  PackageSearch as IconUnknownProduct,
+  Columns2 as IconCompare,
+  LayoutGrid as IconGallery,
+  Clock as IconTime,
+  CalendarDays as IconDate,
+  Moon as IconNight,
+  Sun as IconLight,
+  Sunrise as IconDayStart,
+  Monitor as IconScreen,
+  Palette as IconAppearance,
+  BellRing as IconReminder,
+  Database as IconData,
+  User as IconProfile,
+  UserCog as IconAccount,
+  PersonStanding as IconBody,
+  ListOrdered as IconMealNames,
+} from 'lucide-react';
+
+// Pictures of another program's buttons, shown inside a sentence (install steps).
+export { EllipsisVertical as IconChromeMenu, SquarePlus as IconHomeScreen } from 'lucide-react';

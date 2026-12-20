@@ -1,4 +1,5 @@
-import { Cloud, CloudOff, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { IconNotSynced, IconRefresh, IconSynced, IconWarning } from '@/components/icons';
+import { Spinner } from '@/components/Spinner';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSession } from '@/app/session';
 import { Button } from '@/components/ui/button';
@@ -61,25 +62,24 @@ export function SyncIndicator() {
   const spinning = tapped || s.status === 'syncing';
   const label = spinning ? 'Synchronisiere…' : syncLabel(s);
   const warn = s.status === 'error' || s.status === 'unauthorized' || (s.status === 'idle' && s.rejected > 0);
-  const Icon = spinning
-    ? LoaderCircle
-    : s.status === 'offline'
-      ? CloudOff
-      : warn
-        ? TriangleAlert
-        : s.pending
-          ? RefreshCw
-          : Cloud;
+  const Icon =
+    s.status === 'offline' ? IconNotSynced : warn ? IconWarning : s.pending ? IconRefresh : IconSynced;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      onClick={syncNow}
-      className={!spinning && warn ? 'text-warn-text' : 'text-muted-foreground'}
-    >
-      <Icon className={`size-6 ${spinning ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden />
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={label}
+        title={label}
+        onClick={syncNow}
+        className={!spinning && warn ? 'text-warn-text' : 'text-muted-foreground'}
+      >
+        {spinning ? <Spinner size={6} /> : <Icon className="size-6" aria-hidden />}
+      </Button>
+      {/* Always mounted, so a change is read; only errors and refusals, never each sync. */}
+      <span role="status" className="sr-only">
+        {!spinning && warn ? label : ''}
+      </span>
+    </>
   );
 }

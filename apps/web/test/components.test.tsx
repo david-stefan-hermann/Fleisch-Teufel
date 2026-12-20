@@ -14,6 +14,7 @@ import { BarcodeScanner, TorchButton, type TorchState } from '@/components/Barco
 import { CalorieRing } from '@/components/CalorieRing';
 import { labelErrorMessage } from '@/components/LabelCaptureSheet';
 import { ApiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { MacroBars } from '@/components/MacroBars';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { MacroSummary } from '@/features/diary/MacroSummary';
@@ -40,12 +41,12 @@ import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { TeufelIcon } from '@/components/TeufelIcon';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Wheel } from '@/components/Wheel';
-import { DurationWheel } from '@/components/DurationWheel';
+import { DurationField } from '@/components/DurationField';
 import type { DiaryDayMeal } from '@/db/diaryMeals';
 import { UserDb, type AiQueueItem } from '@/db/dexie';
 import { ViewportVars } from '@/hooks/useVisualViewport';
 import { fmtGrams, fmtPercent, NO_VALUE } from '@/lib/format';
-import { IngredientCard } from '@/features/meals/IngredientCard';
+import { MealItemCard } from '@/features/meals/IngredientCard';
 import type { ExerciseEntry, FoodEntry, MealItem } from '@ft/shared';
 
 // MealPhoto reads the database from the session; components here only need a throwaway one.
@@ -244,6 +245,49 @@ describe('MarqueeText', () => {
     expect(copy!.getAttribute('aria-hidden')).toBe('true');
     expect(box(container).style.getPropertyValue('--marquee-distance')).toBe('272px');
     expect(box(container).style.getPropertyValue('--marquee-duration')).toBe('12.5s');
+  });
+
+  it('runs two rounds and then stands cut off; a tap runs it once more and still reaches the control', () => {
+    layout(240);
+    const onOuter = vi.fn();
+    const { container } = render(
+      <button type="button" onClick={onOuter}>
+        <MarqueeText text="Kuchen bei Oma" />
+      </button>,
+    );
+    const track = () => container.querySelector<HTMLElement>('.marquee-track')!;
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    expect(box(container).hasAttribute('data-again')).toBe(false);
+
+    // A tap while it runs changes nothing but still reaches the button.
+    fireEvent.click(screen.getByText('Kuchen bei Oma', { selector: ':not([aria-hidden])' }));
+    expect(onOuter).toHaveBeenCalledTimes(1);
+    expect(box(container).hasAttribute('data-again')).toBe(false);
+
+    // The end of both rounds (the CSS runs two iterations): cut off, no copy.
+    fireEvent.animationEnd(track());
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+    expect(screen.getAllByText('Kuchen bei Oma')).toHaveLength(1);
+
+    // A tap runs one more round, and the button gets its click too.
+    fireEvent.click(screen.getByText('Kuchen bei Oma'));
+    expect(onOuter).toHaveBeenCalledTimes(2);
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    expect(box(container).hasAttribute('data-again')).toBe(true);
+    fireEvent.animationEnd(track());
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+  });
+
+  it('an animation ending inside the text does not stop it; a new name runs its two rounds', () => {
+    layout(240);
+    const { container, rerender } = render(<MarqueeText text="Kuchen bei Oma" />);
+    fireEvent.animationEnd(screen.getAllByText('Kuchen bei Oma')[0]!);
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    fireEvent.animationEnd(container.querySelector('.marquee-track')!);
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+    rerender(<MarqueeText text="Zweites Frühstück im Garten" />);
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    expect(box(container).hasAttribute('data-again')).toBe(false);
   });
 
   it('with reduced motion a long name is cut off: no run, no copy', () => {
@@ -821,11 +865,11 @@ describe('NutrientEditor', () => {
         onChange={() => {}}
         onResetKcal={() => {}}
         targets={{ micros }}
-        error="Kalorien oder Makros angeben."
+        error="Kalorien oder Makros angeben"
         defaultMicrosOpen
       />,
     );
-    expect(screen.getByText('Kalorien oder Makros angeben.')).toBeTruthy();
+    expect(screen.getByText('Kalorien oder Makros angeben')).toBeTruthy();
     expect(screen.queryByText('aus den Makros berechnet')).toBeNull();
     expect(input('nf-kcal').getAttribute('aria-invalid')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Alle 10 Nährstoffe' }));
@@ -1208,33 +1252,34 @@ describe('torch', () => {
   it('hands the torch to the parent overlay as an icon toggle', async () => {
     const applyConstraints = fakeCamera(true);
     render(<Overlay />);
-    const button = await screen.findByRole('button', { name: 'Licht einschalten' });
+    const button = await screen.findByRole('button', { name: 'Licht' });
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(screen.getAllByRole('button')).toHaveLength(1); // no second toggle from the scanner
-    expect(button.className).toContain('bg-black/55');
+    // The on-photo variant draws the pressed state (inverted white circle) from aria-pressed.
+    expect(button.className).toContain('bg-scrim/55');
+    expect(button.className).toContain('aria-pressed:bg-on-photo');
+    expect(button.className).toContain('rounded-full');
     fireEvent.click(button);
     expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ torch: true }] });
-    const on = await screen.findByRole('button', { name: 'Licht ausschalten' });
-    expect(on.getAttribute('aria-pressed')).toBe('true');
-    // On: inverted white circle, same flashlight icon (the icon shows the state, not the action).
-    expect(on.className).toContain('bg-white');
-    expect(on.className).toContain('rounded-full');
+    await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('true'));
+    // Same name and the same flashlight icon in both states (the icon shows the state, not the action).
+    const on = screen.getByRole('button', { name: 'Licht', pressed: true });
     expect(on.querySelector('.lucide-flashlight')).not.toBeNull();
     expect(on.querySelector('.lucide-flashlight-off')).toBeNull();
     fireEvent.click(on);
-    expect(await screen.findByRole('button', { name: 'Licht einschalten' })).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Licht' }).getAttribute('aria-pressed')).toBe('false'),
+    );
   });
 
   it('stays off when the camera refuses the torch', async () => {
     const applyConstraints = fakeCamera(true, true);
     render(<Overlay />);
-    const button = await screen.findByRole('button', { name: 'Licht einschalten' });
+    const button = await screen.findByRole('button', { name: 'Licht' });
     fireEvent.click(button);
     await waitFor(() => expect(applyConstraints).toHaveBeenCalled());
     await act(async () => {});
-    expect(screen.getByRole('button', { name: 'Licht einschalten' }).getAttribute('aria-pressed')).toBe(
-      'false',
-    );
+    expect(screen.getByRole('button', { name: 'Licht' }).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('reports no torch when the camera has none', async () => {
@@ -1248,7 +1293,7 @@ describe('torch', () => {
   it('shows its own toggle top right without a parent overlay', async () => {
     fakeCamera(true);
     render(<BarcodeScanner onDetected={() => {}} onError={() => {}} />);
-    const button = await screen.findByRole('button', { name: 'Licht einschalten' });
+    const button = await screen.findByRole('button', { name: 'Licht' });
     expect(button.className).toContain('top-3');
   });
 });
@@ -1424,7 +1469,7 @@ describe('ingredient amount wheel', () => {
     const [item, setItem] = useState(grams ? { ...oats, quantity: grams, grams } : oats);
     return (
       <>
-        <IngredientCard
+        <MealItemCard
           item={item}
           removable
           targets={targetsForDate([], '2026-10-09')}
@@ -1446,7 +1491,7 @@ describe('ingredient amount wheel', () => {
     const onCommit = vi.fn();
     render(<Card onCommit={onCommit} />);
     expect(wheel().getAttribute('aria-valuenow')).toBe('80');
-    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
+    fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
     expect(wheel().getAttribute('aria-valuenow')).toBe('85');
     expect(onCommit).toHaveBeenLastCalledWith(85);
     expect((screen.getByLabelText('Menge') as HTMLInputElement).value).toBe('85');
@@ -1461,11 +1506,11 @@ describe('ingredient amount wheel', () => {
     fireEvent.change(screen.getByLabelText('Menge'), { target: { value: '137' } });
     expect(wheel().getAttribute('aria-valuenow')).toBe('137');
     expect(wheel().getAttribute('aria-valuetext')).toBe('137');
-    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
+    fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
     expect(wheel().getAttribute('aria-valuenow')).toBe('140');
-    fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
+    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
     expect(wheel().getAttribute('aria-valuenow')).toBe('137');
-    fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
+    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
     expect(wheel().getAttribute('aria-valuenow')).toBe('135');
     // Beyond the raster of the wheel: typed only, shown as its last row.
     fireEvent.change(screen.getByLabelText('Menge'), { target: { value: '3050' } });
@@ -1482,7 +1527,7 @@ describe('ingredient amount wheel', () => {
     expect((screen.getByLabelText('Menge') as HTMLInputElement).value).toBe('5,25');
     expect(screen.getByText('= 78,8 g')).toBeTruthy();
     // Portions turn in halves.
-    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
+    fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
     expect(onCommit).toHaveBeenLastCalledWith(5.5);
   });
 
@@ -1491,7 +1536,7 @@ describe('ingredient amount wheel', () => {
     render(<Card onCommit={onCommit} />);
     fireEvent.change(screen.getByLabelText('Menge'), { target: { value: '12000' } });
     expect(onCommit).not.toHaveBeenCalled();
-    expect(screen.getByText('Höchstens 9.999 g.')).toBeTruthy();
+    expect(screen.getByText('Höchstens 9.999 g')).toBeTruthy();
   });
 
   it('follows an amount changed from outside (Gesamtmenge)', () => {
@@ -1521,7 +1566,7 @@ describe('ingredient amount wheel', () => {
     function Bar({ onCommit }: { onCommit: (q: number, label: string | null) => void }) {
       const [item, setItem] = useState(bar);
       return (
-        <IngredientCard
+        <MealItemCard
           item={item}
           removable
           targets={targetsForDate([], '2026-10-09')}
@@ -1578,22 +1623,11 @@ describe('ingredient amount wheel', () => {
   });
 });
 
-describe('DurationWheel', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-  });
-
+describe('DurationField', () => {
   function Duration({ initial, onCommit }: { initial: number; onCommit: (m: number | null) => void }) {
     const [m, setM] = useState<number | null>(initial);
     return (
-      <DurationWheel
+      <DurationField
         name="Radfahren"
         value={m}
         onCommit={(v) => {
@@ -1603,45 +1637,35 @@ describe('DurationWheel', () => {
       />
     );
   }
-  const wheel = () => screen.getByRole('slider', { name: 'Dauer Radfahren' });
-  const rows = () => [...wheel().children].map((o) => o.textContent);
+  const chip = (name: string) =>
+    within(screen.getByRole('group', { name: 'Dauer Radfahren schnell wählen' })).getByRole('button', {
+      name,
+    });
 
-  it('shows hours from an hour on and turns in 5 then 15 minute steps', () => {
-    const onCommit = vi.fn();
-    render(<Duration initial={75} onCommit={onCommit} />);
-    expect(screen.getByText('1 Std. 15 Min.')).toBeTruthy();
-    fireEvent.keyDown(wheel(), { key: 'ArrowDown' });
-    expect(onCommit).toHaveBeenLastCalledWith(80);
-    fireEvent.keyDown(wheel(), { key: 'End' });
-    expect(onCommit).toHaveBeenLastCalledWith(360);
-    expect(screen.getByText('6 Std.')).toBeTruthy();
-  });
-
-  it('opens a minute field with "Genau eingeben"; a typed duration gets its own row', () => {
+  it('a chip sets the duration and shows as chosen; the field follows', () => {
     const onCommit = vi.fn();
     render(<Duration initial={45} onCommit={onCommit} />);
-    const toggle = screen.getByRole('button', { name: 'Genau eingeben' });
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(screen.queryByLabelText('Dauer in Minuten')).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    const field = screen.getByLabelText('Dauer in Minuten');
-    fireEvent.change(field, { target: { value: '47' } });
-    expect(onCommit).toHaveBeenLastCalledWith(47);
-    expect(rows()).toContain('47 Min.');
-    expect(wheel().getAttribute('aria-valuenow')).toBe('47');
-    fireEvent.change(field, { target: { value: '2000' } });
-    expect(onCommit).toHaveBeenLastCalledWith(null);
-    expect(screen.getByText('Höchstens 1.440 Minuten.')).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(screen.queryByLabelText('Dauer in Minuten')).toBeNull();
+    expect(chip('45 Min.').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(chip('120 Min.'));
+    expect(onCommit).toHaveBeenLastCalledWith(120);
+    expect(chip('120 Min.').getAttribute('aria-pressed')).toBe('true');
+    expect(chip('45 Min.').getAttribute('aria-pressed')).toBe('false');
+    expect((screen.getByLabelText('Dauer') as HTMLInputElement).value).toBe('120');
   });
 
-  it('shows a stored duration off the raster on the wheel with the field closed', () => {
-    render(<Duration initial={47} onCommit={() => {}} />);
-    expect(wheel().getAttribute('aria-valuenow')).toBe('47');
-    expect(rows().slice(8, 11)).toEqual(['45 Min.', '47 Min.', '50 Min.']);
-    expect(screen.queryByLabelText('Dauer in Minuten')).toBeNull();
+  it('the field takes any duration and refuses one that is too long', () => {
+    const onCommit = vi.fn();
+    render(<Duration initial={45} onCommit={onCommit} />);
+    const field = screen.getByLabelText('Dauer');
+    fireEvent.change(field, { target: { value: '47' } });
+    expect(onCommit).toHaveBeenLastCalledWith(47);
+    expect(chip('45 Min.').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.change(field, { target: { value: '2000' } });
+    expect(onCommit).toHaveBeenLastCalledWith(null);
+    fireEvent.blur(field);
+    expect(screen.getByText('Höchstens 1.440 Minuten')).toBeTruthy();
+    fireEvent.click(chip('10 Min.'));
+    expect(screen.queryByText('Höchstens 1.440 Minuten')).toBeNull();
   });
 });
 
@@ -1853,7 +1877,7 @@ describe('HintField (analysis hint growing with its text)', () => {
       const [v, setV] = useState('');
       return (
         <>
-          <HintField aria-label="Hinweis" value={v} onChange={(e) => setV(e.target.value)} />
+          <HintField label="Hinweis" value={v} onChange={setV} />
           <button type="button" onClick={() => setV('x'.repeat(300))}>
             Chip
           </button>
@@ -1877,7 +1901,7 @@ describe('HintField (analysis hint growing with its text)', () => {
     const { container, rerender } = render(<HintCount length={799} />);
     expect(container.textContent).toBe('');
     rerender(<HintCount length={850} />);
-    expect(container.textContent).toBe('850 von 1.000 Zeichen');
+    expect(container.textContent).toBe('850 von höchstens 1.000 Zeichen');
   });
 });
 
@@ -1943,14 +1967,17 @@ describe('useClipboard', () => {
         kind: 'training',
         name: 'Radfahren',
         parts: [],
-        copiedAt: Date.now() - CLIPBOARD_TTL_MS + 200,
+        // 2.5 s left: enough for the first render to show it even on a loaded machine (200 ms was not).
+        copiedAt: Date.now() - CLIPBOARD_TTL_MS + 2500,
       },
     });
     render(<Shown />);
     expect(await screen.findByText('Radfahren')).toBeTruthy();
-    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined(), { timeout: 5000 });
+    await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined(), {
+      timeout: 10_000,
+    });
     expect(await screen.findByText('leer')).toBeTruthy();
-  });
+  }, 15_000);
 
   it('removes content that had expired before the app opened', async () => {
     await sessionDb.kv.put({
@@ -2043,7 +2070,7 @@ describe('SaveTrainingDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Als neues Training speichern' }));
     const name = screen.getByLabelText('Name') as HTMLInputElement;
     fireEvent.change(name, { target: { value: 'Gym kurz' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Training speichern' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('Gym kurz', 'new'));
   });
 
@@ -2211,7 +2238,8 @@ describe('DayShareImage', () => {
     render(<DayShareImage data={data({ food: true, training: false, note: false })} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Montag, 2. November 2026' })).toBeTruthy();
     expect(screen.getByText('Ziel')).toBeTruthy();
-    const meals = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    // Title and its `meta` (the kcal) share the header line of the card.
+    const meals = screen.getAllByRole('heading', { level: 2 }).map((h) => h.parentElement?.textContent);
     expect(meals).toEqual(['Frühstück260 kcal', 'Abendessen695 kcal']);
     // The group is closed: its name and the count, not its items.
     expect(screen.getByText('Skyr mit Beeren')).toBeTruthy();
@@ -2255,7 +2283,8 @@ describe('DayShareImage', () => {
         }}
       />,
     );
-    const meals = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    // Title and its `meta` (the kcal) share the header line of the card.
+    const meals = screen.getAllByRole('heading', { level: 2 }).map((h) => h.parentElement?.textContent);
     expect(meals).toEqual([
       'Snacks78 kcal',
       'Snacks126 kcal',
@@ -2336,7 +2365,7 @@ describe('DayShareImage', () => {
 
 describe('labelErrorMessage', () => {
   it('names the label limit for too many photos', () => {
-    expect(labelErrorMessage(new ApiError(400, 'too_many_images'))).toBe('Höchstens 5 Fotos je Etikett.');
+    expect(labelErrorMessage(new ApiError(400, 'too_many_images'))).toBe('Höchstens 5 Fotos je Etikett');
   });
 });
 
@@ -2425,88 +2454,144 @@ describe('diary meal cards', () => {
       expect(within(card).getByRole('link', { name }).getAttribute('href')).toContain('dm=new');
   });
 
-  it('a tap on the time opens the time dialog; the night is offered only from 00:00 to 04:59', async () => {
-    renderCard(meal());
-    fireEvent.click(await screen.findByRole('button', { name: 'Mittagessen um 12:35, Uhrzeit ändern' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('heading', { name: 'Mittagessen' })).toBeTruthy();
-    const hour = within(dialog).getByRole('listbox', { name: 'Stunde' });
-    expect(within(hour).getByRole('option', { selected: true }).textContent).toBe('12');
-    expect(within(dialog).queryByRole('radio', { name: /^Nacht auf/ })).toBeNull();
-    expect(
-      (within(dialog).getByRole('button', { name: 'Änderungen übernehmen' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+  /** The time field over the time text: the picker confirmed (or Enter, a tap elsewhere) is a blur. */
+  async function pickTime(name: RegExp | string, value: string) {
+    const field = (await screen.findByLabelText(name)) as HTMLInputElement;
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value } });
+    act(() => field.blur());
+    return field;
+  }
+  const stored = () => sessionDb.diaryMeals.get('meal-1');
 
-    fireEvent.keyDown(hour, { key: 'Home' });
-    const night = await within(dialog).findByRole('radio', { name: 'Nacht auf Fr.' });
-    expect(within(dialog).getByRole('radio', { name: 'Do., 19. Nov.' }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    fireEvent.click(night);
-    expect(night.getAttribute('aria-checked')).toBe('true');
-
-    // Five o'clock is the meal's own day again: the choice is gone and reset.
-    for (let i = 0; i < 5; i++) fireEvent.keyDown(hour, { key: 'ArrowDown' });
-    await waitFor(() => expect(within(dialog).queryByRole('radio', { name: /^Nacht auf/ })).toBeNull());
-    fireEvent.keyDown(hour, { key: 'Home' });
-    expect(
-      (await within(dialog).findByRole('radio', { name: 'Nacht auf Fr.' })).getAttribute('aria-checked'),
-    ).toBe('false');
-  });
-
-  it('a meal of the night after its day carries a moon and opens with the night chosen', async () => {
+  it('a tap on the time is the time field itself, with the moon of a night meal beside it', async () => {
     renderCard(meal({ eatenAt: new Date(2026, 10, 20, 0, 30).getTime(), night: true }));
-    const time = await screen.findByRole('button', {
-      name: 'Mittagessen um 00:30, Nacht auf Fr., Uhrzeit ändern',
-    });
-    expect(time.parentElement!.textContent).toBe('00:30Fr.');
-    fireEvent.click(time);
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('radio', { name: 'Nacht auf Fr.' }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
-    expect(
-      within(within(dialog).getByRole('listbox', { name: 'Minute' })).getByRole('option', { selected: true })
-        .textContent,
-    ).toBe('30');
+    const field = (await screen.findByLabelText(
+      'Mittagessen um 00:30, Nacht auf Fr., Uhrzeit ändern',
+    )) as HTMLInputElement;
+    expect(field.type).toBe('time');
+    expect(field.value).toBe('00:30');
+    expect(field.closest('label')!.parentElement!.textContent).toBe('00:30Fr.');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('"Änderungen übernehmen" sets the time of the meal and marks it as set by hand', async () => {
+  it('a changed time is saved once when the field is left, marked as set by hand, with undo', async () => {
+    const undo = vi.spyOn(notify, 'undo');
     renderCard(meal());
-    fireEvent.click(await screen.findByRole('button', { name: /Uhrzeit ändern/ }));
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.keyDown(within(dialog).getByRole('listbox', { name: 'Stunde' }), { key: 'ArrowDown' });
-    fireEvent.keyDown(within(dialog).getByRole('listbox', { name: 'Minute' }), { key: 'Home' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Änderungen übernehmen' }));
+    const field = (await screen.findByLabelText(/Uhrzeit ändern/)) as HTMLInputElement;
+    act(() => field.focus());
+    // Turning the wheel or typing changes the field: nothing is written yet.
+    fireEvent.change(field, { target: { value: '13:00' } });
+    fireEvent.change(field, { target: { value: '13:05' } });
+    expect(screen.getByText('13:05')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await stored()).toBeUndefined();
+    act(() => field.blur());
     await waitFor(async () =>
-      expect(await sessionDb.diaryMeals.get('meal-1')).toMatchObject({
-        eatenAt: new Date(2026, 10, 19, 13, 0).getTime(),
+      expect(await stored()).toMatchObject({
+        eatenAt: new Date(2026, 10, 19, 13, 5).getTime(),
         timeEdited: true,
         bolus: null,
       }),
     );
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(undo.mock.calls[0]![0]).toBe('„Mittagessen“ auf 13:05 geändert');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // "Rückgängig" brings back the old time and the old `timeEdited`.
+    undo.mock.calls[0]![1]();
+    await waitFor(async () =>
+      expect(await stored()).toMatchObject({
+        eatenAt: new Date(2026, 10, 19, 12, 35).getTime(),
+        timeEdited: false,
+      }),
+    );
   });
 
-  it('"Änderungen übernehmen" waits for a change of what the dialog shows, not of the seconds', async () => {
+  it('Enter saves like leaving the field', async () => {
+    const undo = vi.spyOn(notify, 'undo');
+    renderCard(meal());
+    const field = (await screen.findByLabelText(/Uhrzeit ändern/)) as HTMLInputElement;
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: '14:10' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+    expect((await stored())?.eatenAt).toBe(new Date(2026, 10, 19, 14, 10).getTime());
+  });
+
+  it('an unchanged time saves nothing and shows no toast, also with seconds in the stored time', async () => {
+    const undo = vi.spyOn(notify, 'undo');
     // The time of the first entry: never a whole minute.
     renderCard(meal({ eatenAt: new Date(2026, 10, 19, 12, 35, 27, 431).getTime() }));
-    fireEvent.click(await screen.findByRole('button', { name: /Uhrzeit ändern/ }));
-    const dialog = await screen.findByRole('dialog');
-    const apply = () =>
-      within(dialog).getByRole('button', { name: 'Änderungen übernehmen' }) as HTMLButtonElement;
-    expect(apply().disabled).toBe(true);
-    const hour = within(dialog).getByRole('listbox', { name: 'Stunde' });
-    fireEvent.keyDown(hour, { key: 'ArrowDown' });
-    await waitFor(() => expect(apply().disabled).toBe(false));
-    fireEvent.keyDown(hour, { key: 'ArrowUp' });
-    await waitFor(() => expect(apply().disabled).toBe(true));
+    const field = (await screen.findByLabelText(/Uhrzeit ändern/)) as HTMLInputElement;
+    act(() => field.focus());
+    act(() => field.blur());
+    // Turned away and back before the picker closed.
+    await pickTime(/Uhrzeit ändern/, '12:35');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await stored()).toBeUndefined();
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('Escape takes the typed time back and saves nothing', async () => {
+    const undo = vi.spyOn(notify, 'undo');
+    renderCard(meal());
+    const field = (await screen.findByLabelText(/Uhrzeit ändern/)) as HTMLInputElement;
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: '18:00' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(field.value).toBe('12:35');
+    expect(await stored()).toBeUndefined();
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('only a time before the day start asks for the night, and saves on the choice', async () => {
+    const undo = vi.spyOn(notify, 'undo');
+    renderCard(meal());
+    // 05:35 is the meal's own day: saved at once, no question.
+    await pickTime(/Uhrzeit ändern/, '05:35');
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await pickTime(/Uhrzeit ändern/, '00:35');
+    const dialog = await screen.findByRole('dialog', { name: 'Mittagessen um 00:35' });
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(within(dialog).queryByRole('button', { name: 'Änderungen übernehmen' })).toBeNull();
+    expect(within(dialog).getByRole('radio', { name: 'Do., 19. Nov.' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Nacht auf Fr.' }));
+    // The question closes at once; the save (and its toast) follow.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(undo).toHaveBeenCalledTimes(2));
+    expect((await stored())?.eatenAt).toBe(new Date(2026, 10, 20, 0, 35).getTime());
+  });
+
+  it('the night question: the day keeps the meal on its date, "Abbrechen" saves nothing', async () => {
+    const undo = vi.spyOn(notify, 'undo');
+    renderCard(meal());
+    await pickTime(/Uhrzeit ändern/, '01:10');
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await stored()).toBeUndefined();
+    expect(undo).not.toHaveBeenCalled();
+
+    await pickTime(/Uhrzeit ändern/, '01:10');
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Do., 19. Nov.' }));
+    await waitFor(async () =>
+      expect(await stored()).toMatchObject({
+        eatenAt: new Date(2026, 10, 19, 1, 10).getTime(),
+        timeEdited: true,
+      }),
+    );
   });
 
   it('the time of a meal of waiting analyses only cannot be changed', async () => {
     const waiting = { localId: 1 } as unknown as AiQueueItem;
     renderCard(meal({ entries: [], pending: [waiting] }));
     expect(await screen.findByText('12:35')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Uhrzeit ändern/ })).toBeNull();
+    expect(screen.queryByLabelText(/Uhrzeit ändern/)).toBeNull();
   });
 
   it('"Mahlzeit hinzufügen" starts a new meal', async () => {
@@ -2517,20 +2602,8 @@ describe('diary meal cards', () => {
 });
 
 describe('TotalAmount', () => {
-  beforeEach(() => {
-    // Radix Slider measures its thumb.
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-  });
   afterEach(() => {
     cleanup();
-    vi.unstubAllGlobals();
   });
 
   function Harness({ onCommit }: { onCommit: (f: number) => void }) {
@@ -2541,7 +2614,6 @@ describe('TotalAmount', () => {
         scale={scale}
         baseGrams={640}
         label="Gegessen gesamt"
-        onChange={setScale}
         onCommit={(f) => {
           setScale(f);
           onCommit(f);
@@ -2550,7 +2622,7 @@ describe('TotalAmount', () => {
     );
   }
 
-  it('typed grams set the factor, also below the slider; the slider stays at its end', () => {
+  it('typed grams set any factor and the percentage shows it', () => {
     const onCommit = vi.fn();
     render(<Harness onCommit={onCommit} />);
     const field = screen.getByLabelText('Gegessen gesamt');
@@ -2558,9 +2630,7 @@ describe('TotalAmount', () => {
     fireEvent.change(field, { target: { value: '120' } });
     expect(onCommit).toHaveBeenLastCalledWith(0.1875);
     expect(screen.getByText('19 %', { selector: 'output' })).toBeTruthy();
-    const thumb = screen.getByRole('slider', { name: 'Gesamtmenge skalieren' });
-    expect(thumb.getAttribute('aria-valuenow')).toBe('0.25');
-    expect(thumb.getAttribute('aria-valuetext')).toBe(fmtPercent(0.1875));
+    expect(screen.queryByRole('slider')).toBeNull();
   });
 
   it('refuses more than 9 999 g and follows the quick factors', () => {
@@ -2568,12 +2638,13 @@ describe('TotalAmount', () => {
     render(<Harness onCommit={onCommit} />);
     const field = screen.getByLabelText('Gegessen gesamt') as HTMLInputElement;
     fireEvent.change(field, { target: { value: '10000' } });
-    expect(screen.getByText('Höchstens 9.999 g.')).toBeTruthy();
+    fireEvent.blur(field);
+    expect(screen.getByText('Höchstens 9.999 g')).toBeTruthy();
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: fmtPercent(0.5) }));
     expect(onCommit).toHaveBeenLastCalledWith(0.5);
     expect(field.value).toBe('320');
-    expect(screen.queryByText('Höchstens 9.999 g.')).toBeNull();
+    expect(screen.queryByText('Höchstens 9.999 g')).toBeNull();
   });
 });
 

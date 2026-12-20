@@ -24,7 +24,7 @@ const MIN_MARK_PX = 7;
 const MARK_STEPS = [0.01, 0.05, 0.1, 0.5, 1];
 
 /** Decimals a value on the raster needs: 80,05 for 0,05 and 0,01, 80,1 for 0,1. */
-export const tapeDecimals = (step: number) => (step >= 0.1 ? 1 : 2);
+const tapeDecimals = (step: number) => (step >= 0.1 ? 1 : 2);
 
 /**
  * An endless measuring tape with a fixed pointer in the middle (weight entry). Drag or swipe it
@@ -157,7 +157,7 @@ export function TapeMeasure({
       onWheel={onWheel}
       onKeyDown={onKeyDown}
       className={cn(
-        'relative h-[68px] cursor-grab touch-pan-y overflow-hidden rounded-xl border bg-card select-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/25 focus-visible:outline-none active:cursor-grabbing',
+        'relative h-[68px] cursor-grab touch-pan-y overflow-hidden rounded-lg border bg-card select-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none active:cursor-grabbing',
         className,
       )}
     >
@@ -188,7 +188,7 @@ export function TapeMeasure({
         ))}
       </div>
       {/* Fixed pointer: a triangle on top of a line. */}
-      <div className="pointer-events-none absolute top-0 left-1/2 h-10 w-0.5 -translate-x-1/2 rounded-b-sm bg-primary" />
+      <div className="pointer-events-none absolute top-0 left-1/2 h-10 w-0.5 -translate-x-1/2 rounded-b-full bg-primary" />
       <div
         className="pointer-events-none absolute top-0 left-1/2 size-0 -translate-x-1/2 border-x-[6px] border-t-[7px] border-x-transparent border-t-primary"
         aria-hidden

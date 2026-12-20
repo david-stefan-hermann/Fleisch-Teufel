@@ -1,9 +1,10 @@
 import { MAX_LABEL_PHOTOS, type AiLabelResult } from '@ft/shared';
-import { Check } from 'lucide-react';
+import { IconCheck } from '@/components/icons';
 import { useCallback, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { notify } from '@/lib/notify';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { detectBarcodeInImage } from '@/components/BarcodeScanner';
+import { PhotoBadge } from '@/components/PhotoBadge';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import type { CapturedShot } from '@/features/ai/types';
 import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
@@ -12,15 +13,15 @@ import { ApiError, endpoints, errorMessage, OfflineError } from '@/lib/api';
 const LABEL_STEPS = ['Suche die Nährwerttabelle', 'Lese die Werte ab', 'Prüfe den Barcode'] as const;
 
 const UNREADABLE =
-  'Das Etikett konnte nicht gelesen werden. Versuche ein schärferes Foto der Nährwerttabelle.';
+  'Das Etikett konnte nicht gelesen werden. Versuche ein schärferes Foto der Nährwerttabelle';
 
 /** Error toast of the label call (I7); offline and limits get the texts of the meal analysis. */
 export function labelErrorMessage(e: unknown): string {
   if (e instanceof ApiError && ['no_label', 'no_result', 'refused'].includes(e.code)) return UNREADABLE;
   if (e instanceof ApiError && e.code === 'too_many_images')
-    return `Höchstens ${MAX_LABEL_PHOTOS} Fotos je Etikett.`;
+    return `Höchstens ${MAX_LABEL_PHOTOS} Fotos je Etikett`;
   if (e instanceof ApiError && e.code === 'too_many_requests')
-    return 'Zu viele Analysen in kurzer Zeit. Versuche es in ein paar Minuten erneut.';
+    return 'Zu viele Analysen in kurzer Zeit. Versuche es in ein paar Minuten erneut';
   return errorMessage(e);
 }
 
@@ -74,8 +75,8 @@ export function LabelCaptureSheet({
       onResult(label, code);
     } catch (e) {
       if (controller.signal.aborted) return;
-      if (e instanceof OfflineError || e instanceof ApiError) toast.error(labelErrorMessage(e));
-      else toast.error('Ein Foto konnte nicht gelesen werden. Versuche ein anderes Foto.');
+      if (e instanceof OfflineError || e instanceof ApiError) notify.error(labelErrorMessage(e));
+      else notify.error('Ein Foto konnte nicht gelesen werden. Versuche ein anderes Foto');
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -106,11 +107,14 @@ export function LabelCaptureSheet({
       onLiveCode={onLiveCode}
       overlay={
         <>
-          {code && (
-            <p className="absolute top-3 left-1/2 z-10 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/60 px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-white">
-              <Check className="size-4 text-good-text" strokeWidth={2.5} aria-hidden /> Barcode {code} erkannt
-            </p>
-          )}
+          {/* Always mounted, so screen readers announce the chip when a code is found. */}
+          <div role="status">
+            {code && (
+              <PhotoBadge className="absolute top-3 left-1/2 z-10 -translate-x-1/2">
+                <IconCheck className="text-good-text" strokeWidth={2.5} aria-hidden /> Barcode {code} erkannt
+              </PhotoBadge>
+            )}
+          </div>
           {busy && <AnalyzingOverlay title="Lese Etikett…" steps={LABEL_STEPS} />}
         </>
       }

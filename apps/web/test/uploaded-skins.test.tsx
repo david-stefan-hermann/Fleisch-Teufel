@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { UploadedSkins } from '@/features/assistant/skins/UploadedSkins';
+import { AssistantAppearanceSection as UploadedSkins } from '@/features/assistant/skins/UploadedSkins';
 import { setAssistantSkin } from '@/lib/appearance';
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -70,7 +70,7 @@ describe('uploaded figures known only from the server', () => {
     expect(fetches).toBe(1);
     expect(localStorage.getItem('ft.assistant.skin')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Testfigur/, pressed: false }));
+    fireEvent.click(screen.getByRole('radio', { name: /Testfigur/, checked: false }));
     await waitFor(() => expect(localStorage.getItem('ft.assistant.skin')).toBe('pack-1'));
     expect(fetches).toBe(1);
   });
@@ -79,7 +79,7 @@ describe('uploaded figures known only from the server', () => {
     let open!: () => void;
     gate = new Promise((r) => (open = r));
     render(<UploadedSkins />);
-    const tile = await screen.findByRole('button', { name: /Testfigur/, pressed: false });
+    const tile = await screen.findByRole('radio', { name: /Testfigur/, checked: false });
     await waitFor(() => expect(fetches).toBe(1));
     fireEvent.click(tile);
     open();

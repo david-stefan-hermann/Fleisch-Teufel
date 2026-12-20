@@ -30,8 +30,21 @@ export default defineConfig({
     {
       // Real WebKit engine for iOS-specific layout checks (`playwright install webkit`).
       name: 'webkit-iphone',
-      testMatch: /ios-layout/,
-      use: { ...devices['iPhone 15'] },
+      testMatch: /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll/,
+      use: {
+        ...devices['iPhone 15'],
+        launchOptions: {
+          // WebKit's Linux memory pressure monitor reads the cgroup of the whole container
+          // (memory.current against memory.max, page cache and every other process included). Near
+          // the limit it sends "critical" pressure, and the WPE web process of a page under the
+          // masked devil pattern (`.page-pattern`) then deadlocks for good: no frame, no timer, no
+          // evaluate, until the test times out. Reproduced with a memory ballast (5 of 5 hung) and
+          // gone with the monitor off (4 of 4 green), a blank page survives either way (plan
+          // 2026-12-designsystem-umstellung, "Endprüfung E2E"). The checks stay the same; only the
+          // browser stops reacting to memory other processes of the container hold.
+          env: { ...process.env, WEBKIT_DISABLE_MEMORY_PRESSURE_MONITOR: '1' },
+        },
+      },
     },
     {
       // A computer: the wide history view (`/progress/verlauf`).

@@ -82,7 +82,7 @@ import {
 } from '@/db/trainingDraft';
 import { createBackup, parseBackup, restoreBackup } from '@/db/backup';
 import { completeDays, openDays, openPastDays, reopenDays, saveDayNote } from '@/db/notes';
-import { DEFAULT_SETTINGS, saveSettings } from '@/db/settings';
+import { saveSettings } from '@/db/settings';
 import { deleteRecord, patchRecord, restoreRecord, saveRecord, upsertRecord } from '@/db/write';
 import { localOnlyData } from '@/db/localOnly';
 import { storePhoto } from '@/db/photos';
@@ -665,7 +665,7 @@ describe('local writes', () => {
     expect((await d.meals.get(mealId))!.photoId).toBe(meal!.photoId);
   });
 
-  it('brings back a saved AI meal that was deleted before logging', async () => {
+  it('never revives a saved AI meal deleted before logging: the items become a named group', async () => {
     const d = db();
     const food = {
       id: 'bls:S',
@@ -689,8 +689,11 @@ describe('local writes', () => {
       { date: '2026-10-07', meal: 1 },
       { analysisId: 'a3' },
     );
-    expect((await d.meals.get(mealId))!.deleted).toBe(false);
-    expect(await d.foodEntries.count()).toBe(1);
+    expect((await d.meals.get(mealId))!.deleted).toBe(true);
+    expect(await d.meals.count()).toBe(1);
+    const entries = await d.foodEntries.toArray();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ mealId: null, groupName: 'Salat', aiAnalysisId: 'a3' });
   });
 
   it('saves the entries of a diary meal as a reusable meal (item fields only)', async () => {
@@ -1687,16 +1690,14 @@ describe('settings, notes and onboarding writes', () => {
       macroPlan: null,
     };
     const target = { kcal: 1800, proteinG: 110, fatG: 60, carbsG: 200 };
-    await saveOnboarding(d, { base: DEFAULT_SETTINGS, profile, weightKg: 70, target, today: '2026-10-01' });
+    await saveOnboarding(d, { profile, weightKg: 70, target, today: '2026-10-01' });
     expect(await d.weightEntries.get(dayId.weight('2026-10-01'))).toMatchObject({ kg: 70 });
     // The goal is stored with its weekly rate at this weight (−0,5 % of 70 kg).
     expect(await d.settings.get('profile')).toMatchObject({ goalKind: 'lose', weeklyRateKg: -0.35 });
     await patchRecord(d, 'goals', dayId.goal('2026-10-01'), { micros: { FIBT: 40 } });
 
     // Three weeks later with the prefilled (old) weight: no new weight entry, fiber target kept.
-    const base = (await d.settings.get('profile'))!;
     await saveOnboarding(d, {
-      base,
       profile,
       weightKg: 70,
       target: { ...target, kcal: 1700 },
@@ -1709,7 +1710,7 @@ describe('settings, notes and onboarding writes', () => {
     });
 
     // A different weight is a real measurement.
-    await saveOnboarding(d, { base, profile, weightKg: 68.5, target, today: '2026-10-23' });
+    await saveOnboarding(d, { profile, weightKg: 68.5, target, today: '2026-10-23' });
     expect(await d.weightEntries.get(dayId.weight('2026-10-23'))).toMatchObject({ kg: 68.5 });
   });
 });
@@ -1871,12 +1872,11 @@ describe('diary group editor: "Als Meal speichern"', () => {
     expect(await readGroupDraft(d, groupId)).toBeNull();
   });
 
-  it('updates the meal the group came from, keeps its photo and cooked weight, brings a deleted one back', async () => {
+  it('updates the meal the group came from, keeps its photo and cooked weight', async () => {
     const d = db();
     const items = [food('Reis', 130), food('Huhn', 110)];
     await saveRecord(d, 'meals', { id: 'm1', name: 'Bowl', items, photoId: 'p1', cookedGrams: 500 });
     await logItems(d, items, { date: DATE, meal: 1 }, { mealId: 'm1' });
-    await deleteRecord(d, 'meals', 'm1');
     const groupId = (await d.foodEntries.toCollection().first())!.groupId!;
     const entries = await groupEntries(d, groupId, DATE);
     const draft = { ...draftFromEntries(entries, 'Bowl'), name: 'Bowl XL' };
@@ -1889,6 +1889,31 @@ describe('diary group editor: "Als Meal speichern"', () => {
     expect(after.map((e) => [e.name, e.mealId, e.groupName])).toEqual([
       ['Reis', 'm1', null],
       ['Mais', 'm1', null],
+    ]);
+  });
+
+  it('never revives a meal deleted meanwhile: "update" saves a new meal with the group photo', async () => {
+    const d = db();
+    const items = [food('Reis', 130), food('Huhn', 110)];
+    await saveRecord(d, 'meals', { id: 'm1', name: 'Bowl', items, photoId: 'p1', cookedGrams: 500 });
+    await logItems(d, items, { date: DATE, meal: 1 }, { mealId: 'm1' });
+    await deleteRecord(d, 'meals', 'm1');
+    const groupId = (await d.foodEntries.toCollection().first())!.groupId!;
+    const entries = await groupEntries(d, groupId, DATE);
+    const draft = { ...draftFromEntries(entries, 'Bowl'), name: 'Bowl XL' };
+    const mealId = (await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' }))!;
+    expect(mealId).not.toBe('m1');
+    expect(await d.meals.get('m1')).toMatchObject({ name: 'Bowl', deleted: true });
+    expect(await d.meals.get(mealId)).toMatchObject({
+      name: 'Bowl XL',
+      photoId: 'p1',
+      cookedGrams: null,
+      deleted: false,
+    });
+    const after = await groupEntries(d, groupId, DATE);
+    expect(after.map((e) => [e.mealId, e.groupName])).toEqual([
+      [mealId, null],
+      [mealId, null],
     ]);
   });
 

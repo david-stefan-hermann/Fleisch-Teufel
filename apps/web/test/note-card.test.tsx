@@ -22,7 +22,7 @@ describe('NoteCard', () => {
     await saveDayNote(sessionDb, DATE, 'Gut');
     const before = (await sessionDb.dayNotes.get(dayId.note(DATE)))!.updatedAt;
     const view = render(<NoteCard date={DATE} />);
-    const box = (await screen.findByLabelText('Tagesnotiz')) as HTMLTextAreaElement;
+    const box = (await screen.findByLabelText('Notiz')) as HTMLTextAreaElement;
     expect(box.value).toBe('Gut');
     fireEvent.change(box, { target: { value: 'Gut geschlafen' } });
     fireEvent.change(box, { target: { value: 'Gut' } });
@@ -39,7 +39,7 @@ describe('NoteCard', () => {
   it('saves typed text when the card goes away', async () => {
     await saveDayNote(sessionDb, DATE, 'Gut');
     const view = render(<NoteCard date={DATE} />);
-    const box = (await screen.findByLabelText('Tagesnotiz')) as HTMLTextAreaElement;
+    const box = (await screen.findByLabelText('Notiz')) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Gut geschlafen' } });
     view.unmount();
     await act(async () => {

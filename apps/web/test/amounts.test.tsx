@@ -85,7 +85,7 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
       expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: null });
       expect(field().value).toBe('10500');
       expect(field().getAttribute('aria-invalid')).toBe('true');
-      expect(screen.getByText('Höchstens 9.999 g.')).toBeTruthy();
+      expect(screen.getByText('Höchstens 9.999 g')).toBeTruthy();
       expect(screen.getByRole('option', { name: /^Gramm$/ }).getAttribute('aria-selected')).toBe('true');
       // A fitting amount is taken in the new unit.
       fireEvent.change(field(), { target: { value: '9000' } });
@@ -109,7 +109,7 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
     const piece: Portion = { label: 'Stück', grams: 120 };
     render(<FoodPage onCommit={onCommit} portions={[gram, piece]} start={{ portion: piece, quantity: 1 }} />);
     fireEvent.change(field(), { target: { value: '200' } });
-    expect(screen.getByText('Höchstens 99 Portionen.')).toBeTruthy();
+    expect(screen.getByText('Höchstens 99 Portionen')).toBeTruthy();
     switchTo(/^Gramm$/);
     expect(field().value).toBe('');
     expect(field().getAttribute('aria-invalid')).toBeNull();
@@ -165,7 +165,7 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
 
     it('the wheel turned by hand: the number stays', () => {
       const onCommit = page({ portion: gram, quantity: 5 });
-      fireEvent.keyDown(screen.getByRole('slider', { name: 'Menge Eintopf' }), { key: 'ArrowDown' });
+      fireEvent.keyDown(screen.getByRole('slider', { name: 'Menge Eintopf' }), { key: 'ArrowUp' });
       expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: 10 });
       switchTo(/^EL/);
       expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: 10 });
@@ -183,7 +183,7 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
       const onCommit = page({ portion: gram, quantity: 100 });
       type('300');
       switchTo(/^EL/);
-      expect(screen.getByText('Höchstens 99 Portionen.')).toBeTruthy();
+      expect(screen.getByText('Höchstens 99 Portionen')).toBeTruthy();
       expect(onCommit).toHaveBeenLastCalledWith({ portion: spoon, quantity: null });
       switchTo(/^Gramm$/);
       expect(field().value).toBe('');

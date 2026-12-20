@@ -31,7 +31,6 @@
  * for common color-vision deficiencies (blue / amber / violet differ in lightness, too).
  */
 :root {
-  --radius: 0.875rem;
   --background: oklch(0.985 0.004 60);
   --foreground: oklch(0.2 0.012 40);
   --card: oklch(1 0 0);
@@ -46,10 +45,23 @@
   --muted-foreground: oklch(0.5 0.015 45);
   --accent: oklch(0.94 0.012 50);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.55 0.2 27);
+  /* 4.5:1 also as text on its own 10 % tint over the page ground (the error `Callout`). */
+  --destructive: oklch(0.535 0.2 27);
+  /* On --destructive, in both themes (dark buttons dim the red instead). */
+  --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.91 0.008 60);
-  --input: oklch(0.89 0.01 60);
+  /* The border of a field: 3:1 against card, page ground and muted (WCAG 1.4.11, design system E35; all
+     text and control pairs are checked by test/contrast.test.ts). The
+     soft grey that fills a field or a switch track is --input-fill. */
+  --input: oklch(0.63 0.01 60);
+  --input-fill: oklch(0.89 0.01 60);
   --ring: oklch(0.6 0.15 25);
+  /* Keyboard focus marks (WCAG 2.4.11, 1.4.11): the one place that decides their colour and strength. Every
+     focus ring, focus border and focus outline of the app takes `focus-ring` (on photos and camera pictures
+     `focus-ring-on-photo`), always at full strength: 3:1 against every ground in both themes
+     (test/contrast.test.ts); test/focus-ring.test.ts refuses a weakened one. */
+  --focus-ring: var(--ring);
+  --focus-ring-on-photo: var(--on-photo);
 
   --protein: oklch(0.58 0.14 250);
   --carbs: oklch(0.75 0.15 75);
@@ -60,14 +72,14 @@
   --warn: oklch(0.7 0.15 65);
   /* As text on the background: the bar colors above are too light for small type (about 2.5:1). */
   --good-text: oklch(0.48 0.13 155);
-  --warn-text: oklch(0.55 0.15 65);
-  --over: oklch(0.58 0.19 27);
+  --warn-text: oklch(0.54 0.15 65);
+  --over: oklch(0.555 0.19 27);
   /* Second excess step (above twice the target) and the excess arc of the calorie ring; bars and
      arcs only, never text. */
   --over-2: oklch(0.4 0.17 27);
   /* Excess of a target where more is good (protein): bar and text. >= 4.5:1 on the card, checked
      against --protein with the dataviz palette checker (light and dark). */
-  --over-good: oklch(0.53 0.13 155);
+  --over-good: oklch(0.52 0.13 155);
   /* Training (kcal of trainings, the dot in the week strip): blue, lighter and more cyan than
      --protein so the two are not the same. >= 5:1 as text on card and muted; checked against
      --primary (the food dot next to it) with the dataviz palette checker. */
@@ -108,6 +120,18 @@
   /* The devil pattern behind every page (`.page-pattern`): the whole page, and the band at its top. */
   --pattern: 6%;
   --pattern-top: 16%;
+  /* On a photo or a camera picture, and the big photo view: one dark scheme in both themes. `scrim`
+     darkens a picture under text or behind a dialog (always with an opacity), `on-photo` is text, icons
+     and rims on it, `photo-bg` the ground around a picture, `photo-surface` bars and buttons on it. */
+  --scrim: oklch(0 0 0);
+  --on-photo: oklch(1 0 0);
+  --on-photo-muted: oklch(0.71 0 0);
+  --photo-bg: oklch(0.145 0 0);
+  --photo-surface: oklch(0.27 0 0);
+  --photo-surface-2: oklch(0.37 0 0);
+  /* The red of a deleting control on the dark photo scheme (the trash of the big photo view): the dark
+     theme's `--destructive`, in both themes, because the photo ground is dark in both. */
+  --on-photo-destructive: oklch(0.665 0.19 27);
 }
 
 /* Dark theme: class set before the first paint by public/theme-init.js, then by src/lib/appearance.ts
@@ -119,7 +143,7 @@
   --card-foreground: var(--foreground);
   --popover: oklch(0.24 0.008 40);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.64 0.17 25);
+  --primary: oklch(0.665 0.17 25);
   --primary-foreground: oklch(0.15 0.01 40);
   --secondary: oklch(0.27 0.008 40);
   --secondary-foreground: var(--foreground);
@@ -127,9 +151,10 @@
   --muted-foreground: oklch(0.7 0.012 50);
   --accent: oklch(0.3 0.01 40);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.65 0.19 27);
+  --destructive: oklch(0.665 0.19 27);
   --border: oklch(0.32 0.008 40);
-  --input: oklch(0.36 0.01 40);
+  --input: oklch(0.545 0.01 40);
+  --input-fill: oklch(0.36 0.01 40);
   --ring: oklch(0.6 0.15 25);
   /* Validated with the dataviz palette checker against the dark card surface. */
   --protein: oklch(0.66 0.13 250);
@@ -137,11 +162,12 @@
   --fat: oklch(0.62 0.15 320);
   --good: oklch(0.72 0.13 155);
   --forecast: oklch(0.74 0.11 25);
+  --warn: oklch(0.76 0.14 70);
   --good-text: oklch(0.78 0.12 155);
   --warn-text: oklch(0.8 0.13 70);
   --over: oklch(0.68 0.17 27);
   --over-2: oklch(0.48 0.16 27);
-  --over-good: oklch(0.6 0.13 155);
+  --over-good: oklch(0.63 0.13 155);
   --exercise: oklch(0.67 0.12 230);
   --exercise-text: oklch(0.74 0.11 230);
   --bolus: oklch(0.72 0.13 285);
@@ -169,10 +195,30 @@
 
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Two radii (E24, 2026-12-18): md for controls, lg for surfaces; chips and pills rounded-full.
+     `initial` drops Tailwind's other steps, so rounded-sm, rounded-xl and the like make no CSS. */
+  --radius-*: initial;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  /* Type steps beside Tailwind's xs (12), sm (14), base (16) and lg (18, page and card titles) (E15, E16,
+     corrected 2026-12-18 so nothing is smaller than before): the smallest label (micro), a number in a
+     small round mark (caption; a meal's time is text-base 16 px like production), a name as a heading in the content (title), a figure
+     in a row of figures (stat), a computed figure in a box (stat-md), the one big figure of a page
+     (stat-lg) and the figure a dialog is about (stat-xl). A free size goes to the next larger step. */
+  --text-micro: 0.6875rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-stat: 1.25rem;
+  --text-stat--line-height: calc(1.75 / 1.25);
+  --text-stat-md: 1.5rem;
+  --text-stat-md--line-height: 2rem;
+  --text-stat-lg: 1.875rem;
+  --text-stat-lg--line-height: calc(2.25 / 1.875);
+  --text-stat-xl: 2.25rem;
+  --text-stat-xl--line-height: 2.5rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -188,9 +234,20 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-input-fill: var(--input-fill);
+  --color-scrim: var(--scrim);
+  --color-on-photo: var(--on-photo);
+  --color-on-photo-muted: var(--on-photo-muted);
+  --color-photo-bg: var(--photo-bg);
+  --color-photo-surface: var(--photo-surface);
+  --color-photo-surface-2: var(--photo-surface-2);
+  --color-on-photo-destructive: var(--on-photo-destructive);
   --color-ring: var(--ring);
+  --color-focus-ring: var(--focus-ring);
+  --color-focus-ring-on-photo: var(--focus-ring-on-photo);
   --color-protein: var(--protein);
   --color-carbs: var(--carbs);
   --color-fat: var(--fat);
@@ -217,7 +274,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus-ring;
   }
   html {
     -webkit-text-size-adjust: 100%;
@@ -226,11 +283,14 @@
     /* No pinch or double-tap zoom (the app is sized for phones; inputs are 16px so iOS never zooms in).
        Intersects with the children's touch-pan-y/touch-none, so it only removes zooming. */
     touch-action: pan-x pan-y;
+    /* No rubber band of the page (sticky header and tab bar stay put). The viewport takes this value from
+       the root element only; on `body` it does nothing. */
+    overscroll-behavior: none;
   }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'cv11', 'ss01';
-    overscroll-behavior-y: none;
+    overscroll-behavior: none;
     /* Own stacking context: the page pattern (z-index -1) paints above the body's background, not under it. */
     isolation: isolate;
   }
@@ -293,27 +353,22 @@
   mask: var(--teufel-src) center / contain no-repeat;
 }
 
-/* uPlot legend styled as a compact, readable hover readout. */
-.ft-chart .u-legend {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  text-align: left;
-  margin-top: 4px;
-}
-.ft-chart .u-legend .u-series {
-  padding: 2px 6px;
-}
-.ft-chart .u-legend .u-value {
-  color: var(--foreground);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-.ft-chart .u-legend th {
-  font-weight: 500;
-}
 /* The cursor line in the ink of the chart text, dashed like the chosen day of the forecast chart. */
 .ft-chart .u-cursor-x {
   border-right-color: var(--muted-foreground);
+}
+
+/* Toasts (lib/notify.ts, unstyled sonner): sonner's own keyboard mark of a toast is an unlayered grey shadow that
+   no utility can replace; this one is the ring of the buttons (`ring-[3px] ring-focus-ring`). */
+[data-sonner-toaster] [data-sonner-toast]:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* A modal Radix dialog or menu sets `pointer-events: none` on `body`, which the toaster would inherit (sonner
+   issue 667): a toast shown while a dialog is open or closing could be neither swiped nor its "Rückgängig"
+   tapped. Visible toasts take the finger again; `DialogContent` does not count a tap on them as outside. */
+[data-sonner-toaster] [data-sonner-toast]:not([data-visible='false']) {
+  pointer-events: auto;
 }
 
 /* Native search clear button in the neutral ink instead of the platform blue. */
@@ -322,23 +377,29 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 /*
- * Date inputs: iOS Safari gives them an intrinsic min-width and its own inner layout, so in a
- * grid they overflow horizontally and the value is misaligned. Reset to a plain block box.
+ * Date and time inputs: iOS Safari gives them an intrinsic min-width, its own height and a centred
+ * value, so in a grid they overflow. Reset both to a plain box like a text field.
  */
-input[type='date'] {
+input[type='date'],
+input[type='time'] {
   -webkit-appearance: none;
   appearance: none;
-  /* flex centers the value vertically like in a text field (a block box puts it at the top) */
-  display: flex;
+  /* A grid centers the value vertically like in a text field (a block box puts it at the top on iOS)
+     and gives it the free width, so Chromium's clock or calendar symbol stands at the right edge
+     (a flex box set it right behind the value). */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   min-width: 0;
   max-width: 100%;
 }
-input[type='date']::-webkit-date-and-time-value {
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value {
   text-align: left;
   margin: 0;
 }
-input[type='date']::-webkit-datetime-edit {
+input[type='date']::-webkit-datetime-edit,
+input[type='time']::-webkit-datetime-edit {
   padding: 0;
 }
 
@@ -505,7 +566,7 @@ input[type='date']::-webkit-datetime-edit {
   transition: translate 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 .ai-btn:focus-visible {
-  outline: 3px solid color-mix(in oklch, var(--ring) 60%, transparent);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 4px;
 }
 .ai-btn[data-dragging] {
@@ -622,7 +683,10 @@ input[type='date']::-webkit-datetime-edit {
   background: var(--foreground);
   color: var(--background);
   border: 2px solid var(--background);
-  font: 700 11px/16px system-ui;
+  font-family: var(--font-sans);
+  font-size: var(--text-micro);
+  font-weight: 700;
+  line-height: 16px;
   text-align: center;
 }
 .ai-btn[data-edge='right'] .ai-badge {
@@ -638,13 +702,16 @@ input[type='date']::-webkit-datetime-edit {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--ai-listen);
-  color: #fff;
-  font: 600 13px/18px system-ui;
+  color: var(--ai-icon);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ai-btn[data-warn] .ai-time {
-  font-size: 15px;
+  font-size: var(--text-base);
   padding: 5px 11px;
   background: var(--foreground);
   color: var(--background);
@@ -653,7 +720,7 @@ input[type='date']::-webkit-datetime-edit {
 @keyframes ai-warn {
   50% {
     background: var(--ai-listen);
-    color: #fff;
+    color: var(--ai-icon);
   }
 }
 .ai-btn[data-edge='right'] .ai-time {
@@ -782,8 +849,8 @@ input[type='date']::-webkit-datetime-edit {
   transition: none;
 }
 .ai-side button {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--card);
@@ -917,7 +984,7 @@ input[type='date']::-webkit-datetime-edit {
   .ai-btn[data-warn] .ai-time {
     animation: none;
     background: var(--ai-listen);
-    color: #fff;
+    color: var(--ai-icon);
   }
 }
 
@@ -957,7 +1024,7 @@ input[type='date']::-webkit-datetime-edit {
   }
 }
 
-/* A name too long for its place runs through it (`MarqueeText`). The box reaches 6 px to the left, so the
+/* A name too long for its place runs through it twice, then stands cut off (`MarqueeText`). The box reaches 6 px to the left, so the
    soft edge lies beside the first letter while the name rests. */
 .marquee {
   display: block;
@@ -977,7 +1044,11 @@ input[type='date']::-webkit-datetime-edit {
   display: inline-flex;
   width: max-content;
   gap: 32px;
-  animation: marquee var(--marquee-duration) linear infinite;
+  /* Two rounds, then `MarqueeText` drops `data-running` and the name stands cut off; a tap runs one more. */
+  animation: marquee var(--marquee-duration) linear 2;
+}
+.marquee[data-running][data-again] .marquee-track {
+  animation-iteration-count: 1;
 }
 @keyframes marquee {
   0%,
@@ -999,6 +1070,7 @@ input[type='date']::-webkit-datetime-edit {
    the information (macro shares, progress, excess) keep their own. */
 @media (forced-colors: active) {
   [aria-current='page'],
+  [aria-current='true'],
   [aria-selected='true'],
   [aria-pressed='true'],
   [role='radio'][aria-checked='true'],
@@ -1033,6 +1105,22 @@ input[type='date']::-webkit-datetime-edit {
   .teufel-icon {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+  /* The divider of PhotoCompare lies on photos (which keep their colors): a line in the text color with a
+     rim in the background color shows on dark and light pictures alike, the handle gets a frame. */
+  [data-compare-divider] {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+    box-shadow: 0 0 0 1px Canvas;
+  }
+  [data-compare-handle] {
+    background-color: Canvas;
+    color: CanvasText;
+    border: 2px solid CanvasText;
+  }
+  [data-compare-divider]:focus-visible > [data-compare-handle] {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
   }
 }
 

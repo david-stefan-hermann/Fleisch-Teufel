@@ -1,102 +1,85 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ChoiceChips } from '@/components/ChoiceChips';
 import { NumberField } from '@/components/NumberField';
-import { ScalePresets } from '@/components/ScalePresets';
-import { Label } from '@/components/ui/label';
-import { Slider } from '@/components/ui/slider';
-import { SCALE_MAX, SCALE_MIN } from '@/lib/amounts';
 import { fmt0, fmtPercent } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 /** Largest total that can be typed, in grams (like the amount editor's base unit). */
 const MAX_TOTAL_GRAMS = 9999;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** Common factors (half a plate left, a double portion), one tap instead of typing. */
+const PRESETS = [0.5, 0.75, 1, 1.5, 2];
+const PRESET_OPTIONS = PRESETS.map((f) => ({ value: f, label: fmtPercent(f) }));
 
 /**
- * "Gesamtmenge" of the AI review, the meal editor and the diary group editor (round 14 C3): the factor
- * as a percentage, a slider (25 % to 300 %), quick factors and the total in grams. Typing grams sets
- * any factor, also outside the slider's range: the slider then sits greyed at its end and the
- * percentage shows the real factor. The page owns the factor and the draft; this only reports.
+ * "Gesamtmenge" of the AI review, the meal editor, the diary group editor and logging a saved meal
+ * (design system E4): the factor as a percentage, quick factors and the total in grams, which sets
+ * any factor. No slider. The page owns the factor and the draft; this only reports.
  */
 export function TotalAmount({
   id,
   scale,
   baseGrams,
   label,
-  onChange,
+  hint,
   onCommit,
 }: {
-  /** Id of the slider (`result-scale`, `meal-scale`, `group-scale`). */
+  /** Id of the percentage output (`result-scale`, `meal-scale`, `group-scale`); the field is `<id>-grams`. */
   id: string;
   scale: number;
   /** Grams of the reference the factor applies to (the last manual change); no field when 0. */
   baseGrams: number;
   /** Label of the grams field: "Gegessen gesamt" (review, group), "Menge gesamt" (saved meal). */
   label: string;
-  /** The slider moves: only the screen follows. */
-  onChange: (factor: number) => void;
-  /** A final factor (slider let go, quick factor, typed grams): the page writes its draft. */
+  /** A line about the data under the field ("Ganzes Rezept 800 g gekocht"). */
+  hint?: string;
+  /** A new factor (quick factor, typed grams): the page writes its draft. */
   onCommit: (factor: number) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const outside = scale < SCALE_MIN || scale > SCALE_MAX;
   const fieldId = `${id}-grams`;
+  const labelId = `${useId()}-label`;
   return (
-    <div className="grid gap-2">
+    // A group named "Gesamtmenge" (what `Field` does), with the percentage beside the label: the
+    // percentage is named by it and silent (`output` is a live region that would speak every change).
+    <div role="group" aria-labelledby={labelId} className="grid gap-3">
       <div className="flex items-baseline justify-between gap-2">
-        <Label htmlFor={id}>Gesamtmenge</Label>
-        <output htmlFor={id} className="tabular text-lg font-semibold">
+        <span id={labelId} className="text-sm leading-none font-medium">
+          Gesamtmenge
+        </span>
+        <output id={id} aria-labelledby={labelId} aria-live="off" className="tabular text-lg font-semibold">
           {fmtPercent(scale)}
         </output>
       </div>
-      <Slider
-        id={id}
-        aria-label="Gesamtmenge skalieren"
-        aria-valuetext={fmtPercent(scale)}
-        min={SCALE_MIN}
-        max={SCALE_MAX}
-        step={0.05}
-        // Radix does not clamp: a factor outside would put the thumb beside the track.
-        value={[clamp(scale, SCALE_MIN, SCALE_MAX)]}
-        className={cn(outside && 'opacity-50')}
-        onValueChange={([v]) => {
-          if (v === undefined) return;
-          setError(null);
-          onChange(v);
-        }}
-        // From the commit value, not the scale of this render (keyboard steps change and commit at once).
-        onValueCommit={([v]) => onCommit(v ?? scale)}
-      />
-      <ScalePresets
-        value={scale}
-        onPick={(f) => {
+      <ChoiceChips
+        label="Gesamtmenge schnell wählen"
+        options={PRESET_OPTIONS}
+        value={PRESETS.find((f) => Math.abs(scale - f) < 0.001) ?? null}
+        onChange={(f) => {
+          if (f === null) return;
           setError(null);
           onCommit(f);
         }}
       />
       {baseGrams > 0 && (
-        <div className="flex items-start justify-between gap-3">
-          <Label htmlFor={fieldId} className="mt-3 text-sm font-normal text-muted-foreground">
-            {label}
-          </Label>
-          <NumberField
-            id={fieldId}
-            unit="g"
-            integer
-            inputClassName="w-[108px]"
-            className="justify-items-end"
-            value={Math.round(baseGrams * scale)}
-            error={error}
-            onValueChange={(g) => {
-              if (g === null || g <= 0) setError('Bitte eine Menge größer 0 eingeben.');
-              else if (g > MAX_TOTAL_GRAMS) setError(`Höchstens ${fmt0(MAX_TOTAL_GRAMS)} g.`);
-              else {
-                setError(null);
-                onCommit(g / baseGrams);
-              }
-            }}
-          />
-        </div>
+        // Label above, the field at full width (as logging a recipe was before the library).
+        <NumberField
+          id={fieldId}
+          label={label}
+          unit="g"
+          integer
+          value={Math.round(baseGrams * scale)}
+          hint={hint}
+          error={error}
+          deferError
+          onValueChange={(g) => {
+            if (g === null || g <= 0) setError('Bitte eine Menge größer 0 eingeben');
+            else if (g > MAX_TOTAL_GRAMS) setError(`Höchstens ${fmt0(MAX_TOTAL_GRAMS)} g`);
+            else {
+              setError(null);
+              onCommit(g / baseGrams);
+            }
+          }}
+        />
       )}
     </div>
   );

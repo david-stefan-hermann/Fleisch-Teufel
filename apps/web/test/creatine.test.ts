@@ -6,7 +6,9 @@ import {
   creatineMoreHint,
   excludedSentence,
   holdFooter,
+  holdGoalNote,
   holdNote,
+  holdStand,
   formToPhase,
   newPhaseForm,
   phaseFormState,
@@ -75,13 +77,13 @@ describe('creatine list', () => {
       edited: false,
     });
     const done = phaseRowValue(load, [load], upTo('2026-12-31'), '2026-12-31');
-    expect(done.text).toMatch(/^\+1,[0-4]\u00a0kg$/);
+    expect(done.text).toMatch(/^\+1,[0-4]$/);
     expect(done.edited).toBe(false);
     const own = { ...stop, offsetKg: -0.9 };
     expect(phaseRowValue(own, [own], [], '2027-03-05')).toEqual({ text: null, edited: true });
     const ownLoad = { ...load, offsetKg: 1.5 };
     expect(phaseRowValue(ownLoad, [ownLoad], upTo('2026-12-31'), '2026-12-31')).toEqual({
-      text: '+1,5 kg',
+      text: '+1,5',
       edited: true,
     });
   });
@@ -136,10 +138,10 @@ describe('creatine form', () => {
   });
 
   it('refuses values out of range and overlaps', () => {
-    expect(state({ ...newPhaseForm('2026-12-05'), own: 6 }).errors.own).toBe('0 bis 5 kg.');
+    expect(state({ ...newPhaseForm('2026-12-05'), own: 6 }).errors.own).toBe('0 bis 5 kg');
     expect(state({ ...newPhaseForm('2026-12-05'), own: Number.NaN }).valid).toBe(false);
-    expect(state({ ...newPhaseForm('2026-12-05'), days: 0 }).errors.days).toBe('1 bis 60 Tage.');
-    expect(state({ ...newPhaseForm('2026-12-05'), bufferDays: 31 }).errors.bufferDays).toBe('0 bis 30 Tage.');
+    expect(state({ ...newPhaseForm('2026-12-05'), days: 0 }).errors.days).toBe('1 bis 60 Tage');
+    expect(state({ ...newPhaseForm('2026-12-05'), bufferDays: 31 }).errors.bufferDays).toBe('0 bis 30 Tage');
     const s = state(newPhaseForm('2026-12-10'), before, [load]);
     expect(s.errors.start).toBe('Überschneidet sich mit der Phase vom 5. Dez.');
     expect(s.valid).toBe(false);
@@ -219,6 +221,16 @@ describe('creatine on the progress card', () => {
     expect(holdFooter(hold(7), '2026-12-22')).toBe('Kreatin-Ladephase');
     expect(holdNote(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Neuer Vorschlag ab 13. Apr.');
     expect(holdFooter(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Kreatin abgesetzt · Tag 9 von 28');
+  });
+
+  it('says on which day a held estimate stands, also for the new goal', () => {
+    expect(holdStand('2026-12-04')).toBe('Stand 4. Dez.');
+    expect(holdGoalNote(hold(0), '2026-12-04', '2026-12-06')).toBe(
+      'Bedarf Stand 4. Dez. · Kreatin-Ladephase · Tag 2 von 7',
+    );
+    expect(holdGoalNote(hold(4), '2026-12-04', '2026-12-18')).toBe(
+      'Bedarf Stand 4. Dez. · Kreatin-Ladephase · 4 von 6 Wiegungen',
+    );
   });
 
   it('names the days left out and the jump taken out', () => {

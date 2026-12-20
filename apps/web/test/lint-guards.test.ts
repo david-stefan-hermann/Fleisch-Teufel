@@ -1,0 +1,110 @@
+// @vitest-environment node
+import { join } from 'node:path';
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Pins what `eslint.config.js` refuses in a page file (features/, app/): the table of hand-built UI from the
+ * review of 2026-12-19. A rule that is loosened or dropped by accident fails here. The probes are linted as
+ * text under a made-up path inside features/, nothing is written.
+ */
+
+const ROOT = join(__dirname, '../../..');
+const PAGE = 'apps/web/src/features/probe/Probe.tsx';
+const LIBRARY = 'apps/web/src/components/Probe.tsx';
+const eslint = new ESLint({ cwd: ROOT });
+
+async function errors(code: string, filePath = PAGE): Promise<string[]> {
+  const [result] = await eslint.lintText(code, { filePath });
+  return result!.messages.map((m) => m.message);
+}
+
+const jsx = (body: string) => `export const A = () => ${body};\n`;
+
+const REFUSED: [string, string, RegExp][] = [
+  ['raw button', jsx('<button onClick={() => 1}>x</button>'), /Button, RowButton/],
+  ['raw input', jsx('<input />'), /Build from components/],
+  ['raw select', jsx('<select />'), /Build from components/],
+  ['raw textarea', jsx('<textarea />'), /Build from components/],
+  ['raw dialog', jsx('<dialog open>x</dialog>'), /Dialog, ConfirmDialog, FullscreenOverlay/],
+  ['progress', jsx('<progress value={1} />'), /AnalyzingOverlay/],
+  ['a with onClick', jsx('<a onClick={() => 1}>x</a>'), /Use Link/],
+  ['role button', jsx('<div role="button" onClick={() => 1}>x</div>'), /Build from components/],
+  ['aria-expanded on a div', jsx('<div aria-expanded="false">x</div>'), /Build from components/],
+  ['contentEditable', jsx('<div contentEditable />'), /TextField/],
+  ['hand-built row', jsx('<ul><li className="flex items-center gap-3 px-4 py-3">x</li></ul>'), /ItemRow/],
+  ['hand-built card', jsx('<div className="rounded-lg border bg-card">x</div>'), /Section/],
+  ['framed box', jsx('<div className="rounded-md border p-4">x</div>'), /Section \(a card\), Callout/],
+  ['overlay', jsx('<div className="fixed inset-0 bg-background/80">x</div>'), /FullscreenOverlay/],
+  ['palette colour', jsx('<div className="bg-red-500">x</div>'), /tokens/],
+  ['colour-mix', jsx('<div className="stroke-[color-mix(in_oklch,red_3%,transparent)]" />'), /token\/NN/],
+  ['free text size', jsx('<div className="text-[13px]">x</div>'), /Text sizes/],
+  ['free radius', jsx('<div className="rounded-[10px]">x</div>'), /Radii/],
+  ['free size', jsx('<div className="h-[22px]">x</div>'), /step of the scale/],
+  ['free z-index', jsx('<div className="z-[99]">x</div>'), /step of the scale/],
+  ['heading', jsx('<h2>x</h2>'), /Section title/],
+  ['img', jsx('<img src="x" alt="" />'), /MealPhoto/],
+  ['inline colour', jsx("<div style={{ color: 'red' }}>x</div>"), /inline style/],
+  ['inline padding side', jsx('<div style={{ paddingTop: 3 }}>x</div>'), /inline style/],
+  ['lucide-react', `import { X } from 'lucide-react';\n${jsx('<X />')}`, /components\/icons/],
+  ['sonner', `import { toast } from 'sonner';\nexport const f = () => toast('x');\n`, /notify/],
+  ['animate-spin', jsx('<span className="size-4 animate-spin" />'), /Spinner/],
+  ['motion-safe:animate-spin', jsx('<span className="motion-safe:animate-spin" />'), /Spinner/],
+  ['IconBusy', `import { IconBusy } from '@/components/icons';\n${jsx('<IconBusy />')}`, /Spinner/],
+  ['icons.IconBusy', `import * as icons from '@/components/icons';\n${jsx('<icons.IconBusy />')}`, /Spinner/],
+  ['ui/switch', `import { Switch } from '@/components/ui/switch';\n${jsx('<Switch />')}`, /SwitchRow/],
+  ['ui/drawer', `import { Drawer } from '@/components/ui/drawer';\n${jsx('<Drawer />')}`, /AddSheet/],
+  ['ui/toggle', `import { Toggle } from '@/components/ui/toggle';\n${jsx('<Toggle />')}`, /RangeSwitch/],
+  [
+    'createPortal',
+    `import { createPortal } from 'react-dom';\nexport const f = () => createPortal(null, document.body);\n`,
+    /FullscreenOverlay/,
+  ],
+];
+
+describe('a page file refuses hand-built UI', () => {
+  it.each(REFUSED)('%s', async (_name, code, message) => {
+    const found = await errors(code);
+    expect(
+      found.some((m) => message.test(m)),
+      found.join('\n') || 'no error',
+    ).toBe(true);
+  });
+
+  it('cannot switch a rule off with a comment (noInlineConfig)', async () => {
+    const found = await errors(`/* eslint-disable */\n${jsx('<button>x</button>')}`);
+    expect(found.some((m) => /Build from components/.test(m))).toBe(true);
+  });
+
+  it('lets layout math over tokens and the library components through', async () => {
+    const code = `import { Section } from '@/components/Page';\n${jsx(
+      '<Section title="t"><div className="aspect-[3/4] grid-cols-[1fr_auto] pt-[var(--safe-top)] h-[calc(100dvh-2rem)]" /></Section>',
+    )}`;
+    expect(await errors(code)).toEqual([]);
+  });
+});
+
+describe('the one spinner', () => {
+  it('lets a page take Spinner, Button busy and the other icons', async () => {
+    const code = `import { IconAdd } from '@/components/icons';\nimport { Spinner } from '@/components/Spinner';\nimport { Button } from '@/components/ui/button';\n${jsx(
+      '<div><Spinner size={5} /><Button busy><IconAdd aria-hidden />x</Button></div>',
+    )}`;
+    expect(await errors(code)).toEqual([]);
+  });
+
+  it('every refusal says Spinner and ends with the doc', async () => {
+    const found = await errors(jsx('<span className="animate-spin" />'));
+    expect(found.find((m) => /Spinner/.test(m))).toMatch(/See docs\/design-system\.md\.$/);
+  });
+});
+
+describe('the library itself may use raw elements', () => {
+  it('turns the busy icon in components/ (Spinner)', async () => {
+    const code = `import { IconBusy } from '@/components/icons';\n${jsx('<IconBusy className="animate-spin" />')}`;
+    expect(await errors(code, LIBRARY)).toEqual([]);
+  });
+
+  it('takes a button and a heading in components/', async () => {
+    expect(await errors(jsx('<div><h2>x</h2><button type="button">x</button></div>'), LIBRARY)).toEqual([]);
+  });
+});

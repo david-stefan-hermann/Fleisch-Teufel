@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
  * "Änderungen verwerfen?" when leaving an editor with unsaved changes (meal editor, training editor),
@@ -20,6 +21,7 @@ export function DiscardDialog({
   onDiscard,
   onSave,
   apply = false,
+  canSave = true,
 }: {
   open: boolean;
   /** What was changed, e.g. the meal name. */
@@ -30,19 +32,24 @@ export function DiscardDialog({
   onSave: () => Promise<void> | void;
   /** Editing a diary entry: the action is "Übernehmen" instead of "Speichern" (wording rule). */
   apply?: boolean;
+  /** False while the form holds a value it refuses: saving is disabled, the error shows at its field. */
+  canSave?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
-  const run = async (fn: () => Promise<void> | void) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, run } = useSubmitting();
+  // Which button runs, for its busy icon; a failure stays open and becomes a toast (useSubmitting).
+  const [running, setRunning] = useState<'discard' | 'save' | null>(null);
+  const start = (which: 'discard' | 'save', fn: () => Promise<void> | void) =>
+    void run(async () => {
+      setRunning(which);
+      try {
+        await fn();
+      } finally {
+        setRunning(null);
+      }
+    });
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onKeepEditing()}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Änderungen verwerfen?</DialogTitle>
           <DialogDescription>
@@ -56,14 +63,14 @@ export function DiscardDialog({
             Weiter bearbeiten
           </Button>
           <Button
-            variant="outline"
-            className="text-destructive hover:text-destructive"
+            variant="destructive-outline"
             disabled={busy}
-            onClick={() => void run(onDiscard)}
+            busy={running === 'discard'}
+            onClick={() => start('discard', onDiscard)}
           >
             Verwerfen
           </Button>
-          <Button disabled={busy} onClick={() => void run(onSave)}>
+          <Button disabled={busy || !canSave} busy={running === 'save'} onClick={() => start('save', onSave)}>
             {apply ? 'Übernehmen' : 'Speichern'}
           </Button>
         </DialogFooter>

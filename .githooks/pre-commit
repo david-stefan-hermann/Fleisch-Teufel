@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Opt-in git hook: lints the staged .ts/.tsx/.js files with the repository's ESLint config (the design
+# system rules of docs/design-system.md included) before a commit. Enable once per clone with
+#   git config core.hooksPath .githooks
+# Skip one commit with `git commit --no-verify` (CI runs the full `pnpm lint` anyway).
+# It lints the working-tree version of each staged file, so stage the file as you mean to commit it.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+files=()
+while IFS= read -r -d '' f; do files+=("$f"); done < <(
+  git diff --cached --name-only --diff-filter=ACMR -z -- '*.ts' '*.tsx' '*.js' '*.mjs'
+)
+[ "${#files[@]}" -eq 0 ] && exit 0
+if ! pnpm exec eslint --no-warn-ignored "${files[@]}"; then
+  echo "pre-commit: ESLint refused the staged files above. Fix them (docs/design-system.md names the component to use)." >&2
+  exit 1
+fi

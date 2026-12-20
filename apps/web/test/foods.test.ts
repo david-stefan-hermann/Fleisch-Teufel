@@ -526,7 +526,7 @@ describe('custom food form', () => {
     const s = initFromFood(null);
     expect(s.kcalAuto).toBe(true);
     expect(s.values.kcal).toBeNull();
-    expect(nutrientError(s)).toBe('Kalorien oder Makros angeben.');
+    expect(nutrientError(s)).toBe('Kalorien oder Makros angeben');
     expect(toNutrients(s, 1)).toEqual({});
   });
 

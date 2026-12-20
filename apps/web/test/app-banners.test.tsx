@@ -68,7 +68,7 @@ describe('install banner', () => {
     const dialog = screen.getByRole('dialog', { name: 'Zum Home-Bildschirm hinzufügen' });
     expect(dialog.textContent).toContain('„Zum Home-Bildschirm“');
     expect(dialog.textContent).toContain('„Hinzufügen“');
-    fireEvent.click(screen.getByRole('button', { name: 'Verstanden' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

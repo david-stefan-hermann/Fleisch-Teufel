@@ -25,7 +25,7 @@ const row = (
   templateId: null as string | null,
 });
 
-describe('trainingHistory ("Zuletzt & häufig")', () => {
+describe('trainingHistory ("Zuletzt")', () => {
   it('ranks by frequency and recency, the same weekday higher, with the values of the last time', async () => {
     const d = db();
     // Running three times (last one 40 min, intensive), gym once but on a Monday, yoga long ago.

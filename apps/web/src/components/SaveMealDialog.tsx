@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,11 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { errorMessage } from '@/lib/api';
-import { isComposingKey } from '@/lib/keys';
+import { ChoiceList } from '@/components/ChoiceList';
+import { NameField, useOpenCount } from '@/components/NameDialog';
+import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 
 export type SaveMealMode = 'new' | 'update';
@@ -39,11 +36,12 @@ export interface SaveMealDialogProps {
  * logged from a saved meal also whether it becomes a new meal (default) or updates that one.
  */
 export function SaveMealDialog({ open, onOpenChange, ...props }: SaveMealDialogProps) {
+  const opening = useOpenCount(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        {/* A new form per opening starts again from the default name. */}
-        <SaveMealForm key={String(open)} {...props} onClose={() => onOpenChange(false)} />
+        {/* A new form per opening starts again from the default name; closing keeps it while it fades. */}
+        <SaveMealForm key={opening} {...props} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -59,21 +57,16 @@ function SaveMealForm({
 }: Omit<SaveMealDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const [mode, setMode] = useState<SaveMealMode>('new');
   const [name, setName] = useState(defaultName);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSubmitting();
   const valid = name.trim().length > 0;
-  async function confirm() {
-    if (!valid || busy) return;
-    setBusy(true);
-    try {
+  // A failure stays open with the typed name (useSubmitting toasts it), so nothing is lost.
+  const confirm = () => {
+    if (!valid) return;
+    void run(async () => {
       await onConfirm(name.trim(), mode);
       onClose();
-    } catch (e) {
-      // Stays open with the typed name, so nothing is lost.
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
+  };
   function pick(next: SaveMealMode) {
     setMode(next);
     // Updating keeps the meal's name unless the person types another one.
@@ -94,50 +87,32 @@ function SaveMealForm({
         <DialogTitle>Als Meal speichern</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
-      <DialogBody className="gap-4">
+      <DialogBody>
         {existing && (
-          <RadioGroup
+          <ChoiceList
+            label="Speichern als"
             value={mode}
-            onValueChange={(v) => pick(v as SaveMealMode)}
-            aria-label="Speichern als"
-            className="gap-1"
-          >
-            <Label className="flex min-h-11 items-center gap-3 font-normal">
-              <RadioGroupItem value="new" /> Als neues Meal speichern
-            </Label>
-            <Label className="flex min-h-11 items-center gap-3 font-normal">
-              <RadioGroupItem value="update" />
-              <span className="min-w-0">„{existing.name}“ aktualisieren</span>
-            </Label>
-          </RadioGroup>
-        )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="save-meal-name">Name</Label>
-          <Input
-            id="save-meal-name"
-            value={name}
-            maxLength={120}
-            autoFocus={!existing}
-            autoComplete="off"
-            enterKeyHint="done"
-            placeholder="z. B. Mein Mittagessen…"
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
-                if (isComposingKey(e)) return;
-                void confirm();
-              }
-            }}
+            onChange={pick}
+            options={[
+              { value: 'new', title: 'Als neues Meal speichern' },
+              { value: 'update', title: `„${existing.name}“ aktualisieren` },
+            ]}
+            className="-mx-4"
           />
-        </div>
+        )}
+        <NameField
+          value={name}
+          onChange={setName}
+          onEnter={confirm}
+          autoFocus={!existing}
+          placeholder="z. B. Mein Mittagessen…"
+        />
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!valid || busy} onClick={() => void confirm()}>
+        <Button disabled={!valid} busy={busy} onClick={confirm}>
           Meal speichern
         </Button>
       </DialogFooter>

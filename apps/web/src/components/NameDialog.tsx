@@ -1,5 +1,4 @@
-import { useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { errorMessage } from '@/lib/api';
+import { useSubmitting } from '@/hooks/useSubmitting';
 import { isComposingKey } from '@/lib/keys';
 
 export interface NameDialogProps {
@@ -31,15 +30,74 @@ export interface NameDialogProps {
 }
 
 /**
+ * The name field of a dialog that keeps something for reuse (plan K10): label "Name", 16 px input,
+ * Enter confirms (`onEnter`), no autocomplete. `NameDialog`, `SaveMealDialog` and `SaveTrainingDialog`
+ * share it.
+ */
+export function NameField({
+  value,
+  onChange,
+  onEnter,
+  maxLength = 120,
+  placeholder,
+  autoFocus = true,
+  label = 'Name',
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onEnter: () => void;
+  maxLength?: number;
+  placeholder?: string;
+  autoFocus?: boolean;
+  label?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        value={value}
+        maxLength={maxLength}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        enterKeyHint="done"
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
+            if (isComposingKey(e)) return;
+            onEnter();
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Counts the openings of a dialog, as the key of its form: a new form each time it opens, the same one
+ * while it closes (a key that changed on closing reset the typed name during the fade-out).
+ */
+export function useOpenCount(open: boolean): number {
+  const [seen, setSeen] = useState({ open, count: 0 });
+  if (seen.open !== open) setSeen({ open, count: open ? seen.count + 1 : seen.count });
+  return seen.count;
+}
+
+/**
  * Asks for a name before something is saved for reuse ("Als Meal speichern", "Als Training
  * speichern"). Enter confirms; an empty name cannot be confirmed.
  */
 export function NameDialog({ open, onOpenChange, ...props }: NameDialogProps) {
+  const opening = useOpenCount(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        {/* A new form per opening starts again from the default name. */}
-        <NameForm key={String(open)} {...props} onClose={() => onOpenChange(false)} />
+        {/* A new form per opening starts again from the default name; closing keeps it while it fades. */}
+        <NameForm key={opening} {...props} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
@@ -56,53 +114,36 @@ function NameForm({
   onClose,
 }: Omit<NameDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const [name, setName] = useState(defaultName);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSubmitting();
   const valid = name.trim().length > 0;
-  async function confirm() {
-    if (!valid || busy) return;
-    setBusy(true);
-    try {
+  // A failure stays open with the typed name (useSubmitting toasts it), so nothing is lost.
+  const confirm = () => {
+    if (!valid) return;
+    void run(async () => {
       await onConfirm(name.trim());
       onClose();
-    } catch (e) {
-      // Stays open with the typed name, so nothing is lost.
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
+  };
   return (
     <>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
-      <DialogBody className="gap-1.5">
-        <Label htmlFor="name-dialog-name">Name</Label>
-        <Input
-          id="name-dialog-name"
+      <DialogBody>
+        <NameField
           value={name}
+          onChange={setName}
+          onEnter={confirm}
           maxLength={maxLength}
-          autoFocus
-          autoComplete="off"
-          enterKeyHint="done"
           placeholder={placeholder}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
-              if (isComposingKey(e)) return;
-              void confirm();
-            }
-          }}
         />
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!valid || busy} onClick={() => void confirm()}>
+        <Button disabled={!valid} busy={busy} onClick={confirm}>
           {confirmLabel}
         </Button>
       </DialogFooter>

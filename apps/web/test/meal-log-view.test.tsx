@@ -1,0 +1,102 @@
+import type { Meal, MealItem } from '@ft/shared';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The view reads the session, goals and the router through hooks; the test hands them in and
+// captures what would be logged and which toasts were shown or dismissed.
+const logItems = vi.fn(async () => ['e1']);
+const undo = vi.fn((_message: unknown, _onUndo: () => void) => `toast-${undo.mock.calls.length}`);
+const dismiss = vi.fn();
+
+vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
+vi.mock('@/hooks/data', () => ({ useGoals: () => [] }));
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
+  useNavigate: () => vi.fn(),
+  useRouter: () => ({ history: { back: vi.fn(), length: 1 } }),
+}));
+vi.mock('@/lib/logFlow', () => ({
+  useReturnToDiary: () => vi.fn(async () => {}),
+  prepareFlowTarget: vi.fn(async () => ({ date: '2026-12-19', meal: 1, diaryMealId: null })),
+}));
+vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
+vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
+vi.mock('@/features/meals/logMeal', () => ({ logItems: (...args: unknown[]) => logItems(...(args as [])) }));
+vi.mock('@/lib/notify', () => ({
+  notify: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    undo: (message: unknown, onUndo: () => void) => undo(message, onUndo),
+    dismiss: (id?: string | number) => dismiss(id),
+  }),
+}));
+
+const { MealLogView } = await import('@/features/meals/MealLogView');
+
+function item(name: string, grams: number, kcal: number): MealItem {
+  return {
+    foodId: null,
+    name,
+    brand: null,
+    quantity: grams / 100,
+    portionLabel: '100 g',
+    portionGrams: 100,
+    grams,
+    nutrients: { kcal },
+    per100: null,
+  } as unknown as MealItem;
+}
+
+const meal = {
+  id: 'm1',
+  updatedAt: 1,
+  deleted: false,
+  name: 'Nudeln mit Soße',
+  items: [item('Nudeln', 200, 300), item('Soße', 100, 100)],
+  photoId: null,
+  cookedGrams: null,
+} as unknown as Meal;
+
+function view() {
+  return render(<MealLogView meal={meal} date="2026-12-19" mealIndex={1} />);
+}
+
+beforeEach(() => {
+  logItems.mockClear();
+  undo.mockClear();
+  dismiss.mockClear();
+});
+afterEach(cleanup);
+
+describe('MealLogView', () => {
+  it('computes typed grams against the kept ingredients only', async () => {
+    view();
+    fireEvent.click(screen.getByRole('button', { name: '„Soße“ weglassen' }));
+    const field = screen.getByLabelText('Gegessen gesamt');
+    // Without the sauce the meal weighs 200 g.
+    expect((field as HTMLInputElement).value).toBe('200');
+    fireEvent.change(field, { target: { value: '100' } });
+    fireEvent.blur(field);
+    fireEvent.click(screen.getByRole('button', { name: /kcal eintragen/ }));
+    await vi.waitFor(() => expect(logItems).toHaveBeenCalled());
+    const [, items, , options] = logItems.mock.calls[0] as unknown as [
+      unknown,
+      MealItem[],
+      unknown,
+      { factor: number },
+    ];
+    expect(items.map((i) => i.name)).toEqual(['Nudeln']);
+    // 100 g of the 200 g kept: half of the pasta, not a third.
+    expect(options.factor).toBe(0.5);
+  });
+
+  it('dismisses the undo toast of a left-out ingredient when the view goes', () => {
+    const { unmount } = view();
+    fireEvent.click(screen.getByRole('button', { name: '„Soße“ weglassen' }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    const id = undo.mock.results[0]!.value;
+    unmount();
+    expect(dismiss).toHaveBeenCalledWith(id);
+  });
+});

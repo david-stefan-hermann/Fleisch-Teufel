@@ -1,7 +1,7 @@
 import { addDays } from '@ft/shared';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Dumbbell, Scale } from 'lucide-react';
+import { IconTraining, IconWeight } from '@/components/icons';
 import {
   createContext,
   useCallback,
@@ -13,7 +13,6 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { choiceHoverClass } from '@/components/tappable';
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
 import { useDb } from '@/app/session';
 import { SheetAssistantButton } from '@/features/assistant/AssistantButton';
@@ -24,7 +23,7 @@ import { dayStartHour, today as todayOf } from '@/lib/day';
 import { rememberLogStart } from '@/lib/logFlow';
 import { readNextMeal } from '@/db/diaryMeals';
 import { logTargetFor } from '@/lib/meals';
-import { cn } from '@/lib/utils';
+import { ActionTile } from '@/components/ActionTile';
 import { warmUpCamera } from './cameraWarmup';
 import { ScanFoodIcon } from './ScanFoodIcon';
 import { useToday } from '@/hooks/data';
@@ -146,7 +145,7 @@ function AddSheet({
   }[] = [
     {
       label: 'Gewicht eintragen',
-      icon: Scale,
+      icon: IconWeight,
       run: () => navigate({ to: '/progress', search: { log: true } }),
     },
     {
@@ -162,7 +161,7 @@ function AddSheet({
     },
     {
       label: 'Training eintragen',
-      icon: Dumbbell,
+      icon: IconTraining,
       run: () => {
         rememberStart();
         // Only the day: a training right after the late snack belongs to the same evening.
@@ -183,7 +182,7 @@ function AddSheet({
           if (keepFocus.current) e.preventDefault();
           keepFocus.current = false;
         }}
-        className="pb-[calc(var(--safe-bottom)+1rem)] sm:mx-auto sm:max-w-md sm:rounded-t-2xl sm:border-x"
+        className="pb-[calc(var(--safe-bottom)+1rem)] sm:mx-auto sm:max-w-md sm:rounded-t-lg sm:border-x"
       >
         <DrawerTitle className="sr-only">Eintragen</DrawerTitle>
         {assistant ? (
@@ -200,21 +199,15 @@ function AddSheet({
         )}
         <div className="grid grid-cols-3 gap-3 px-4">
           {items.map((it) => (
-            <button
+            <ActionTile
               key={it.label}
               ref={it.primary ? primaryTile : undefined}
-              type="button"
+              square
+              tone={it.primary ? 'primary' : 'default'}
+              icon={<it.icon aria-hidden />}
+              label={it.label}
               onClick={() => go(() => void it.run())}
-              className={cn(
-                'flex aspect-square touch-manipulation flex-col items-center justify-center gap-2 rounded-2xl p-2 text-center text-sm font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:aspect-auto sm:h-24',
-                it.primary
-                  ? 'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:bg-primary/90 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
-                  : cn('bg-secondary', choiceHoverClass),
-              )}
-            >
-              <it.icon className={cn('size-7', it.primary ? 'text-primary-foreground' : 'text-primary')} />
-              <span className="leading-tight text-balance">{it.label}</span>
-            </button>
+            />
           ))}
         </div>
       </DrawerContent>

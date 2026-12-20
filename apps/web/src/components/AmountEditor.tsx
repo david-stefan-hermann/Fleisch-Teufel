@@ -1,5 +1,5 @@
 import type { Portion } from '@ft/shared';
-import { Plus } from 'lucide-react';
+import { IconAdd } from '@/components/icons';
 import { useId, useState } from 'react';
 import { NumberField } from '@/components/NumberField';
 import { Button } from '@/components/ui/button';
@@ -96,7 +96,7 @@ export function AmountEditor({
   const kind = amountKind(portion);
   const max = maxAmount(kind);
   const unitSymbol = kind === 'base' ? unit : '×';
-  const limit = (k: AmountKind) => `Höchstens ${fmt0(maxAmount(k))} ${k === 'base' ? unit : 'Portionen'}.`;
+  const limit = (k: AmountKind) => `Höchstens ${fmt0(maxAmount(k))} ${k === 'base' ? unit : 'Portionen'}`;
   const values = wheelValues(kind, extra);
   const amountText = (v: number) => (kind === 'base' ? fmt0(v) : fmt2(v));
 
@@ -179,14 +179,14 @@ export function AmountEditor({
         <Label htmlFor={`${id}-q`}>{label}</Label>
         {onNewPortion && (
           <Button type="button" variant="ghost" size="sm" className="-mr-2" onClick={onNewPortion}>
-            <Plus aria-hidden />
+            <IconAdd aria-hidden />
             Eigene Portion
           </Button>
         )}
       </div>
       <div className="relative grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-1">
         {/* The band that marks the choice of both wheels. */}
-        <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-lg bg-muted" aria-hidden />
+        <div className="pointer-events-none absolute inset-x-0 top-11 h-11 rounded-md bg-muted" aria-hidden />
         {/* Grams and portions are different wheels: a unit switch builds the amount wheel anew instead
             of swapping 200 gram rows against 20 portion rows under the old scroll position. */}
         <Wheel
@@ -194,10 +194,10 @@ export function AmountEditor({
           label={`Menge ${name}`}
           items={values.map(amountText)}
           index={nearestIndex(values, quantity)}
-          valueNow={quantity ?? 0}
+          values={values}
           onChange={(i) => fromWheel(i, false)}
           onSettle={(i) => fromWheel(i, true)}
-          className="text-xl"
+          className="text-stat"
         />
         {portions.length > 1 ? (
           <Wheel
@@ -205,10 +205,10 @@ export function AmountEditor({
             items={portions.map(unitText)}
             index={unitIndex}
             onSettle={switchUnit}
-            className="text-[1.0625rem]"
+            className="text-lg"
           />
         ) : (
-          <div className="relative flex h-11 items-center justify-center self-center truncate px-2 text-[1.0625rem] font-medium">
+          <div className="relative flex h-11 items-center justify-center self-center truncate px-2 text-lg font-medium">
             <span className="truncate">{unitText(portion)}</span>
           </div>
         )}
@@ -222,7 +222,7 @@ export function AmountEditor({
           integer={kind === 'base'}
           onValueChange={(q) => {
             if (q === null || !(q > 0)) {
-              setError('Bitte eine Menge größer 0 eingeben.');
+              setError('Bitte eine Menge größer 0 eingeben');
               setPending(pending && { portion, quantity: null });
               return onCommit({ portion, quantity: null });
             }
@@ -241,8 +241,10 @@ export function AmountEditor({
           error={error}
         />
         {kind === 'portion' && portion.grams > 0 && (
+          // `output` is a live region: it would read out every row the wheel turns past.
           <output
             htmlFor={`${id}-q`}
+            aria-live="off"
             className="tabular flex h-11 min-w-[4.5rem] shrink-0 items-center justify-end text-sm whitespace-nowrap text-muted-foreground"
           >
             = {fmtGrams((quantity ?? 0) * portion.grams, unit)}

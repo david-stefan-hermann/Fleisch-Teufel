@@ -13,7 +13,9 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 /**
  * A question before an action that cannot be undone ("Endgültig löschen?"): "Abbrechen" or the action.
  * `onConfirm` runs through `useSubmitting` (a second tap is ignored, errors become toasts); the dialog
- * closes once it succeeded.
+ * closes once it succeeded, unless `onConfirm` returns `false` (it changed `confirmLabel` or
+ * `description` to ask again, e.g. "Hochladen fehlgeschlagen, trotzdem löschen"). `busy` locks the
+ * dialog also while the page works on its own.
  */
 export function ConfirmDialog({
   open,
@@ -22,26 +24,28 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   destructive = false,
+  busy: outerBusy = false,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
-  confirmLabel: string;
+  confirmLabel: ReactNode;
   /** The action destroys data: the button is red. */
   destructive?: boolean;
-  onConfirm: () => Promise<void> | void;
+  busy?: boolean;
+  onConfirm: () => Promise<void | boolean> | void | boolean;
 }) {
-  const { run, busy } = useSubmitting();
+  const { run, busy: running } = useSubmitting();
+  const busy = running || outerBusy;
   const confirm = () =>
     void run(async () => {
-      await onConfirm();
-      onOpenChange(false);
+      if ((await onConfirm()) !== false) onOpenChange(false);
     });
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
@@ -50,7 +54,7 @@ export function ConfirmDialog({
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
-          <Button variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={confirm}>
+          <Button variant={destructive ? 'destructive' : 'default'} busy={busy} onClick={confirm}>
             {confirmLabel}
           </Button>
         </DialogFooter>

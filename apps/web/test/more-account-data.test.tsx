@@ -1,0 +1,265 @@
+import { uuidv7, type SessionInfo } from '@ft/shared';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserDb } from '@/db/dexie';
+import { ApiError } from '@/lib/api';
+import { clearErrorLog, recordError, restoreErrorLog, useErrorLog } from '@/lib/errorLog';
+import { SyncEngine, type RejectedRecord } from '@/sync/syncEngine';
+
+// ---------------------------------------------------------------- mocks for the pages
+
+let db: UserDb;
+const sync = {
+  sync: vi.fn(async () => ({ pushed: 0, pulled: 0, rejected: 0 })),
+  clearRejected: vi.fn(async () => {}),
+  restoreRejected: vi.fn(async () => {}),
+  resetAndPull: vi.fn(async () => 0),
+};
+const syncState = {
+  status: 'idle',
+  lastSyncAt: null,
+  pending: 0,
+  error: null,
+  rejected: 0,
+  needsUpdate: false,
+  clockOffset: 0,
+};
+
+vi.mock('@/app/session', () => ({
+  useSession: () => ({ db, sync }),
+  useSessionContext: () => ({
+    session: {
+      db,
+      sync,
+      user: { email: 'test@example.com', createdAt: '2026-01-02T10:00:00.000Z' },
+    },
+    signOut: vi.fn(),
+  }),
+}));
+vi.mock('@/components/SyncIndicator', () => ({
+  useSyncState: () => syncState,
+  syncLabel: () => 'Synchronisiert',
+}));
+vi.mock('@/app/pwa', () => ({ requestPersistentStorage: vi.fn() }));
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
+// The page frame needs a router; the cards inside it are the real ones.
+vi.mock('@/components/Page', async (importActual) => ({
+  ...(await importActual<typeof import('@/components/Page')>()),
+  Page: ({ children }: { children: ReactNode }) => <main>{children}</main>,
+}));
+const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), undo: vi.fn() }));
+vi.mock('@/lib/notify', () => ({ notify }));
+
+const endpoints = vi.hoisted(() => ({
+  sessions: vi.fn(),
+  deleteSession: vi.fn(),
+  changePassword: vi.fn(),
+  deleteAccount: vi.fn(),
+}));
+vi.mock('@/lib/api', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/api')>()),
+  endpoints,
+}));
+
+// The real dialog closes without an animation in jsdom, so what its title shows while it fades out
+// cannot be seen there. This stand-in stays mounted and shows its props.
+vi.mock('@/components/ConfirmDialog', () => ({
+  ConfirmDialog: (p: {
+    open: boolean;
+    onOpenChange: (o: boolean) => void;
+    title: string;
+    confirmLabel: string;
+    onConfirm: () => unknown;
+  }) => (
+    <section aria-label="confirm" data-open={String(p.open)}>
+      <h2>{p.title}</h2>
+      <button
+        type="button"
+        onClick={async () => {
+          if ((await p.onConfirm()) !== false) p.onOpenChange(false);
+        }}
+      >
+        {p.confirmLabel} bestätigen
+      </button>
+    </section>
+  ),
+}));
+
+const { AccountPage } = await import('@/features/more/AccountPage');
+const { DataPage } = await import('@/features/more/DataPage');
+
+const thisDevice: SessionInfo = {
+  id: 'a',
+  current: true,
+  userAgent: 'Mozilla/5.0 (Macintosh) Chrome/120.0',
+  createdAt: Date.parse('2026-12-01'),
+  lastSeenAt: Date.now(),
+} as SessionInfo;
+const phone: SessionInfo = {
+  id: 'b',
+  current: false,
+  userAgent: 'Mozilla/5.0 (iPhone) Version/17.0 Safari/605.1',
+  createdAt: Date.parse('2026-12-02'),
+  lastSeenAt: Date.now(),
+} as SessionInfo;
+
+beforeEach(() => {
+  db = new UserDb(`m-${uuidv7()}`);
+  vi.clearAllMocks();
+  endpoints.sessions.mockResolvedValue({ sessions: [thisDevice, phone] });
+  endpoints.deleteSession.mockResolvedValue({ ok: true });
+});
+afterEach(() => {
+  cleanup();
+  void db.delete();
+});
+
+// ---------------------------------------------------------------- error log
+
+describe('error log', () => {
+  beforeEach(() => void clearErrorLog());
+
+  it('clearing returns what it held, restoring puts it back behind newer entries', () => {
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
+    recordError(new Error('first'), 'window');
+    now.mockReturnValue(2000);
+    recordError(new Error('second'), 'promise');
+    const removed = clearErrorLog();
+    expect(removed.map((e) => e.message)).toEqual(['Error: second', 'Error: first']);
+    now.mockReturnValue(3000);
+    recordError(new Error('third'), 'route');
+    restoreErrorLog(removed);
+    now.mockRestore();
+    let list: ReturnType<typeof useErrorLog> = [];
+    function Probe() {
+      list = useErrorLog();
+      return null;
+    }
+    render(<Probe />);
+    expect(list.map((e) => e.message)).toEqual(['Error: third', 'Error: second', 'Error: first']);
+  });
+
+  it('shows two errors of the same millisecond as two rows without a key clash', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(5000);
+    recordError(new Error('one'), 'window');
+    recordError(new Error('two'), 'window');
+    now.mockRestore();
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<DataPage />);
+    const list = await screen.findByRole('list', { name: 'Fehlerprotokoll' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
+    warn.mockRestore();
+    // The subtitle names the data, not what the app does with it.
+    expect(screen.getByRole('heading', { name: /^Fehlerprotokoll/ }).textContent).toBe(
+      'Fehlerprotokoll 2\u00a0Einträge',
+    );
+    expect(screen.queryByText('Nichts wird gesendet')).toBeNull();
+  });
+});
+
+describe('DataPage backup card', () => {
+  it('states at the download action that photos are not part of the backup', async () => {
+    render(<DataPage />);
+    const download = await screen.findByRole('button', { name: /^JSON-Sicherung (teilen|herunterladen)$/ });
+    const note = download.nextElementSibling;
+    expect(note?.textContent).toBe('Ohne Fotos');
+    expect(download.closest('section')?.querySelector('h2, h3')?.textContent).toMatch(/^Sicherung/);
+  });
+});
+
+// ---------------------------------------------------------------- refused records
+
+describe('SyncEngine.restoreRejected', () => {
+  const entry = (id: string | null, at: number, error = 'kcal: too big'): RejectedRecord => ({
+    table: 'foodEntries',
+    id,
+    error,
+    at,
+    record: null,
+  });
+
+  it('lists a record rejected again since the list was cleared once, with its newer rejection', async () => {
+    const engine = new SyncEngine(db);
+    const cleared = [entry('x', 1), entry('y', 2), entry(null, 3)];
+    // Since "Liste leeren": x was rejected again.
+    await db.kv.put({ key: 'sync.rejected', value: [entry('x', 10, 'kcal: still too big')] });
+    await engine.restoreRejected(cleared);
+    const list = (await db.kv.get('sync.rejected'))?.value as RejectedRecord[];
+    expect(list.map((r) => [r.id, r.at])).toEqual([
+      ['y', 2],
+      [null, 3],
+      ['x', 10],
+    ]);
+    expect(engine.getState().rejected).toBe(3);
+    // The same undo twice adds nothing.
+    await engine.restoreRejected(cleared);
+    expect(((await db.kv.get('sync.rejected'))?.value as RejectedRecord[]).length).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------- account page
+
+describe('AccountPage', () => {
+  it('asks before signing out another device and keeps its name while the question closes', async () => {
+    render(<AccountPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '„iPhone · Safari“ abmelden' }));
+    const dialog = screen.getByRole('heading', { name: '„iPhone · Safari“ abmelden?' }).closest('section')!;
+    expect(dialog.dataset.open).toBe('true');
+    expect(endpoints.deleteSession).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Abmelden bestätigen' }));
+    });
+    expect(endpoints.deleteSession).toHaveBeenCalledWith('b');
+    expect(dialog.dataset.open).toBe('false');
+    expect(within(dialog).getByRole('heading').textContent).toBe('„iPhone · Safari“ abmelden?');
+    expect(screen.queryByRole('button', { name: '„iPhone · Safari“ abmelden' })).toBeNull();
+  });
+
+  async function changePassword() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Passwort ändern' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Passwort ändern' });
+    fireEvent.change(within(dialog).getByLabelText('Aktuelles Passwort'), {
+      target: { value: 'old-password' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Neues Passwort'), {
+      target: { value: 'new-password-1' },
+    });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    });
+    return dialog;
+  }
+
+  it.each([
+    ['a wrong password', new ApiError(401, 'invalid_credentials'), 'E-Mail oder Passwort stimmt nicht'],
+    [
+      'too many tries',
+      new ApiError(429, 'too_many_requests'),
+      'Zu viele Versuche. Bitte warte ein paar Minuten',
+    ],
+  ])('keeps the password dialog open on %s', async (_, error, message) => {
+    endpoints.changePassword.mockRejectedValue(error);
+    render(<AccountPage />);
+    await changePassword();
+    expect(notify.error).toHaveBeenCalledWith(message);
+    expect(screen.getByRole('dialog', { name: 'Passwort ändern' })).toBeTruthy();
+    expect(endpoints.sessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the devices again after a password change (the others are signed out)', async () => {
+    endpoints.changePassword.mockResolvedValue({ ok: true });
+    render(<AccountPage />);
+    expect(await screen.findByRole('button', { name: '„iPhone · Safari“ abmelden' })).toBeTruthy();
+    endpoints.sessions.mockResolvedValue({ sessions: [thisDevice] });
+    await changePassword();
+    expect(endpoints.changePassword).toHaveBeenCalledWith('old-password', 'new-password-1');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '„iPhone · Safari“ abmelden' })).toBeNull(),
+    );
+    expect(endpoints.sessions).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog', { name: 'Passwort ändern' })).toBeNull();
+  });
+});

@@ -6,7 +6,7 @@
 import { validGtin } from '@ft/shared';
 import { BarcodeDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
-import { Camera, Flashlight } from 'lucide-react';
+import { IconCamera, IconTorch } from '@/components/icons';
 import {
   useCallback,
   useEffect,
@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { recordError } from '@/lib/errorLog';
+import { isAndroid, isIos } from '@/app/pwa';
 import {
   CHROME_CAMERA,
   canTapFocus,
@@ -39,15 +40,28 @@ prepareZXingModule({
 
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'] as const;
 
+/** Automatic restarts after the camera track ended; the next end shows the error panel. */
+export const MAX_CAMERA_RESTARTS = 1;
+
 export type ScannerError = 'permission' | 'no-camera' | 'unsupported' | 'other';
+
+/** Where camera access is granted again, by platform (read when shown, not at import). */
+export function permissionText(): string {
+  if (isIos())
+    return 'Kein Kamerazugriff. Stelle in den iOS-Einstellungen unter Apps → Safari → Kamera „Erlauben“ ein';
+  if (isAndroid())
+    return 'Kein Kamerazugriff. Erlaube die Kamera in Chrome unter Einstellungen → Website-Einstellungen → Kamera';
+  return 'Kein Kamerazugriff. Erlaube die Kamera für diese Seite in den Website-Einstellungen des Browsers';
+}
 
 /** Why the camera does not run; pages append what to do instead. */
 export const CAM_ERRORS: Record<ScannerError, string> = {
-  permission:
-    'Kein Kamerazugriff. Stelle in den iOS-Einstellungen unter Apps → Safari → Kamera „Erlauben“ ein.',
-  'no-camera': 'Keine Kamera gefunden.',
-  unsupported: 'Dieser Browser unterstützt keinen Kamerazugriff.',
-  other: 'Die Kamera konnte nicht gestartet werden.',
+  get permission() {
+    return permissionText();
+  },
+  'no-camera': 'Keine Kamera gefunden',
+  unsupported: 'Dieser Browser unterstützt keinen Kamerazugriff',
+  other: 'Die Kamera konnte nicht gestartet werden',
 };
 
 // The check digit test lives in @ft/shared (the API validates label barcodes with it too).
@@ -89,25 +103,21 @@ export type TorchState = { on: boolean; toggle: () => void } | null;
 
 /**
  * Icon button for the torch, styled for the dark camera overlay. The icon is always the flashlight;
- * the state shows in the button itself: dark while off, an inverted white circle while on.
+ * the state shows in the button itself: dark while off, an inverted white circle while on. A toggle:
+ * a fixed name and `aria-pressed` (a name that changes with the state would be read twice).
  */
 export function TorchButton({ torch, className }: { torch: NonNullable<TorchState>; className?: string }) {
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant="on-photo"
       size="icon-lg"
-      className={cn(
-        torch.on
-          ? 'rounded-full bg-white text-black hover:bg-white/90'
-          : 'rounded-xl bg-black/55 text-white hover:bg-black/70',
-        className,
-      )}
-      aria-label={torch.on ? 'Licht ausschalten' : 'Licht einschalten'}
+      className={className}
+      aria-label="Licht"
       aria-pressed={torch.on}
       onClick={torch.toggle}
     >
-      <Flashlight className="size-6" aria-hidden />
+      <IconTorch className="size-6" aria-hidden />
     </Button>
   );
 }
@@ -217,17 +227,67 @@ export function BarcodeScanner({
   useEffect(() => {
     let stream: MediaStream | null = null;
     let focused: MediaStreamTrack | null = null;
+    let watched: MediaStreamTrack | null = null;
     let raf = 0;
     let stopped = false;
+    // Each start gets a number; a restart makes the steps of the one before it stop.
+    let run = 0;
+    // iOS may end the track (a call, another app took the camera). One automatic restart while the
+    // page is visible; a second end shows the error panel instead (never a loop).
+    let restarts = 0;
+    let endedWhileHidden = false;
     // Require the same code twice in a row to suppress single-frame misreads.
     let last = '';
     let streak = 0;
 
+    function release() {
+      clearTimeout(raf);
+      watched?.removeEventListener?.('ended', onEnded);
+      watched = null;
+      if (focused) stopFocus(focused);
+      focused = null;
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+
+    function restart() {
+      release();
+      if (restarts >= MAX_CAMERA_RESTARTS) return onError('other');
+      restarts++;
+      readyAsked.current = false;
+      setReady(false);
+      setTorch(null);
+      setTorchOn(false);
+      setFocusTrack(null);
+      void start();
+    }
+
+    function onEnded() {
+      if (stopped) return;
+      // The camera never runs without a visible picture: a hidden page restarts once it is back.
+      if (document.visibilityState === 'visible') restart();
+      else endedWhileHidden = true;
+    }
+
+    function onVisibility() {
+      if (stopped || document.visibilityState !== 'visible') return;
+      if (endedWhileHidden || watched?.readyState === 'ended') {
+        endedWhileHidden = false;
+        return restart();
+      }
+      // A live track whose video iOS paused in the background only needs to play again.
+      const v = video.current;
+      if (watched && v?.paused) void v.play().catch(() => {});
+    }
+
     async function start() {
+      const self = ++run;
+      const dead = () => stopped || self !== run;
       if (!navigator.mediaDevices?.getUserMedia) return onError('unsupported');
+      let opened: MediaStream;
       try {
         // The tap that opened the page may have started the camera already (`warmUpCamera`).
-        stream =
+        opened =
           (await takeWarmStream()) ??
           (await navigator.mediaDevices.getUserMedia(cameraConstraints()).catch((e: unknown) => {
             // A remembered main camera that cannot be opened (any more) must not block the camera.
@@ -235,6 +295,7 @@ export function BarcodeScanner({
             throw e;
           }));
       } catch (e) {
+        if (dead()) return;
         const name = (e as DOMException).name;
         return onError(
           name === 'NotAllowedError' || name === 'SecurityError'
@@ -244,8 +305,9 @@ export function BarcodeScanner({
               : 'other',
         );
       }
-      if (stopped) return stream.getTracks().forEach((t) => t.stop());
-      let track = stream.getVideoTracks()[0];
+      if (dead()) return opened.getTracks().forEach((t) => t.stop());
+      stream = opened;
+      let track = opened.getVideoTracks()[0];
       // Only Chrome on Android names its cameras "camera2 N": the iPhone never waits here.
       if (track && CHROME_CAMERA.test(track.label)) {
         // What the browser picked, before a switch to the main camera.
@@ -254,11 +316,12 @@ export function BarcodeScanner({
           await (navigator.mediaDevices.enumerateDevices?.() ?? Promise.resolve([])).catch(() => []),
           track.getSettings?.().deviceId,
         );
-        if (main && !stopped) {
-          stream.getTracks().forEach((t) => t.stop());
+        if (main && !dead()) {
+          opened.getTracks().forEach((t) => t.stop());
+          stream = null;
           const constraints = cameraConstraints();
           const video = { ...(constraints.video as MediaTrackConstraints), deviceId: { exact: main } };
-          stream = await navigator.mediaDevices
+          const next = await navigator.mediaDevices
             .getUserMedia({ ...constraints, video })
             .then((s) => {
               rememberMainCamera(main);
@@ -269,11 +332,12 @@ export function BarcodeScanner({
               return navigator.mediaDevices.getUserMedia(cameraConstraints());
             })
             .catch(() => null);
-          if (stopped) return stream?.getTracks().forEach((t) => t.stop());
-          if (!stream) return onError('other');
-          track = stream.getVideoTracks()[0];
+          if (dead()) return next?.getTracks().forEach((t) => t.stop());
+          if (!next) return onError('other');
+          stream = next;
+          track = next.getVideoTracks()[0];
         }
-        if (stopped) return stream.getTracks().forEach((t) => t.stop());
+        if (dead()) return release();
       }
       const caps = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
       if (track && caps.torch) setTorch(track);
@@ -281,18 +345,21 @@ export function BarcodeScanner({
         focused = track;
         void startAutofocus(track);
         if (canTapFocus(track)) setFocusTrack(track);
+        watched = track;
+        track.addEventListener?.('ended', onEnded);
       }
       const v = video.current!;
       v.srcObject = stream;
       await v.play().catch(() => {});
+      if (dead()) return;
       const detector = new BarcodeDetector({ formats: [...FORMATS] });
       const loop = async () => {
-        if (stopped) return;
+        if (dead()) return;
         if (!pausedRef.current && v.readyState >= 2) {
           try {
             const codes = await detector.detect(v);
             const code = codes.map((c) => c.rawValue).find(validGtin);
-            if (code) {
+            if (code && !dead()) {
               streak = code === last ? streak + 1 : 1;
               last = code;
               if (streak >= 2) {
@@ -305,25 +372,26 @@ export function BarcodeScanner({
             /* frame not ready */
           }
         }
+        if (dead()) return;
         raf = window.setTimeout(() => void loop(), 120) as unknown as number;
       };
       void loop();
     }
+    document.addEventListener('visibilitychange', onVisibility);
     void start();
     return () => {
       stopped = true;
-      clearTimeout(raf);
-      if (focused) stopFocus(focused);
-      stream?.getTracks().forEach((t) => t.stop());
+      document.removeEventListener('visibilitychange', onVisibility);
+      release();
     };
   }, [onError]);
 
   return (
     // The assistant button leaves the camera picture free.
-    <div data-ai-avoid className="relative overflow-hidden rounded-2xl bg-black">
+    <div data-ai-avoid className="relative overflow-hidden rounded-lg bg-scrim">
       {!ready && (
-        <div className="absolute inset-0 grid place-items-center text-white/60" aria-hidden>
-          <Camera className="size-10 animate-pulse motion-reduce:animate-none" />
+        <div className="absolute inset-0 grid place-items-center text-on-photo-muted" aria-hidden>
+          <IconCamera className="size-10 animate-pulse motion-reduce:animate-none" />
         </div>
       )}
       <video
@@ -344,14 +412,14 @@ export function BarcodeScanner({
         <span
           key={focusRing.n}
           aria-hidden
-          className="focus-ring pointer-events-none absolute size-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90"
+          className="focus-ring pointer-events-none absolute size-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-on-photo/90"
           style={{ left: focusRing.x, top: focusRing.y }}
           onAnimationEnd={() => setFocusRing(null)}
         />
       )}
       {frame === 'barcode' ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
-          <div className="h-1/3 w-4/5 rounded-xl border-2 border-white/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.35)]" />
+          <div className="h-1/3 w-4/5 rounded-lg border-2 border-on-photo/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.35)]" />
         </div>
       ) : (
         <div className="pointer-events-none absolute inset-6 bottom-28" aria-hidden>
@@ -363,7 +431,7 @@ export function BarcodeScanner({
               'bottom-0 right-0 border-b-2 border-r-2',
             ] as const
           ).map((c) => (
-            <span key={c} className={`absolute size-6 border-white/80 ${c}`} />
+            <span key={c} className={`absolute size-6 border-on-photo/80 ${c}`} />
           ))}
         </div>
       )}

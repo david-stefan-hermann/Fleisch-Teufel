@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -67,5 +69,35 @@ describe('useSubmitting', () => {
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(toastError.mock.calls[0]![0]).toEqual(expect.any(String));
     expect(result.current.busy).toBe(false);
+  });
+});
+
+describe('a failure written for the person', () => {
+  it('reaches the toast with its own text; any other error keeps the general one', async () => {
+    const { MessageError } = await import('@/lib/api');
+    const { result } = renderHook(() => useSubmitting());
+    await act(async () => {
+      await result.current.run(async () => {
+        // What TrainingLogView throws when "aktualisieren" finds the training deleted meanwhile.
+        throw new MessageError('Das Training gibt es nicht mehr');
+      });
+    });
+    expect(toastError.mock.calls[0]![0]).toBe('Das Training gibt es nicht mehr');
+    await act(async () => {
+      await result.current.run(async () => {
+        throw new Error('internal detail');
+      });
+    });
+    expect(toastError.mock.calls[1]![0]).toBe('Unerwarteter Fehler. Versuche es erneut');
+  });
+
+  it('is what TrainingLogView and shareDay throw (a plain Error would show the general text)', () => {
+    const read = (path: string) => readFileSync(join(import.meta.dirname, '../src', path), 'utf8');
+    expect(read('features/exercise/TrainingLogView.tsx')).toContain(
+      "throw new MessageError('Das Training gibt es nicht mehr')",
+    );
+    expect(read('features/diary/share/shareDay.tsx')).toContain(
+      "throw new MessageError('Das Bild konnte nicht erstellt werden')",
+    );
   });
 });

@@ -46,7 +46,7 @@ const entry = (name: string, kcal: number, grams = 100) => ({
   aiAnalysisId: null,
 });
 
-describe('meal suggestions ("Zuletzt hier")', () => {
+describe('meal suggestions ("Zuletzt")', () => {
   it('ranks by frequency and recency, per meal, without today', async () => {
     const d = db();
     // Oats on 5 of the last 7 days (breakfast), eggs once yesterday, bread 40 days ago, today's entry excluded.
