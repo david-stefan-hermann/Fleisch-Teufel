@@ -45,7 +45,7 @@ export function Lightbox({
   const router = useRouter();
   const navigate = useNavigate({ from: '/progress/verlauf' });
   const [timeOpen, setTimeOpen] = useState(false);
-  const { run, busy } = useSubmitting();
+  const { run, busy, active } = useSubmitting();
   const saved = useSavedStates(useMemo(() => [photo], [photo]));
   const index = list.findIndex((p) => p.id === photo.id);
   const show = (p: ProgressPhoto | undefined) =>
@@ -148,7 +148,8 @@ export function Lightbox({
               size="icon"
               aria-label="Löschen"
               disabled={busy}
-              onClick={() => void run(remove)}
+              busy={active === 'delete'}
+              onClick={() => void run(remove, 'delete')}
             >
               <IconDelete className="size-5" aria-hidden />
             </Button>
@@ -174,7 +175,10 @@ export function Lightbox({
             variant="outline"
             className={darkOutline}
             disabled={busy}
-            onClick={() => void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))}
+            busy={active === 'share'}
+            onClick={() =>
+              void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))), 'share')
+            }
           >
             <IconShare aria-hidden />
             Teilen
@@ -183,11 +187,12 @@ export function Lightbox({
             variant="outline"
             className={darkOutline}
             disabled={busy}
+            busy={active === 'download'}
             onClick={() =>
               void run(async () => {
                 const file = await photoFile(db, photo);
                 downloadBlob(file.name, file);
-              })
+              }, 'download')
             }
           >
             <IconDownload aria-hidden />

@@ -264,7 +264,10 @@ export function holdFooter(hold: ExpenditureHold, today: ISODate): string {
   return `${name} · ${fmt0(Math.min(weighIns, PHASE_SETTLE_WEIGH_INS))} von ${fmt0(PHASE_SETTLE_WEIGH_INS)} Wiegungen`;
 }
 
-/** The end of the card's sentence for phases left out of the window. */
+/**
+ * The sentences after the card's footnote for phases left out of the window: one per phase, the last
+ * without its period (a footnote ends without one; the caller puts ". " in front).
+ */
 export function excludedSentence(
   excluded: readonly { phase: WaterPhase; offsetKg: number | null }[],
 ): string {
@@ -272,7 +275,7 @@ export function excludedSentence(
     .map(({ phase, offsetKg }) => {
       const span = phaseSpan(phase);
       const days = `${PHASE_NAME[phase.kind]} ${fmtDayMonthShort(span.from)} bis ${fmtDayMonthShort(span.to)} nicht gewertet`;
-      return offsetKg === null ? `${days}.` : `${days}, ${fmtJump(offsetKg)} herausgerechnet.`;
+      return offsetKg === null ? days : `${days}, ${fmtJump(offsetKg)} herausgerechnet`;
     })
-    .join(' ');
+    .join('. ');
 }

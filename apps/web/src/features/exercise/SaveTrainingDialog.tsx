@@ -95,7 +95,7 @@ function SaveTrainingForm({
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!valid || busy} onClick={confirm}>
+        <Button disabled={!valid} busy={busy} onClick={confirm}>
           Training speichern
         </Button>
       </DialogFooter>

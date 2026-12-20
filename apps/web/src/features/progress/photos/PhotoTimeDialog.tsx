@@ -125,7 +125,7 @@ function PhotoTimeForm({
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button disabled={!changed || busy || date > max} onClick={() => void run(apply)}>
+        <Button disabled={!changed || date > max} busy={busy} onClick={() => void run(apply)}>
           Änderungen übernehmen
         </Button>
       </DialogFooter>

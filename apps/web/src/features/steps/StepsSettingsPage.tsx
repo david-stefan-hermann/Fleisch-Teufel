@@ -118,7 +118,7 @@ export function StepsSettingsPage() {
               <KeyValueRow label="Zugang" value="nicht eingerichtet" />
             </KeyValueList>
             <CardActions className="pt-4">
-              <Button disabled={busy} onClick={() => void run(create)}>
+              <Button busy={busy} onClick={() => void run(create)}>
                 Zugang erstellen
               </Button>
             </CardActions>

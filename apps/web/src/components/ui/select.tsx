@@ -2,9 +2,30 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { IconCheck, IconCollapse, IconExpand } from '@/components/icons';
 import { Select as SelectPrimitive } from 'radix-ui';
+import { focusBack } from '@/components/ui/focusReturn';
+
+/** The trigger of the select around, for the list to hand the focus back to (`focusBack`). */
+const TriggerContext = React.createContext<{
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
+  register: (el: HTMLButtonElement | null) => void;
+} | null>(null);
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const value = React.useMemo(
+    () => ({
+      triggerRef,
+      register: (el: HTMLButtonElement | null) => {
+        triggerRef.current = el;
+      },
+    }),
+    [],
+  );
+  return (
+    <TriggerContext.Provider value={value}>
+      <SelectPrimitive.Root data-slot="select" {...props} />
+    </TriggerContext.Provider>
+  );
 }
 
 function SelectGroup({ ...props }: React.ComponentProps<typeof SelectPrimitive.Group>) {
@@ -24,8 +45,10 @@ function SelectTrigger({
   /** `multiline`: a long value wraps (a food with its brand and kcal), at least 44 px high. */
   size?: 'sm' | 'default' | 'multiline';
 }) {
+  const register = React.useContext(TriggerContext)?.register;
   return (
     <SelectPrimitive.Trigger
+      ref={register}
       data-slot="select-trigger"
       data-size={size}
       className={cn(
@@ -47,8 +70,10 @@ function SelectContent({
   children,
   position = 'item-aligned',
   align = 'center',
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const triggerRef = React.useContext(TriggerContext)?.triggerRef;
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -61,6 +86,14 @@ function SelectContent({
         )}
         position={position}
         align={align}
+        // Radix focuses the trigger with a plain focus(), which keeps the keyboard ring after a tap or click
+        // in Chromium and WebKit; `focusBack` shows it only when a key led here.
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented || !triggerRef?.current) return;
+          event.preventDefault();
+          focusBack(triggerRef.current);
+        }}
         {...props}
       >
         <SelectScrollUpButton />

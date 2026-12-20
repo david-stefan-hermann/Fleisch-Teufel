@@ -38,7 +38,7 @@ export function PhotoPage() {
   const router = useRouter();
   const navigate = useNavigate();
   const [timeOpen, setTimeOpen] = useState(false);
-  const { run, busy } = useSubmitting();
+  const { run, busy, active } = useSubmitting();
 
   if (photo === undefined) return null;
   if (photo === null || photo.deleted) return <NotFoundPage title="Foto" what="Foto nicht gefunden" />;
@@ -60,7 +60,14 @@ export function PhotoPage() {
       withTabBar={false}
       pattern={false}
       actions={
-        <Button variant="ghost" size="icon" aria-label="Löschen" onClick={() => void run(remove)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Löschen"
+          disabled={busy}
+          busy={active === 'delete'}
+          onClick={() => void run(remove, 'delete')}
+        >
           <IconDelete className="text-destructive" aria-hidden />
         </Button>
       }
@@ -120,8 +127,9 @@ export function PhotoPage() {
             <Button
               variant="outline"
               disabled={busy}
+              busy={active === 'share'}
               onClick={() =>
-                void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))))
+                void run(async () => void (await shareOrDownloadFile(await photoFile(db, photo))), 'share')
               }
             >
               <IconShare aria-hidden />
@@ -130,11 +138,12 @@ export function PhotoPage() {
             <Button
               variant="outline"
               disabled={busy}
+              busy={active === 'download'}
               onClick={() =>
                 void run(async () => {
                   const file = await photoFile(db, photo);
                   downloadBlob(file.name, file);
-                })
+                }, 'download')
               }
             >
               <IconDownload aria-hidden />

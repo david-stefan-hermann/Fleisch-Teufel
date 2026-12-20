@@ -118,8 +118,8 @@ export function ExpenditureCard({
             {est.exerciseAvg > 0 ? ` und Ø ${fmt0(est.exerciseAvg)} kcal Training` : ''}, Gewichtstrend{' '}
             {est.weeklyTrendKg > 0 ? '+' : ''}
             {fmt2(est.weeklyTrendKg)} kg pro Woche, {fmt0(est.days)} vollständige Tage und{' '}
-            {fmt0(est.weighIns)} Wiegungen seit {fmtDate(est.from)}.
-            {state.excluded.length > 0 && ` ${excludedSentence(state.excluded)}`}
+            {fmt0(est.weighIns)} Wiegungen seit {fmtDate(est.from)}
+            {state.excluded.length > 0 && `. ${excludedSentence(state.excluded)}`}
           </Footnote>
           {hold ? (
             holdLine
@@ -128,7 +128,7 @@ export function ExpenditureCard({
               icon={null}
               actions={
                 <>
-                  <Button size="sm" disabled={busy || weightKg === null} onClick={() => void run(apply)}>
+                  <Button size="sm" disabled={weightKg === null} busy={busy} onClick={() => void run(apply)}>
                     Ziel auf {fmt0(suggested)} kcal setzen
                   </Button>
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => void later()}>
@@ -142,7 +142,7 @@ export function ExpenditureCard({
               Tag. Dein Ziel liegt bei {fmt0(currentAvg!)} kcal.
             </Callout>
           ) : suggested !== null && currentAvg !== null && Math.abs(diff) < SUGGEST_FROM_KCAL ? (
-            <Footnote>Dein Ziel ({fmt0(currentAvg)} kcal) passt dazu.</Footnote>
+            <Footnote>Dein Ziel ({fmt0(currentAvg)} kcal) passt dazu</Footnote>
           ) : null}
         </SectionBody>
       ) : (

@@ -186,6 +186,7 @@ function OnboardingForm({
             <Button
               variant="outline"
               size="lg"
+              disabled={busy}
               onClick={() => {
                 // The picker mounts anew with the plan's (valid) values when this step shows again.
                 setPlanValid(true);
@@ -203,7 +204,8 @@ function OnboardingForm({
             <Button
               size="lg"
               className="flex-1"
-              disabled={busy || !planValid}
+              disabled={!planValid}
+              busy={busy}
               onClick={() => void run(finish)}
             >
               Ziele speichern
@@ -346,7 +348,7 @@ function OnboardingForm({
             <Footnote className="px-4 pb-4">
               {formulaTdee !== null
                 ? `Aus Essen und Gewichtstrend der letzten ${EXPENDITURE_WINDOW_DAYS} Tage · Formel ${fmt0(formulaTdee)} kcal`
-                : 'Mifflin-St Jeor × Aktivitätsfaktor, plus/minus 7700 kcal je kg Wochenziel.'}
+                : 'Mifflin-St Jeor × Aktivitätsfaktor, plus/minus 7700 kcal je kg Wochenziel'}
             </Footnote>
           </Section>
           <Section title="Makro-Verteilung">

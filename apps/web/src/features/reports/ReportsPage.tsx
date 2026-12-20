@@ -31,6 +31,7 @@ import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useGoals, useSettings, useToday } from '@/hooks/data';
+import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt2, fmtDate, fmtMonth, NO_VALUE } from '@/lib/format';
 import { buildChart, METRICS, type Metric } from './chartData';
 import { dailyCsv, shareOrDownloadText, entriesCsv, exerciseCsv, weightsCsv } from './export';
@@ -265,8 +266,20 @@ function ExportSection({
   const [scope, setScope] = useState<'period' | 'all'>('period');
   const [dialect, setDialect] = useState<'excel-de' | 'standard'>('excel-de');
   const suffix = scope === 'all' ? 'gesamt' : `${from}_${to}`;
+  const { busy, run, active } = useSubmitting();
+  type Kind = 'entries' | 'daily' | 'weights' | 'exercise';
+  const exportButton = (kind: Kind, label: string) => (
+    <Button
+      variant="outline"
+      disabled={busy}
+      busy={active === kind}
+      onClick={() => void run(() => exportCsv(kind), kind)}
+    >
+      <IconDownload aria-hidden /> {label}
+    </Button>
+  );
 
-  async function run(kind: 'entries' | 'daily' | 'weights' | 'exercise') {
+  async function exportCsv(kind: Kind) {
     const inDates = <T extends { date: string }>(list: T[]) =>
       list.filter((x) => scope === 'all' || (x.date >= from && x.date <= to));
     const inRange = <T extends { date: string; deleted: boolean }>(list: T[]) =>
@@ -349,18 +362,10 @@ function ExportSection({
           )}
         </Field>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="outline" onClick={() => void run('entries')}>
-            <IconDownload aria-hidden /> Einträge
-          </Button>
-          <Button variant="outline" onClick={() => void run('daily')}>
-            <IconDownload aria-hidden /> Tageswerte
-          </Button>
-          <Button variant="outline" onClick={() => void run('weights')}>
-            <IconDownload aria-hidden /> Gewicht
-          </Button>
-          <Button variant="outline" onClick={() => void run('exercise')}>
-            <IconDownload aria-hidden /> Training
-          </Button>
+          {exportButton('entries', 'Einträge')}
+          {exportButton('daily', 'Tageswerte')}
+          {exportButton('weights', 'Gewicht')}
+          {exportButton('exercise', 'Training')}
         </div>
       </SectionBody>
     </Section>

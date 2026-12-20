@@ -132,7 +132,8 @@ function GoalsForm({
       footer={
         <Button
           size="lg"
-          disabled={!dirty || !planValid || saving}
+          disabled={!dirty || !planValid}
+          busy={saving}
           onClick={() =>
             void run(async () => {
               await save();

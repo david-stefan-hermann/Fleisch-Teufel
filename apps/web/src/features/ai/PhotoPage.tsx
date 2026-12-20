@@ -2,7 +2,6 @@ import { Callout } from '@/components/Callout';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconKeyboard, IconSearch } from '@/components/icons';
-import { Spinner } from '@/components/Spinner';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { MealPick } from '@/db/diaryMeals';
@@ -104,15 +103,7 @@ export function PhotoPage() {
   const canAnalyze = aiEnabled !== false && quickEntryHasText(entry);
   const canLog = quickEntryValid(entry);
   const busy = analyzing || adding || logging;
-  const analyzeLabel = analyzing ? (
-    <>
-      <Spinner /> Wird analysiert…
-    </>
-  ) : shots.length > 1 ? (
-    `Analysieren (${shots.length} Fotos)`
-  ) : (
-    'Analysieren'
-  );
+  const analyzeLabel = shots.length > 1 ? `Analysieren (${shots.length} Fotos)` : 'Analysieren';
   return (
     <Page
       title="Essen eintragen"
@@ -127,26 +118,32 @@ export function PhotoPage() {
       pattern={preview || typing}
       footer={
         preview ? (
-          <Button size="lg" form="photo-preview" type="submit" disabled={busy}>
+          <Button size="lg" form="photo-preview" type="submit" disabled={busy} busy={analyzing}>
             {analyzeLabel}
           </Button>
         ) : typing ? (
           // Values alone: "Eintragen". A text alone: "Analysieren". Both: both, logging first.
           canAnalyze && canLog ? (
             <div className="grid grid-cols-2 gap-2">
-              <Button size="lg" variant="outline" disabled={busy} onClick={() => void flow.describeMeal()}>
+              <Button
+                size="lg"
+                variant="outline"
+                disabled={busy}
+                busy={analyzing}
+                onClick={() => void flow.describeMeal()}
+              >
                 {analyzeLabel}
               </Button>
-              <Button size="lg" disabled={busy} onClick={flow.logEntry}>
+              <Button size="lg" disabled={busy} busy={logging} onClick={flow.logEntry}>
                 Eintragen
               </Button>
             </div>
           ) : canAnalyze ? (
-            <Button size="lg" disabled={busy} onClick={() => void flow.describeMeal()}>
+            <Button size="lg" disabled={busy} busy={analyzing} onClick={() => void flow.describeMeal()}>
               {analyzeLabel}
             </Button>
           ) : (
-            <Button size="lg" disabled={busy || !canLog} onClick={flow.logEntry}>
+            <Button size="lg" disabled={busy || !canLog} busy={logging} onClick={flow.logEntry}>
               Eintragen
             </Button>
           )

@@ -52,7 +52,7 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const status = useStepsStatus();
   const canFetch = useStepsRefreshAvailable();
   const [own, setOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
-  const { busy, run } = useSubmitting();
+  const { busy, run, active } = useSubmitting();
 
   const computed = trainingKcal(STEPS_MET, entry.weightKg, entry.minutes);
   const kcal = own ?? computed;
@@ -90,13 +90,19 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
           size="icon"
           aria-label="Schritte löschen"
           disabled={busy}
-          onClick={() => void run(remove)}
+          busy={active === 'delete'}
+          onClick={() => void run(remove, 'delete')}
         >
           <IconDelete className="text-destructive" aria-hidden />
         </Button>
       }
       footer={
-        <Button size="lg" disabled={!changed || busy} onClick={() => void run(save)}>
+        <Button
+          size="lg"
+          disabled={!changed || busy}
+          busy={active === 'save'}
+          onClick={() => void run(save, 'save')}
+        >
           Änderungen übernehmen
         </Button>
       }

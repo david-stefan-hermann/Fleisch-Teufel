@@ -11,7 +11,9 @@ import { describe, expect, it } from 'vitest';
  *
  * - the first argument of `notify(…)` and `notify.<any>(…)`;
  * - the value of every JSX attribute `error` or `hint` (the line under a field, `FieldNote`);
- * - the children of `<FieldNote>` and of `<Callout tone="warn">` / `<Callout tone="error">`;
+ * - the children of `<FieldNote>`, of `<Footnote>` (the grey line about the data: a footnote of several
+ *   sentences keeps its inner periods and drops only the last) and of `<Callout tone="warn">` /
+ *   `<Callout tone="error">`;
  * - the argument of `setError(…)` and of `refuse(…, message)` (the steps API);
  * - the first argument of `new …Error(…)` (texts thrown to be shown: skin packs, backup);
  * - what functions named `…Message`, `…Text`, `…Warnings` return and what variables named `…Error`,
@@ -169,7 +171,8 @@ export function scanSource(fileName: string, source: string): Finding[] {
       const tag = n.openingElement.tagName.getText();
       const tone = attr(n.openingElement, 'tone')?.initializer;
       const errorTone = tone && ts.isStringLiteral(tone) && (tone.text === 'warn' || tone.text === 'error');
-      if (tag === 'FieldNote' || (tag === 'Callout' && errorTone)) lastChild(n.children);
+      if (tag === 'FieldNote' || tag === 'Footnote' || (tag === 'Callout' && errorTone))
+        lastChild(n.children);
     }
     if (ts.isFunctionDeclaration(n) && n.name && FUNCTION_NAME.test(n.name.text) && n.body)
       returns(n.body, 0);
@@ -211,7 +214,10 @@ describe('messages end without a period', () => {
       const el = <><TextField error="Leer." hint={a ?? 'Schon da.'} />
         <Callout tone="warn">Die Uhr geht {n} Minuten {d}.</Callout>
         <Callout>Ein Hinweis.</Callout>
-        <FieldNote>Nur Ziffern.</FieldNote></>;
+        <FieldNote>Nur Ziffern.</FieldNote>
+        <Footnote>Quelle: BLS. Pro 100 g.</Footnote>
+        <Footnote busy>Suche läuft …</Footnote>
+        <Footnote>{n} Tage seit {d}. {more && \`\${more} weggelassen.\`}</Footnote></>;
       refuse(id, 'Fehler auf dem Server.', 500, c);
       const warnings = [...skipped.map((d) => \`\${d}: nicht übernommen.\`)];
     `;
@@ -227,6 +233,8 @@ describe('messages end without a period', () => {
         'Leer.',
         ': nicht übernommen.',
         'Nur Ziffern.',
+        'Quelle: BLS. Pro 100 g.',
+        'weggelassen.',
         'Schon da.',
         'Zu alt.',
         'Zu viele Fotos.',
@@ -238,5 +246,6 @@ describe('messages end without a period', () => {
   it('no message of the app ends with a period', () => {
     const found = SCAN.flatMap(files).flatMap((f) => scanSource(f, readFileSync(f, 'utf8')));
     expect(found.map((f) => `${f.where}: ${f.text}`)).toEqual([]);
-  });
+    // Reads every source file; under the full parallel suite it can pass 5 s.
+  }, 20_000);
 });

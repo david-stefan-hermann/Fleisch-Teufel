@@ -104,11 +104,11 @@ export function CompleteDayPage() {
       back
       footer={
         note?.completedAt ? (
-          <Button variant="outline" size="lg" disabled={busy} onClick={() => void run(() => complete(false))}>
+          <Button variant="outline" size="lg" busy={busy} onClick={() => void run(() => complete(false))}>
             Tag wieder öffnen
           </Button>
         ) : (
-          <Button size="lg" disabled={busy} onClick={() => void run(() => complete(true))}>
+          <Button size="lg" busy={busy} onClick={() => void run(() => complete(true))}>
             <IconDone aria-hidden /> Tag abschließen
           </Button>
         )

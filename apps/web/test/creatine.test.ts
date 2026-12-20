@@ -235,10 +235,10 @@ describe('creatine on the progress card', () => {
 
   it('names the days left out and the jump taken out', () => {
     expect(excludedSentence([{ phase: load, offsetKg: 1.2 }])).toBe(
-      'Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,2\u00a0kg herausgerechnet.',
+      'Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,2\u00a0kg herausgerechnet',
     );
     expect(excludedSentence([{ phase: stop, offsetKg: null }])).toBe(
-      'Kreatin abgesetzt 2. März bis 5. Apr. nicht gewertet.',
+      'Kreatin abgesetzt 2. März bis 5. Apr. nicht gewertet',
     );
   });
 });

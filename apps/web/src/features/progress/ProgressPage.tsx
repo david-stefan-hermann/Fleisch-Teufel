@@ -466,7 +466,8 @@ function WeightDialog({
             Abbrechen
           </Button>
           <Button
-            disabled={!valid || busy}
+            disabled={!valid}
+            busy={busy}
             onClick={() =>
               void run(async () => {
                 await saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg: round(value!, 2) });

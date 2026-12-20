@@ -213,7 +213,8 @@ function PhaseDialog({
             Abbrechen
           </Button>
           <Button
-            disabled={!state.valid || busy}
+            disabled={!state.valid}
+            busy={busy}
             onClick={() =>
               void run(async () => {
                 await putWaterPhase(db, state.phase!, phase?.start ?? null);

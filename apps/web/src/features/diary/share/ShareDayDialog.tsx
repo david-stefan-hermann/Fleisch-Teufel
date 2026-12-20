@@ -1,6 +1,5 @@
 import type { DayMeal, DaySummary, ExerciseEntry, ISODate } from '@ft/shared';
 import { IconShare } from '@/components/icons';
-import { Spinner } from '@/components/Spinner';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -128,8 +127,8 @@ function ShareDayForm({
         <Button variant="outline" onClick={onClose}>
           Abbrechen
         </Button>
-        <Button onClick={share} disabled={none || busy}>
-          {busy ? <Spinner /> : <IconShare aria-hidden />} {ready ? 'Bild teilen' : 'Teilen'}
+        <Button onClick={share} disabled={none} busy={busy}>
+          <IconShare aria-hidden /> {ready ? 'Bild teilen' : 'Teilen'}
         </Button>
       </DialogFooter>
     </>

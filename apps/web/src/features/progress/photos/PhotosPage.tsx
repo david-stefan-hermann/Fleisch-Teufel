@@ -141,7 +141,8 @@ export function PhotosPage() {
             <Button
               size="lg"
               variant="outline"
-              disabled={selected.length === 0 || busy}
+              disabled={selected.length === 0}
+              busy={busy}
               onClick={() =>
                 void run(async () => {
                   await remove(selected.map((p) => p.id));
@@ -151,7 +152,7 @@ export function PhotosPage() {
             >
               Löschen
             </Button>
-            <Button size="lg" disabled={selected.length === 0} onClick={() => setDayOpen(true)}>
+            <Button size="lg" disabled={selected.length === 0 || busy} onClick={() => setDayOpen(true)}>
               {selected.length > 0 ? `Datum ändern (${selected.length})` : 'Datum ändern'}
             </Button>
           </div>

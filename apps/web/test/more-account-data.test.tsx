@@ -170,6 +170,34 @@ describe('DataPage backup card', () => {
   });
 });
 
+describe('DataPage sync buttons (busy buttons)', () => {
+  it('a double tap syncs once; the pressed button shows the spinner, the others wait', async () => {
+    let finish!: () => void;
+    sync.sync.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = () => resolve({ pushed: 1, pulled: 2, rejected: 0 }))),
+    );
+    render(<DataPage />);
+    const now = screen.getByRole<HTMLButtonElement>('button', { name: 'Jetzt synchronisieren' });
+    fireEvent.click(now);
+    fireEvent.click(now);
+    expect(sync.sync).toHaveBeenCalledOnce();
+    const pressed = screen.getByRole<HTMLButtonElement>('button', { name: 'Jetzt synchronisieren' });
+    const reset = screen.getByRole<HTMLButtonElement>('button', { name: 'Alles neu vom Server laden' });
+    expect(pressed.disabled).toBe(true);
+    expect(pressed.getAttribute('aria-busy')).toBe('true');
+    expect(pressed.querySelector('[data-slot="spinner"]')).not.toBeNull();
+    expect(reset.disabled).toBe(true);
+    expect(reset.querySelector('[data-slot="spinner"]')).toBeNull();
+    fireEvent.click(reset);
+    expect(sync.resetAndPull).not.toHaveBeenCalled();
+    await act(async () => finish());
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Synchronisiert: 1 hoch, 2 runter'));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Jetzt synchronisieren' }).disabled).toBe(
+      false,
+    );
+  });
+});
+
 // ---------------------------------------------------------------- refused records
 
 describe('SyncEngine.restoreRejected', () => {

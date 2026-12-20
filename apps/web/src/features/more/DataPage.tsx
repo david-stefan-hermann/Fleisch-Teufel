@@ -24,6 +24,7 @@ import { canShareFiles, shareOrDownloadText } from '@/features/reports/export';
 import { today } from '@/lib/day';
 import { clearErrorLog, errorLogText, restoreErrorLog, useErrorLog } from '@/lib/errorLog';
 import { errorMessage } from '@/lib/api';
+import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtAgo, fmt0, fmtBytes, fmtTime, fmtDate } from '@/lib/format';
 import type { RejectedRecord } from '@/sync/syncEngine';
 
@@ -49,6 +50,9 @@ export function DataPage() {
   const restoreInput = useRef<HTMLInputElement>(null);
   const [restoring, setRestoring] = useState(false);
   const [allErrors, setAllErrors] = useState(false);
+  // One guard for the card buttons that talk to the server or build a file: a double tap runs once, the
+  // pressed button shows the spinner, the others wait.
+  const { busy, run, active } = useSubmitting();
 
   async function restore(file: File) {
     setRestoring(true);
@@ -135,10 +139,16 @@ export function DataPage() {
         >
           <Button
             variant="outline"
+            disabled={busy}
+            busy={active === 'sync'}
             onClick={() =>
-              void sync.sync().then(
-                (r) => notify.success(`Synchronisiert: ${r.pushed} hoch, ${r.pulled} runter`),
-                () => notify.error('Server nicht erreichbar'),
+              void run(
+                () =>
+                  sync.sync().then(
+                    (r) => notify.success(`Synchronisiert: ${r.pushed} hoch, ${r.pulled} runter`),
+                    () => notify.error('Server nicht erreichbar'),
+                  ),
+                'sync',
               )
             }
           >
@@ -146,10 +156,16 @@ export function DataPage() {
           </Button>
           <Button
             variant="outline"
+            disabled={busy}
+            busy={active === 'reset'}
             onClick={() =>
-              void sync.resetAndPull().then(
-                (n) => notify.success(`${n} Datensätze neu geladen`),
-                () => notify.error('Server nicht erreichbar'),
+              void run(
+                () =>
+                  sync.resetAndPull().then(
+                    (n) => notify.success(`${n} Datensätze neu geladen`),
+                    () => notify.error('Server nicht erreichbar'),
+                  ),
+                'reset',
               )
             }
           >
@@ -168,7 +184,12 @@ export function DataPage() {
                 ))}
               </ItemList>
               <CardActions className="pt-4">
-                <Button variant="outline" onClick={() => void clearRejected(rejected)}>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  busy={active === 'rejected'}
+                  onClick={() => void run(() => clearRejected(rejected), 'rejected')}
+                >
                   Liste leeren
                 </Button>
               </CardActions>
@@ -205,14 +226,18 @@ export function DataPage() {
           <div className="grid gap-1">
             <Button
               variant="outline"
-              onClick={async () => {
-                const dump = await createBackup(db, __APP_VERSION__);
-                await shareOrDownloadText(
-                  `fleisch-teufel_backup_${today()}.json`,
-                  JSON.stringify(dump, null, 1),
-                  'application/json',
-                );
-              }}
+              disabled={busy || restoring}
+              busy={active === 'backup'}
+              onClick={() =>
+                void run(async () => {
+                  const dump = await createBackup(db, __APP_VERSION__);
+                  await shareOrDownloadText(
+                    `fleisch-teufel_backup_${today()}.json`,
+                    JSON.stringify(dump, null, 1),
+                    'application/json',
+                  );
+                }, 'backup')
+              }
             >
               <IconDownload aria-hidden /> JSON-Sicherung {canShareFiles() ? 'teilen' : 'herunterladen'}
             </Button>
@@ -223,7 +248,12 @@ export function DataPage() {
             accept="application/json,.json"
             onFiles={([file]) => file && void restore(file)}
           />
-          <Button variant="outline" disabled={restoring} onClick={() => restoreInput.current?.click()}>
+          <Button
+            variant="outline"
+            disabled={busy}
+            busy={restoring}
+            onClick={() => restoreInput.current?.click()}
+          >
             <IconUpload aria-hidden /> Aus JSON-Sicherung wiederherstellen
           </Button>
         </CardActions>

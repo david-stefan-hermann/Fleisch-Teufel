@@ -79,22 +79,33 @@ function Button({
     asChild?: boolean;
     /**
      * An action running (`useSubmitting().busy`): the button is disabled and shows the `Spinner` in front of
-     * its word, which stays (never "Speichere…"). Not with `asChild`.
+     * its word, which stays (never "Speichere…"); an icon button (`size` `icon…`) shows the spinner in place of
+     * its icon. Not with `asChild`.
      */
     busy?: boolean;
   }) {
   const Comp = asChild ? Slot.Root : 'button';
+  // An icon button has no word to keep: its icon gives way to the spinner (its label says what runs). A word
+  // with an icon keeps the word; its icon gives way too, so one sign stands in front.
+  const iconOnly = typeof size === 'string' && size.startsWith('icon');
+  const spinning = busy && !asChild;
 
   return (
     <Comp
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      aria-busy={spinning || undefined}
+      className={cn(
+        buttonVariants({ variant, size, className }),
+        spinning && '[&>svg:not([data-slot=spinner])]:hidden',
+      )}
       disabled={disabled || busy}
       {...props}
     >
-      {busy && !asChild ? (
+      {spinning && iconOnly ? (
+        <Spinner size={size === 'icon-lg' || size === 'icon-xl' ? 5 : 4} />
+      ) : spinning ? (
         <>
           <Spinner />
           {children}

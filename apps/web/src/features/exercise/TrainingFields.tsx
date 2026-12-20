@@ -122,7 +122,8 @@ export function CustomTypeDialog({
             Abbrechen
           </Button>
           <Button
-            disabled={!valid || busy}
+            disabled={!valid}
+            busy={busy}
             onClick={() =>
               void run(async () => {
                 const id = uuidv7();

@@ -83,7 +83,8 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
       footer={
         <Button
           size="lg"
-          disabled={!dirty || busy}
+          disabled={!dirty}
+          busy={busy}
           onClick={() =>
             void run(async () => {
               await save();
