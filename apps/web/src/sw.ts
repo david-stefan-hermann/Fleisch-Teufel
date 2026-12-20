@@ -4,13 +4,22 @@
  * the barcode wasm so the app opens and works without a connection. API requests always go to the
  * network (data lives in IndexedDB, not in the HTTP cache). Product images are cached briefly.
  */
-import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
+import {
+  addPlugins,
+  cleanupOutdatedCaches,
+  createHandlerBoundToURL,
+  precacheAndRoute,
+} from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
+import { readCachedBody } from './swResponse';
 
 declare const self: ServiceWorkerGlobalScope;
 
+// Precached files (app shell, modules, index.html of every navigation) go to the page as a body read
+// to its end, never as a stream from Cache Storage that Chromium may cancel (`swResponse.ts`).
+addPlugins([{ cachedResponseWillBeUsed: ({ cachedResponse }) => readCachedBody(cachedResponse) }]);
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
