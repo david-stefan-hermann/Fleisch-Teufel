@@ -212,6 +212,9 @@ async function endlessAnimations(page: Page): Promise<string[]> {
 }
 
 test('nothing in the gallery moves endlessly without a way to stop it', async ({ page }) => {
+  // Two frames per screen down the whole gallery: about 26 s alone in WebKit, more than 60 s beside the
+  // other workers since the gallery grew (swipe rows, group rows, pins).
+  test.setTimeout(150_000);
   await openGallery(page);
   // Down the whole page once, so everything that starts when it is seen has started.
   await page.evaluate(async () => {

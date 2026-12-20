@@ -28,6 +28,8 @@ async function register(page: Page) {
   await page.getByLabel('Passwort').fill('e2e-password-123');
   await page.getByRole('button', { name: 'Konto erstellen' }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
+  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
+  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
 }
 
 test('short pages do not scroll, the root never rubber-bands, dialogs have no transition', async ({
