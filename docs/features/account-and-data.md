@@ -1,0 +1,35 @@
+# Account, data and sync page, backup, error log, trash
+
+What the person sees about their own data: the page "Daten & Sync" (backup, error log, refused records), the account
+page (devices, password, deletion) and the trash for deleted records. How sync itself works is in
+[`../sync.md`](../sync.md) and [`../data-layer.md`](../data-layer.md).
+
+Paths are relative to `apps/web/src` unless they start with `apps/`.
+
+## "Daten & Sync"
+
+- Records the server refuses for good are listed there (`features/more/rejectedRecords.ts`), with a warning on the
+  sync cloud.
+- A server restore is detected by the sync epoch ([`../sync.md`](../sync.md), "Epoche"): devices re-upload everything
+  by themselves, without a dialog.
+- JSON backup restore (`db/backup.ts`): syncs first, then `importRecord` keeps each record's `updatedAt`, so LWW
+  against device and server brings back only what is missing.
+- The device error log (`lib/errorLog.ts`, `localStorage`): unhandled errors and rejections; call
+  `recordError(e, source)` for anything worth keeping. "Protokoll leeren" with undo (`restoreErrorLog`).
+
+## Account page
+
+- Lists the signed-in devices (`GET`/`DELETE /api/auth/sessions`; "Abmelden" of another device asks first).
+- Changes the password in a dialog (row "Passwort ändern").
+- Deletes the account (`DELETE /api/auth/account`, with the password).
+- Signing out removes the device's push subscription ([`server.md`](server.md), "Reminder").
+
+## Trash (`/settings/trash`, `db/trash.ts`)
+
+- Covers weights, steps, meals, saved trainings and progress photos; search via `matchesTrash`.
+- "Endgültig löschen" ("Alle löschen" per section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones
+  with the synced `purgedAt` (`purgeRecords`).
+- A trash row (`TrashLines`) has two grey lines: what the record held (cut off when too long), then "gelöscht am
+  <Tag>" (`deletedOn`, the year only when not this year's) on a line of its own. A photo's title is only its day; its
+  time stands in the first line beside the pose. Photos are blurred until revealed.
+- Saved training rows use `trainingSummary`.

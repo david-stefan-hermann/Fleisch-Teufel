@@ -1,0 +1,88 @@
+# AI: meal photo analysis, review, waiting analyses, label reading
+
+A photo of a plate (or a typed description) is sent to Claude, which names the foods and their grams by searching
+the app's own food database; nutrients always come from the database, never from the model (the one exception is
+an explicit estimate for a dish that is not in the database). The person checks the result in a review before it is
+logged. Analyses that could not run at once wait and are logged by themselves later.
+
+Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/` or `docs/`. Read the Claude API
+documentation (for Claude Code: the `claude-api` skill) before changing anything under `apps/api/src/ai` or
+`apps/api/src/assistant`.
+
+## Server (`apps/api/src/ai/*`)
+
+- Model `claude-opus-5-5` by default (`AI_MODEL`), structured output via `betaZodOutputFormat`,
+  `fallbacks: 'default'`.
+- The meal photo analysis is a tool loop (`toolRunner`, at most `MAX_ANALYSIS_ROUNDS` requests): the model searches
+  the database itself with `search_foods` (`ai/foodSearch.ts`: BLS, cached OFF, the person's own foods, live OFF
+  below `OFF_BELOW` local hits; marks "früher gewählt" and "oft eingetragen") and answers with `foodId` and
+  `alternatives`. `candidatesFor` (`routes/ai.ts`) accepts only ids its searches returned.
+- A dish that is not in the database is split into components that are. Only when that fails too, the model gives
+  `estimate` (per 100 g), which becomes a food with `estimated: true`, id `est:<analysisId>:<index>` and brand
+  "KI-Schätzung": the review says so, and the entry is logged without `foodId`. This is the one place where nutrients
+  of a meal come from the model.
+- Without a choice or estimate the older term matching runs: `matchItem` (`ai/match.ts`) pushes dry and instant
+  products (`DRY_WORDS`: "Kartoffelpüree Instantpulver") down unless the name says prepared or the item is the dry
+  product. The prompt asks for search terms and grams of the food as eaten, and lists invisible fats as own rows by
+  default unless the hint rules them out.
+- Learning: logging a review sends the rows whose food the person changed (`draftChoices`, also "Selbst suchen",
+  which replaces the row's food via `searchRowKey`) to `POST /api/ai/choices`. Table `ai_food_choices` is server
+  only, not synced (changes in the diary group editor and offline are not learned).
+- Every Claude call (and every transcription), failed ones too (`AiCallError` carries the usage spent), is a row in
+  `ai_analyses` (`status`, `error`). `ai/budget.ts` answers 429 `ai_budget` above `AI_BUDGET_DAY_USD` /
+  `AI_BUDGET_MONTH_USD` (rolling 24 hours / 30 days), checked before the hourly rate limit. Cache prices per model
+  live in `ai/pricing.ts`. Budget, rate limit and error mapping are shared with the assistant (`ai/admit.ts`,
+  `aiGate(deps)`).
+- Queue items send `requestId` (uuidv7): the server answers a repeated key with the stored `response` (or waits for
+  the running call) instead of paying again. ↻ gets a new key, "Wiederholen" keeps it.
+
+## Label reading
+
+`POST /api/ai/label` (`ai/label.ts`) works differently: the model only copies the printed values and never
+estimates; the barcode is kept only with a valid check digit (`cleanGtin`); the person checks the filled form before
+saving. Up to `MAX_LABEL_PHOTOS` (5) photos.
+
+## Images
+
+Every image is compressed before it is stored or sent:
+`compressImage(blob, IMAGE_PRESETS.analysis | mealPhoto | label)` in `features/ai/image.ts` (a pixel budget and at most 1080p, the stricter wins; size math in `fitSize`).
+
+## The review
+
+- `ReviewStep.tsx`. The review shows the photos as `PhotoStrip`; "+" adds more (`addQueuePhotos`), X removes one;
+  photos not in `analyzedPhotoIds` carry "Neu" and wait for ↻ (no automatic re-analysis).
+- The hint stays editable (`HintField`, below). ↻ calls `reanalyze` (the same queue item, all its photos, one more
+  Claude call; asks first when `draftChanged`). While it runs the review stays visible but locked; a failed run keeps
+  the old result.
+- While no ingredient is a fat (`isFatFood`, `features/ai/fatSuggestion.ts`) the review offers "+ Öl 10 g" /
+  "+ Butter 10 g" (photo apps miss about 30 g fat per meal); candidates show "N× eingetragen".
+- "Meal eintragen" is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
+  item in one transaction (also used by `logDeferred`); it returns null when the item is gone. When the analysis was
+  started to correct entries already logged (`AiQueueItem.replaces`, from the assistant), `logReview` deletes those
+  entries in the same transaction, never earlier.
+- The rows whose food was changed are learned (see "Server").
+
+## Hint fields
+
+`HintField` (`components/HintField.tsx`, on `TextAreaField compact`): label and count built in, `onChange(text)`, one
+line growing to about six, Enter is a new line, at most `MAX_HINT_LENGTH` (1 000, as on the server), `HintCount` near
+the limit. Used in the photo preview, the review and the group editor's ↻ dialog.
+
+## Waiting analyses
+
+- A first analysis that had to wait for a connection, was left on the photo page (`leaveAnalysis`) or was cut off by
+  closing the app gets `deferred` on its `aiQueue` item.
+- Every item without a result (waiting, running, failed) shows as `PendingAnalysisRow` in its diary meal (read with
+  the day by `useDayMeals`; photo, hint as title, state, `NO_VALUE` instead of kcal, counts in no sum, never asks to
+  review). Swipe left discards it with undo (`takeQueueItem` / `restoreQueueItem`); a failed one has the text link
+  "Wiederholen" (`retryQueueItem`).
+- Once analysed, `logDeferred` (`features/ai/queue.ts`, only inside the serialized queue run, so never twice) logs it
+  as a normal group with all photos (first candidate, the model's grams) and removes it from the queue; changes go
+  through the diary group editor.
+- An analysis the person waited for still opens the review, and one without any usable item stays a normal review
+  (toast: under "Analysen"; the list on the food page is "Offene Analysen").
+
+## Device storage of photos
+
+AI queue photos live in the `aiPhotos` table via `features/ai/queue.ts` (several per item, ordered by id; `aiImages`
+of Dexie v4 is only migrated from), as `ArrayBuffer` plus type, never as Blobs (see [`AGENTS.md`](../../AGENTS.md)).

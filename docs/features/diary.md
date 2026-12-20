@@ -1,0 +1,162 @@
+# Diary: rows, groups, clipboard, suggestions, week strip, closing and sharing a day
+
+The diary is the start page. It shows the week strip, the calorie card, the day's meals with their rows (single
+entries and groups of entries logged together), the training card and the day note. This document covers the rows
+and groups, copying and pasting, the group editor, the suggestions under each meal, the week strip, closing days
+and sharing a day as an image. Meals themselves are in [`diary-meals.md`](diary-meals.md), trainings in
+[`trainings.md`](trainings.md).
+
+Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/` or `docs/`.
+
+## Diary header
+
+The diary header reads: cloud (`SyncIndicator`, [`app-shell.md`](app-shell.md)), `ClipboardMenu`, share. The menu has
+"Als Meal speichern" (groups and meals, `saveMealFromItems`) and "Zwischenablage leeren". The diary header has no day
+arrows (days change in the week strip); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
+
+## Rows and groups
+
+- Entries logged together share `groupId`: from a saved meal (`mealId`, name from the meal) or as a named group
+  without a meal (`groupName`; AI review "Meal eintragen" without saving, via `logAiItems`). `logItems` returns the
+  new entry ids.
+- `groupDiaryEntries` (shared) builds the diary rows; `DiaryRows` (`features/diary/MealCard.tsx`) renders them in the
+  diary and on `/diary-meal`. Rows are `EntryRow` and `GroupRow` (same file).
+- Diary rows of an AI analysis are always a group row (`groupDiaryEntries` keeps a single entry with `aiAnalysisId`
+  as a group: name, photo, group editor). Other groups with one entry left show as a plain entry.
+- A group carries its photos on every entry (`photoIds`: the analysed photos, or the meal photo at logging time;
+  `photoId` is always the first; read old records with `photoIdsOf`). The row shows the first photo before the
+  meal's current photo (with `PhotoCount` when there are several), and its own `groupName` before the meal name.
+- The group row is a stretched link to the group editor; only "N Zutaten ⌄" (its own button above the link) expands
+  the items.
+- How rows show protein, carbs and fat follows the appearance setting `ft.diaryMacros`
+  ([`appearance.md`](appearance.md)).
+
+## Swipe, copy and the clipboard
+
+- Lists swipe left to delete with undo (`SwipeToDelete`). Diary rows also swipe right (`onCopy`): that copies into
+  the device clipboard.
+- The clipboard (`db/clipboard.ts`, `kv` key `clipboard`, not synced) holds one snapshot. It stays after pasting
+  until it is cleared, replaced, or 30 minutes after copying (`CLIPBOARD_TTL_MS`). `readClipboard` never writes;
+  `pruneClipboard` from `useClipboard` deletes an expired one: on mount, by a timer, and when the app is visible
+  again.
+- A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not copied). A single entry or
+  one ingredient of an expanded group pastes as a plain entry.
+- A whole diary meal is copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s,
+  pasted with the same structure).
+- Trainings share the same `kv` key (`TrainingClipboard`); `foodClipboard`/`trainingClipboard` narrow it: meals
+  paste only food, the training card shows its paste icon only for trainings.
+- "Wie gestern", the clipboard and the suggestions log through `diaryParts`/`logParts` (`db/entries.ts`).
+- A meal saved from diary rows takes every ingredient on its own and the first photo of any group (`firstPhotoId`).
+  Every "Als Meal speichern" uses `SaveMealDialog`.
+- Pasting, suggestions and "Wie gestern" get a `MealRef` and settle it with `prepareMealTarget` at the tap: they
+  write into exactly the meal tapped; the empty card begins a new one.
+
+## Diary group editor
+
+`/diary-group/$groupId?date=` (`features/diary/DiaryGroupPage.tsx`) changes only these entries, never the saved
+meal, except through its save icon.
+
+- "Als Meal speichern" (`saveGroupAsMeal`, `SaveMealDialog`): what the editor shows becomes a new meal or, for a group
+  logged from a meal, updates that meal (keeping its photo and cooked weight). The entries take over the draft and
+  are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
+- Otherwise it edits name, amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
+  (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
+- Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same
+  group. The draft carries `baseUpdatedAt` like every editor draft (`ConflictBanner`).
+- Photos: the editor shows all photos (`PhotoStrip`) and takes new ones ("Foto aufnehmen oder wählen",
+  `PhotoCaptureSheet`). They wait as bytes in `kv` (`groupDraftPhotos:<id>`, count as a change) and `saveGroupDraft`
+  appends them to every entry. The group's saved photos have an X too (`removedPhotoIds` in the draft, dropped from
+  every entry on saving).
+- A group with photos has ↻ "Neu analysieren" with all of them (dialog with an optional hint, one more Claude call,
+  online only). `groupDraftFromAnalysis` replaces the ingredients of the draft like an unchanged review (first
+  candidate, the model's grams; the name follows the dish unless the group has a saved meal); it is written only on
+  "Änderungen übernehmen", with the new `aiAnalysisId`.
+- `DiscardDialog apply` says "Übernehmen".
+
+## Suggestions ("Zuletzt")
+
+- `MealSuggestions` (`db/suggestions.ts`) stands under every diary meal (and on `/diary-meal`), below its entries:
+  foods and groups of the meals with the same name in the last 60 days (read as meals through `buildDayMeals`; a
+  standard name and its name from `legacyMealNames` count as one, so a rename keeps the history). Scored by
+  frequency and recency (same weekday higher), without what the meal already has that day, then cut to 4.
+- One live query per day for all cards (`daySuggestions`, `useDaySuggestions`), keyed by meal id plus
+  `NEXT_MEAL_KEY` for the next meal.
+- The next meal's chips also stand under "Mahlzeit hinzufügen" on a day with meals (`AddMealLink`,
+  `MealSuggestions variant="bare"`, headed "Zuletzt · <Name>", outside the drop target, gone while a drag runs); a
+  tap begins the new meal through `prepareMealTarget` with `dm: 'new'`. For `NEXT_MEAL_KEY` only: everything the day
+  already has is left out; "Wie gestern" takes no meal of yesterday whose name the day has; and a name without
+  history (typically "Weitere Mahlzeit") falls back to the earlier meals within `NEAR_MEAL_MINUTES` (90) of its time
+  (`minuteOfDay`, shared, the night counted behind 23:59), ranked the same way.
+- Suggestions are computed again only when the database changes, so the fallback uses the time of the last change
+  while the page stays open.
+- One tap logs the last amount (`logSuggestion`) with undo.
+- "Wie gestern" (`copyMealFromDay`) takes yesterday's meal of the same name, else the one nearest in time
+  (`closestMeal`; the chip names it). It is a chip only while the meal is empty, else an item of the ⋯ menu.
+
+## Week strip
+
+Plan [`../plans/2026-11-feedback-runde-12-umsetzung.md`](../plans/2026-11-feedback-runde-12-umsetzung.md); mockups
+[`../plans/2026-11-wochenleiste-tagesurteil-mockup.html`](../plans/2026-11-wochenleiste-tagesurteil-mockup.html)
+(v2, shapes) and [`../plans/2026-11-wochenleiste-farben-mockup.html`](../plans/2026-11-wochenleiste-farben-mockup.html)
+(K5, colours).
+
+- `features/diary/WeekStrip.tsx` shows seven days from `stripDays(date, today, mode)`. Mode `ft.weekStrip`: `week`
+  (Monday to Sunday) or `recent` (anchored at today, which is second from the right, moved only by whole weeks, so a
+  tap on a day never moves the strip). The arrows move a week in both modes.
+- Each day shows food, training and whether it kept the budget. `useStripMarks` (one live query) builds a
+  `StripMark` per day with shared `stripMark`/`dayVerdict` (over once `remainingKcal < 0`; no verdict without a food
+  entry or without a goal for the day) and `overLevel` (`OVER_NEAR` 10 %, `OVER_FAR` 25 %).
+- `StripDay` (`features/diary/StripDay.tsx`) is the one place that draws a day, for the strip and for the example
+  weeks of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (no verdict), `ring`, `ringArc` (default:
+  ring plus a blue outer arc ending at 12 o'clock, its length the day's training kcal against the budget), `field`,
+  `fieldFrame`, `fieldFoot`.
+- Colours: within the budget green (`--good`, field `--strip-ok`). Over it, the ring looks draw a light red ring
+  (`--strip-over-ring-1`) plus an excess arc from 12 o'clock on every such day (`--strip-over-ring-3`, length
+  `excessShare`: excess against budget, 7 % to 100 %, `data-mark="excess"`). The three reds of `overLevel` are left
+  to the field looks (`--strip-over-N`); the darkest keeps the number in the text colour, and on a tinted field
+  today is bold in the text colour, not red (contrast 4.5:1).
+- The selected day stays `bg-primary` and carries its ring in the primary foreground (over: the ring at 55 %, the
+  excess arc in full). A red dot means food where no verdict says it (in `dots` and `field` on every day with food).
+- Data attributes `data-marks`, `data-verdict`, `data-level`, `data-training`, `data-mark`; the link name adds "im
+  Ziel" / "über dem Ziel". Day links match their search exactly (`activeOptions.exact`), so only the selected one is
+  current.
+- `--exercise` (blue) is the training colour everywhere, lighter and more cyan than `--protein`.
+
+## Complete days and "Tag abschließen"
+
+- `isCompleteDay(row, { today })` (shared `reports.ts`): closed with "Tag abschließen", or at least
+  `MIN_MEALS_COMPLETE` (2) meals logged (`mealsLogged` counts the meals the diary shows, `countDayMeals`: two
+  "Snacks" are two; `dailyRows` takes `diaryMeals`, read them with `mealRecordsFor`). The running day counts only
+  once closed (pass `today`). `dailyRows` takes `notes` for the closed flag.
+- Report averages and "im Ziel" count complete days (fallback: logged days, `PeriodStats.basis`); the kcal chart
+  draws incomplete days grey; the daily CSV has a column "Vollständig".
+- The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
+  time and ends with the column "Uhrzeit"; existing columns keep their place.
+- "Tag abschließen" (`CompleteDayPage`) names the standard meals the day lacks in one row with the text link
+  "Schnell schätzen" (begins the next meal, `/photo?dm=new&form=1`).
+- Under the diary note, "Alle vergangenen Tage abschließen" (grey, centred text link in `NoteCard`) shows while a day
+  before the shown one has live entries and no `completedAt` (`openPastDays` in `db/notes.ts`,
+  `useOpenPastDays`). `completeDays` closes them in one transaction (skips days closed elsewhere, keeps the note);
+  the toast's "Rückgängig" runs `reopenDays` on exactly those days.
+
+## "Letzte Woche" card
+
+On Mondays only, in today's diary: `WeekReviewCard` ("Letzte Woche": average kcal against budget, average protein,
+weight trend, complete days; `weekSummary`). Its X hides it for the week (`kv` `weekReview.dismissed`). The diary
+stays the start page: no streaks, no verdicts.
+
+## Sharing a day
+
+`features/diary/share`:
+
+- Share icon in the diary header opens `ShareDayDialog` (Essen on, Training and Notiz off and disabled when the day
+  has none; not remembered).
+- `DayShareImage` is a static tree from the same building blocks as the diary (`CalorieOverview`, `EntryRowBody`,
+  `GroupRowBody`, `ExerciseRowBody`, `TrainingGroupRowBody`, `StepsRowBody`; change them there, never in a copy):
+  date, calorie overview closed, the day's meals (`DayShareData.meals`, each with its `MealStamp` time and moon, long
+  names cut, groups closed), trainings (packages closed), note, footer with logo.
+- `renderDayImage` renders it off screen in its own root and rasterizes it with `modern-screenshot` (`domToBlob`, 2
+  to 3×; WebKit rasterizes twice). Group photos go in as data URLs (`collectShareData`).
+- `shareImage` hands `fleisch-teufel_tagebuch_<date>.png` to Web Share (a download without it). When iOS answers
+  `NotAllowedError` after the long await, the dialog offers "Bild teilen" for a fresh tap.
+- Generic file sharing for CSV and JSON: `shareOrDownloadFile` in `features/reports/export.ts`.

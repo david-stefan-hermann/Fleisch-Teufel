@@ -1,0 +1,71 @@
+# Food search and barcodes
+
+The food search finds foods from the German food database BLS (offline on the device), the person's own foods and
+saved meals, and branded products from the server's own copy of Open Food Facts (OFF). The same search code runs on
+the device, on the server and in the AI's `search_foods` tool. This document also covers the `/add` page and what
+happens when a barcode is not found.
+
+Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/` or `docs/`. Plan:
+[`../plans/2026-11-lebensmittelsuche.md`](../plans/2026-11-lebensmittelsuche.md).
+
+## Matching (`packages/shared/src/search.ts`)
+
+- Folded keys (`searchKey`: "kase" = "käse"), light stemming.
+- Compound heads: "brot" finds "Vollkornbrot" as bread; in hyphenated names the last part is the head; words after
+  "mit" count as ingredients.
+- Typos in names and brands (`typoBudget`: one from 4 letters, two from 9). `typoDistance` also takes letters doubled
+  or not ("barrila"). From `TYPO_START_MIN` (5) letters also the start of a longer word, and `suggestQuery` for
+  "Meintest du"; `fuzzy` hits. Typos count only for a word that matches nothing properly, unless
+  `search(…, { allTypos: true })` is called for a list already picked for the query.
+- "&", "und", "u", "and" and "n" are the same (stop words). Synonyms for words BLS spells differently
+  (`synonyms.ts`).
+- Ranking: basic foods before dishes (BLS X/Y), dry products down, OFF products by `popularity` (scans).
+- Ranking quality is pinned by `apps/api/test/search-quality.test.ts` (real BLS): add a line whenever a real query
+  ranks badly.
+
+## Branded products: the server's catalog
+
+- Table `off_catalog` (server only, about 335 000 products sold in Germany, Austria and Switzerland, `pg_trgm` index
+  on `search_key`), filled by `off/import.ts` from OFF's data export: streamed, upserts under a run number, older rows
+  deleted only after a run that found at least 80 %.
+- Runs weekly from `maintenance.ts` (in production by default; `OFF_IMPORT` on/off, `OFF_DUMP_URL`). By hand:
+  `pnpm --filter @ft/api off:import [file or URL]`. `/api/info` has `offProducts` and `offImportedAt`.
+- `FoodCatalog.searchOff` asks the catalog once it is imported (`searchCatalogHits`): SQL picks up to 300 candidates
+  that contain every word; with fewer than `TYPO_BELOW` (5) it also asks for what each word may be a typo of
+  (`CatalogWords.corrections` in `foods/typos.ts`, over the catalog's words kept in memory, same rule as the
+  ranking); then the shared ranking runs together with the products in use, German ones first on equal points.
+- Before the import, OFF's live search is used (`searchLive`: stop words removed via `queryTerms`, the three
+  countries as filter, single words when the whole query finds too little).
+- A catalog product somebody opens or scans is copied into `foods`. Brands are cleaned by `cleanBrand` ("xx:"
+  prefixes, bare tags).
+- The assistant's `search_foods` always includes the catalog.
+
+## The search page `/add`
+
+- `searchLocal` and `mergeOnline` (`foods/foodService.ts`): BLS, own and cached foods and saved meals form one list.
+  The server's branded products are asked with the same text (from 2 characters, 150 ms; no status line while
+  loading) and sorted into it when they arrive, but only below the rows that are on the screen at that moment
+  (`pinned`, counted by `rowsOnScreen` when the answer comes): what the person is about to tap never jumps away.
+- Rows show the last logged amount, else a serving (never the whole package), and "N× eingetragen" at the start of
+  the subline (`UsageSubtitle`). A saved meal is recognised by its photo (named "Meal" for screen readers).
+- Tabs "Häufig" / "Kürzlich" / "Eigene": typing (2 characters) searches everything and no tab is active. A tap on a
+  tab keeps the text and searches only there (search param `scope`, `filterRecent`/`filterOwn`, no online search;
+  the active tab carries a small X); a tap on that active tab searches everything again (`scope: 'all'`). Typing on
+  "Eigene" filters right away.
+- The tabs run on `onClick` alone (no `onValueChange`: Radix changes on mouse down, and the click after it would
+  switch the filter twice).
+- The search has no header icons. Without `into` it is reached from the food page (pushed; back returns to the
+  camera).
+- Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in
+  `foods/foodService.ts`); the barcode lookup prefers own foods anyway.
+
+## Barcode without a hit (`ScanPage`)
+
+- Always the panel with the code (no jump, no toast).
+- With the AI on: "Etikett fotografieren" (`/custom-food/new?barcode=&label=1`, label camera open), "Selbst anlegen",
+  "Weiter scannen". Without the AI: "Produkt anlegen", "Weiter scannen".
+- Offline, timeout (`TimeoutError`) and errors have their own panels with "Erneut versuchen" (offline also "Selbst
+  anlegen").
+- A label reading takes up to `MAX_LABEL_PHOTOS` (5, shared `schemas.ts`, the same limit in the API).
+- An Open Food Facts food has a pencil "Werte korrigieren": `/custom-food/new?copy=<foodId>` prefills an own food
+  with the same barcode.

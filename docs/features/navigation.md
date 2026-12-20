@@ -1,0 +1,41 @@
+# Navigation: back, leaving editors, returning to the diary
+
+Back always goes to the page before, with two exceptions: after logging or saving the app never goes back into the
+finished form, and after deleting it never goes back onto the deleted page. A logging flow remembers the diary it
+started on and returns there. Editors ask before unsaved changes are lost.
+
+Paths are relative to `apps/web/src`. Where the primary action sits and how buttons are worded is in
+[`../design-system.md`](../design-system.md).
+
+## Back and returning
+
+- A logging flow remembers the diary it started on (`lib/logFlow.ts`: `useRememberLogStart` on the taps that start
+  one, `sessionStorage` `ft.logStart`). `returnToDiary` then goes back in the history to that diary (camera, search,
+  forms and review are dropped from it); otherwise (started elsewhere, another day, after a reload) it replaces the
+  form with the diary. `useReturnToDiary` is the hook the footers use.
+- Changing or deleting an entry goes one page back (`goBackOr`, `lib/history.ts`).
+- Closing the AI review (its header back arrow; there is no second X) is a step back too.
+- The diary keeps its scroll position for the running app (`features/diary/diaryScroll.ts`, one place: day and
+  position) and sets it once the day is loaded (the router restores too early, on the skeletons). The rows a flow
+  just logged (`focus`: entry ids, `pending:<localId>`, else the meal) are scrolled into view only when they are not
+  on the screen (`data-row`, `data-rows`, `data-meal` anchors).
+- Report choices navigate with `resetScroll: false`.
+
+## Editing from where you log
+
+- Own foods (`/food/$id`) and saved meals ("Meal eintragen") have a header pencil to `/custom-food/$id?from=food` /
+  `/meals/$id?from=log`. Saved trainings have the same pencil (`from=log`, [`trainings.md`](trainings.md)).
+- Saving in the custom food and meal editors closes them (back to the page that opened them, `goBackOr`). The meal
+  editor sets a `leaving` ref so its blocker does not ask.
+- Deleting goes back past the page that opened the editor when `from` says so.
+- The food page stashes its unsaved form for the way there and back (`features/foods/foodLogDraft.ts`, keyed by the
+  history entry).
+- "Speichern und eintragen" still replaces the editor with the new food's page.
+
+## Unsaved changes
+
+- `useBlocker`: `shouldBlockFn` goes into `useCallback`; navigate with `ignoreBlocker` after deleting.
+- Settings forms (goals, profile) use `useSettingsForm(dirty)`: "Speichern" only with changes, saving closes.
+- `DiscardDialog` is the question (see the design system).
+- `MealLogView` is not keyed by the meal's `updatedAt`: a synced change is taken over while untouched, else
+  `ConflictBanner` asks.

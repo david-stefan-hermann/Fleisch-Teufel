@@ -1,0 +1,46 @@
+# Bolus advice for a diary meal
+
+For accounts with type 1 diabetes the diary can show, per meal, how long before eating to give the insulin bolus
+and whether to split it, based on fixed rules over the meal's carbs, fat and protein. The rules are versioned code,
+never editable in the UI, and the app never names insulin units. The feature is invisible to every other account.
+
+Paths are relative to `apps/web/src` unless they start with `packages/`, `tools/` or `docs/`. Plan:
+[`../plans/2026-12-bolus-empfehlung.md`](../plans/2026-12-bolus-empfehlung.md) (its mockup is local only).
+
+**Medical notes never go into git.** The research files (`docs/research/medizinisch/`, the whole folder, ignored by
+`.gitignore`) and the bolus mockup (`docs/plans/2026-12-bolus-empfehlung-mockup.html`, listed in the local
+`.git/info/exclude`) hold doctor's notes: never commit them, never quote them in tracked files.
+
+## Who sees it
+
+Only the accounts in the server env `BOLUS_ACCOUNTS`: `GET /api/auth/me` answers `features.bolus`, and `useFeatures()`
+in `app/session.tsx` keeps the last answer in `ft.features` for offline starts. Without it nothing of the feature is
+visible.
+
+## Rules (shared `bolus.ts`)
+
+- Fixed with a version (`BOLUS_RULES`, `currentBolusRules(date)`); a change is a new version, never an edit.
+- Version 2 (from 2026-12-17, classes as v1) adds `glucose.lowBolusFromMmol` (the low row says when to bolus after
+  eating first) and `lateBolus` (note rows for a forgotten bolus: all carbs, half, correction only). Versions 3 and 4
+  (also from 2026-12-17) are spreads of v2 (`RULES_V2`): v3 fatty protein 40 g; v4 also fatty fat 30 g and
+  `glucose.lowMmol` 4.3.
+- `bolusAdvice` reads the whole diary meal (sums rounded to whole grams; no advice below `minCarbsG`, 10). Classes:
+  pizza, fatty, fast, slow, normal (the first match; fast and slow by BLS group and folded names, never by sugar).
+  Lead at most `MAX_BOLUS_LEAD_MIN` (15), carbs always 100 %, never insulin units.
+
+## In the diary (`features/diary/bolus`, `useBolusAdvice`)
+
+- The syringe before ⋯ in the meal header opens the panel under the entries (also on `/diary-meal`); it reports
+  `aria-expanded`.
+- The panel has three glucose rows (`bolusGlucoseRows`), highest glucose first: `steady`, `falling`, `low`. Each is a
+  row with the round check that marks the meal's start at the first bite (today only, `confirmBolus` in
+  `db/bolus.ts`). It freezes the advice with the tapped row (`bolus.glucose`, its lead via `bolusGlucoseLead`) into the
+  synced `diaryMeals.bolus` and sets `eatenAt` to that moment with `timeEdited` (a meal without a record is written
+  under its `dm:` id). `MealStamp marked` shows that time in `--bolus` (indigo) with a syringe pill.
+- The bolus row is not a diary entry: never dragged or copied; not in the day image, CSV or reports (the JSON backup
+  carries the field). It shows `bolusShort` (the lead of the marked row) and "geändert" when `bolusChanged`. A swipe
+  left or the panel's last row "Bolus entfernen" (`removeBolus`; the time stays) removes it, with undo.
+
+## Evaluation
+
+`tools/bolus-report` evaluates the advice against the pump data (block 6 of the plan).

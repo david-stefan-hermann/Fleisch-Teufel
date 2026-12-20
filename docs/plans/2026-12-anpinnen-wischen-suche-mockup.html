@@ -1,0 +1,2757 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Fleisch-Teufel: Anpinnen und Kopieren per Wischen (Mockup v3)</title>
+    <style>
+      /* Tokens copied from apps/web/src/index.css (2026-12-19). */
+      :root {
+        --background: oklch(0.985 0.004 60);
+        --foreground: oklch(0.2 0.012 40);
+        --card: oklch(1 0 0);
+        --primary: oklch(0.5 0.17 25);
+        --primary-foreground: oklch(0.985 0.01 60);
+        --secondary: oklch(0.955 0.008 60);
+        --muted: oklch(0.955 0.008 60);
+        --muted-foreground: oklch(0.5 0.015 45);
+        --accent: oklch(0.94 0.012 50);
+        --destructive: oklch(0.535 0.2 27);
+        --destructive-foreground: oklch(1 0 0);
+        --border: oklch(0.91 0.008 60);
+        --input: oklch(0.63 0.01 60);
+        --input-fill: oklch(0.89 0.01 60);
+        --ring: oklch(0.6 0.15 25);
+        --exercise: oklch(0.5 0.12 230);
+        --exercise-text: oklch(0.45 0.12 230);
+        --good: oklch(0.6 0.13 155);
+        --scrim: oklch(0 0 0);
+        --on-photo: oklch(1 0 0);
+        --radius-md: 0.75rem;
+        --radius-lg: 1rem;
+        --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+        color-scheme: light;
+      }
+      :root.dark {
+        --background: oklch(0.18 0.006 40);
+        --foreground: oklch(0.95 0.006 60);
+        --card: oklch(0.225 0.008 40);
+        --primary: oklch(0.665 0.17 25);
+        --primary-foreground: oklch(0.15 0.01 40);
+        --secondary: oklch(0.27 0.008 40);
+        --muted: oklch(0.27 0.008 40);
+        --muted-foreground: oklch(0.7 0.012 50);
+        --accent: oklch(0.3 0.01 40);
+        --destructive: oklch(0.665 0.19 27);
+        --border: oklch(0.32 0.008 40);
+        --input: oklch(0.545 0.01 40);
+        --input-fill: oklch(0.36 0.01 40);
+        --ring: oklch(0.6 0.15 25);
+        --exercise: oklch(0.67 0.12 230);
+        --exercise-text: oklch(0.74 0.11 230);
+        --good: oklch(0.72 0.13 155);
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      /* As the app (index.css): no pinch or double-tap zoom, so iOS runs no zoom recognizers next to the swipe. */
+      html {
+        touch-action: pan-x pan-y;
+      }
+      body {
+        font-family:
+          'Inter Variable',
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: color-mix(in oklch, var(--background) 88%, var(--foreground));
+        color: var(--foreground);
+        -webkit-text-size-adjust: 100%;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+
+      /* ---------- page around the phones (notes for the owner) ---------- */
+      .top {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px 16px 8px;
+      }
+      .top h1 {
+        font-size: 22px;
+        margin: 0 0 6px;
+      }
+      .top p {
+        margin: 4px 0;
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--muted-foreground);
+        max-width: 760px;
+      }
+      .theme {
+        display: inline-flex;
+        gap: 4px;
+        margin-top: 10px;
+        padding: 3px;
+        background: var(--muted);
+        border-radius: var(--radius-md);
+      }
+      .theme button {
+        border: 0;
+        background: transparent;
+        padding: 0 14px;
+        height: 38px;
+        border-radius: 9px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .theme button[aria-pressed='true'] {
+        background: var(--card);
+        box-shadow: inset 0 0 0 2px var(--primary);
+        font-weight: 600;
+      }
+      .scene {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px 16px;
+        display: flex;
+        gap: 28px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        border-top: 1px solid var(--border);
+      }
+      .notes {
+        flex: 1 1 300px;
+        max-width: 520px;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .notes h2 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      .notes ol,
+      .notes ul {
+        padding-left: 20px;
+        margin: 6px 0;
+      }
+      .notes li {
+        margin: 3px 0;
+      }
+      .notes .tool {
+        margin-top: 10px;
+        border: 1px solid var(--input);
+        background: var(--card);
+        border-radius: var(--radius-md);
+        height: 44px;
+        padding: 0 16px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .notes code {
+        font-size: 12.5px;
+        background: var(--muted);
+        padding: 1px 5px;
+        border-radius: 6px;
+      }
+      .notes table {
+        border-collapse: collapse;
+        margin: 8px 0;
+        font-size: 13px;
+      }
+      .notes th,
+      .notes td {
+        border: 1px solid var(--border);
+        padding: 4px 6px;
+        text-align: left;
+        vertical-align: top;
+      }
+      .phones {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .phones > div {
+        min-width: 0;
+        max-width: 100%;
+      }
+      .cap {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        margin: 0 0 6px 4px;
+      }
+
+      /* ---------- tuning panel (outside the phones, for the owner only) ---------- */
+      .tune {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: color-mix(in oklch, var(--card) 94%, transparent);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+      .tune-in {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 8px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .tune b {
+        font-size: 13px;
+      }
+      .tune label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .tune input[type='range'] {
+        width: 120px;
+        accent-color: var(--primary);
+        height: 28px;
+      }
+      .tune output {
+        min-width: 52px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .tune button {
+        height: 32px;
+        border: 1px solid var(--input);
+        background: var(--card);
+        border-radius: 8px;
+        padding: 0 10px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .tune .readout {
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+        min-width: 230px;
+      }
+      @media (max-width: 480px) {
+        .tune-in {
+          padding: 6px 10px;
+          gap: 2px 10px;
+          font-size: 12px;
+        }
+        .tune input[type='range'] {
+          width: 92px;
+        }
+        .tune .readout {
+          min-width: 0;
+          width: 100%;
+        }
+      }
+
+      /* ---------- the phone ---------- */
+      .phone {
+        width: 390px;
+        max-width: 100%;
+        background: var(--background);
+        color: var(--foreground);
+        border: 1px solid var(--border);
+        border-radius: 32px;
+        overflow: hidden;
+        position: relative;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+      }
+      .phone.mini {
+        border-radius: 18px;
+      }
+      @media (max-width: 480px) {
+        .scene {
+          padding: 20px 0;
+          display: block;
+        }
+        .phones > div {
+          width: 100%;
+        }
+        .notes {
+          margin-bottom: 16px;
+          max-width: none;
+        }
+        .notes {
+          padding: 0 16px;
+        }
+        .phones {
+          gap: 16px;
+          width: 100%;
+        }
+        .phone {
+          width: 100%;
+          border-radius: 0;
+          border-left: 0;
+          border-right: 0;
+        }
+        .phone.mini {
+          border-radius: 0;
+        }
+        .cap {
+          margin-left: 16px;
+        }
+      }
+      .status {
+        height: 22px;
+      }
+      .hdr {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 56px;
+        padding: 0 8px;
+      }
+      .hdr .title {
+        flex: 1;
+        min-width: 0;
+        font-size: 18px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .icon-btn {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        background: transparent;
+        border-radius: var(--radius-md);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex: none;
+      }
+      .icon-btn::after {
+        content: '';
+        position: absolute;
+        inset: -2px;
+      }
+      .icon-btn:active {
+        background: var(--accent);
+      }
+      .icon-btn[aria-pressed='true'] {
+        background: var(--accent);
+        color: var(--primary);
+      }
+      .icon-btn[aria-pressed='true'] svg {
+        fill: currentColor;
+        fill-opacity: 0.25;
+      }
+      .icon-btn.destructive {
+        color: var(--destructive);
+      }
+      .ic {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+      .ic-6 {
+        width: 24px;
+        height: 24px;
+      }
+      .ic-4 {
+        width: 16px;
+        height: 16px;
+      }
+      .ic-8 {
+        width: 32px;
+        height: 32px;
+      }
+      .mealpick {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border: 0;
+        background: transparent;
+        padding: 0 6px 0 8px;
+        height: 44px;
+        border-radius: var(--radius-md);
+        text-align: right;
+        cursor: pointer;
+      }
+      .mealpick span {
+        display: block;
+        line-height: 1.15;
+      }
+      .mealpick .n {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .mealpick .t {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .extra {
+        display: grid;
+        gap: 12px;
+        padding: 0 16px 12px;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 12px;
+        border: 1px solid var(--input);
+        background: var(--card);
+        border-radius: var(--radius-md);
+        font-size: 16px;
+      }
+      .search .ph {
+        color: var(--muted-foreground);
+      }
+      .search .ic {
+        color: var(--muted-foreground);
+      }
+      .tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        height: 44px;
+        padding: 3px;
+        background: var(--muted);
+        border-radius: var(--radius-md);
+      }
+      .tabs span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+        border-radius: 9px;
+      }
+      .tabs span.on {
+        background: var(--card);
+        color: var(--foreground);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+      }
+      .body {
+        padding: 16px 16px 24px;
+      }
+      .body.withfoot {
+        padding-bottom: 96px;
+      }
+      .list {
+        list-style: none;
+        margin: 0 -16px;
+        padding: 0;
+      }
+      .list > li + li {
+        border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+      }
+      .lh {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        margin: 20px 0 6px;
+      }
+      .foot-note {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+
+      /* ItemRow */
+      .rowwrap {
+        display: flex;
+        align-items: stretch;
+        flex: 1;
+        min-width: 0;
+      }
+      .rowwrap.has-trailing {
+        padding-right: 8px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex: 1;
+        min-width: 0;
+        min-height: 56px;
+        padding: 8px 16px;
+        color: inherit;
+        text-decoration: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .rowwrap.has-trailing .row {
+        padding-right: 8px;
+      }
+      .row:active {
+        background: var(--accent);
+      }
+      .txt {
+        flex: 1;
+        min-width: 0;
+      }
+      .ttl {
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1.35;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      .pinmark {
+        display: inline-block;
+        width: 16px;
+        height: 16px;
+        margin-left: 6px;
+        vertical-align: -2px;
+        color: var(--primary);
+      }
+      .pinmark[hidden] {
+        display: none;
+      }
+      .sub {
+        display: block;
+        font-size: 12px;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        height: 20px;
+        padding: 0 8px;
+        border-radius: 6px;
+        background: var(--secondary);
+        color: var(--foreground);
+        font-size: 12px;
+        font-weight: 500;
+        margin-right: 6px;
+        vertical-align: 1px;
+      }
+      .val {
+        flex: none;
+        text-align: right;
+      }
+      .val .num {
+        font-size: 16px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .val .unit {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .val .per {
+        display: block;
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+      .lead {
+        width: 48px;
+        height: 48px;
+        border-radius: var(--radius-md);
+        flex: none;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+      }
+      .lead.empty {
+        background: var(--muted);
+        color: var(--muted-foreground);
+      }
+      .trail {
+        display: flex;
+        align-items: center;
+        flex: none;
+      }
+      .plus {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        background: transparent;
+        border-radius: var(--radius-md);
+        color: var(--primary);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .plus:active {
+        background: var(--accent);
+      }
+
+      /* ---------- SwipeRow v3 ----------
+     While the finger is down only `transform` and `opacity` change (inline, written in requestAnimationFrame).
+     Class changes happen at most at a few state changes per gesture (start, copy armed, pin available, pin armed). */
+      .sw {
+        position: relative;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      .sw-content {
+        position: relative;
+        z-index: 3;
+        display: flex;
+        background: var(--background);
+        touch-action: pan-y;
+        will-change: transform;
+      }
+      .card .sw-content {
+        background: var(--card);
+      }
+      .sw-content.spring {
+        transition: transform 200ms ease-out;
+      }
+      .sw-layer {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        pointer-events: none;
+        visibility: hidden;
+      }
+      .sw.live .sw-layer {
+        visibility: visible;
+      }
+      .sw-copy {
+        z-index: 0;
+        background: var(--muted-foreground);
+        color: var(--background);
+      }
+      .sw-pin {
+        z-index: 2;
+        left: -100%;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        opacity: 0;
+        transition: opacity 160ms ease-out;
+        will-change: transform;
+      }
+      .sw.avail .sw-pin {
+        opacity: 1;
+      }
+      .sw-icon {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        width: 20px;
+        height: 20px;
+        margin-top: -10px;
+        will-change: transform;
+      }
+      .sw-pin .sw-icon {
+        left: auto;
+        right: 0;
+      }
+      .sw-icon > span {
+        display: block;
+        width: 20px;
+        height: 20px;
+        transform: scale(1);
+        will-change: transform;
+        transition: transform 150ms ease-out;
+      } /* never `none`: a switch none <-> scale costs a layout */
+      .sw-copy.armed .sw-icon > span {
+        transform: scale(1.25);
+      }
+      .sw-pin.armed .sw-icon > span {
+        animation: pinpop 240ms ease-out forwards;
+      }
+      @keyframes pinpop {
+        0% {
+          transform: scale(1);
+        }
+        55% {
+          transform: scale(1.5);
+        }
+        100% {
+          transform: scale(1.3);
+        }
+      }
+      .sw-del {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        width: 88px;
+        z-index: 1;
+        border: 0;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        background: var(--destructive);
+        color: var(--destructive-foreground);
+        visibility: hidden;
+        cursor: pointer;
+      }
+      .sw.left .sw-del {
+        visibility: visible;
+      }
+      .sw.left .sw-copy,
+      .sw.left .sw-pin {
+        visibility: hidden;
+      }
+      .sw-del:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+      }
+      .sw-a11y {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      .sw.kbd {
+        box-shadow: inset 0 0 0 2px var(--ring);
+      }
+      .sw.kbd .sw-content {
+        box-shadow: inset 2px 0 0 var(--ring);
+      }
+      .sw.static {
+        pointer-events: none;
+      }
+      .sw.gone {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sw-content.spring,
+        .sw-icon > span,
+        .sw-pin {
+          transition: none;
+        }
+        .sw-pin.armed .sw-icon > span {
+          animation: none;
+          transform: scale(1.3);
+        }
+      }
+
+      .val.ex .num {
+        color: var(--exercise-text);
+      }
+      .stamp {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        font-size: 16px;
+        font-weight: 500;
+        margin: 0 4px 6px;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 56px;
+        padding: 4px 8px 4px 16px;
+      }
+      .card-head .t {
+        flex: 1;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .card-head .m {
+        font-size: 14px;
+        color: var(--muted-foreground);
+        font-variant-numeric: tabular-nums;
+        margin-right: 4px;
+      }
+      .card .list {
+        margin: 0;
+        border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+      }
+
+      /* Cards, fields, editor */
+      .card {
+        background: var(--card);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-card);
+        margin-bottom: 16px;
+        overflow: hidden;
+      }
+      .card-ttl {
+        font-size: 16px;
+        font-weight: 600;
+        padding: 16px 16px 8px;
+      }
+      .card-body {
+        padding: 0 16px 16px;
+        display: grid;
+        gap: 16px;
+      }
+      .card-body.pt {
+        padding-top: 16px;
+      }
+      .field label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 6px;
+      }
+      .input {
+        height: 44px;
+        border: 1px solid var(--input);
+        border-radius: var(--radius-md);
+        padding: 0 12px;
+        display: flex;
+        align-items: center;
+        font-size: 16px;
+        background: var(--card);
+      }
+      .photo43 {
+        position: relative;
+        aspect-ratio: 4 / 3;
+        width: 100%;
+      }
+      .onphoto button {
+        height: 36px;
+        border: 0;
+        border-radius: 999px;
+        background: color-mix(in oklch, var(--scrim) 55%, transparent);
+        color: var(--on-photo);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .onphoto button.round {
+        width: 36px;
+        padding: 0;
+        justify-content: center;
+      }
+      .tiles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        padding: 16px;
+      }
+      .tile {
+        min-height: 96px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        background: var(--card);
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--foreground);
+      }
+      .tile svg {
+        color: var(--primary);
+      }
+      .trow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 56px;
+        padding: 8px 8px 8px 16px;
+        border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+      }
+      .trow .txt .sub {
+        margin-top: 2px;
+      }
+      .dashed {
+        margin: 8px 16px 16px;
+        height: 44px;
+        border: 1.5px dashed var(--input);
+        border-radius: var(--radius-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--primary);
+      }
+      .pfooter {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 12px 16px 20px;
+        background: var(--background);
+        border-top: 1px solid var(--border);
+      }
+      .btn-lg {
+        width: 100%;
+        height: 48px;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .rtitle {
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .rmeta {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 14px;
+        color: var(--muted-foreground);
+        margin-top: 2px;
+      }
+
+      /* Toast (notify) */
+      .toast {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        bottom: 16px;
+        z-index: 5;
+        min-height: 56px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 8px 8px 16px;
+        background: var(--card);
+        color: var(--foreground);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+        font-size: 14px;
+        transform: translateY(140%);
+        opacity: 0;
+        transition:
+          transform 200ms,
+          opacity 200ms;
+      }
+      .toast.show {
+        transform: none;
+        opacity: 1;
+      }
+      .toast {
+        pointer-events: none;
+      }
+      .toast.show button {
+        pointer-events: auto;
+      }
+      .toast .msg {
+        flex: 1;
+        min-width: 0;
+      }
+      .toast button {
+        height: 44px;
+        border: 0;
+        background: transparent;
+        color: var(--primary);
+        font-weight: 600;
+        font-size: 14px;
+        padding: 0 12px;
+        border-radius: var(--radius-md);
+        cursor: pointer;
+      }
+      .toast button[hidden] {
+        display: none;
+      }
+
+      /* Mock photo contents (pictures, not UI colours) */
+      .ph-bowl {
+        background:
+          radial-gradient(circle at 38% 42%, #5b6ee1 0 7%, transparent 8%),
+          radial-gradient(circle at 60% 38%, #4c5bd4 0 6%, transparent 7%),
+          radial-gradient(circle at 52% 60%, #f2f0e8 0 20%, transparent 21%),
+          radial-gradient(circle at 50% 52%, #d9b98a 0 36%, #8a5a3b 37% 41%, transparent 42%),
+          linear-gradient(135deg, #3b2b22, #6d4a33);
+      }
+      .ph-gym {
+        background:
+          linear-gradient(
+              90deg,
+              transparent 18%,
+              #2b2f36 18% 26%,
+              transparent 26% 74%,
+              #2b2f36 74% 82%,
+              transparent 82%
+            )
+            center / 100% 34% no-repeat,
+          linear-gradient(0deg, transparent 47%, #9aa3ad 47% 53%, transparent 53%),
+          linear-gradient(160deg, #c9d3dd, #6f7f90);
+      }
+      .ph-egg {
+        background:
+          radial-gradient(circle at 45% 50%, #f7d44c 0 14%, #fff6dc 15% 34%, transparent 35%),
+          radial-gradient(circle at 68% 62%, #b5533c 0 12%, transparent 13%),
+          linear-gradient(135deg, #4a4f57, #2c3036);
+      }
+      .ph-yoga {
+        background:
+          radial-gradient(ellipse at 50% 80%, #7fa37a 0 30%, transparent 31%),
+          radial-gradient(circle at 50% 38%, #f3d9b5 0 9%, transparent 10%),
+          linear-gradient(180deg, #f6efe4, #d8c7ae);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="tune" role="group" aria-label="Wischgefühl einstellen">
+      <div class="tune-in">
+        <b>Wischgefühl</b>
+        <label
+          >Halten <input type="range" id="t-hold" min="100" max="900" step="25" /><output id="o-hold"></output
+        ></label>
+        <label
+          >Kopieren bis <input type="range" id="t-copy" min="48" max="160" step="2" /><output
+            id="o-copy"
+          ></output
+        ></label>
+        <label
+          >Anpinnen ab <input type="range" id="t-arm" min="24" max="180" step="4" /><output
+            id="o-arm"
+          ></output
+        ></label>
+        <label
+          >Richtung <input type="range" id="t-bias" min="0.5" max="1.2" step="0.05" /><output
+            id="o-bias"
+          ></output
+        ></label>
+        <button type="button" id="t-reset">Standard</button>
+        <span class="readout" id="readout" aria-live="polite">Noch nicht gewischt.</span>
+      </div>
+    </div>
+
+    <div class="top">
+      <h1>Anpinnen und Kopieren per Wischen, Fotos für Trainings</h1>
+      <p>
+        Mockup v3 zum Plan <code>docs/plans/2026-12-anpinnen-wischen-suche.md</code>, nach deinem zweiten Test
+        auf dem iPhone: deine drei Zahlen sind jetzt Standard, und die Seite erkennt das Wischen früher und
+        sicherer (sie entscheidet nach 8 px, in welche Richtung der Finger will, und gibt eine erkannte
+        Wischgeste nicht mehr an das Scrollen ab). Jede Zeile lässt sich wirklich wischen. Kurz wischen und
+        loslassen kopiert, genau wie heute. Erst wer wischt und den Finger <b>liegen lässt</b> (Halten),
+        bekommt den Pin: eine schmale rote Kante erscheint links, weiterziehen holt den Pin-Knopf herein, ganz
+        durchziehen macht ihn scharf. Was passiert, entscheidet allein, wo der Finger beim Loslassen ist.
+        Nichts bleibt offen.
+      </p>
+      <p>
+        Oben die vier Zahlen zum Ausprobieren (sie gelten sofort für alle Zeilen und bleiben in diesem Browser
+        gespeichert): <b>Halten</b> = wie lange der Finger ruhen muss, bis der Pin kommt;
+        <b>Kopieren bis</b> = bis wohin nach dem Halten noch kopiert wird (dahinter beginnt der Pin);
+        <b>Anpinnen ab</b> = wie weit der Pin danach herausgezogen werden muss, bis er scharf ist;
+        <b>Richtung</b> = wie schräg der Finger losgehen darf und trotzdem als Wischen zählt (0,80 heißt: bis
+        51° gegen die Waagrechte ist es Wischen, steiler ist es Scrollen; kleiner erlaubt schräger, dafür
+        scrollt ein schräger Daumen seltener). Entschieden wird nach den ersten 8 px Bewegung, danach bleibt
+        es dabei. Rechts daneben steht, was dein letztes Loslassen ausgelöst hat und in welchem Winkel du
+        losgewischt hast.
+      </p>
+      <div class="theme" role="group" aria-label="Darstellung">
+        <button type="button" data-theme="light">Hell</button>
+        <button type="button" data-theme="dark">Dunkel</button>
+      </div>
+    </div>
+
+    <!-- 1 Food search, Häufig -->
+    <section class="scene">
+      <div class="notes">
+        <h2>1. Essen eintragen, Suche „Häufig“</h2>
+        <ul>
+          <li>
+            Angepinnte Lebensmittel und Meals stehen oben (Haferflocken, Skyr, Frühstücks-Bowl), erkennbar am
+            kleinen Pin hinter dem Namen.
+          </li>
+          <li>Darunter „Häufig“ wie heute, nach Anzahl.</li>
+          <li>
+            „Eigene“: oben nur angepinnte eigene Lebensmittel und Meals, sonst nichts Angepinntes. „Kürzlich“:
+            kein Pin-Block, rein nach Zeit (das Zeichen steht trotzdem hinter dem Namen).
+          </li>
+          <li>
+            Kurz nach rechts wischen und loslassen: „kopiert“. Wischen, liegen lassen, weiterziehen bis der
+            rote Knopf die Lücke füllt, loslassen: angepinnt.
+          </li>
+          <li>
+            Anpinnen ändert sofort das Zeichen, die Reihenfolge erst beim nächsten Öffnen der Liste. Der Knopf
+            zeigt das:
+          </li>
+        </ul>
+        <button type="button" class="tool" data-resort="food">Liste neu öffnen</button>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">/add, Tab „Häufig“</p>
+          <div class="phone" id="p-food">
+            <div class="status"></div>
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Zu Frühstück</div>
+              <button class="mealpick" type="button">
+                <span><span class="n">Frühstück</span><span class="t">08:10</span></span
+                ><span data-icon="down"></span>
+              </button>
+            </div>
+            <div class="extra">
+              <div class="search">
+                <span data-icon="search"></span
+                ><span class="ph">Lebensmittel suchen, z. B. Haferflocken…</span>
+              </div>
+              <div class="tabs" role="presentation">
+                <span class="on">Häufig</span><span>Kürzlich</span><span>Eigene</span>
+              </div>
+            </div>
+            <div class="body"><ul class="list" id="l-food"></ul></div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 Food search, typed -->
+    <section class="scene">
+      <div class="notes">
+        <h2>2. Getippte Suche „skyr“</h2>
+        <ul>
+          <li>
+            Ein angepinnter Treffer bekommt einen Bonus in der Rangfolge: Skyr Natur steht oben, auch vor
+            einem genaueren Namen. Der Pin holt nichts Fremdes in die Liste.
+          </li>
+          <li>Das Meal erkennt man am Foto, ohne Abzeichen.</li>
+          <li>Dieselbe Geste. Nach links bewegt sich eine Suchzeile nicht.</li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">/add?q=skyr</p>
+          <div class="phone" id="p-typed">
+            <div class="status"></div>
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Zu Frühstück</div>
+              <button class="mealpick" type="button">
+                <span><span class="n">Frühstück</span><span class="t">08:10</span></span
+                ><span data-icon="down"></span>
+              </button>
+            </div>
+            <div class="extra">
+              <div class="search"><span data-icon="search"></span><span>skyr</span></div>
+              <div class="tabs" role="presentation">
+                <span>Häufig</span><span>Kürzlich</span><span>Eigene</span>
+              </div>
+            </div>
+            <div class="body">
+              <ul class="list" id="l-typed"></ul>
+              <div class="foot-note">
+                <span data-icon="online" data-size="4"></span>Markenprodukte: Open Food Facts.
+              </div>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Swipe states -->
+    <section class="scene">
+      <div class="notes">
+        <h2>3. Die Geste: fünf Arten loszulassen</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Finger beim Loslassen</th>
+              <th>Ergebnis</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. Gewischt (ab 44 px), nicht gehalten</td>
+              <td>kopiert, wie heute, egal wie weit</td>
+            </tr>
+            <tr>
+              <td>2. Gewischt, gehalten, nur Kopieren zu sehen (rote Kante ohne Symbol)</td>
+              <td>kopiert</td>
+            </tr>
+            <tr>
+              <td>3. Pin bis zum Ende gezogen, er füllt die Lücke</td>
+              <td>pinnt an (bzw. löst den Pin)</td>
+            </tr>
+            <tr>
+              <td>4. Pin zu sehen, nicht bis zum Ende</td>
+              <td>nichts</td>
+            </tr>
+            <tr>
+              <td>5. Pin war zu sehen, zurück bis nur Kopieren bleibt</td>
+              <td>kopiert</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Unter 44 px passiert nie etwas. Die Zeile folgt dem Finger genau, die Knöpfe dahinter wachsen mit
+          dem Finger, nie von selbst; nur beim Halten erscheint die Kante ruhig (180 ms), und beim
+          Scharfwerden füllt der Pin die Lücke (120 ms) und sein Symbol wird einmal größer. Nach dem Loslassen
+          gleitet die Zeile in 200 ms zurück. Keine Vibration (das iPhone hat dafür keine Schnittstelle).
+        </p>
+        <p>
+          Wischen oder scrollen: nach den ersten 8 px Bewegung entscheidet die Zeile einmal. Geht der Finger
+          flacher als 51° gegen die Waagrechte los (Regler „Richtung“), ist es Wischen, und dann bleibt es
+          Wischen: die Seite scrollt nicht mehr mit, auch wenn der Daumen danach nach oben oder unten wandert.
+          Steiler ist es Scrollen, und die Zeile rührt sich nicht.
+        </p>
+        <p>Die Bilder rechts sind Standbilder der Stufen (mit den eingestellten Zahlen).</p>
+      </div>
+      <div class="phones" id="states"></div>
+    </section>
+
+    <!-- 4 Training search -->
+    <section class="scene">
+      <div class="notes">
+        <h2>4. Training eintragen, „Häufig“</h2>
+        <ul>
+          <li>Angepinnt werden auch Sportarten (Laufen), nicht nur gespeicherte Trainings.</li>
+          <li>
+            Ein gespeichertes Training zeigt vorne sein Foto oder, ohne Foto, die Hantel auf grauem Grund. Der
+            Pin steht wie beim Essen hinter dem Namen.
+          </li>
+          <li>
+            Kopieren legt eine Sportart mit ihren letzten Werten, ein Training mit allen Aktivitäten in die
+            Zwischenablage.
+          </li>
+        </ul>
+        <button type="button" class="tool" data-resort="training">Liste neu öffnen</button>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">/exercise, Tab „Häufig“</p>
+          <div class="phone" id="p-training">
+            <div class="status"></div>
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Training eintragen</div>
+            </div>
+            <div class="extra">
+              <div class="search">
+                <span data-icon="search"></span><span class="ph">Sportart oder Training suchen…</span>
+              </div>
+              <div class="tabs" role="presentation">
+                <span class="on">Häufig</span><span>Kürzlich</span><span>Eigene</span>
+              </div>
+            </div>
+            <div class="body">
+              <ul class="list" id="l-training"></ul>
+              <div class="lh">Alle Sportarten</div>
+              <ul class="list" id="l-sports"></ul>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 Trainings list and editor -->
+    <section class="scene">
+      <div class="notes">
+        <h2>5. Mehr → Trainings und der Editor</h2>
+        <ul>
+          <li>
+            <b>/trainings:</b> dieselbe Geste wie in den Suchen: nach rechts kopieren, halten und durchziehen
+            pinnt. Nach links löscht wie bisher (mit Rückgängig). Angepinnte zuerst, dann nach Namen.
+          </li>
+          <li>
+            <b>Editor:</b> die Aktivitäten-Zeilen haben die Geste wie jede Liste (kopieren, Sportart anpinnen,
+            nach links entfernen wie heute). Der Schalter „Anpinnen“ für das Training selbst ist weg.
+            Angepinnt wird in den Listen und mit dem Pin im Kopf der Seite „Training eintragen“. Oben die
+            Fotokarte wie im Meal-Editor.
+          </li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">/trainings</p>
+          <div class="phone" id="p-saved">
+            <div class="status"></div>
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Trainings</div>
+            </div>
+            <div class="body withfoot"><ul class="list" id="l-saved"></ul></div>
+            <div class="pfooter"><button class="btn-lg" type="button">Neues Training</button></div>
+            <div class="toast" role="status" style="bottom: 96px">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">/trainings/$id (Editor), mit Foto</p>
+          <div class="phone" id="p-editor">
+            <div class="status"></div>
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Oberkörper</div>
+              <button
+                class="icon-btn destructive"
+                type="button"
+                aria-label="Training löschen"
+                data-icon="trash"
+              ></button>
+            </div>
+            <div class="body withfoot">
+              <div class="card">
+                <div class="photo43 ph-gym" role="img" aria-label="Foto von Oberkörper"></div>
+                <div
+                  class="onphoto"
+                  style="
+                    position: relative;
+                    margin-top: -52px;
+                    display: flex;
+                    gap: 8px;
+                    justify-content: flex-end;
+                    padding: 0 8px 8px;
+                  "
+                >
+                  <button type="button"><span data-icon="image" data-size="4"></span>Ändern</button>
+                  <button type="button" class="round" aria-label="Foto entfernen">
+                    <span data-icon="x" data-size="4"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-body pt">
+                  <div class="field">
+                    <label>Name</label>
+                    <div class="input">Oberkörper</div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-ttl">Aktivitäten</div>
+                <ul class="list" id="l-editor-acts"></ul>
+                <div class="dashed"><span data-icon="plus" data-size="4"></span>Aktivität hinzufügen</div>
+              </div>
+            </div>
+            <div class="pfooter"><button class="btn-lg" type="button">Speichern</button></div>
+            <div class="toast" role="status" style="bottom: 96px">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">Editor, ohne Foto (nur die erste Karte)</p>
+          <div class="phone mini">
+            <div class="body">
+              <div class="card" style="margin: 0">
+                <div class="tiles">
+                  <div class="tile"><span data-icon="camera" data-size="8"></span>Foto aufnehmen</div>
+                  <div class="tile"><span data-icon="image" data-size="8"></span>Aus Mediathek</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5b Diary -->
+    <section class="scene">
+      <div class="notes">
+        <h2>5b. Tagebuch: dieselbe Geste</h2>
+        <ul>
+          <li>
+            Kurz nach rechts kopiert wie bisher; halten und durchziehen pinnt. Nach links löscht wie bisher,
+            mit Rückgängig.
+          </li>
+          <li>
+            Angepinnt wird für die Suche, und zwar das, wonach die Zeile heißt: <b>Haferflocken</b> das
+            Lebensmittel, <b>Frühstücks-Bowl</b> das Meal, <b>Laufen</b> die Sportart, <b>Oberkörper</b> das
+            gespeicherte Training. Der Pin steht jetzt auch hier hinter dem Namen.
+          </li>
+          <li>Pinnst du hier, ändert sich das Zeichen auch in den Suchen oben (und umgekehrt).</li>
+          <li>
+            Auch was noch nichts Gespeichertes ist, lässt sich anpinnen: die Foto-Analyse
+            <b>Rührei mit Speck</b> (kein Meal) wird dabei still als Meal gespeichert, die Schnelleingabe
+            <b>Kaffee to go</b> als eigenes Lebensmittel, das Paket <b>Push Day</b> (sein Training wurde
+            gelöscht) wieder als Training. Der Toast sagt es, „Rückgängig“ nimmt Pin und Speichern zurück. Pin
+            lösen löscht das Gespeicherte nie.
+          </li>
+          <li>
+            Ein Training aus einem gespeicherten Training zeigt dessen Foto vorne (Oberkörper), ohne Foto die
+            Hantel (Beine), wie die Gruppe eines Meals ihr Foto. Laufen ohne gespeichertes Training: kein
+            Bild.
+          </li>
+          <li>
+            Weder kopieren noch anpinnen: nur die Schritte, eine wartende Analyse und die Bolus-Zeile (nach
+            links löschen, wie heute).
+          </li>
+          <li>
+            Langes Drücken ohne Bewegung zieht die Zeile weiterhin in eine andere Mahlzeit (hier nicht
+            nachgebaut); das Halten beim Wischen zählt erst nach 44 px Bewegung.
+          </li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">Tagebuch, eine Mahlzeit und die Trainingskarte</p>
+          <div class="phone" id="p-diary">
+            <div class="status"></div>
+            <div class="body withfoot">
+              <div class="stamp">08:10</div>
+              <div class="card">
+                <div class="card-head">
+                  <span class="t">Frühstück</span><span class="m">921 kcal</span
+                  ><button class="icon-btn" type="button" aria-label="Mehr" data-icon="more"></button
+                  ><button
+                    class="icon-btn"
+                    type="button"
+                    aria-label="Zu Frühstück hinzufügen"
+                    data-icon="plus"
+                  ></button>
+                </div>
+                <ul class="list" id="l-diary-food"></ul>
+              </div>
+              <div class="card">
+                <div class="card-head">
+                  <span class="t">Training</span><span class="m">692 kcal</span
+                  ><button class="icon-btn" type="button" aria-label="Mehr" data-icon="more"></button
+                  ><button
+                    class="icon-btn"
+                    type="button"
+                    aria-label="Training eintragen"
+                    data-icon="plus"
+                  ></button>
+                </div>
+                <ul class="list" id="l-diary-training"></ul>
+              </div>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 Every list -->
+    <section class="scene">
+      <div class="notes">
+        <h2>6. Überall dieselbe Geste</h2>
+        <ul>
+          <li>
+            Jede Liste, deren Zeilen etwas Kopierbares sind, hat dieselbe Geste: Mehr → Meals, die Zutaten im
+            Meal-Editor, in „Meal eintragen“, im Gruppen-Editor des Tagebuchs und in der KI-Prüfung, die
+            Aktivitäten im Training-Editor und in „Training eintragen“, Mehr → Eigene Lebensmittel.
+          </li>
+          <li>Eine Zutat pinnt ihr Lebensmittel, eine Aktivität ihre Sportart, ein Meal sich selbst.</li>
+          <li>
+            Nach links bleibt, was heute ist: Meals löschen, „Meal eintragen“ lässt weg (X), Editor-Zutaten
+            haben weiter nur den roten Papierkorb.
+          </li>
+          <li>
+            Die KI-Schätzung „Sauce Bolognese“ hat noch kein Lebensmittel: anpinnen speichert sie still als
+            eigenes Lebensmittel (je 100 g wie geschätzt), die Zeile nimmt es dann.
+          </li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div>
+          <p class="cap">/meals</p>
+          <div class="phone" id="p-meals">
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Meals</div>
+            </div>
+            <div class="body"><ul class="list" id="l-meals"></ul></div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">/meals/$id (Editor), Zutaten</p>
+          <div class="phone" id="p-meal-editor">
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Frühstücks-Bowl</div>
+            </div>
+            <div class="body">
+              <div class="card">
+                <div class="card-ttl">Zutaten</div>
+                <ul class="list" id="l-meal-editor"></ul>
+              </div>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">Meal eintragen, Zutaten</p>
+          <div class="phone" id="p-meal-log">
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Frühstücks-Bowl</div>
+            </div>
+            <div class="body">
+              <div class="card">
+                <div class="card-ttl">Zutaten</div>
+                <ul class="list" id="l-meal-log"></ul>
+              </div>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="cap">KI-Prüfung, Zutaten</p>
+          <div class="phone" id="p-review">
+            <div class="hdr">
+              <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+              <div class="title">Pasta Bolognese</div>
+            </div>
+            <div class="body">
+              <div class="card">
+                <div class="card-ttl">Zutaten</div>
+                <ul class="list" id="l-review"></ul>
+              </div>
+            </div>
+            <div class="toast" role="status">
+              <span class="msg"></span><button type="button" hidden>Rückgängig</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Second way -->
+    <section class="scene">
+      <div class="notes">
+        <h2>7. Der zweite Weg: Pin im Kopf jeder Eintragen-Seite</h2>
+        <ul>
+          <li>
+            Jede Art, die sich anpinnen lässt, hat den Pin im Kopf ihrer Seite: Lebensmittel, Meal, Sportart,
+            gespeichertes Training. Auch wenn die Seite einen Tagebuch-Eintrag bearbeitet.
+          </li>
+          <li>
+            Ein Symbol-Knopf mit gedrücktem Zustand, dasselbe Zeichen wie hinter dem Namen. Er schaltet
+            dieselben Pins wie das Wischen (probier es: die Zeichen oben ändern sich mit).
+          </li>
+          <li>
+            Für Tastatur und VoiceOver: jede wischbare Zeile hat dazu unsichtbare Knöpfe „… kopieren“ und „…
+            anpinnen“, die mit Tab erreichbar sind; mit dem Fokus zeigt die Zeile die Aktion, als wäre sie
+            gewischt (Frage im Plan). Probier es am Rechner mit Tab in einer Liste.
+          </li>
+        </ul>
+      </div>
+      <div class="phones" id="heads"></div>
+    </section>
+
+    <script>
+      // ---------------- icons (lucide paths) ----------------
+      const ICON = {
+        back: '<path d="m15 18-6-6 6-6"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
+        search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+        x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+        unpin:
+          '<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>',
+        copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+        food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+        training:
+          '<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>',
+        trash:
+          '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2"/>',
+        camera:
+          '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+        image:
+          '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+        more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+        steps:
+          '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
+        online:
+          '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+      };
+      const SIZE = { 4: 'ic-4', 5: '', 6: 'ic-6', 8: 'ic-8' };
+      function svg(name, size = 5, extra = '') {
+        return `<svg class="ic ${SIZE[size]} ${extra}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
+      }
+      function paintIcons(root) {
+        root.querySelectorAll('[data-icon]:not([data-painted])').forEach((el) => {
+          el.dataset.painted = '1';
+          el.insertAdjacentHTML(
+            'beforeend',
+            svg(el.dataset.icon, Number(el.dataset.size || (el.classList.contains('icon-btn') ? 6 : 5))),
+          );
+        });
+      }
+
+      // As the app (main.tsx): iOS ignores user-scalable=no, so its pinch gesture is cancelled here.
+      for (const type of ['gesturestart', 'gesturechange'])
+        document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+
+      // ---------------- theme ----------------
+      const themeBtns = document.querySelectorAll('[data-theme]');
+      function setTheme(t) {
+        document.documentElement.classList.toggle('dark', t === 'dark');
+        themeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === t)));
+      }
+      themeBtns.forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+      setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+      // =====================================================================
+      // swipe.ts (pure): the constants and decisions, as the plan names them.
+      // =====================================================================
+      /**
+       * Tunable (panel above): resting time, end of the copy zone after a hold, further pull that arms the pin,
+       * direction bias (horizontal when |dx| > |dy| * AXIS_BIAS). The first three are the owner's values (v3).
+       */
+      const SWIPE_DEFAULTS = { HOLD_MS: 200, COPY_ZONE_END: 80, PIN_ARM_AT: 40, AXIS_BIAS: 0.8 };
+      const TUNE = { ...SWIPE_DEFAULTS };
+      try {
+        Object.assign(TUNE, JSON.parse(localStorage.getItem('ft.mockup.swipeTune') || '{}'));
+      } catch (_) {}
+      /** Fixed, as today. */
+      const ACTION_WIDTH = 88; // one revealed button
+      const SLOP_PX = 8; // finger distance (hypot) after which the direction is decided, once per gesture
+      const COPY_AT = 44; // copy armed (ACTION_WIDTH / 2)
+      const BAND = 0.3; // rubber band factor
+      /** New, fixed. */
+      const HOLD_TOLERANCE = 6; // the finger "rests" while it stays within this many px horizontally
+      const HOLD_SLACK = 8; // after a hold the pin starts at least this far beyond the hold position
+      const PIN_PEEK = 16; // the calm red edge that says "pin available"
+      const PEEK_MS = 180;
+      const ARM_MS = 120; // the pin fills the revealed width
+      const ARM_HYSTERESIS = 8; // disarm only this far below PIN_ARM_AT
+      const PULL_ROOM = 64; // free travel beyond the arm point before the band
+      const SPRING_MS = 200;
+
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      const easeOut = (t) => 1 - (1 - t) * (1 - t);
+
+      /** Angle of a movement against the horizontal, in degrees (0 = sideways, 90 = straight up or down). */
+      const angleOf = (dx, dy) => (Math.atan2(Math.abs(dy), Math.abs(dx)) * 180) / Math.PI;
+      /** The angle up to which a start counts as horizontal for a bias. */
+      const biasAngle = (bias) => (Math.atan2(1, bias) * 180) / Math.PI;
+      /**
+       * Decided once per gesture: null while the finger has moved less than SLOP_PX; 'x' when the start is
+       * horizontal enough (|dx| > |dy| * AXIS_BIAS) and the row can move that way; else 'y' (the page scrolls).
+       */
+      function swipeAxis(dx, dy, base, a) {
+        if (Math.hypot(dx, dy) < SLOP_PX) return null;
+        if (Math.abs(dx) <= Math.abs(dy) * TUNE.AXIS_BIAS) return 'y';
+        const canMove = dx > 0 ? a.copy || base < 0 : a.del || base > 0;
+        return canMove ? 'x' : 'y';
+      }
+      /** Before a hold (and with no pin at all) exactly today's curve. */
+      function bandPre(raw, a) {
+        if (raw >= 0) {
+          if (!a.copy) return 0;
+          return raw > ACTION_WIDTH ? ACTION_WIDTH + (raw - ACTION_WIDTH) * BAND : raw;
+        }
+        if (!a.del) return 0;
+        return raw < -ACTION_WIDTH ? -ACTION_WIDTH + (raw + ACTION_WIDTH) * BAND : raw;
+      }
+      /** hold: null | { dx, offset, pinStart }: beyond the hold point the row follows 1:1. */
+      function swipeOffset(dx, base, hold, a) {
+        if (!hold || dx <= hold.dx) return bandPre(base + dx, a);
+        const v = hold.offset + (dx - hold.dx);
+        const max = hold.pinStart + TUNE.PIN_ARM_AT + PULL_ROOM;
+        return v > max ? max + (v - max) * BAND : v;
+      }
+      function holdAt(dx, offset) {
+        return { dx, offset, pinStart: Math.max(TUNE.COPY_ZONE_END, offset + HOLD_SLACK) };
+      }
+      const pinTravel = (o, hold) => (hold ? Math.max(0, o - hold.pinStart) : 0);
+      const nextArmed = (armed, travel) =>
+        armed ? travel >= TUNE.PIN_ARM_AT - ARM_HYSTERESIS : travel >= TUNE.PIN_ARM_AT;
+      /** The release decides everything. */
+      function swipeRelease(o, hold, armed, a) {
+        if (o < 0) return a.del && o <= -ACTION_WIDTH / 2 ? 'openDelete' : 'none';
+        if (!a.copy || o < COPY_AT) return 'none';
+        if (!hold) return 'copy';
+        if (armed) return 'pin';
+        return pinTravel(o, hold) <= 0 ? 'copy' : 'none';
+      }
+      /** What the layers behind the row show, from the finger position (and two short blends). */
+      function swipePose(o, hold, peekT, armT) {
+        let pinEdge = 0;
+        if (hold && o > 0) {
+          const base = Math.min(o, PIN_PEEK * peekT + pinTravel(o, hold));
+          pinEdge = base + (o - base) * armT;
+        }
+        const copyX = Math.max(Math.max(ACTION_WIDTH, o) / 2, pinEdge + (o - pinEdge) / 2);
+        const pinIcon = armT > 0 ? 1 : clamp((pinEdge - PIN_PEEK - 12) / 24, 0, 1);
+        return { o, pinEdge, copyX, pinIcon };
+      }
+
+      // ---------------- pins shared by every list on the page ----------------
+      const PINS = new Set(['food:hafer', 'food:skyr', 'meal:bowl', 'sport:laufen', 'training:ober']);
+      const pinListeners = new Set();
+      function setPin(key, on) {
+        if (on) PINS.add(key);
+        else PINS.delete(key);
+        pinListeners.forEach((f) => f());
+      }
+
+      // ---------------- data ----------------
+      const DATA = {
+        food: [
+          {
+            id: 'hafer',
+            pk: 'food:hafer',
+            name: 'Haferflocken',
+            count: 24,
+            parts: ['BLS', '50 g'],
+            kcal: 186,
+            plus: true,
+            rank: 1,
+          },
+          {
+            id: 'skyr',
+            pk: 'food:skyr',
+            name: 'Skyr Natur',
+            count: 18,
+            parts: ['Arla', '150 g'],
+            kcal: 95,
+            plus: true,
+            rank: 2,
+          },
+          {
+            id: 'bowl',
+            pk: 'meal:bowl',
+            name: 'Frühstücks-Bowl',
+            subtitle: 'Haferflocken, Skyr Natur, Heidelbeeren, Honig',
+            kcal: 412,
+            plus: true,
+            lead: 'ph-bowl',
+            rank: 4,
+          },
+          {
+            id: 'kaffee',
+            pk: 'food:kaffee',
+            name: 'Kaffee mit Milch',
+            count: 31,
+            parts: ['Eigenes', '250 ml'],
+            kcal: 42,
+            plus: true,
+            rank: 0,
+          },
+          {
+            id: 'banane',
+            pk: 'food:banane',
+            name: 'Banane',
+            count: 15,
+            parts: ['BLS', 'Stück (120 g)'],
+            kcal: 113,
+            plus: true,
+            rank: 3,
+          },
+          {
+            id: 'brot',
+            pk: 'food:brot',
+            name: 'Vollkornbrot',
+            count: 9,
+            parts: ['BLS', 'Scheibe (45 g)'],
+            kcal: 97,
+            plus: true,
+            rank: 5,
+          },
+          {
+            id: 'butter',
+            pk: 'food:butter',
+            name: 'Butter',
+            count: 8,
+            parts: ['BLS', '10 g'],
+            kcal: 74,
+            plus: true,
+            rank: 6,
+          },
+        ],
+        typed: [
+          { id: 'skyr', pk: 'food:skyr', name: 'Skyr Natur', count: 18, parts: ['Arla', '150 g'], kcal: 95 },
+          {
+            id: 'bowl',
+            pk: 'meal:bowl',
+            name: 'Frühstücks-Bowl',
+            subtitle: 'Haferflocken, Skyr Natur, Heidelbeeren, Honig',
+            kcal: 412,
+            lead: 'ph-bowl',
+          },
+          {
+            id: 'skyr-bls',
+            pk: 'food:skyr-bls',
+            name: 'Skyr, natur, Magerstufe',
+            parts: ['BLS'],
+            kcal: 63,
+            per: '/100 g',
+          },
+          {
+            id: 'skyr-van',
+            pk: 'food:skyr-van',
+            name: 'Skyr Vanille',
+            parts: ['Ehrmann', 'Becher (150 g)'],
+            kcal: 117,
+          },
+          {
+            id: 'skyr-hei',
+            pk: 'food:skyr-hei',
+            name: 'Isländischer Skyr Heidelbeere',
+            parts: ['Milbona', 'Becher (150 g)'],
+            kcal: 129,
+          },
+          {
+            id: 'skyr-dr',
+            pk: 'food:skyr-dr',
+            name: 'Skyr Trinkjoghurt Erdbeere',
+            parts: ['Arla', 'Flasche (350 ml)'],
+            kcal: 227,
+          },
+        ],
+        training: [
+          {
+            id: 'ober',
+            pk: 'training:ober',
+            name: 'Oberkörper',
+            count: 6,
+            parts: ['Krafttraining 45 Min.', 'Rudergerät 15 Min.'],
+            kcal: 312,
+            lead: 'ph-gym',
+            rank: 1,
+          },
+          {
+            id: 'laufen',
+            pk: 'sport:laufen',
+            name: 'Laufen',
+            count: 8,
+            parts: ['35 Min.', 'mittel'],
+            kcal: 380,
+            rank: 0,
+          },
+          {
+            id: 'rad',
+            pk: 'sport:rad',
+            name: 'Radfahren',
+            count: 5,
+            parts: ['60 Min.', 'leicht'],
+            kcal: 330,
+            rank: 2,
+          },
+          {
+            id: 'beine',
+            pk: 'training:beine',
+            name: 'Beine',
+            count: 3,
+            parts: ['Krafttraining 50 Min.'],
+            kcal: 260,
+            lead: 'training',
+            rank: 3,
+          },
+          {
+            id: 'mob',
+            pk: 'training:mob',
+            name: 'Mobility',
+            count: 2,
+            parts: ['Yoga 20 Min.'],
+            kcal: 70,
+            lead: 'ph-yoga',
+            rank: 4,
+          },
+        ],
+        sports: [
+          { id: 'aqua', pk: 'sport:aqua', name: 'Aquafitness', parts: ['30 Min.', 'mittel'], kcal: 150 },
+          {
+            id: 'badminton',
+            pk: 'sport:badminton',
+            name: 'Badminton',
+            parts: ['30 Min.', 'mittel'],
+            kcal: 190,
+          },
+          { id: 'basket', pk: 'sport:basket', name: 'Basketball', parts: ['30 Min.', 'mittel'], kcal: 230 },
+          { id: 'boxen', pk: 'sport:boxen', name: 'Boxen', parts: ['30 Min.', 'mittel'], kcal: 300 },
+        ],
+        saved: [
+          {
+            id: 'ober',
+            pk: 'training:ober',
+            del: true,
+            name: 'Oberkörper',
+            parts: ['Krafttraining 45 Min.', 'Rudergerät 15 Min.'],
+            lead: 'ph-gym',
+            rank: 0,
+          },
+          {
+            id: 'beine',
+            pk: 'training:beine',
+            del: true,
+            name: 'Beine',
+            parts: ['Krafttraining 50 Min.'],
+            lead: 'training',
+            rank: 1,
+          },
+          {
+            id: 'mob',
+            pk: 'training:mob',
+            del: true,
+            name: 'Mobility',
+            parts: ['Yoga 20 Min.'],
+            lead: 'ph-yoga',
+            rank: 2,
+          },
+          {
+            id: 'push',
+            pk: 'training:push',
+            del: true,
+            name: 'Push Day',
+            parts: ['Krafttraining 40 Min.', 'Laufband 10 Min.'],
+            lead: 'training',
+            rank: 3,
+          },
+        ],
+        diaryFood: [
+          {
+            id: 'd-hafer',
+            pk: 'food:hafer',
+            del: true,
+            name: 'Haferflocken',
+            parts: ['50 g', 'P 7 · K 29 · F 3'],
+            kcal: 186,
+          },
+          {
+            id: 'd-bowl',
+            pk: 'meal:bowl',
+            del: true,
+            name: 'Frühstücks-Bowl',
+            lead: 'ph-bowl',
+            parts: ['4 Zutaten'],
+            kcal: 412,
+          },
+          {
+            id: 'd-ei',
+            pk: 'meal:ei-neu',
+            creates: 'Meal',
+            del: true,
+            name: 'Rührei mit Speck',
+            lead: 'ph-egg',
+            parts: ['3 Zutaten'],
+            kcal: 281,
+          },
+          {
+            id: 'd-kaffee',
+            pk: 'food:kaffee-to-go',
+            creates: 'eigenes Lebensmittel',
+            del: true,
+            name: 'Kaffee to go',
+            parts: ['Schnelleingabe'],
+            kcal: 42,
+          },
+        ],
+        diaryTraining: [
+          {
+            id: 'd-steps',
+            del: true,
+            noCopy: true,
+            name: 'Schritte',
+            lead: 'steps',
+            parts: ['8.412 Schritte · 6,1 km'],
+            kcal: 0,
+            ex: true,
+          },
+          {
+            id: 'd-lauf',
+            pk: 'sport:laufen',
+            del: true,
+            name: 'Laufen',
+            parts: ['35 Min. · mittel'],
+            kcal: 380,
+            ex: true,
+          },
+          {
+            id: 'd-beine',
+            pk: 'training:beine',
+            del: true,
+            lead: 'training',
+            name: 'Beine',
+            parts: ['Krafttraining 50 Min. · mittel'],
+            kcal: 260,
+            ex: true,
+          },
+          {
+            id: 'd-ober',
+            pk: 'training:ober',
+            del: true,
+            lead: 'ph-gym',
+            name: 'Oberkörper',
+            parts: ['2 Aktivitäten · 60 Min.'],
+            kcal: 312,
+            ex: true,
+          },
+          {
+            id: 'd-push',
+            pk: 'training:push-alt',
+            creates: 'Training',
+            del: true,
+            name: 'Push Day',
+            parts: ['2 Aktivitäten · 50 Min.'],
+            kcal: 290,
+            ex: true,
+          },
+        ],
+        meals: [
+          {
+            id: 'm-bowl',
+            pk: 'meal:bowl',
+            del: true,
+            name: 'Frühstücks-Bowl',
+            lead: 'ph-bowl',
+            subtitle: '4 Zutaten · 412 kcal',
+          },
+          {
+            id: 'm-ei',
+            pk: 'meal:ei',
+            del: true,
+            name: 'Rührei mit Speck',
+            lead: 'ph-egg',
+            subtitle: '3 Zutaten · 281 kcal',
+          },
+          {
+            id: 'm-pasta',
+            pk: 'meal:pasta',
+            del: true,
+            name: 'Pasta Bolognese',
+            lead: 'food',
+            subtitle: '5 Zutaten · 690 kcal',
+          },
+        ],
+        mealEditor: [
+          { id: 'e-hafer', pk: 'food:hafer', trash: true, name: 'Haferflocken', parts: ['60 g'], kcal: 223 },
+          {
+            id: 'e-skyr',
+            pk: 'food:skyr',
+            trash: true,
+            name: 'Skyr Natur',
+            parts: ['Arla', '150 g'],
+            kcal: 95,
+          },
+          { id: 'e-heidel', pk: 'food:heidel', trash: true, name: 'Heidelbeeren', parts: ['80 g'], kcal: 34 },
+          {
+            id: 'e-honig',
+            pk: 'food:honig',
+            trash: true,
+            name: 'Honig',
+            parts: ['Teelöffel (8 g)'],
+            kcal: 25,
+          },
+        ],
+        mealLog: [
+          {
+            id: 'g-hafer',
+            pk: 'food:hafer',
+            leave: true,
+            del: true,
+            name: 'Haferflocken',
+            parts: ['60 g'],
+            kcal: 223,
+          },
+          {
+            id: 'g-skyr',
+            pk: 'food:skyr',
+            leave: true,
+            del: true,
+            name: 'Skyr Natur',
+            parts: ['150 g'],
+            kcal: 95,
+          },
+          {
+            id: 'g-honig',
+            pk: 'food:honig',
+            leave: true,
+            del: true,
+            name: 'Honig',
+            parts: ['Teelöffel (8 g)'],
+            kcal: 25,
+          },
+        ],
+        review: [
+          {
+            id: 'r-pasta',
+            pk: 'food:spaghetti',
+            trash: true,
+            name: 'Spaghetti, gekocht',
+            parts: ['250 g'],
+            kcal: 375,
+          },
+          {
+            id: 'r-sauce',
+            pk: 'food:sauce-neu',
+            creates: 'eigenes Lebensmittel',
+            trash: true,
+            name: 'Sauce Bolognese',
+            parts: ['KI-Schätzung', '180 g'],
+            kcal: 230,
+          },
+          { id: 'r-parm', pk: 'food:parmesan', trash: true, name: 'Parmesan', parts: ['15 g'], kcal: 60 },
+        ],
+        editorActs: [
+          {
+            id: 'a-kraft',
+            pk: 'sport:kraft',
+            del: true,
+            trash: true,
+            name: 'Krafttraining',
+            parts: ['45 Min.', 'mittel'],
+          },
+          {
+            id: 'a-ruder',
+            pk: 'sport:ruder',
+            del: true,
+            trash: true,
+            name: 'Rudergerät',
+            parts: ['15 Min.', 'intensiv'],
+          },
+        ],
+      };
+      const fmt = (n) => new Intl.NumberFormat('de-DE').format(n);
+
+      function leadHTML(lead) {
+        if (!lead) return '';
+        if (lead === 'training') return `<span class="lead empty">${svg('training')}</span>`;
+        if (lead === 'food') return `<span class="lead empty">${svg('food')}</span>`;
+        if (lead === 'steps')
+          return `<span class="lead" style="width:32px;height:32px;border-radius:999px;background:var(--exercise);color:var(--card)">${svg('steps', 4)}</span>`;
+        return `<span class="lead ${lead}" role="img" aria-label=""></span>`;
+      }
+      function subHTML(it) {
+        if (it.subtitle) return `<span class="sub">${it.subtitle}</span>`;
+        const badge = it.count ? `<span class="badge">${it.count}× eingetragen</span>` : '';
+        return `<span class="sub">${badge}${(it.parts || []).join(' · ')}</span>`;
+      }
+      function valHTML(it) {
+        if (it.kcal == null) return '';
+        return `<span class="val ${it.ex ? 'ex' : ''}"><span class="num">${fmt(it.kcal)}</span><span class="unit"> kcal</span>${it.per ? `<span class="per">${it.per}</span>` : ''}</span>`;
+      }
+      function rowHTML(it, { value = true } = {}) {
+        const v = value ? valHTML(it) : '';
+        const trailing = it.plus
+          ? `<span class="trail"><button class="plus" type="button" aria-label="${it.name} mit gleicher Menge eintragen">${svg('plus')}</button></span>`
+          : it.trash
+            ? `<span class="trail"><button class="icon-btn destructive" style="width:44px;height:44px" type="button" aria-label="„${it.name}“ entfernen">${svg('trash')}</button></span>`
+            : it.leave
+              ? `<span class="trail"><button class="icon-btn" style="width:44px;height:44px;color:var(--muted-foreground)" type="button" aria-label="„${it.name}“ weglassen">${svg('x')}</button></span>`
+              : '';
+        const mark = it.pk
+          ? `<svg class="pinmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="angepinnt" hidden>${ICON.pin}</svg>`
+          : '';
+        const row = `<div class="rowwrap ${trailing ? 'has-trailing' : ''}">
+        <a class="row" href="#" draggable="false">${leadHTML(it.lead)}<span class="txt"><span class="ttl">${it.name}${mark}</span>${subHTML(it)}</span>${v}</a>${trailing}
+      </div>`;
+        const canCopy = !it.noCopy,
+          canPin = canCopy && !!it.pk;
+        return `<li class="sw" data-id="${it.id}">
+        ${canCopy ? `<div class="sw-layer sw-copy" aria-hidden="true"><span class="sw-icon"><span>${svg('copy')}</span></span></div>` : ''}
+        ${canPin ? '<div class="sw-layer sw-pin" aria-hidden="true"><span class="sw-icon"><span></span></span></div>' : ''}
+        ${it.del ? `<button type="button" class="sw-del" tabindex="-1" aria-hidden="true" aria-label="„${it.name}“ ${it.leave ? 'weglassen' : 'löschen'}">${svg(it.leave ? 'x' : 'trash')}</button>` : ''}
+        <div class="sw-content">${row}</div>
+        ${canCopy ? `<button type="button" class="sw-a11y" data-act="copy">„${it.name}“ kopieren</button>` : ''}
+        ${canPin ? '<button type="button" class="sw-a11y" data-act="pin"></button>' : ''}
+      </li>`;
+      }
+
+      // ---------------- toast ----------------
+      function toast(phone, msg, undo) {
+        const t = phone && phone.querySelector('.toast');
+        if (!t) return;
+        t.querySelector('.msg').textContent = msg;
+        const b = t.querySelector('button');
+        b.hidden = !undo;
+        b.onclick = () => {
+          undo && undo();
+          t.classList.remove('show');
+        };
+        t.classList.add('show');
+        clearTimeout(t._h);
+        t._h = setTimeout(() => t.classList.remove('show'), 4000);
+      }
+      const readout = document.getElementById('readout');
+      const OUTCOME_TEXT = {
+        copy: 'kopiert',
+        pin: 'angepinnt bzw. gelöst',
+        none: 'nichts',
+        openDelete: 'Löschen offen',
+      };
+      window.__swipeLog = [];
+
+      // =====================================================================
+      // SwipeRow: one rAF writer per row, transforms only while the finger is down.
+      // =====================================================================
+      let openDeleteRow = null;
+
+      function makeSwipe(li, item) {
+        const content = li.querySelector('.sw-content');
+        const copyL = li.querySelector('.sw-copy');
+        const pinL = li.querySelector('.sw-pin');
+        const delB = li.querySelector('.sw-del');
+        const copyIcon = copyL && copyL.querySelector('.sw-icon');
+        const pinIcon = pinL && pinL.querySelector('.sw-icon');
+        const pinIconInner = pinIcon && pinIcon.firstElementChild;
+        const phone = li.closest('.phone');
+        const a = { copy: !!copyL, pin: !!pinL, del: !!delB };
+        const name = item.name;
+
+        // gesture state (never React state in the app: refs only, so a move renders nothing)
+        let g = null; // { kind, id, x, y, dx, dy, axis, angle, base, anchorX }
+        let hold = null,
+          holdTimer = 0,
+          heldAt = 0;
+        let armed = false,
+          armT = 0,
+          copyArmed = false;
+        let raf = 0,
+          lastT = 0,
+          springTimer = 0;
+        let o = 0,
+          delOpen = false,
+          swallow = false;
+
+        const pinned = () => !!item.pk && PINS.has(item.pk);
+        function syncPin() {
+          const m = li.querySelector('.pinmark');
+          if (m) m.toggleAttribute('hidden', !pinned());
+          if (pinIconInner) pinIconInner.innerHTML = svg(pinned() ? 'unpin' : 'pin');
+          const b = li.querySelector('.sw-a11y[data-act="pin"]');
+          if (b) b.textContent = pinned() ? `„${name}“ nicht mehr anpinnen` : `„${name}“ anpinnen`;
+        }
+        syncPin();
+        pinListeners.add(syncPin);
+
+        function write(p) {
+          content.style.transform = `translate3d(${p.o}px,0,0)`;
+          if (copyIcon) copyIcon.style.transform = `translate3d(${p.copyX - 10}px,0,0)`;
+          if (pinL) {
+            pinL.style.transform = `translate3d(${p.pinEdge}px,0,0)`;
+            pinIcon.style.transform = `translate3d(${10 - p.pinEdge / 2}px,0,0)`;
+            pinIcon.style.opacity = String(p.pinIcon);
+          }
+        }
+        function setClass(el, cls, on) {
+          if (el && el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
+        }
+
+        /** One step: position from the finger, arm state, blends. Returns true while a blend runs. */
+        function step(now) {
+          const dt = lastT ? Math.min(50, now - lastT) : 16;
+          lastT = now;
+          if (g && g.axis === 'x') o = swipeOffset(g.dx, g.base, hold, a);
+          const na = hold ? nextArmed(armed, pinTravel(o, hold)) : false;
+          if (na !== armed) {
+            armed = na;
+            setClass(pinL, 'armed', armed);
+          }
+          const target = armed ? 1 : 0;
+          if (armT !== target) armT = clamp(armT + (target ? 1 : -1) * (dt / ARM_MS), 0, 1);
+          const peekT = hold ? easeOut(clamp((now - heldAt) / PEEK_MS, 0, 1)) : 0;
+          const ca = o >= COPY_AT && !armed;
+          if (ca !== copyArmed) {
+            copyArmed = ca;
+            setClass(copyL, 'armed', ca);
+          }
+          setClass(li, 'left', o < 0 || delOpen);
+          write(swipePose(o, hold, peekT, armT));
+          return armT !== target || (hold && peekT < 1);
+        }
+        function frame(now) {
+          raf = 0;
+          if (step(now) && g) raf = requestAnimationFrame(frame);
+        }
+        const schedule = () => {
+          if (!raf) raf = requestAnimationFrame(frame);
+        };
+
+        function startHoldTimer() {
+          clearTimeout(holdTimer);
+          holdTimer = setTimeout(() => {
+            if (!g || g.axis !== 'x' || hold) return;
+            hold = holdAt(g.dx, o);
+            heldAt = performance.now();
+            li.classList.add('avail');
+            schedule();
+          }, TUNE.HOLD_MS);
+        }
+
+        function resetLayers() {
+          li.classList.remove('live', 'avail', 'left');
+          setClass(copyL, 'armed', false);
+          setClass(pinL, 'armed', false);
+          content.classList.remove('spring');
+          hold = null;
+          armed = false;
+          armT = 0;
+          copyArmed = false;
+          lastT = 0;
+          write(swipePose(delOpen ? -ACTION_WIDTH : 0, null, 0, 0));
+          if (delOpen) li.classList.add('live', 'left');
+        }
+        function springTo(target) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+          o = target;
+          content.classList.add('spring');
+          content.style.transform = `translate3d(${target}px,0,0)`;
+          clearTimeout(springTimer);
+          springTimer = setTimeout(() => {
+            if (!g) resetLayers();
+          }, SPRING_MS + 30);
+        }
+        function closeDelete() {
+          delOpen = false;
+          if (delB) {
+            delB.tabIndex = -1;
+            delB.setAttribute('aria-hidden', 'true');
+          }
+          springTo(0);
+          if (openDeleteRow === api) openDeleteRow = null;
+        }
+        const api = { li, closeDelete, item, a, setPose };
+
+        // ---- input ----
+        // Fingers (and pens) through touch events, the mouse through pointer events. Touch events because only a
+        // non-passive touchmove can stop the page from scrolling: with pointer events alone the browser keeps its
+        // own pan recognizer running, takes over at the first vertical wobble and sends pointercancel.
+        function begin(kind, id, x, y) {
+          if (li.classList.contains('static') || g) return;
+          if (openDeleteRow && openDeleteRow !== api) openDeleteRow.closeDelete();
+          let base = delOpen ? -ACTION_WIDTH : 0;
+          if (content.classList.contains('spring')) {
+            // Caught while springing back: continue from where the row is (read once, at the start).
+            const m = new DOMMatrixReadOnly(getComputedStyle(content).transform);
+            base = m.m41;
+            content.classList.remove('spring');
+            clearTimeout(springTimer);
+            hold = null;
+            armed = false;
+            armT = 0;
+          }
+          o = base;
+          g = { kind, id, x, y, dx: 0, dy: 0, axis: null, angle: 0, base, anchorX: x };
+          swallow = false;
+        }
+        /** One finger or mouse move. Returns true when it belongs to a horizontal swipe (claimed for good). */
+        function move(x, y) {
+          g.dx = x - g.x;
+          g.dy = y - g.y;
+          if (!g.axis) {
+            const axis = swipeAxis(g.dx, g.dy, g.base, a);
+            if (!axis) return false;
+            g.axis = axis;
+            g.angle = Math.round(angleOf(g.dx, g.dy));
+            if (axis === 'y') {
+              // The page scrolls; this gesture never touches the row again.
+              window.__swipeLog.push({ id: item.id, outcome: 'scroll', angle: g.angle });
+              readout.textContent = `Zuletzt: senkrecht erkannt (${g.angle}°), die Seite scrollt.`;
+              g = null;
+              return false;
+            }
+            li.classList.add('live');
+          }
+          swallow = true;
+          // Hold: only rows that can pin, only from the copy threshold on, restarted while the finger travels.
+          // Only horizontal movement counts: the row moves only sideways, a vertical wobble does not end a rest.
+          if (a.pin && !hold && g.base === 0) {
+            const cur = swipeOffset(g.dx, g.base, null, a);
+            if (cur >= COPY_AT) {
+              if (!holdTimer || Math.abs(x - g.anchorX) >= HOLD_TOLERANCE) {
+                g.anchorX = x;
+                startHoldTimer();
+              }
+            } else if (holdTimer) {
+              clearTimeout(holdTimer);
+              holdTimer = 0;
+            }
+          }
+          schedule();
+          return true;
+        }
+        const touchOf = (list) => {
+          if (!g || g.kind !== 'touch') return null;
+          for (const t of list) if (t.identifier === g.id) return t;
+          return null;
+        };
+        content.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.touches.length !== 1) return; // a second finger never starts or joins a swipe
+            const t = e.changedTouches[0];
+            begin('touch', t.identifier, t.clientX, t.clientY);
+          },
+          { passive: true },
+        );
+        content.addEventListener(
+          'touchmove',
+          (e) => {
+            const t = touchOf(e.changedTouches);
+            if (!t) return;
+            // From the move that locks the axis on, every move of this finger is ours: the page never scrolls,
+            // whatever the finger does vertically afterwards.
+            if (move(t.clientX, t.clientY) && e.cancelable) e.preventDefault();
+          },
+          { passive: false },
+        );
+        content.addEventListener('touchend', (e) => touchOf(e.changedTouches) && release(false));
+        content.addEventListener('touchcancel', (e) => touchOf(e.changedTouches) && release(true));
+        content.addEventListener('pointerdown', (e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          begin('mouse', e.pointerId, e.clientX, e.clientY);
+        });
+        content.addEventListener('pointermove', (e) => {
+          if (!g || g.kind !== 'mouse' || g.id !== e.pointerId) return;
+          const locking = !g.axis;
+          if (move(e.clientX, e.clientY) && locking) content.setPointerCapture(e.pointerId);
+        });
+        const mouseEnd = (cancelled) => (e) => {
+          if (g && g.kind === 'mouse' && g.id === e.pointerId) release(cancelled);
+        };
+        content.addEventListener('pointerup', mouseEnd(false));
+        content.addEventListener('pointercancel', mouseEnd(true));
+        function release(cancelled) {
+          const gg = g;
+          if (!gg) return;
+          clearTimeout(holdTimer);
+          holdTimer = 0;
+          if (gg.axis !== 'x') {
+            g = null;
+            if (delOpen) {
+              swallow = true;
+              closeDelete();
+            }
+            return;
+          }
+          step(performance.now()); // the state the finger left, in this frame
+          // A cancel (the system took the touch) never copies or pins; the left side behaves as today's
+          // SwipeToDelete on pointercancel (open when beyond half, else closed).
+          const outcome = cancelled && o >= 0 ? 'none' : swipeRelease(o, hold, armed, a);
+          const at = Math.round(o),
+            wasHeld = !!hold;
+          g = null;
+          window.__swipeLog.push({
+            id: item.id,
+            outcome,
+            offset: at,
+            held: wasHeld,
+            angle: gg.angle,
+            cancelled,
+          });
+          readout.textContent = `Zuletzt: ${at} px, losgewischt bei ${gg.angle}°, ${wasHeld ? 'gehalten' : 'nicht gehalten'}, ${OUTCOME_TEXT[outcome]}.`;
+          if (outcome === 'openDelete') {
+            delOpen = true;
+            openDeleteRow = api;
+            if (delB) {
+              delB.tabIndex = 0;
+              delB.setAttribute('aria-hidden', 'false');
+            }
+            springTo(-ACTION_WIDTH);
+            return;
+          }
+          if (delOpen) {
+            delOpen = false;
+            if (delB) {
+              delB.tabIndex = -1;
+              delB.setAttribute('aria-hidden', 'true');
+            }
+            if (openDeleteRow === api) openDeleteRow = null;
+          }
+          springTo(0);
+          if (outcome === 'copy') doCopy();
+          if (outcome === 'pin') togglePin();
+        }
+        content.addEventListener('dragstart', (e) => e.preventDefault());
+        content.addEventListener(
+          'click',
+          (e) => {
+            e.preventDefault();
+            if (swallow) {
+              e.stopPropagation();
+              swallow = false;
+            }
+          },
+          true,
+        );
+
+        function doCopy() {
+          toast(phone, `„${name}“ kopiert`);
+        }
+        function togglePin() {
+          const was = pinned();
+          // A row whose thing does not exist yet (quick entry, AI estimate, unsaved photo group, package of a
+          // deleted training): pinning saves it silently first; unpinning never deletes it again.
+          const creating = !was && item.creates && !item.created;
+          if (creating) item.created = true;
+          setPin(item.pk, !was);
+          const msg = creating
+            ? `„${name}“ als ${item.creates} gespeichert und angepinnt`
+            : !was
+              ? `„${name}“ angepinnt`
+              : `„${name}“ nicht mehr angepinnt`;
+          toast(phone, msg, () => {
+            setPin(item.pk, was);
+            if (creating) item.created = false;
+          });
+        }
+        if (delB)
+          delB.addEventListener('click', () => {
+            if (!delOpen) return;
+            closeDelete();
+            li.classList.add('gone');
+            toast(phone, `„${name}“ ${item.leave ? 'weggelassen' : 'gelöscht'}`, () =>
+              li.classList.remove('gone'),
+            );
+          });
+        li.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && delOpen) closeDelete();
+        });
+
+        // Keyboard and screen reader: hidden buttons; focus shows the action as if swiped.
+        li.querySelectorAll('.sw-a11y').forEach((b) => {
+          const act = b.dataset.act;
+          b.addEventListener('focus', () => {
+            li.classList.add('kbd');
+            if (act === 'copy') setPose(ACTION_WIDTH, {});
+            else setPose(TUNE.COPY_ZONE_END + TUNE.PIN_ARM_AT, { held: true, armed: true });
+          });
+          b.addEventListener('blur', () => {
+            li.classList.remove('kbd');
+            resetLayers();
+          });
+          b.addEventListener('click', () => (act === 'copy' ? doCopy() : togglePin()));
+        });
+
+        /** A still picture of one stage (section 3 and keyboard focus); uses the same pose function. */
+        function setPose(off, { held = false, armed: arm = false, holdOffset = 70 } = {}) {
+          li.classList.add('live');
+          setClass(li, 'avail', held);
+          const h = held ? holdAt(holdOffset, holdOffset) : null;
+          setClass(copyL, 'armed', off >= COPY_AT && !arm);
+          setClass(pinL, 'armed', arm);
+          write(swipePose(off, h, held ? 1 : 0, arm ? 1 : 0));
+        }
+
+        resetLayers();
+        return api;
+      }
+      document.addEventListener(
+        'pointerdown',
+        (e) => {
+          if (openDeleteRow && !openDeleteRow.li.contains(e.target)) openDeleteRow.closeDelete();
+        },
+        true,
+      );
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('a.row, .plus')) e.preventDefault();
+      });
+
+      // ---------------- lists ----------------
+      const LISTS = { food: 'l-food', training: 'l-training', saved: 'l-saved' };
+      function fill(listId, items, opts = {}) {
+        const ul = document.getElementById(listId);
+        ul.innerHTML = items.map((it) => rowHTML(it, opts)).join('');
+        ul.querySelectorAll('li.sw').forEach((li) =>
+          makeSwipe(
+            li,
+            items.find((x) => x.id === li.dataset.id),
+          ),
+        );
+      }
+      // The order as when the list was shown: pinned by use, then the rest by use.
+      const shownOrder = (items) =>
+        [...items].sort((x, y) => {
+          const px = PINS.has(x.pk),
+            py = PINS.has(y.pk);
+          return px === py ? x.rank - y.rank : px ? -1 : 1;
+        });
+      for (const k of ['food', 'training', 'saved']) DATA[k] = shownOrder(DATA[k]);
+      fill('l-food', DATA.food);
+      fill('l-typed', DATA.typed);
+      fill('l-training', DATA.training);
+      fill('l-sports', DATA.sports);
+      fill('l-saved', DATA.saved, { value: false });
+      fill('l-diary-food', DATA.diaryFood);
+      fill('l-diary-training', DATA.diaryTraining);
+      fill('l-meals', DATA.meals, { value: false });
+      fill('l-meal-editor', DATA.mealEditor);
+      fill('l-meal-log', DATA.mealLog);
+      fill('l-review', DATA.review);
+      fill('l-editor-acts', DATA.editorActs, { value: false });
+      document.querySelectorAll('[data-resort]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const key = b.dataset.resort;
+          DATA[key] = shownOrder(DATA[key]);
+          fill(LISTS[key], DATA[key]);
+        }),
+      );
+
+      // ---------------- the stages (static) ----------------
+      const host = document.getElementById('states');
+      function drawStates() {
+        host.innerHTML = '';
+        const z = TUNE.COPY_ZONE_END,
+          arm = TUNE.PIN_ARM_AT;
+        const states = [
+          { cap: 'Ruhe', o: 0 },
+          { cap: `Gewischt, 70 px: Kopieren scharf. Loslassen kopiert.`, o: 70 },
+          {
+            cap: `Weit gewischt ohne Halten: Gummiband, Loslassen kopiert (wie heute).`,
+            o: ACTION_WIDTH + 60 * BAND,
+          },
+          { cap: `Bei 70 px gehalten: rote Kante, nur Kopieren. Loslassen kopiert.`, o: 70, held: true },
+          {
+            cap: `Weitergezogen: Pin zu sehen, nicht scharf. Loslassen tut nichts.`,
+            o: z + Math.round(arm * 0.55),
+            held: true,
+          },
+          {
+            cap: `Bis zum Ende: Pin füllt die Lücke, scharf. Loslassen pinnt.`,
+            o: z + arm + 8,
+            held: true,
+            armed: true,
+          },
+          {
+            cap: `Angepinnte Zeile bis zum Ende: Loslassen löst den Pin.`,
+            o: z + arm + 8,
+            held: true,
+            armed: true,
+            pinned: true,
+          },
+        ];
+        states.forEach((st, i) => {
+          const item = {
+            id: `st${i}`,
+            pk: st.pinned ? 'demo:pinned' : 'demo:plain',
+            name: st.pinned ? 'Skyr Natur' : 'Banane',
+            count: st.pinned ? 18 : 15,
+            parts: st.pinned ? ['Arla', '150 g'] : ['BLS', 'Stück (120 g)'],
+            kcal: st.pinned ? 95 : 113,
+            plus: true,
+          };
+          const wrap = document.createElement('div');
+          wrap.innerHTML = `<p class="cap">${i + 1}  ${st.cap}</p><div class="phone mini"><ul class="list" style="margin:0">${rowHTML(item)}</ul></div>`;
+          host.appendChild(wrap);
+          const li = wrap.querySelector('li.sw');
+          li.classList.add('static');
+          makeSwipe(li, item).setPose(st.o, { held: !!st.held, armed: !!st.armed });
+        });
+      }
+      PINS.add('demo:pinned');
+      drawStates();
+
+      // ---------------- header pins (second way) ----------------
+      const HEADS = [
+        { cap: '/food/bls:… (Lebensmittel eintragen)', title: 'Haferflocken', pk: 'food:hafer', meal: true },
+        {
+          cap: '/meals/$id?date&meal (Meal eintragen)',
+          title: 'Frühstücks-Bowl',
+          pk: 'meal:bowl',
+          meal: true,
+        },
+        { cap: '/sport/laufen (Sportart eintragen)', title: 'Laufen', pk: 'sport:laufen' },
+        {
+          cap: '/trainings/$id?date (Training eintragen)',
+          title: 'Oberkörper',
+          pk: 'training:ober',
+          pencil: true,
+        },
+      ];
+      const heads = document.getElementById('heads');
+      HEADS.forEach((h) => {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `<p class="cap">${h.cap}, nur der Kopf</p>
+      <div class="phone mini" style="height:150px">
+        <div class="hdr">
+          <button class="icon-btn" type="button" aria-label="Zurück" data-icon="back"></button>
+          <div class="title">${h.title}</div>
+          ${h.pencil ? '<button class="icon-btn" type="button" aria-label="Bearbeiten" data-icon="image"></button>' : ''}
+          <button class="icon-btn" type="button" aria-label="Anpinnen" aria-pressed="false" data-icon="pin"></button>
+          ${h.meal ? '<button class="mealpick" type="button"><span><span class="n">Frühstück</span><span class="t">08:10</span></span><span data-icon="down"></span></button>' : ''}
+        </div>
+        <div class="toast" role="status"><span class="msg"></span><button type="button" hidden>Rückgängig</button></div>
+      </div>`;
+        heads.appendChild(wrap);
+        paintIcons(wrap);
+        const btn = wrap.querySelector('[aria-label="Anpinnen"]');
+        const sync = () => btn.setAttribute('aria-pressed', String(PINS.has(h.pk)));
+        sync();
+        pinListeners.add(sync);
+        btn.addEventListener('click', () => {
+          const was = PINS.has(h.pk);
+          setPin(h.pk, !was);
+          toast(
+            wrap.querySelector('.phone'),
+            !was ? `„${h.title}“ angepinnt` : `„${h.title}“ nicht mehr angepinnt`,
+            () => setPin(h.pk, was),
+          );
+        });
+      });
+      paintIcons(document);
+
+      // ---------------- tuning panel ----------------
+      const tuneInputs = [
+        ['HOLD_MS', 't-hold', 'o-hold', (v) => `${v} ms`],
+        ['COPY_ZONE_END', 't-copy', 'o-copy', (v) => `${v} px`],
+        ['PIN_ARM_AT', 't-arm', 'o-arm', (v) => `${v} px`],
+        [
+          'AXIS_BIAS',
+          't-bias',
+          'o-bias',
+          (v) => `${v.toFixed(2).replace('.', ',')} (bis ${Math.round(biasAngle(v))}°, nach ${SLOP_PX} px)`,
+        ],
+      ];
+      function showTune() {
+        tuneInputs.forEach(([k, i, out, fmt]) => {
+          document.getElementById(i).value = TUNE[k];
+          document.getElementById(out).textContent = fmt(TUNE[k]);
+        });
+      }
+      tuneInputs.forEach(([k, i]) =>
+        document.getElementById(i).addEventListener('input', (e) => {
+          TUNE[k] = Number(e.target.value);
+          localStorage.setItem('ft.mockup.swipeTune', JSON.stringify(TUNE));
+          showTune();
+          drawStates();
+        }),
+      );
+      document.getElementById('t-reset').addEventListener('click', () => {
+        Object.assign(TUNE, SWIPE_DEFAULTS);
+        localStorage.removeItem('ft.mockup.swipeTune');
+        showTune();
+        drawStates();
+      });
+      showTune();
+    </script>
+  </body>
+</html>
