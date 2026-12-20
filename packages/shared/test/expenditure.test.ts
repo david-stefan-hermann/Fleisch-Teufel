@@ -158,7 +158,8 @@ describe('week summary', () => {
   });
 });
 
-// The worked cases of docs/plans/2026-11-bestandsaufnahme.md (Z1 to Z3), on real daily rows.
+// The worked cases of the inventory of November 2026 (Z1 to Z3; the plan 2026-11-bestandsaufnahme.md, removed
+// from docs/plans in the December 2026 cleanup, see git history), on real daily rows.
 describe('numbers from the inventory of November 2026', () => {
   let n = 0;
   const food = (date: string, meal: number, kcal: number) =>

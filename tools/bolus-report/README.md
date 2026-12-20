@@ -10,7 +10,7 @@ uv run --no-project --with pytest --with arrow pytest -q tools/bolus-report/test
 
 - Zugang aus `~/.env`: `TCONNECT_EMAIL`, `TCONNECT_PASSWORD`, `PUMP_SERIAL_NUMBER`, `FT_URL`, `FT_EMAIL`,
   `FT_PASSWORD`. Ihre Werte werden in jeder Ausgabe geschwärzt.
-- Der Bericht landet in `reports/bolus-report-<Datum>.md` (lokal von Git ausgeschlossen, nie committen).
+- Der Bericht landet in `docs/research/medizinisch/auswertungen/bolus-report-<Datum>.md` (lokal von Git ausgeschlossen, nie committen).
 - Fleisch-Teufel wird nur gelesen: Anmelden, Sync-Pull ab Cursor 0 (danach nur der Cursor des Servers),
   Abmelden. `advice.ts` rechnet Mahlzeiten und Empfehlungen mit dem Code der App (`buildDayMeals`,
   `bolusAdvice`, Regeln des jeweiligen Tages), damit eine Regel nie in zwei Fassungen existiert.

@@ -7,7 +7,7 @@
     uv run tools/bolus-report/report.py --since 2026-12-08 [--until 2027-01-10]
 
 Reads TCONNECT_EMAIL, TCONNECT_PASSWORD, PUMP_SERIAL_NUMBER, FT_URL, FT_EMAIL, FT_PASSWORD from ~/.env
-and blanks their values in every output. Writes reports/bolus-report-<today>.md (git-ignored locally).
+and blanks their values in every output. Writes docs/research/medizinisch/auswertungen/bolus-report-<today>.md (git-ignored locally).
 Plan docs/plans/2026-12-bolus-empfehlung.md, Block 6.
 """
 
@@ -161,7 +161,7 @@ def main() -> None:
         meals, boluses, cgm, basal, clocks, trainings, glucose_rules(), epoch(args.since), epoch(args.until, end=True)
     )
     text = render.render(evaluated, checked, args.since, args.until, time.time())
-    out = args.out or ROOT / "reports" / f"bolus-report-{date.today().isoformat()}.md"
+    out = args.out or ROOT / "docs" / "research" / "medizinisch" / "auswertungen" / f"bolus-report-{date.today().isoformat()}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text)
     print(f"Bericht: {out}")

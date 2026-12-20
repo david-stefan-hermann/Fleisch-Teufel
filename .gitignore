@@ -23,6 +23,8 @@ test-results
 
 # editor / os
 .DS_Store
+# Windows writes them into every picture folder over SMB
+Thumbs.db
 .idea
 .vscode/*
 !.vscode/extensions.json
@@ -43,3 +45,7 @@ user-input/
 # Python (tools/bolus-report)
 __pycache__/
 .pytest_cache/
+.ruff_cache/
+
+# Medical notes: local only, never committed.
+/docs/research/medizinisch/

@@ -2,8 +2,8 @@
 
 Stand 2026-12-07. Mockup: `docs/plans/2026-12-bolus-empfehlung-mockup.html` v6 (lokal, von Git ausgeschlossen;
 Vorschau `http://truenas.local:25591/fleisch-teufel-mockups/bolus-empfehlung.html`). Hintergrund und Quellen liegen nur
-lokal: `docs/research/2026-11-bolus-mahlzeiten.md`, `research_notes/2026-12-bolus-faustregeln-aufteilung.md`,
-`research_notes/2026-12-bolus-faustregeln-vorlauf.md`. **Diese drei Dateien nie committen** (Arztnotizen). Der Plan
+lokal: `docs/research/medizinisch/2026-11-bolus-mahlzeiten.md`, `docs/research/medizinisch/2026-12-bolus-faustregeln-aufteilung.md`,
+`docs/research/medizinisch/2026-12-bolus-faustregeln-vorlauf.md`. **Diese drei Dateien nie committen** (Arztnotizen). Der Plan
 selbst und der Code dürfen ins öffentliche Repo (Entscheidung des Nutzers 2026-12-07).
 
 **Status 2026-12-07:** Blöcke 1 bis 6 umgesetzt (nicht gepusht). Abweichungen und offene Punkte im Abschnitt
@@ -118,7 +118,7 @@ Ein Commit pro Block, nach jedem Block `pnpm lint`, `pnpm typecheck`, die betrof
 - `bolusAdvice(items, rules)`: `items` sind Name, Menge, Nährwerte, `source`/`sourceId` (BLS-Gruppe über `blsGroup`),
   Einheit. Liefert `null` unter der KH-Schwelle, sonst `{ kind, drink, carbsG, fatG, proteinG, leadMin, nowPct,
 extendedMin, trigger }`. Rundung der Summen auf ganze Gramm.
-- Erkennung schnell/langsam nach `research_notes/2026-12-bolus-faustregeln-vorlauf.md` Abschnitt 4: Anteil an den KH
+- Erkennung schnell/langsam nach `docs/research/medizinisch/2026-12-bolus-faustregeln-vorlauf.md` Abschnitt 4: Anteil an den KH
   der Mahlzeit, gewichtet nach Lebensmittel. Schnell: BLS-Gruppe N mit KH (Saft, Limonade, Energy Drink, Eistee), S bei
   wenig Fett (Schokolade und Eis nicht), Namenslisten (Weißbrot, Toast, Weizenbrötchen, Baguette, Bagel, Cornflakes,
   Puffreis, Reiswaffel, Kartoffelpüree, weißer Reis außer Basmati). Langsam: H (Hülsenfrüchte), E (Teigwaren), M
@@ -173,7 +173,7 @@ nach `text-steps`, `bg-steps`, `tone="steps"`) auf die Trainingsfarben umstellen
 
 ### Block 6: Auswerteskript im Container
 
-`tools/bolus-report/` (Python mit uv, im Repo; Ausgaben nach `reports/`, das lokal ausgeschlossen ist):
+`tools/bolus-report/` (Python mit uv, im Repo; Ausgaben nach `docs/research/medizinisch/auswertungen/`, lokal ausgeschlossen):
 
 - **Daten holen**: Tandem Source über tconnectsync wie `~/tandem-spike/probe.py` (Zugang aus `~/.env`:
   `TCONNECT_EMAIL`, `TCONNECT_PASSWORD`, `PUMP_SERIAL_NUMBER`, Ausgaben schwärzen). Ereignisse: Bolus angefordert und
