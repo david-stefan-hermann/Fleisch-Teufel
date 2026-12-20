@@ -410,7 +410,7 @@ describe('steps import', () => {
       { date: '2026-10-30', steps: 7000, written: true },
     ]);
     expect(r.json.warnings).toEqual([
-      '2026-10-29: 1.000.000.000 Schritte sind nicht plausibel, Tag nicht übernommen.',
+      '2026-10-29: 1.000.000.000 Schritte sind nicht plausibel, Tag nicht übernommen',
       expect.stringMatching(/^Keine Strecke empfangen/),
     ]);
     expect(await stepsEntry(alice, '2026-10-29')).toBeUndefined();
@@ -429,7 +429,7 @@ describe('steps import', () => {
     expect(r.status).toBe(200);
     expect(r.json.days.map((d: { date: string }) => d.date)).toEqual(['2026-10-31', '2026-11-01']);
     expect(r.json.warnings[0]).toBe(
-      'Datum des Telefons (2031-05-02) weicht ab, Datum des Servers (2026-11-01) verwendet.',
+      'Datum des Telefons (2031-05-02) weicht ab, Datum des Servers (2026-11-01) verwendet',
     );
     expect(await stepsEntry(alice, '2031-05-02')).toBeUndefined();
     // A day off (time zones around midnight) is still the phone's day.

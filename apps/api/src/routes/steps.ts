@@ -207,14 +207,14 @@ export function stepsRoutes(deps: Deps) {
       result = await importSteps(db, userId, days);
     } catch (e) {
       log.error('steps import failed', { error: e instanceof Error ? e.message : String(e) });
-      return refuse(tokenId, 'Fehler auf dem Server.', 500, c);
+      return refuse(tokenId, 'Fehler auf dem Server', 500, c);
     }
     const warnings = [
       ...notes,
       ...(ignoredDate
-        ? [`Datum des Telefons (${ignoredDate}) weicht ab, Datum des Servers (${serverToday}) verwendet.`]
+        ? [`Datum des Telefons (${ignoredDate}) weicht ab, Datum des Servers (${serverToday}) verwendet`]
         : []),
-      ...result.skipped.map((d) => `${d.date}: ${d.reason}, Tag nicht übernommen.`),
+      ...result.skipped.map((d) => `${d.date}: ${d.reason}, Tag nicht übernommen`),
       ...stepsWarnings(days.filter((d) => !result.skipped.some((s) => s.date === d.date))),
     ];
     const written = result.days.filter((d) => d.written).length;
@@ -239,7 +239,7 @@ export function stepsRoutes(deps: Deps) {
       };
       const message =
         json.error === 'invalid_json'
-          ? 'Kein gültiges JSON (Anfragetext „JSON“ wählen).'
+          ? 'Kein gültiges JSON (Anfragetext „JSON“ wählen)'
           : `Felder passen nicht: ${(json.issues ?? []).map((i) => `${i.path}: ${i.message}`).join('; ')}`;
       return refuse(tokenId, message, 400, c);
     }
@@ -252,7 +252,7 @@ export function stepsRoutes(deps: Deps) {
     const wait = imports.take(tokenId);
     if (wait > 0) return c.json({ error: 'too_many_requests', retryAfterMs: wait }, 429);
     const body = await parseJson(c, healthConnectSchema);
-    if (!body.ok) return refuse(tokenId, 'HC Webhook: Format nicht lesbar (JSON wählen).', 400, c);
+    if (!body.ok) return refuse(tokenId, 'HC Webhook: Format nicht lesbar (JSON wählen)', 400, c);
     if (body.data.test) {
       const out: StepsImportResult = { ok: true, days: [], warnings: [] };
       return c.json(out);

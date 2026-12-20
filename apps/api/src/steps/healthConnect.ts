@@ -65,7 +65,7 @@ export function healthConnectBody(sync: HealthConnectBody): { body: StepsImportB
   const distance = byDay(sync.distance ?? [], sentAt);
   const warnings =
     (sync.steps?.length ?? 0) > 0 && steps.size === 0
-      ? ['Keine Tageswerte: in HC Webhook bei Schritte „Täglich“ und als Zeitformat die Ortszeit wählen.']
+      ? ['Keine Tageswerte: in HC Webhook bei Schritte „Täglich“ und als Zeitformat die Ortszeit wählen']
       : [];
   return {
     body: {

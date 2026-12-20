@@ -190,12 +190,12 @@ export function stepsWarnings(days: readonly StepsDay[]): string[] {
   if (days.length === 0) return [];
   if (days.every((d) => d.distanceM === null))
     return [
-      'Keine Strecke empfangen: Aktion „Health-Messungen suchen“ mit „Strecke (Gehen und Laufen)“ prüfen.',
+      'Keine Strecke empfangen: Aktion „Health-Messungen suchen“ mit „Strecke (Gehen und Laufen)“ prüfen',
     ];
   return days.flatMap((d) =>
     d.distanceM !== null && !hasUsableDistance(d)
       ? [
-          `${d.date}: ${(d.distanceM / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km passen nicht zu ${d.steps.toLocaleString('de-DE')} Schritten, Strecke nicht übernommen (Einheit km?).`,
+          `${d.date}: ${(d.distanceM / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km passen nicht zu ${d.steps.toLocaleString('de-DE')} Schritten, Strecke nicht übernommen (Einheit km?)`,
         ]
       : [],
   );
