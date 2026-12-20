@@ -94,15 +94,15 @@ Where entries go is settled before the write transaction:
 
 `/settings/meals` (`MealNamesPage`) is built like Mehr → Posen: `EditableNamesPage`, one card, one list, `fixed`.
 
-- The four standard names come first. Each is renamed in the dialog "Umbenennen" by a tap on its row (pencil, never
-  deleted), toast "Umbenannt" with undo (`renameStandardMealNameWithUndo`, `undoRenameStandardMealName`: the undo
-  acts only while the name still holds). A rename applies to new meals only: the first rename stores
+- The four standard names come first. Each is renamed in the dialog "Umbenennen" by a tap on its row (pencil); it
+  is never deleted: the grey lock stands in the trash's place (a sign, not a button). Toast "Umbenannt" with undo
+  (`renameStandardMealNameWithUndo`, `undoRenameStandardMealName`: the undo acts only while the name still holds). A rename applies to new meals only: the first rename stores
   `legacyMealNames`, so old days keep their names; `legacyMealNames` goes back to null when that first rename is
   undone.
 - Then the own names (`addOwnMealName`), renamed in the same dialog (`renameOwnMealName`: only the list changes,
   meals keep the name they carry; a name already listed is refused under the field; undo `undoRenameOwnMealName`
-  does nothing when the name was renamed or removed since) and deleted by the red trash in that dialog's head, at
-  once with undo. Every row is the pencil row; there is no trash at a row's end.
+  does nothing when the name was renamed or removed since) and deleted by the red trash right of the pencil or a
+  swipe, at once with undo. Every row is the pencil row.
 - "Standard-Namen wiederherstellen" (with undo, only while the names differ) stands under the list, "Name
   hinzufügen" at the foot (the same form; a name already there is refused under the field).
 - Writes, each in one transaction: `renameStandardMealNameWithUndo`, `undoRenameStandardMealName`,
@@ -112,7 +112,7 @@ Where entries go is settled before the write transaction:
 ## Drag and drop
 
 - `features/diary/DiaryDnd.tsx` (dnd-kit, mouse and touch sensors, 300 ms long press). Rows are wrapped in
-  `DraggableRow`; `SwipeToDelete` gets `disabled` while a drag runs (`useDiaryDrag`).
+  `DraggableRow`; `SwipeRow` gets `disabled` while a drag runs (`useDiaryDrag`).
 - Moves go through `moveEntriesToDiaryMeal` (`db/diaryMeals.ts`): it writes the record of a virtual source or target
   first, so both keep name and time; undo via `restoreEntryMeals`. Editing an entry into another meal uses
   `placeMovedEntry`.

@@ -56,6 +56,13 @@ Every image is compressed before it is stored or sent:
   the old result.
 - While no ingredient is a fat (`isFatFood`, `features/ai/fatSuggestion.ts`) the review offers "+ Öl 10 g" /
   "+ Butter 10 g" (photo apps miss about 30 g fat per meal); candidates show "N× eingetragen".
+- The red trash of an ingredient removes its row with undo (`useRemoveWithUndo`, as in the meal editor): toast
+  „„…“ entfernt“, undo puts the row back at its place in the current draft; logging and a finished ↻ (the review
+  remounts) close the toast.
+- An ingredient's head swipes like every row (`useRowSwipe().reviewRow`): right copies the row at its grams (an
+  estimate with its values, without food id), a rest and a pull pins the chosen food. An estimated candidate
+  (`est:…`) pins by saving an own food (brand "KI-Schätzung", `pinCreating`), which replaces the candidate in the
+  stored draft; the form takes that change over from the live item (`takeCandidates`), amounts stay.
 - "Meal eintragen" is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
   item in one transaction (also used by `logDeferred`); it returns null when the item is gone. When the analysis was
   started to correct entries already logged (`AiQueueItem.replaces`, from the assistant), `logReview` deletes those

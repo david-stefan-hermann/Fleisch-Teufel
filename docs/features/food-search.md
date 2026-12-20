@@ -45,13 +45,31 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 - `searchLocal` and `mergeOnline` (`foods/foodService.ts`): BLS, own and cached foods and saved meals form one list.
   The server's branded products are asked with the same text (from 2 characters, 150 ms; no status line while
   loading) and sorted into it when they arrive, but only below the rows that are on the screen at that moment
-  (`pinned`, counted by `rowsOnScreen` when the answer comes): what the person is about to tap never jumps away.
+  (`keptRows`, counted by `rowsOnScreen` when the answer comes): what the person is about to tap never jumps away.
 - Rows show the last logged amount, else a serving (never the whole package), and "N× eingetragen" at the start of
   the subline (`UsageSubtitle`). A saved meal is recognised by its photo (named "Meal" for screen readers).
 - Tabs "Häufig" / "Kürzlich" / "Eigene": typing (2 characters) searches everything and no tab is active. A tap on a
   tab keeps the text and searches only there (search param `scope`, `filterRecent`/`filterOwn`, no online search;
   the active tab carries a small X); a tap on that active tab searches everything again (`scope: 'all'`). Typing on
   "Eigene" filters right away.
+- Pins (plan `../plans/2026-12-anpinnen-wischen-suche.md`, D12): "Häufig" shows every pinned food and saved
+  meal first (also never logged ones), ordered by `comparePinned` (uses in 90 days, then the last logging, then
+  the name), then the frequent foods without them (`frequentRows`). A pinned food keeps the "+" of the tab (its
+  last amount, or `rowFoodAmount` when it was not logged in the period); a pinned meal shows its picture and "+"
+  logs it at 1× as one group (into a target: its ingredients). "Eigene" puts the pinned own foods and pinned meals
+  first in their sections (`pinnedFirst`); nothing else pinned joins. "Kürzlich" shows a food exactly when it
+  would without a pin, at the same place: the pin gives no priority there and removes nothing, the row still shows
+  `PinMark` (`recentRows`). Typed text gives a pinned match `PIN_BOOST` (45) in `searchLocal` and `mergeOnline`; typed text
+  filtered to a tab follows the tab (`filterTabRows`). A pinned catalog product not on the device yet shows the
+  pin's name with the `Spinner` while `ensurePinnedFoods` fetches it, else `NO_VALUE`; pinning one from a row
+  puts it into `foodCache`.
+- The order uses the pins as the list was shown (`usePinSnapshot`, taken when the page opens or the tab, scope or
+  debounced text changes); the pin mark and the gesture follow the live pins. A row pinned or unpinned stays where
+  it is and moves the next time the list opens.
+- Every row (typed results, online products, the tabs, "Eigene") copies with a right swipe and pins after a rest
+  (`useRowSwipe`, `hooks/useRowSwipe.ts`: a food at the row's amount, a history row as last logged, a meal at 1×);
+  there is no left swipe. The food page `/food/$foodId` (logging and editing an entry) has the header pin
+  (`PinToggleButton`); an entry without food (an AI estimate) saves an own food first.
 - The tabs run on `onClick` alone (no `onValueChange`: Radix changes on mouse down, and the click after it would
   switch the filter twice).
 - The search has no header icons. Without `into` it is reached from the food page (pushed; back returns to the

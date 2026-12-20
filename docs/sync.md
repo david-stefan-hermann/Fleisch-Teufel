@@ -8,12 +8,12 @@ später mit dem Server abgeglichen. Der Abgleich ist ein einfacher **Last-Write-
 
 Jeder synchronisierte Datensatz (Tabellen siehe `SYNC_SCHEMAS` in `packages/shared/src/schemas.ts`) hat:
 
-| Feld                    | Bedeutung                                                                                                                                                                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `profile` (Einstellungen) |
-| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                      |
-| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                             |
-| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                      |
+| Feld                    | Bedeutung                                                                                                                                                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `p:<kind>:<ref>` (Pin, `pinId`), `profile` (Einstellungen) |
+| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                                                       |
+| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                                                              |
+| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                                                       |
 
 **JSON-Sicherung** („Daten & Sync“, `apps/web/src/db/backup.ts`): „Wiederherstellen“ holt nur Fehlendes
 zurück. Die Seite synchronisiert vorher (ohne Server kein Einspielen), dann geht jeder Datensatz der
@@ -35,12 +35,30 @@ zwischen Endgültig-Löschen auf einem und Wiederherstellen auf einem anderen Ge
 stellt sie einen wieder her, lebt er (hingenommen). Gewicht hat die deterministische ID `w:<Datum>`: ein
 neues Gewicht am selben Tag überschreibt den Grabstein, der Eintrag verschwindet dann aus dem Papierkorb.
 
+**Pins** (`pins`, `pinSchema`): ein Datensatz je angepinntem Lebensmittel, Meal oder Sport (`kind` `food`/`meal`/
+`sport`, `ref` = Lebensmittel-Id, Meal-Id oder `typeKey`, `name` für die Anzeige, solange ein Katalogprodukt noch
+nicht auf dem Gerät ist) mit der festen Id `pinId(kind, ref)` = `p:<kind>:<ref>` (`requiredId`), damit zwei Geräte
+auf einem Datensatz landen. Lösen ist `deleteRecord`, erneut Anpinnen `saveRecord` mit derselben Id; Pins stehen
+nie im Papierkorb. Geschrieben wird nur in `apps/web/src/db/pins.ts` (`setPinned`, `pinCreating`). Gespeicherte
+Trainings bleiben auf `exerciseTemplates.pinned`, weil ältere App-Versionen das Feld lesen und schreiben. Was noch
+keinen pinnbaren Datensatz hat (Schnelleintrag, KI-Schätzung, Gruppe ohne oder mit gelöschtem Meal, Paket mit
+gelöschtem gespeicherten Training), speichert `pinCreating` stillschweigend in einer Transaktion: eigenes
+Lebensmittel, Meal oder Training anlegen (ein gleiches eigenes Lebensmittel wird wiederverwendet) oder
+wiederherstellen, die Einträge daran hängen, anpinnen. Rückgängig nimmt alles zusammen zurück (Neues wird ein
+Grabstein mit `purgedAt`). Offene Entwürfe in `kv` folgen der Änderung (`followGroupDraft`,
+`followTrainingGroupDraft`), damit kein Konflikt entsteht und keine Schätzung ihre `foodId: null` zurückschreibt.
+
 Nicht synchronisiert werden Entwürfe auf dem Gerät: der Meal-Editor schreibt ungespeicherte Änderungen nach
 `kv` (`mealDraft:<id>`, ein neues Foto als Bytes unter `mealDraftPhoto:<id>`, `apps/web/src/db/mealDraft.ts`).
 Erst „Speichern“ macht daraus einen normalen Schreibvorgang auf `meals` (und legt das Foto in `photos` an, das
 dann hochgeladen wird). Ein verworfener Entwurf hinterlässt so weder Outbox-Einträge noch verwaiste Fotos.
+Genauso der Editor eines gespeicherten Trainings: `trainingDraft:<id>`, ein neues Foto als Bytes unter
+`trainingDraftPhoto:<id>` (`apps/web/src/db/trainingDraft.ts`); erst „Speichern“ legt es in `photos` an und
+setzt `exerciseTemplates.photoId`.
 Genauso der Gruppen-Editor im Tagebuch: `groupDraft:<id>`, neue Fotos als Bytes unter `groupDraftPhotos:<id>`;
 erst „Änderungen übernehmen“ legt sie in `photos` an und hängt sie an alle Einträge der Gruppe.
+Genauso das Trainingspaket im Tagebuch: `trainingGroupDraft:<groupId>` (`apps/web/src/db/trainingGroupDraft.ts`);
+erst „Änderungen übernehmen“ schreibt `exerciseEntries`.
 Ebenfalls nur auf dem Gerät liegt die Zwischenablage des Tagebuchs (`kv`-Schlüssel `clipboard`,
 `apps/web/src/db/clipboard.ts`): eine Momentaufnahme der kopierten Zeile. Erst das Einfügen schreibt normale
 `foodEntries`; eine eingefügte Gruppe verweist auf dieselben Foto-Ids wie das Original (Fotos sind unveränderlich).
@@ -70,7 +88,8 @@ Tagebuch zeigt sie als eine aufklappbare Zeile), `exerciseTemplates.extraItems` 
 gespeicherten Trainings; die flachen Felder `typeKey`/`typeName`/`minutes`/`intensity`/`note` sind Aktivität 1,
 gelesen wird nur über `trainingItemsOf`; nichts ist doppelt, eine ältere App-Version bearbeitet weiter gültig
 Aktivität 1 und sieht ein Paket als Training mit seiner ersten Aktivität), `exerciseTemplates.pinned`
-(angepinnt, `null` = nicht) und
+(der Pin eines gespeicherten Trainings, `true`/`null`; das einzige Pin-Feld dafür, ältere Versionen lesen und
+schreiben es), `exerciseTemplates.photoId` (Foto des gespeicherten Trainings wie `meals.photoId`) und
 `meals.cookedGrams` (Rezeptmodus: Gewicht des ganzen Meals nach dem Kochen; `null` heißt, die Zutaten zählen
 wie sie sind) und `purgedAt` auf `weightEntries`, `meals`, `exerciseTemplates`, `exerciseEntries` (aus dem Papierkorb
 endgültig gelöscht, siehe oben; `null` = wird im Papierkorb gezeigt, solange `deleted`).
@@ -221,7 +240,8 @@ kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 ## Fotos
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
-`photos`, nur für den Besitzer). Ein Meal verweist per `photoId` darauf, Tagebuch-Gruppen per `photoIds`. Fotos sind unveränderlich (ein
+`photos`, nur für den Besitzer). Ein Meal und ein gespeichertes Training verweisen per `photoId` darauf,
+Tagebuch-Gruppen per `photoIds`. Fotos sind unveränderlich (ein
 neues Foto bekommt eine neue ID), deshalb gibt es keine Konflikte und der Abruf ist dauerhaft cachebar.
 Auf dem Gerät liegen sie in der Dexie-Tabelle `photos` (`uploaded` 0 wartend / 1 hochgeladen / 2 vom
 Server endgültig abgelehnt, Bild als `bytes`/`type`, ältere Datensätze noch als `blob`); die `SyncEngine`

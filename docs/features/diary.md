@@ -14,27 +14,59 @@ The diary header reads: cloud (`SyncIndicator`, [`app-shell.md`](app-shell.md)),
 "Als Meal speichern" (groups and meals, `saveMealFromItems`) and "Zwischenablage leeren". The diary header has no day
 arrows (days change in the week strip); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
 
+## Calorie card
+
+- `CalorieCard` (`features/diary/CalorieCard.tsx`): ring and the rows Ziel, Essen, Training, Übrig (`CalorieOverview`),
+  closed with the three macro target bars under them. The whole overview and the `DisclosureRow` "Nährstoffe" under
+  it (the same row as "Weitere Nährstoffe") open and close the details; the row keeps its place above what it opens,
+  there is no "Weniger" button. Open, the target bars give way to `NutrientBreakdown variant="day"`. The open state
+  is remembered per device (`ft.diary.detailsOpen`).
+- "Weitere Nährstoffe" starts open; the link "Woher kommen die Zielwerte?" (shows the source of every micro target)
+  stands under the micros and only while "Weitere Nährstoffe" is open.
+
 ## Rows and groups
 
 - Entries logged together share `groupId`: from a saved meal (`mealId`, name from the meal) or as a named group
   without a meal (`groupName`; AI review "Meal eintragen" without saving, via `logAiItems`). `logItems` returns the
   new entry ids.
 - `groupDiaryEntries` (shared) builds the diary rows; `DiaryRows` (`features/diary/MealCard.tsx`) renders them in the
-  diary and on `/diary-meal`. Rows are `EntryRow` and `GroupRow` (same file).
+  diary and on `/diary-meal`. Rows are `EntryRow` (same file) and, for a group, the library's `GroupRow` with one
+  `GroupPart` per entry (`components/GroupRow.tsx`, the one group row of the app; the training card's package row
+  is the same `GroupRow`, [`trainings.md`](trainings.md)). `test/group-rows-twin.test.tsx` renders both side by side
+  and holds them to one anatomy.
 - Diary rows of an AI analysis are always a group row (`groupDiaryEntries` keeps a single entry with `aiAnalysisId`
   as a group: name, photo, group editor). Other groups with one entry left show as a plain entry.
 - A group carries its photos on every entry (`photoIds`: the analysed photos, or the meal photo at logging time;
   `photoId` is always the first; read old records with `photoIdsOf`). The row shows the first photo before the
-  meal's current photo (with `PhotoCount` when there are several), and its own `groupName` before the meal name.
-- The group row is a stretched link to the group editor; only "N Zutaten ⌄" (its own button above the link) expands
-  the items.
+  meal's current photo as `SavedPicture kind="meal"` (`count`: `PhotoCount` when there are several; a group of a
+  saved meal that still exists shows the cutlery placeholder without a photo, a group without either the camera or
+  meal sign before its name), and its own `groupName` before the meal name. A training row and a package logged
+  from a saved training that still exists show its `SavedPicture kind="training"` in the same place.
+- The group row is a stretched link to the group editor; only "N Zutaten ⌄" (its own button above the link, its tap
+  area from that line to the row's bottom, at least 72 px wide) expands the items. The open state lasts for the session
+  (`lib/expandedGroups.ts`, `sessionStorage`): it survives a visit to an entry, a fresh start begins closed.
 - How rows show protein, carbs and fat follows the appearance setting `ft.diaryMacros`
   ([`appearance.md`](appearance.md)).
 
 ## Swipe, copy and the clipboard
 
-- Lists swipe left to delete with undo (`SwipeToDelete`). Diary rows also swipe right (`onCopy`): that copies into
-  the device clipboard.
+- Every swipe is `SwipeRow` (`docs/design-system.md`): lists swipe left to delete with undo; diary rows also swipe
+  right (`onCopy`), which copies into the device clipboard and says so with `notifyCopied` („„…“ kopiert“, the same
+  toast for the ⋯ menus). A swipe is decided once after 8 px of finger distance (horizontal up to 51° from the
+  horizontal) and is then never taken over by a scroll; a right swipe on a row without copy (steps, bolus, pending
+  analysis) leaves the touch to the page.
+- Pinning (plan `2026-12-anpinnen-wischen-suche.md`, "Every list of the app"): every diary row that copies also pins
+  for the search with a rest and a further pull (`SwipeRow pin`, one `usePinAction(usePinIndex())` per card, the
+  row's resolver from `db/pins.ts`): a food entry its food (`entryPin`); a quick entry and an AI estimate are saved
+  as an own food first and attached (a quick entry then opens the food page); a group its saved meal (`groupPin`),
+  a group without one, or with a deleted one, saves or restores the meal first (no dialog), and unpinning never
+  deletes it again; an opened part its food. A pinned row shows `PinMark` after its name (`EntryRowBody pinned`,
+  `GroupRow pinned`), also when pinned in a search; the day image never shows it. The steps row, a pending
+  analysis and the bolus row neither copy nor pin. Rows wait for their meal or saved training to be read before
+  they offer a pin (a pin of a record still loading would save a second one).
+- An open draft of a group follows a pin that attaches its entries (`followGroupDraft`, called by `pinCreating`
+  and its undo): its items take the new `foodId` and `source`, its base moves along unless it was stale already,
+  so the editor shows no conflict for it and never writes an estimate's `foodId: null` back.
 - The clipboard (`db/clipboard.ts`, `kv` key `clipboard`, not synced) holds one snapshot. It stays after pasting
   until it is cleared, replaced, or 30 minutes after copying (`CLIPBOARD_TTL_MS`). `readClipboard` never writes;
   `pruneClipboard` from `useClipboard` deletes an expired one: on mount, by a timer, and when the app is visible
@@ -56,11 +88,18 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 `/diary-group/$groupId?date=` (`features/diary/DiaryGroupPage.tsx`) changes only these entries, never the saved
 meal, except through its save icon.
 
+- Head: [↻ with photos] [pin] [save] [trash], the same order as the package page. The pin (`PinToggleButton`,
+  `groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe).
 - "Als Meal speichern" (`saveGroupAsMeal`, `SaveMealDialog`): what the editor shows becomes a new meal or, for a group
   logged from a meal, updates that meal (keeping its photo and cooked weight). The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
 - Otherwise it edits name, amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
+- Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast
+  „„…“ entfernt“, undo puts it back at its place in the current draft; saving, deleting, discarding and ↻ (its result
+  replaces the ingredients) close the toast.
+- The head line of each ingredient card swipes right like every row: copy (`entry`) and pin its food; an estimate
+  pins by saving an own food and attaching its entry (`useRowSwipe().item(item, entryId)`; an open draft follows).
 - Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same
   group. The draft carries `baseUpdatedAt` like every editor draft (`ConflictBanner`).
 - Photos: the editor shows all photos (`PhotoStrip`) and takes new ones ("Foto aufnehmen oder wählen",
@@ -72,13 +111,18 @@ meal, except through its save icon.
   candidate, the model's grams; the name follows the dish unless the group has a saved meal); it is written only on
   "Änderungen übernehmen", with the new `aiAnalysisId`.
 - `DiscardDialog apply` says "Übernehmen".
+- A logged training package has the same editor for its activities: `/diary-training/$groupId?date=`
+  (`features/diary/DiaryTrainingPage.tsx`, [`trainings.md`](trainings.md)); the same loading, draft, conflict, head
+  (pin, save icon, red trash; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, with `TrainingRow`s instead of ingredient cards and
+  without name field, photos and nutrients.
 
 ## Suggestions ("Zuletzt")
 
 - `MealSuggestions` (`db/suggestions.ts`) stands under every diary meal (and on `/diary-meal`), below its entries:
   foods and groups of the meals with the same name in the last 60 days (read as meals through `buildDayMeals`; a
   standard name and its name from `legacyMealNames` count as one, so a rename keeps the history). Scored by
-  frequency and recency (same weekday higher), without what the meal already has that day, then cut to 4.
+  frequency and recency (same weekday higher), without what the meal already has that day, then cut to 4. A pinned
+  food or saved meal ranks first among these candidates (D13); nothing joins that the meal never had.
 - One live query per day for all cards (`daySuggestions`, `useDaySuggestions`), keyed by meal id plus
   `NEXT_MEAL_KEY` for the next meal.
 - The next meal's chips also stand under "Mahlzeit hinzufügen" on a day with meals (`AddMealLink`,
@@ -152,11 +196,14 @@ stays the start page: no streaks, no verdicts.
 - Share icon in the diary header opens `ShareDayDialog` (Essen on, Training and Notiz off and disabled when the day
   has none; not remembered).
 - `DayShareImage` is a static tree from the same building blocks as the diary (`CalorieOverview`, `EntryRowBody`,
-  `GroupRowBody`, `ExerciseRowBody`, `TrainingGroupRowBody`, `StepsRowBody`; change them there, never in a copy):
+  `GroupRowBody` of the library (meal groups and training packages), `ExerciseRowBody`, `StepsRowBody`; change them there, never
+  in a copy):
   date, calorie overview closed, the day's meals (`DayShareData.meals`, each with its `MealStamp` time and moon, long
   names cut, groups closed), trainings (packages closed), note, footer with logo.
 - `renderDayImage` renders it off screen in its own root and rasterizes it with `modern-screenshot` (`domToBlob`, 2
-  to 3×; WebKit rasterizes twice). Group photos go in as data URLs (`collectShareData`).
+  to 3×; WebKit rasterizes twice). Group photos and the photos of saved trainings go in as data URLs
+  (`collectShareData`, `SavedPicture src`); rows show the same pictures as the diary (`trainingPictures` names the
+  saved trainings that still exist), never a pin mark.
 - `shareImage` hands `fleisch-teufel_tagebuch_<date>.png` to Web Share (a download without it). When iOS answers
   `NotAllowedError` after the long await, the dialog offers "Bild teilen" for a fresh tap.
 - Generic file sharing for CSV and JSON: `shareOrDownloadFile` in `features/reports/export.ts`.

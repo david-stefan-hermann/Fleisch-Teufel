@@ -1,6 +1,8 @@
 # Pin and copy by swiping on every list, photos for saved trainings
 
-Status 2026-12-19: plan and mockup v3 after the owner's second feedback, nothing implemented.
+Status 2026-12-20: mockup v3 accepted by the owner; block 1 (building blocks and data), block 2 (diary), block 3
+(food), block 4 (training), block 5 (training photos) and block 6 (docs) done; the review on a phone with real touch is
+the owner's.
 
 Mockup: `docs/plans/2026-12-anpinnen-wischen-suche-mockup.html` (v3; one file, light and dark, iPhone width; every
 row in it really swipes with a finger or the mouse, and a panel above the phones changes the four tunable numbers
@@ -648,7 +650,8 @@ New icon line in `icons.ts`: `PinOff as IconUnpin`. `SwitchRow "Anpinnen"` disap
 - Block 1: `.claude/skills/design-system/SKILL.md`: "Swipe to delete" becomes "Swipe" (`SwipeRow`: left side,
   copy, pin, the release outcomes, swipe or scroll (`SLOP_PX`, `AXIS_BIAS`, claimed by `touchmove`), the constants, "every row that stands for food or training has it; the
   exceptions are listed"), rows for `PinMark`, `SavedPicture`, `RecordPhoto`, `PinToggleButton`, the icons.
-- Last block: `CLAUDE.md` (food search, trainings, lists/clipboard, diary rows, meal photos, server housekeeping),
+- Last block: the feature notes (food search, trainings, logging, diary, meals and foods, server housekeeping, account
+  and data), `AGENTS.md` (photos), `docs/data-layer.md`,
   `.claude/skills/offline-sync/SKILL.md` and `docs/sync.md` (`pins`, `exerciseTemplates.photoId`, `pinCreating`),
   status block.
 
@@ -707,3 +710,129 @@ None. The ten questions of v2 were answered on 2026-12-19 as recommended (D14 to
 - 2026-12-19: plan and mockup v3 after the owner's second feedback (his three numbers as constants, swipe or scroll
   decided once after 8 px with a horizontal bias and claimed by touch events, a fourth panel control, all open
   questions decided, `Spinner` for busy states); nothing implemented.
+- 2026-12-20: block 1 done (building blocks and data, not committed). Library: `components/swipe.ts`,
+  `SwipeRow` (replaces `SwipeToDelete`, every user moved, the leave-out side shows the X), `PinMark`,
+  `PinToggleButton`, `SavedPicture`, `RecordPhoto` (used by `MealEditor`), `MealPhoto icon`, `ItemRow`
+  (`onCopy`, `copyLabel`, `pin`, `pinned`, `leftKind`; `ItemList listRef` and `data-*`), `IngredientCard`
+  (`onCopy`, `pin`, `pinned` on its head), `IconUnpin`, `notifyCopied` (all copy toasts), `hooks/usePins.ts`
+  (`usePinIndex`, `usePinAction`, `pinCreatedMessage`). Data: `pins` (Dexie v9, migration
+  `0026_pins_template_photo`), `exerciseTemplates.photoId`, `db/pins.ts`, the clipboard functions, the editor
+  switch removed; saved trainings show `SavedPicture` and `PinMark` in the search and on /trainings. Decisions taken
+  in the code: `SwipePin.label` and `copyLabel` are the whole button words; the gesture's state lives in data
+  attributes (`data-swipe`, `data-avail`, `data-copy-armed`, `data-pin-armed`, `data-kbd`) so a render never wipes
+  it; the hold takes the finger's offset at that moment, not the last frame's (the mockup's version armed the pin at
+  once after a slow frame); a finger that catches a row springing back clears the pin layer; the tap target check
+  skips `sr-only` controls (the hidden copy and pin buttons); `pinSchema` and `pinId` live in `schemas.ts`
+  (`SYNC_SCHEMAS` needs them without an import cycle). Gallery `/design`: sections `SwipeRow`, `PinMark`,
+  `PinToggleButton`, `RecordPhoto`, `SavedPicture`. E2E `e2e/swipe.ts` (finger on the clock, CDP touch) and
+  `swipe.spec.ts`. No row has a pin yet: blocks 2 to 5 pass `pin` and `pinned`.
+- 2026-12-20: block 3 (food) done (not committed). `mergeOnline(…, keptRows, pins)`, `result.kept`; `PIN_BOOST`
+  45 (`pinBoost`) in `searchLocal` (`opts.pins`) and `mergeOnline`; "Häufig" `frequentRows` (pinned foods and meals
+  first by `comparePinned`, a pinned food with history keeps its history row and "+", one never logged in 90 days
+  gets "+" at `rowFoodAmount`, a pinned meal "+" logs it at 1× (into a target: its ingredients), a pinned catalog
+  product the device lacks shows its pin name with `Spinner` / `NO_VALUE`, a deleted own food stays out), "Kürzlich"
+  `recentRows`, typed text in a tab `filterTabRows`, "Eigene" `pinnedFirst` per section; `recentAndFrequent` also
+  returns `mealUsage` (groups per saved meal); `pinnedFoods` resolves pinned food ids on the device. The gesture on
+  every search row, `/meals` (twin of `/trainings`: picture named "Meal", order pinned first then by name),
+  `/custom-foods` (no left swipe), the ingredient cards of the meal editor and the AI review, the rows of "Meal
+  eintragen". Header pins on the food page (entry without food: `entryPin`, saves an own food) and on "Meal
+  eintragen" (also with a target). Library additions: `usePinSnapshot` (`hooks/usePins.ts`, the order snapshot of
+  D5), `useRowSwipe` (`hooks/useRowSwipe.ts`, the copy and pin makers `food`, `recent`, `meal`, `item`,
+  `reviewRow`, each returning `{ onCopy, pin, pinned }` for `ItemRow` / `IngredientCard`), `pinnedFirst` (shared
+  `pins.ts`), `MealItemCard swipe`. The review form takes a changed candidate list over from the live queue item
+  (`takeCandidates`), so a pin that saves an own food for an estimate shows at once. Tests `food-pins.test.ts`,
+  `food-pins-ui.test.tsx`, `saved-lists-twin.test.tsx`, `meal-log-view.test.tsx`; E2E `food-search.spec.ts`
+  (tab rules) and `lists-swipe.spec.ts` (food lists), not run here.
+- 2026-12-20: block 2 (diary) done (not committed). Every diary row pins through `usePinAction(usePinIndex())` with
+  the resolvers of `db/pins.ts`: a food entry its food, a quick entry and an estimate by saving an own food first, a
+  photo analysis group by saving a meal first (never deleted by unpinning), a saved meal group its meal (a deleted
+  one is restored), a single training its template or sport, a package its template (restored when deleted). The
+  parts of a group and of a package copy and pin (their food or sport); a package part copies as a single training.
+  The steps row, a pending analysis and the bolus row neither pin nor copy. Pin mark after the title
+  (`DiaryRowBody`, `ExerciseRowBody`, `GroupRow pinned`); `SavedPicture` as the leading slot of a meal group (photo,
+  or the placeholder while its saved meal is live) and of trainings with a template, also in the day share image
+  (data URLs through `SavedPicture src`). Header pins: group editor [↻] [pin] [save] [trash], package page [pin]
+  [save] [trash], quick entry editor [pin] [trash] (a pinned quick entry becomes a food entry, `/quick-add`
+  redirects to `/entry/$entryId`). Chips (D13): `daySuggestions` ranks pinned foods and meals first, training chips
+  mark pinned sports (only sports logged before join). Block 1 edge solved: `followGroupDraft` (`db/groupDraft.ts`)
+  and `attachInGroup` (`db/pins.ts`) patch an open group draft when a pin attaches a food or meal to its entries,
+  undo included. Library additions: `SavedPicture count` and `src`, `useMealInfo` with `photoId` and `deleted`,
+  gallery `GroupRow` with picture and pin. The package draft follows `pinTraining`'s attachment of `templateId`
+  (`followTrainingGroupDraft`, added in block 6). Tests `diary-pins.test.tsx`, `group-rows-twin.test.tsx` (picture slot,
+  pin mark, swipe pin), `group-pages-pins.test.tsx` (head order twin), `suggestions-pins.test.ts`; E2E
+  `diary-swipe.spec.ts`, not run here.
+- 2026-12-20: block 4 (training) done (not committed). `useRowSwipe(pins, { weightKg })` got the makers `sport`,
+  `training`, `activity` (copy through `copySportToClipboard`, `copySavedTrainingToClipboard`,
+  `copyActivityToClipboard` with the weight of the page's day, `useTrainingWeight(date)?.kg`; pin through
+  `sportPin` / `trainingPin`); `TrainingRow` passes `onCopy`, `copyLabel`, `pin` to its `SwipeRow` and shows
+  `PinMark` after the sport (`pinned`). Training search: `trainingSearchRows(…, atShow)` (exported, pure): "Häufig"
+  every pinned sport and saved training first by `comparePinned` (uses and last date from `trainingHistory.stats`),
+  then the suggestions re-ranked by score without the live pin (`compareSuggestions` with `pinned: false`, so a row
+  pinned while the list shows keeps its place) and without never logged pinned trainings; "Kürzlich" by time;
+  "Eigene" `pinnedFirst` per section (saved trainings and own sports by name); typed text `pinnedFirst` after
+  `byUse`; every row (sport and saved training) copies and pins, no left side, `onPage`. `/trainings` orders by
+  `usePinSnapshot(…, 'mount')` and `pinnedFirst` (no longer the live `sortTrainings`), copies and pins. The activity
+  rows of the editor (no left swipe, as the meal editor's cards; a deleted sport neither copies nor pins) and of
+  "Training eintragen" copy and pin their sport. Header pins: "Training eintragen" [pin] [save] [pencil]; the sport
+  page [pin] [save] [trash] (`/sport`: the sport; `/exercise-entry`: `trainingEntryPin`, a part of a package
+  `trainingPartPin`, so the head pins what the diary row pins). The leave-out label of "Training eintragen" is now
+  „<Sport> für diesen Eintrag entfernen“ (the words of "Meal eintragen"). Tests `training-pins.test.tsx` (tab rules,
+  snapshot, copies, header pins), `saved-lists-twin.test.tsx` (the two training cases are plain `it`; new pairs:
+  search rows, the log views' heads and rows, the editors' ingredient card and activity row, with the remaining
+  differences listed in the file); E2E `diary-training.spec.ts` (header pin, mark on `/trainings`, first in
+  "Häufig") and the training lists of `lists-swipe.spec.ts`, not run here.
+
+- 2026-12-20: block 5 (training photos) done (not committed). `db/trainingDraft.ts` mirrors `db/mealDraft.ts`:
+  `photo: 'keep' | 'remove' | 'pending'` (a draft of an older version without it reads as `keep`), the picked
+  image as bytes plus type under `trainingDraftPhoto:<id>` (`TrainingDraftPhoto`, `readTrainingDraftPhoto`,
+  `setTrainingDraftPhoto`), `patchTrainingDraft` (the editor now commits patches, as the meal editor, so a late
+  photo pick never undoes a change made meanwhile), `clearTrainingDraft` drops both keys, `isTrainingDirty` counts
+  the photo, `saveTrainingDraft` stores a pending photo with `storePhotoBytes` in the same transaction as the record
+  (`photos` in its tables) and passes `photoId` to `saveTraining`/`updateTraining`. `TrainingEditorPage`: a local
+  `PhotoSection` on `RecordPhoto`, the first card after the conflict banner (the meal editor's place), the same
+  compression (`compressImage`, preset `mealPhoto`); the conflict check and the "left empty" check count a picked
+  photo. `TrainingLogView`: `SavedPicture size="hero"` as the first card when there is a photo; "Als neues Training
+  speichern" there takes the photo along. `TrashPage`: the training row shows `SavedPicture kind="training"`.
+  Search, `/trainings` and the diary rows already showed `photoId` (blocks 1, 2, 4), checked. Delete, undo,
+  trash and restore keep `photoId` on the tombstone (as meals). Tests `editor-photo-twin.test.tsx` (editor photo
+  block, log view hero, trash and restore, each meal against training, with the remaining differences listed in the
+  file), `pins-data.test.ts` (an old draft reads `photo: 'keep'`); E2E in `diary-training.spec.ts` ("the photo of a
+  saved training": pick, through the search and back, save, upload, `/trainings`, search, log view, diary, trash,
+  remove).
+
+- 2026-12-20: block 6 (docs and final check) done (not committed). Docs: `docs/sync.md` (`pins`, `pinId`,
+  `pinCreating`, `exerciseTemplates.pinned` and `photoId`, the package draft), `docs/data-layer.md` (pins only through
+  `db/pins.ts`, drafts follow), the offline-sync skill line, `AGENTS.md` (photos of saved trainings), feature notes
+  `food-search.md` and `trainings.md` ("Kürzlich", owner 2026-12-20: a thing appears there exactly when it would
+  without a pin; the pin gives no priority there and removes nothing, the mark still shows), `trainings.md` (the
+  package draft follows a pin), `logging.md` (`tgroup:`), `server.md` (photos of saved trainings and pinned OFF
+  products kept), `account-and-data.md` (pictures in the trash, pins never there), `meals-and-foods.md`;
+  `docs/design-system.md` (`useRowSwipe` makers incl. `sport`, `training`, `activity` and `weightKg`, `TrainingRow`
+  props, focus back without the ring after a tap or click for dialogs, menus and the overlay). Code of the final
+  check: `followTrainingGroupDraft` (`db/trainingGroupDraft.ts`, used by `pinTraining` through
+  `attachInTrainingGroup`, tests in `group-pages-pins.test.tsx`); the ingredient cards of `/diary-group` and the
+  activity rows of `/diary-training` copy and pin (table "Every list of the app", the package plan's list for this
+  plan); `returnFocus` and `DropdownMenuContent` use `focusBack` (a tap or click left the keyboard ring on the
+  opener, `focus-return.spec.ts` now checks it).
+
+### How block 3 wires the food lists (block 4 mirrors it for trainings)
+
+- **One live index, one snapshot per list**: `const pinIndex = usePinIndex()`, `const swipe = useRowSwipe(pinIndex)`,
+  `const atShow = usePinSnapshot(pinIndex, showKey)`. `showKey` is `'mount'` on a list page (`/meals`,
+  `/custom-foods`) and `` `${tab}|${filter}|${q}` `` in the search. The order reads `atShow` only (`atShow.keys`,
+  `atShow.pins`); marks and the gesture read `pinIndex` (through `swipe`). Never order from the live index.
+- **Row props**: every row spreads one maker of `useRowSwipe` into `ItemRow` (or `IngredientCard` /
+  `MealItemCard swipe`): `{ onCopy, pin, pinned }`. `onPage` on rows on the page ground. The left swipe stays
+  where it was (`onDelete` + `deleteLabel`). Block 4 adds makers `sport(type, values)`, `training(template)`,
+  `activity(row)` to `useRowSwipe` (copy through `copySportToClipboard`, `copySavedTrainingToClipboard`,
+  `copyActivityToClipboard`, pin through `sportPin` / `trainingPin`), so both sides keep one wiring.
+- **List pages**: `pinnedFirst(byName, (x) => atShow.keys.has(pinKey(...)) ? { name, uses: 0, lastAt: null } : null)`:
+  pinned first, then by name. `/trainings` must take the same snapshot instead of the live `sortTrainings` order
+  (`saved-lists-twin.test.tsx` has the cases block 4 must turn from `it.fails` into `it`: copy and pin on a
+  training row, the order settling on the next visit). The picture is `SavedPicture alt="Training"` / `"Meal"`.
+- **Search tabs**: "Häufig": pinned first by `comparePinned` with real usage (`foodPinUsage`, `mealPinUsage`;
+  trainings: uses within `SUGGESTION_DAYS`), then the tab's list without them; "Eigene": `pinnedFirst` with usage,
+  own things only; "Kürzlich": no pinned block; typed text: a boost for pinned matches (food `PIN_BOOST`; the
+  training search: pinned first, then `byUse`). A pinned row keeps the tab's own action ("+").
+- **Header pin**: `usePinAction(usePinIndex())(resolver(...), food?)` into `PinToggleButton` in `Page actions`,
+  first of the header icons, also with an `into` target; never on an editor of a saved thing.

@@ -32,6 +32,10 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   They bump `updatedAt` monotonically, validate with Zod and enqueue the outbox **in one transaction**.
   Never `db.<table>.put()` a synced record directly: it would never upload.
 - Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
+- Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through
+  `usePinAction(usePinIndex())` (or a maker of `useRowSwipe`), one live index per page or card, never per row. A pin
+  that changes entries an open device draft is based on lets that draft follow (`followGroupDraft`,
+  `followTrainingGroupDraft`), now and on undo.
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
   `exerciseEntries` for steps, `progressPhotos`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a
@@ -86,5 +90,6 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - The viewport takes `overscroll-behavior` from `html` only; a declaration on `body` does nothing.
 - Images in IndexedDB: store `ArrayBuffer` + type, never a `Blob` in a record that is written again.
   WebKit keeps IndexedDB Blobs as files; a Blob read before its record was rewritten can no longer be
-  read (`WebKitBlobResource error 1`, broken thumbnails). Meal photos (`photos.bytes`) and AI queue
+  read (`WebKitBlobResource error 1`, broken thumbnails). Meal and saved training photos (`photos.bytes`, the
+  editors' picked photos in `kv` as bytes plus type) and AI queue
   photos (own table `aiPhotos`, Dexie v5; `aiImages` of v4 is only migrated from) follow this; build Blobs in memory with `photoBlob`/`imageBlob`.

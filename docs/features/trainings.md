@@ -3,7 +3,7 @@
 Trainings work like food: a sport is like a food, a saved training ("Training" in the UI, never "Vorlage") is like a
 saved meal, and its parts are "Aktivitäten". The person searches sports and saved trainings, logs a sport with
 duration and intensity, or logs a whole saved training as one package. Calories come from MET values and the
-current body weight unless typed over.
+weight of the entry's day unless typed over (section "Weight of the day").
 
 Paths are relative to `apps/web/src` unless they start with `packages/` or `docs/`. Plan:
 [`../plans/2026-11-gespeicherte-trainings.md`](../plans/2026-11-gespeicherte-trainings.md), mockup
@@ -13,33 +13,78 @@ in [`steps.md`](steps.md).
 ## Data
 
 - The flat fields of a saved training (`exerciseTemplates`) are activity 1 (what older app versions read and edit);
-  `extraItems` hold activities 2 to n. Read them only with `trainingItemsOf` (shared). `pinned` marks a pinned one.
+  `extraItems` hold activities 2 to n. Read them only with `trainingItemsOf` (shared). `pinned` (`true` / `null`) is
+  the one truth for a saved training's pin, written only by `setPinned`/`pinCreating` (`db/pins.ts`); older app
+  versions read and write the same field, so a saved training never gets a record in `pins`; sports are pinned as
+  records of `pins`. `photoId` is the saved training's photo (like `meals.photoId`: one photo, in
+  `photos`, uploaded by the sync engine before the record; deleting keeps it on the tombstone for the trash).
 - Entries logged in one go from a saved training share `exerciseEntries.groupId` and carry its `templateId`.
-- Write saved trainings only with `saveTraining`/`updateTraining` (`db/entries.ts`), trainings with `logTrainings`
-  (rows with the same `group` mark get one fresh `groupId`) and `saveExercise` (editing keeps day, group and saved
-  training).
+- Write saved trainings only with `saveTraining`/`updateTraining` (`db/entries.ts`; a new one starts unpinned,
+  `updateTraining` never touches the pin), trainings with `logTrainings`
+  (rows with the same `group` mark get one fresh `groupId`), `saveExercise` (editing keeps day, group and saved
+  training) and, for a logged package, `saveTrainingGroupDraft` / `saveTrainingGroupAsTraining`.
+- A logged package is edited through a device draft, `db/trainingGroupDraft.ts` (the counterpart of
+  `db/groupDraft.ts`): `kv` `trainingGroupDraft:<groupId>`, `baseUpdatedAt` = `groupVersion` of its live entries
+  (`trainingGroupEntries(db, groupId, date)`), `isTrainingGroupDraftStale` / `isTrainingGroupDirty` for the
+  `ConflictBanner`. A pin that attaches the package to a saved training it saves (`pinCreating`, and its undo) moves
+  an open draft along (`followTrainingGroupDraft`), so the page shows no conflict for it. Each activity keeps the entry's logged values (`stored`); `itemKcal(item, dayKg)` gives the typed
+  kcal, else the stored ones while duration and intensity stay, else `trainingKcal` with the weight of the package's
+  day.
+- `saveTrainingGroupDraft` writes in one transaction (reading the day's weight inside it): only changed activities
+  (a changed duration or intensity writes minutes, intensity, MET, the day's weight and kcal; a note or typed kcal
+  only change that field alone), removed ones deleted, added ones new entries of the package after its last
+  activity (the day renumbered with `renumberTrainingDay`, the helper of `reorderTrainings`); an activity deleted
+  elsewhere is never revived; false when no live entry is left. `saveTrainingGroupAsTraining` does the same and
+  updates the package's saved training (name, pin and photo stay), or, for a new one or one deleted meanwhile, saves a
+  new training whose id every entry of the package takes as `templateId`. Deleting a package is
+  `removeTrainingsWithUndo` (one transaction, undo restores exactly these). A package reduced to one activity is a
+  single row in the diary and stays editable as a package.
 
 ## Search `/exercise?date&q&tab&scope[&into]` (`TrainingSearchPage.tsx`)
 
 - The mechanics of `/add` ([`food-search.md`](food-search.md)): tabs "Häufig · Kürzlich · Eigene", typing from 2
   characters searches everything, a tab filters, its X lifts the filter.
-- One list of saved trainings (`matchesTraining` on name and sports) and sports. "Häufig" = `trainingHistory`
-  suggestions (pinned first), then "Alle Sportarten" A to Z; "Kürzlich" by last date (`stats`); "Eigene" = saved
-  trainings ("Neues Training") and own sports ("Eigene Sportart", `CustomTypeDialog`). Typed text ends with "Eigene
-  Sportart „q“ anlegen".
-- A row opens the sport page or the saved training. A saved training shows `IconPinned`/`IconSavedItem` as `leading`;
-  there are no badges "Training" or "angepinnt".
+- One list of saved trainings (`matchesTraining` on name and sports) and sports (`trainingSearchRows`). "Häufig" =
+  every pinned saved training and pinned sport first (also never logged ones; among them `comparePinned`: uses
+  within `SUGGESTION_DAYS`, then the last logging, then the name), then the `trainingHistory` suggestions by score
+  without them, then "Alle Sportarten" A to Z without what stands above; "Kürzlich" lists a sport or saved training
+  exactly when it would without a pin, by last date (`stats`): the pin gives no priority there and removes nothing,
+  the mark still shows; "Eigene" = saved trainings ("Neues Training") and own sports ("Eigene Sportart anlegen",
+  `CustomTypeDialog`), each the pinned first, then by name (a pinned built-in sport is not added). Typed text: the
+  pinned matches first, then by use (`byUse`); it ends with "Eigene Sportart „q“ anlegen".
+- The order uses the pins as the list was shown (`usePinSnapshot`, taken again when the tab, the filter or the text
+  changes); the marks and the swipe use the live ones. A row pinned while the list shows keeps its place and moves
+  the next time the list opens (the history's own pinned-first ranking is ignored here for that reason).
+- Every row swipes like a food search row (`useRowSwipe`, no left side): right copies (a sport with the row's
+  duration and intensity, `sport`; a saved training with all its activities, `training`), a rest and a pull pins
+  (a sport as a `pins` record, a saved training through its field). The copy computes its kcal with the weight of
+  the search's day (`useTrainingWeight(date)`); pasting computes them again.
+- A row opens the sport page or the saved training. A saved training shows its picture as `leading` (`SavedPicture
+kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or training shows `PinMark` after the
+  name; there are no badges "Training" or "angepinnt". Unlike a food row there is no "+" at the end: a training is
+  logged on its page.
 - Ways in: the training card's "+", the dashed hint, the add sheet tile.
+- With `into` ("Aktivität hinzufügen" of the editor, `training:<id>`, or of a logged package, `tgroup:<id>`) only
+  sports are listed and the title is "Zu „<Name>“ hinzufügen" (a package's name as on its page).
 
 ## Sport page `/sport/$typeKey?date[&into]`, editing `/exercise-entry/$entryId` (`SportPage.tsx`)
 
 - `DurationField` (`components/DurationField.tsx`: a minute field and chips 10 to 120 min, no wheel), intensity
   (locked "Mittel" for an own sport), `TrainingKcal`, note.
 - Start values: the entry, else `last` of the sport, else 30 min moderate.
-- Footer "Eintragen · N kcal" (`useReturnToDiary`); with `into` "Hinzufügen"; editing "Änderungen übernehmen" plus
+- Editing: while duration and intensity equal the entry's, the page shows and keeps the entry's stored MET,
+  `weightKg` and `kcal` (a note only change writes neither). A changed duration or intensity computes with the
+  weight of the entry's day (`trainingWeight`), never with the weight stored at logging. Typed kcal stay.
+- Footer "Eintragen · N kcal" (`useReturnToDiary`); with `into` "Hinzufügen" (no kcal field: a saved training
+  always computes, a package computes on its page; `addActivityToTraining` or `addActivityToTrainingGroup`, then
+  `returnFromInto`); editing "Änderungen übernehmen" plus
   trash.
+- Head: [pin] [save] [trash]. The pin (`PinToggleButton`) pins the sport; on `/exercise-entry` what the diary row
+  pins (`trainingEntryPin`: its saved training while that exists, a deleted one restored first, else the sport; a
+  part of a package its sport, `trainingPartPin`).
 - Header save icon: `NameDialog`, a saved training of one activity, chip "Gespeichert als „…“"; the entry then carries
-  it. No save icon for a part of a package. No sport switch.
+  it. No save icon for a part of a package while another live activity shares its group; a lone part left (shown as
+  a single row) can be saved. No sport switch.
 
 ## Own kcal (`TrainingKcal`)
 
@@ -47,15 +92,40 @@ in [`steps.md`](steps.md).
   marked and "Berechneten Wert verwenden (N kcal)" resets.
 - No stored flag: an entry counts as computed when `isAutoTrainingKcal` (its kcal match
   `trainingKcal(met, weightKg, minutes)` to 1 kcal). Saved trainings always compute.
-- Marks "Standardgewicht" (no weight logged) and "nicht angerechnet" (setting) sit at the box.
+- Marks "Standardgewicht" and "nicht angerechnet" (setting) sit at the box. "Standardgewicht" shows exactly when
+  the kcal are computed with the standard weight because no weight exists at all: while logging, and on
+  `/exercise-entry` once duration or intensity changed.
+
+## Weight of the day
+
+- Computed kcal always use the weight of the entry's day: the latest weight on or before it; before the first
+  weighing the earliest one after it; without any weight the standard 75 kg (`DEFAULT_WEIGHT_KG`) with the mark
+  "Standardgewicht". One rule, shared `trainingWeight(weights, date)` (on `weightForDay`, live weights only), read
+  in pages through `useTrainingWeight(date)` (`hooks/data.ts`) and in write functions through
+  `readTrainingWeight(db, date)` (`db/entries.ts`, inside the caller's transaction).
+- Every write path uses it: the sport page, logging a saved training, the chips "Zuletzt" (read at the tap),
+  pasting and "Wie gestern" (`logCopiesWithUndo` reads the target day's weight itself), the assistant (a weight set
+  earlier in the same turn counts), editing on `/exercise-entry`. Display rows (search, `/trainings`, the editor's
+  "Verbrauch beim aktuellen Gewicht") use the same rule, so a shown number is what logging writes.
+- The result is stored on the entry (`weightKg`, `kcal`) and fixed: a weight entered, corrected or deleted later
+  never changes logged trainings; only editing the entry's duration or intensity recomputes it. `weightForDay` and
+  `useCurrentWeight` stay for what is not training kcal (profile, goals, forecasts). Steps have their own rule
+  ([`steps.md`](steps.md)).
 
 ## Logging a saved training `/trainings/$templateId?date` (`TrainingLogView.tsx`, like `MealLogView`)
 
 - `TrainingRow` per activity with the saved values, one open at a time. A change shows the badge "geändert"; a swipe
-  left or its X leaves one out today (one stays).
+  left („<Sport> für diesen Eintrag entfernen“, as "Meal eintragen") or its X leaves one out today (one stays). A
+  swipe right copies the activity with its values here and the weight of the day (`useRowSwipe().activity`), a rest
+  and a pull pins its sport; a pinned sport shows `PinMark` after its name.
+- Head, in the order of "Meal eintragen": [pin] [save] [pencil]; the pin (`PinToggleButton`, `trainingPin`) pins the
+  saved training.
+- A saved training with a photo shows it on top as "Meal eintragen" does: the first card, `SavedPicture
+kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
 - "Eintragen · N kcal" logs all as one group.
 - The save icon (active once something differs) opens `SaveTrainingDialog` ("„…“ aktualisieren" preselected, or "Als
-  neues Training speichern" with a name). The view is keyed by `updatedAt` and starts again from the saved values.
+  neues Training speichern" with a name; the new training takes the photo along). The view is keyed by `updatedAt`
+  and starts again from the saved values.
 - Pencil: the editor with `from=log`.
 
 ## Editor `/trainings/$templateId` (no date; `TrainingEditorPage.tsx`, like `MealEditor`)
@@ -63,17 +133,69 @@ in [`steps.md`](steps.md).
 - Device draft `db/trainingDraft.ts` (`kv` `trainingDraft:<id>`, `baseUpdatedAt` plus `ConflictBanner`). "Neues
   Training" = `startNewTraining`, an `isNew` draft without a record, dropped when left empty; only
   `saveTrainingDraft` writes.
-- Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo; the last one cannot be removed);
+- Photo first, exactly as in the meal editor (`RecordPhoto`, after a `ConflictBanner`): the tiles "Foto aufnehmen" /
+  "Aus Mediathek", or the photo with "Ändern" and the X. A pick is compressed (`compressImage`, preset `mealPhoto`)
+  and waits as bytes plus type under `kv` `trainingDraftPhoto:<id>`, the draft says `photo: 'pending'` (the X:
+  `remove` for a saved photo, else `keep`); "Speichern" stores it in `photos` (`storePhotoBytes`, in the
+  transaction of the record) and names it as `photoId`. A picked photo counts as a change (blocker, conflict,
+  a new training left with only a photo).
+- Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo; the last one cannot be removed; no left
+  swipe, like the meal editor's ingredient cards; a swipe right copies the activity, a rest and a pull pins its
+  sport, `PinMark` after a pinned sport; a sport deleted meanwhile neither copies nor pins);
   "Aktivität hinzufügen" = the search with `into=training:<id>` (`lib/into.ts`; the router accepts that target only on
   `/exercise` and `/sport`). The sport page appends with `addActivityToTraining` and `returnFromInto`.
-- Switches "Anpinnen" and "Verbrauch beim aktuellen Gewicht".
+- "Verbrauch beim aktuellen Gewicht". No pin switch and no header pin (pinning is the list rows and the pages that
+  log): the draft has no `pinned` (a draft of an older app version that still carries it is read without it) and
+  saving never changes the pin.
 - Saving closes (`goBackOr`); the blocker lets the way to the search through. Renaming renames old entries; their
   values never change.
 
 ## `/trainings`
 
-"Neues Training", pinned first then by name (`sortTrainings`, the same leading sign as the search); a swipe deletes
-into the trash (trash rows use `trainingSummary`).
+"Neues Training", pinned first then by name, the twin of `/meals` (`saved-lists-twin.test.tsx`): the order uses
+the pins as the page opened (`usePinSnapshot`), so a row pinned or unpinned here moves on the next visit; the same
+picture and pin mark as the search. A swipe left deletes into the trash (trash rows use `trainingSummary` and show the
+same `SavedPicture` as a meal's trash row); a swipe
+right copies the training with all its activities (weight of today), a rest and a pull pins or unpins it.
+
+## Logged package `/diary-training/$groupId?date` (`features/diary/DiaryTrainingPage.tsx`, like `DiaryGroupPage`)
+
+- Edits only the package's entries, never the saved training, except through its save icon. Built like the diary
+  group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft, own sports and the
+  day's weight, nothing while it reads; no live entry: `NotFoundPage` "Eintrag nicht gefunden"; a stale draft without
+  changes is dropped, one with changes gets `ConflictBanner`; the form is keyed by the draft's base and writes
+  through to `kv` on every change.
+- Title: the saved training's current name (deleted ones included), else the sports (`trainingGroupTitle`); no name
+  field. `back="/"`, no tab bar.
+- Head: [pin] [`IconSaveForReuse` "Als Training speichern"] [red `IconDelete` "Training löschen"], the order of the
+  meal group page. The pin (`PinToggleButton`, `trainingGroupPin`) pins the package's saved training (its field
+  `pinned`); a deleted one is restored first (a purged one saved anew from the activities). The trash deletes all
+  activities with `removeTrainingsWithUndo` („„<Titel>“ gelöscht“) and leaves to the diary of the day.
+- `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
+  (`removeKind="delete"`, the last one disabled; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it
+  back at its place), one open at a time, the first at the start; in it `TrainingFields` (intensity locked for an own
+  or deleted sport, its MET from `entryTypeOption`) and `TrainingKcal`: an unchanged activity shows its stored kcal,
+  MET and weight; a changed duration or intensity computes with the weight of the package's day (`itemKcal`); typed
+  kcal stay. Marks "Standardgewicht" (a changed activity, no weight at all) and "nicht angerechnet" (setting).
+  The head line of each activity swipes right like the training editor's: copy (one training with the row's
+  values and the day's kcal) and pin its sport (`useRowSwipe(pins, { weightKg }).activity`); a deleted own sport
+  and an activity without a valid duration neither copy nor pin.
+- Footer "Änderungen übernehmen" (disabled while unchanged or an activity holds no valid duration or refused kcal;
+  `useSubmitting`, busy): `saveTrainingGroupDraft`, toast „Änderungen übernommen“, or „Den Eintrag gibt es nicht mehr“
+  when the package is gone; then the page closes.
+- "Als Training speichern": `SaveTrainingDialog` with "„…“ aktualisieren" preselected while the saved training exists
+  and is not deleted, else only a new training with a name (the title prefilled); `saveTrainingGroupAsTraining`,
+  toast „„…“ gespeichert“, the page closes. A package whose saved training was changed or deleted stays editable.
+- "Aktivität hinzufügen" (`DashedAddButton` under the rows, as in the editor): the search with
+  `into=tgroup:<groupId>` and the package's day (`lib/into.ts`, accepted only on `/exercise` and `/sport`); the
+  sport page's "Hinzufügen" appends through `addActivityToTrainingGroup` (a draft started from the entries when
+  there is none; „Den Eintrag gibt es nicht mehr“ when the package is gone) and returns with `returnFromInto`
+  (fallback: `openTarget` opens the page). Back on the page the new activity (the last, without an entry yet) is
+  open and the page is changed; its kcal compute with the weight of the package's day. "Änderungen übernehmen"
+  writes it as a new entry of the package (its `groupId` and saved training, after its last activity, the day
+  renumbered); discarding drops it.
+- Leaving with changes: `useBlocker` plus `DiscardDialog apply` (`canSave` only while valid); the way to the
+  training search with this package's `into` passes.
 
 ## Diary training card (`ExerciseCard`)
 
@@ -85,18 +207,32 @@ into the trash (trash rows use `trainingSummary`).
   sensors via `useDragSensors`, `DragStateProvider` for `useDiaryDrag`). `reorderTrainings` (`db/entries.ts`, keys
   `trainingRowKey`) rewrites `loggedAt` from the day's smallest value, only changed entries, with an undo toast.
   `loggedAt` is the only order key.
-- Packages: `groupTrainingEntries` (shared; a group needs two live entries) renders a package as one row (title: the
-  saved training's current name, else its sports, `trainingGroupTitle`). "N Aktivitäten · 75 Min." opens the parts,
-  each a link to `/exercise-entry/$id` with its own swipe; the last row is "Alle N Aktivitäten löschen".
+- Packages: `groupTrainingEntries` (shared; a group needs two live entries) renders a package as the library's
+  `GroupRow` ([`diary.md`](diary.md), the same row as a meal group): title the saved training's current name, else
+  its sports (`trainingGroupTitle`), the right column its kcal "+N" (`TrainingGroupKcal`). A tap on the row opens the
+  package's page (`/diary-training/$groupId?date`, above); only "N Aktivitäten · 75 Min. ⌄" (`activitiesLabel`)
+  opens and closes the parts, each a `GroupPart` linking to `/exercise-entry/$id` with its own swipe (delete, copy
+  as a single training of its sport, without `groupId` and `templateId`; pin its sport).
+  The open state lasts for the session like a meal group's (`lib/expandedGroups.ts`). The open list has no delete row;
+  the package goes by the swipe or the trash on its page. The whole `li` (head and opened parts) is the
+  `SortableRow`, so `GroupRow` gets no `wrapHead` here.
 - Swipe left deletes a row or package in one transaction with undo (`removeTrainingsWithUndo`); swipe right copies it
   (`copyTrainingToClipboard`, `TrainingClipboard` in the same `kv` key as food; `trainingClipboardDetail` says "N
-  Trainings" for several rows).
+  Trainings" for several rows); a rest and a further pull pins for the search (one `usePinAction(usePinIndex())`
+  per card, only once the saved trainings are read): a single training its saved training while that exists
+  (`trainingEntryPin`), else its sport; a package its saved training (`trainingGroupPin`); a row whose saved
+  training was deleted restores it first. A pinned row shows `PinMark` after its title (`ExerciseRowBody pinned`,
+  `GroupRow pinned`). A row logged from a saved training that still exists shows its `SavedPicture
+kind="training"` before the title (photo or dumbbell), in the place of a meal group's photo; the steps row has no
+  copy, no pin and no picture.
 - Pasting and "Wie gestern" (the first chip of an empty card while the day before has trainings, and the ⋯ menu) log
   `copiesOf(parts, weight of the day)` (`logCopiesWithUndo`): computed kcal again, typed kcal kept, a package as a new
   group.
-- `TrainingSuggestions` ("Zuletzt", `TrainingChip`) below: pinned first. A sport logs the values of its last entry, a
+- `TrainingSuggestions` ("Zuletzt", `TrainingChip`) below: pinned first (pinned saved trainings, also never logged
+  ones, and pinned sports that were logged in the window: a sport needs its last values). A sport logs the values of its last entry, a
   saved training its saved activities (all as one group; undo deletes all).
 - `trainingHistory` (`db/trainingSuggestions.ts`, 60 days, frequency and recency, same weekday higher) counts a saved
   training once per logging (`groupId`); entries of a deleted one count for their sport. `last` per sport (parts
   included), `stats` per key for "N× eingetragen" and "Kürzlich".
-- `ExerciseRowBody` and `TrainingGroupRowBody` also build the shared day image (packages closed).
+- `ExerciseRowBody` and, for a package, the library's `GroupRowBody` (with `activitiesLabel` and `TrainingGroupKcal`)
+  also build the shared day image (packages closed, the saved training's picture as a data URL, no pin mark).

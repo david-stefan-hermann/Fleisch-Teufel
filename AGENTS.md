@@ -141,8 +141,9 @@ new building block) in the same change. Decisions are written as rules, not as h
   `applyLogTarget` inside it ([`docs/features/diary-meals.md`](docs/features/diary-meals.md)).
 - **Images**: in IndexedDB as `ArrayBuffer` plus type (`photos.bytes`, the `aiPhotos` table), never Blobs in records
   that get rewritten (WebKit breaks them). Compress every image before storing or sending (`compressImage` in
-  `features/ai/image.ts`). Meal photos: `db/photos.ts` (device store, upload in `SyncEngine.push`),
-  `components/MealPhoto.tsx`, API `routes/photos.ts`.
+  `features/ai/image.ts`). Meal and saved training photos (`meals.photoId`,
+  `exerciseTemplates.photoId`): `db/photos.ts` (device store, upload in `SyncEngine.push`),
+  `components/MealPhoto.tsx`, `SavedPicture`, `RecordPhoto`, API `routes/photos.ts`.
 - **Object URLs** for blobs only via `useObjectUrl(blob, key)` (`components/MealPhoto.tsx`), never
   `useMemo(URL.createObjectURL)`.
 - **Numbers and dates** via `lib/format.ts` (`Intl`, German); number input follows the design system.

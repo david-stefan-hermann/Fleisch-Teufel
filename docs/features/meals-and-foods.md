@@ -11,11 +11,25 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 - "Neues Meal" on `/meals` (`startNewMeal`): a draft with `isNew`, no record until "Speichern" with a name and an
   ingredient; left without input it is dropped.
-- `/meals/$mealId` with `date` and `meal` logs (`MealLogView`): a swipe or the X at its end leaves an ingredient out
-  of this entry only, with undo. Without them the page edits (`MealEditor`).
+- `/meals/$mealId` with `date` and `meal` logs (`MealLogView`, the photo on top as `SavedPicture size="hero"`): a swipe
+  (the X behind the row, `leftKind="leaveOut"`) or the X at its end leaves an ingredient out of this entry only, with
+  undo; a right swipe copies the ingredient at the amount the view would log and pins its food. Its header pin
+  (`PinToggleButton`) pins the meal. Without `date`/`meal` the page edits (`MealEditor`, its photo card
+  `RecordPhoto`, no header pin). A saved meal's picture in lists is `SavedPicture kind="meal"` (named "Meal").
+- `/meals`: pinned first, then by name (as `/trainings`); the order settles when the page opens
+  (`usePinSnapshot`), the mark (`PinMark`) shows at once. A right swipe copies the meal at 1× as a group with its
+  photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
+- `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; no
+  left swipe (deleting is in the editor).
+- Ingredient cards (meal editor, AI review; `MealItemCard swipe`, `IngredientCard onCopy pin pinned`) copy the
+  ingredient as it is and pin its food on their head; an estimate pins by saving an own food first.
 - The editor writes a device draft (`db/mealDraft.ts`, `kv`); only `saveMealDraft` touches the synced record.
   `addItemToMeal` (food search `into=meal:`) appends to the draft. The draft carries `baseUpdatedAt`
   (`ConflictBanner`).
+- Removing an ingredient (the red trash of `IngredientCard`, the last one stays) is `useRemoveWithUndo`
+  (`hooks/useRemoveWithUndo.ts`, shared with the diary group editor and the AI review): gone at once, toast
+  „„…“ entfernt“ with undo, which puts it back at its place in the draft as it is then (later edits stay). The undo
+  lives as long as the form: saving, deleting, discarding or a remount ("Neu laden") close the toast.
 - Ingredients show `NutrientsDisclosure` ("Nährwerte", collapsed). "Meal eintragen" opens one ingredient row at a
   time.
 - Naming in the UI: "Meals" and "Trainings", never "Gespeicherte Meals" / "Gespeicherte Trainings".
@@ -39,3 +53,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   top of the generic `PhotoCaptureSheet`; both on `FullscreenOverlay`). A field filled from outside flashes with
   `.field-flash`. The barcode duplicate hint is informational only.
 - The label reading is described in [`ai-analysis.md`](ai-analysis.md).
+- Leaving with changes asks with `DiscardDialog` through a router blocker, like the meal and training editors (new
+  and existing foods): only when something differs from what the form opened with (a prefilled new form left
+  untouched leaves without a question; a filled label counts as a change); "Speichern" is off while a field holds a
+  refused value. Saving and deleting leave without asking. A removed portion has its own undo ("„…“ gelöscht").

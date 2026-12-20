@@ -32,4 +32,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 - A trash row (`TrashLines`) has two grey lines: what the record held (cut off when too long), then "gelöscht am
   <Tag>" (`deletedOn`, the year only when not this year's) on a line of its own. A photo's title is only its day; its
   time stands in the first line beside the pose. Photos are blurred until revealed.
-- Saved training rows use `trainingSummary`.
+- Meal and saved training rows show their `SavedPicture` (photo or placeholder); saved training rows use
+  `trainingSummary`.
+- Pins are never in the trash (unpinning tombstones the pin record). A meal, saved training or own food a pin saved
+  is purged when that pin is undone, so it never shows here; a pin that restores a deleted meal or training takes it
+  out of the trash.

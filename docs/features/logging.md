@@ -61,7 +61,9 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 - "Analysieren" is missing only when the AI is off on the server; offline the description is queued. The review
   replaces the form step in the history.
 - `/quick-add` only edits a quick entry (same fields, full text, "Änderungen übernehmen", no analysis; the entry stays
-  in its meal). Without `entryId` it redirects to `/photo?form=1`.
+  in its meal). Without `entryId` it redirects to `/photo?form=1`. Its head is [pin] [trash]: the pin
+  (`PinToggleButton`, `entryPin`) saves the entry as an own food and pins it, as the diary row's swipe; an entry that
+  is no quick entry any more (pinned here or elsewhere) redirects to its food page `/entry/$entryId`.
 - Copies of a quick entry keep the note (`entryToItem`: clipboard, "Wie gestern", suggestions); ingredients of a meal
   or group never carry one.
 
@@ -91,6 +93,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   diary (`lib/into.ts`; return via `rememberIntoStart`/`returnFromInto`).
 - On `/meals/$mealId`, `MealLogView` adds the saved meal's kept, scaled ingredients one by one via
   `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft`; the meal being edited is not listed.
-- `into=training:<id>` belongs to trainings ([`trainings.md`](trainings.md)); the router accepts it only on
-  `/exercise` and `/sport`, the food search parses with `parseFoodInto`.
+- The header pin (`PinToggleButton`) of `/food/$foodId` and of "Meal eintragen" stays with a target: it pins the
+  food or the meal for the searches and adds nothing.
+- `into=training:<id>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
+  router accepts them only on `/exercise` and `/sport`, the food search parses with `parseFoodInto`.
 - AI review state lives in `aiQueue.draft`; the open review is `/photo?review=`.
