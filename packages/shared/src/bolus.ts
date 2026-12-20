@@ -399,7 +399,11 @@ export interface BolusGlucoseRow {
   action: string;
 }
 
-/** The rows by glucose (mmol/l) and trend for a class: the three bands first, then notes. */
+/**
+ * The rows by glucose (mmol/l) and trend for a class: the three bands first, the highest glucose on top
+ * (steady, falling, low; an order of display, not a rule value), then notes. Everything else is keyed by
+ * `glucose`, never by the position.
+ */
 export function bolusGlucoseRows(
   b: Pick<FrozenBolus, 'leadMin' | 'extendedMin' | 'drink'>,
   rules: BolusRules,
@@ -408,13 +412,10 @@ export function bolusGlucoseRows(
   const falling = bolusGlucoseLead('falling', b.leadMin, rules);
   const rows: BolusGlucoseRow[] = [
     {
-      glucose: 'low',
-      condition: `unter ${mmol(g.lowMmol)}`,
-      arrows: null,
-      action:
-        g.lowBolusFromMmol === undefined
-          ? 'erst essen, dann bolen'
-          : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
+      glucose: 'steady',
+      condition: `über ${mmol(g.steadyFromMmol)} und`,
+      arrows: 'steady',
+      action: bolusLead(bolusGlucoseLead('steady', b.leadMin, rules)!),
     },
     {
       glucose: 'falling',
@@ -423,10 +424,13 @@ export function bolusGlucoseRows(
       action: falling === 0 ? 'direkt' : `höchstens ${falling} Min.`,
     },
     {
-      glucose: 'steady',
-      condition: `über ${mmol(g.steadyFromMmol)} und`,
-      arrows: 'steady',
-      action: bolusLead(bolusGlucoseLead('steady', b.leadMin, rules)!),
+      glucose: 'low',
+      condition: `unter ${mmol(g.lowMmol)}`,
+      arrows: null,
+      action:
+        g.lowBolusFromMmol === undefined
+          ? 'erst essen, dann bolen'
+          : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
     },
   ];
   if (b.extendedMin > 0)

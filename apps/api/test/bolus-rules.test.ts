@@ -131,12 +131,20 @@ describe('bolus advice v1', () => {
 });
 
 describe('glucose rows', () => {
+  it('shows the highest glucose first: steady, falling, low, then the notes', () => {
+    for (const rules of BOLUS_RULES) {
+      const rows = bolusGlucoseRows({ leadMin: 10, extendedMin: 60, drink: true }, rules);
+      expect(rows.slice(0, 3).map((r) => r.glucose)).toEqual(['steady', 'falling', 'low']);
+      expect(rows.slice(3).every((r) => r.glucose === null)).toBe(true);
+    }
+  });
+
   it('fatty: direct, plus the cancel row', () => {
     const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v1);
     expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
-      ['low', 'unter 3,9', 'erst essen, dann bolen'],
-      ['falling', '3,9 bis 5,6 oder', 'direkt'],
       ['steady', 'über 5,6 und', 'direkt'],
+      ['falling', '3,9 bis 5,6 oder', 'direkt'],
+      ['low', 'unter 3,9', 'erst essen, dann bolen'],
       [null, 'fällt während der Verzögerung', 'Verzögerung abbrechen'],
     ]);
   });
@@ -144,9 +152,9 @@ describe('glucose rows', () => {
   it('a drink: at most 5 minutes when low or falling, plus the drinking row', () => {
     const rows = bolusGlucoseRows({ leadMin: 15, extendedMin: 0, drink: true }, v1);
     expect(rows.map((r) => r.action)).toEqual([
-      'erst essen, dann bolen',
-      'höchstens 5 Min.',
       '15 Min.',
+      'höchstens 5 Min.',
+      'erst essen, dann bolen',
       'über die Trinkdauer verzögern',
     ]);
   });
@@ -163,9 +171,9 @@ describe('rules version 2', () => {
   it('says when to bolus after eating first, and what to do with a forgotten bolus', () => {
     const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v2);
     expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
-      ['low', 'unter 3,9', 'erst essen, bolen ab 5,6 oder steigend'],
-      ['falling', '3,9 bis 5,6 oder', 'direkt'],
       ['steady', 'über 5,6 und', 'direkt'],
+      ['falling', '3,9 bis 5,6 oder', 'direkt'],
+      ['low', 'unter 3,9', 'erst essen, bolen ab 5,6 oder steigend'],
       [null, 'fällt während der Verzögerung', 'Verzögerung abbrechen'],
       [null, 'vergessen, bis 30 Min. nach Essbeginn', 'alle KH'],
       [null, 'vergessen, 30 bis 60 Min.', 'halbe KH'],
@@ -212,9 +220,9 @@ describe('rules version 4', () => {
 
   it('the rows start at 4.3', () => {
     const rows = bolusGlucoseRows({ leadMin: 10, extendedMin: 0, drink: false }, v4);
-    expect(rows.slice(0, 2).map((r) => [r.condition, r.action])).toEqual([
-      ['unter 4,3', 'erst essen, bolen ab 5,6 oder steigend'],
+    expect(rows.slice(1, 3).map((r) => [r.condition, r.action])).toEqual([
       ['4,3 bis 5,6 oder', 'höchstens 5 Min.'],
+      ['unter 4,3', 'erst essen, bolen ab 5,6 oder steigend'],
     ]);
   });
 });
