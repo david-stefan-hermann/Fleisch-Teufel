@@ -48,6 +48,14 @@ Annabell Kästner, traced with potrace (`fill="currentColor"`); the seamless til
 color) is built from them by `konzept/fleisch-teufel.py` there. They live in `apps/web/src/assets/teufel/` and are
 **not** MIT: all rights reserved, see `apps/web/src/assets/teufel/LICENSE`.
 
+Source of the drawings: `icons-neu/` of the shared Avernus base (Nextcloud `Media/Avernus Corporate
+Design/Arbeitsstand/icons-neu/`, mirrored in `/projects/Server Sachen/corporate-design/icons-neu/`). All 59 are in
+the folder (2026-12-18; 24 of them are motifs the guide keeps for Avernus: server, network, lock, weather, signs).
+Their checksums, together with `muster-kachel.svg`, are in `docs/logo/teufel-icons.sha256` (output of
+`sha256sum *.svg` in the folder, sorted by name): check a copy with `sha256sum -c` there.
+
 Never edit, never optimise (no svgo or similar), copy byte for byte from the corporate design sources and check
-with `sha256sum`. The app shows the icons only through `TeufelIcon` (`apps/web/src/lib/teufelIcons.ts`) and the
-pattern only through `.page-pattern` (`apps/web/src/index.css`).
+with `sha256sum`. The app shows the icons only through `TeufelIcon` (`apps/web/src/lib/teufelIcons.ts`, one
+`import.meta.glob` with `?url&no-inline`, so every drawing stays a file of its own and is loaded only when a mask
+shows it; the service worker precaches them like every `svg`) and the pattern only through `.page-pattern`
+(`apps/web/src/index.css`). They appear only on `/more`, in the pattern and in the gallery `/design`.

@@ -1,43 +1,138 @@
 /**
  * The devil drawings by Annabell Kästner (all rights reserved, `assets/teufel/LICENSE`): the one place that
- * imports them. Show them only through `TeufelIcon`. Vite inlines the files under 4 kB as URL-encoded
- * data URIs (with spaces and single quotes), so a CSS `url()` always needs double quotes.
+ * loads them. All 59 drawings of the corporate design are in `assets/teufel/`, copied byte for byte
+ * (checksums in `docs/logo/teufel-icons.sha256`); they appear only on `/more` and in the pattern until the
+ * user decides otherwise, and only through `TeufelIcon`. `?no-inline` keeps every drawing a file of its
+ * own (the JS carries only the URLs); a CSS `url()` takes the URL in double quotes all the same.
  */
-import asche1 from '@/assets/teufel/asche-1.svg';
-import auge1 from '@/assets/teufel/auge-1.svg';
-import augePyramide1 from '@/assets/teufel/auge-pyramide-1.svg';
-import blitz1 from '@/assets/teufel/blitz-1.svg';
-import daemonenschaedel1 from '@/assets/teufel/daemonenschaedel-1.svg';
-import dreizack1 from '@/assets/teufel/dreizack-1.svg';
-import flamme1 from '@/assets/teufel/flamme-1.svg';
-import fluegel5 from '@/assets/teufel/fluegel-5.svg';
-import hoerner1 from '@/assets/teufel/hoerner-1.svg';
-import kohle1 from '@/assets/teufel/kohle-1.svg';
-import ouroboros1 from '@/assets/teufel/ouroboros-1.svg';
-import pyramide1 from '@/assets/teufel/pyramide-1.svg';
-import sanduhr1 from '@/assets/teufel/sanduhr-1.svg';
-import schluessel1 from '@/assets/teufel/schluessel-1.svg';
-import schwert2 from '@/assets/teufel/schwert-2.svg';
-import wolke1 from '@/assets/teufel/wolke-1.svg';
+const FILES = import.meta.glob<string>('../assets/teufel/*-[0-9].svg', {
+  query: '?url&no-inline',
+  import: 'default',
+  eager: true,
+});
 
-export const TEUFEL_ICONS = {
-  'asche-1': asche1,
-  'auge-1': auge1,
-  'auge-pyramide-1': augePyramide1,
-  'blitz-1': blitz1,
-  'daemonenschaedel-1': daemonenschaedel1,
-  'dreizack-1': dreizack1,
-  'flamme-1': flamme1,
-  'fluegel-5': fluegel5,
-  'hoerner-1': hoerner1,
-  'kohle-1': kohle1,
-  'ouroboros-1': ouroboros1,
-  'pyramide-1': pyramide1,
-  'sanduhr-1': sanduhr1,
-  'schluessel-1': schluessel1,
-  'schwert-2': schwert2,
-  'wolke-1': wolke1,
-} satisfies Record<string, string>;
+/** File names of the drawings without the extension (a test checks it against the folder). */
+export const TEUFEL_ICON_NAMES = [
+  'asche-1',
+  'asche-2',
+  'auge-1',
+  'auge-pyramide-1',
+  'ausrufezeichen-1',
+  'blitz-1',
+  'blitz-2',
+  'cd-1',
+  'daemonenschaedel-1',
+  'datenbank-1',
+  'datenbank-2',
+  'dreizack-1',
+  'erde-1',
+  'festplatte-1',
+  'flamme-1',
+  'flamme-2',
+  'flamme-3',
+  'fluegel-1',
+  'fluegel-2',
+  'fluegel-3',
+  'fluegel-4',
+  'fluegel-5',
+  'fragezeichen-1',
+  'globus-1',
+  'heiligenschein-1',
+  'heiligenschein-2',
+  'hoellenhund-1',
+  'hoellentor-1',
+  'hoerner-1',
+  'hoerner-2',
+  'hoerner-3',
+  'kette-1',
+  'kohle-1',
+  'netzwerk-1',
+  'netzwerkbuchse-1',
+  'netzwerkstecker-1',
+  'ouroboros-1',
+  'pyramide-1',
+  'rack-1',
+  'sanduhr-1',
+  'schaedel-1',
+  'schaedel-2',
+  'schild-1',
+  'schild-2',
+  'schloss-1',
+  'schloss-2',
+  'schluessel-1',
+  'schwert-1',
+  'schwert-2',
+  'server-1',
+  'server-2',
+  'server-tower-1',
+  'stecker-1',
+  'stecker-2',
+  'usb-1',
+  'wind-1',
+  'wolke-1',
+  'wolke-2',
+  'wolke-3',
+] as const;
 
-/** File names of the drawings without the extension. */
-export type TeufelIconName = keyof typeof TEUFEL_ICONS;
+export type TeufelIconName = (typeof TEUFEL_ICON_NAMES)[number];
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.svg'.length);
+
+export const TEUFEL_ICONS = Object.fromEntries(
+  Object.entries(FILES).map(([path, url]) => [nameOf(path), url]),
+) as Record<TeufelIconName, string>;
+
+/** The 20 drawings of the page pattern (`MUSTER_FT` of the corporate design, `muster-kachel.svg`). */
+export const PATTERN_ICON_NAMES = [
+  'flamme-1',
+  'flamme-2',
+  'flamme-3',
+  'kohle-1',
+  'hoerner-1',
+  'hoerner-2',
+  'hoerner-3',
+  'fluegel-5',
+  'fluegel-1',
+  'heiligenschein-1',
+  'blitz-1',
+  'schwert-2',
+  'dreizack-1',
+  'daemonenschaedel-1',
+  'pyramide-1',
+  'auge-pyramide-1',
+  'auge-1',
+  'sanduhr-1',
+  'ouroboros-1',
+  'schluessel-1',
+] as const satisfies readonly TeufelIconName[];
+
+/**
+ * Motifs the corporate design guide keeps for Avernus (server, network, lock, weather, signs): in the
+ * folder, shown only in the gallery.
+ */
+export const AVERNUS_ICON_NAMES = [
+  'ausrufezeichen-1',
+  'cd-1',
+  'datenbank-1',
+  'datenbank-2',
+  'erde-1',
+  'festplatte-1',
+  'fragezeichen-1',
+  'globus-1',
+  'netzwerk-1',
+  'netzwerkbuchse-1',
+  'netzwerkstecker-1',
+  'rack-1',
+  'schloss-1',
+  'schloss-2',
+  'server-1',
+  'server-2',
+  'server-tower-1',
+  'stecker-1',
+  'stecker-2',
+  'usb-1',
+  'wind-1',
+  'wolke-1',
+  'wolke-2',
+  'wolke-3',
+] as const satisfies readonly TeufelIconName[];
