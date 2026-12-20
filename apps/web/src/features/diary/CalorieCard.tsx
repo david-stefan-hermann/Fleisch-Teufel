@@ -1,6 +1,7 @@
 import { get, N, type DaySummary } from '@ft/shared';
 import { useState } from 'react';
-import { FooterRow, RowButton, TextLink } from '@/components/tappable';
+import { DisclosureRow, RowButton, TextLink } from '@/components/tappable';
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { Section, SectionBody } from '@/components/Page';
 import { CalorieRing } from '@/components/CalorieRing';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
@@ -18,6 +19,7 @@ export function CalorieCard({
 }) {
   const t = summary.targets;
   const [open, setOpenState] = useState(readOpen);
+  const [microsOpen, setMicrosOpen] = useState(true);
   const [sources, setSources] = useState(false);
   const setOpen = (o: boolean) => {
     setOpenState(o);
@@ -25,34 +27,39 @@ export function CalorieCard({
   };
   return (
     <Section aria-label="Kalorienübersicht des Tages">
-      {/* The whole overview is the tap target that opens or closes the details (closed: the three target
-          bars, open: the nutrient overview replaces them); the foot row is the same switch in words. */}
-      <RowButton
-        aria-expanded={open}
-        aria-controls="day-details"
-        onClick={() => setOpen(!open)}
-        className="block p-4"
-      >
-        <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} bars={!open} />
-      </RowButton>
-      {open && (
-        <SectionBody id="day-details" divided className="gap-3">
-          <NutrientBreakdown
-            variant="day"
-            nutrients={summary.food}
-            targets={t}
-            kcalBudget={summary.budgetKcal}
-            showMicroSources={sources}
-            defaultMicrosOpen
-          />
-          <TextLink tone="quiet" onClick={() => setSources(!sources)}>
-            {sources ? 'Quellen ausblenden' : 'Woher kommen die Zielwerte?'}
-          </TextLink>
-        </SectionBody>
-      )}
-      <FooterRow icon="down" aria-expanded={open} aria-controls="day-details" onClick={() => setOpen(!open)}>
-        {open ? 'Weniger' : 'Nährstoffe'}
-      </FooterRow>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        {/* The whole overview is the tap target that opens or closes the details (closed: the three target
+            bars, open: the nutrient overview replaces them); the "Nährstoffe" row under it is the same
+            switch in words and keeps its place above what it opens, like "Weitere Nährstoffe". */}
+        <RowButton
+          aria-expanded={open}
+          aria-controls="day-details"
+          onClick={() => setOpen(!open)}
+          className="block p-4"
+        >
+          <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} bars={!open} />
+        </RowButton>
+        <DisclosureRow className="border-t border-border/70 px-4">Nährstoffe</DisclosureRow>
+        <CollapsibleContent>
+          <SectionBody id="day-details" className="gap-3 pt-1">
+            <NutrientBreakdown
+              variant="day"
+              nutrients={summary.food}
+              targets={t}
+              kcalBudget={summary.budgetKcal}
+              showMicroSources={sources}
+              microsOpen={microsOpen}
+              onMicrosOpenChange={setMicrosOpen}
+            />
+            {/* Belongs to the micro targets: only while "Weitere Nährstoffe" is open, right under them. */}
+            {microsOpen && (
+              <TextLink tone="quiet" onClick={() => setSources(!sources)}>
+                {sources ? 'Quellen ausblenden' : 'Woher kommen die Zielwerte?'}
+              </TextLink>
+            )}
+          </SectionBody>
+        </CollapsibleContent>
+      </Collapsible>
     </Section>
   );
 }
