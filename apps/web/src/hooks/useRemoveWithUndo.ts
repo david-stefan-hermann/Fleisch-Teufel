@@ -10,9 +10,11 @@ export function reinsertAt<T>(items: readonly T[], index: number, item: T): T[] 
 
 /**
  * Removing a part of an editor's draft (an ingredient of the meal editor, the diary group editor or the
- * AI review; an activity of the training editor): the part leaves the list at once and the toast
- * „„…“ entfernt“ with "Rückgängig" puts it back at its place, into the draft as it is then (edits made
- * after the removal stay). Nothing is saved here: `put` writes the list into the page's draft.
+ * AI review; an activity of the training editor or the package page) or leaving one out of a logging
+ * ("Meal eintragen", "Training eintragen"): the part leaves the list at once and the toast „„…“ entfernt“
+ * with "Rückgängig" puts it back at its place, into the list as it is then (edits made after the removal
+ * stay). Every part can go, the last one too: the page disables what needs a part. Nothing is saved
+ * here: `put` writes the list into the page's draft or state.
  *
  * The undo lives only as long as the form: unmounting it (saved, deleted, left, remounted after
  * "Neu laden") closes those toasts, and `dismiss()` closes them before the page leaves by itself, so

@@ -10,7 +10,7 @@ import {
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { IconEdit, IconSaveForReuse } from '@/components/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
@@ -24,6 +24,7 @@ import { trainingPin } from '@/db/pins';
 import { trainingKey } from '@/db/trainingSuggestions';
 import { useSettings, useToday, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
@@ -62,9 +63,9 @@ const changed = (r: Row) =>
 /**
  * "Training eintragen" of a saved training (`/trainings/$templateId?date`), like "Meal eintragen":
  * the activities with the saved values, one open to change it for this entry only ("geändert" at the
- * row), swipe left leaves one out today, swipe right copies one (its values here) and a rest and a pull
- * pins its sport. "Eintragen" logs all as one group. The photo stands on top as on "Meal eintragen"
- * (`SavedPicture size="hero"`, only when there is one). The head, in the order of "Meal eintragen": the pin
+ * row), swipe left or the X leaves one out today (the last one too, then logging waits), swipe right
+ * copies one (its values here) and a rest and a pull pins its sport. "Eintragen" logs all as one group.
+ * The photo stands on top as on "Meal eintragen" (`SavedPicture size="hero"`, only when there is one). The head, in the order of "Meal eintragen": the pin
  * of the saved training (`PinToggleButton`), the save icon (active once something differs: updating the
  * saved training or saving a new one) and the pencil to the editor.
  */
@@ -128,16 +129,9 @@ function TrainingLogForm({
   const [open, setOpen] = useState<number | null>(0);
   const [saveOpen, setSaveOpen] = useState(false);
   const { busy, run } = useSubmitting();
-  // "Rückgängig" of a left-out activity belongs to this page: once it is gone the toast goes too.
-  // Every open one (as "Meal eintragen"), not only the last.
-  const undoToasts = useRef(new Set<string | number>());
-  useEffect(() => {
-    const ids = undoToasts.current;
-    return () => {
-      for (const id of ids) notify.dismiss(id);
-      ids.clear();
-    };
-  }, []);
+  // Leaving out is the removal of every editor (`useRemoveWithUndo`, as "Meal eintragen"): gone at once,
+  // „„…“ entfernt“ with "Rückgängig" back at its place; its toasts close when the page goes.
+  const leaveOut = useRemoveWithUndo<Row>(rows, setRows);
 
   const kept = rows;
   const update = (index: number, patch: Partial<Row>) =>
@@ -160,15 +154,9 @@ function TrainingLogForm({
     }));
 
   function exclude(index: number) {
-    if (kept.length <= 1) return;
-    const row = kept.find((r) => r.index === index)!;
-    setRows(kept.filter((r) => r.index !== index));
+    const at = kept.findIndex((r) => r.index === index);
     if (open === index) setOpen(null);
-    const id = notify.undo(`„${row.type.name}“ entfernt`, () => {
-      undoToasts.current.delete(id);
-      setRows((rs) => [...rs, row].sort((a, b) => a.index - b.index));
-    });
-    undoToasts.current.add(id);
+    leaveOut.remove(at, kept[at]!.type.name);
   }
 
   async function log() {
@@ -239,7 +227,7 @@ function TrainingLogForm({
           />
         </Section>
       )}
-      <Section title="Aktivitäten" subtitle={formatDuration(totalMinutes)}>
+      <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
         <ul className="divide-y divide-border/70">
           {kept.map((r) => (
             <li key={r.index}>
@@ -253,15 +241,10 @@ function TrainingLogForm({
                 onRemove={() => exclude(r.index)}
                 removeKind="leaveOut"
                 removeLabel={`„${r.type.name}“ weglassen`}
-                removeDisabled={kept.length <= 1}
-                onSwipe={
-                  kept.length > 1
-                    ? {
-                        label: `${r.type.name} für diesen Eintrag entfernen`,
-                        onDelete: () => exclude(r.index),
-                      }
-                    : undefined
-                }
+                onSwipe={{
+                  label: `${r.type.name} für diesen Eintrag entfernen`,
+                  onDelete: () => exclude(r.index),
+                }}
                 {...swipe.activity(r.type, {
                   minutes: r.minutes ?? r.saved.minutes,
                   intensity: r.intensity,

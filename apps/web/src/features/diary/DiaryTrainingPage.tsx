@@ -165,7 +165,8 @@ function DiaryTrainingForm({
     initial.items.at(-1)?.entryId === null ? initial.items.length - 1 : 0,
   );
   const dirty = isTrainingGroupDirty(draft, entries);
-  // Every activity needs a duration; typed kcal within the limit.
+  // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
+  // package is not deleted by that (its trash does it), the actions that need an activity wait.
   const valid = draft.items.length > 0 && draft.items.every((i) => !!i.minutes && validOwnKcal(i.own));
   // Set right before leaving after a save or delete: the entries still show the old state then.
   const leaving = useRef(false);
@@ -292,7 +293,7 @@ function DiaryTrainingForm({
       <Section
         title="Aktivitäten"
         subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}
-        meta={<span>{fmt0(totalKcal)} kcal</span>}
+        meta={draft.items.length > 0 && <span>{fmt0(totalKcal)} kcal</span>}
       >
         <ul className="divide-y divide-border/70">
           {draft.items.map((item, i) => {
@@ -310,7 +311,6 @@ function DiaryTrainingForm({
                   open={open === i}
                   onToggle={() => setOpen(open === i ? null : i)}
                   removeKind="delete"
-                  removeDisabled={draft.items.length === 1}
                   onRemove={() => {
                     setOpen(null);
                     activities.remove(i, type.name);

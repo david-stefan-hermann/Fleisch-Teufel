@@ -190,7 +190,6 @@ describe('ingredient cards (meal editor, diary group editor)', () => {
     return (
       <MealItemCard
         item={it}
-        removable
         targets={{} as never}
         onChange={() => {}}
         onCommit={() => {}}

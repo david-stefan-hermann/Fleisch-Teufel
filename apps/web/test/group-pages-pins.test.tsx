@@ -207,6 +207,132 @@ describe('the header pins of the two group pages are twins', () => {
   });
 });
 
+/** The visible remove buttons of the parts (ingredient cards, activity rows), not the photos'. */
+const partButtons = () =>
+  within(screen.getByRole('main'))
+    .queryAllByRole('button')
+    .filter(
+      (b) =>
+        / entfernen$/.test(b.getAttribute('aria-label') ?? '') &&
+        !/^Foto /.test(b.getAttribute('aria-label') ?? ''),
+    ) as HTMLButtonElement[];
+const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const flush = () => act(async () => new Promise((r) => setTimeout(r, 50)));
+
+/** Removes every part of a group page, one after another, and reads what the page shows then. */
+async function emptyGroupPage(opts: { add: string; save: string; trash: string; sums: () => boolean }) {
+  await within(await screen.findByRole('banner')).findByRole('button', { name: 'Anpinnen' });
+  await waitFor(() => expect(partButtons().length).toBe(2));
+  const sumsBefore = opts.sums();
+  while (partButtons().length > 0) {
+    const [first] = partButtons();
+    expect(first!.disabled).toBe(false);
+    fireEvent.click(first!);
+    await flush();
+  }
+  return {
+    sumsBefore,
+    toasts: undos.length,
+    add: !!screen.queryByRole('button', { name: opts.add }),
+    sums: opts.sums(),
+    footer: !button('Änderungen übernehmen').disabled,
+    save: !button(opts.save).disabled,
+    trash: !button(opts.trash).disabled,
+  };
+}
+
+describe('removing the last part: the two group pages are twins', () => {
+  it('both remove every part with undo; the group stays, its actions wait, the draft keeps the empty list', async () => {
+    await seedGroup();
+    const g = render(<DiaryGroupPage />);
+    const group = await emptyGroupPage({
+      add: 'Zutat hinzufügen',
+      save: 'Als Meal speichern',
+      trash: 'Eintrag löschen',
+      sums: () => !!screen.queryByText('Summe'),
+    });
+    const groupStored = {
+      draft: (await readGroupDraft(db, 'g1'))!.items.length,
+      entries: (await groupEntries(db, 'g1', DAY)).length,
+    };
+    g.unmount();
+    render(<DiaryGroupPage />);
+    await screen.findByRole('button', { name: 'Zutat hinzufügen' });
+    const groupReload = { parts: partButtons().length, footer: !button('Änderungen übernehmen').disabled };
+    cleanup();
+    undos.length = 0;
+
+    await seedPackage();
+    const p = render(<DiaryTrainingPage />);
+    const kcalInHead = () =>
+      !!within(
+        screen.getByText('Aktivitäten').closest('section')!.firstElementChild as HTMLElement,
+      ).queryByText(/kcal$/);
+    const pkg = await emptyGroupPage({
+      add: 'Aktivität hinzufügen',
+      save: 'Als Training speichern',
+      trash: 'Training löschen',
+      sums: kcalInHead,
+    });
+    const pkgStored = {
+      draft: (await readTrainingGroupDraft(db, route.groupId))!.items.length,
+      entries: (await trainingGroupEntries(db, route.groupId, DAY)).length,
+    };
+    p.unmount();
+    render(<DiaryTrainingPage />);
+    await screen.findByRole('button', { name: 'Aktivität hinzufügen' });
+    const pkgReload = { parts: partButtons().length, footer: !button('Änderungen übernehmen').disabled };
+
+    const expected = {
+      sumsBefore: true,
+      toasts: 2,
+      add: true,
+      sums: false,
+      footer: false,
+      save: false,
+      trash: true,
+    };
+    expect(group).toEqual(expected);
+    expect(pkg).toEqual(expected);
+    // Nothing is deleted by emptying the list: the entries stay until the head trash.
+    expect(groupStored).toEqual({ draft: 0, entries: 2 });
+    expect(pkgStored).toEqual({ draft: 0, entries: 2 });
+    expect(groupReload).toEqual({ parts: 0, footer: false });
+    expect(pkgReload).toEqual({ parts: 0, footer: false });
+  }, 20_000);
+
+  it('"Rückgängig" brings the last part back and the page can take over the changes again', async () => {
+    await seedGroup();
+    render(<DiaryGroupPage />);
+    await emptyGroupPage({
+      add: 'Zutat hinzufügen',
+      save: 'Als Meal speichern',
+      trash: 'Eintrag löschen',
+      sums: () => !!screen.queryByText('Summe'),
+    });
+    act(() => undos.at(-1)!.onUndo());
+    await flush();
+    const group = { parts: partButtons().length, footer: !button('Änderungen übernehmen').disabled };
+    cleanup();
+    undos.length = 0;
+
+    await seedPackage();
+    render(<DiaryTrainingPage />);
+    await emptyGroupPage({
+      add: 'Aktivität hinzufügen',
+      save: 'Als Training speichern',
+      trash: 'Training löschen',
+      sums: () => true,
+    });
+    act(() => undos.at(-1)!.onUndo());
+    await flush();
+    const pkg = { parts: partButtons().length, footer: !button('Änderungen übernehmen').disabled };
+
+    expect(group).toEqual({ parts: 1, footer: true });
+    expect(pkg).toEqual({ parts: 1, footer: true });
+  });
+});
+
 describe('the quick entry editor', () => {
   it('pins by saving an own food; the entry then opens the food page', async () => {
     const e = await food({

@@ -9,7 +9,8 @@ import { fmt0 } from '@/lib/format';
 /**
  * One ingredient in an editor (saved meal, diary group, AI review): a card with the name (and brand), a
  * `badge` under it (the AI's confidence), kcal and the trash in the head; `children` below (the food
- * choice, `AmountEditor`, `NutrientsDisclosure`). The trash is the red one of `EditableNameList`.
+ * choice, `AmountEditor`, `NutrientsDisclosure`). The trash is the red one of `EditableNameList`; it
+ * removes every ingredient, the last one too (the editor then waits with its save action).
  *
  * `onCopy` and `pin` give the head the right swipe of every list row (`SwipeRow`): only the head line
  * swipes, the open amount editor below does not. `pinned` shows `PinMark` after the name.
@@ -19,7 +20,6 @@ export function IngredientCard({
   brand,
   badge,
   kcal,
-  removable = true,
   onRemove,
   onCopy,
   copyLabel,
@@ -31,8 +31,6 @@ export function IngredientCard({
   brand?: string | null;
   badge?: ReactNode;
   kcal: number;
-  /** The last ingredient cannot be removed: the trash stays, disabled. */
-  removable?: boolean;
   onRemove: () => void;
   /** Swipe right on the head copies the ingredient. */
   onCopy?: () => void;
@@ -60,13 +58,7 @@ export function IngredientCard({
               (`e2e/rowEnds.ts`). */}
       <div className="-mr-2 flex shrink-0 items-center gap-1" data-head-action="">
         <span className="tabular font-semibold">{fmt0(kcal)} kcal</span>
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          aria-label={`${name} entfernen`}
-          disabled={!removable}
-          onClick={onRemove}
-        >
+        <Button variant="ghost" size="icon-lg" aria-label={`${name} entfernen`} onClick={onRemove}>
           <IconDelete className="size-5 text-destructive" aria-hidden />
         </Button>
       </div>

@@ -58,7 +58,9 @@ Every image is compressed before it is stored or sent:
   "+ Butter 10 g" (photo apps miss about 30 g fat per meal); candidates show "N× eingetragen".
 - The red trash of an ingredient removes its row with undo (`useRemoveWithUndo`, as in the meal editor): toast
   „„…“ entfernt“, undo puts the row back at its place in the current draft; logging and a finished ↻ (the review
-  remounts) close the toast.
+  remounts) close the toast. The last row can go too: the list is empty, "Zutat hinzufügen" stays, "Summe" goes, and
+  "Meal eintragen" and the save icon are disabled. The empty state "Kein Essen erkannt" (with "Neues Foto" and
+  "Hinweis ergänzen") belongs to an analysis that found nothing (`result.items` empty), never to an emptied list.
 - An ingredient's head swipes like every row (`useRowSwipe().reviewRow`): right copies the row at its grams (an
   estimate with its values, without food id), a rest and a pull pins the chosen food. An estimated candidate
   (`est:…`) pins by saving an own food (brand "KI-Schätzung", `pinCreating`), which replaces the candidate in the

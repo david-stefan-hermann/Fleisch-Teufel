@@ -12,10 +12,13 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - "Neues Meal" on `/meals` (`startNewMeal`): a draft with `isNew`, no record until "Speichern" with a name and an
   ingredient; left without input it is dropped.
 - `/meals/$mealId` with `date` and `meal` logs (`MealLogView`, the photo on top as `SavedPicture size="hero"`): a swipe
-  (the X behind the row, `leftKind="leaveOut"`) or the X at its end leaves an ingredient out of this entry only, with
-  undo; a right swipe copies the ingredient at the amount the view would log and pins its food. Its header pin
-  (`PinToggleButton`) pins the meal. Without `date`/`meal` the page edits (`MealEditor`, its photo card
-  `RecordPhoto`, no header pin). A saved meal's picture in lists is `SavedPicture kind="meal"` (named "Meal").
+  (the X behind the row, `leftKind="leaveOut"`) or the X at its end leaves an ingredient out of this entry only
+  (`useRemoveWithUndo`, toast „„…“ entfernt“ with undo), the last one too: the list is then empty, the cards
+  "Nährwerte" and "Menge" go and "… kcal eintragen" (with `into`: "0 Zutaten hinzufügen") is disabled until
+  "Rückgängig" brings one back; a right swipe copies the ingredient at the amount the view would log and pins its
+  food. Its header pin (`PinToggleButton`) pins the meal. Without `date`/`meal` the page edits (`MealEditor`, its
+  photo card `DraftPhoto`, the same as the training editor's, no header pin). A saved meal's picture in lists is
+  `SavedPicture kind="meal"` (named "Meal").
 - `/meals`: pinned first, then by name (as `/trainings`); the order settles when the page opens
   (`usePinSnapshot`), the mark (`PinMark`) shows at once. A right swipe copies the meal at 1× as a group with its
   photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
@@ -26,10 +29,15 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - The editor writes a device draft (`db/mealDraft.ts`, `kv`); only `saveMealDraft` touches the synced record.
   `addItemToMeal` (food search `into=meal:`) appends to the draft. The draft carries `baseUpdatedAt`
   (`ConflictBanner`).
-- Removing an ingredient (the red trash of `IngredientCard`, the last one stays) is `useRemoveWithUndo`
-  (`hooks/useRemoveWithUndo.ts`, shared with the diary group editor and the AI review): gone at once, toast
+- Removing an ingredient (the red trash of `IngredientCard`) is `useRemoveWithUndo`
+  (`hooks/useRemoveWithUndo.ts`, shared with every editor and both log views): gone at once, toast
   „„…“ entfernt“ with undo, which puts it back at its place in the draft as it is then (later edits stay). The undo
   lives as long as the form: saving, deleting, discarding or a remount ("Neu laden") close the toast.
+- The last ingredient can be removed too (a photo may wait in the draft while the person goes on): the list is empty,
+  "Zutat hinzufügen" stays where it is, no empty state; the card with "Menge gesamt" and "Summe" goes until an
+  ingredient is back. "Speichern", "Als Lebensmittel speichern" and the save of `DiscardDialog` are disabled meanwhile
+  (`saveMealDraft` throws for an empty draft, the page never calls it then); "Verwerfen" drops the draft as always. A
+  draft stored with no ingredient opens the same way.
 - Ingredients show `NutrientsDisclosure` ("Nährwerte", collapsed). "Meal eintragen" opens one ingredient row at a
   time.
 - Naming in the UI: "Meals" and "Trainings", never "Gespeicherte Meals" / "Gespeicherte Trainings".

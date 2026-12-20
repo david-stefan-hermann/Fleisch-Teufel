@@ -466,15 +466,23 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await page.getByRole('button', { name: /^„Dehnen.*“ weglassen$/ }).click();
   await expect(stretch).toHaveCount(0);
   await expect(page.getByText(/^„Dehnen.*“ entfernt$/)).toBeVisible();
-  // The last activity cannot be left out.
-  await expect(page.getByRole('button', { name: /^„Krafttraining.*“ weglassen$/ })).toBeDisabled();
-  await page
-    .locator('[data-sonner-toast]', { hasText: 'entfernt' })
-    .getByRole('button', { name: 'Rückgängig' })
-    .click();
+  // The last activity can go too: the list is empty, the page stays, logging and saving wait.
+  const logTraining = page.getByRole('button', { name: /^Eintragen · \d+ kcal$/ });
+  await page.getByRole('button', { name: /^„Krafttraining.*“ weglassen$/ }).click();
+  await expect(strength).toHaveCount(0);
+  await expect(page.getByText(/^„Krafttraining.*“ entfernt$/)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Zirkel' })).toBeVisible();
+  await expect(logTraining).toHaveText('Eintragen · 0 kcal');
+  await expect(logTraining).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Als Training speichern' })).toBeDisabled();
+  for (const sport of ['Krafttraining', 'Dehnen'])
+    await page
+      .locator('[data-sonner-toast]', { hasText: new RegExp(`^„${sport}.*“ entfernt`) })
+      .getByRole('button', { name: 'Rückgängig' })
+      .click();
   await expect(stretch).toBeVisible();
   await expect(strength).toBeVisible();
-  await expect(page.getByRole('button', { name: /^„Krafttraining.*“ weglassen$/ })).toBeEnabled();
+  await expect(logTraining).toBeEnabled();
   // Logged with both: one package of two activities.
   await page.getByRole('button', { name: /^Eintragen · \d+ kcal$/ }).click();
   await expect(page.getByRole('button', { name: /^2 Aktivitäten · .+ von Zirkel$/ })).toBeVisible();

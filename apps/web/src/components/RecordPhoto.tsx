@@ -18,8 +18,8 @@ export interface PendingPhoto {
 
 /**
  * The photo card of an editor of a saved thing (saved meal, saved training; D7): the photo 4:3 with
- * "Ändern" and the X on it, or the two tiles "Foto aufnehmen" and "Aus Mediathek". The page owns the
- * draft: `onPick` compresses and stores the chosen file (its buttons show `busy` meanwhile; a failure is
+ * "Ändern" and the X on it, or the two tiles "Foto aufnehmen" and "Aus Mediathek". Editors take it
+ * through `DraftPhoto`, which owns the draft: `onPick` compresses and stores the chosen file (its buttons show `busy` meanwhile; a failure is
  * the error toast), `onRemove` drops it. `pending` is a picked photo, `photoId` the saved one.
  */
 export function RecordPhoto({

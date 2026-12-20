@@ -18,7 +18,8 @@ import { TrashPage } from '@/features/more/TrashPage';
  * Twins (owner: "the same kind of thing looks and behaves the same"): the photo of a saved meal and the
  * photo of a saved training (plan `docs/plans/2026-12-anpinnen-wischen-suche.md`, D7, block 5).
  *
- * - The editors: the photo block (`RecordPhoto`) is the first card of the page; without a photo the tiles
+ * - The editors: the photo block is the first card of the page and one component of the library for both
+ *   (`DraftPhoto`, on `RecordPhoto`; neither editor wires a photo card of its own); without a photo the tiles
  *   "Foto aufnehmen" and "Aus Mediathek", with one the photo "Foto von <Name>" with "Ändern" and the X. A
  *   pick is compressed and waits as bytes plus type in `kv` (`mealDraftPhoto:<id>` /
  *   `trainingDraftPhoto:<id>`), the draft says `pending` and "Speichern" lights up; the X drops it again
@@ -61,6 +62,18 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
+// Which draft keys the library's photo card was drawn for: both editors take the one `DraftPhoto`.
+const photoCards = vi.hoisted(() => new Set<string>());
+vi.mock('@/components/DraftPhoto', async (orig) => {
+  const real = await orig<typeof import('@/components/DraftPhoto')>();
+  return {
+    ...real,
+    DraftPhoto: (props: Parameters<typeof real.DraftPhoto>[0]) => {
+      photoCards.add(props.draftKey);
+      return <real.DraftPhoto {...props} />;
+    },
+  };
+});
 vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
 // jsdom has no canvas: the "compressed" image is three bytes of JPEG.
 vi.mock('@/features/ai/image', async (orig) => ({
@@ -109,6 +122,7 @@ beforeEach(async () => {
   sessionDb = new UserDb(`photo-twin-${uuidv7()}`);
   route.params = {};
   route.search = {};
+  photoCards.clear();
   ids.meal = '';
   ids.meal = await saveMeal();
   ids.training = await saveTraining(sessionDb, { name: 'Beintag', items: [activity] });
@@ -224,6 +238,8 @@ describe('the meal editor and the training editor: one photo block', () => {
     };
     expect(meal).toEqual(expected);
     expect(training).toEqual(expected);
+    // One component of the library drew both photo cards.
+    expect([...photoCards].sort()).toEqual([`mealDraft:${ids.meal}`, `trainingDraft:${ids.training}`].sort());
     // Two editors, each through pick, remove, pick and save: longer than one plain test.
   }, 20_000);
 

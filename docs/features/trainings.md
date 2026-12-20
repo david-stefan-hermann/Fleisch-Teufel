@@ -115,7 +115,9 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
 ## Logging a saved training `/trainings/$templateId?date` (`TrainingLogView.tsx`, like `MealLogView`)
 
 - `TrainingRow` per activity with the saved values, one open at a time. A change shows the badge "geändert"; a swipe
-  left („<Sport> für diesen Eintrag entfernen“, as "Meal eintragen") or its X leaves one out today (one stays). A
+  left („<Sport> für diesen Eintrag entfernen“, as "Meal eintragen") or its X leaves one out today
+  (`useRemoveWithUndo`, „„<Sport>“ entfernt“ with undo), the last one too: the list is then empty, the duration
+  behind "Aktivitäten" goes, "Eintragen · 0 kcal" and the save icon are disabled until one is back. A
   swipe right copies the activity with its values here and the weight of the day (`useRowSwipe().activity`), a rest
   and a pull pins its sport; a pinned sport shows `PinMark` after its name.
 - Head, in the order of "Meal eintragen": [pin] [save] [pencil]; the pin (`PinToggleButton`, `trainingPin`) pins the
@@ -133,15 +135,17 @@ kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
 - Device draft `db/trainingDraft.ts` (`kv` `trainingDraft:<id>`, `baseUpdatedAt` plus `ConflictBanner`). "Neues
   Training" = `startNewTraining`, an `isNew` draft without a record, dropped when left empty; only
   `saveTrainingDraft` writes.
-- Photo first, exactly as in the meal editor (`RecordPhoto`, after a `ConflictBanner`): the tiles "Foto aufnehmen" /
-  "Aus Mediathek", or the photo with "Ändern" and the X. A pick is compressed (`compressImage`, preset `mealPhoto`)
-  and waits as bytes plus type under `kv` `trainingDraftPhoto:<id>`, the draft says `photo: 'pending'` (the X:
-  `remove` for a saved photo, else `keep`); "Speichern" stores it in `photos` (`storePhotoBytes`, in the
+- Photo first, exactly as in the meal editor (the library's `DraftPhoto`, after a `ConflictBanner`): the tiles
+  "Foto aufnehmen" / "Aus Mediathek", or the photo with "Ändern" and the X. A pick is compressed (`compressImage`,
+  preset `mealPhoto`) and waits as bytes plus type under `kv` `trainingDraftPhoto:<id>`, the draft says
+  `photo: 'pending'` (the X: `remove` for a saved photo, else `keep`); "Speichern" stores it in `photos` (`storePhotoBytes`, in the
   transaction of the record) and names it as `photoId`. A picked photo counts as a change (blocker, conflict,
   a new training left with only a photo).
-- Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo; the last one cannot be removed; no left
-  swipe, like the meal editor's ingredient cards; a swipe right copies the activity, a rest and a pull pins its
-  sport, `PinMark` after a pinned sport; a sport deleted meanwhile neither copies nor pins);
+- Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo, the last one too: the list is empty,
+  "Aktivität hinzufügen" stays, "Verbrauch beim aktuellen Gewicht" goes, "Speichern" and the save of `DiscardDialog`
+  wait for an activity, as in the meal editor; no left swipe, like the meal editor's ingredient cards; a swipe right
+  copies the activity, a rest and a pull pins its sport, `PinMark` after a pinned sport; a sport deleted meanwhile
+  neither copies nor pins);
   "Aktivität hinzufügen" = the search with `into=training:<id>` (`lib/into.ts`; the router accepts that target only on
   `/exercise` and `/sport`). The sport page appends with `addActivityToTraining` and `returnFromInto`.
 - "Verbrauch beim aktuellen Gewicht". No pin switch and no header pin (pinning is the list rows and the pages that
@@ -172,9 +176,11 @@ right copies the training with all its activities (weight of today), a rest and 
   `pinned`); a deleted one is restored first (a purged one saved anew from the activities). The trash deletes all
   activities with `removeTrainingsWithUndo` („„<Titel>“ gelöscht“) and leaves to the diary of the day.
 - `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
-  (`removeKind="delete"`, the last one disabled; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it
-  back at its place), one open at a time, the first at the start; in it `TrainingFields` (intensity locked for an own
-  or deleted sport, its MET from `entryTypeOption`) and `TrainingKcal`: an unchanged activity shows its stored kcal,
+  (`removeKind="delete"`; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it back at its place; the
+  last one too: the list is empty, the head's duration and kcal go, and "Änderungen übernehmen", "Als Training
+  speichern" and the save of `DiscardDialog` are disabled, so an emptied package is never deleted by saving; the
+  head trash deletes it), one open at a time, the first at the start; in it `TrainingFields` (intensity locked for an
+  own or deleted sport, its MET from `entryTypeOption`) and `TrainingKcal`: an unchanged activity shows its stored kcal,
   MET and weight; a changed duration or intensity computes with the weight of the package's day (`itemKcal`); typed
   kcal stay. Marks "Standardgewicht" (a changed activity, no weight at all) and "nicht angerechnet" (setting).
   The head line of each activity swipes right like the training editor's: copy (one training with the row's

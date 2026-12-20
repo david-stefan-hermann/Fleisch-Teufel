@@ -97,7 +97,9 @@ meal, except through its save icon.
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
 - Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast
   „„…“ entfernt“, undo puts it back at its place in the current draft; saving, deleting, discarding and ↻ (its result
-  replaces the ingredients) close the toast.
+  replaces the ingredients) close the toast. The last one can go too: the list is empty, "Zutat hinzufügen" stays,
+  the card with "Gegessen gesamt" and "Summe" goes, and "Änderungen übernehmen", "Als Meal speichern" and the save of
+  `DiscardDialog` are disabled (an emptied group is never deleted by saving; the head trash deletes it).
 - The head line of each ingredient card swipes right like every row: copy (`entry`) and pin its food; an estimate
   pins by saving an own food and attaching its entry (`useRowSwipe().item(item, entryId)`; an open draft follows).
 - Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same

@@ -12,7 +12,7 @@ import {
 } from '@ft/shared';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { IconEdit, IconRemove } from '@/components/icons';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -30,6 +30,7 @@ import { entryAmountLabel } from '@/features/diary/MealCard';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams, fmtIngredients } from '@/lib/format';
@@ -46,9 +47,9 @@ import { DayNote } from '@/components/DayNote';
 import { logItems } from './logMeal';
 
 /**
- * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe leaves one
- * out of this entry only (an open row goes with it), a tap shows the nutrients of one ingredient, the
- * amount is set with `TotalAmount`. The pencil ("Meal bearbeiten") opens the
+ * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe or the X leaves
+ * one out of this entry only (an open row goes with it; the last one too, then logging waits), a tap
+ * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The pencil ("Meal bearbeiten") opens the
  * editor; saving there comes back here with the new ingredients (`MealPage` keys this view by `updatedAt`).
  * With `into` (food search for a meal, an AI review or a diary group) the kept ingredients are added
  * there one by one instead ("N Zutaten hinzufügen"; no pencil, no diary meal to pick).
@@ -76,16 +77,6 @@ export function MealLogView({
   const [target, setTarget] = useState<MealPick>({ meal: mealIndex, dm });
   // One ingredient row at a time shows its nutrients.
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  // Undo toasts of left-out ingredients: dismissed when the view goes (logged, left), so a late
-  // "Rückgängig" never acts on a page that is gone.
-  const undoToasts = useRef(new Set<string | number>());
-  useEffect(() => {
-    const ids = undoToasts.current;
-    return () => {
-      for (const id of ids) notify.dismiss(id);
-      ids.clear();
-    };
-  }, []);
   const targets = targetsForDate(goals ?? [], date);
   // The header pin pins the meal; each ingredient row copies (at the amount it would log) and pins its food.
   const pinIndex = usePinIndex();
@@ -104,10 +95,8 @@ export function MealLogView({
     setBase(meal.updatedAt);
   }
   function keepChoices() {
-    // Left-out ingredients are kept by position; positions the meal no longer has are dropped, and
-    // at least one ingredient stays.
-    const left = [...excluded].filter((i) => i < meal.items.length);
-    setExcluded(new Set(left.length < meal.items.length ? left : []));
+    // Left-out ingredients are kept by position; positions the meal no longer has are dropped.
+    setExcluded(new Set([...excluded].filter((i) => i < meal.items.length)));
     setBase(meal.updatedAt);
   }
 
@@ -121,24 +110,20 @@ export function MealLogView({
   // so a left-out ingredient does not shrink the others when grams are typed.
   const baseGrams = meal.cookedGrams ?? mealRawGrams(kept);
 
+  // Leaving out goes through the removal of every editor (`useRemoveWithUndo`) on the positions kept here:
+  // gone at once, „„…“ entfernt“ with "Rückgängig"; its toasts close when the view goes (logged, left).
+  const keptIndexes = meal.items.flatMap((_, i) => (excluded.has(i) ? [] : [i]));
+  const leaveOut = useRemoveWithUndo<number>(keptIndexes, (rest) =>
+    setExcluded(new Set(meal.items.flatMap((_, i) => (rest.includes(i) ? [] : [i])))),
+  );
   function exclude(index: number) {
-    if (kept.length <= 1) {
-      notify.error('Mindestens eine Zutat bleibt');
-      return;
-    }
-    setExcluded((s) => new Set(s).add(index));
     if (openIndex === index) setOpenIndex(null);
-    const id = notify.undo(`„${meal.items[index]!.name}“ entfernt`, () =>
-      setExcluded((s) => {
-        const next = new Set(s);
-        next.delete(index);
-        return next;
-      }),
-    );
-    undoToasts.current.add(id);
+    leaveOut.remove(keptIndexes.indexOf(index), meal.items[index]!.name);
   }
 
   const { busy, run } = useSubmitting();
+  // Logging and adding need an ingredient; the list may be empty after leaving out the last one.
+  const empty = kept.length === 0;
   async function log() {
     const place = await prepareFlowTarget(db, { date, ...target });
     const ids = await logItems(db, kept, place, {
@@ -193,11 +178,11 @@ export function MealLogView({
       }
       footer={
         into ? (
-          <Button size="lg" busy={busy} onClick={() => void run(() => add(into))}>
+          <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(() => add(into))}>
             {fmtIngredients(scaled.length)} hinzufügen
           </Button>
         ) : (
-          <Button size="lg" busy={busy} onClick={() => void run(log)}>
+          <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(log)}>
             {fmt0(kcal)} kcal eintragen
           </Button>
         )
@@ -265,32 +250,37 @@ export function MealLogView({
           </Footnote>
         )}
       </Section>
-      <Section title="Nährwerte">
-        <SectionBody>
-          <NutrientBreakdown nutrients={totals} targets={targets} />
-        </SectionBody>
-      </Section>
-      <Section title="Menge">
-        <SectionBody>
-          <TotalAmount
-            id="meal-scale"
-            scale={factor}
-            baseGrams={baseGrams}
-            label={meal.cookedGrams ? 'Gegessen (gekocht)' : 'Gegessen gesamt'}
-            hint={meal.cookedGrams ? `Ganzes Rezept ${fmtGrams(meal.cookedGrams)} gekocht` : undefined}
-            onCommit={setFactor}
-          />
-          {!into && (
-            <MealTargetSelect
-              id="meal-target"
-              date={date}
-              meal={target.meal}
-              dm={target.dm}
-              onChange={setTarget}
-            />
-          )}
-        </SectionBody>
-      </Section>
+      {/* Sums and amount go with the last ingredient (as in the editors); "Rückgängig" brings them back. */}
+      {!empty && (
+        <>
+          <Section title="Nährwerte">
+            <SectionBody>
+              <NutrientBreakdown nutrients={totals} targets={targets} />
+            </SectionBody>
+          </Section>
+          <Section title="Menge">
+            <SectionBody>
+              <TotalAmount
+                id="meal-scale"
+                scale={factor}
+                baseGrams={baseGrams}
+                label={meal.cookedGrams ? 'Gegessen (gekocht)' : 'Gegessen gesamt'}
+                hint={meal.cookedGrams ? `Ganzes Rezept ${fmtGrams(meal.cookedGrams)} gekocht` : undefined}
+                onCommit={setFactor}
+              />
+              {!into && (
+                <MealTargetSelect
+                  id="meal-target"
+                  date={date}
+                  meal={target.meal}
+                  dm={target.dm}
+                  onChange={setTarget}
+                />
+              )}
+            </SectionBody>
+          </Section>
+        </>
+      )}
     </Page>
   );
 }

@@ -1284,7 +1284,6 @@ describe('ingredient amount wheel', () => {
       <>
         <MealItemCard
           item={item}
-          removable
           targets={targetsForDate([], '2026-10-09')}
           onChange={setItem}
           onCommit={(next) => {
@@ -1381,7 +1380,6 @@ describe('ingredient amount wheel', () => {
       return (
         <MealItemCard
           item={item}
-          removable
           targets={targetsForDate([], '2026-10-09')}
           onChange={setItem}
           onCommit={(next) => {

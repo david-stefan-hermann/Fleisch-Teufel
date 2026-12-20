@@ -12,8 +12,8 @@ import { fmt0 } from '@/lib/format';
  * editor of a saved training): the sport, below it duration · intensity · note, "+N" kcal, the arrow,
  * optionally an action at the end (the caller offers undo): `removeKind="delete"` the red trash of an
  * editor (removes it from the saved training, like `EditableNameList`), `"leaveOut"` the X of logging
- * (leaves it out of this entry only, like `MealLogView`). `changed` marks a row that differs from the
- * saved values.
+ * (leaves it out of this entry only, like `MealLogView`); every activity can go, the last one too.
+ * `changed` marks a row that differs from the saved values.
  *
  * The head line swipes like every list row (`SwipeRow`; the open fields below do not): `onSwipe` the left
  * side, `onCopy` and `pin` the right (copy the activity, pin its sport; one maker of `useRowSwipe`,
@@ -28,7 +28,6 @@ export function TrainingRow({
   onRemove,
   removeKind = 'delete',
   removeLabel,
-  removeDisabled,
   changed,
   onSwipe,
   onCopy,
@@ -47,7 +46,6 @@ export function TrainingRow({
   removeKind?: 'delete' | 'leaveOut';
   /** The name of the action ("<title> entfernen" unless given). */
   removeLabel?: string;
-  removeDisabled?: boolean;
   changed?: boolean;
   /** Swipe left on the row (not on its open fields) leaves the activity out. */
   onSwipe?: { label: string; onDelete: () => void };
@@ -87,7 +85,6 @@ export function TrainingRow({
           variant="ghost"
           size="icon-lg"
           aria-label={removeLabel ?? `${title} entfernen`}
-          disabled={removeDisabled}
           onClick={onRemove}
         >
           {removeKind === 'delete' ? (

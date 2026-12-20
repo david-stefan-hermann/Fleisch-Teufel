@@ -143,7 +143,7 @@ new building block) in the same change. Decisions are written as rules, not as h
   that get rewritten (WebKit breaks them). Compress every image before storing or sending (`compressImage` in
   `features/ai/image.ts`). Meal and saved training photos (`meals.photoId`,
   `exerciseTemplates.photoId`): `db/photos.ts` (device store, upload in `SyncEngine.push`),
-  `components/MealPhoto.tsx`, `SavedPicture`, `RecordPhoto`, API `routes/photos.ts`.
+  `components/MealPhoto.tsx`, `SavedPicture`, `DraftPhoto` (on `RecordPhoto`), API `routes/photos.ts`.
 - **Object URLs** for blobs only via `useObjectUrl(blob, key)` (`components/MealPhoto.tsx`), never
   `useMemo(URL.createObjectURL)`.
 - **Numbers and dates** via `lib/format.ts` (`Intl`, German); number input follows the design system.

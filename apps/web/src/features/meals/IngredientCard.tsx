@@ -114,7 +114,6 @@ export function itemWithAmount(item: MealItem, amount: { portion: Portion; quant
  */
 export function MealItemCard({
   item,
-  removable,
   targets,
   onChange,
   onCommit,
@@ -122,7 +121,6 @@ export function MealItemCard({
   swipe,
 }: {
   item: MealItem;
-  removable: boolean;
   targets: ResolvedTargets;
   /** Live change while the amount wheel turns (show it, do not save it yet). */
   onChange: (item: MealItem) => void;
@@ -141,7 +139,6 @@ export function MealItemCard({
       name={item.name}
       brand={item.brand}
       kcal={get(item.nutrients, N.kcal)}
-      removable={removable}
       onRemove={onRemove}
       {...swipe}
     >

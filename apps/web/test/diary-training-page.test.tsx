@@ -136,7 +136,7 @@ async function elsewhere(id: string, patch: Partial<Omit<ExerciseEntry, 'id' | '
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
 const footer = () => screen.getByRole('button', { name: 'Änderungen übernehmen' }) as HTMLButtonElement;
 const shownActivities = () =>
-  screen.getAllByRole('button', { name: / entfernen$/ }).map((b) => b.getAttribute('aria-label'));
+  screen.queryAllByRole('button', { name: / entfernen$/ }).map((b) => b.getAttribute('aria-label'));
 /** Types a duration into the open activity. */
 const typeMinutes = (m: string) => fireEvent.change(screen.getByLabelText('Dauer'), { target: { value: m } });
 
@@ -263,7 +263,7 @@ describe('DiaryTrainingPage', () => {
     expect(screen.getByText(`+${fmt0(trainingKcal(STRENGTH.moderate, 82, 60))}`)).toBeTruthy();
   });
 
-  it('removes an activity with undo; the last one cannot be removed', async () => {
+  it('removes an activity with undo; the last one too, then saving waits', async () => {
     await weigh(DAY, 80);
     await seedPackage();
     render(<DiaryTrainingPage />);
@@ -272,9 +272,14 @@ describe('DiaryTrainingPage', () => {
     expect(shownActivities()).toEqual(['Laufen / Joggen entfernen']);
     expect(
       (screen.getByRole('button', { name: 'Laufen / Joggen entfernen' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    ).toBe(false);
     expect(undos.map((u) => u.message)).toEqual(['„Krafttraining“ entfernt']);
     expect(footer().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Laufen / Joggen entfernen' }));
+    await settle();
+    expect(shownActivities()).toEqual([]);
+    expect(footer().disabled).toBe(true);
+    act(() => undos[1]!.onUndo());
     act(() => undos[0]!.onUndo());
     await settle();
     expect(shownActivities()).toEqual(['Krafttraining entfernen', 'Laufen / Joggen entfernen']);

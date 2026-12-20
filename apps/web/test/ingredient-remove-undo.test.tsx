@@ -226,4 +226,75 @@ describe('AI review', () => {
     expect(shown()).toEqual(['Nudeln entfernen', 'Soße entfernen']);
     expect((await sessionDb.aiQueue.get(localId))!.draft!.rows.map((r) => r.key)).toEqual(['ai-0', 'ai-1']);
   });
+  it('the last row can go too: the list is empty, no "Kein Essen erkannt", "Meal eintragen" waits', async () => {
+    // The analysis found the dish (unlike the fixture above): the empty list is the person's doing.
+    const found = {
+      ...result,
+      items: [{ name: 'Nudeln', grams: 200, confidence: 'high', candidates: [{ food: nudeln, score: 1 }] }],
+    } as unknown as AiAnalysisResult;
+    const base: AiQueueItem = {
+      createdAt: 1,
+      date: searchParams.date,
+      meal: 1,
+      text: '',
+      status: 'done',
+      result: found,
+      draft: {
+        meal: 1,
+        mealName: 'Nudeln',
+        rows: [
+          {
+            key: 'ai-0',
+            name: 'Nudeln',
+            grams: 200,
+            confidence: 'high',
+            candidates: [nudeln],
+            foodId: 'bls:N',
+          },
+        ],
+      },
+    };
+    const localId = (await sessionDb.aiQueue.add(base)) as number;
+    const view = render(<ResultEditor item={{ ...base, localId }} busy={false} onClose={() => {}} />);
+    const trash = (await screen.findByRole('button', { name: 'Nudeln entfernen' })) as HTMLButtonElement;
+    expect(trash.disabled).toBe(false);
+    const logButton = () => screen.getByRole('button', { name: 'Meal eintragen' }) as HTMLButtonElement;
+    expect(logButton().disabled).toBe(false);
+    expect(screen.getByText('Summe')).toBeTruthy();
+
+    fireEvent.click(trash);
+    await settle();
+    expect(screen.queryAllByRole('button', { name: / entfernen$/ })).toEqual([]);
+    expect(toasts.map((t) => t.message)).toEqual(['„Nudeln“ entfernt']);
+    expect(screen.queryByText('Kein Essen erkannt')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zutat hinzufügen' })).toBeTruthy();
+    expect(screen.queryByText('Summe')).toBeNull();
+    expect(logButton().disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Als Meal speichern' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await waitFor(async () => expect((await sessionDb.aiQueue.get(localId))!.draft!.rows).toEqual([]));
+
+    // A stored draft without rows opens the same way.
+    view.unmount();
+    render(<ResultEditor item={(await sessionDb.aiQueue.get(localId))!} busy={false} onClose={() => {}} />);
+    await screen.findByRole('button', { name: 'Zutat hinzufügen' });
+    expect(screen.queryByText('Kein Essen erkannt')).toBeNull();
+    expect(logButton().disabled).toBe(true);
+  });
+
+  it('"Kein Essen erkannt" stays the empty state of an analysis that found nothing', async () => {
+    const base: AiQueueItem = {
+      createdAt: 1,
+      date: searchParams.date,
+      meal: 1,
+      text: '',
+      status: 'done',
+      result,
+      draft: { meal: 1, mealName: 'Foto-Meal', rows: [] },
+    };
+    const localId = (await sessionDb.aiQueue.add(base)) as number;
+    render(<ResultEditor item={{ ...base, localId }} busy={false} onClose={() => {}} />);
+    expect(await screen.findByText('Kein Essen erkannt')).toBeTruthy();
+  });
 });

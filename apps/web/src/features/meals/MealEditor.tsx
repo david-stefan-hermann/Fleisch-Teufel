@@ -1,4 +1,4 @@
-import { RecordPhoto } from '@/components/RecordPhoto';
+import { DraftPhoto } from '@/components/DraftPhoto';
 import {
   uuidv7,
   mealPer100,
@@ -43,7 +43,6 @@ import {
 } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
 import { useGoals, useToday } from '@/hooks/data';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -144,8 +143,10 @@ function MealEditorForm({
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
   const isNew = draft.isNew === true;
   const dirty = isDirty(draft, meal);
-  // A new meal needs a name and an ingredient (the schema wants at least one).
-  const canSave = dirty && (!isNew || (draft.name.trim().length > 0 && draft.items.length > 0));
+  // A meal needs an ingredient (the schema wants at least one), a new one also a name. The last ingredient
+  // can be removed (a photo may wait in the draft while the person goes on); saving waits for a new one.
+  const hasItems = draft.items.length > 0;
+  const canSave = dirty && hasItems && (!isNew || draft.name.trim().length > 0);
   const into = `meal:${meal.id}`;
   // Set right before leaving after a save or delete: the meal prop still shows the old state then.
   const leaving = useRef(false);
@@ -168,7 +169,8 @@ function MealEditorForm({
   // Recipe mode: the raw sum of the ingredients, the weight after cooking, and the kcal per 100 g.
   const rawGrams = mealRawGrams(draft.items);
   const cooked = draft.cookedGrams ?? null;
-  const per100 = mealPer100({ items: draft.items, cookedGrams: cooked });
+  // Without an ingredient there is nothing per 100 g, also with a cooked weight (no food of 0 kcal).
+  const per100 = hasItems ? mealPer100({ items: draft.items, cookedGrams: cooked }) : null;
   const [foodOpen, setFoodOpen] = useState(false);
 
   async function saveAsFood(foodName: string) {
@@ -181,10 +183,7 @@ function MealEditorForm({
   }
 
   async function save(): Promise<boolean> {
-    if (!canSave) {
-      notify.error('Ein neues Meal braucht einen Namen und mindestens eine Zutat');
-      return false;
-    }
+    if (!canSave) return false;
     const ok = await saveMealDraft(db, draft);
     if (!ok) {
       notify.error('Das Meal gibt es nicht mehr');
@@ -261,7 +260,15 @@ function MealEditorForm({
       }
     >
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
-      <PhotoSection meal={meal} draft={draft} photo={photo} name={name} onChange={commit} />
+      <DraftPhoto
+        name={name}
+        draftKey={`mealDraft:${meal.id}`}
+        savedPhotoId={meal.photoId}
+        state={draft.photo}
+        pending={photo}
+        store={(p) => setMealDraftPhoto(db, meal.id, p)}
+        onChange={(photo) => commit({ photo })}
+      />
       <Section>
         <SectionBody>
           <TextField
@@ -278,7 +285,6 @@ function MealEditorForm({
         <MealItemCard
           key={item.key ?? i}
           item={item}
-          removable={draft.items.length > 1}
           targets={targets}
           onChange={(next) =>
             setDraft((d) => ({
@@ -296,21 +302,24 @@ function MealEditorForm({
       <DashedAddButton className="mb-4" onClick={addIngredient}>
         Zutat hinzufügen
       </DashedAddButton>
-      <Section>
-        <SectionBody>
-          <TotalAmount
-            id="meal-scale"
-            scale={scale}
-            baseGrams={mealRawGrams(scaleBase)}
-            label="Menge gesamt"
-            onCommit={(f) => {
-              setScale(f);
-              commit({ items: scaleItems(scaleBase, f) });
-            }}
-          />
-          <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
-        </SectionBody>
-      </Section>
+      {/* The sums of the ingredients go with the last one (as the training editor's "Verbrauch"). */}
+      {hasItems && (
+        <Section>
+          <SectionBody>
+            <TotalAmount
+              id="meal-scale"
+              scale={scale}
+              baseGrams={mealRawGrams(scaleBase)}
+              label="Menge gesamt"
+              onCommit={(f) => {
+                setScale(f);
+                commit({ items: scaleItems(scaleBase, f) });
+              }}
+            />
+            <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
+          </SectionBody>
+        </Section>
+      )}
       <Section title="Rezept">
         <SectionBody>
           <NumberField
@@ -357,46 +366,5 @@ function MealEditorForm({
         }}
       />
     </Page>
-  );
-}
-
-/** Photo of the draft: the saved one, a newly picked one (bytes in `kv`), or none. */
-function PhotoSection({
-  meal,
-  draft,
-  photo,
-  name,
-  onChange,
-}: {
-  meal: Meal;
-  draft: MealDraft;
-  photo: MealDraftPhoto | null;
-  name: string;
-  /** Patches the draft: only the photo field, never a copy of the draft from this render. */
-  onChange: (patch: Pick<MealDraft, 'photo'>) => void;
-}) {
-  const db = useDb();
-  const pending = draft.photo === 'pending' && photo ? photo : null;
-  return (
-    <RecordPhoto
-      name={name}
-      photoId={draft.photo === 'keep' ? meal.photoId : null}
-      pending={
-        pending && { bytes: pending.bytes, type: pending.type, key: `mealDraft:${meal.id}:${pending.at}` }
-      }
-      onPick={async (file) => {
-        const blob = await compressImage(file, IMAGE_PRESETS.mealPhoto);
-        await setMealDraftPhoto(db, meal.id, {
-          bytes: await blob.arrayBuffer(),
-          type: blob.type || 'image/jpeg',
-          at: Date.now(),
-        });
-        onChange({ photo: 'pending' });
-      }}
-      onRemove={async () => {
-        await setMealDraftPhoto(db, meal.id, null);
-        onChange({ photo: meal.photoId ? 'remove' : 'keep' });
-      }}
-    />
   );
 }

@@ -189,6 +189,9 @@ function DiaryGroupForm({
       [db, draft.groupId],
     ) ?? [];
   const dirty = isGroupDirty(draft, entries, data.name) || draftPhotos.length > 0;
+  // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
+  // that need an ingredient wait.
+  const hasItems = draft.items.length > 0;
   const into = `group:${draft.groupId}`;
   // Set right before leaving after a save or delete: the entries still show the old state then.
   const leaving = useRef(false);
@@ -362,7 +365,7 @@ function DiaryGroupForm({
             variant="ghost"
             size="icon"
             aria-label="Als Meal speichern"
-            disabled={busy || saving}
+            disabled={!hasItems || busy || saving}
             onClick={() => setSaveMealOpen(true)}
           >
             <IconSaveForReuse aria-hidden />
@@ -382,7 +385,7 @@ function DiaryGroupForm({
       footer={
         <Button
           size="lg"
-          disabled={!dirty || busy || saving}
+          disabled={!dirty || !hasItems || busy || saving}
           busy={active === 'save'}
           onClick={() => void run(saveAndClose, 'save')}
         >
@@ -457,7 +460,6 @@ function DiaryGroupForm({
           <MealItemCard
             key={item.entryId ?? `new-${i}`}
             item={item}
-            removable={draft.items.length > 1}
             targets={targets}
             onChange={(next: MealItem) =>
               setDraft({
@@ -475,21 +477,24 @@ function DiaryGroupForm({
         <DashedAddButton className="mb-4" onClick={addIngredient}>
           Zutat hinzufügen
         </DashedAddButton>
-        <Section>
-          <SectionBody>
-            <TotalAmount
-              id="group-scale"
-              scale={scale}
-              baseGrams={mealRawGrams(scaleBase)}
-              label="Gegessen gesamt"
-              onCommit={(f) => {
-                setScale(f);
-                commit({ ...draft, items: scaleItems(scaleBase, f) });
-              }}
-            />
-            <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
-          </SectionBody>
-        </Section>
+        {/* The sums of the ingredients go with the last one (as in the meal editor). */}
+        {hasItems && (
+          <Section>
+            <SectionBody>
+              <TotalAmount
+                id="group-scale"
+                scale={scale}
+                baseGrams={mealRawGrams(scaleBase)}
+                label="Gegessen gesamt"
+                onCommit={(f) => {
+                  setScale(f);
+                  commit({ ...draft, items: scaleItems(scaleBase, f) });
+                }}
+              />
+              <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
+            </SectionBody>
+          </Section>
+        )}
       </div>
       <ReanalyzeDialog
         open={redoOpen}
@@ -511,6 +516,7 @@ function DiaryGroupForm({
         open={blocker.status === 'blocked'}
         name={data.name}
         apply
+        canSave={hasItems}
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={async () => {
           await clearGroupDraft(db, draft.groupId);

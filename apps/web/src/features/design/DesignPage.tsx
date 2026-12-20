@@ -26,6 +26,7 @@ import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { PinMark } from '@/components/PinMark';
 import { PinToggleButton } from '@/components/PinToggleButton';
 import { RecordPhoto, type PendingPhoto } from '@/components/RecordPhoto';
+import { DraftPhoto, type DraftPhotoBytes, type DraftPhotoState } from '@/components/DraftPhoto';
 import { SavedPicture } from '@/components/SavedPicture';
 import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
 import { MealGroupIcon, NutrientSummary } from '@/features/diary/MealCard';
@@ -427,6 +428,10 @@ export function DesignPage() {
   const [demoCreated, setDemoCreated] = useState<string[]>([]);
   const [demoLeft, setDemoLeft] = useState(['Lachs', 'Brokkoli']);
   const [demoPhoto, setDemoPhoto] = useState<PendingPhoto | null>(null);
+  const [draftPhoto, setDraftPhoto] = useState<{ state: DraftPhotoState; bytes: DraftPhotoBytes | null }>({
+    state: 'keep',
+    bytes: null,
+  });
   /** A row's pin as `usePinAction` gives it; `creates` names what the first pin saves silently. */
   const demoPin = (name: string, creates?: string): SwipePin => {
     const pinned = demoPins.includes(name);
@@ -1041,8 +1046,24 @@ export function DesignPage() {
           </ul>
         </Piece>
         <Piece
+          name="DraftPhoto"
+          use="das Foto im Editor eines gespeicherten Meals oder Trainings, am Entwurf: verkleinert, wartet bis „Speichern“"
+        >
+          <div className="-mx-4 -mb-4">
+            <DraftPhoto
+              name="Overnight Oats"
+              draftKey="demoDraft"
+              savedPhotoId={null}
+              state={draftPhoto.state}
+              pending={draftPhoto.bytes}
+              store={async (bytes) => setDraftPhoto((d) => ({ ...d, bytes }))}
+              onChange={(state) => setDraftPhoto((d) => ({ ...d, state }))}
+            />
+          </div>
+        </Piece>
+        <Piece
           name="RecordPhoto"
-          use="das Foto im Editor eines gespeicherten Meals oder Trainings: aufnehmen, aus der Mediathek, ändern, entfernen"
+          use="die Karte, die DraftPhoto zeichnet: aufnehmen, aus der Mediathek, ändern, entfernen"
         >
           <div className="-mx-4 -mb-4">
             <RecordPhoto

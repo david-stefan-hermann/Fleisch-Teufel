@@ -1,10 +1,13 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ItemList } from '@/components/ItemRow';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
+import { readMealDraft } from '@/db/mealDraft';
+import { readTrainingDraft } from '@/db/trainingDraft';
+import { MealEditor } from '@/features/meals/MealEditor';
 import { setPinned } from '@/db/pins';
 import { patchRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
@@ -40,6 +43,11 @@ const LIVE = { timeout: 5_000 };
  *   of the training editor: the head line copies and pins, the mark after the title, no left swipe (D16),
  *   the visible red trash.
  *
+ * Removing the last part behaves the same in both pairs (owner, 2026-12-20): the trash or X and the swipe
+ * stay, the part goes with the undo toast of `useRemoveWithUndo`, the list is empty and nothing else
+ * happens (no message, the page stays, the add button stays, no empty state); the sums of the parts go,
+ * and only the actions that need a part are disabled; "Rückgängig" brings it back.
+ *
  * Remaining differences, each with its reason (asserted below, so a change shows up here):
  *
  * 1. The training search has no "+" at the end of a row: a sport or a saved training is logged on its
@@ -49,8 +57,7 @@ const LIVE = { timeout: 5_000 };
  *    out, which it does not save.
  * 3. An activity row is a button that opens its fields (`TrainingRow`, `RowButton`), an ingredient row of
  *    "Meal eintragen" an `ItemRow onOpen` that opens its nutrients: the same row anatomy (title, subline,
- *    kcal, arrow, X), built by two components. The left swipe of the last activity is gone and its X
- *    disabled (one activity stays); the last ingredient keeps both and says „Mindestens eine Zutat bleibt“.
+ *    kcal, arrow, X), built by two components.
  * 4. In the editors an ingredient is a card of its own (`IngredientCard`, with the amount editor always
  *    open below), an activity a row in one card that opens its fields: the swipe, the mark and the trash
  *    are the same, the frame differs because an ingredient's amount editor needs a card.
@@ -74,6 +81,25 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
+// The undo toasts and error toasts, newest last (copy and pin keep the real notify).
+const toasts = vi.hoisted(() => ({
+  undo: [] as { message: string; onUndo: () => void }[],
+  error: [] as string[],
+}));
+vi.mock('@/lib/notify', async (orig) => {
+  const real = await orig<typeof import('@/lib/notify')>();
+  const notify = Object.assign((...a: Parameters<typeof real.notify>) => real.notify(...a), real.notify, {
+    undo: (message: string, onUndo: () => void) => {
+      toasts.undo.push({ message, onUndo });
+      return `undo-${toasts.undo.length}`;
+    },
+    error: (message: string) => {
+      toasts.error.push(message);
+      return 0;
+    },
+  });
+  return { ...real, notify };
+});
 vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
 const DAY = '2026-12-20';
 
@@ -114,6 +140,8 @@ async function saveMeal(name: string) {
 
 beforeEach(async () => {
   sessionDb = new UserDb(`twin-${uuidv7()}`);
+  toasts.undo.length = 0;
+  toasts.error.length = 0;
   route.params = {};
   route.search = {};
   ids.meal = await saveMeal('Beintag-Bowl');
@@ -398,7 +426,6 @@ function MealEditorCard({ item }: { item: MealItem }) {
   return (
     <MealItemCard
       item={item}
-      removable
       targets={targetsForDate([], DAY)}
       onChange={() => {}}
       onCommit={() => {}}
@@ -434,5 +461,167 @@ describe('the meal editor and the training editor: one head-line anatomy', () =>
     // Difference 4: the card's head is no button (its amount editor is always open), the row opens its fields.
     expect(ingredient).toEqual({ ...same, target: null, trailing: ['Ei entfernen'] });
     expect(activityRow).toEqual({ ...same, target: 'button', trailing: ['Krafttraining entfernen'] });
+  });
+});
+
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 50)));
+const footerButton = () => document.querySelector<HTMLButtonElement>('[data-page-footer] button')!;
+/** The enabled head actions that keep the page as something ("Als … speichern"). */
+const headSaves = () =>
+  [...screen.getByRole('banner').querySelectorAll<HTMLButtonElement>('button')]
+    .filter((b) => (b.getAttribute('aria-label') ?? '').startsWith('Als '))
+    .map((b) => !b.disabled);
+
+/**
+ * Removes the one part of an editor or log view through its visible button and reads what each step
+ * shows: the same questions for both twins.
+ */
+async function removeLast(opts: {
+  /** The visible remove button of the part. */
+  remove: string;
+  /** The hidden left swipe button of the part (null: no left swipe here). */
+  swipe: string | null;
+  /** The add button under the list (null: none on this page). */
+  add: string | null;
+  /** A text that only shows while the sums of the parts are there. */
+  sums: string;
+}) {
+  const button = (await screen.findByRole('button', { name: opts.remove })) as HTMLButtonElement;
+  const before = {
+    enabled: !button.disabled,
+    swipe: opts.swipe ? !!document.querySelector(`button[aria-label="${opts.swipe}"]`) : null,
+    sums: screen.queryAllByText(opts.sums).length > 0,
+  };
+  fireEvent.click(button);
+  await settle();
+  const after = {
+    gone: !screen.queryByRole('button', { name: opts.remove }),
+    toasts: toasts.undo.map((t) => t.message),
+    errors: [...toasts.error],
+    add: opts.add ? !!screen.queryByRole('button', { name: opts.add }) : null,
+    sums: screen.queryAllByText(opts.sums).length > 0,
+    footer: !footerButton().disabled,
+    headSaves: headSaves(),
+    page: !!screen.getByRole('banner'),
+  };
+  act(() => toasts.undo.at(-1)!.onUndo());
+  await settle();
+  const undone = { back: !!screen.queryByRole('button', { name: opts.remove }) };
+  return { before, after, undone };
+}
+
+describe('removing the last part: the editors are twins', () => {
+  it('the last ingredient and the last activity go with undo; Speichern waits; the stored draft keeps the empty list', async () => {
+    const m = render(<MealEditor meal={(await sessionDb.meals.get(ids.meal))!} />);
+    const meal = await removeLast({
+      remove: 'Ei entfernen',
+      swipe: null,
+      add: 'Zutat hinzufügen',
+      sums: 'Summe',
+    });
+    // Remove again and look at the stored draft and a fresh mount (the page opened again).
+    fireEvent.click(screen.getByRole('button', { name: 'Ei entfernen' }));
+    await settle();
+    const mealDraft = (await readMealDraft(sessionDb, ids.meal))!.items.length;
+    m.unmount();
+    const m2 = render(<MealEditor meal={(await sessionDb.meals.get(ids.meal))!} />);
+    await screen.findByRole('button', { name: 'Zutat hinzufügen' });
+    const mealReload = {
+      parts: !!screen.queryByRole('button', { name: 'Ei entfernen' }),
+      save: !footerButton().disabled,
+    };
+    m2.unmount();
+    toasts.undo.length = 0;
+
+    route.params = { templateId: ids.training };
+    const t = render(<TrainingEditorPage />);
+    const training = await removeLast({
+      remove: 'Krafttraining entfernen',
+      swipe: null,
+      add: 'Aktivität hinzufügen',
+      sums: 'Verbrauch beim aktuellen Gewicht',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Krafttraining entfernen' }));
+    await settle();
+    const trainingDraft = (await readTrainingDraft(sessionDb, ids.training))!.items.length;
+    t.unmount();
+    render(<TrainingEditorPage />);
+    await screen.findByRole('button', { name: 'Aktivität hinzufügen' });
+    const trainingReload = {
+      parts: !!screen.queryByRole('button', { name: 'Krafttraining entfernen' }),
+      save: !footerButton().disabled,
+    };
+
+    const common = {
+      before: { enabled: true, swipe: null, sums: true },
+      after: { gone: true, errors: [], add: true, sums: false, footer: false, page: true },
+      undone: { back: true },
+    };
+    expect(meal).toEqual({
+      ...common,
+      after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [false] },
+    });
+    // The training editor has no "save as" in its head (the meal editor's is "Als Lebensmittel speichern").
+    expect(training).toEqual({
+      ...common,
+      after: { ...common.after, toasts: ['„Krafttraining“ entfernt'], headSaves: [] },
+    });
+    expect([mealDraft, trainingDraft]).toEqual([0, 0]);
+    expect(mealReload).toEqual({ parts: false, save: false });
+    expect(trainingReload).toEqual({ parts: false, save: false });
+  }, 20_000);
+});
+
+describe('removing the last part: "Meal eintragen" and "Training eintragen" are twins', () => {
+  it('the X and the swipe stay on the last part; it goes with undo; logging waits', async () => {
+    const m = render(<MealLogView meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />);
+    const meal = await removeLast({
+      remove: '„Ei“ weglassen',
+      swipe: 'Ei für diesen Eintrag entfernen',
+      add: null,
+      sums: 'Nährwerte',
+    });
+    const mealFooter = !footerButton().disabled;
+    m.unmount();
+    toasts.undo.length = 0;
+
+    render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />);
+    const training = await removeLast({
+      remove: '„Krafttraining“ weglassen',
+      swipe: 'Krafttraining für diesen Eintrag entfernen',
+      add: null,
+      // The duration behind "Aktivitäten" is the sum of the activities.
+      sums: '30 Min.',
+    });
+    const trainingFooter = !footerButton().disabled;
+
+    const common = {
+      before: { enabled: true, swipe: true, sums: true },
+      after: { gone: true, errors: [], add: null, sums: false, footer: false, page: true },
+      undone: { back: true },
+    };
+    expect(meal).toEqual({ ...common, after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [] } });
+    // Difference 2: "Training eintragen" has the save icon, disabled with the list.
+    expect(training).toEqual({
+      ...common,
+      after: { ...common.after, toasts: ['„Krafttraining“ entfernt'], headSaves: [false] },
+    });
+    expect([mealFooter, trainingFooter]).toEqual([true, true]);
+  });
+});
+
+describe('removing the last ingredient of a recipe', () => {
+  it('"Als Lebensmittel speichern" and the per 100 g line wait for an ingredient, also with a cooked weight', async () => {
+    await patchRecord(sessionDb, 'meals', ids.meal, { cookedGrams: 400 });
+    render(<MealEditor meal={(await sessionDb.meals.get(ids.meal))!} />);
+    const asFood = () =>
+      screen.getByRole('button', { name: 'Als Lebensmittel speichern' }) as HTMLButtonElement;
+    await screen.findByRole('button', { name: 'Ei entfernen' });
+    expect(asFood().disabled).toBe(false);
+    expect(screen.queryByText(/^Pro 100 g gekocht/)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ei entfernen' }));
+    await settle();
+    expect(asFood().disabled).toBe(true);
+    expect(screen.queryByText(/^Pro 100 g gekocht/)).toBeNull();
   });
 });

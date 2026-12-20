@@ -1,4 +1,4 @@
-import { RecordPhoto } from '@/components/RecordPhoto';
+import { DraftPhoto } from '@/components/DraftPhoto';
 import { DashedAddButton } from '@/components/tappable';
 import {
   DEFAULT_WEIGHT_KG,
@@ -44,7 +44,6 @@ import {
   type TrainingDraftPhoto,
 } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
 import { useToday, useTrainingWeight } from '@/hooks/data';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -171,7 +170,10 @@ function TrainingEditorForm({
   const dirty = isNew
     ? draft.name.trim().length > 0 || draft.items.length > 0 || draft.photo !== 'keep'
     : isTrainingDirty(draft, template);
-  const canSave = dirty && draft.name.trim().length > 0 && draft.items.length > 0 && !badMinutes;
+  // A saved training needs a name and an activity. The last activity can be removed (a photo may wait in
+  // the draft while the person goes on); saving waits for a new one.
+  const hasItems = draft.items.length > 0;
+  const canSave = dirty && draft.name.trim().length > 0 && hasItems && !badMinutes;
   const into = formatInto({ kind: 'training', templateId: template.id });
   // Set right before leaving after a save or delete: the template prop still shows the old state then.
   const leaving = useRef(false);
@@ -267,7 +269,15 @@ function TrainingEditorForm({
       }
     >
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
-      <PhotoSection template={template} draft={draft} photo={photo} name={name} onChange={commit} />
+      <DraftPhoto
+        name={name}
+        draftKey={`trainingDraft:${template.id}`}
+        savedPhotoId={template.photoId}
+        state={draft.photo}
+        pending={photo}
+        store={(p) => setTrainingDraftPhoto(db, template.id, p)}
+        onChange={(photo) => commit({ photo })}
+      />
       <Section>
         <SectionBody>
           <TextField
@@ -292,7 +302,6 @@ function TrainingEditorForm({
                   open={open === i}
                   onToggle={() => toggle(open === i ? null : i)}
                   removeKind="delete"
-                  removeDisabled={draft.items.length === 1}
                   onRemove={() => {
                     activities.remove(i, type?.name ?? item.typeName);
                     toggle(null);
@@ -326,7 +335,7 @@ function TrainingEditorForm({
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
       </Section>
-      {!isNew && draft.items.length > 0 && (
+      {!isNew && hasItems && (
         <Section>
           <SectionBody>
             <ComputedValueField
@@ -357,50 +366,5 @@ function TrainingEditorForm({
         }}
       />
     </Page>
-  );
-}
-
-/** Photo of the draft: the saved one, a newly picked one (bytes in `kv`), or none (as `MealEditor`). */
-function PhotoSection({
-  template,
-  draft,
-  photo,
-  name,
-  onChange,
-}: {
-  template: ExerciseTemplate;
-  draft: TrainingDraft;
-  photo: TrainingDraftPhoto | null;
-  name: string;
-  /** Patches the draft: only the photo field, never a copy of the draft from this render. */
-  onChange: (patch: Pick<TrainingDraft, 'photo'>) => void;
-}) {
-  const db = useDb();
-  const pending = draft.photo === 'pending' && photo ? photo : null;
-  return (
-    <RecordPhoto
-      name={name}
-      photoId={draft.photo === 'keep' ? template.photoId : null}
-      pending={
-        pending && {
-          bytes: pending.bytes,
-          type: pending.type,
-          key: `trainingDraft:${template.id}:${pending.at}`,
-        }
-      }
-      onPick={async (file) => {
-        const blob = await compressImage(file, IMAGE_PRESETS.mealPhoto);
-        await setTrainingDraftPhoto(db, template.id, {
-          bytes: await blob.arrayBuffer(),
-          type: blob.type || 'image/jpeg',
-          at: Date.now(),
-        });
-        onChange({ photo: 'pending' });
-      }}
-      onRemove={async () => {
-        await setTrainingDraftPhoto(db, template.id, null);
-        onChange({ photo: template.photoId ? 'remove' : 'keep' });
-      }}
-    />
   );
 }

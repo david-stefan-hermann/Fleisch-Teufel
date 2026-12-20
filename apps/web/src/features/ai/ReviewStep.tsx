@@ -298,7 +298,7 @@ export function ResultEditor({
             <Button
               variant="ghost"
               size="icon"
-              disabled={busy}
+              disabled={busy || resolved.length === 0}
               onClick={() => setSaveOpen(true)}
               aria-label={`Als Meal „${name}“ gespeichert, aktualisieren`}
             >
@@ -373,7 +373,8 @@ export function ResultEditor({
             {result.notes}
           </Callout>
         )}
-        {rows.length === 0 && (
+        {/* A failed analysis, not an emptied list: removing the last row leaves the list empty, nothing else. */}
+        {result.items.length === 0 && rows.length === 0 && (
           <EmptyState title="Kein Essen erkannt">
             <div className="flex flex-wrap justify-center gap-2">
               <Button
@@ -456,7 +457,8 @@ export function ResultEditor({
                 }}
               />
             )}
-            <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
+            {/* The sums go with the last ingredient (as in the editors). */}
+            {rows.length > 0 && <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />}
             <MealTargetSelect
               id="result-meal"
               date={item.date}

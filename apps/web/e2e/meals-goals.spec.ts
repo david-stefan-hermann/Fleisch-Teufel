@@ -389,11 +389,21 @@ test('X lässt eine Zutat weg, Rückgängig holt sie zurück', async ({ page }) 
   await expect(logButton).toHaveText('210 kcal eintragen');
   await expect(page.getByRole('button', { name: /^Honig/ })).toBeVisible();
 
-  // The last ingredient stays.
+  // The last ingredient can go too: the list is empty, the page stays, logging waits.
   await page.getByRole('button', { name: '„Honig“ weglassen' }).click();
   await page.getByRole('button', { name: '„Joghurt“ weglassen' }).click();
-  await expect(page.getByText('Mindestens eine Zutat bleibt')).toBeVisible();
+  await expect(page.getByText('„Joghurt“ entfernt')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Joghurt|Honig)/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
+  await expect(logButton).toHaveText('0 kcal eintragen');
+  await expect(logButton).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Nährwerte' })).toHaveCount(0);
+  await page
+    .locator('[data-sonner-toast]', { hasText: '„Joghurt“ entfernt' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(logButton).toHaveText('150 kcal eintragen');
+  await expect(logButton).toBeEnabled();
 });
 
 test('AI result shows the photo, takes extra ingredients and becomes a meal with photo', async ({ page }) => {
