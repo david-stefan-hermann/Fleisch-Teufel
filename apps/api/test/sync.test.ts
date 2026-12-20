@@ -246,7 +246,19 @@ describe('sync', () => {
             { typeKey: 'stretching', typeName: 'Dehnen', minutes: 15, intensity: 'light', note: null },
           ],
           pinned: true,
+          photoId: 'training-photo-1',
           purgedAt: 6,
+        },
+      },
+      {
+        table: 'pins',
+        data: {
+          id: 'p:food:off:4001',
+          updatedAt: 5,
+          deleted: false,
+          kind: 'food',
+          ref: 'off:4001',
+          name: 'Skyr',
         },
       },
       {
@@ -391,6 +403,7 @@ describe('sync', () => {
       ...oldTemplate,
       extraItems: null,
       pinned: null,
+      photoId: null,
       purgedAt: null,
     });
     expect(changes.find((c) => c.table === 'settings')?.data).toEqual({

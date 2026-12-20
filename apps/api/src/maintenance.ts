@@ -16,7 +16,7 @@ export const PHOTO_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Deletes photos older than the grace period that no meal and no diary entry (tombstones included,
+ * Deletes photos older than the grace period that no meal, no saved training and no diary entry (tombstones included,
  * so the trash can still show them) points to. Returns the number removed.
  */
 export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
@@ -25,6 +25,7 @@ export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
     delete from photos p
     where p.created_at < ${cutoff}::timestamptz
       and not exists (select 1 from meals m where m.user_id = p.user_id and m.photo_id = p.id)
+      and not exists (select 1 from exercise_templates t where t.user_id = p.user_id and t.photo_id = p.id)
       and not exists (
         select 1 from food_entries e
         where e.user_id = p.user_id
@@ -65,7 +66,7 @@ export const OFF_UNUSED_MS = 90 * DAY_MS;
 /**
  * Deletes cached OFF products fetched longer than `OFF_UNUSED_MS` ago that nothing refers to: no diary
  * entry (tombstones included), no saved meal, no own portion, no own food with the same barcode, no
- * learned AI choice. Returns the ids removed (the catalog drops them from its index).
+ * learned AI choice, no live pin. Returns the ids removed (the catalog drops them from its index).
  */
 export async function cleanupOffFoods(db: Db, now = Date.now()): Promise<string[]> {
   const cutoff = new Date(now - OFF_UNUSED_MS).toISOString();
@@ -80,6 +81,7 @@ export async function cleanupOffFoods(db: Db, now = Date.now()): Promise<string[
       and not exists (select 1 from food_portions p where p.food_id = f.id)
       and not exists (select 1 from custom_foods c where c.barcode = f.source_id)
       and not exists (select 1 from ai_food_choices a where a.food_id = f.id)
+      and not exists (select 1 from pins n where n.kind = 'food' and n.ref = f.id and not n.deleted)
     returning f.id
   `)) as unknown as { id: string }[];
   return rows.map((r) => r.id);

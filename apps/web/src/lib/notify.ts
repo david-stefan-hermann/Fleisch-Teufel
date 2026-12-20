@@ -266,3 +266,11 @@ export const notify = Object.assign(
     },
   },
 );
+
+/**
+ * The one toast after a copy into the diary's clipboard (a swipe, a menu, the hidden copy button of a
+ * row): neutral, the copied thing's name in „…“. Pasting is the way back, so it has no "Rückgängig".
+ */
+export function notifyCopied(name: string) {
+  return notify(`„${name}“ kopiert`);
+}

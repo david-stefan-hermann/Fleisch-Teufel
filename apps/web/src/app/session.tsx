@@ -7,6 +7,8 @@ import type { PublicUser, ServerInfo, UserFeatures } from '@ft/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, endpoints, errorMessage } from '@/lib/api';
 import { UserDb, userDbName } from '@/db/dexie';
+import { ensurePinnedFoods } from '@/db/pins';
+import { getFood } from '@/foods/foodService';
 import { SyncEngine } from '@/sync/syncEngine';
 import { startQueueProcessing } from '@/features/ai/queue';
 import { startAssistantQueue } from '@/features/assistant/queue';
@@ -107,6 +109,8 @@ function open(user: PublicUser, onUnauthorized: () => void): Session {
         ),
         'sync',
       ),
+    // Catalog products a pin names but this device never opened (pinned on another device).
+    afterSync: () => ensurePinnedFoods(db, (id) => getFood(db, id)),
   });
   return { user, db, sync };
 }

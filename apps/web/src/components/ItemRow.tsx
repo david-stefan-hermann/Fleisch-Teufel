@@ -1,8 +1,9 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
-import { Children, type ComponentProps, type MouseEvent, type ReactNode } from 'react';
+import { Children, type ComponentProps, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { IconError, IconWarning } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { PinMark } from '@/components/PinMark';
+import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,7 +45,8 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * or expands (`onOpen`, a `RowButton`), or does nothing by itself. One action at its end goes into
  * `trailing` (`RowAction` for a word, an icon `Button size="icon-lg"` for trash or X); the figure
  * goes into `value`. `onDelete` lets the row be swiped away (always with an undo toast, and a visible
- * second way). Put rows into an `ItemList`.
+ * second way), `onCopy` and `pin` add the right swipe (`SwipeRow`); `pinned` shows `PinMark`. Put rows
+ * into an `ItemList`.
  *
  * The end line (`RowEnd` in `components/tappable.tsx`): every sign at the end of a row has its glyph
  * centre 30 px from the row's right edge, whatever made it: the `openIcon` (wrapped in the 28 px
@@ -55,9 +57,10 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * line in the gallery and on every route.
  *
  * Rows of one list where only some have a `trailing` icon button (deletable names beside standard ones):
- * the others take `emptyTrailing`, so their `openIcon` stands in the same column, left of the end line,
- * as the `openIcon` of the rows with the button. The empty place lies inside the link or button (a tap
- * there opens too) and is marked `data-row-end-empty`, which `rowEnds.ts` reads as a reserved end.
+ * the others take `trailingSign` (the lock of a name that cannot be deleted), so their `openIcon` stands
+ * in the same column, left of the end line, as the `openIcon` of the rows with the button. The sign is
+ * passive: its 44 px place lies inside the link or button (a tap there opens too), its glyph centred on
+ * the end line, and is marked `data-row-end-reserved`, which `rowEnds.ts` reads as a reserved end.
  *
  * `select` turns the row into one of a selection: a checkbox before `leading`, a click anywhere on the
  * row toggles it, a checked row is `bg-accent`. The link or button stays the same element (resting,
@@ -80,10 +83,15 @@ export function ItemRow({
   controls,
   details,
   trailing,
-  emptyTrailing = false,
+  trailingSign,
   below,
   onDelete,
   deleteLabel,
+  leftKind,
+  onCopy,
+  copyLabel,
+  pin,
+  pinned = false,
   onPage = false,
   select,
   className,
@@ -123,24 +131,36 @@ export function ItemRow({
   /** One action at the end. */
   trailing?: ReactNode;
   /**
-   * Keeps the place of a 44 px icon button in `trailing` free (no effect with `trailing` or on a row
-   * that opens nothing): the `openIcon` stands where it stands on the rows with the button.
+   * A passive sign (`IconLocked size-5`, with its words for screen readers in `sr-only`) in the place of
+   * a 44 px icon button in `trailing`, inside the link or button, its glyph on the end line (no effect
+   * with `trailing` or on a row that opens nothing): the `openIcon` stands where it stands on the rows
+   * with the button.
    */
-  emptyTrailing?: boolean;
+  trailingSign?: ReactNode;
   /** Actions under the text (`TextLink`s of an assistant turn). */
   below?: ReactNode;
-  /** The row can be swiped away (`SwipeToDelete`). */
+  /** The row can be swiped away to the left (`SwipeRow`). */
   onDelete?: () => void;
-  /** The name of the swipe's delete button; default „<title>“ löschen for a text title. */
+  /** The name of the swipe's left button; default „<title>“ löschen (or weglassen) for a text title. */
   deleteLabel?: string;
-  /** A row on the page ground (`SwipeToDelete onPage`). */
+  /** The left side deletes (default) or leaves the part out of this logging (X). */
+  leftKind?: 'delete' | 'leaveOut';
+  /** Swipe right copies (`SwipeRow onCopy`). */
+  onCopy?: () => void;
+  /** The hidden copy button's name; default „<title>“ kopieren for a text title. */
+  copyLabel?: string;
+  /** Swipe right with a rest pins (`SwipeRow pin`, only with `onCopy`; from `usePinAction`). */
+  pin?: SwipePin;
+  /** `PinMark` right after the title. */
+  pinned?: boolean;
+  /** A row on the page ground (`SwipeRow onPage`). */
   onPage?: boolean;
   /** A selection mode: while `active` the row toggles `checked` instead of opening. */
   select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
   const interactive = Boolean(to || onOpen);
-  const reserved = emptyTrailing && interactive && !trailing;
+  const reserved = Boolean(trailingSign) && interactive && !trailing;
   const sel = select?.active ? select : undefined;
   const selecting = sel !== undefined;
   const marked = sel?.checked === true;
@@ -169,6 +189,7 @@ export function ItemRow({
         >
           {title}
         </span>
+        {pinned && <PinMark />}
         {badges && <span className="flex max-w-full min-w-0 items-center gap-1">{badges}</span>}
       </span>
       {subtitle && (
@@ -208,8 +229,16 @@ export function ItemRow({
       {/* Only on a row that opens something: a pencil on a plain row promises an action it lacks. */}
       {interactive && !selecting && openIcon && <RowEnd>{openIcon}</RowEnd>}
       {/* The 44 px place of the missing button, ending 8 px before the edge like it: the gap of 12 px
-          less 4 px gives the 8 px a button keeps from the link or button before it. */}
-      {reserved && <span data-row-end-empty="" aria-hidden className="-ml-1 w-11 shrink-0 self-stretch" />}
+          less 4 px gives the 8 px a button keeps from the link or button before it; the sign centred in
+          it stands where that button's glyph stands. */}
+      {reserved && (
+        <span
+          data-row-end-reserved=""
+          className="-ml-1 flex w-11 shrink-0 items-center justify-center self-stretch"
+        >
+          {trailingSign}
+        </span>
+      )}
     </>
   );
   const end = trailing && (
@@ -304,17 +333,29 @@ export function ItemRow({
       </>
     );
   }
-  if (onDelete) {
+  if (onDelete || onCopy) {
+    const leftWord = leftKind === 'leaveOut' ? 'weglassen' : 'löschen';
     return (
       <li {...data}>
-        <SwipeToDelete
-          label={deleteLabel ?? (typeof title === 'string' ? `„${title}“ löschen` : 'Löschen')}
+        <SwipeRow
           onDelete={onDelete}
+          deleteLabel={
+            deleteLabel ??
+            (typeof title === 'string'
+              ? `„${title}“ ${leftWord}`
+              : leftKind === 'leaveOut'
+                ? 'Weglassen'
+                : 'Löschen')
+          }
+          leftKind={leftKind}
+          onCopy={onCopy}
+          copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
+          pin={pin}
           onPage={onPage}
           disabled={selecting}
         >
           {row}
-        </SwipeToDelete>
+        </SwipeRow>
       </li>
     );
   }
@@ -332,7 +373,9 @@ export function ItemList({
   empty,
   more,
   className,
+  listRef,
   children,
+  ...data
 }: {
   /** The accessible name of the list. */
   label?: string;
@@ -341,14 +384,16 @@ export function ItemList({
   empty?: string;
   more?: { label: string; onClick: () => void };
   className?: string;
+  /** The `ul` (a page that measures or scrolls its rows, the food search). */
+  listRef?: Ref<HTMLUListElement>;
   children?: ReactNode;
-}) {
+} & { [key: `data-${string}`]: string | undefined }) {
   const hasRows = Children.toArray(children).length > 0;
   if (!hasRows && !empty && !more) return null;
   return (
     <div className={cn(onPage && '-mx-4', className)}>
       {hasRows ? (
-        <ul role="list" className="divide-y divide-border/70" aria-label={label}>
+        <ul ref={listRef} role="list" className="divide-y divide-border/70" aria-label={label} {...data}>
           {children}
         </ul>
       ) : (

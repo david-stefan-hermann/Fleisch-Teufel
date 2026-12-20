@@ -982,9 +982,11 @@ describe('local writes', () => {
     });
     expect(await d.outbox.get(`exerciseTemplates:${one}`)).toBeTruthy();
 
-    const gym = await saveTraining(d, { name: ' Gym-Besuch ', items: [strength, stretch], pinned: true });
+    const gym = await saveTraining(d, { name: ' Gym-Besuch ', items: [strength, stretch], photoId: 'ph1' });
     const saved = (await d.exerciseTemplates.get(gym))!;
-    expect(saved).toMatchObject({ name: 'Gym-Besuch', typeKey: 'strength', pinned: true });
+    // A new saved training is never pinned; the pin is set apart from it (`db/pins.ts`).
+    expect(saved).toMatchObject({ name: 'Gym-Besuch', typeKey: 'strength', pinned: null, photoId: 'ph1' });
+    await patchRecord(d, 'exerciseTemplates', gym, { pinned: true });
     expect(saved.extraItems).toEqual([{ ...stretch, note: null }]);
     expect(trainingItemsOf(saved).map((i) => i.typeKey)).toEqual(['strength', 'stretching']);
 
@@ -997,8 +999,16 @@ describe('local writes', () => {
       extraItems: null,
       pinned: true,
     });
-    expect(await updateTraining(d, gym, { pinned: false, name: 'Gym' })).toBe(true);
-    expect(await d.exerciseTemplates.get(gym)).toMatchObject({ name: 'Gym', pinned: null, minutes: 20 });
+    // The pin and the photo stay unless given: the editor never touches the pin.
+    expect(await updateTraining(d, gym, { name: 'Gym' })).toBe(true);
+    expect(await d.exerciseTemplates.get(gym)).toMatchObject({
+      name: 'Gym',
+      pinned: true,
+      photoId: 'ph1',
+      minutes: 20,
+    });
+    expect(await updateTraining(d, gym, { photoId: null })).toBe(true);
+    expect(await d.exerciseTemplates.get(gym)).toMatchObject({ pinned: true, photoId: null });
     await deleteRecord(d, 'exerciseTemplates', gym);
     expect(await updateTraining(d, gym, { name: 'x' })).toBe(false);
     expect(await updateTraining(d, 'missing', { name: 'x' })).toBe(false);
@@ -2084,9 +2094,9 @@ describe('saved training editor draft', () => {
     expect(await addActivityToTraining(d, id, stretch)).toBe(true);
     const draft = (await readTrainingDraft(d, id))!;
     expect(draft.items.map((i) => i.typeKey)).toEqual(['running', 'stretching']);
-    expect(await saveTrainingDraft(d, { ...draft, name: 'Bahn und Dehnen', pinned: true })).toBe(true);
+    expect(await saveTrainingDraft(d, { ...draft, name: 'Bahn und Dehnen' })).toBe(true);
     const saved = (await d.exerciseTemplates.get(id))!;
-    expect(saved).toMatchObject({ name: 'Bahn und Dehnen', typeKey: 'running', pinned: true });
+    expect(saved).toMatchObject({ name: 'Bahn und Dehnen', typeKey: 'running', pinned: null });
     expect(trainingItemsOf(saved).map((i) => i.typeKey)).toEqual(['running', 'stretching']);
     expect(await readTrainingDraft(d, id)).toBeNull();
   });
@@ -2096,7 +2106,8 @@ describe('saved training editor draft', () => {
     const id = await saveTraining(d, { name: 'Bahntraining', items: [run] });
     expect(await addActivityToTraining(d, id, stretch)).toBe(true);
     const draft = (await readTrainingDraft(d, id))!;
-    expect(draft).toMatchObject({ name: 'Bahntraining', pinned: false });
+    expect(draft).toMatchObject({ name: 'Bahntraining' });
+    expect(draft).not.toHaveProperty('pinned');
     expect(isTrainingDirty(draft, (await d.exerciseTemplates.get(id))!)).toBe(true);
     expect(await saveTrainingDraft(d, draft)).toBe(true);
     expect(trainingItemsOf((await d.exerciseTemplates.get(id))!)).toHaveLength(2);

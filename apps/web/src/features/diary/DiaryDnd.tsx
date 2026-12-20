@@ -3,9 +3,9 @@
  *
  * Gestures on a row, decided within the first 300 ms:
  *   - hold still (moving less than 8 px) → the row lifts and can be dropped on another meal card
- *   - swipe left right away → SwipeToDelete (dnd-kit cancels when the finger moves beyond 8 px)
+ *   - swipe left right away → SwipeRow (dnd-kit cancels when the finger moves beyond 8 px)
  *   - move vertically right away → normal page scroll
- * While a row is dragged, every SwipeToDelete in the diary is disabled (`useDiaryDrag`), so the
+ * While a row is dragged, every SwipeRow in the diary is disabled (`useDiaryDrag`), so the
  * drag movement cannot open a delete button. Mouse and touch sensors (not the pointer sensor): on
  * iOS a vertical pointer move hands the gesture to the browser's scrolling and cancels the drag,
  * the touch sensor prevents that once the drag is active. Keyboard users change the meal of an

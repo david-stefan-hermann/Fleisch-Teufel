@@ -2,7 +2,7 @@ import { bolusShort, type DayMeal, type DiaryMealBolus } from '@ft/shared';
 import { IconBolus } from '@/components/icons';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { SwipeRow } from '@/components/SwipeRow';
 import { RowIcon } from '@/components/RowIcon';
 import { RowButton } from '@/components/tappable';
 import { Badge } from '@/components/ui/badge';
@@ -35,7 +35,7 @@ function BolusRow({ meal, bolus, state }: { meal: DayMeal; bolus: DiaryMealBolus
   };
   return (
     <div className="border-t border-border/70">
-      <SwipeToDelete label="Bolus löschen" onDelete={() => void remove()} disabled={dragging}>
+      <SwipeRow deleteLabel="Bolus löschen" onDelete={() => void remove()} disabled={dragging}>
         <RowButton
           aria-expanded={state.open}
           aria-controls={state.open ? bolusPanelId(meal.id) : undefined}
@@ -55,7 +55,7 @@ function BolusRow({ meal, bolus, state }: { meal: DayMeal; bolus: DiaryMealBolus
             <span className="tabular block truncate text-xs text-muted-foreground">{bolusShort(bolus)}</span>
           </span>
         </RowButton>
-      </SwipeToDelete>
+      </SwipeRow>
     </div>
   );
 }

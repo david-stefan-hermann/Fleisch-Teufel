@@ -27,6 +27,7 @@ import type {
   FoodPortion,
   Goal,
   Meal,
+  Pin,
   Portion,
   ProgressPhoto,
   Settings,
@@ -265,6 +266,7 @@ export class UserDb extends Dexie {
   weightEntries!: EntityTable<WeightEntry, 'id'>;
   dayNotes!: EntityTable<DayNote, 'id'>;
   progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
+  pins!: EntityTable<Pin, 'id'>;
   outbox!: EntityTable<OutboxItem, 'key'>;
   foodCache!: EntityTable<CachedFood, 'id'>;
   aiQueue!: EntityTable<AiQueueItem, 'localId'>;
@@ -318,6 +320,9 @@ export class UserDb extends Dexie {
     this.version(7).stores({ diaryMeals: 'id, date' });
     // v8: progress photos (synced) and their media on this device (bytes, upload state).
     this.version(8).stores({ progressPhotos: 'id, date', progressMedia: 'id, uploaded, photoId' });
+    // v9: pins (synced, one record per pinned food, meal or sport; `db/pins.ts`). `exerciseTemplates.photoId`
+    // needs no index.
+    this.version(9).stores({ pins: 'id, kind' });
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {

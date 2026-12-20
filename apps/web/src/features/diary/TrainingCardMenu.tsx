@@ -1,6 +1,6 @@
 import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { IconCopy, IconDelete, IconHistory, IconMore } from '@/components/icons';
-import { notify } from '@/lib/notify';
+import { notifyCopied } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,15 +23,12 @@ export function TrainingCardMenu({
   date,
   trainings,
   yesterdayParts,
-  weightKg,
 }: {
   date: ISODate;
   /** The day's trainings without the steps. */
   trainings: readonly ExerciseEntry[];
   /** Yesterday's trainings as parts: "Wie gestern eintragen" only when there are some. */
   yesterdayParts: readonly TrainingPart[];
-  /** Weight of the day: computed kcal of yesterday's trainings follow it. */
-  weightKg: number;
 }) {
   const db = useDb();
   const { busy, run } = useSubmitting();
@@ -49,7 +46,7 @@ export function TrainingCardMenu({
           onSelect={() =>
             void run(async () => {
               const clip = await copyTrainingToClipboard(db, `Training ${fmtDate(date)}`, trainings);
-              notify(`„${clip.name}“ kopiert`);
+              notifyCopied(clip.name);
             })
           }
         >
@@ -59,9 +56,7 @@ export function TrainingCardMenu({
           <DropdownMenuItem
             disabled={busy}
             onSelect={() =>
-              void run(() =>
-                logCopiesWithUndo(db, date, yesterdayParts, weightKg, 'Trainings von gestern eingetragen'),
-              )
+              void run(() => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen'))
             }
           >
             <IconHistory aria-hidden /> Wie gestern eintragen

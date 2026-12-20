@@ -2,7 +2,7 @@
  * Order of the rows of a list by dragging (dnd-kit sortable), first used for the training card.
  * Same gestures as the meal drag (`DiaryDnd.tsx`): a long press lifts the row, a swipe right away
  * stays a swipe, a vertical move right away scrolls. While a row is dragged the list's
- * SwipeToDelete rows are disabled (`useDiaryDrag` through `DragStateProvider`). `SortableRows` knows
+ * SwipeRow rows are disabled (`useDiaryDrag` through `DragStateProvider`). `SortableRows` knows
  * nothing about trainings (`onReorder(keys)`), so the diary's food rows can use it later.
  */
 import type { ISODate } from '@ft/shared';

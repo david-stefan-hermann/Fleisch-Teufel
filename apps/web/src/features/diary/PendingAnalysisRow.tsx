@@ -4,7 +4,7 @@ import { notify } from '@/lib/notify';
 import { rowWithLinkClass, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { SwipeRow } from '@/components/SwipeRow';
 import { waitingMealOf } from '@/db/diaryMeals';
 import type { AiQueueItem } from '@/db/dexie';
 import { restoreQueueItem, retryQueueItem, takeQueueItem } from '@/features/ai/queue';
@@ -53,7 +53,7 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
   }
 
   return (
-    <SwipeToDelete label={`${name} löschen`} onDelete={() => void discard()} disabled={dragging}>
+    <SwipeRow deleteLabel={`${name} löschen`} onDelete={() => void discard()} disabled={dragging}>
       <div className={cn(rowWithLinkClass, 'relative w-full select-none')}>
         <div className="relative size-12 shrink-0">
           <MealPhoto
@@ -97,6 +97,6 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
           {NO_VALUE}
         </div>
       </div>
-    </SwipeToDelete>
+    </SwipeRow>
   );
 }

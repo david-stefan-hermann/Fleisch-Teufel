@@ -251,6 +251,7 @@ export const exerciseTemplates = pgTable(
     note: text(),
     extraItems: jsonb().$type<TrainingItem[]>(),
     pinned: boolean(),
+    photoId: text(),
     purgedAt: bigint({ mode: 'number' }),
   },
   syncExtras,
@@ -295,6 +296,18 @@ export const progressPhotos = pgTable(
     purgedAt: bigint({ mode: 'number' }),
   },
   (t) => [...syncExtras(t), index().on(t.userId, t.date)],
+);
+
+/** Pinned foods, saved meals and sports (one record per pin, id `p:<kind>:<ref>`); saved trainings pin by their field. */
+export const pins = pgTable(
+  'pins',
+  {
+    ...syncColumns(),
+    kind: text({ enum: ['food', 'meal', 'sport'] }).notNull(),
+    ref: text().notNull(),
+    name: text().notNull(),
+  },
+  syncExtras,
 );
 
 /** Shared food catalog: BLS (seeded) and Open Food Facts (cached on lookup). Not per user. */
@@ -581,4 +594,5 @@ export const syncTables = {
   weightEntries,
   dayNotes,
   progressPhotos,
+  pins,
 } as const;

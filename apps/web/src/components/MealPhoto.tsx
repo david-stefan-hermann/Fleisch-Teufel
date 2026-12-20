@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconFood, IconPhotoMissing } from '@/components/icons';
+import { IconFood, IconPhotoMissing, type IconType } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
@@ -119,6 +119,7 @@ export function MealPhoto({
   alt,
   className,
   placeholder = true,
+  icon: Icon = IconFood,
 }: {
   photoId?: string | null;
   /** A local blob (e.g. the photo being analysed) instead of a stored photo. */
@@ -128,6 +129,8 @@ export function MealPhoto({
   alt: string;
   className?: string;
   placeholder?: boolean;
+  /** The placeholder's icon while there is no photo (`IconTraining` for a saved training). */
+  icon?: IconType;
 }) {
   const stored = usePhotoBlob(blob ? null : (photoId ?? null));
   const key = blob ? blobKey : (photoId ?? undefined);
@@ -167,7 +170,7 @@ export function MealPhoto({
       {broken || (photoId && stored === null) ? (
         <IconPhotoMissing className="size-5" aria-hidden />
       ) : (
-        <IconFood className="size-5" aria-hidden />
+        <Icon className="size-5" aria-hidden />
       )}
     </div>
   );

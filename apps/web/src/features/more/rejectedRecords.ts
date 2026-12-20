@@ -20,6 +20,7 @@ export const TABLE_LABELS: Record<string, string> = {
   exerciseTemplates: 'Trainings (gespeichert)',
   settings: 'Einstellungen',
   progressPhotos: 'Fortschrittsfotos',
+  pins: 'Angepinnt',
 };
 
 /** One record of a table, for the list of refused records. */
@@ -37,6 +38,7 @@ const TABLE_ITEM: Record<string, string> = {
   exerciseTemplates: 'Gespeichertes Training',
   settings: 'Einstellungen',
   progressPhotos: 'Fortschrittsfoto',
+  pins: 'Angepinnt',
 };
 
 /** "Doppelter Tageseintrag, gehört zu s:2026-11-10", "Ungültige Werte (kcal)". */

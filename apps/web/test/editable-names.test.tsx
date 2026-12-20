@@ -70,11 +70,15 @@ async function deleteByTrash(name: string) {
 /** Swipes the row of `name` to the left (touch) and taps the delete button the swipe uncovers. */
 async function deleteBySwipe(name: string) {
   const row = await screen.findByRole('button', { name: new RegExp(`^${name}$`) });
-  const at = (x: number) => ({ pointerId: 1, clientX: x, clientY: 100, button: 0, pointerType: 'touch' });
-  fireEvent.pointerDown(row, at(300));
-  fireEvent.pointerMove(row, at(240));
-  fireEvent.pointerMove(row, at(180));
-  fireEvent.pointerUp(row, at(180));
+  // Fingers swipe through touch events (`SwipeRow`).
+  const at = (x: number) => {
+    const t = [{ identifier: 1, clientX: x, clientY: 100, target: row }];
+    return { touches: t, changedTouches: t };
+  };
+  fireEvent.touchStart(row, at(300));
+  fireEvent.touchMove(row, at(240));
+  fireEvent.touchMove(row, at(180));
+  fireEvent.touchEnd(row, { ...at(180), touches: [] });
   fireEvent.click(row); // the click that follows the gesture opens nothing
   const action = row
     .closest('li')!
@@ -82,9 +86,11 @@ async function deleteBySwipe(name: string) {
   expect(action).not.toBeNull();
   fireEvent.click(action!);
 }
-/** Renames a name through its dialog. */
+/** Renames a name through its dialog (a standard name's button says it cannot be deleted). */
 async function renameInDialog(from: string, to: string) {
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${from}$`) }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: new RegExp(`^${from}(, kann nicht gelöscht werden)?$`) }),
+  );
   fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: to } });
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 }
@@ -439,23 +445,37 @@ describe('the two pages are one page', () => {
     render(<MealNamesPage />);
     const list = await screen.findByRole('list', { name: 'Name' });
     const rows = within(list).getAllByRole('listitem');
-    expect(rows.map((r) => r.textContent)).toEqual([...DEFAULT_MEAL_NAMES, 'Kuchen']);
-    for (const row of rows.slice(0, DEFAULT_MEAL_NAMES.length)) {
-      // A standard name: the rename button alone, no trash, no swipe; the trash's place stays empty
-      // inside the button (a tap there renames too).
+    // The visible names (the words of the lock are for screen readers only).
+    const visible = (row: Element) => {
+      const copy = row.cloneNode(true) as Element;
+      copy.querySelectorAll('.sr-only').forEach((e) => e.remove());
+      return copy.textContent;
+    };
+    expect(rows.map(visible)).toEqual([...DEFAULT_MEAL_NAMES, 'Kuchen']);
+    for (const [i, row] of rows.slice(0, DEFAULT_MEAL_NAMES.length).entries()) {
+      // A standard name: the rename button alone, no trash, no swipe; the trash's place holds the grey
+      // lock inside the button (a tap there renames too), and the name says it cannot be deleted.
       expect(within(row).getAllByRole('button')).toHaveLength(1);
       expect(row.querySelector('[data-slot=swipe-content]')).toBeNull();
       const open = within(row).getByRole('button');
       expect(open.className).toContain('min-h-14');
       expect(open.querySelector('[data-row-end]')).not.toBeNull();
-      expect(open.querySelector('[data-row-end-empty]')!.className).toContain('w-11');
+      const place = open.querySelector('[data-row-end-reserved]')!;
+      expect(place.className).toContain('w-11');
+      const lock = place.querySelector('svg')!;
+      expect(lock.getAttribute('class')).toContain('lucide-lock');
+      expect(lock.getAttribute('class')).toContain('size-5');
+      expect(lock.getAttribute('class')).toContain('text-muted-foreground');
+      expect(lock.getAttribute('aria-hidden')).toBe('true');
+      expect(open.textContent).toBe(`${DEFAULT_MEAL_NAMES[i]}, kann nicht gelöscht werden`);
     }
     // An own name: the rename button with the pencil, then the 44 px red trash outside it, and the swipe.
     const own = rows.at(-1)!;
     const [open, trash] = within(own).getAllByRole('button');
     expect(open!.textContent).toBe('Kuchen');
     expect(open!.querySelector('[data-row-end]')).not.toBeNull();
-    expect(open!.querySelector('[data-row-end-empty]')).toBeNull();
+    expect(open!.querySelector('[data-row-end-reserved]')).toBeNull();
+    expect(open!.querySelector('.lucide-lock')).toBeNull();
     expect(trash!.getAttribute('aria-label')).toBe('„Kuchen“ löschen');
     expect(open!.contains(trash!)).toBe(false);
     expect(trash!.closest('[data-row-trailing]')).not.toBeNull();
@@ -471,17 +491,30 @@ describe('the two pages are one page', () => {
     }
   });
 
-  it('Posen: every pose has the pencil and the trash, no row keeps an empty place', async () => {
+  it('a tap on the lock of a standard name opens its rename dialog like the rest of the row', async () => {
+    render(<MealNamesPage />);
+    const row = await screen.findByRole('button', {
+      name: `${DEFAULT_MEAL_NAMES[0]}, kann nicht gelöscht werden`,
+    });
+    fireEvent.click(row.querySelector('[data-row-end-reserved] svg')!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Umbenennen' })).toBeTruthy();
+    expect((within(dialog).getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe(
+      DEFAULT_MEAL_NAMES[0],
+    );
+  });
+
+  it('Posen: every pose has the pencil and the trash, no row a lock', async () => {
     await saveSettings(sessionDb, { poses: ['Vorne', 'Seite'] });
     render(<PosesPage />);
     const list = await screen.findByRole('list', { name: 'Pose' });
     for (const row of within(list).getAllByRole('listitem')) {
       expect(within(row).getAllByRole('button')).toHaveLength(2);
-      expect(row.querySelector('[data-row-end-empty]')).toBeNull();
+      expect(row.querySelector('[data-row-end-reserved]')).toBeNull();
     }
   });
 
-  it('a list that deletes nothing keeps its pencils on the end line (no empty place)', async () => {
+  it('a list that deletes nothing keeps its pencils on the end line (no lock)', async () => {
     render(
       <EditableNameList
         noun="Pose"
@@ -492,7 +525,8 @@ describe('the two pages are one page', () => {
       />,
     );
     const row = await screen.findByRole('button', { name: 'Vorne' });
-    expect(row.querySelector('[data-row-end-empty]')).toBeNull();
+    expect(row.querySelector('[data-row-end-reserved]')).toBeNull();
+    expect(row.querySelector('.lucide-lock')).toBeNull();
     expect(row.className).not.toContain('pr-2');
   });
 
@@ -728,7 +762,9 @@ describe('deleting by a swipe', () => {
 
   it('Mahlzeiten-Namen: a standard name cannot be swiped', async () => {
     render(<MealNamesPage />);
-    const row = await screen.findByRole('button', { name: DEFAULT_MEAL_NAMES[0] });
+    const row = await screen.findByRole('button', {
+      name: `${DEFAULT_MEAL_NAMES[0]}, kann nicht gelöscht werden`,
+    });
     expect(row.closest('[data-slot=swipe-content]')).toBeNull();
     expect(row.closest('li')!.querySelector('button[aria-label$="löschen"]')).toBeNull();
   });

@@ -37,7 +37,6 @@ import { CLIPBOARD_TTL_MS, readClipboard, trainingParts } from '@/db/clipboard';
 import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
 import { TotalAmount } from '@/components/TotalAmount';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
 import { TeufelIcon } from '@/components/TeufelIcon';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Wheel } from '@/components/Wheel';
@@ -875,192 +874,6 @@ describe('NutrientEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alle 10 Nährstoffe' }));
     expect(((await screen.findByLabelText('Natrium')) as HTMLInputElement).value).toBe('80');
     expect(screen.getByText('wird aus Salz berechnet')).toBeTruthy();
-  });
-});
-
-describe('SwipeToDelete', () => {
-  function Row({
-    onDelete,
-    onOpen,
-    disabled,
-  }: {
-    onDelete: () => void;
-    onOpen: () => void;
-    disabled?: boolean;
-  }) {
-    return (
-      <SwipeToDelete label="Kaffee löschen" onDelete={onDelete} disabled={disabled}>
-        <button type="button" onClick={onOpen}>
-          Kaffee
-        </button>
-      </SwipeToDelete>
-    );
-  }
-  const swipe = (el: Element, dx: number, dy = 0) => {
-    fireEvent.pointerDown(el, { pointerId: 1, clientX: 200, clientY: 100, button: 0, pointerType: 'touch' });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx / 2, clientY: 100 + dy / 2 });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 + dy });
-    fireEvent.pointerUp(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 + dy });
-  };
-
-  it('blocks the native drag of links, so a mouse swipe over a link works', () => {
-    render(
-      <SwipeToDelete label="Meal löschen" onDelete={() => {}}>
-        <a href="/meals/1">Meal</a>
-      </SwipeToDelete>,
-    );
-    const link = screen.getByText('Meal');
-    expect(fireEvent.dragStart(link)).toBe(false); // default prevented
-    expect(link.closest('[data-slot=swipe-content]')!.className).toContain('bg-card');
-  });
-
-  it('on the page ground: see-through at rest, the page background only while moved', () => {
-    render(
-      <SwipeToDelete label="Meal löschen" onDelete={() => {}} onPage>
-        <a href="/meals/1">Meal</a>
-      </SwipeToDelete>,
-    );
-    const link = screen.getByText('Meal');
-    const layer = () => link.closest('[data-slot=swipe-content]')!.className;
-    expect(layer()).not.toContain('bg-background');
-    expect(layer()).not.toContain('bg-card');
-    swipe(link, -120);
-    expect(layer()).toContain('bg-background');
-  });
-
-  it('reveals the delete button on a left swipe without opening the row', () => {
-    let deleted = 0;
-    let opened = 0;
-    render(<Row onDelete={() => deleted++} onOpen={() => opened++} />);
-    const row = screen.getByText('Kaffee');
-    const action = screen.getByLabelText('Kaffee löschen', { selector: 'button' });
-    expect(action.tabIndex).toBe(-1);
-    swipe(row, -120);
-    fireEvent.click(row); // the click that follows the gesture
-    expect(opened).toBe(0);
-    expect(action.tabIndex).toBe(0);
-    fireEvent.click(action);
-    expect(deleted).toBe(1);
-  });
-
-  it('keeps taps and vertical scrolls as normal interactions', () => {
-    let opened = 0;
-    render(<Row onDelete={() => {}} onOpen={() => opened++} />);
-    const row = screen.getByText('Kaffee');
-    swipe(row, 0, 80);
-    fireEvent.click(row);
-    expect(opened).toBe(1);
-    expect(screen.getByLabelText('Kaffee löschen', { selector: 'button' }).tabIndex).toBe(-1);
-  });
-
-  it('snaps back on a short swipe and closes an open row on tap', () => {
-    let opened = 0;
-    render(<Row onDelete={() => {}} onOpen={() => opened++} />);
-    const row = screen.getByText('Kaffee');
-    const action = screen.getByLabelText('Kaffee löschen', { selector: 'button' });
-    swipe(row, -20);
-    fireEvent.click(row);
-    expect(action.tabIndex).toBe(-1);
-    swipe(row, -120);
-    fireEvent.click(row);
-    expect(action.tabIndex).toBe(0);
-    fireEvent.pointerDown(row, { pointerId: 2, clientX: 10, clientY: 10, button: 0 });
-    fireEvent.pointerUp(row, { pointerId: 2, clientX: 10, clientY: 10 });
-    fireEvent.click(row);
-    expect(action.tabIndex).toBe(-1);
-    expect(opened).toBe(0);
-  });
-});
-
-describe('SwipeToDelete with copy (swipe right)', () => {
-  const swipe = (el: Element, dx: number) => {
-    fireEvent.pointerDown(el, { pointerId: 1, clientX: 200, clientY: 100, button: 0, pointerType: 'touch' });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx / 2, clientY: 100 });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 });
-    fireEvent.pointerUp(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 });
-  };
-  const content = (el: Element) => el.closest<HTMLElement>('[data-slot=swipe-content]')!;
-
-  it('copies once beyond the threshold and springs back, without opening the row', () => {
-    let copied = 0;
-    let opened = 0;
-    let deleted = 0;
-    render(
-      <SwipeToDelete label="Kaffee löschen" onDelete={() => deleted++} onCopy={() => copied++}>
-        <button type="button" onClick={() => opened++}>
-          Kaffee
-        </button>
-      </SwipeToDelete>,
-    );
-    const row = screen.getByText('Kaffee');
-    swipe(row, 120);
-    fireEvent.click(row);
-    expect(copied).toBe(1);
-    expect(opened).toBe(0);
-    expect(content(row).style.transform).toBe('');
-    // A short swipe does nothing; left still reveals the delete button.
-    swipe(row, 20);
-    expect(copied).toBe(1);
-    swipe(row, -120);
-    expect(screen.getByLabelText('Kaffee löschen', { selector: 'button' }).tabIndex).toBe(0);
-    expect(deleted).toBe(0);
-  });
-
-  it('does not move right without onCopy, and ignores the gesture while disabled', () => {
-    let copied = 0;
-    const { rerender } = render(
-      <SwipeToDelete label="Kaffee löschen" onDelete={() => {}}>
-        <span>Kaffee</span>
-      </SwipeToDelete>,
-    );
-    const row = screen.getByText('Kaffee');
-    fireEvent.pointerDown(row, { pointerId: 1, clientX: 200, clientY: 100, button: 0 });
-    fireEvent.pointerMove(row, { pointerId: 1, clientX: 260, clientY: 100 });
-    fireEvent.pointerMove(row, { pointerId: 1, clientX: 320, clientY: 100 });
-    expect(content(row).style.transform).toBe('');
-    fireEvent.pointerUp(row, { pointerId: 1, clientX: 320, clientY: 100 });
-    rerender(
-      <SwipeToDelete label="Kaffee löschen" onDelete={() => {}} onCopy={() => copied++} disabled>
-        <span>Kaffee</span>
-      </SwipeToDelete>,
-    );
-    swipe(row, 120);
-    expect(copied).toBe(0);
-  });
-});
-
-describe('SwipeToDelete while disabled', () => {
-  const swipe = (el: Element, dx: number) => {
-    fireEvent.pointerDown(el, { pointerId: 1, clientX: 200, clientY: 100, button: 0, pointerType: 'touch' });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx / 2, clientY: 100 });
-    fireEvent.pointerMove(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 });
-    fireEvent.pointerUp(el, { pointerId: 1, clientX: 200 + dx, clientY: 100 });
-  };
-  function Row({ disabled }: { disabled: boolean }) {
-    return (
-      <SwipeToDelete label="Kaffee löschen" onDelete={() => {}} disabled={disabled}>
-        <span>Kaffee</span>
-      </SwipeToDelete>
-    );
-  }
-  const action = () => screen.getByLabelText('Kaffee löschen', { selector: 'button' });
-
-  it('ignores gestures when disabled', () => {
-    render(<Row disabled />);
-    swipe(screen.getByText('Kaffee'), -120);
-    expect(action().tabIndex).toBe(-1);
-    expect(action().className).toContain('invisible');
-  });
-
-  it('closes an open row when it gets disabled (a drag starts)', () => {
-    const { rerender } = render(<Row disabled={false} />);
-    swipe(screen.getByText('Kaffee'), -120);
-    expect(action().tabIndex).toBe(0);
-    rerender(<Row disabled />);
-    expect(action().tabIndex).toBe(-1);
-    rerender(<Row disabled={false} />);
-    swipe(screen.getByText('Kaffee'), -120);
-    expect(action().tabIndex).toBe(0);
   });
 });
 
@@ -2019,7 +1832,7 @@ describe('TrainingCardMenu', () => {
       training('running'),
     ]);
     const trainings = await day('2026-11-08');
-    render(<TrainingCardMenu date="2026-11-08" trainings={trainings} yesterdayParts={[]} weightKg={80} />);
+    render(<TrainingCardMenu date="2026-11-08" trainings={trainings} yesterdayParts={[]} />);
     let menu = await openMenu();
     expect(within(menu).queryByText('Wie gestern eintragen')).toBeNull();
     fireEvent.click(within(menu).getByText('Kopieren'));
@@ -2036,10 +1849,13 @@ describe('TrainingCardMenu', () => {
     await waitFor(async () => expect(await day('2026-11-08')).toEqual([]));
   });
 
-  it('logs yesterday again when yesterday has trainings', async () => {
+  it('logs yesterday again when yesterday has trainings, with the weight of the day', async () => {
+    const { saveRecord } = await import('@/db/write');
+    await saveRecord(sessionDb, 'weightEntries', { id: 'w:2026-11-01', date: '2026-11-01', kg: 70 });
+    await saveRecord(sessionDb, 'weightEntries', { id: 'w:2026-11-09', date: '2026-11-09', kg: 90 });
     await logTrainings(sessionDb, '2026-11-07', [training('running')]);
     const yesterday = trainingParts(await day('2026-11-07'));
-    render(<TrainingCardMenu date="2026-11-08" trainings={[]} yesterdayParts={yesterday} weightKg={70} />);
+    render(<TrainingCardMenu date="2026-11-08" trainings={[]} yesterdayParts={yesterday} />);
     const menu = await openMenu();
     expect(within(menu).getByText('Kopieren').closest('[role=menuitem]')?.hasAttribute('data-disabled')).toBe(
       true,

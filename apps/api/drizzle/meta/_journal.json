@@ -183,6 +183,13 @@
       "when": 1797564047102,
       "tag": "0025_progress-photos",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797726327203,
+      "tag": "0026_pins_template_photo",
+      "breakpoints": true
     }
   ]
 }

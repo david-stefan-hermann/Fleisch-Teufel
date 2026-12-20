@@ -73,6 +73,11 @@ export interface SyncEngineOptions {
    * (`reason`: `reset` = cursor above the server's sequence, `epoch` = another epoch than stored).
    */
   onReset?: (info: { epoch: string; records: number; reason: 'reset' | 'epoch' }) => void;
+  /**
+   * Called after every successful run (records pushed and pulled), e.g. to fetch the catalog products a
+   * pin names (`ensurePinnedFoods`). Must not throw; a failure is ignored and never fails the run.
+   */
+  afterSync?: () => Promise<void>;
 }
 
 /** A record the server refused, as listed under "Daten & Sync" (`sync.rejected`, the last 50). */
@@ -259,6 +264,7 @@ export class SyncEngine {
         await pruneLocalPhotos(this.db);
         // Big progress images on the server for two weeks keep only their thumbnail here.
         await pruneProgressMedia(this.db);
+        if (this.opts.afterSync) void this.opts.afterSync().catch(() => {});
         const now = Date.now();
         await this.db.kv.put({ key: LAST_SYNC_KEY, value: now });
         this.set({ status: 'idle', lastSyncAt: now, pending: await this.db.outbox.count() });

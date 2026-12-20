@@ -1,6 +1,7 @@
 import { addDays, uuidv7, type Intensity } from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { setPinned } from '@/db/pins';
 import { logTrainings, saveTraining, updateTraining } from '@/db/entries';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { trainingHistory } from '@/db/trainingSuggestions';
@@ -187,8 +188,10 @@ describe('trainingHistory ("Zuletzt")', () => {
       intensity: 'moderate' as const,
       note: null,
     };
-    const b = await saveTraining(d, { name: 'B-Yoga', items: [item], pinned: true });
-    const a = await saveTraining(d, { name: 'A-Yoga', items: [item], pinned: true });
+    const b = await saveTraining(d, { name: 'B-Yoga', items: [item] });
+    const a = await saveTraining(d, { name: 'A-Yoga', items: [item] });
+    await setPinned(d, { kind: 'training', ref: a, name: 'A-Yoga' }, true);
+    await setPinned(d, { kind: 'training', ref: b, name: 'B-Yoga' }, true);
     await saveTraining(d, { name: 'Not pinned', items: [item] });
     const h = await trainingHistory(d, TODAY);
     expect(h.suggestions.map((s) => s.key)).toEqual([`t:${a}`, `t:${b}`, 'running']);

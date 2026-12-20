@@ -403,8 +403,13 @@ export const exerciseTemplateSchema = z.object({
   note: z.string().trim().max(2000).nullable(),
   /** Activities after the first. Null (or empty) for a training of one activity and older records. */
   extraItems: z.array(trainingItemSchema).max(19).nullable().default(null),
-  /** Pinned trainings come first in the diary chips and the search. Null = not pinned. */
+  /**
+   * Pinned trainings come first in the diary chips and the search. Null = not pinned. The one truth for
+   * a saved training's pin (never a record in `pins`): older app versions read and write it.
+   */
   pinned: z.boolean().nullable().default(null),
+  /** Photo stored via `/api/photos`, like `meals.photoId`. Null = none (and older records). */
+  photoId: idSchema.nullable().default(null),
   /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),
 });
@@ -451,6 +456,31 @@ export const progressPhotoSchema = z.object({
 });
 export type ProgressPhoto = z.infer<typeof progressPhotoSchema>;
 
+/** What a record of `pins` can name; a saved training's pin is `exerciseTemplates.pinned` instead. */
+export const PIN_KINDS = ['food', 'meal', 'sport'] as const;
+export type PinKind = (typeof PIN_KINDS)[number];
+
+/**
+ * One pinned thing (food search, training search): one record per pin with the fixed id `pinId(kind, ref)`,
+ * so each pin converges on its own. Unpinning deletes it (tombstone), pinning again revives the same id.
+ */
+export const pinSchema = z.object({
+  ...base,
+  /** food: a food id (`bls:…`, `off:…`, own food uuid); meal: a saved meal id; sport: a sport's `typeKey`. */
+  kind: z.enum(PIN_KINDS),
+  ref: idSchema,
+  /** What the row is called, shown while the thing is not on this device yet (a catalog product). */
+  name: z.string().trim().min(1).max(200),
+});
+export type Pin = z.infer<typeof pinSchema>;
+
+/** The fixed id of a pin. Throws for a ref that would make the id longer than `idSchema` allows. */
+export function pinId(kind: PinKind, ref: string): string {
+  const id = `p:${kind}:${ref}`;
+  if (!idSchema.safeParse(id).success) throw new Error(`pin id too long or invalid: ${id}`);
+  return id;
+}
+
 /** Registry of everything that syncs. Keys are the table names on the wire and in Dexie. */
 export const SYNC_SCHEMAS = {
   settings: settingsSchema,
@@ -466,6 +496,7 @@ export const SYNC_SCHEMAS = {
   weightEntries: weightEntrySchema,
   dayNotes: dayNoteSchema,
   progressPhotos: progressPhotoSchema,
+  pins: pinSchema,
 } as const;
 
 export type SyncTable = keyof typeof SYNC_SCHEMAS;
@@ -791,6 +822,9 @@ export function requiredId(table: SyncTable, record: Record<string, unknown>): s
       return String(record.id).startsWith('dm:')
         ? dayId.diaryMeal(String(record.date), Number(record.slot))
         : null;
+    case 'pins':
+      // Not `pinId`: a malformed record must be refused by its schema, not throw here.
+      return `p:${String(record.kind)}:${String(record.ref)}`;
     default:
       return null;
   }

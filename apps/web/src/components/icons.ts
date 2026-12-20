@@ -68,6 +68,10 @@ export {
   WifiOff as IconOffline,
   Globe as IconOnline,
   Pin as IconPinned,
+  // Taking a pin off (the pin layer of a swiped row that is pinned already).
+  PinOff as IconUnpin,
+  // A row that cannot be deleted (a standard name), in the place of the trash: a sign, never a button.
+  Lock as IconLocked,
   Bookmark as IconSavedItem,
   TrendingUp as IconTrendUp,
   TrendingDown as IconTrendDown,

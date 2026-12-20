@@ -100,6 +100,44 @@ describe('maintenance', () => {
     expect(await cleanupPhotos(ctx.db, Date.now() + PHOTO_GRACE_MS + 1000)).toBe(1);
   });
 
+  it('keeps photos a saved training names, also a deleted one', async () => {
+    const [onTemplate, onDeleted, orphan] = ['ontpl', 'ontpldel', 'orph'].map(
+      (n) => `${n}${uuidv7().slice(-6)}`,
+    ) as [string, string, string];
+    for (const id of [onTemplate, onDeleted, orphan]) expect((await put(id)).status).toBe(200);
+    const template = (id: string, photoId: string, deleted: boolean) => ({
+      id,
+      updatedAt: 1000,
+      deleted,
+      name: 'Push',
+      typeKey: 'running',
+      typeName: 'Laufen',
+      minutes: 30,
+      intensity: 'moderate',
+      note: null,
+      extraItems: null,
+      pinned: null,
+      photoId,
+      purgedAt: null,
+    });
+    const r = await alice.post('/api/sync/push', {
+      records: [
+        { table: 'exerciseTemplates', data: template(uuidv7(), onTemplate, false) },
+        { table: 'exerciseTemplates', data: template(uuidv7(), onDeleted, true) },
+      ],
+    });
+    expect(r.json.rejected).toEqual([]);
+    await ctx.db.execute(
+      sql`update photos set created_at = now() - interval '40 days' where id in (${onTemplate}, ${onDeleted}, ${orphan})`,
+    );
+    await cleanupPhotos(ctx.db);
+    const left = (await ctx.db.execute(sql`select id from photos`)) as unknown as { id: string }[];
+    const ids = left.map((p) => p.id);
+    expect(ids).toContain(onTemplate);
+    expect(ids).toContain(onDeleted);
+    expect(ids).not.toContain(orphan);
+  });
+
   it('removes expired sessions', async () => {
     const other = await registeredClient(ctx, 'maint2@example.com').catch(() => null);
     void other;
@@ -111,8 +149,24 @@ describe('maintenance', () => {
   });
 
   it('removes cached OFF products nobody uses once they are old, also from the search index', async () => {
-    const eans = ['4000000000001', '4000000000002', '4000000000003', '4000000000004', '4000000000005'];
-    const [unused, onEntry, inMeal, ownBarcode, chosen] = eans as [string, string, string, string, string];
+    const eans = [
+      '4000000000001',
+      '4000000000002',
+      '4000000000003',
+      '4000000000004',
+      '4000000000005',
+      '4000000000006',
+      '4000000000007',
+    ];
+    const [unused, onEntry, inMeal, ownBarcode, chosen, pinned, unpinned] = eans as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     const fresh = '4000000000009';
     const own = await createTestContext({
       off: { search: async () => [...eans, fresh].map((e) => offFood(e, `Riegel ${e}`)) },
@@ -120,7 +174,7 @@ describe('maintenance', () => {
     try {
       const c = await registeredClient(own, 'off-maint@example.com');
       await own.deps.catalog.searchOff('riegel');
-      expect(own.deps.catalog.offCount).toBe(6);
+      expect(own.deps.catalog.offCount).toBe(8);
       const meal = {
         id: uuidv7(),
         updatedAt: 1000,
@@ -152,6 +206,34 @@ describe('maintenance', () => {
         ],
       });
       expect(r.json.rejected).toEqual([]);
+      // A live pin keeps a product; a pin that was taken back (tombstone) does not.
+      const pins = await c.post('/api/sync/push', {
+        records: [
+          {
+            table: 'pins',
+            data: {
+              id: `p:food:off:${pinned}`,
+              updatedAt: 1000,
+              deleted: false,
+              kind: 'food',
+              ref: `off:${pinned}`,
+              name: 'Riegel',
+            },
+          },
+          {
+            table: 'pins',
+            data: {
+              id: `p:food:off:${unpinned}`,
+              updatedAt: 1000,
+              deleted: true,
+              kind: 'food',
+              ref: `off:${unpinned}`,
+              name: 'Riegel',
+            },
+          },
+        ],
+      });
+      expect(pins.json.rejected).toEqual([]);
       const userId = (await c.get('/api/auth/me')).json.user.id as string;
       await own.db.insert(aiFoodChoices).values({ userId, term: 'riegel', foodId: `off:${chosen}` });
       await own.db.execute(
@@ -163,10 +245,11 @@ describe('maintenance', () => {
         sql`select id from foods where source = 'off' order by id`,
       )) as unknown as { id: string }[];
       expect(left.map((f) => f.id)).toEqual(
-        [onEntry, inMeal, ownBarcode, chosen, fresh].map((e) => `off:${e}`).sort(),
+        [onEntry, inMeal, ownBarcode, chosen, pinned, fresh].map((e) => `off:${e}`).sort(),
       );
       expect(left.some((f) => f.id === `off:${unused}`)).toBe(false);
-      expect(own.deps.catalog.offCount).toBe(5);
+      expect(left.some((f) => f.id === `off:${unpinned}`)).toBe(false);
+      expect(own.deps.catalog.offCount).toBe(6);
       // BLS rows are never touched; later the fresh one is old and unused too.
       expect(await cleanupOffFoods(own.db, Date.now() + OFF_UNUSED_MS + 1000)).toEqual([`off:${fresh}`]);
     } finally {

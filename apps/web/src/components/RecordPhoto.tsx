@@ -1,0 +1,120 @@
+import { useRef, useState } from 'react';
+import { ActionTile } from '@/components/ActionTile';
+import { FileInput } from '@/components/FileInput';
+import { IconCamera, IconClose, IconLibrary, IconPhotoAdd } from '@/components/icons';
+import { MealPhoto } from '@/components/MealPhoto';
+import { Section } from '@/components/Page';
+import { Spinner } from '@/components/Spinner';
+import { Button } from '@/components/ui/button';
+import { notify } from '@/lib/notify';
+
+/** A photo picked in the editor and not saved yet (bytes from `kv`, never a Blob in a record). */
+export interface PendingPhoto {
+  bytes: ArrayBuffer;
+  type: string;
+  /** Stable identity of the bytes (draft key and time), for `useObjectUrl`. */
+  key: string;
+}
+
+/**
+ * The photo card of an editor of a saved thing (saved meal, saved training; D7): the photo 4:3 with
+ * "Ändern" and the X on it, or the two tiles "Foto aufnehmen" and "Aus Mediathek". The page owns the
+ * draft: `onPick` compresses and stores the chosen file (its buttons show `busy` meanwhile; a failure is
+ * the error toast), `onRemove` drops it. `pending` is a picked photo, `photoId` the saved one.
+ */
+export function RecordPhoto({
+  name,
+  photoId,
+  pending,
+  onPick,
+  onRemove,
+}: {
+  /** The record's name, for the picture's alt text ("Foto von …"). */
+  name: string;
+  photoId: string | null;
+  pending: PendingPhoto | null;
+  onPick: (file: File) => Promise<void>;
+  onRemove: () => void | Promise<void>;
+}) {
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      await onPick(file);
+    } catch {
+      notify.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = (ref: typeof camera, capture: boolean) => (
+    <FileInput
+      ref={ref}
+      accept="image/*"
+      capture={capture ? 'environment' : undefined}
+      onFiles={([file]) => void pick(file)}
+    />
+  );
+  const alt = `Foto von ${name}`;
+
+  return (
+    <Section>
+      {input(camera, true)}
+      {input(gallery, false)}
+      {pending || photoId ? (
+        <div className="relative">
+          {pending ? (
+            <MealPhoto
+              blob={new Blob([pending.bytes], { type: pending.type })}
+              blobKey={pending.key}
+              alt={alt}
+              className="aspect-[4/3] w-full"
+            />
+          ) : (
+            <MealPhoto photoId={photoId} alt={alt} className="aspect-[4/3] w-full" />
+          )}
+          <div className="absolute right-2 bottom-2 flex gap-2">
+            <Button
+              variant="on-photo"
+              size="sm"
+              busy={busy}
+              onClick={() => gallery.current?.click()}
+              aria-label="Foto ändern"
+            >
+              {!busy && <IconPhotoAdd aria-hidden />} Ändern
+            </Button>
+            <Button
+              variant="on-photo"
+              size="icon-sm"
+              disabled={busy}
+              aria-label="Foto entfernen"
+              onClick={() => void onRemove()}
+            >
+              <IconClose aria-hidden />
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 p-4">
+          <ActionTile
+            icon={busy ? <Spinner /> : <IconCamera aria-hidden />}
+            label="Foto aufnehmen"
+            disabled={busy}
+            onClick={() => camera.current?.click()}
+          />
+          <ActionTile
+            icon={busy ? <Spinner /> : <IconLibrary aria-hidden />}
+            label="Aus Mediathek"
+            disabled={busy}
+            onClick={() => gallery.current?.click()}
+          />
+        </div>
+      )}
+    </Section>
+  );
+}

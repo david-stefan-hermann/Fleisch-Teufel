@@ -13,7 +13,8 @@ import { LOCAL_FULL_KEEP_MS, loadProgressThumb, pruneProgressMedia } from '../..
 import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
-import { logItems } from '../../web/src/db/entries';
+import { logItems, logQuickEntry } from '../../web/src/db/entries';
+import { entryPin, pinCreating, readPinIndex, setPinned, type PinSource } from '../../web/src/db/pins';
 import { deleteRecord, patchRecord, saveRecord } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
@@ -236,6 +237,47 @@ describe('device ↔ server sync', () => {
     await send('9500');
     await phone.engine.sync();
     expect(await phone.db.exerciseEntries.get(id)).toMatchObject({ steps: 9500, kcal: 290, minutes: 95 });
+  });
+
+  describe('pins', () => {
+    it('converges pin, unpin and pin again on two devices', async () => {
+      const a = device('pin-a');
+      const b = device('pin-b');
+      const target = { kind: 'food', ref: 'bls:C133000', name: 'Haferflocken' } as const;
+      await setPinned(a.db, target, true);
+      await a.engine.sync();
+      await b.engine.sync();
+      expect((await readPinIndex(b.db)).isPinned(target)).toBe(true);
+      await setPinned(b.db, target, false);
+      await b.engine.sync();
+      await a.engine.sync();
+      expect((await readPinIndex(a.db)).isPinned(target)).toBe(false);
+      await new Promise((r) => setTimeout(r, 5));
+      await setPinned(a.db, target, true);
+      await a.engine.sync();
+      await b.engine.sync();
+      expect((await readPinIndex(b.db)).isPinned(target)).toBe(true);
+      expect(await b.db.pins.count()).toBe(1);
+    });
+
+    it('brings a pin that saved a quick entry as an own food to the other device', async () => {
+      const a = device('pinc-a');
+      const b = device('pinc-b');
+      const id = await logQuickEntry(a.db, '2026-10-08', {
+        meal: 0,
+        text: 'Kaffee to go',
+        kcal: 120,
+        proteinG: null,
+        carbsG: null,
+        fatG: null,
+      });
+      const { target } = await pinCreating(a.db, entryPin((await a.db.foodEntries.get(id))!) as PinSource);
+      await a.engine.sync();
+      await b.engine.sync();
+      expect((await readPinIndex(b.db)).isPinned(target)).toBe(true);
+      expect(await b.db.customFoods.get(target.ref)).toMatchObject({ name: 'Kaffee to go', deleted: false });
+      expect(await b.db.foodEntries.get(id)).toMatchObject({ foodId: target.ref, source: 'custom' });
+    });
   });
 
   it('reports an expired session', async () => {
