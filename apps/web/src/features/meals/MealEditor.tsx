@@ -1,3 +1,4 @@
+import { RecordPhoto } from '@/components/RecordPhoto';
 import {
   uuidv7,
   mealPer100,
@@ -11,21 +12,12 @@ import {
 } from '@ft/shared';
 import { useBlocker, useNavigate, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  IconCamera,
-  IconLibrary,
-  IconClose,
-  IconDelete,
-  IconPhotoAdd,
-  IconSaveAsFood,
-} from '@/components/icons';
+import { IconDelete, IconSaveAsFood } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { ActionTile } from '@/components/ActionTile';
 import { DiscardDialog } from '@/components/DiscardDialog';
-import { MealPhoto } from '@/components/MealPhoto';
 import { NameDialog } from '@/components/NameDialog';
 import { NumberField } from '@/components/NumberField';
 import { Footnote } from '@/components/Footnote';
@@ -33,7 +25,6 @@ import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
-import { FileInput } from '@/components/FileInput';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/Field';
 import {
@@ -54,6 +45,9 @@ import { saveMealAsFood } from '@/db/entries';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
 import { useGoals, useToday } from '@/hooks/data';
+import { usePinIndex } from '@/hooks/usePins';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -143,6 +137,10 @@ function MealEditorForm({
     setScale(1);
     setScaleBase(items);
   };
+  // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
+  const ingredients = useRemoveWithUndo<MealItem>(draft.items, commitItems);
+  // Each ingredient's head copies it and pins its food (no header pin in an editor of a saved thing).
+  const swipe = useRowSwipe(usePinIndex());
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
   const isNew = draft.isNew === true;
   const dirty = isDirty(draft, meal);
@@ -198,16 +196,18 @@ function MealEditorForm({
   }
 
   /** Saving closes the editor: back to the page that opened it ("Meal eintragen" or the list). */
-  const { busy: saving, run } = useSubmitting();
+  const { busy: saving, run, active } = useSubmitting();
   async function saveAndClose() {
     if (!(await save())) return;
     leaving.current = true;
+    ingredients.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
   }
 
   async function remove() {
     await deleteRecord(db, 'meals', meal.id);
     await clearMealDraft(db, meal.id);
+    ingredients.dismiss();
     notify.undo(`„${meal.name}“ gelöscht`, () => void restoreRecord(db, 'meals', meal.id));
     leaving.current = true;
     // From "Meal eintragen" back past that page (it would show a deleted meal), else to the list.
@@ -241,7 +241,8 @@ function MealEditorForm({
               size="icon"
               aria-label="Meal löschen"
               disabled={saving}
-              onClick={() => void run(remove)}
+              busy={active === 'delete'}
+              onClick={() => void run(remove, 'delete')}
             >
               <IconDelete className="text-destructive" aria-hidden />
             </Button>
@@ -249,7 +250,12 @@ function MealEditorForm({
         </>
       }
       footer={
-        <Button size="lg" disabled={!canSave || saving} onClick={() => void run(saveAndClose)}>
+        <Button
+          size="lg"
+          disabled={!canSave || saving}
+          busy={active === 'save'}
+          onClick={() => void run(saveAndClose, 'save')}
+        >
           Speichern
         </Button>
       }
@@ -283,7 +289,8 @@ function MealEditorForm({
           onCommit={(next) =>
             commitItems(draft.items.map((it, j) => (j === i ? { ...next, key: item.key } : it)))
           }
-          onRemove={() => commitItems(draft.items.filter((_, j) => j !== i))}
+          onRemove={() => ingredients.remove(i, item.name)}
+          swipe={swipe.item(item)}
         />
       ))}
       <DashedAddButton className="mb-4" onClick={addIngredient}>
@@ -336,13 +343,17 @@ function MealEditorForm({
         open={blocker.status === 'blocked'}
         name={name}
         onKeepEditing={() => blocker.reset?.()}
+        canSave={canSave}
         onDiscard={async () => {
           await clearMealDraft(db, meal.id);
+          ingredients.dismiss();
           blocker.proceed?.();
         }}
         onSave={async () => {
-          if (await save()) blocker.proceed?.();
-          else blocker.reset?.();
+          if (await save()) {
+            ingredients.dismiss();
+            blocker.proceed?.();
+          } else blocker.reset?.();
         }}
       />
     </Page>
@@ -365,97 +376,27 @@ function PhotoSection({
   onChange: (patch: Pick<MealDraft, 'photo'>) => void;
 }) {
   const db = useDb();
-  const camera = useRef<HTMLInputElement>(null);
-  const gallery = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
   const pending = draft.photo === 'pending' && photo ? photo : null;
-  const savedId = draft.photo === 'keep' ? meal.photoId : null;
-
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const blob = await compressImage(file, IMAGE_PRESETS.mealPhoto);
-      await setMealDraftPhoto(db, meal.id, {
-        bytes: await blob.arrayBuffer(),
-        type: blob.type || 'image/jpeg',
-        at: Date.now(),
-      });
-      onChange({ photo: 'pending' });
-    } catch {
-      notify.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removePhoto() {
-    await setMealDraftPhoto(db, meal.id, null);
-    onChange({ photo: meal.photoId ? 'remove' : 'keep' });
-  }
-
-  const input = (ref: typeof camera, capture: boolean) => (
-    <FileInput
-      ref={ref}
-      accept="image/*"
-      capture={capture ? 'environment' : undefined}
-      onFiles={([file]) => void pick(file)}
-    />
-  );
-
   return (
-    <Section>
-      {input(camera, true)}
-      {input(gallery, false)}
-      {pending || savedId ? (
-        <div className="relative">
-          {pending ? (
-            <MealPhoto
-              blob={new Blob([pending.bytes], { type: pending.type })}
-              blobKey={`mealDraft:${meal.id}:${pending.at}`}
-              alt={`Foto von ${name}`}
-              className="aspect-[4/3] w-full"
-            />
-          ) : (
-            <MealPhoto photoId={savedId} alt={`Foto von ${name}`} className="aspect-[4/3] w-full" />
-          )}
-          <div className="absolute right-2 bottom-2 flex gap-2">
-            <Button
-              variant="on-photo"
-              size="sm"
-              disabled={busy}
-              onClick={() => gallery.current?.click()}
-              aria-label="Foto ändern"
-            >
-              <IconPhotoAdd aria-hidden /> Ändern
-            </Button>
-            <Button
-              variant="on-photo"
-              size="icon-sm"
-              disabled={busy}
-              aria-label="Foto entfernen"
-              onClick={() => void removePhoto()}
-            >
-              <IconClose aria-hidden />
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-3 p-4">
-          <ActionTile
-            icon={<IconCamera aria-hidden />}
-            label="Foto aufnehmen"
-            disabled={busy}
-            onClick={() => camera.current?.click()}
-          />
-          <ActionTile
-            icon={<IconLibrary aria-hidden />}
-            label="Aus Mediathek"
-            disabled={busy}
-            onClick={() => gallery.current?.click()}
-          />
-        </div>
-      )}
-    </Section>
+    <RecordPhoto
+      name={name}
+      photoId={draft.photo === 'keep' ? meal.photoId : null}
+      pending={
+        pending && { bytes: pending.bytes, type: pending.type, key: `mealDraft:${meal.id}:${pending.at}` }
+      }
+      onPick={async (file) => {
+        const blob = await compressImage(file, IMAGE_PRESETS.mealPhoto);
+        await setMealDraftPhoto(db, meal.id, {
+          bytes: await blob.arrayBuffer(),
+          type: blob.type || 'image/jpeg',
+          at: Date.now(),
+        });
+        onChange({ photo: 'pending' });
+      }}
+      onRemove={async () => {
+        await setMealDraftPhoto(db, meal.id, null);
+        onChange({ photo: meal.photoId ? 'remove' : 'keep' });
+      }}
+    />
   );
 }

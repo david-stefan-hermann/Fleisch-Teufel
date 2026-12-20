@@ -1,4 +1,5 @@
-import { DashedAddButton, SwitchRow } from '@/components/tappable';
+import { RecordPhoto } from '@/components/RecordPhoto';
+import { DashedAddButton } from '@/components/tappable';
 import {
   DEFAULT_WEIGHT_KG,
   formatDuration,
@@ -33,13 +34,21 @@ import {
   isTrainingDirty,
   isTrainingDraftStale,
   newTrainingPlaceholder,
+  patchTrainingDraft,
   readTrainingDraft,
+  readTrainingDraftPhoto,
   saveTrainingDraft,
+  setTrainingDraftPhoto,
   writeTrainingDraft,
   type TrainingDraft,
+  type TrainingDraftPhoto,
 } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { useCurrentWeight, useToday } from '@/hooks/data';
+import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
+import { useToday, useTrainingWeight } from '@/hooks/data';
+import { usePinIndex } from '@/hooks/usePins';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import { formatInto, rememberIntoStart } from '@/lib/into';
@@ -78,18 +87,21 @@ export function TrainingEditorPage() {
 function TrainingEditor({ template, fromLog = false }: { template: ExerciseTemplate; fromLog?: boolean }) {
   const db = useDb();
   const draft = useLiveQuery(() => readTrainingDraft(db, template.id), [db, template.id]);
+  const photo = useLiveQuery(() => readTrainingDraftPhoto(db, template.id), [db, template.id]);
   const stale = !!draft && !draft.isNew && isTrainingDraftStale(draft, template);
-  const conflict = stale && isTrainingDirty(draft, template);
+  const conflict = stale && (isTrainingDirty(draft, template) || photo !== null);
   useEffect(() => {
     if (stale && !conflict) void clearTrainingDraft(db, template.id);
   }, [stale, conflict, db, template.id]);
-  if (draft === undefined) return null;
+  // Mount only once both answered, or the form would start from the saved training and miss the draft.
+  if (draft === undefined || photo === undefined) return null;
   if (stale && !conflict) return null;
   return (
     <TrainingEditorForm
       key={`${template.id}:${draft ? (draft.baseUpdatedAt ?? 'draft') : template.updatedAt}`}
       template={template}
       initial={draft ?? draftFromTraining(template)}
+      photo={photo}
       fromDraft={!!draft}
       fromLog={fromLog}
       conflict={
@@ -107,12 +119,14 @@ function TrainingEditor({ template, fromLog = false }: { template: ExerciseTempl
 function TrainingEditorForm({
   template,
   initial,
+  photo,
   fromDraft,
   fromLog,
   conflict,
 }: {
   template: ExerciseTemplate;
   initial: TrainingDraft;
+  photo: TrainingDraftPhoto | null;
   fromDraft: boolean;
   fromLog: boolean;
   conflict: { reload: () => void; keep: () => void } | null;
@@ -122,10 +136,10 @@ function TrainingEditorForm({
   const router = useRouter();
   const today = useToday();
   const options = useTypeOptions();
-  const weight = useCurrentWeight(today) ?? DEFAULT_WEIGHT_KG;
+  const weight = useTrainingWeight(today)?.kg ?? DEFAULT_WEIGHT_KG;
+  // Each activity copies (with today's weight) and pins its sport; the editor itself has no pin (D10, D11).
+  const swipe = useRowSwipe(usePinIndex(), { weightKg: weight });
   const [draft, setDraft] = useState(initial);
-  // The newest draft for an undo that comes after further edits.
-  const latest = useRef(initial);
   // Back from "Aktivität hinzufügen" the new activity is open, else the first.
   const [open, setOpen] = useState<number | null>(fromDraft ? initial.items.length - 1 : 0);
   // The open row's duration field holds no valid duration: saving waits (like the sport page). A
@@ -135,35 +149,27 @@ function TrainingEditorForm({
     setOpen(i);
     setBadMinutes(false);
   };
-  // An undo toast that outlives the form (saved, deleted, left) must not write a draft again.
-  const mounted = useRef(true);
-  const undoToast = useRef<string | number | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      if (undoToast.current !== null) notify.dismiss(undoToast.current);
-    };
-  }, []);
-  /** Write-through: local state for smooth typing, the `kv` draft for surviving navigation. */
-  const commit = (next: TrainingDraft) => {
-    if (!mounted.current) return;
-    latest.current = next;
-    setDraft(next);
-    void writeTrainingDraft(db, next);
+  /**
+   * Write-through: local state for smooth typing, the `kv` draft for surviving navigation. Only the
+   * changed fields go in, on top of the current state and the stored draft: a handler that finishes
+   * late (a photo pick) must not bring back what another change replaced meanwhile (as `MealEditor`).
+   */
+  const commit = (patch: Partial<Omit<TrainingDraft, 'templateId'>>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    void patchTrainingDraft(db, draft, patch);
   };
+  const commitItems = (items: TrainingItem[]) => commit({ items });
+  // The trash of an activity: gone at once, "Rückgängig" puts it back at its place.
+  const activities = useRemoveWithUndo<TrainingItem>(draft.items, commitItems);
   const updateItem = (i: number, patch: Partial<TrainingItem>, persist = true) => {
-    const next = { ...draft, items: draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) };
-    if (persist) commit(next);
-    else {
-      latest.current = next;
-      setDraft(next);
-    }
+    const items = draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it));
+    if (persist) commit({ items });
+    else setDraft((d) => ({ ...d, items }));
   };
 
   const isNew = draft.isNew === true;
   const dirty = isNew
-    ? draft.name.trim().length > 0 || draft.items.length > 0 || draft.pinned
+    ? draft.name.trim().length > 0 || draft.items.length > 0 || draft.photo !== 'keep'
     : isTrainingDirty(draft, template);
   const canSave = dirty && draft.name.trim().length > 0 && draft.items.length > 0 && !badMinutes;
   const into = formatInto({ kind: 'training', templateId: template.id });
@@ -198,22 +204,24 @@ function TrainingEditorForm({
       notify.error('Das Training gibt es nicht mehr');
       return false;
     }
+    setDraft((d) => ({ ...d, photo: 'keep' }));
     notify.success(`„${name}“ gespeichert`);
     return true;
   }
 
   /** Saving closes the editor: back to the page that opened it ("Training eintragen" or the list). */
-  const { busy: saving, run } = useSubmitting();
+  const { busy: saving, run, active } = useSubmitting();
   async function saveAndClose() {
     if (!(await save())) return;
     leaving.current = true;
-    if (undoToast.current !== null) notify.dismiss(undoToast.current);
+    activities.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
   }
 
   async function remove() {
     await deleteRecord(db, 'exerciseTemplates', template.id);
     await clearTrainingDraft(db, template.id);
+    activities.dismiss();
     notify.undo(
       `„${template.name}“ gelöscht`,
       () => void restoreRecord(db, 'exerciseTemplates', template.id),
@@ -240,19 +248,26 @@ function TrainingEditorForm({
             size="icon"
             aria-label="Training löschen"
             disabled={saving}
-            onClick={() => void run(remove)}
+            busy={active === 'delete'}
+            onClick={() => void run(remove, 'delete')}
           >
             <IconDelete className="text-destructive" aria-hidden />
           </Button>
         )
       }
       footer={
-        <Button size="lg" disabled={!canSave || saving} onClick={() => void run(saveAndClose)}>
+        <Button
+          size="lg"
+          disabled={!canSave || saving}
+          busy={active === 'save'}
+          onClick={() => void run(saveAndClose, 'save')}
+        >
           Speichern
         </Button>
       }
     >
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
+      <PhotoSection template={template} draft={draft} photo={photo} name={name} onChange={commit} />
       <Section>
         <SectionBody>
           <TextField
@@ -260,7 +275,7 @@ function TrainingEditorForm({
             maxLength={80}
             value={draft.name}
             placeholder={isNew ? 'z. B. Gym-Besuch' : undefined}
-            onChange={(name) => commit({ ...draft, name })}
+            onChange={(name) => commit({ name })}
           />
         </SectionBody>
       </Section>
@@ -279,14 +294,15 @@ function TrainingEditorForm({
                   removeKind="delete"
                   removeDisabled={draft.items.length === 1}
                   onRemove={() => {
-                    commit({ ...draft, items: draft.items.filter((_, j) => j !== i) });
+                    activities.remove(i, type?.name ?? item.typeName);
                     toggle(null);
-                    undoToast.current = notify.undo(`„${type?.name ?? item.typeName}“ entfernt`, () => {
-                      const items = [...latest.current.items];
-                      items.splice(Math.min(i, items.length), 0, item);
-                      commit({ ...latest.current, items });
-                    });
                   }}
+                  {...(type &&
+                    swipe.activity(type, {
+                      minutes: item.minutes,
+                      intensity: item.intensity,
+                      note: item.note,
+                    }))}
                 >
                   <TrainingFields
                     name={type?.name ?? item.typeName}
@@ -310,13 +326,6 @@ function TrainingEditorForm({
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
       </Section>
-      <Section>
-        <SwitchRow
-          label="Anpinnen"
-          checked={draft.pinned}
-          onCheckedChange={(pinned) => commit({ ...draft, pinned })}
-        />
-      </Section>
       {!isNew && draft.items.length > 0 && (
         <Section>
           <SectionBody>
@@ -336,15 +345,62 @@ function TrainingEditorForm({
         canSave={canSave}
         onDiscard={async () => {
           await clearTrainingDraft(db, template.id);
+          activities.dismiss();
           blocker.proceed?.();
         }}
         onSave={async () => {
           if (await save()) {
             leaving.current = true;
+            activities.dismiss();
             blocker.proceed?.();
           } else blocker.reset?.();
         }}
       />
     </Page>
+  );
+}
+
+/** Photo of the draft: the saved one, a newly picked one (bytes in `kv`), or none (as `MealEditor`). */
+function PhotoSection({
+  template,
+  draft,
+  photo,
+  name,
+  onChange,
+}: {
+  template: ExerciseTemplate;
+  draft: TrainingDraft;
+  photo: TrainingDraftPhoto | null;
+  name: string;
+  /** Patches the draft: only the photo field, never a copy of the draft from this render. */
+  onChange: (patch: Pick<TrainingDraft, 'photo'>) => void;
+}) {
+  const db = useDb();
+  const pending = draft.photo === 'pending' && photo ? photo : null;
+  return (
+    <RecordPhoto
+      name={name}
+      photoId={draft.photo === 'keep' ? template.photoId : null}
+      pending={
+        pending && {
+          bytes: pending.bytes,
+          type: pending.type,
+          key: `trainingDraft:${template.id}:${pending.at}`,
+        }
+      }
+      onPick={async (file) => {
+        const blob = await compressImage(file, IMAGE_PRESETS.mealPhoto);
+        await setTrainingDraftPhoto(db, template.id, {
+          bytes: await blob.arrayBuffer(),
+          type: blob.type || 'image/jpeg',
+          at: Date.now(),
+        });
+        onChange({ photo: 'pending' });
+      }}
+      onRemove={async () => {
+        await setTrainingDraftPhoto(db, template.id, null);
+        onChange({ photo: template.photoId ? 'remove' : 'keep' });
+      }}
+    />
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { focusBack } from '@/components/ui/focusReturn';
 import { cn } from '@/lib/utils';
 import { IconCheck, IconDot, IconForward } from '@/components/icons';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
@@ -24,13 +25,34 @@ function DropdownMenuTrigger({ ...props }: React.ComponentProps<typeof DropdownM
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  // A right click outside closes a menu without handing the focus back (as Radix does for a modal menu).
+  const rightClickOutside = React.useRef(false);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          const original = event.detail.originalEvent as PointerEvent;
+          rightClickOutside.current = original.button === 2 || (original.button === 0 && original.ctrlKey);
+        }}
+        // Radix focuses the menu's button with a plain focus(), which keeps the keyboard ring after a tap or
+        // click on an item in Chromium and WebKit; `focusBack` shows it only when a key led here (as the select).
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          if (event.defaultPrevented) return;
+          const id = (event.currentTarget as Element | null)?.getAttribute?.('aria-labelledby');
+          const trigger = id ? document.getElementById(id) : null;
+          if (!trigger) return;
+          event.preventDefault();
+          if (!rightClickOutside.current) focusBack(trigger);
+          rightClickOutside.current = false;
+        }}
         className={cn(
           'z-50 max-h-(--radix-dropdown-menu-content-available-height) w-max max-w-[calc(100vw-2rem)] min-w-64 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
           className,

@@ -5,22 +5,24 @@ import {
   isStepsEntry,
   stepsEntryOf,
   N,
+  photoIdsOf,
   sumNutrients,
   type DayMeal,
   type DaySummary,
   type ExerciseEntry,
   type ISODate,
 } from '@ft/shared';
-import { MealPhoto } from '@/components/MealPhoto';
 import { AppLogo } from '@/components/AppLogo';
+import { GroupRowBody } from '@/components/GroupRow';
 import { Section, SectionBody } from '@/components/Page';
+import { SavedPicture } from '@/components/SavedPicture';
 import { rowClass } from '@/components/tappable';
 import { fmt0, fmtDayLongYear, fmtIngredients } from '@/lib/format';
 import { CalorieOverview } from '../CalorieCard';
 import { trainingTitle } from '@/features/exercise/training';
 import { StepsRowBody } from '@/features/steps/StepsRow';
-import { ExerciseRowBody, TrainingGroupRowBody, trainingGroupTitle } from '../ExerciseCard';
-import { EntryRowBody, GroupRowBody, MealStamp } from '../MealCard';
+import { activitiesLabel, ExerciseRowBody, TrainingGroupKcal, trainingGroupTitle } from '../ExerciseCard';
+import { EntryRowBody, MealGroupIcon, MealStamp, NutrientSummary } from '../MealCard';
 
 export interface ShareParts {
   food: boolean;
@@ -37,10 +39,12 @@ export interface DayShareData {
   meals: DayMeal[];
   exercises: ExerciseEntry[];
   note: string;
-  /** Name and photo of the saved meals the groups come from. */
-  savedMeals: Map<string, { name: string; photoId: string | null }>;
+  /** Name and photo of the saved meals the groups come from (`deleted`: no picture without an own photo). */
+  savedMeals: Map<string, { name: string; photoId: string | null; deleted?: boolean }>;
   /** Names of the saved trainings the trainings were logged from. */
   savedTrainings: Map<string, string>;
+  /** Photo ids of the saved trainings that still exist (null: the placeholder), for their pictures. */
+  trainingPictures?: Map<string, string | null>;
   /** Image sources (data URLs) by photo id; a missing one shows the placeholder. */
   photos: Map<string, string>;
   parts: ShareParts;
@@ -92,13 +96,25 @@ export function DayShareImage({ data }: { data: DayShareData }) {
             {groupTrainingEntries(trainings).map((row) =>
               row.kind === 'entry' ? (
                 <li key={row.entry.id} className={ROW}>
-                  <ExerciseRowBody entry={row.entry} {...trainingTitle(row.entry, data.savedTrainings)} />
+                  <ExerciseRowBody
+                    entry={row.entry}
+                    {...trainingTitle(row.entry, data.savedTrainings)}
+                    leading={<TrainingPicture templateId={row.entry.templateId} data={data} />}
+                  />
                 </li>
               ) : (
                 <li key={row.groupId} className={ROW}>
-                  <TrainingGroupRowBody
-                    title={trainingGroupTitle(row.templateId, row.entries, data.savedTrainings)}
-                    entries={row.entries}
+                  <GroupRowBody
+                    leading={<TrainingPicture templateId={row.templateId} data={data} />}
+                    title={
+                      <span className="truncate">
+                        {trainingGroupTitle(row.templateId, row.entries, data.savedTrainings)}
+                      </span>
+                    }
+                    parts={
+                      <div className="text-xs text-muted-foreground">{activitiesLabel(row.entries)}</div>
+                    }
+                    value={<TrainingGroupKcal entries={row.entries} />}
                   />
                 </li>
               ),
@@ -142,30 +158,50 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
           }
           const saved = row.mealId ? data.savedMeals.get(row.mealId) : undefined;
           const photoId = row.entries[0]?.photoId || saved?.photoId || null;
-          const src = photoId ? data.photos.get(photoId) : undefined;
           return (
             <li key={row.groupId} className={ROW}>
               <GroupRowBody
-                photo={
-                  photoId &&
-                  (src ? (
-                    <img src={src} alt="" className="size-12 shrink-0 rounded-md object-cover" />
-                  ) : (
-                    // No data URL: the placeholder of `MealPhoto` (it has nothing to load).
-                    <MealPhoto alt="" className="size-12 shrink-0 rounded-md" />
-                  ))
+                // As in the diary: the photo, or the placeholder of a saved meal that still exists.
+                leading={
+                  (photoId || (saved && !saved.deleted)) && (
+                    <SavedPicture
+                      kind="meal"
+                      photoId={null}
+                      src={(photoId && data.photos.get(photoId)) || null}
+                      alt=""
+                      count={row.entries[0] ? photoIdsOf(row.entries[0]).length : 0}
+                    />
+                  )
                 }
-                fromPhoto={row.entries.some((e) => e.source === 'ai')}
-                name={<span className="truncate">{row.groupName || saved?.name || 'Meal'}</span>}
-                detail={
+                titleIcon={<MealGroupIcon fromPhoto={row.entries.some((e) => e.source === 'ai')} />}
+                title={<span className="truncate">{row.groupName || saved?.name || 'Meal'}</span>}
+                parts={
                   <div className="text-xs text-muted-foreground">{fmtIngredients(row.entries.length)}</div>
                 }
-                nutrients={row.nutrients}
+                value={<NutrientSummary nutrients={row.nutrients} />}
               />
             </li>
           );
         })}
       </ul>
     </Section>
+  );
+}
+
+/**
+ * The picture of the saved training a row was logged from, as the diary shows it (photo or dumbbell),
+ * while that training exists; nothing for a training without one.
+ */
+function TrainingPicture({
+  templateId,
+  data,
+}: {
+  templateId: string | null | undefined;
+  data: DayShareData;
+}) {
+  if (!templateId || !data.trainingPictures?.has(templateId)) return null;
+  const photoId = data.trainingPictures.get(templateId) ?? null;
+  return (
+    <SavedPicture kind="training" photoId={null} src={(photoId && data.photos.get(photoId)) || null} alt="" />
   );
 }

@@ -1,47 +1,62 @@
-import { get, N, uuidv7, type Food, type Meal, type Portion } from '@ft/shared';
+import { get, N, pinnedFirst, uuidv7, type Food, type Meal, type Portion } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconOffline, IconOnline } from '@/components/icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
 import { DashedAddButton, DisclosureRow, TextLink } from '@/components/tappable';
 import { Footnote } from '@/components/Footnote';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
-import { MealPhoto } from '@/components/MealPhoto';
+import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/Spinner';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
-import { addFoodToDraft } from '@/db/aiDraft';
+import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
+import { foodItem } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
 import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
-import { addItemToMeal } from '@/db/entries';
-import { addItemToGroupDraft } from '@/db/groupDraft';
-import { mealItem } from '@/db/mealDraft';
+import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
+import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
+import { addItemsToMealDraft, mealItem } from '@/db/mealDraft';
+import { pinFetches, pinKey, type PinIndex } from '@/db/pins';
 import { deleteRecord, saveRecord } from '@/db/write';
 import {
   filterOwn,
-  filterRecent,
+  filterTabRows,
+  foodPinUsage,
+  frequentRows,
   getFood,
+  mealPinUsage,
   mergeOnline,
   ownBarcodes,
+  pinnedFoods,
   recentAndFrequent,
+  recentRows,
+  rememberFood,
   rowAmount,
+  rowFoodAmount,
   searchLocal,
   searchOnline,
   customToFood,
+  type FoodTabRow,
   type FoodUsage,
   type RecentFood,
   type SearchRow,
 } from '@/foods/foodService';
+import { useDebounced } from '@/hooks/useDebounced';
 import { useMealChoice, useToday } from '@/hooks/data';
+import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
+import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { ApiError, OfflineError } from '@/lib/api';
-import { fmt0 } from '@/lib/format';
+import { fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
 import { parseFoodInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
+import { aiItemOf } from '@/features/meals/MealLogView';
 import { SearchField } from '@/components/SearchField';
 import { UsageSubtitle } from '@/components/UsageSubtitle';
 
@@ -68,15 +83,6 @@ function writeMealsOpen(open: boolean) {
   } catch {
     /* private mode: just not remembered */
   }
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 export function AddFoodPage() {
@@ -116,12 +122,20 @@ export function AddFoodPage() {
   const filteringOwn = filter === 'mine';
 
   const history = useLiveQuery(() => recentAndFrequent(db, today), [db, today]);
+  // Marks and the gesture follow the live pins; the order follows the pins as the list was shown (D5):
+  // a new snapshot when the tab, the scope or the debounced text changes, or the page opens again.
+  const pinIndex = usePinIndex();
+  const swipe = useRowSwipe(pinIndex);
+  const atShow = usePinSnapshot(pinIndex, `${tab}|${filter ?? ''}|${q}`);
   // A saved meal goes into a meal, an AI review or a diary group as its ingredients; only not into itself.
   const ownMealId = into?.kind === 'meal' ? into.mealId : null;
-  // Waits for the history so that previously logged foods rank first from the first result on.
+  // Waits for the history (previously logged foods rank first from the first result on) and the pins.
   const local = useLiveQuery(
-    async () => (searching && history ? searchLocal(db, q, 40, history.usage, { meals: true }) : null),
-    [db, q, searching, history],
+    async () =>
+      searching && history && atShow
+        ? searchLocal(db, q, 40, history.usage, { meals: true, pins: atShow.keys })
+        : null,
+    [db, q, searching, history, atShow],
   );
   const portionList = useLiveQuery(() => db.foodPortions.filter((p) => !p.deleted).toArray(), [db]);
   const userPortions = useMemo(() => {
@@ -134,7 +148,7 @@ export function AddFoodPage() {
     foods: Food[];
     state: 'done' | 'offline' | 'limited' | 'error';
     /** How many rows were on the screen when the answer came: they keep their place. */
-    pinned: number;
+    kept: number;
   } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wantsOnline = searching;
@@ -143,12 +157,12 @@ export function AddFoodPage() {
     q: string;
     foods: Food[];
     state: 'loading' | 'done' | 'offline' | 'limited' | 'error';
-    pinned: number;
+    kept: number;
   } | null = !wantsOnline
     ? null
     : result?.q === qOnline
       ? result
-      : { q: qOnline, foods: [], state: 'loading', pinned: 0 };
+      : { q: qOnline, foods: [], state: 'loading', kept: 0 };
   useEffect(() => {
     if (!wantsOnline) return;
     const ctrl = new AbortController();
@@ -158,7 +172,7 @@ export function AddFoodPage() {
           q: qOnline,
           foods: r.foods,
           state: r.limited ? 'limited' : 'done',
-          pinned: rowsOnScreen(listRef.current, qOnline),
+          kept: rowsOnScreen(listRef.current, qOnline),
         }),
       (e) => {
         if (ctrl.signal.aborted) return;
@@ -166,7 +180,7 @@ export function AddFoodPage() {
           q: qOnline,
           foods: [],
           state: e instanceof OfflineError ? 'offline' : e instanceof ApiError ? 'error' : 'offline',
-          pinned: 0,
+          kept: 0,
         });
       },
     );
@@ -179,14 +193,51 @@ export function AddFoodPage() {
     [db, ownMealId],
   );
 
-  const own = useMemo(
-    () => (custom && meals ? filterOwn(filteringOwn ? q : '', custom, meals) : null),
-    [custom, meals, q, filteringOwn],
+  // "Eigene": the own pinned foods and pinned meals first (`comparePinned`), then the rest by name;
+  // nothing else pinned joins (BLS, catalog products).
+  const own = useMemo(() => {
+    if (!custom || !meals) return null;
+    const found = filterOwn(filteringOwn ? q : '', custom, meals);
+    const shown = atShow?.keys;
+    return {
+      meals: pinnedFirst(found.meals, (m) =>
+        shown?.has(pinKey({ kind: 'meal', ref: m.id })) ? mealPinUsage(history?.mealUsage, m) : null,
+      ),
+      custom: pinnedFirst(found.custom, (c) =>
+        shown?.has(pinKey({ kind: 'food', ref: c.id })) ? foodPinUsage(history?.usage, c.id, c.name) : null,
+      ),
+    };
+  }, [custom, meals, q, filteringOwn, atShow, history]);
+
+  // The foods of the pins as shown (catalog products the device lacks are fetched after the sync).
+  const pinFoodIds = (atShow?.pins ?? [])
+    .filter((p) => p.kind === 'food')
+    .map((p) => p.ref)
+    .join(' ');
+  const foodsOfPins = useLiveQuery(
+    () => pinnedFoods(db, pinFoodIds ? pinFoodIds.split(' ') : []),
+    [db, pinFoodIds],
   );
+  // "Häufig": every pinned food and meal first, then the frequent foods; "Kürzlich" purely by recency.
+  const frequent = useMemo(
+    () =>
+      history && atShow && foodsOfPins && meals
+        ? frequentRows({
+            frequent: history.frequent,
+            pins: atShow.pins,
+            usage: history.usage,
+            mealUsage: history.mealUsage,
+            foods: foodsOfPins,
+            meals,
+          })
+        : undefined,
+    [history, atShow, foodsOfPins, meals],
+  );
+  const recent = useMemo(() => (history ? recentRows(history.recent) : undefined), [history]);
 
   // Online products join the list once they belong to the query the local results are for.
   const onlineFoods = online && online.q === q ? online.foods : null;
-  const pinned = online && online.q === q ? online.pinned : 0;
+  const kept = online && online.q === q ? online.kept : 0;
   const onlineState = online?.q === q ? online.state : null;
   const rows = useMemo(
     () =>
@@ -197,15 +248,20 @@ export function AddFoodPage() {
             q,
             history?.usage,
             ownBarcodes(custom ?? []),
-            pinned,
+            kept,
+            atShow?.keys,
           )
         : null,
-    [local, onlineFoods, pinned, q, history, custom, ownMealId],
+    [local, onlineFoods, kept, q, history, custom, ownMealId, atShow],
   );
   const filtered = useMemo(
     () =>
-      (filter === 'recent' || filter === 'frequent') && history ? filterRecent(q, history[filter]) : null,
-    [filter, history, q],
+      filter === 'recent' && recent
+        ? filterTabRows(q, recent)
+        : filter === 'frequent' && frequent
+          ? filterTabRows(q, frequent)
+          : null,
+    [filter, recent, frequent, q],
   );
   const mealName = useMealChoice(date, meal, dm)?.current.name ?? 'Mahlzeit';
 
@@ -230,14 +286,29 @@ export function AddFoodPage() {
     void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
 
   const { run } = useSubmitting();
+  /** After logging into a new meal this page stays open: the next "+" belongs to the meal that has just begun. */
+  async function followNewMeal(target: Awaited<ReturnType<typeof prepareFlowTarget>>) {
+    if (dm === 'new')
+      await navigate({
+        search: (s) => ({ ...s, meal: target.meal, dm: mealIdOf(target) }),
+        replace: true,
+        resetScroll: false,
+      });
+  }
+  const targetGone = () =>
+    notify.error(
+      into?.kind === 'group'
+        ? 'Den Eintrag gibt es nicht mehr'
+        : into?.kind === 'ai'
+          ? 'Die Analyse gibt es nicht mehr'
+          : 'Das Meal gibt es nicht mehr',
+    );
+
   /** "+" on a recent food: logs the last amount again, with undo like every diary action. */
   async function quickRelog(r: RecentFood) {
     if (into) {
       if (await addRecentToTarget(db, into, r, date)) notify.success(`„${r.name}“ hinzugefügt`);
-      else
-        notify.error(
-          into.kind === 'group' ? 'Den Eintrag gibt es nicht mehr' : 'Das Meal gibt es nicht mehr',
-        );
+      else targetGone();
       return;
     }
     const { id: _id, updatedAt: _u, deleted: _d, ...rest } = r.last;
@@ -259,14 +330,78 @@ export function AddFoodPage() {
       });
     });
     notify.undo(`„${r.name}“ eingetragen`, () => void deleteRecord(db, 'foodEntries', id));
-    // This page stays open: the next "+" belongs to the meal that has just begun.
-    if (dm === 'new')
-      await navigate({
-        search: (s) => ({ ...s, meal: target.meal, dm: mealIdOf(target) }),
-        replace: true,
-        resetScroll: false,
-      });
+    await followNewMeal(target);
   }
+
+  /** "+" on a pinned food never logged in the period: logs the row's amount (`rowFoodAmount`). */
+  async function quickLogFood(food: Food) {
+    // A BLS food with its full nutrients when the server answers in time (the food page does the same).
+    const full = (await getFood(db, food.id)) ?? food;
+    const item = foodItem(full, rowFoodAmount(full, history?.usage, userPortions.get(full.id)));
+    if (into) {
+      const ok =
+        into.kind === 'meal'
+          ? await addItemToMeal(db, into.mealId, item)
+          : into.kind === 'group'
+            ? await addItemToGroupDraft(db, into.groupId, date, item)
+            : await addFoodToDraft(db, into.localId, full, item.grams ?? 100);
+      if (!ok) return targetGone();
+      await rememberFood(db, full);
+      notify.success(`„${full.name}“ hinzugefügt`);
+      return;
+    }
+    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const id = await logFoodEntry(
+      db,
+      { ...item, meal: target.meal, mealId: null, aiAnalysisId: null },
+      date,
+      target,
+    );
+    await rememberFood(db, full);
+    notify.undo(`„${full.name}“ eingetragen`, () => void deleteRecord(db, 'foodEntries', id));
+    await followNewMeal(target);
+  }
+
+  /** "+" on a pinned saved meal: logs it at 1× as one group (or adds its ingredients to the target). */
+  async function quickLogMeal(saved: Meal) {
+    if (into) {
+      const ok =
+        into.kind === 'meal'
+          ? await addItemsToMealDraft(db, into.mealId, saved.items)
+          : into.kind === 'group'
+            ? await addItemsToGroupDraft(db, into.groupId, date, saved.items)
+            : await addFoodsToDraft(
+                db,
+                into.localId,
+                await Promise.all(saved.items.map((i) => aiItemOf(db, i))),
+              );
+      if (!ok) return targetGone();
+      notify.success(`„${saved.name}“: ${fmtIngredients(saved.items.length)} hinzugefügt`);
+      return;
+    }
+    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const ids = await logItems(db, saved.items, target, {
+      factor: 1,
+      mealId: saved.id,
+      photoIds: saved.photoId ? [saved.photoId] : null,
+    });
+    notify.undo(
+      `„${saved.name}“ eingetragen`,
+      () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
+    );
+    await followNewMeal(target);
+  }
+
+  const tabActions: TabActions = {
+    search: linkSearch,
+    swipe,
+    pins: pinIndex,
+    usage: history?.usage,
+    userPortions,
+    onRecent: (r) => void run(() => quickRelog(r)),
+    onFood: (f) => void run(() => quickLogFood(f)),
+    onMeal: (m) => void run(() => quickLogMeal(m)),
+  };
 
   return (
     <Page
@@ -308,12 +443,7 @@ export function AddFoodPage() {
               </p>
             )}
             {rows && rows.length > 0 && (
-              <ul
-                ref={listRef}
-                data-q={q}
-                data-online={onlineState ?? 'none'}
-                className="-mx-4 divide-y divide-border/70"
-              >
+              <ItemList onPage listRef={listRef} data-q={q} data-online={onlineState ?? 'none'}>
                 {rows.map((r) => (
                   <SearchResultRow
                     key={r.id}
@@ -321,9 +451,10 @@ export function AddFoodPage() {
                     usage={history?.usage}
                     userPortions={userPortions}
                     search={linkSearch}
+                    swipe={swipe}
                   />
                 ))}
-              </ul>
+              </ItemList>
             )}
             {rows && rows.length === 0 && onlineState !== 'loading' && (
               <EmptyState compact title={`Nichts gefunden für „${q}“`}>
@@ -338,31 +469,14 @@ export function AddFoodPage() {
           </>
         )}
 
-        {!typing && tab === 'recent' && (
-          <RecentList
-            items={history?.recent}
-            search={linkSearch}
-            onQuick={(r) => void run(() => quickRelog(r))}
-          />
-        )}
+        {!typing && tab === 'recent' && <TabList rows={recent} actions={tabActions} />}
         {!typing && tab === 'frequent' && (
-          <RecentList
-            items={history?.frequent}
-            search={linkSearch}
-            onQuick={(r) => void run(() => quickRelog(r))}
-            showCount
-            empty="Noch nichts mehrfach eingetragen"
-          />
+          <TabList rows={frequent} actions={tabActions} showCount empty="Noch nichts mehrfach eingetragen" />
         )}
 
         {filtered &&
           (filtered.length > 0 ? (
-            <RecentList
-              items={filtered}
-              search={linkSearch}
-              onQuick={(r) => void run(() => quickRelog(r))}
-              showCount={filter === 'frequent'}
-            />
+            <TabList rows={filtered} actions={tabActions} showCount={filter === 'frequent'} />
           ) : (
             <EmptyState compact title={`Nichts in „${TABS.find((t) => t.id === filter)?.label}“ für „${q}“`}>
               <TextLink onClick={searchEverywhere}>Überall suchen</TextLink>
@@ -375,7 +489,7 @@ export function AddFoodPage() {
               <>
                 <ListHeading>Meals ({own.meals.length})</ListHeading>
                 <div className="mb-4">
-                  <MealList meals={own.meals} search={linkSearch} />
+                  <MealList meals={own.meals} search={linkSearch} swipe={swipe} />
                 </div>
               </>
             )}
@@ -384,7 +498,7 @@ export function AddFoodPage() {
                 <ListHeading>Eigene Lebensmittel</ListHeading>
                 <ItemList onPage label="Eigene Lebensmittel">
                   {own.custom.map((c) => (
-                    <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} />
+                    <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} />
                   ))}
                 </ItemList>
               </>
@@ -406,7 +520,7 @@ export function AddFoodPage() {
             <Collapsible open={mealsOpen} onOpenChange={toggleMeals} className="mb-4">
               <DisclosureRow>Meals{meals ? ` (${meals.length})` : ''}</DisclosureRow>
               <CollapsibleContent>
-                <MealList meals={meals} search={linkSearch} />
+                <MealList meals={own?.meals} search={linkSearch} swipe={swipe} />
               </CollapsibleContent>
             </Collapsible>
             <ListHeading>Eigene Lebensmittel</ListHeading>
@@ -417,8 +531,8 @@ export function AddFoodPage() {
             </DashedAddButton>
             {custom && custom.length === 0 && <EmptyState compact title="Noch keine eigenen Lebensmittel" />}
             <ItemList onPage label="Eigene Lebensmittel">
-              {custom?.map((c) => (
-                <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} />
+              {own?.custom.map((c) => (
+                <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} />
               ))}
             </ItemList>
           </>
@@ -429,6 +543,9 @@ export function AddFoodPage() {
 }
 
 type FoodLinkSearch = { date: string; meal: number; dm?: string; into?: string };
+
+/** The row makers of `useRowSwipe` (one per page). */
+type Swipe = ReturnType<typeof useRowSwipe>;
 
 /**
  * How many result rows of the query `q` have their upper edge on the screen (above the keyboard):
@@ -462,12 +579,12 @@ function OnlineStatus({ state }: { state: 'loading' | 'done' | 'offline' | 'limi
   if (state === 'loading' || state === null) return null;
   const text =
     state === 'offline'
-      ? 'Offline: nur lokale Ergebnisse. Markenprodukte und Barcode-Scan wieder, sobald du verbunden bist.'
+      ? 'Offline: nur lokale Ergebnisse. Markenprodukte und Barcode-Scan wieder, sobald du verbunden bist'
       : state === 'limited'
-        ? 'Open Food Facts ist ausgelastet, zeige zwischengespeicherte Produkte.'
+        ? 'Open Food Facts ist ausgelastet, zeige zwischengespeicherte Produkte'
         : state === 'error'
-          ? 'Open Food Facts antwortet gerade nicht.'
-          : 'Markenprodukte: Open Food Facts.';
+          ? 'Open Food Facts antwortet gerade nicht'
+          : 'Markenprodukte: Open Food Facts';
   return (
     <Footnote
       role="status"
@@ -483,19 +600,42 @@ function mealRowKcal(m: Meal): number {
   return m.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0);
 }
 
+/** The "+" of a tab row: logs it again at once (with undo), or adds it to the target. */
+function QuickAddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-lg" className="text-primary" onClick={onClick} aria-label={label}>
+      <IconAdd aria-hidden />
+    </Button>
+  );
+}
+
 /**
  * A saved meal as a row of the food search: its photo or the placeholder at the start says it is a meal (no
- * badge); the picture is named "Meal" for screen readers, like the mark of a saved training.
+ * badge); the picture is named "Meal" for screen readers, like the mark of a saved training. `swipe`
+ * copies it at 1× and pins it (`useRowSwipe().meal`); `onQuick` is the "+" of the tab "Häufig".
  */
-export function MealRow({ meal: m, search }: { meal: Meal; search: FoodLinkSearch }) {
+export function MealRow({
+  meal: m,
+  search,
+  swipe,
+  onQuick,
+}: {
+  meal: Meal;
+  search: FoodLinkSearch;
+  swipe?: RowSwipe;
+  onQuick?: () => void;
+}) {
   return (
     <ItemRow
       to={{ to: '/meals/$mealId', params: { mealId: m.id }, search }}
-      leading={<MealPhoto photoId={m.photoId} alt="Meal" className="size-12 rounded-md" />}
+      leading={<SavedPicture kind="meal" photoId={m.photoId} alt="Meal" />}
       title={m.name}
       wrapTitle
       subtitle={m.items.map((i) => i.name).join(', ')}
       value={{ value: fmt0(mealRowKcal(m)), unit: 'kcal' }}
+      trailing={onQuick && <QuickAddButton label={`${m.name} eintragen`} onClick={onQuick} />}
+      onPage
+      {...swipe}
     />
   );
 }
@@ -505,28 +645,41 @@ function SearchResultRow({
   usage,
   userPortions,
   search,
+  swipe,
 }: {
   row: SearchRow;
   usage: FoodUsage | undefined;
   userPortions: Map<string, Portion>;
   search: FoodLinkSearch;
+  swipe: Swipe;
 }) {
-  if (row.kind === 'meal') return <MealRow meal={row.meal} search={search} />;
+  if (row.kind === 'meal') return <MealRow meal={row.meal} search={search} swipe={swipe.meal(row.meal)} />;
   return (
-    <FoodRow food={row.food} search={search} usage={usage} userPortion={userPortions.get(row.food.id)} />
+    <FoodRow
+      food={row.food}
+      search={search}
+      usage={usage}
+      userPortion={userPortions.get(row.food.id)}
+      swipe={swipe}
+    />
   );
 }
 
+/** A food of the search (or a pinned one in "Häufig", then with its "+"): copies and pins by swiping. */
 function FoodRow({
   food,
   search,
   usage,
   userPortion,
+  swipe,
+  onQuick,
 }: {
   food: Food;
   search: FoodLinkSearch;
   usage?: FoodUsage;
   userPortion?: Portion;
+  swipe: Swipe;
+  onQuick?: () => void;
 }) {
   const unit = food.unit === 'ml' ? 'ml' : 'g';
   const count = usage?.get(food.id)?.count ?? 0;
@@ -544,60 +697,123 @@ function FoodRow({
         // "/100 g" small under the figure: one line "219 kcal/100 g" took the name's room.
         sub: amount ? undefined : `/100\u00a0${unit}`,
       }}
+      trailing={onQuick && <QuickAddButton label={`${food.name} eintragen`} onClick={onQuick} />}
+      onPage
+      {...swipe.food(food, rowFoodAmount(food, usage, userPortion))}
     />
   );
 }
 
-function MealList({ meals, search }: { meals: Meal[] | undefined; search: FoodLinkSearch }) {
+function MealList({
+  meals,
+  search,
+  swipe,
+}: {
+  meals: Meal[] | undefined;
+  search: FoodLinkSearch;
+  swipe: Swipe;
+}) {
   if (!meals) return null;
   return (
     <ItemList onPage label="Meals" empty="Noch keine Meals">
       {meals.map((m) => (
-        <MealRow key={m.id} meal={m} search={search} />
+        <MealRow key={m.id} meal={m} search={search} swipe={swipe.meal(m)} />
       ))}
     </ItemList>
   );
 }
 
-function RecentList({
-  items,
-  search,
-  onQuick,
+/** What the rows of "Häufig" and "Kürzlich" need from the page. */
+interface TabActions {
+  search: FoodLinkSearch;
+  swipe: Swipe;
+  pins: PinIndex | undefined;
+  usage: FoodUsage | undefined;
+  userPortions: Map<string, Portion>;
+  onRecent: (r: RecentFood) => void;
+  onFood: (food: Food) => void;
+  onMeal: (meal: Meal) => void;
+}
+
+/**
+ * The rows of "Häufig" and "Kürzlich" (`frequentRows`, `recentRows`): each with its "+", the swipe and the
+ * pin mark. A pinned catalog product not on this device yet shows its pin's name and, while it is being
+ * fetched, the `Spinner` in the value's place (else `NO_VALUE`).
+ */
+function TabList({
+  rows,
+  actions,
   showCount,
   empty = 'Noch keine Einträge',
 }: {
-  items: RecentFood[] | undefined;
-  search: FoodLinkSearch;
-  onQuick: (r: RecentFood) => void;
+  rows: FoodTabRow[] | undefined;
+  actions: TabActions;
   showCount?: boolean;
   empty?: string;
 }) {
-  if (!items) return null;
-  if (items.length === 0) return <EmptyState compact title={empty} />;
+  const fetching = useSyncExternalStore(pinFetches.subscribe, pinFetches.snapshot);
+  if (!rows) return null;
+  if (rows.length === 0) return <EmptyState compact title={empty} />;
+  const { search, swipe } = actions;
   return (
     <ItemList onPage>
-      {items.map((r) => (
-        <ItemRow
-          key={r.foodId}
-          to={{ to: '/food/$foodId', params: { foodId: r.foodId }, search }}
-          title={r.name}
-          subtitle={
-            <UsageSubtitle count={showCount ? r.count : 0} parts={[r.brand, entryAmountLabel(r.last)]} />
-          }
-          value={{ value: fmt0(get(r.last.nutrients, N.kcal)), unit: 'kcal' }}
-          trailing={
-            <Button
-              variant="ghost"
-              size="icon-lg"
-              className="text-primary"
-              onClick={() => onQuick(r)}
-              aria-label={`${r.name} mit gleicher Menge eintragen`}
-            >
-              <IconAdd aria-hidden />
-            </Button>
-          }
-        />
-      ))}
+      {rows.map((row) => {
+        if (row.kind === 'meal')
+          return (
+            <MealRow
+              key={row.id}
+              meal={row.meal}
+              search={search}
+              swipe={swipe.meal(row.meal)}
+              onQuick={() => actions.onMeal(row.meal)}
+            />
+          );
+        if (row.kind === 'food')
+          return (
+            <FoodRow
+              key={row.id}
+              food={row.food}
+              search={search}
+              usage={actions.usage}
+              userPortion={actions.userPortions.get(row.food.id)}
+              swipe={swipe}
+              onQuick={() => actions.onFood(row.food)}
+            />
+          );
+        if (row.kind === 'missing')
+          return (
+            <ItemRow
+              key={row.id}
+              to={{ to: '/food/$foodId', params: { foodId: row.foodId }, search }}
+              title={row.name}
+              wrapTitle
+              pinned={actions.pins?.isPinned({ kind: 'food', ref: row.foodId }) ?? false}
+              value={{ value: fetching.has(row.foodId) ? <Spinner size={5} /> : NO_VALUE }}
+              onPage
+            />
+          );
+        const r = row.recent;
+        return (
+          <ItemRow
+            key={row.id}
+            to={{ to: '/food/$foodId', params: { foodId: r.foodId }, search }}
+            title={r.name}
+            wrapTitle
+            subtitle={
+              <UsageSubtitle count={showCount ? r.count : 0} parts={[r.brand, entryAmountLabel(r.last)]} />
+            }
+            value={{ value: fmt0(get(r.last.nutrients, N.kcal)), unit: 'kcal' }}
+            trailing={
+              <QuickAddButton
+                label={`${r.name} mit gleicher Menge eintragen`}
+                onClick={() => actions.onRecent(r)}
+              />
+            }
+            onPage
+            {...swipe.recent(r)}
+          />
+        );
+      })}
     </ItemList>
   );
 }

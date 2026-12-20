@@ -2,14 +2,18 @@ import type { Meal, MealItem } from '@ft/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserDb } from '@/db/dexie';
 
 // The view reads the session, goals and the router through hooks; the test hands them in and
 // captures what would be logged and which toasts were shown or dismissed.
 const logItems = vi.fn(async () => ['e1']);
 const undo = vi.fn((_message: unknown, _onUndo: () => void) => `toast-${undo.mock.calls.length}`);
 const dismiss = vi.fn();
+const copied = vi.fn();
 
-vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
+// A real device database: the view reads the pins (header pin, ingredient swipe) from it.
+const testDb = new UserDb(`meal-log-view-${Math.random().toString(36).slice(2)}`);
+vi.mock('@/app/session', () => ({ useDb: () => testDb }));
 vi.mock('@/hooks/data', () => ({ useGoals: () => [] }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
@@ -30,6 +34,7 @@ vi.mock('@/lib/notify', () => ({
     undo: (message: unknown, onUndo: () => void) => undo(message, onUndo),
     dismiss: (id?: string | number) => dismiss(id),
   }),
+  notifyCopied: (name: string) => copied(name),
 }));
 
 const { MealLogView } = await import('@/features/meals/MealLogView');
@@ -89,6 +94,22 @@ describe('MealLogView', () => {
     expect(items.map((i) => i.name)).toEqual(['Nudeln']);
     // 100 g of the 200 g kept: half of the pasta, not a third.
     expect(options.factor).toBe(0.5);
+  });
+
+  it('pins the meal in the header; an ingredient row copies the amount the view would log', async () => {
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Anpinnen' }));
+    await vi.waitFor(async () => expect((await testDb.pins.get('p:meal:m1'))?.deleted).toBe(false));
+    expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt');
+    expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true');
+    // Half the amount: the copy takes the scaled ingredient.
+    const field = screen.getByLabelText('Gegessen gesamt');
+    fireEvent.change(field, { target: { value: '150' } });
+    fireEvent.blur(field);
+    fireEvent.click(screen.getByRole('button', { name: '„Nudeln“ kopieren' }));
+    await vi.waitFor(() => expect(copied).toHaveBeenCalledWith('Nudeln'));
+    const clip = (await testDb.kv.get('clipboard'))?.value as { items: MealItem[] };
+    expect(clip.items[0]).toMatchObject({ name: 'Nudeln', grams: 100 });
   });
 
   it('dismisses the undo toast of a left-out ingredient when the view goes', () => {

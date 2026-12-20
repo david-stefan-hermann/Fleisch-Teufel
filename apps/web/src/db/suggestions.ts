@@ -3,6 +3,8 @@
  * meal, named group) logged lately in meals of the same name scores by how often and how recently it
  * was logged, the same weekday a little higher (the Sunday breakfast). One tap logs it again with the
  * last amount (`logSuggestion`). Shown under every diary meal, without what the meal already has.
+ * A pinned food or saved meal moves to the front among what the meal suggests anyway; nothing joins
+ * that the meal never had (D13 of `docs/plans/2026-12-anpinnen-wischen-suche.md`).
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
@@ -124,14 +126,17 @@ export async function daySuggestions(
 ): Promise<Map<string, MealSuggestions>> {
   const from = addDays(date, -SUGGESTION_DAYS);
   const before = addDays(date, -1);
-  const [entries, records, settings, today, next] = await Promise.all([
+  const [entries, records, settings, today, next, pins] = await Promise.all([
     // Tombstones too: they keep the time of a meal without a record.
     db.foodEntries.where('date').between(from, before, true, true).toArray(),
     db.diaryMeals.where('date').between(from, before, true, true).toArray(),
     db.settings.get(SETTINGS_ID),
     readDay(db, date),
     readNextMeal(db, date),
+    db.pins.toArray(),
   ]);
+  // `food:<id>` / `meal:<id>`, the keys of `suggestionKey`.
+  const pinned = new Set(pins.filter((p) => !p.deleted).map((p) => `${p.kind}:${p.ref}`));
   const standard = settings?.mealNames ?? [...DEFAULT_MEAL_NAMES];
   const legacy = settings?.legacyMealNames ?? null;
   const dayStartHour = settings?.dayStartHour ?? null;
@@ -177,7 +182,7 @@ export async function daySuggestions(
   };
   const excludeOf = (has: readonly FoodEntry[]) => new Set(groupDiaryEntries([...has]).map(suggestionKey));
   const forMeal = async (name: string, eatenAt: number, has: readonly FoodEntry[]) => ({
-    suggestions: await rank(db, history.get(keyOf(name)) ?? [], date, excludeOf(has), limit),
+    suggestions: await rank(db, history.get(keyOf(name)) ?? [], date, excludeOf(has), limit, pinned),
     yesterday: yesterdayFor(name, eatenAt),
   });
 
@@ -187,7 +192,7 @@ export async function daySuggestions(
   // The next meal: nothing the day already has, "Wie gestern" only from meals the day lacks.
   const nextAt = newMealEatenAt(date, next.name, standard, at, dayStartHour);
   const exclude = excludeOf(today.flatMap((m) => m.entries));
-  let nextSuggestions = await rank(db, history.get(keyOf(next.name)) ?? [], date, exclude, limit);
+  let nextSuggestions = await rank(db, history.get(keyOf(next.name)) ?? [], date, exclude, limit, pinned);
   if (nextSuggestions.length === 0) {
     // No history for the name: the earlier meals eaten around the same time.
     const minute = minuteOfDay({ eatenAt: nextAt, night: isNightOf(date, nextAt) });
@@ -195,7 +200,7 @@ export async function daySuggestions(
       .filter((m) => Math.abs(minuteOfDay(m) - minute) <= NEAR_MEAL_MINUTES)
       .flatMap((m) => m.entries)
       .sort((a, b) => a.loggedAt - b.loggedAt);
-    nextSuggestions = await rank(db, near, date, exclude, limit);
+    nextSuggestions = await rank(db, near, date, exclude, limit, pinned);
   }
   out.set(NEXT_MEAL_KEY, {
     suggestions: nextSuggestions,
@@ -214,13 +219,17 @@ export async function mealSuggestions(
   return (await daySuggestions(db, date, limit)).get(mealId)?.suggestions ?? [];
 }
 
-/** Scores the rows of one meal's earlier days (`entries` sorted by `loggedAt`). */
+/**
+ * Scores the rows of one meal's earlier days (`entries` sorted by `loggedAt`); what `pinned` names
+ * (`food:<id>`, `meal:<id>`) comes first.
+ */
 async function rank(
   db: UserDb,
   entries: readonly FoodEntry[],
   date: string,
   exclude: ReadonlySet<string | null>,
   limit: number,
+  pinned: ReadonlySet<string> = new Set(),
 ): Promise<MealSuggestion[]> {
   const wd = weekday(date);
   const byKey = new Map<string, MealSuggestion>();
@@ -273,7 +282,12 @@ async function rank(
       }));
     }
   }
-  const list = [...byKey.values()].sort((a, b) => b.score - a.score || b.lastDate.localeCompare(a.lastDate));
+  const list = [...byKey.values()].sort(
+    (a, b) =>
+      Number(pinned.has(b.key)) - Number(pinned.has(a.key)) ||
+      b.score - a.score ||
+      b.lastDate.localeCompare(a.lastDate),
+  );
   // A saved meal's name comes from the meal (a group without own name has none yet).
   for (const s of list) {
     if (s.kind === 'group' && !s.name && s.mealId) s.name = (await db.meals.get(s.mealId))?.name ?? 'Meal';

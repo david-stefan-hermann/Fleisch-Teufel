@@ -19,8 +19,9 @@ import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { Footnote } from '@/components/Footnote';
-import { MealPhoto } from '@/components/MealPhoto';
+import { SavedPicture } from '@/components/SavedPicture';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
@@ -28,12 +29,15 @@ import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams, fmtIngredients } from '@/lib/format';
 import { addFoodsToDraft, type AiItem } from '@/db/aiDraft';
 import type { UserDb } from '@/db/dexie';
 import { addItemsToGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft } from '@/db/mealDraft';
+import { mealPin } from '@/db/pins';
 import { getFood } from '@/foods/foodService';
 import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
@@ -83,6 +87,10 @@ export function MealLogView({
     };
   }, []);
   const targets = targetsForDate(goals ?? [], date);
+  // The header pin pins the meal; each ingredient row copies (at the amount it would log) and pins its food.
+  const pinIndex = usePinIndex();
+  const headPin = usePinAction(pinIndex)(mealPin(meal));
+  const swipe = useRowSwipe(pinIndex);
   // The meal version this view started from. A change of the meal (another device) is taken over
   // while nothing was changed here; after a change the banner asks (like the editors).
   const [base, setBase] = useState(meal.updatedAt);
@@ -105,9 +113,7 @@ export function MealLogView({
 
   const kept = meal.items.filter((_, i) => !excluded.has(i));
   // Same rounding as `logItems`, so the button shows what gets logged.
-  const scaled = kept.map((it) =>
-    factor === 1 ? it : rescaleItem(it, Math.round(it.quantity * factor * 1000) / 1000),
-  );
+  const scaled = kept.map((it) => scaledItem(it, factor));
   const totals = sumNutrients(scaled.map((i) => i.nutrients));
   const kcal = get(totals, N.kcal);
   const left = meal.items.filter((_, i) => excluded.has(i));
@@ -169,26 +175,29 @@ export function MealLogView({
       back
       withTabBar={false}
       actions={
-        into ? undefined : (
-          <Button variant="ghost" size="icon" asChild>
-            <Link
-              to="/meals/$mealId"
-              params={{ mealId: meal.id }}
-              search={{ from: 'log' }}
-              aria-label="Meal bearbeiten"
-            >
-              <IconEdit aria-hidden />
-            </Link>
-          </Button>
-        )
+        <>
+          {headPin && <PinToggleButton pin={headPin} />}
+          {!into && (
+            <Button variant="ghost" size="icon" asChild>
+              <Link
+                to="/meals/$mealId"
+                params={{ mealId: meal.id }}
+                search={{ from: 'log' }}
+                aria-label="Meal bearbeiten"
+              >
+                <IconEdit aria-hidden />
+              </Link>
+            </Button>
+          )}
+        </>
       }
       footer={
         into ? (
-          <Button size="lg" disabled={busy} onClick={() => void run(() => add(into))}>
+          <Button size="lg" busy={busy} onClick={() => void run(() => add(into))}>
             {fmtIngredients(scaled.length)} hinzufügen
           </Button>
         ) : (
-          <Button size="lg" disabled={busy} onClick={() => void run(log)}>
+          <Button size="lg" busy={busy} onClick={() => void run(log)}>
             {fmt0(kcal)} kcal eintragen
           </Button>
         )
@@ -202,7 +211,7 @@ export function MealLogView({
       )}
       {meal.photoId && (
         <Section>
-          <MealPhoto photoId={meal.photoId} alt={`Foto von ${meal.name}`} className="aspect-[4/3] w-full" />
+          <SavedPicture kind="meal" size="hero" photoId={meal.photoId} alt={`Foto von ${meal.name}`} />
         </Section>
       )}
       <Section title="Zutaten">
@@ -216,7 +225,7 @@ export function MealLogView({
                 wrapTitle
                 subtitle={entryAmountLabel(it)}
                 value={{ value: fmt0(get(it.nutrients, N.kcal)), unit: 'kcal' }}
-                // SwipeToDelete swallows the click after a horizontal move, so a started swipe never opens.
+                // SwipeRow swallows the click after a horizontal move, so a started swipe never opens.
                 onOpen={() => setOpenIndex(openIndex === i ? null : i)}
                 expanded={openIndex === i}
                 controls={`ingredient-${i}-nutrients`}
@@ -232,7 +241,9 @@ export function MealLogView({
                   </Button>
                 }
                 deleteLabel={`${it.name} für diesen Eintrag entfernen`}
+                leftKind="leaveOut"
                 onDelete={() => exclude(i)}
+                {...swipe.item(scaledItem(it, factor))}
                 details={
                   openIndex === i && (
                     <SectionBody id={`ingredient-${i}-nutrients`}>
@@ -250,7 +261,7 @@ export function MealLogView({
         </ItemList>
         {left.length > 0 && (
           <Footnote className="border-t border-border/70 px-4 py-3">
-            Ohne {left.map((it) => it.name).join(', ')}. Das gespeicherte Meal bleibt unverändert.
+            Ohne {left.map((it) => it.name).join(', ')}. Das gespeicherte Meal bleibt unverändert
           </Footnote>
         )}
       </Section>
@@ -284,11 +295,15 @@ export function MealLogView({
   );
 }
 
+/** An ingredient at the amount this view logs (same rounding as `logItems`). */
+const scaledItem = (it: MealItem, factor: number): MealItem =>
+  factor === 1 ? it : rescaleItem(it, Math.round(it.quantity * factor * 1000) / 1000);
+
 /**
  * An ingredient of a saved meal as a row of an AI review: its database food (portions included) when
  * there is one, else a snapshot with its values per 100 g, logged like an estimate (without food id).
  */
-async function aiItemOf(db: UserDb, item: MealItem): Promise<AiItem> {
+export async function aiItemOf(db: UserDb, item: MealItem): Promise<AiItem> {
   const grams = item.grams ?? 100;
   const portion =
     item.portionLabel && item.portionGrams && item.portionGrams > 0

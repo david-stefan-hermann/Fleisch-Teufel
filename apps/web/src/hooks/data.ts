@@ -5,6 +5,7 @@ import {
   SETTINGS_ID,
   stripMark,
   summarizeDay,
+  trainingWeight,
   weightForDay,
   type DaySummary,
   type ExerciseEntry,
@@ -134,6 +135,16 @@ export function useCurrentWeight(date: ISODate): number | undefined {
   return weightForDay(weights, date);
 }
 
+/**
+ * The weight a training's computed kcal use on a date (`trainingWeight`: the weight of that day, the
+ * standard weight only without any weighing); undefined while reading.
+ */
+export function useTrainingWeight(date: ISODate): { kg: number; standard: boolean } | undefined {
+  const weights = useWeights();
+  if (!weights) return undefined;
+  return trainingWeight(weights, date);
+}
+
 export function useDayNote(date: ISODate) {
   const db = useDb();
   return useLiveQuery(async () => (await db.dayNotes.get(`n:${date}`)) ?? null, [db, date]);
@@ -187,15 +198,22 @@ export function useStripMarks(from: ISODate, to: ISODate): Map<ISODate, StripMar
   return marks;
 }
 
-/** Name and photo of saved meals by id (also deleted ones: diary groups keep showing them). */
+/**
+ * Name and photo of saved meals by id (also deleted ones: diary groups keep showing them; `deleted`
+ * tells the pin of a group to restore its meal).
+ */
 export function useMealInfo(
   ids: (string | null)[],
-): Map<string, { name: string; photoId: string | null }> | undefined {
+): Map<string, { id: string; name: string; photoId: string | null; deleted: boolean }> | undefined {
   const db = useDb();
   const key = [...new Set(ids.filter((id): id is string => !!id))].sort().join(',');
   return useLiveQuery(async () => {
     const list = key ? await db.meals.bulkGet(key.split(',')) : [];
-    return new Map(list.filter((m) => !!m).map((m) => [m.id, { name: m.name, photoId: m.photoId ?? null }]));
+    return new Map(
+      list
+        .filter((m) => !!m)
+        .map((m) => [m.id, { id: m.id, name: m.name, photoId: m.photoId ?? null, deleted: m.deleted }]),
+    );
   }, [db, key]);
 }
 

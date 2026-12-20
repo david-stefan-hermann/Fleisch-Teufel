@@ -95,6 +95,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     entryId: 'seed-e-banana',
     quickEntryId: 'seed-e-cappuccino',
     templateId: 'seed-training-upper',
+    trainingGroupId: 'seed-xg-1',
     exerciseEntryId: 'seed-x-run',
     progressPhotoId: 'seed-pp-1',
   };
@@ -500,6 +501,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
         { typeKey: 'running', typeName: 'Laufen / Joggen', minutes: 20, intensity: 'light', note: null },
       ],
       pinned: true,
+      photoId: null,
       purgedAt: null,
     },
   });
@@ -516,6 +518,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       note: null,
       extraItems: null,
       pinned: null,
+      photoId: null,
       purgedAt: null,
     },
   });
@@ -538,7 +541,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       id: 'seed-x-g1',
       loggedAt: tx,
       templateId: refs.templateId,
-      groupId: 'seed-xg-1',
+      groupId: refs.trainingGroupId,
       note: 'Bankdrücken 4×8, Rudern 4×10',
     },
   });
@@ -550,7 +553,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       id: 'seed-x-g2',
       loggedAt: tx + 1,
       templateId: refs.templateId,
-      groupId: 'seed-xg-1',
+      groupId: refs.trainingGroupId,
     },
   });
   add({

@@ -55,6 +55,15 @@ async function open(page: Page, trigger: Locator, how: How) {
   }
 }
 
+/**
+ * The focus ring follows what led there: back from a key the button shows it, back from a finger or the
+ * mouse it does not (the select once kept a red ring on its field after a click; `focusBack`).
+ */
+async function expectRing(trigger: Locator, how: How) {
+  const ring = await trigger.evaluate((el) => el.matches(':focus-visible'));
+  expect(ring, `focus ring on the button after closing by ${how}`).toBe(how === 'key');
+}
+
 const DIALOGS = ['Uhrzeit ändern', 'Gewicht bearbeiten', 'Als Meal speichern', 'Endgültig löschen'];
 
 for (const how of ['tap', 'click', 'key'] as const) {
@@ -86,6 +95,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
     }
     await expectClosed(dialog);
     await expect(trigger).toBeFocused();
+    await expectRing(trigger, how);
   });
 
   test(`menu ⋯ opened by ${how}: Escape gives the focus back to its button`, async ({ page }) => {
@@ -114,6 +124,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
     }
     await expectClosed(menu);
     await expect(trigger).toBeFocused();
+    await expectRing(trigger, how);
   });
 
   for (const close of ['Escape', 'X'] as const) {

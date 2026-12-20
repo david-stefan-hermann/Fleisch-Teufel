@@ -1,0 +1,65 @@
+import { IconFood, IconTraining } from '@/components/icons';
+import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
+import { cn } from '@/lib/utils';
+
+const SIZE = {
+  /** `ItemRow leading`, the diary's group and package rows: 48 px. */
+  row: 'size-12 shrink-0 rounded-md',
+  /** On top of the page that logs it ("Meal eintragen", "Training eintragen"): 4:3 over the card's width. */
+  hero: 'aspect-[4/3] w-full',
+} as const;
+
+/**
+ * The picture of a saved meal or a saved training (D7), on `MealPhoto`: its photo, or the placeholder on
+ * `bg-muted` (cutlery for a meal, a dumbbell for a training). It says that a row is a saved thing, so the
+ * rows carry no badge for it. `alt` names it for screen readers ("Meal", "Training" in a search; empty
+ * beside a title that says it already).
+ *
+ * `count` (a diary group with several photos) puts `PhotoCount` on its corner. `src` is a data URL that
+ * stands in for the stored photo where nothing may load (the shared day image, rasterized off screen);
+ * without one there the placeholder shows.
+ */
+export function SavedPicture({
+  kind,
+  photoId,
+  size = 'row',
+  alt,
+  count = 0,
+  src,
+  className,
+}: {
+  kind: 'meal' | 'training';
+  photoId: string | null | undefined;
+  size?: keyof typeof SIZE;
+  alt: string;
+  /** Photos of the thing; from 2 on the number shows on the picture's corner. */
+  count?: number;
+  /** A data URL in place of the stored photo (the day image). */
+  src?: string | null;
+  className?: string;
+}) {
+  const picture =
+    src !== undefined ? (
+      src ? (
+        <img src={src} alt={alt} draggable={false} className={cn('object-cover', SIZE[size], className)} />
+      ) : (
+        <MealPhoto photoId={null} alt={alt} icon={iconOf(kind)} className={cn(SIZE[size], className)} />
+      )
+    ) : (
+      <MealPhoto
+        photoId={photoId ?? null}
+        alt={alt}
+        icon={iconOf(kind)}
+        className={cn(SIZE[size], className)}
+      />
+    );
+  if (count < 2) return picture;
+  return (
+    <div className={cn('relative', size === 'row' ? 'size-12 shrink-0' : 'w-full')}>
+      {picture}
+      <PhotoCount count={count} />
+    </div>
+  );
+}
+
+const iconOf = (kind: 'meal' | 'training') => (kind === 'training' ? IconTraining : IconFood);

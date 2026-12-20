@@ -1,5 +1,4 @@
 import {
-  DEFAULT_WEIGHT_KG,
   formatDuration,
   metFor,
   trainingItemsOf,
@@ -16,11 +15,16 @@ import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
 import { Page, PageMeta, Section } from '@/components/Page';
+import { PinToggleButton } from '@/components/PinToggleButton';
+import { SavedPicture } from '@/components/SavedPicture';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveTraining, updateTraining, type TrainingToLog } from '@/db/entries';
+import { trainingPin } from '@/db/pins';
 import { trainingKey } from '@/db/trainingSuggestions';
-import { useCurrentWeight, useSettings, useToday, useTrainingHistory } from '@/hooks/data';
+import { useSettings, useToday, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { MessageError } from '@/lib/api';
@@ -58,32 +62,42 @@ const changed = (r: Row) =>
 /**
  * "Training eintragen" of a saved training (`/trainings/$templateId?date`), like "Meal eintragen":
  * the activities with the saved values, one open to change it for this entry only ("geändert" at the
- * row), swipe left leaves one out today. "Eintragen" logs all as one group. The save icon is active
- * once something differs and offers updating the saved training or saving a new one; the pencil
- * opens the editor.
+ * row), swipe left leaves one out today, swipe right copies one (its values here) and a rest and a pull
+ * pins its sport. "Eintragen" logs all as one group. The photo stands on top as on "Meal eintragen"
+ * (`SavedPicture size="hero"`, only when there is one). The head, in the order of "Meal eintragen": the pin
+ * of the saved training (`PinToggleButton`), the save icon (active once something differs: updating the
+ * saved training or saving a new one) and the pencil to the editor.
  */
 export function TrainingLogView({ template, date }: { template: ExerciseTemplate; date: ISODate }) {
   const options = useLoadedTypeOptions();
-  if (!options) return null;
-  return <TrainingLogForm template={template} date={date} options={options} />;
+  // The weight of the day logged on (F3), read before the rows compute with it.
+  const dayWeight = useTrainingWeight(date);
+  if (!options || !dayWeight) return null;
+  return <TrainingLogForm template={template} date={date} options={options} dayWeight={dayWeight} />;
 }
 
 function TrainingLogForm({
   template,
   date,
   options,
+  dayWeight,
 }: {
   template: ExerciseTemplate;
   date: ISODate;
   options: readonly TypeOption[];
+  /** `trainingWeight` of the day logged on. */
+  dayWeight: { kg: number; standard: boolean };
 }) {
   const db = useDb();
   const returnToDiary = useReturnToDiary();
   const today = useToday();
   const settings = useSettings();
-  const currentWeight = useCurrentWeight(date);
-  const weightKg = currentWeight ?? DEFAULT_WEIGHT_KG;
+  const weightKg = dayWeight.kg;
   const history = useTrainingHistory(date, true);
+  // The header pin pins the saved training; each activity copies (with the weight of the day) and pins its sport.
+  const pinIndex = usePinIndex();
+  const headPin = usePinAction(pinIndex)(trainingPin(template));
+  const swipe = useRowSwipe(pinIndex, { weightKg });
   const stats = history?.stats.get(trainingKey(template.id, template.typeKey));
   const items = trainingItemsOf(template);
   const missingText = missingSportsText(
@@ -115,13 +129,15 @@ function TrainingLogForm({
   const [saveOpen, setSaveOpen] = useState(false);
   const { busy, run } = useSubmitting();
   // "Rückgängig" of a left-out activity belongs to this page: once it is gone the toast goes too.
-  const undoToast = useRef<string | number | null>(null);
-  useEffect(
-    () => () => {
-      if (undoToast.current !== null) notify.dismiss(undoToast.current);
-    },
-    [],
-  );
+  // Every open one (as "Meal eintragen"), not only the last.
+  const undoToasts = useRef(new Set<string | number>());
+  useEffect(() => {
+    const ids = undoToasts.current;
+    return () => {
+      for (const id of ids) notify.dismiss(id);
+      ids.clear();
+    };
+  }, []);
 
   const kept = rows;
   const update = (index: number, patch: Partial<Row>) =>
@@ -148,9 +164,11 @@ function TrainingLogForm({
     const row = kept.find((r) => r.index === index)!;
     setRows(kept.filter((r) => r.index !== index));
     if (open === index) setOpen(null);
-    undoToast.current = notify.undo(`„${row.type.name}“ entfernt`, () =>
-      setRows((rs) => [...rs, row].sort((a, b) => a.index - b.index)),
-    );
+    const id = notify.undo(`„${row.type.name}“ entfernt`, () => {
+      undoToasts.current.delete(id);
+      setRows((rs) => [...rs, row].sort((a, b) => a.index - b.index));
+    });
+    undoToasts.current.add(id);
   }
 
   async function log() {
@@ -165,7 +183,7 @@ function TrainingLogForm({
   }
 
   const marks = [
-    currentWeight === undefined && 'Standardgewicht',
+    dayWeight.standard && 'Standardgewicht',
     settings?.addExerciseCalories === false && 'nicht angerechnet',
   ].filter((m): m is string => !!m);
 
@@ -176,6 +194,7 @@ function TrainingLogForm({
       withTabBar={false}
       actions={
         <>
+          {headPin && <PinToggleButton pin={headPin} />}
           <Button
             variant="ghost"
             size="icon"
@@ -198,7 +217,7 @@ function TrainingLogForm({
         </>
       }
       footer={
-        <Button size="lg" disabled={!valid || busy} onClick={() => void run(log)}>
+        <Button size="lg" disabled={!valid} busy={busy} onClick={() => void run(log)}>
           Eintragen
           <span className="tabular font-normal opacity-90"> · {fmt0(total)} kcal</span>
         </Button>
@@ -209,6 +228,16 @@ function TrainingLogForm({
         <PageMeta badges={<Badge variant="exercise">{fmt0(stats.count)}× eingetragen</Badge>}>
           <span>{lastLoggedLabel(stats.lastDate, today)}</span>
         </PageMeta>
+      )}
+      {template.photoId && (
+        <Section>
+          <SavedPicture
+            kind="training"
+            size="hero"
+            photoId={template.photoId}
+            alt={`Foto von ${template.name}`}
+          />
+        </Section>
       )}
       <Section title="Aktivitäten" subtitle={formatDuration(totalMinutes)}>
         <ul className="divide-y divide-border/70">
@@ -227,9 +256,17 @@ function TrainingLogForm({
                 removeDisabled={kept.length <= 1}
                 onSwipe={
                   kept.length > 1
-                    ? { label: `${r.type.name} heute weglassen`, onDelete: () => exclude(r.index) }
+                    ? {
+                        label: `${r.type.name} für diesen Eintrag entfernen`,
+                        onDelete: () => exclude(r.index),
+                      }
                     : undefined
                 }
+                {...swipe.activity(r.type, {
+                  minutes: r.minutes ?? r.saved.minutes,
+                  intensity: r.intensity,
+                  note: r.note,
+                })}
               >
                 <TrainingFields
                   name={r.type.name}
@@ -269,7 +306,8 @@ function TrainingLogForm({
               throw new MessageError('Das Training gibt es nicht mehr');
             notify.success(`„${template.name}“ aktualisiert`);
           } else {
-            await saveTraining(db, { name, items: asItems() });
+            // The new training is a variant of this one and takes its photo along (photos never change).
+            await saveTraining(db, { name, items: asItems(), photoId: template.photoId });
             notify.success(`„${name}“ gespeichert`);
           }
         }}

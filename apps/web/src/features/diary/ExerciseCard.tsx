@@ -8,16 +8,19 @@ import {
   stepsEntryOf,
   shortSportName,
 } from '@ft/shared';
-import type { ExerciseEntry, ISODate } from '@ft/shared';
+import type { ExerciseEntry, ExerciseTemplate, ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { IconAdd, IconDelete, IconExpand, IconPaste, IconTraining } from '@/components/icons';
-import { useId, useState, type ReactNode } from 'react';
-import { notify } from '@/lib/notify';
-import { SubRow, SubRows, subRowClass } from '@/components/SubRows';
-import { DashedAddButton, RowButton, rowClass } from '@/components/tappable';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { IconAdd, IconPaste, IconTraining } from '@/components/icons';
+import type { ReactNode } from 'react';
+import { notify, notifyCopied } from '@/lib/notify';
+import { GroupPart, GroupRow } from '@/components/GroupRow';
+import { DashedAddButton, rowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { Section } from '@/components/Page';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { PinMark } from '@/components/PinMark';
+import { SavedPicture } from '@/components/SavedPicture';
+import { SwipeRow } from '@/components/SwipeRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,14 +32,16 @@ import {
   type TrainingPart,
 } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
-import { logTrainings, trainingRowKey } from '@/db/entries';
+import { logTrainings, readTrainingWeight, trainingRowKey } from '@/db/entries';
+import { trainingEntryPin, trainingGroupPin, trainingPartPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { trainingTitle, useTrainingNames } from '@/features/exercise/training';
+import { trainingTitle } from '@/features/exercise/training';
 import { TrainingChip } from '@/features/exercise/TrainingChips';
 import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
 import { StepsRefreshButton } from '@/features/steps/StepsRefreshButton';
 import { StepsRow } from '@/features/steps/StepsRow';
-import { useCurrentWeight, useDayExercises } from '@/hooks/data';
+import { useDayExercises, useTrainingWeight } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { useRememberLogStart } from '@/lib/logFlow';
@@ -49,10 +54,11 @@ import { SortableRow, TrainingSortable } from './TrainingSortable';
 /**
  * The diary's training card, like a diary meal: header with the total and [footprints: fetch steps]
  * [paste] [⋯ `TrainingCardMenu`] [+], the day's steps first (from Apple Health, own row, never copied),
- * then rows (a single training, or the activities of a saved training logged together as one row that
- * opens) that a long press drags into another order, swipe left deletes (a package as a whole),
- * "Zuletzt" below. A tap on a training opens it on its sport page. For the empty state and
- * the chips only the trainings count, not the steps.
+ * then rows (a single training, or the activities of a saved training logged together as one
+ * `GroupRow`) that a long press drags into another order, swipe left deletes (a package as a whole),
+ * "Zuletzt" below. A tap on a training opens it on its sport page, a tap on a package its page
+ * (`/diary-training`); "N Aktivitäten ⌄" opens its activities. For the empty state and the chips only
+ * the trainings count, not the steps.
  */
 export function ExerciseCard({
   date,
@@ -71,19 +77,34 @@ export function ExerciseCard({
 }) {
   const db = useDb();
   const rememberStart = useRememberLogStart();
-  const names = useTrainingNames();
-  const weightKg = useCurrentWeight(date) ?? DEFAULT_WEIGHT_KG;
+  // Saved trainings (also deleted ones: a row keeps their name): titles, pictures and what a row pins.
+  const templates = useLiveQuery(
+    async () => new Map((await db.exerciseTemplates.toArray()).map((t) => [t.id, t])),
+    [db],
+  );
+  const names = templates && new Map([...templates].map(([id, t]) => [id, t.name]));
+  /** The saved training a row was logged from while it exists (its picture shows). */
+  const liveTemplate = (id: string | null | undefined): ExerciseTemplate | undefined => {
+    const t = id ? templates?.get(id) : undefined;
+    return t && !t.deleted ? t : undefined;
+  };
+  // One pin query for the whole card; each row resolves what it pins (`db/pins.ts`), only once the
+  // saved trainings are read (a row of one still loading must not save a second one).
+  const pinAction = usePinAction(usePinIndex());
+  const pinOf: typeof pinAction = (resolved) => (templates ? pinAction(resolved) : undefined);
+  // Display of "Wie gestern" only; logging reads the day's weight itself (`logCopiesWithUndo`).
+  const weightKg = useTrainingWeight(date)?.kg ?? DEFAULT_WEIGHT_KG;
   const yesterday = useDayExercises(addDays(date, -1));
-  const { busy, run } = useSubmitting();
+  const { busy, run, active } = useSubmitting();
   const { dragging } = useDiaryDrag();
   // Fetching steps only where the shortcut runs (an iPhone with the access set up).
   const canFetchSteps = useStepsRefreshAvailable();
   /** Swipe right: copies a row (a training or a package). */
   const onCopy = (title: string, list: ExerciseEntry[]) =>
-    void copyTrainingToClipboard(db, title, list).then(() => notify(`„${title}“ kopiert`));
+    void copyTrainingToClipboard(db, title, list).then(() => notifyCopied(title));
   /** Logs copied trainings on this day (kcal with its weight), with undo. */
-  const logCopies = (parts: readonly TrainingPart[], message: string) =>
-    run(() => logCopiesWithUndo(db, date, parts, weightKg, message));
+  const logCopies = (parts: readonly TrainingPart[], message: string, key?: string) =>
+    run(() => logCopiesWithUndo(db, date, parts, message), key);
   const steps = stepsEntryOf(exercises, date);
   const trainings = exercises.filter((e) => !isStepsEntry(e));
   const yesterdayTrainings = yesterday?.filter((e) => !isStepsEntry(e)) ?? [];
@@ -98,7 +119,8 @@ export function ExerciseCard({
       size="icon"
       aria-label={`„${clipboard.name}“ ins Training eintragen`}
       disabled={busy}
-      onClick={() => void logCopies(clipboard.parts, `„${clipboard.name}“ eingetragen`)}
+      busy={active === 'paste'}
+      onClick={() => void logCopies(clipboard.parts, `„${clipboard.name}“ eingetragen`, 'paste')}
     >
       <IconPaste className="size-5 text-primary" aria-hidden />
     </Button>
@@ -137,12 +159,7 @@ export function ExerciseCard({
         <div className="flex items-center gap-1.5">
           {canFetchSteps && <StepsRefreshButton icon="footprints" />}
           {headerAction}
-          <TrainingCardMenu
-            date={date}
-            trainings={trainings}
-            yesterdayParts={yesterdayParts}
-            weightKg={weightKg}
-          />
+          <TrainingCardMenu date={date} trainings={trainings} yesterdayParts={yesterdayParts} />
           <Button variant="ghost" size="icon" asChild>
             <Link
               to="/exercise"
@@ -159,12 +176,12 @@ export function ExerciseCard({
       {steps && (
         <ul>
           <li data-row={steps.id}>
-            <SwipeToDelete
-              label="Schritte löschen"
+            <SwipeRow
+              deleteLabel="Schritte löschen"
               onDelete={() => void removeTrainingsWithUndo(db, [steps], 'Schritte')}
             >
               <StepsRow entry={steps} credited={stepsCredited} />
-            </SwipeToDelete>
+            </SwipeRow>
           </li>
         </ul>
       )}
@@ -196,21 +213,33 @@ export function ExerciseCard({
               const title = rowTitle(row);
               if (row.kind === 'entry') {
                 const e = row.entry;
+                const saved = liveTemplate(e.templateId);
+                const pin = pinOf(trainingEntryPin(e, templates?.get(e.templateId ?? ''), title));
                 return (
                   <SortableRow key={key} id={key} data-row={e.id}>
-                    <SwipeToDelete
-                      label={`${title} löschen`}
+                    <SwipeRow
+                      deleteLabel={`${title} löschen`}
                       onDelete={() => void removeTrainingsWithUndo(db, [e], `„${title}“`)}
                       onCopy={() => onCopy(title, [e])}
+                      copyLabel={`„${title}“ kopieren`}
+                      pin={pin}
                       disabled={dragging}
                     >
                       <EntryLink entry={e}>
-                        <ExerciseRowBody entry={e} title={title} sport={trainingTitle(e, names).sport} />
+                        <ExerciseRowBody
+                          entry={e}
+                          title={title}
+                          sport={trainingTitle(e, names).sport}
+                          leading={saved && <SavedPicture kind="training" photoId={saved.photoId} alt="" />}
+                          pinned={pin?.pinned}
+                        />
                       </EntryLink>
-                    </SwipeToDelete>
+                    </SwipeRow>
                   </SortableRow>
                 );
               }
+              const saved = liveTemplate(row.templateId);
+              const pin = pinOf(trainingGroupPin(row.entries, templates?.get(row.templateId ?? ''), title));
               return (
                 <SortableRow
                   key={key}
@@ -218,12 +247,49 @@ export function ExerciseCard({
                   data-row={key}
                   data-rows={row.entries.map((e) => e.id).join(' ')}
                 >
-                  <TrainingGroupRow
+                  <GroupRow
+                    id={row.groupId}
+                    to={{
+                      to: '/diary-training/$groupId',
+                      params: { groupId: row.groupId },
+                      search: { date },
+                    }}
                     title={title}
-                    entries={row.entries}
-                    onDelete={() => void removeTrainingsWithUndo(db, row.entries, `„${title}“`)}
-                    onCopy={() => onCopy(title, row.entries)}
-                  />
+                    leading={saved && <SavedPicture kind="training" photoId={saved.photoId} alt="" />}
+                    pinned={pin?.pinned}
+                    partsText={activitiesLabel(row.entries)}
+                    partsNoun="Aktivitäten"
+                    value={<TrainingGroupKcal entries={row.entries} />}
+                    swipe={{
+                      deleteLabel: `${title} löschen`,
+                      onDelete: () => void removeTrainingsWithUndo(db, row.entries, `„${title}“`),
+                      onCopy: () => onCopy(title, row.entries),
+                      copyLabel: `„${title}“ kopieren`,
+                      pin,
+                      disabled: dragging,
+                    }}
+                  >
+                    {row.entries.map((e) => {
+                      const partPin = pinOf(trainingPartPin(e));
+                      return (
+                        <GroupPart
+                          key={e.id}
+                          to={{ to: '/exercise-entry/$entryId', params: { entryId: e.id } }}
+                          swipe={{
+                            deleteLabel: `${e.name} löschen`,
+                            onDelete: () => void removeTrainingsWithUndo(db, [e], `„${e.name}“`),
+                            // A part copies as a single training of its sport (not as a piece of the package).
+                            onCopy: () => onCopy(e.name, [{ ...e, groupId: null, templateId: null }]),
+                            copyLabel: `„${e.name}“ kopieren`,
+                            pin: partPin,
+                            disabled: dragging,
+                          }}
+                        >
+                          <ExerciseRowBody entry={e} title={e.name} sport={null} pinned={partPin?.pinned} />
+                        </GroupPart>
+                      );
+                    })}
+                  </GroupRow>
                 </SortableRow>
               );
             })}
@@ -250,126 +316,41 @@ export const activitiesLabel = (entries: readonly Pick<ExerciseEntry, 'minutes'>
     entries.reduce((s, e) => s + e.minutes, 0),
   )}`;
 
-function EntryLink({
-  entry,
-  className,
-  children,
-}: {
-  entry: ExerciseEntry;
-  className?: string;
-  children: ReactNode;
-}) {
+/** A single training row: the link to its entry page. */
+function EntryLink({ entry, children }: { entry: ExerciseEntry; children: ReactNode }) {
   return (
     <Link
       to="/exercise-entry/$entryId"
       params={{ entryId: entry.id }}
       draggable={false}
-      className={cn(rowClass, 'select-none', className)}
+      className={cn(rowClass, 'select-none')}
     >
       {children}
     </Link>
   );
 }
 
-/** A logged package: one row with its title, "N Aktivitäten · 75 Min. ⌄" opens the activities. */
-function TrainingGroupRow({
-  title,
-  entries,
-  onDelete,
-  onCopy,
-}: {
-  title: string;
-  entries: ExerciseEntry[];
-  onDelete: () => void;
-  onCopy?: () => void;
-}) {
-  const db = useDb();
-  const { dragging } = useDiaryDrag();
-  const [open, setOpen] = useState(false);
-  const listId = useId();
+/** The right column of a package row (diary and day image): its kcal, "+420". */
+export function TrainingGroupKcal({ entries }: { entries: readonly Pick<ExerciseEntry, 'kcal'>[] }) {
   return (
-    <>
-      <SwipeToDelete label={`${title} löschen`} onDelete={onDelete} onCopy={onCopy} disabled={dragging}>
-        <RowButton
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((o) => !o)}
-          className="select-none"
-        >
-          <TrainingGroupRowBody title={title} entries={entries} open={open} />
-        </RowButton>
-      </SwipeToDelete>
-      {open && (
-        <SubRows id={listId} label={`Aktivitäten von ${title}`}>
-          {entries.map((e) => (
-            <SubRow key={e.id}>
-              <SwipeToDelete
-                label={`${e.name} löschen`}
-                onDelete={() => void removeTrainingsWithUndo(db, [e], `„${e.name}“`)}
-                disabled={dragging}
-              >
-                <EntryLink entry={e} className={subRowClass}>
-                  <ExerciseRowBody entry={e} title={e.name} sport={null} />
-                </EntryLink>
-              </SwipeToDelete>
-            </SubRow>
-          ))}
-          <SubRow>
-            <RowButton onClick={onDelete} className={cn(subRowClass, 'font-medium')}>
-              <IconDelete className="size-5 shrink-0 text-destructive" aria-hidden />
-              Alle {fmt0(entries.length)} Aktivitäten löschen
-            </RowButton>
-          </SubRow>
-        </SubRows>
-      )}
-    </>
+    <div className="tabular font-semibold text-exercise">
+      +{fmt0(entries.reduce((s, e) => s + e.kcal, 0))}
+    </div>
   );
 }
 
-/** Content of a package row (also in the shared day image, closed): title, activities and duration, kcal. */
-export function TrainingGroupRowBody({
-  title,
-  entries,
-  open,
-}: {
-  title: string;
-  entries: readonly ExerciseEntry[];
-  /** Shows the arrow (the diary); without it the row is static (day image). */
-  open?: boolean;
-}) {
-  return (
-    <>
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{title}</div>
-        <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-          {activitiesLabel(entries)}
-          {open !== undefined && (
-            <IconExpand
-              className={cn(
-                'size-4 shrink-0 transition-transform motion-reduce:transition-none',
-                open && 'rotate-180',
-              )}
-              aria-hidden
-            />
-          )}
-        </div>
-      </div>
-      <div className="tabular font-semibold text-exercise">
-        +{fmt0(entries.reduce((s, e) => s + e.kcal, 0))}
-      </div>
-    </>
-  );
-}
-
-/** Logs copied trainings on a day (computed kcal with `weightKg`), with undo for exactly these. */
+/**
+ * Logs copied trainings on a day, with undo for exactly these. Computed kcal follow the weight of
+ * that day (`readTrainingWeight`, read when logging); typed kcal stay.
+ */
 export async function logCopiesWithUndo(
   db: UserDb,
   date: ISODate,
   parts: readonly TrainingPart[],
-  weightKg: number,
   message: string,
 ): Promise<void> {
-  const ids = await logTrainings(db, date, copiesOf(parts, weightKg));
+  const { kg } = await readTrainingWeight(db, date);
+  const ids = await logTrainings(db, date, copiesOf(parts, kg));
   notify.undo(message, () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))));
 }
 
@@ -386,23 +367,32 @@ export async function removeTrainingsWithUndo(db: UserDb, list: readonly Exercis
 }
 
 /**
- * Content of a training row (also in the shared day image): the title (`trainingTitle`: the saved
- * training's name, else the sport), then sport (only under a saved training's name) · duration ·
- * intensity · note, and the kcal.
+ * Content of a training row (also in the shared day image, never pinned there): the picture of the
+ * saved training it was logged from (`leading`, `SavedPicture`, like a meal group's), the title
+ * (`trainingTitle`: the saved training's name, else the sport) with `PinMark` when `pinned`, then sport
+ * (only under a saved training's name) · duration · intensity · note, and the kcal.
  */
 export function ExerciseRowBody({
   entry: e,
   title,
   sport,
+  leading,
+  pinned = false,
 }: {
   entry: ExerciseEntry;
   title: string;
   sport: string | null;
+  leading?: ReactNode;
+  pinned?: boolean;
 }) {
   return (
     <>
+      {leading}
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{title}</div>
+        <div className="flex items-center gap-1.5 font-medium">
+          <span className="truncate">{title}</span>
+          {pinned && <PinMark />}
+        </div>
         <div className="truncate text-xs text-muted-foreground">
           {[sport, formatDuration(e.minutes), INTENSITY_LABELS_DE[e.intensity], e.note]
             .filter(Boolean)

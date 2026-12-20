@@ -4,7 +4,8 @@
  * was logged, the same weekday a little higher (the Monday gym day). A sport carries the duration,
  * intensity and note of its last entry (the values from last time); a saved training carries its
  * saved activities (what it always logs). Pinned saved trainings come first, also before they were
- * ever logged. Shown as chips under the diary's training card (one tap logs it) and used by the
+ * ever logged; pinned sports (`pins`) join them at the front once they were logged in the window (a
+ * sport needs its last values to be logged again). Shown as chips under the diary's training card (one tap logs it) and used by the
  * training search ("Häufig", "Kürzlich", "N× eingetragen") and the sport page ("Zuletzt …").
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
@@ -104,6 +105,9 @@ export async function trainingHistory(
   const templates = new Map(
     (await db.exerciseTemplates.filter((t) => !t.deleted).toArray()).map((t) => [t.id, t]),
   );
+  const pinnedSports = new Set(
+    (await db.pins.where('kind').equals('sport').toArray()).filter((p) => !p.deleted).map((p) => p.ref),
+  );
   const wd = weekday(date);
   type Latest<T> = T & { lastDate: ISODate; loggedAt: number };
   const byKey = new Map<string, Latest<{ values: TrainingValues; count: number; score: number }>>();
@@ -148,7 +152,7 @@ export async function trainingHistory(
       key,
       title: t ? t.name : s.values.name,
       templateId: t?.id ?? null,
-      pinned: t?.pinned === true,
+      pinned: t ? t.pinned === true : pinnedSports.has(key),
       items: t ? templateValues(t) : [s.values],
       count: s.count,
       score: s.score,

@@ -18,6 +18,7 @@ import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
 import { IngredientCard } from '@/components/IngredientCard';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { getFood, userPortions } from '@/foods/foodService';
+import type { RowSwipe } from '@/hooks/useRowSwipe';
 import { editorPortions } from '@/lib/amounts';
 
 /** Ingredients counted in grams (1 g / 1 ml portions); everything else counts pieces of a portion. */
@@ -108,7 +109,8 @@ export function itemWithAmount(item: MealItem, amount: { portion: Portion; quant
  * One ingredient of the meal editor and the diary group editor (`IngredientCard` from the library, like
  * an ingredient of the AI review): name, kcal and remove in the head, then the amount editor (wheels for
  * amount and unit, and field). "Nährwerte" at the bottom opens the overview of the current amount (it
- * follows the editor).
+ * follows the editor). `swipe` (from `useRowSwipe().item`) gives the head the right swipe of every row: copy
+ * the ingredient, pin its food, and the pin mark.
  */
 export function MealItemCard({
   item,
@@ -117,6 +119,7 @@ export function MealItemCard({
   onChange,
   onCommit,
   onRemove,
+  swipe,
 }: {
   item: MealItem;
   removable: boolean;
@@ -126,6 +129,7 @@ export function MealItemCard({
   /** Final change: wheel stopped, typed, unit switched. Save it. */
   onCommit: (item: MealItem) => void;
   onRemove: () => void;
+  swipe?: RowSwipe;
 }) {
   const { unit, portions } = useItemPortions(item);
   const apply = (cb: (item: MealItem) => void) => (a: Amount) => {
@@ -139,6 +143,7 @@ export function MealItemCard({
       kcal={get(item.nutrients, N.kcal)}
       removable={removable}
       onRemove={onRemove}
+      {...swipe}
     >
       <AmountEditor
         name={item.name}

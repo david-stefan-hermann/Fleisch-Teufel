@@ -1,7 +1,8 @@
 import { IconDelete, IconRemove } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { RowArrow, RowButton, RowEnd } from '@/components/tappable';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { PinMark } from '@/components/PinMark';
+import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { fmt0 } from '@/lib/format';
@@ -13,6 +14,10 @@ import { fmt0 } from '@/lib/format';
  * editor (removes it from the saved training, like `EditableNameList`), `"leaveOut"` the X of logging
  * (leaves it out of this entry only, like `MealLogView`). `changed` marks a row that differs from the
  * saved values.
+ *
+ * The head line swipes like every list row (`SwipeRow`; the open fields below do not): `onSwipe` the left
+ * side, `onCopy` and `pin` the right (copy the activity, pin its sport; one maker of `useRowSwipe`,
+ * `activity`), `pinned` puts `PinMark` right after the sport, as `ItemRow` and `IngredientCard` do.
  */
 export function TrainingRow({
   title,
@@ -26,6 +31,10 @@ export function TrainingRow({
   removeDisabled,
   changed,
   onSwipe,
+  onCopy,
+  copyLabel,
+  pin,
+  pinned = false,
   children,
 }: {
   title: string;
@@ -42,6 +51,14 @@ export function TrainingRow({
   changed?: boolean;
   /** Swipe left on the row (not on its open fields) leaves the activity out. */
   onSwipe?: { label: string; onDelete: () => void };
+  /** Swipe right on the row copies the activity. */
+  onCopy?: () => void;
+  /** The hidden copy button's name; default „<title>“ kopieren. */
+  copyLabel?: string;
+  /** Swipe right with a rest pins the sport (from `usePinAction`, only with `onCopy`). */
+  pin?: SwipePin;
+  /** `PinMark` right after the title. */
+  pinned?: boolean;
   /** The fields, shown while the row is open. */
   children: ReactNode;
 }) {
@@ -51,6 +68,7 @@ export function TrainingRow({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">{title}</span>
+            {pinned && <PinMark />}
             {changed && (
               <Badge variant="secondary" className="shrink-0">
                 geändert
@@ -83,10 +101,17 @@ export function TrainingRow({
   );
   return (
     <div>
-      {onSwipe ? (
-        <SwipeToDelete label={onSwipe.label} onDelete={onSwipe.onDelete}>
+      {onSwipe || onCopy ? (
+        <SwipeRow
+          deleteLabel={onSwipe?.label}
+          onDelete={onSwipe?.onDelete}
+          leftKind={removeKind}
+          onCopy={onCopy}
+          copyLabel={copyLabel ?? `„${title}“ kopieren`}
+          pin={pin}
+        >
           {header}
-        </SwipeToDelete>
+        </SwipeRow>
       ) : (
         header
       )}

@@ -1,5 +1,5 @@
 /**
- * Which diary groups (`groupId`) are expanded. Lives in `sessionStorage` so it survives a visit to an
+ * Which diary groups (`groupId`: meal groups and training packages, `GroupRow`) are expanded. Lives in `sessionStorage` so it survives a visit to an
  * entry page and back, while a fresh app start begins collapsed. Group ids are globally unique, so no
  * date is needed.
  */

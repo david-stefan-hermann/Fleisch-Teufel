@@ -3,6 +3,7 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
+import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
 /*
@@ -70,55 +71,6 @@ export function RowButton({ className, ...props }: ComponentProps<'button'>) {
   return <button type="button" className={cn(rowClass, 'w-full text-left', className)} {...props} />;
 }
 
-/**
- * A small "N Zutaten ⌄" inside a row that opens or closes its parts: grey 12 px with a turning arrow.
- * The tap area is the caller's (`className`, e.g. a `before:` area over the row).
- */
-export function RowToggle({
-  expanded,
-  onToggle,
-  controls,
-  label,
-  children,
-  className,
-}: {
-  expanded: boolean;
-  onToggle: () => void;
-  /** The id of the list it opens. */
-  controls?: string;
-  /** The accessible name ("3 Zutaten von Bowl"). */
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-expanded={expanded}
-      aria-controls={controls}
-      aria-label={label}
-      draggable={false}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle();
-      }}
-      className={cn(
-        'flex items-center gap-1 rounded-md text-xs text-muted-foreground hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none',
-        className,
-      )}
-    >
-      {children}
-      <IconExpand
-        className={cn(
-          'size-3.5 transition-transform motion-reduce:transition-none',
-          expanded && 'rotate-180',
-        )}
-        aria-hidden
-      />
-    </button>
-  );
-}
-
 /** The dashed "hinzufügen" areas (only through `DashedAddButton`). */
 const dashedAddClass =
   'flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-input text-sm font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none';
@@ -126,20 +78,31 @@ const dashedAddClass =
 /**
  * "… hinzufügen" / "… anlegen" inside an editor or a list (an ingredient, an activity, a pose, an own
  * food, a meal of the diary): the dashed area, 44 px high (`size="lg"` 64 px: the drop area of the
- * diary), a plus unless `icon` says otherwise. `asChild` for a `Link` (it stays a link).
+ * diary), a plus unless `icon` says otherwise. `asChild` for a `Link` (it stays a link). `busy` (an action
+ * running, `useSubmitting().busy`): disabled, the `Spinner` in place of the icon, the word stays.
  */
 export function DashedAddButton({
   icon,
   size = 'default',
   asChild,
+  busy = false,
+  disabled,
   className,
   children,
   ...props
-}: ComponentProps<'button'> & { icon?: ReactNode; size?: 'default' | 'lg'; asChild?: boolean }) {
+}: ComponentProps<'button'> & {
+  icon?: ReactNode;
+  size?: 'default' | 'lg';
+  asChild?: boolean;
+  busy?: boolean;
+}) {
   const Comp = asChild ? Slot.Root : 'button';
+  const spinning = busy && !asChild;
   return (
     <Comp
       {...(asChild ? {} : { type: 'button' as const })}
+      disabled={disabled || spinning}
+      aria-busy={spinning || undefined}
       className={cn(
         dashedAddClass,
         size === 'lg' ? 'h-16' : 'h-11',
@@ -148,7 +111,11 @@ export function DashedAddButton({
       )}
       {...props}
     >
-      {icon === null ? null : (icon ?? <IconAdd className="size-4 shrink-0" aria-hidden />)}
+      {spinning ? (
+        <Spinner />
+      ) : icon === null ? null : (
+        (icon ?? <IconAdd className="size-4 shrink-0" aria-hidden />)
+      )}
       <Slot.Slottable>{children}</Slot.Slottable>
     </Comp>
   );

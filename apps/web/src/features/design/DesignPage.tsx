@@ -7,7 +7,6 @@ import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
 import { IngredientCard } from '@/components/IngredientCard';
 import { PhotoBadge } from '@/components/PhotoBadge';
 import { RowIcon } from '@/components/RowIcon';
-import { SubRow, SubRows, subRowClass } from '@/components/SubRows';
 import { Callout } from '@/components/Callout';
 import { ActionChips, ChoiceChips } from '@/components/ChoiceChips';
 import { ChoiceList } from '@/components/ChoiceList';
@@ -23,7 +22,13 @@ import { HintField } from '@/components/HintField';
 import { MarqueeText } from '@/components/MarqueeText';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { PageSkeleton } from '@/components/PageSkeleton';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
+import { PinMark } from '@/components/PinMark';
+import { PinToggleButton } from '@/components/PinToggleButton';
+import { RecordPhoto, type PendingPhoto } from '@/components/RecordPhoto';
+import { SavedPicture } from '@/components/SavedPicture';
+import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
+import { MealGroupIcon, NutrientSummary } from '@/features/diary/MealCard';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { CopyField } from '@/components/CopyField';
@@ -83,7 +88,6 @@ import {
   liftedRowClass,
   RowArrow,
   RowButton,
-  RowToggle,
   SectionToggle,
   SwitchRow,
   TextLink,
@@ -136,7 +140,7 @@ import {
   type TeufelIconName,
 } from '@/lib/teufelIcons';
 import { setThemePref, useAppearance, type ThemePref } from '@/lib/appearance';
-import { notify } from '@/lib/notify';
+import { notify, notifyCopied } from '@/lib/notify';
 
 /**
  * The design gallery (`/design`, not linked anywhere): the component library as it is decided
@@ -400,7 +404,6 @@ export function DesignPage() {
   const [plan, setPlan] = useState<MacroPlan>(() => planFromPreset('high_protein'));
   const [weekday, setWeekday] = useState(0);
   const [search, setSearch] = useState('');
-  const [open, setOpen] = useState(false);
   const [photo, setPhoto] = useState(0);
   const [scope, setScope] = useState<Scope>('frequent');
   const [scopeFilter, setScopeFilter] = useState<Scope | null>(null);
@@ -418,7 +421,34 @@ export function DesignPage() {
   const [ingredients, setIngredients] = useState('');
   const [disclosure, setDisclosure] = useState(false);
   const [cardOpen, setCardOpen] = useState(true);
-  const [swiped, setSwiped] = useState(['Haferflocken', 'Banane']);
+  const [swiped, setSwiped] = useState(['Banane', 'Apfel']);
+  // The gallery's pins (`usePinAction` writes the device database; the gallery keeps its own state).
+  const [demoPins, setDemoPins] = useState<string[]>(['Skyr Natur']);
+  const [demoCreated, setDemoCreated] = useState<string[]>([]);
+  const [demoLeft, setDemoLeft] = useState(['Lachs', 'Brokkoli']);
+  const [demoPhoto, setDemoPhoto] = useState<PendingPhoto | null>(null);
+  /** A row's pin as `usePinAction` gives it; `creates` names what the first pin saves silently. */
+  const demoPin = (name: string, creates?: string): SwipePin => {
+    const pinned = demoPins.includes(name);
+    return {
+      pinned,
+      label: pinned ? `„${name}“ nicht mehr anpinnen` : `„${name}“ anpinnen`,
+      onToggle: () => {
+        const creating = !pinned && creates !== undefined && !demoCreated.includes(name);
+        setDemoPins((p) => (pinned ? p.filter((x) => x !== name) : [...p, name]));
+        if (creating) setDemoCreated((c) => [...c, name]);
+        const message = creating
+          ? `„${name}“ ${creates} gespeichert und angepinnt`
+          : pinned
+            ? `„${name}“ nicht mehr angepinnt`
+            : `„${name}“ angepinnt`;
+        notify.undo(message, () => {
+          setDemoPins((p) => (pinned ? [...p, name] : p.filter((x) => x !== name)));
+          if (creating) setDemoCreated((c) => c.filter((x) => x !== name));
+        });
+      },
+    };
+  };
   const [conflict, setConflict] = useState(true);
   const [range, setRange] = useState<'7' | '30' | '90' | 'all'>('30');
   const [period, setPeriod] = useState(0);
@@ -897,29 +927,154 @@ export function DesignPage() {
           </Collapsible>
         </Piece>
         <Piece
-          name="SwipeToDelete"
-          use="nach links wischen löscht (immer mit Rückgängig), nach rechts kopiert (Tagebuchzeilen)"
+          name="SwipeRow"
+          use="nach rechts kopiert; kurz halten und weiterziehen pinnt (wo der Finger loslässt, entscheidet); nach links löscht oder lässt weg (Rückgängig)"
         >
-          <ul className="-mx-4">
+          <ItemList onPage label="Beispiel Wischen" data-swipe-demo="list">
+            <ItemRow
+              data-swipe-demo="copy-pin"
+              onOpen={() => notify.success('Haferflocken')}
+              title="Haferflocken"
+              subtitle="50 g"
+              value={{ value: '186', unit: 'kcal' }}
+              onCopy={() => notifyCopied('Haferflocken')}
+              pin={demoPin('Haferflocken')}
+              pinned={demoPins.includes('Haferflocken')}
+              onPage
+            />
+            <ItemRow
+              data-swipe-demo="pinned"
+              onOpen={() => notify.success('Skyr Natur')}
+              title="Skyr Natur"
+              subtitle="1 × Becher (450 g)"
+              value={{ value: '279', unit: 'kcal' }}
+              onCopy={() => notifyCopied('Skyr Natur')}
+              pin={demoPin('Skyr Natur')}
+              pinned={demoPins.includes('Skyr Natur')}
+              onPage
+            />
+            <ItemRow
+              data-swipe-demo="creates"
+              onOpen={() => notify.success('Kaffee to go')}
+              title="Kaffee to go"
+              subtitle="Schnelleingabe"
+              value={{ value: '120', unit: 'kcal' }}
+              onCopy={() => notifyCopied('Kaffee to go')}
+              pin={demoPin('Kaffee to go', 'als eigenes Lebensmittel')}
+              pinned={demoPins.includes('Kaffee to go')}
+              onPage
+            />
+            <ItemRow
+              data-swipe-demo="copy"
+              onOpen={() => notify.success('Radfahren')}
+              title="Radfahren"
+              subtitle="45 Min."
+              value={{ value: '380', unit: 'kcal', tone: 'exercise' }}
+              onCopy={() => notifyCopied('Radfahren')}
+              onPage
+            />
             {swiped.map((n) => (
-              <li key={n}>
-                <SwipeToDelete
-                  label={`${n} löschen`}
-                  onDelete={() => {
-                    const before = swiped;
-                    setSwiped(swiped.filter((x) => x !== n));
-                    notify.undo(`„${n}“ gelöscht`, () => setSwiped(before));
-                  }}
-                  onCopy={() => notify.success(`„${n}“ kopiert`)}
-                >
-                  <RowButton onClick={() => notify.success(n)}>
-                    <span className="min-w-0 flex-1 truncate font-medium">{n}</span>
-                    <span className="tabular text-sm text-muted-foreground">150</span>
-                  </RowButton>
-                </SwipeToDelete>
-              </li>
+              <ItemRow
+                key={n}
+                data-swipe-demo={`delete-${n}`}
+                onOpen={() => notify.success(n)}
+                title={n}
+                value={{ value: '150', unit: 'kcal' }}
+                onCopy={() => notifyCopied(n)}
+                pin={demoPin(n)}
+                pinned={demoPins.includes(n)}
+                onPage
+                onDelete={() => {
+                  const before = swiped;
+                  setSwiped(swiped.filter((x) => x !== n));
+                  notify.undo(`„${n}“ gelöscht`, () => setSwiped(before));
+                }}
+              />
             ))}
+            {demoLeft.map((n) => (
+              <ItemRow
+                key={n}
+                data-swipe-demo={`leave-${n}`}
+                onOpen={() => notify.success(n)}
+                title={n}
+                value={{ value: '90', unit: 'kcal' }}
+                onCopy={() => notifyCopied(n)}
+                pin={demoPin(n)}
+                pinned={demoPins.includes(n)}
+                trailing={
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={`„${n}“ weglassen`}
+                    onClick={() => setDemoLeft(demoLeft.filter((x) => x !== n))}
+                  >
+                    <IconRemove className="size-5 text-muted-foreground" aria-hidden />
+                  </Button>
+                }
+                onPage
+                leftKind="leaveOut"
+                onDelete={() => {
+                  const before = demoLeft;
+                  setDemoLeft(demoLeft.filter((x) => x !== n));
+                  notify.undo(`„${n}“ weggelassen`, () => setDemoLeft(before));
+                }}
+              />
+            ))}
+          </ItemList>
+        </Piece>
+        <Piece
+          name="SwipeRow ohne ItemRow"
+          use="um eine eigene Zeile (Tagebuch); ohne Kopieren nur nach links (Schritte, Bolus, offene Analyse)"
+        >
+          <ul role="list" className="-mx-4 divide-y divide-border/70">
+            <li>
+              <SwipeRow
+                deleteLabel="Schritte löschen"
+                onDelete={() => notify.undo('„Schritte“ gelöscht', () => {})}
+              >
+                <RowButton onClick={() => notify.success('Schritte')}>
+                  <span className="min-w-0 flex-1 truncate font-medium">Schritte</span>
+                  <span className="tabular text-sm text-muted-foreground">8 412</span>
+                </RowButton>
+              </SwipeRow>
+            </li>
           </ul>
+        </Piece>
+        <Piece
+          name="RecordPhoto"
+          use="das Foto im Editor eines gespeicherten Meals oder Trainings: aufnehmen, aus der Mediathek, ändern, entfernen"
+        >
+          <div className="-mx-4 -mb-4">
+            <RecordPhoto
+              name="Beintag"
+              photoId={null}
+              pending={demoPhoto}
+              onPick={async (file) =>
+                setDemoPhoto({ bytes: await file.arrayBuffer(), type: file.type, key: `demo:${Date.now()}` })
+              }
+              onRemove={() => setDemoPhoto(null)}
+            />
+          </div>
+        </Piece>
+        <Piece name="PinMark" use="angepinnt: das Zeichen direkt hinter dem Titel (über ItemRow pinned)">
+          <p className="flex items-center gap-1.5 font-medium">
+            Haferflocken <PinMark />
+          </p>
+        </Piece>
+        <Piece
+          name="PinToggleButton"
+          use="die Nadel im Seitenkopf (Page actions): der zweite Weg zum Anpinnen, gleiche Meldung wie das Wischen"
+        >
+          <div className="flex gap-1.5">
+            <PinToggleButton pin={demoPin('Haferflocken')} />
+            <PinToggleButton
+              pin={{
+                pinned: false,
+                label: '„Rührei mit Speck“ anpinnen',
+                onToggle: () => new Promise((done) => setTimeout(done, 1500)),
+              }}
+            />
+          </div>
         </Piece>
         <Piece
           name="MarqueeText"
@@ -1409,20 +1564,21 @@ export function DesignPage() {
           </ItemList>
         </Piece>
         <Piece
-          name="ItemRow leading · Suche"
-          use="ein gespeichertes Meal oder Training erkennt man am Zeichen vorne, nie an einer Badge"
+          name="ItemRow leading · Suche, SavedPicture"
+          use="ein gespeichertes Meal oder Training erkennt man an seinem Bild vorne (Foto oder Platzhalter), nie an einer Badge; angepinnt: PinMark"
         >
           <ItemList onPage label="Beispiel Suche">
             <ItemRow
               onOpen={() => notify.success('Beintag')}
-              leading={<icons.IconPinned className="size-5 text-muted-foreground" aria-hidden />}
+              leading={<SavedPicture kind="training" photoId={null} alt="Training" />}
+              pinned
               title="Beintag"
               subtitle={<UsageSubtitle count={12} parts={['Kniebeugen, Kreuzheben']} />}
               value={{ value: '412', unit: 'kcal', tone: 'exercise' }}
             />
             <ItemRow
               onOpen={() => notify.success('Oberkörper')}
-              leading={<icons.IconSavedItem className="size-5 text-muted-foreground" aria-hidden />}
+              leading={<SavedPicture kind="meal" photoId={null} alt="Meal" />}
               title="Oberkörper"
               subtitle="Bankdrücken, Rudern"
               value={{ value: '305', unit: 'kcal', tone: 'exercise' }}
@@ -1577,7 +1733,7 @@ export function DesignPage() {
         </Piece>
         <Piece
           name="EditableNamesPage, EditableNameList fixed"
-          use="die Liste der Seite Mahlzeiten-Namen: Standard-Namen nur mit Stift (der Platz des Papierkorbs bleibt frei, kein Wischen), eigene mit Stift und Papierkorb in denselben Spalten; Zurücksetzen darunter"
+          use="die Liste der Seite Mahlzeiten-Namen: Standard-Namen mit Stift und grauem Schloss an der Stelle des Papierkorbs (kein Knopf, kein Wischen), eigene mit Stift und Papierkorb in denselben Spalten; Zurücksetzen darunter"
         >
           <div className="-mx-4 -mb-3">
             <EditableNameList
@@ -1620,18 +1776,98 @@ export function DesignPage() {
             />
           </div>
         </Piece>
-        <Piece name="RowToggle" use="„N Zutaten ⌄“ in einer Zeile klappt ihre Teile auf">
-          {/* As in a diary row: the row (positioned) carries the tap area of the toggle's `before:`. */}
-          <div className="relative -mx-4 flex flex-col px-4 pt-2 pb-6">
-            <span className="font-medium">Bowl</span>
-            <RowToggle
-              expanded={open}
-              onToggle={() => setOpen(!open)}
-              label="3 Zutaten von Bowl"
-              className="before:absolute before:inset-0"
-            >
-              3 Zutaten
-            </RowToggle>
+        <Piece
+          name="GroupRow, GroupPart, GroupRowBody"
+          use="eine Tagebuchzeile für zusammen Eingetragenes (Meal, Trainingspaket): der Name öffnet die Seite, nur „N Zutaten ⌄“ klappt die Teile auf; GroupRowBody statisch im Tagesbild"
+        >
+          <div className="-mx-4">
+            <ul role="list" className="divide-y divide-border/70">
+              <li>
+                <GroupRow
+                  id="design-group-meal"
+                  to={{ to: '/design' }}
+                  title="Bowl"
+                  leading={<SavedPicture kind="meal" photoId={null} alt="" count={2} />}
+                  pinned={demoPins.includes('Bowl')}
+                  partsText="3 Zutaten"
+                  partsNoun="Zutaten"
+                  value={<NutrientSummary nutrients={DEMO_NUTRIENTS} />}
+                  swipe={{
+                    deleteLabel: 'Bowl löschen',
+                    onDelete: () => notify.undo('„Bowl“ gelöscht', () => undefined),
+                    onCopy: () => notifyCopied('Bowl'),
+                    copyLabel: '„Bowl“ kopieren',
+                    pin: demoPin('Bowl'),
+                  }}
+                >
+                  {['Joghurt', 'Beeren'].map((n) => (
+                    <GroupPart
+                      key={n}
+                      to={{ to: '/design' }}
+                      swipe={{
+                        deleteLabel: `${n} löschen`,
+                        onDelete: () => notify.undo(`„${n}“ gelöscht`, () => undefined),
+                        onCopy: () => notifyCopied(n),
+                        copyLabel: `„${n}“ kopieren`,
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium">{n}</span>
+                      <span className="tabular">120</span>
+                    </GroupPart>
+                  ))}
+                </GroupRow>
+              </li>
+              <li>
+                <GroupRow
+                  id="design-group-training"
+                  to={{ to: '/design' }}
+                  title="Push Day"
+                  leading={<SavedPicture kind="training" photoId={null} alt="" />}
+                  pinned={demoPins.includes('Push Day')}
+                  partsText="2 Aktivitäten · 1 Std. 15 Min."
+                  partsNoun="Aktivitäten"
+                  value={<div className="tabular font-semibold text-exercise">+420</div>}
+                  swipe={{
+                    deleteLabel: 'Push Day löschen',
+                    onDelete: () => notify.undo('„Push Day“ gelöscht', () => undefined),
+                    onCopy: () => notifyCopied('Push Day'),
+                    copyLabel: '„Push Day“ kopieren',
+                    pin: demoPin('Push Day'),
+                  }}
+                >
+                  {[
+                    { n: 'Krafttraining', minutes: '60 Min.', kcal: '+340' },
+                    { n: 'Dehnen', minutes: '15 Min.', kcal: '+80' },
+                  ].map(({ n, minutes, kcal }) => (
+                    <GroupPart
+                      key={n}
+                      to={{ to: '/design' }}
+                      swipe={{
+                        deleteLabel: `${n} löschen`,
+                        onDelete: () => notify.undo(`„${n}“ gelöscht`, () => undefined),
+                        onCopy: () => notifyCopied(n),
+                        copyLabel: `„${n}“ kopieren`,
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {n} <span className="text-muted-foreground">{minutes}</span>
+                      </span>
+                      <span className="tabular font-semibold text-exercise">{kcal}</span>
+                    </GroupPart>
+                  ))}
+                </GroupRow>
+              </li>
+              <li>
+                <div className="flex items-start gap-3 px-4 py-2">
+                  <GroupRowBody
+                    titleIcon={<MealGroupIcon fromPhoto={false} />}
+                    title={<span className="truncate">Bowl</span>}
+                    parts={<div className="text-xs text-muted-foreground">3 Zutaten</div>}
+                    value={<NutrientSummary nutrients={DEMO_NUTRIENTS} />}
+                  />
+                </div>
+              </li>
+            </ul>
           </div>
         </Piece>
         <Piece name="SuggestionRow, SuggestionTile" use="Vorschläge, die ein Tipp einträgt (Zuletzt)">
@@ -1662,23 +1898,6 @@ export function DesignPage() {
           </div>
         </Piece>
         <Piece
-          name="SubRows, SubRow"
-          use="die aufgeklappten Teile einer Tagebuchzeile (Zutaten, Aktivitäten)"
-        >
-          <div className="-mx-4">
-            <SubRows id="design-sub-rows" label="Zutaten von Bowl">
-              {['Joghurt', 'Beeren'].map((n) => (
-                <SubRow key={n}>
-                  <RowButton className={subRowClass} onClick={() => notify.success(n)}>
-                    <span className="min-w-0 flex-1 truncate font-medium">{n}</span>
-                    <span className="tabular">120</span>
-                  </RowButton>
-                </SubRow>
-              ))}
-            </SubRows>
-          </div>
-        </Piece>
-        <Piece
           name="RowIcon"
           use="runde Marke vor einer Zeile, die kein Essen ist (Schritte, Bolus); filled: Haken"
         >
@@ -1690,13 +1909,16 @@ export function DesignPage() {
         </Piece>
         <Piece
           name="IngredientCard, NutrientsDisclosure"
-          use="eine Zutat im Editor (Meal, Gruppe, KI-Prüfung): badge, roter Papierkorb, Nährwerte zugeklappt"
+          use="eine Zutat im Editor (Meal, Gruppe, KI-Prüfung): badge, roter Papierkorb, Nährwerte zugeklappt; der Kopf wischt wie jede Zeile"
         >
           <div className="-mx-4 -mb-4">
             <IngredientCard
               name="Basmatireis, gekocht"
               kcal={195}
               onRemove={() => notify.success('Entfernt')}
+              onCopy={() => notifyCopied('Basmatireis, gekocht')}
+              pin={demoPin('Basmatireis, gekocht')}
+              pinned={demoPins.includes('Basmatireis, gekocht')}
               badge={<Badge variant="warn">KI: unsicher</Badge>}
             >
               <p className="text-sm text-muted-foreground">Reis, gekocht · 130 kcal/100 g</p>
@@ -2080,9 +2302,9 @@ export function DesignPage() {
         <Piece name="Footnote" use="graue 12-px-Zeile über die Daten: Quelle, Modell, Stand; busy dreht">
           <div className="grid gap-2">
             <Footnote>
-              Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0.
+              Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0
             </Footnote>
-            <Footnote icon={<IconOnline aria-hidden />}>Markenprodukte: Open Food Facts.</Footnote>
+            <Footnote icon={<IconOnline aria-hidden />}>Markenprodukte: Open Food Facts</Footnote>
             <Footnote busy>Suche Produkt</Footnote>
           </div>
         </Piece>

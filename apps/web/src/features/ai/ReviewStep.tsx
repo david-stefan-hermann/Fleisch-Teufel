@@ -64,6 +64,9 @@ import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage 
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals, useToday } from '@/hooks/data';
+import { usePinIndex } from '@/hooks/usePins';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { basePortion, editorPortions, isBasePortion } from '@/lib/amounts';
 import { endpoints } from '@/lib/api';
@@ -116,6 +119,15 @@ export function ResultEditor({
   const photosChanged = photos !== undefined && (fresh.length > 0 || dropped.length > 0);
   const [sheet, setSheet] = useState(false);
   const [draft, setDraft] = useState<AiDraft>(() => currentDraft(item));
+  // Pinning an estimated row saves an own food and puts it in place of the row's candidate in the stored
+  // draft (`pinCreating`, "Rückgängig" puts it back). The form takes such a change of a row's candidates
+  // over from the live item; amounts and everything else stay as they are in the form.
+  const [seenDraft, setSeenDraft] = useState(item.draft);
+  if (item.draft !== seenDraft) {
+    setSeenDraft(item.draft);
+    const swapped = item.draft && takeCandidates(draft, item.draft);
+    if (swapped) setDraft(swapped);
+  }
   const { rows, meal, mealName } = draft;
   // The meal picked here, else the one the analysis was queued for.
   const dm = draft.diaryMealId ?? item.diaryMealId ?? undefined;
@@ -133,6 +145,8 @@ export function ResultEditor({
     setScale(1);
     setScaleBase(rowGrams(next));
   };
+  // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
+  const ingredients = useRemoveWithUndo<AiDraftRow>(rows, (next) => commitRows({ ...draft, rows: next }));
   const update = (key: string, patch: Partial<AiDraftRow>) => commitRows(patchRow(draft, key, patch));
   /** Live change while a wheel turns: only the screen follows, saved when it stops. */
   const preview = (key: string, patch: Partial<AiDraftRow>) => setDraft(patchRow(draft, key, patch));
@@ -155,6 +169,8 @@ export function ResultEditor({
   const usage = useLiveQuery(async () => (await recentAndFrequent(db, today)).usage, [db, today]);
   // Fat is what photo estimates miss most: offer oil and butter while no ingredient is a fat.
   const fatMissing = resolved.length > 0 && !resolved.some((r) => isFatFood(r.food));
+  // Each ingredient's head copies the row at its grams and pins its food (an estimate saves an own food).
+  const swipe = useRowSwipe(usePinIndex());
 
   async function addFat(opt: FatOption) {
     const food = await getFood(db, opt.foodId);
@@ -235,6 +251,8 @@ export function ResultEditor({
       savedMealId: await liveSavedMealId(),
     });
     const mealId = mealIdOf({ date: item.date, meal, diaryMealId: dm === 'new' ? null : dm });
+    // Logged: the review is gone, an undo has nothing to go back into.
+    ingredients.dismiss();
     // Logged already (a second tap that got through, or the queue run): nothing to say twice.
     if (ids === null) {
       await returnToDiary({ date: item.date, focus: { rows: [], mealId } });
@@ -258,8 +276,8 @@ export function ResultEditor({
       footer={
         <Button
           size="lg"
-          disabled={busy || logging || resolved.length === 0}
-          className={cn(busy && 'saturate-50')}
+          disabled={busy || resolved.length === 0}
+          busy={logging}
           onClick={() => void run(log)}
         >
           Meal eintragen
@@ -398,8 +416,13 @@ export function ResultEditor({
             usage={usage}
             onPreview={(patch) => preview(r.key, patch)}
             onChange={(patch) => update(r.key, patch)}
-            onRemove={() => commitRows({ ...draft, rows: rows.filter((x) => x.key !== r.key) })}
+            onRemove={() => ingredients.remove(rows.indexOf(r), r.name)}
             onSearch={() => void searchIngredient(r)}
+            swipe={swipe.reviewRow(
+              item.localId!,
+              r,
+              r.candidates.find((c) => c.id === r.foodId),
+            )}
           />
         ))}
         {fatMissing && (
@@ -471,6 +494,22 @@ export function ResultEditor({
 }
 
 /**
+ * The form's draft with the candidates (and the chosen food) of every row whose candidates changed in the
+ * stored draft `stored` (a pin that saved an own food for an estimate, or its undo); null when none did.
+ */
+export function takeCandidates(form: AiDraft, stored: AiDraft): AiDraft | null {
+  const ids = (row: AiDraftRow) => row.candidates.map((c) => c.id).join(' ');
+  let changed = false;
+  const rows = form.rows.map((row) => {
+    const other = stored.rows.find((r) => r.key === row.key);
+    if (!other || ids(other) === ids(row)) return row;
+    changed = true;
+    return { ...row, candidates: other.candidates, foodId: other.foodId };
+  });
+  return changed ? { ...form, rows } : null;
+}
+
+/**
  * One ingredient of the review: name, confidence, kcal and remove in the head, the database choice,
  * then the amount editor (grams or a portion of the food). Slider ticks only preview (`onPreview`);
  * letting go, typing and choosing save.
@@ -483,6 +522,7 @@ function ReviewRow({
   onChange,
   onRemove,
   onSearch,
+  swipe,
 }: {
   row: AiDraftRow;
   targets: ResolvedTargets;
@@ -492,6 +532,8 @@ function ReviewRow({
   onChange: (patch: Partial<AiDraftRow>) => void;
   onRemove: () => void;
   onSearch: () => void;
+  /** Copy, pin and the pin mark of the head (`useRowSwipe().reviewRow`). */
+  swipe?: RowSwipe;
 }) {
   const food = r.candidates.find((c) => c.id === r.foodId);
   const kcal = food && r.grams ? (get(food.nutrients, N.kcal) * r.grams) / 100 : 0;
@@ -519,6 +561,7 @@ function ReviewRow({
       name={r.name}
       kcal={kcal}
       onRemove={onRemove}
+      {...swipe}
       badge={
         r.confidence ? (
           <Badge variant={r.confidence === 'low' ? 'warn' : 'secondary'}>

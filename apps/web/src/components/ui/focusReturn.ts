@@ -12,6 +12,8 @@ const TAPPABLE =
  * it: then the focus itself tells.
  */
 let pressed: HTMLElement | null = null;
+/** Whether the last input was a finger or the mouse (a pointer press) rather than a key. */
+let pointerLast = false;
 let listening = false;
 
 function listen() {
@@ -22,6 +24,7 @@ function listen() {
     (event) => {
       const target = event.target instanceof Element ? event.target.closest(TAPPABLE) : null;
       pressed = target instanceof HTMLElement ? menuTrigger(target) : null;
+      pointerLast = true;
     },
     true,
   );
@@ -29,6 +32,7 @@ function listen() {
     'keydown',
     () => {
       pressed = null;
+      pointerLast = false;
     },
     true,
   );
@@ -48,24 +52,36 @@ export function focusOrigin(): HTMLElement | null {
   return pressed?.isConnected ? pressed : null;
 }
 
+/**
+ * Puts the focus back on `el` after a layer closed. Led by a key it is a plain `focus()` (the browser shows
+ * the keyboard ring); led by a finger or the mouse it asks for no ring (`focusVisible: false`): Chromium and
+ * WebKit carry `:focus-visible` from the item that had the focus inside the layer over to a focus set by
+ * script, so a select chosen with the mouse kept the red ring on its field. Keyboard users see the ring, a
+ * finger does not.
+ */
+export function focusBack(el: HTMLElement | null) {
+  if (!el?.isConnected) return;
+  el.focus({ preventScroll: true, ...(pointerLast && { focusVisible: false }) });
+}
+
 /** Whether the element can take the focus back: still in the page, not hidden or inert. */
 function canFocus(el: HTMLElement | null): el is HTMLElement {
   return !!el?.isConnected && !el.closest('[aria-hidden="true"], [inert]');
 }
 
 /**
- * Gives the focus back to `el`. Right away when it can take it; WebKit may still hold the page hidden or
+ * Gives the focus back to `el` (through `focusBack`: the ring only when a key led here). Right away when it can take it; WebKit may still hold the page hidden or
  * inert at that moment (the closing layer cleans up in the same task), so it tries once more on the next
  * frame, unless something else took the focus meanwhile.
  */
 export function returnFocus(el: HTMLElement | null) {
   if (!el) return;
-  if (canFocus(el)) el.focus();
+  if (canFocus(el)) focusBack(el);
   if (document.activeElement === el) return;
   requestAnimationFrame(() => {
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    if (canFocus(el)) el.focus();
+    if (canFocus(el)) focusBack(el);
   });
 }
 

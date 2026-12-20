@@ -1,5 +1,5 @@
 /**
- * Meal photos on the device. A new photo is stored locally right away (works offline) and uploaded
+ * Photos of meals, saved trainings and diary groups on the device. A new photo is stored locally right away (works offline) and uploaded
  * by the sync engine before the records that reference it; other devices download a photo the first
  * time they show it and keep it in IndexedDB. Photos are immutable, a changed photo gets a new id.
  *
@@ -43,7 +43,8 @@ export class PhotoHttpError extends Error {
 /**
  * Saves an image locally and queues it for upload; returns its id. Callers pass an image already
  * compressed with `compressImage` (`features/ai/image.ts`: a preset and at most 1080p); every
- * caller does: AI meal and AI diary group (the queue photo), meal editor (`MealEditor` pick).
+ * caller does: AI meal and AI diary group (the queue photo), the editors of a saved meal and a saved
+ * training (`MealEditor`, `TrainingEditorPage` pick).
  */
 export async function storePhoto(db: UserDb, blob: Blob): Promise<string> {
   return storePhotoBytes(db, await blob.arrayBuffer(), blob.type);
@@ -113,17 +114,18 @@ export const LOCAL_PHOTO_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Removes photos that are on the server (or refused for good), older than the grace period and
- * referenced by no meal and no diary entry on this device (tombstones count, for the trash).
+ * referenced by no meal, no saved training and no diary entry on this device (tombstones count, for the trash).
  * Photos still waiting for upload are never touched. Returns the number removed.
  */
 export async function pruneLocalPhotos(db: UserDb, now = Date.now()): Promise<number> {
-  return db.transaction('rw', [db.photos, db.meals, db.foodEntries], async () => {
+  return db.transaction('rw', [db.photos, db.meals, db.exerciseTemplates, db.foodEntries], async () => {
     const candidates = (await db.photos.where('uploaded').above(0).toArray()).filter(
       (p) => p.createdAt < now - LOCAL_PHOTO_GRACE_MS,
     );
     if (candidates.length === 0) return 0;
     const used = new Set<string>();
     await db.meals.each((m) => m.photoId && used.add(m.photoId));
+    await db.exerciseTemplates.each((t) => t.photoId && used.add(t.photoId));
     await db.foodEntries.each((e) => {
       if (e.photoId) used.add(e.photoId);
       for (const id of e.photoIds ?? []) used.add(id);

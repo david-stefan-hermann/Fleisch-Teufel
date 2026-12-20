@@ -1,0 +1,349 @@
+import { uuidv7, type ExerciseEntry, type FoodEntry, type ISODate } from '@ft/shared';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserDb } from '@/db/dexie';
+import { setPinned } from '@/db/pins';
+import { saveRecord } from '@/db/write';
+import { ExerciseCard } from '@/features/diary/ExerciseCard';
+import { DiaryRows } from '@/features/diary/MealCard';
+
+/**
+ * The twin test of the two diary group rows (the owner's rule: the same kind of thing looks and behaves
+ * the same). The meal group row (`MealCard`) and the training package row (`ExerciseCard`) render side
+ * by side and must show the same anatomy: one link on the title to the group's page, one toggle with
+ * `aria-expanded` and `aria-controls` that opens the parts list "<Noun> von <Titel>", no deleting button
+ * in the opened list, the same row, toggle and part classes (76 px head, 48 px parts). Logged from a
+ * saved meal or training that exists, both show its picture in the same place (`SavedPicture`, 48 px
+ * before the title), `PinMark` after the title once pinned, and pin by the same swipe (head: the saved
+ * thing; each part: its food or sport).
+ *
+ * What differs on purpose (docs/plans/2026-12-trainingspaket-seite.md, "Meals and trainings"): the
+ * sign before a meal's title without a picture, the value column (macros against "+N" kcal), the parts text
+ * (a package adds its duration), the part bodies and their pages, and the drag (a meal's head moves to
+ * another meal, a package's whole `li` sorts the card).
+ */
+
+vi.mock('@/app/session', () => ({ useDb: () => sessionDb, useFeatures: () => ({ bolus: false }) }));
+vi.mock('@/hooks/data', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/data')>()),
+  useTrainingWeight: () => ({ kg: 80, standard: false }),
+  useDayExercises: () => [],
+}));
+vi.mock('@/lib/steps', () => ({ useStepsRefreshAvailable: () => false }));
+vi.mock('@/lib/logFlow', () => ({ useRememberLogStart: () => vi.fn() }));
+vi.mock('@/features/exercise/TrainingSuggestions', () => ({ TrainingSuggestions: () => null }));
+vi.mock('@/features/diary/TrainingCardMenu', () => ({ TrainingCardMenu: () => null }));
+
+let sessionDb: UserDb;
+beforeEach(() => {
+  sessionDb = new UserDb(`twin-${uuidv7()}`);
+  sessionStorage.clear();
+});
+afterEach(cleanup);
+
+const DATE = '2026-12-20' as ISODate;
+
+const food = (id: string, name: string, mealId: string | null = null): FoodEntry =>
+  ({
+    id,
+    date: DATE,
+    meal: 1,
+    loggedAt: 1,
+    foodId: `bls:${name}`,
+    source: 'bls',
+    name,
+    brand: null,
+    grams: 100,
+    portionLabel: null,
+    portionGrams: null,
+    quantity: 1,
+    per100: null,
+    nutrients: { ENERCC: 100 },
+    groupId: 'mg',
+    groupName: 'Bowl',
+    mealId,
+    photoId: null,
+    photoIds: null,
+    updatedAt: 1,
+    deleted: false,
+  }) as unknown as FoodEntry;
+
+const training = (
+  id: string,
+  name: string,
+  typeKey: string,
+  minutes: number,
+  loggedAt: number,
+  templateId: string | null = null,
+) =>
+  ({
+    id,
+    date: DATE,
+    typeKey,
+    name,
+    minutes,
+    intensity: 'moderate',
+    met: 5,
+    weightKg: 80,
+    kcal: 200,
+    note: null,
+    groupId: 'tg',
+    templateId,
+    loggedAt,
+    updatedAt: loggedAt,
+    deleted: false,
+  }) as unknown as ExerciseEntry;
+
+/**
+ * Both rows; `saved`: the meal group comes from the saved meal "Bowl", the package from the saved
+ * training "Krafttraining · Dehnen" (same titles), both exist and are pinned.
+ */
+async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
+  const mealId = saved ? 'meal-bowl' : null;
+  const templateId = saved ? 'tpl-push' : null;
+  if (saved) {
+    await saveRecord(sessionDb, 'meals', {
+      id: 'meal-bowl',
+      name: 'Bowl',
+      items: [food('a', 'Reis')],
+      photoId: null,
+      cookedGrams: null,
+    } as never);
+    await saveRecord(sessionDb, 'exerciseTemplates', {
+      id: 'tpl-push',
+      name: 'Krafttraining · Dehnen',
+      typeKey: 'strength',
+      typeName: 'Krafttraining',
+      minutes: 45,
+      intensity: 'moderate',
+      note: null,
+      extraItems: [
+        { typeKey: 'stretching', typeName: 'Dehnen', minutes: 15, intensity: 'moderate', note: null },
+      ],
+      pinned: null,
+      photoId: null,
+    } as never);
+    await setPinned(sessionDb, { kind: 'meal', ref: 'meal-bowl', name: 'Bowl' }, true);
+    await setPinned(sessionDb, { kind: 'training', ref: 'tpl-push', name: 'Krafttraining · Dehnen' }, true);
+  }
+  const root = createRootRoute();
+  const leaf = (path: string) => createRoute({ getParentRoute: () => root, path, component: () => path });
+  const page = createRoute({
+    getParentRoute: () => root,
+    path: '/',
+    component: () => (
+      <>
+        <div data-testid="meal">
+          <DiaryRows
+            entries={[food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]}
+            date={DATE}
+            meal={1}
+            mealId="m1"
+          />
+        </div>
+        <div data-testid="training">
+          <ExerciseCard
+            date={DATE}
+            exercises={[
+              training('x', 'Krafttraining', 'strength', 45, 1, templateId),
+              training('y', 'Dehnen', 'stretching', 15, 2, templateId),
+            ]}
+            credited
+            stepsCredited={false}
+            clipboard={null}
+          />
+        </div>
+      </>
+    ),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      page,
+      leaf('/diary-group/$groupId'),
+      leaf('/diary-training/$groupId'),
+      leaf('/entry/$entryId'),
+      leaf('/exercise-entry/$entryId'),
+      leaf('/quick-add'),
+      leaf('/exercise'),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  });
+  render(<RouterProvider router={router} />);
+  await router.load();
+  await screen.findByRole('link', { name: 'Bowl' });
+  return router;
+}
+
+interface Twin {
+  title: string;
+  noun: string;
+  page: string;
+  partPage: RegExp;
+}
+const MEAL: Twin = {
+  title: 'Bowl',
+  noun: 'Zutaten',
+  page: `/diary-group/mg?date=${DATE}`,
+  partPage: /^\/entry\//,
+};
+const TRAINING: Twin = {
+  title: 'Krafttraining · Dehnen',
+  noun: 'Aktivitäten',
+  page: `/diary-training/tg?date=${DATE}`,
+  partPage: /^\/exercise-entry\//,
+};
+
+/** The group row's `li`, its title link, its toggle and its head (the 76 px row). */
+function anatomy(side: 'meal' | 'training', twin: Twin) {
+  const box = screen.getByTestId(side);
+  const link = within(box).getByRole('link', { name: twin.title });
+  const li = link.closest('li')!;
+  const toggles = within(li)
+    .getAllByRole('button')
+    .filter((b) => b.hasAttribute('aria-expanded'));
+  const head = link.closest('.min-h-19') as HTMLElement;
+  return { li, link, toggles, head };
+}
+
+const classes = (el: Element) => [...el.classList].sort();
+
+describe('the twin group rows (meal group and training package)', () => {
+  it.each([
+    ['meal', MEAL],
+    ['training', TRAINING],
+  ] as const)('%s: one link on the title, one toggle, a labelled parts list', async (side, twin) => {
+    const router = await renderBoth();
+    const { li, link, toggles } = anatomy(side, twin);
+    expect(link.getAttribute('href')).toBe(twin.page);
+    expect(link.className).toContain('after:inset-0');
+    // Closed: the title is the row's only link, the toggle its only control with a state.
+    expect(within(li).getAllByRole('link')).toEqual([link]);
+    expect(toggles).toHaveLength(1);
+    const toggle = toggles[0]!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe(`${toggle.textContent} von ${twin.title}`);
+    expect(li.querySelectorAll('[aria-expanded]')).toHaveLength(1);
+
+    fireEvent.click(toggle);
+    expect(router.state.location.pathname).toBe('/');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const list = screen.getByRole('list', { name: `${twin.noun} von ${twin.title}` });
+    expect(toggle.getAttribute('aria-controls')).toBe(list.id);
+    const parts = within(list).getAllByRole('link');
+    expect(parts).toHaveLength(2);
+    for (const p of parts) expect(p.getAttribute('href')).toMatch(twin.partPage);
+    // No deleting button inside the opened list (the swipe and the group's page delete).
+    expect(within(list).queryAllByRole('button', { name: /löschen|entfernen/ })).toEqual([]);
+
+    fireEvent.click(link);
+    await screen.findByText(twin.page.replace(/\/[^/]+\?.*$/, '/$groupId'));
+  });
+
+  it('both rows have the same head, toggle and part classes (76 px head, 48 px parts)', async () => {
+    await renderBoth();
+    const meal = anatomy('meal', MEAL);
+    const pkg = anatomy('training', TRAINING);
+    expect(meal.head).toBeTruthy();
+    expect(classes(pkg.head)).toEqual(classes(meal.head));
+    expect(classes(pkg.head)).toContain('min-h-19');
+    expect(classes(pkg.link)).toEqual(classes(meal.link));
+    expect(classes(pkg.toggles[0]!)).toEqual(classes(meal.toggles[0]!));
+
+    fireEvent.click(meal.toggles[0]!);
+    fireEvent.click(pkg.toggles[0]!);
+    const mealList = screen.getByRole('list', { name: 'Zutaten von Bowl' });
+    const pkgList = screen.getByRole('list', { name: 'Aktivitäten von Krafttraining · Dehnen' });
+    expect(classes(pkgList)).toEqual(classes(mealList));
+    const mealPart = within(mealList).getAllByRole('link')[0]!;
+    const pkgPart = within(pkgList).getAllByRole('link')[0]!;
+    expect(classes(pkgPart)).toEqual(classes(mealPart));
+    expect(classes(pkgPart)).toContain('min-h-12');
+    expect(classes(pkgPart.closest('li')!)).toEqual(classes(mealPart.closest('li')!));
+  });
+
+  it('both swipe the same way: the head deletes and copies the group, each part deletes and copies itself', async () => {
+    await renderBoth();
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const) {
+      const { li, toggles } = anatomy(side, twin);
+      expect(li.querySelector(`button[aria-label="${twin.title} löschen"]`)).toBeTruthy();
+      expect(within(li).getByRole('button', { name: `„${twin.title}“ kopieren` })).toBeTruthy();
+      fireEvent.click(toggles[0]!);
+      const list = screen.getByRole('list', { name: `${twin.noun} von ${twin.title}` });
+      const items = within(list).getAllByRole('listitem');
+      for (const item of items) {
+        expect(item.querySelector('button[aria-label$=" löschen"]')).toBeTruthy();
+        expect(within(item).getByRole('button', { name: /^„.+“ kopieren$/ })).toBeTruthy();
+      }
+    }
+  });
+
+  it('both remember the open state per session', async () => {
+    await renderBoth();
+    fireEvent.click(anatomy('meal', MEAL).toggles[0]!);
+    fireEvent.click(anatomy('training', TRAINING).toggles[0]!);
+    cleanup();
+    await renderBoth();
+    expect(anatomy('meal', MEAL).toggles[0]!.getAttribute('aria-expanded')).toBe('true');
+    expect(anatomy('training', TRAINING).toggles[0]!.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('both show the picture of the saved thing in the same slot and the pin mark after the title', async () => {
+    await renderBoth({ saved: true });
+    // The pins are read live: wait for both marks.
+    await screen.findAllByRole('img', { name: 'angepinnt' });
+    const meal = anatomy('meal', MEAL);
+    const pkg = anatomy('training', TRAINING);
+    for (const side of [meal, pkg]) {
+      // The picture is the head's first child, before the text column.
+      const picture = side.head.firstElementChild!;
+      expect(picture.contains(side.link)).toBe(false);
+      expect(classes(picture)).toEqual(expect.arrayContaining(['size-12', 'shrink-0', 'rounded-md']));
+      // The mark follows the title link in the title line.
+      const line = side.link.parentElement!;
+      const mark = within(line).getByRole('img', { name: 'angepinnt' });
+      expect(side.link.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(classes(pkg.head.firstElementChild!)).toEqual(classes(meal.head.firstElementChild!));
+    expect(classes(pkg.link.parentElement!)).toEqual(classes(meal.link.parentElement!));
+    expect(meal.head.querySelector('svg.lucide-utensils')).toBeTruthy();
+    expect(pkg.head.querySelector('svg.lucide-dumbbell')).toBeTruthy();
+  });
+
+  it('without a saved thing neither row shows a picture or a mark', async () => {
+    await renderBoth();
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const) {
+      const { head } = anatomy(side, twin);
+      expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
+      expect(within(head).queryByRole('img', { name: 'angepinnt' })).toBeNull();
+    }
+  });
+
+  it('both pin by the same swipe: the head the saved thing, each part its food or sport', async () => {
+    await renderBoth({ saved: true });
+    await screen.findAllByRole('img', { name: 'angepinnt' });
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const) {
+      const { li, toggles } = anatomy(side, twin);
+      expect(within(li).getByRole('button', { name: `„${twin.title}“ nicht mehr anpinnen` })).toBeTruthy();
+      fireEvent.click(toggles[0]!);
+      const list = screen.getByRole('list', { name: `${twin.noun} von ${twin.title}` });
+      for (const item of within(list).getAllByRole('listitem'))
+        expect(within(item).getByRole('button', { name: /^„.+“ anpinnen$/ })).toBeTruthy();
+    }
+  });
+});

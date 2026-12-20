@@ -46,8 +46,9 @@ export interface GroupDraft {
  * and so does an entry leaving (deleted on another device) or joining, even when the remaining ones
  * share the newest version (two ingredients logged in the same millisecond, the newer one deleted:
  * the maximum would not move). Epoch milliseconds times a handful of entries stay exact in a double.
+ * Also the version of a logged training package (`trainingGroupDraft.ts`).
  */
-export function groupVersion(entries: readonly Pick<FoodEntry, 'updatedAt'>[]): number {
+export function groupVersion(entries: readonly { updatedAt: number }[]): number {
   return entries.reduce((s, e) => s + e.updatedAt, 0);
 }
 
@@ -134,6 +135,34 @@ export async function readGroupDraft(db: UserDb, groupId: string): Promise<Group
 
 export async function writeGroupDraft(db: UserDb, draft: GroupDraft): Promise<void> {
   await db.kv.put({ key: groupDraftKey(draft.groupId), value: draft });
+}
+
+/**
+ * After a pin attached the group's entries to something (`db/pins.ts`: a saved meal, an own food) or
+ * its undo took that back, an open draft of the group follows: its items take the changed fields
+ * (`fields` by entry id) and, when it was based on the entries as they were before (`before`, their
+ * `groupVersion`), its base moves along. So the editor neither shows the conflict banner for it nor
+ * writes the old fields (an estimate's `foodId: null`) back on saving. Runs inside the caller's
+ * transaction (`kv`, `foodEntries`).
+ */
+export async function followGroupDraft(
+  db: UserDb,
+  groupId: string,
+  date: string,
+  before: number,
+  fields: ReadonlyMap<string, Partial<MealItem>>,
+): Promise<void> {
+  const draft = await readGroupDraft(db, groupId);
+  if (!draft) return;
+  const items = draft.items.map((i) => {
+    const f = i.entryId ? fields.get(i.entryId) : undefined;
+    return f ? { ...i, ...f } : i;
+  });
+  const baseUpdatedAt =
+    draft.baseUpdatedAt === before
+      ? groupVersion(await groupEntries(db, groupId, date))
+      : draft.baseUpdatedAt;
+  await writeGroupDraft(db, { ...draft, items, baseUpdatedAt });
 }
 
 /** Drops the draft and its added photos. */

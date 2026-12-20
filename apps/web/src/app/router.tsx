@@ -265,6 +265,14 @@ export const routes = {
     }),
     component: lazyRouteComponent(() => import('@/features/diary/DiaryGroupPage'), 'DiaryGroupPage'),
   }),
+  // One logged training package (activities logged together from a saved training) on its day.
+  diaryTraining: createRoute({
+    ...r('/diary-training/$groupId'),
+    validateSearch: (s: Record<string, unknown>): { date: string } => ({
+      date: dateParam(s.date) ?? today(),
+    }),
+    component: lazyRouteComponent(() => import('@/features/diary/DiaryTrainingPage'), 'DiaryTrainingPage'),
+  }),
   onboarding: createRoute({
     ...r('/onboarding'),
     component: lazyRouteComponent(() => import('@/features/goals/OnboardingPage'), 'OnboardingPage'),

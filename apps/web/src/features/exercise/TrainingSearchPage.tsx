@@ -2,28 +2,37 @@ import {
   DEFAULT_WEIGHT_KG,
   metFor,
   normalize,
+  pinnedFirst,
   trainingItemsOf,
   trainingKcal,
   trainingSummary,
   type ExerciseTemplate,
+  type PinUsage,
 } from '@ft/shared';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DashedAddButton } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
-import { IconPinned, IconSavedItem } from '@/components/icons';
+import { SavedPicture } from '@/components/SavedPicture';
 import { useDb } from '@/app/session';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
+import { pinKey, type PinIndex } from '@/db/pins';
 import { readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
+import { trainingGroupEntries } from '@/db/trainingGroupDraft';
+import { trainingGroupTitle } from '@/features/diary/ExerciseCard';
 import {
+  compareSuggestions,
   trainingHistory,
   trainingKey,
   type TrainingHistory,
   type TrainingValues,
 } from '@/db/trainingSuggestions';
-import { useCurrentWeight } from '@/hooks/data';
+import { useDebounced } from '@/hooks/useDebounced';
+import { useTrainingWeight } from '@/hooks/data';
+import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { trainingTarget } from '@/lib/into';
@@ -47,15 +56,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 const DEFAULT_TAB: Tab = 'frequent';
 
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
-
 /** A row of the search: a saved training or a sport. */
 type Row =
   | { kind: 'training'; key: string; training: ExerciseTemplate; kcal: number; count: number }
@@ -68,14 +68,23 @@ type TrainingValuesLike = Pick<TrainingValues, 'minutes' | 'intensity'>;
  * text searches everything and no tab is active; a tap on a tab filters the text there and shows an
  * x; a tap on the active tab searches everything again). "Häufig" ends with every sport A to Z. A tap
  * on a row opens the sport page or "Training eintragen" of the saved training. With
- * `into=training:<id>` (the editor's "Aktivität hinzufügen") only sports are listed.
+ * `into=training:<id>` (the editor's "Aktivität hinzufügen") or `into=tgroup:<id>` (the same on the
+ * page of a logged package) only sports are listed.
+ *
+ * Pins as in the food search (plan D12, block 3): "Häufig" puts every pinned sport and saved training
+ * first (`comparePinned`), "Eigene" only the own pinned ones, "Kürzlich" stays purely by time, typed text
+ * puts pinned matches first. The order reads the pins as the list was shown (`usePinSnapshot`, taken
+ * again when the tab, the filter or the text changes), the marks and the swipe the live ones.
  */
 export function TrainingSearchPage() {
   const search = useSearch({ from: '/authed/exercise' });
   const navigate = useNavigate({ from: '/exercise' });
   const db = useDb();
   const { date } = search;
-  const intoId = trainingTarget(search.into);
+  const into = trainingTarget(search.into);
+  const intoId = into?.kind === 'training' ? into.templateId : null;
+  const intoGroup = into?.kind === 'trainingGroup' ? into.groupId : null;
+  const sportsOnly = into !== null;
   const target = useLiveQuery(
     async () => (intoId ? ((await db.exerciseTemplates.get(intoId)) ?? null) : null),
     [db, intoId],
@@ -85,6 +94,18 @@ export function TrainingSearchPage() {
     async () => (intoId ? (await readTrainingDraft(db, intoId))?.name : null),
     [db, intoId],
   );
+  // A logged package is called like its page: its saved training's current name, else its sports.
+  const targetGroupTitle = useLiveQuery(async () => {
+    if (!intoGroup) return null;
+    const entries = await trainingGroupEntries(db, intoGroup, date);
+    const templateId = entries[0]?.templateId ?? null;
+    const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
+    return trainingGroupTitle(
+      templateId,
+      entries,
+      template ? new Map([[template.id, template.name]]) : undefined,
+    );
+  }, [db, intoGroup, date]);
   const tab = TABS.find((t) => t.id === search.tab)?.id ?? DEFAULT_TAB;
   const [query, setQuery] = useState(search.q ?? '');
   const q = useDebounced(query.trim(), 150);
@@ -105,16 +126,22 @@ export function TrainingSearchPage() {
 
   const options = useTypeOptions();
   const trainings = useTrainings();
-  const weight = useCurrentWeight(date) ?? DEFAULT_WEIGHT_KG;
+  const weight = useTrainingWeight(date)?.kg ?? DEFAULT_WEIGHT_KG;
   const history = useLiveQuery(
     () => trainingHistory(db, date, { withLogged: true, limit: Number.POSITIVE_INFINITY }),
     [db, date],
   );
   const [customName, setCustomName] = useState<string | null>(null);
+  const pinIndex = usePinIndex();
+  const swipe = useRowSwipe(pinIndex, { weightKg: weight });
+  const atShow = usePinSnapshot(pinIndex, `${tab}|${filter ?? ''}|${q}`);
 
   const rows = useMemo(
-    () => (history && trainings ? buildRows(options, trainings, history, weight, !!intoId) : null),
-    [options, trainings, history, weight, intoId],
+    () =>
+      history && trainings && atShow
+        ? trainingSearchRows(options, trainings, history, weight, sportsOnly, atShow)
+        : null,
+    [options, trainings, history, weight, sportsOnly, atShow],
   );
 
   const pickTab = (t: Tab) => {
@@ -135,14 +162,17 @@ export function TrainingSearchPage() {
     });
 
   const linkSearch = { date, ...(search.into ? { into: search.into } : {}) };
+  const list = (rowsOf: Row[], caption?: string, add?: ReactNode) => (
+    <RowList caption={caption} rows={rowsOf} search={linkSearch} swipe={swipe} options={options} add={add} />
+  );
   const matches = (r: Row) =>
     r.kind === 'training'
       ? matchesTraining(q, [r.training.name, ...trainingItemsOf(r.training).map((i) => i.typeName)])
       : normalize(r.type.name).includes(normalize(q));
   const shown = (list: Row[]) => (typing ? list.filter(matches) : list);
 
-  const targetName = target?.name || targetDraftName || 'Training';
-  const custom = rows?.all.filter((r) => r.kind === 'sport' && r.type.custom) ?? [];
+  const targetName = (intoGroup ? targetGroupTitle : target?.name || targetDraftName) || 'Training';
+  const custom = rows?.own ?? [];
   const createRow = typing && (
     <DashedAddButton className="mb-4" onClick={() => setCustomName(q)}>
       <span className="truncate">Eigene Sportart „{q}“ anlegen</span>
@@ -152,10 +182,10 @@ export function TrainingSearchPage() {
   let body: ReactNode = null;
   if (rows) {
     if (typing && filter === null) {
-      const found = rows.all.filter(matches).sort(byUse);
+      const found = rows.pinnedFirst(rows.all.filter(matches).sort(byUse));
       body = (
         <>
-          <RowList rows={found} search={linkSearch} />
+          {list(found)}
           {createRow}
         </>
       );
@@ -164,41 +194,34 @@ export function TrainingSearchPage() {
       const rest = shown(rows.az.filter((r) => !rows.frequent.some((f) => f.key === r.key)));
       body = (
         <>
-          {frequent.length > 0 && <RowList rows={frequent} search={linkSearch} />}
-          {rest.length > 0 && <RowList caption="Alle Sportarten" rows={rest} search={linkSearch} />}
+          {frequent.length > 0 && list(frequent)}
+          {rest.length > 0 && list(rest, 'Alle Sportarten')}
           {typing && frequent.length + rest.length === 0 && <Nothing />}
         </>
       );
     } else if ((filter ?? tab) === 'recent') {
       const recent = shown(rows.recent);
-      body = recent.length > 0 ? <RowList rows={recent} search={linkSearch} /> : <Nothing typing={typing} />;
+      body = recent.length > 0 ? list(recent) : <Nothing typing={typing} />;
     } else {
-      const saved = intoId ? [] : shown(rows.saved);
+      const saved = into ? [] : shown(rows.saved);
       const own = shown(custom);
       body = (
         <>
-          {!intoId && (
-            <RowList
-              caption="Trainings"
-              rows={saved}
-              search={linkSearch}
-              add={
-                <DashedAddButton disabled={busy} onClick={() => void newTraining()}>
-                  Neues Training
-                </DashedAddButton>
-              }
-            />
+          {!into &&
+            list(
+              saved,
+              'Trainings',
+              <DashedAddButton busy={busy} onClick={() => void newTraining()}>
+                Neues Training
+              </DashedAddButton>,
+            )}
+          {list(
+            own,
+            'Eigene Sportarten',
+            <DashedAddButton onClick={() => setCustomName(typing ? q : '')}>
+              Eigene Sportart anlegen
+            </DashedAddButton>,
           )}
-          <RowList
-            caption="Eigene Sportarten"
-            rows={own}
-            search={linkSearch}
-            add={
-              <DashedAddButton onClick={() => setCustomName(typing ? q : '')}>
-                Eigene Sportart
-              </DashedAddButton>
-            }
-          />
         </>
       );
     }
@@ -206,14 +229,14 @@ export function TrainingSearchPage() {
 
   return (
     <Page
-      title={intoId ? `Zu „${targetName}“ hinzufügen` : 'Training eintragen'}
+      title={into ? `Zu „${targetName}“ hinzufügen` : 'Training eintragen'}
       back
       withTabBar={false}
       headerExtra={
         <div className="grid gap-3">
           <SearchField
-            label={intoId ? 'Sportart suchen' : 'Sportart oder Training suchen'}
-            placeholder={intoId ? 'Sportart suchen…' : 'Sportart oder Training suchen…'}
+            label={into ? 'Sportart suchen' : 'Sportart oder Training suchen'}
+            placeholder={into ? 'Sportart suchen…' : 'Sportart oder Training suchen…'}
             value={query}
             onChange={setQuery}
           />
@@ -252,16 +275,26 @@ function Nothing({ typing }: { typing?: boolean }) {
 }
 
 /**
- * The lists of the search from the history: "Häufig" (suggestions: pinned first, then by score),
- * "Kürzlich" (by last date), all sports A to Z, the saved trainings, and everything for typing. With
- * `sportsOnly` (adding an activity to a saved training) saved trainings are left out.
+ * The lists of the search from the history and the pins as the list was shown (`pins`, plan D12):
+ *
+ * - `frequent` ("Häufig"): every pinned saved training and pinned sport first (also never logged ones),
+ *   among them by `comparePinned` (uses within `SUGGESTION_DAYS`, then the last logging, then the name);
+ *   then the suggestions by score without them. The history ranks its suggestions by the live pins, so
+ *   they are ranked here again without them: a row pinned while the list shows keeps its place (D5).
+ * - `recent` ("Kürzlich"): by the last logging only, no pinned block.
+ * - `az`: all sports A to Z ("Alle Sportarten" under "Häufig", without the rows already above).
+ * - `saved`, `own` ("Eigene"): saved trainings and own sports, the pinned ones first, then by name.
+ * - `all` and `pinnedFirst` for typed text: the caller sorts the matches by use, then puts the pinned first.
+ *
+ * With `sportsOnly` (adding an activity to a saved training or a package) saved trainings are left out.
  */
-function buildRows(
+export function trainingSearchRows(
   options: readonly TypeOption[],
   trainings: readonly ExerciseTemplate[],
   history: TrainingHistory,
   weightKg: number,
   sportsOnly: boolean,
+  pins: Pick<PinIndex, 'keys'>,
 ) {
   const count = (key: string) => history.stats.get(key)?.count ?? 0;
   const sportRow = (type: TypeOption): Row => {
@@ -287,26 +320,65 @@ function buildRows(
     }, 0),
     count: count(trainingKey(t.id, t.typeKey)),
   });
+  /** How a row pinned when the list was shown was used; null when it was not pinned then. */
+  const usage = (r: Row): PinUsage | null => {
+    const pinned = pins.keys.has(
+      r.kind === 'training'
+        ? pinKey({ kind: 'training', ref: r.training.id })
+        : pinKey({ kind: 'sport', ref: r.type.key }),
+    );
+    if (!pinned) return null;
+    const last = history.stats.get(r.key)?.lastDate;
+    return { name: rowName(r), uses: r.count, lastAt: last ? Date.parse(last) : null };
+  };
+  const byName = (a: Row, b: Row) => rowName(a).localeCompare(rowName(b), 'de', { sensitivity: 'base' });
   const sports = new Map(options.map((o) => [o.key, sportRow(o)]));
-  const saved = sportsOnly ? [] : trainings.map(trainingRow);
+  const saved = sportsOnly ? [] : trainings.map(trainingRow).sort(byName);
   const byKey = new Map<string, Row>([...sports, ...saved.map((r) => [r.key, r] as const)]);
-  const frequent = history.suggestions.flatMap((s) => byKey.get(s.key) ?? []);
+  const az = [...sports.values()].sort(byName);
+  const all = [...saved, ...az];
+  const pinned = pinnedFirst(all, usage).filter((r) => usage(r) !== null);
+  const pinnedKeys = new Set(pinned.map((r) => r.key));
+  const suggested = history.suggestions
+    // Logged in the window (a pinned saved training never logged joins only as a pin) and not pinned then.
+    .filter((s) => s.lastDate !== null && !pinnedKeys.has(s.key))
+    .sort((a, b) => compareSuggestions({ ...a, pinned: false }, { ...b, pinned: false }))
+    .flatMap((s) => byKey.get(s.key) ?? []);
+  const frequent = [...pinned, ...suggested];
   const recent = [...history.stats]
     .sort(([, a], [, b]) => b.lastDate.localeCompare(a.lastDate))
     .flatMap(([key]) => byKey.get(key) ?? []);
-  const az = [...sports.values()].sort((a, b) => rowName(a).localeCompare(rowName(b), 'de'));
-  return { frequent, recent, az, saved, all: [...saved, ...az] };
+  return {
+    frequent,
+    recent,
+    az,
+    saved: pinnedFirst(saved, usage),
+    own: pinnedFirst(
+      az.filter((r) => r.kind === 'sport' && r.type.custom),
+      usage,
+    ),
+    all,
+    pinnedFirst: (list: Row[]) => pinnedFirst(list, usage),
+  };
 }
+
+/** The row makers of `useRowSwipe` (one per page). */
+type Swipe = ReturnType<typeof useRowSwipe>;
 
 function RowList({
   caption,
   rows,
   search,
+  swipe,
+  options,
   add,
 }: {
   caption?: string;
   rows: Row[];
   search: { date: string; into?: string };
+  swipe: Swipe;
+  /** The sports, so a saved training copies with the MET of each activity. */
+  options: readonly TypeOption[];
   /** The dashed "anlegen" area under the caption, above the rows (like "Eigenes Lebensmittel anlegen"). */
   add?: ReactNode;
 }) {
@@ -316,7 +388,7 @@ function RowList({
       {add && <div className={rows.length > 0 ? 'mb-2' : 'mb-4'}>{add}</div>}
       <ItemList onPage label={caption} className="mb-4">
         {rows.map((r) => (
-          <SearchRow key={r.key} row={r} search={search} />
+          <SearchRow key={r.key} row={r} search={search} swipe={swipe} options={options} />
         ))}
       </ItemList>
     </>
@@ -326,31 +398,37 @@ function RowList({
 /**
  * A row of the training search, the twin of the food search's rows (`AddFoodPage`): the title wraps,
  * "N× eingetragen" opens the subline (`UsageSubtitle`, the same place as there), the kcal at the
- * right. A saved training is told from a sport by its mark in front (pin when pinned), as a saved
- * meal by its photo.
+ * right. A saved training is told from a sport by its picture in front (`SavedPicture`), as a saved
+ * meal by its photo. Like every food search row it swipes (`useRowSwipe`): a sport copies with the row's
+ * duration and intensity and pins the sport, a saved training copies all its activities and pins the
+ * training; a pinned one carries `PinMark` after the title.
  */
-function SearchRow({ row, search }: { row: Row; search: { date: string; into?: string } }) {
+function SearchRow({
+  row,
+  search,
+  swipe,
+  options,
+}: {
+  row: Row;
+  search: { date: string; into?: string };
+  swipe: Swipe;
+  options: readonly TypeOption[];
+}) {
   const value = { value: fmt0(row.kcal), unit: 'kcal' };
   // The parts break only between each other, so a duration never gets cut by the badge.
   const subline = (text: string) => <UsageSubtitle count={row.count} parts={text.split(' · ')} />;
   if (row.kind === 'training') {
     const t = row.training;
-    const pinned = t.pinned === true;
-    const Mark = pinned ? IconPinned : IconSavedItem;
     return (
       <ItemRow
         to={{ to: '/trainings/$templateId', params: { templateId: t.id }, search: { date: search.date } }}
-        leading={
-          <Mark
-            role="img"
-            aria-label={pinned ? 'Angepinntes Training' : 'Training'}
-            className="size-5 text-muted-foreground"
-          />
-        }
+        leading={<SavedPicture kind="training" photoId={t.photoId} alt="Training" />}
         title={t.name}
         wrapTitle
         subtitle={subline(trainingSummary(trainingItemsOf(t)))}
         value={value}
+        onPage
+        {...swipe.training(t, options)}
       />
     );
   }
@@ -361,6 +439,8 @@ function SearchRow({ row, search }: { row: Row; search: { date: string; into?: s
       wrapTitle
       subtitle={subline(describeValues(row.values))}
       value={value}
+      onPage
+      {...swipe.sport(row.type, row.values)}
     />
   );
 }

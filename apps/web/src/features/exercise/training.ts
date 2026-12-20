@@ -1,4 +1,5 @@
 import {
+  EXERCISE_TYPE_MAP,
   EXERCISE_TYPES,
   formatDuration,
   INTENSITY_LABELS_DE,
@@ -7,6 +8,7 @@ import {
   tokenize,
   trainingKcal,
   diffDays,
+  type CustomExerciseType,
   type ExerciseEntry,
   type ISODate,
   type ExerciseTemplate,
@@ -24,6 +26,21 @@ export interface TypeOption {
   name: string;
   met: { light?: number; moderate: number; vigorous?: number };
   custom: boolean;
+}
+
+/**
+ * The sport of a logged training: the built-in type, the own sport, or (own sport deleted meanwhile)
+ * one made from the entry's name and MET, so the entry keeps both and its intensity stays locked.
+ */
+export function entryTypeOption(
+  entry: Pick<ExerciseEntry, 'typeKey' | 'name' | 'met'>,
+  customTypes: readonly Pick<CustomExerciseType, 'id' | 'name' | 'met'>[],
+): TypeOption {
+  const builtIn = EXERCISE_TYPE_MAP.get(entry.typeKey);
+  if (builtIn) return { key: builtIn.key, name: builtIn.name, met: builtIn.met, custom: false };
+  const own = customTypes.find((t) => t.id === entry.typeKey);
+  if (own) return { key: own.id, name: own.name, met: { moderate: own.met }, custom: true };
+  return { key: entry.typeKey, name: entry.name, met: { moderate: entry.met }, custom: true };
 }
 
 /** What is chosen for one training: duration, intensity, note (and the saved training it comes from). */

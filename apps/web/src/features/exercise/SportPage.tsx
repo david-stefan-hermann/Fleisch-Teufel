@@ -1,5 +1,4 @@
 import {
-  DEFAULT_WEIGHT_KG,
   EXERCISE_TYPE_MAP,
   isAutoTrainingKcal,
   isStepsEntry,
@@ -19,22 +18,27 @@ import { DayNote } from '@/components/DayNote';
 import { NameDialog } from '@/components/NameDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveExercise, saveTraining } from '@/db/entries';
+import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
+import { addActivityToTrainingGroup, trainingGroupEntries } from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { useCurrentWeight, useSettings, useTrainingHistory } from '@/hooks/data';
+import { useSettings, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
-import { openTarget, returnFromInto, trainingTarget } from '@/lib/into';
+import { openTarget, returnFromInto, trainingTarget, type TrainingInto } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
 import {
   DEFAULT_SPORT_VALUES,
   describe,
   describeValues,
+  entryTypeOption,
   toLog,
   trainingTitle,
   useTrainingNames,
@@ -45,8 +49,11 @@ import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
 /**
  * The page of a sport, like the food page: `/sport/$typeKey?date` logs one training of it (duration
  * wheel, intensity, kcal, note; "Eintragen"), with `into=training:<id>` it adds the activity to a
- * saved training ("Hinzufügen"), and `/exercise-entry/$entryId` edits a logged training ("Änderungen
- * übernehmen", trash). The header's save icon makes a saved training of one activity.
+ * saved training and with `into=tgroup:<id>` to a logged package being edited ("Hinzufügen"), and
+ * `/exercise-entry/$entryId` edits a logged training ("Änderungen übernehmen", trash). The header's save icon makes a saved training of one activity.
+ * The head starts with the pin (`PinToggleButton`, the second way beside the swipe): the sport; on an
+ * entry the thing its diary row pins (its saved training while that exists, a deleted one restored, else
+ * the sport; a part of a package its sport).
  */
 export function SportPage() {
   const params = useParams({ strict: false }) as { typeKey?: string; entryId?: string };
@@ -56,26 +63,33 @@ export function SportPage() {
     async () => (params.entryId ? ((await db.exerciseEntries.get(params.entryId)) ?? null) : null),
     [db, params.entryId],
   );
+  // A part of a logged package stays a part while another live activity shares its group.
+  const groupGoesOn = useLiveQuery(
+    async () =>
+      entry?.groupId ? (await trainingGroupEntries(db, entry.groupId, entry.date)).length > 1 : false,
+    [db, entry?.groupId, entry?.date],
+  );
   // Own sports read here (not `useTypeOptions`): the page must not say "not found" before they loaded.
   const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
   const date = entry?.date ?? search.date;
   const history = useTrainingHistory(date ?? '2000-01-01', true);
-  if (entry === undefined || customTypes === undefined) return null;
+  // The weight of the day the training counts on (F3), read before the form computes with it.
+  const dayWeight = useTrainingWeight(date ?? '2000-01-01');
+  if (entry === undefined || customTypes === undefined || groupGoesOn === undefined) return null;
   // Before the date check: an unknown entry has no date and would leave the page blank.
   if (params.entryId && (!entry || entry.deleted))
     return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
-  if (history === undefined || !date) return null;
+  if (history === undefined || !date || !dayWeight) return null;
   // The day's steps have their own page.
   if (entry && isStepsEntry(entry))
     return <Navigate to="/steps/$date" params={{ date: entry.date }} replace />;
-  const typeKey = entry?.typeKey ?? params.typeKey;
-  // An entry whose own sport was deleted keeps its name and MET.
-  const builtIn = typeKey ? EXERCISE_TYPE_MAP.get(typeKey) : undefined;
-  const own = customTypes.find((t) => t.id === typeKey);
-  const type: TypeOption | null =
-    (builtIn && { key: builtIn.key, name: builtIn.name, met: builtIn.met, custom: false }) ??
-    (own && { key: own.id, name: own.name, met: { moderate: own.met }, custom: true }) ??
-    (entry ? { key: entry.typeKey, name: entry.name, met: { moderate: entry.met }, custom: true } : null);
+  const typeKey = params.typeKey;
+  // An entry whose own sport was deleted keeps its name and MET; a new training needs a sport that exists.
+  const type: TypeOption | null = entry
+    ? entryTypeOption(entry, customTypes)
+    : typeKey && (EXERCISE_TYPE_MAP.has(typeKey) || customTypes.some((t) => t.id === typeKey))
+      ? entryTypeOption({ typeKey, name: '', met: 0 }, customTypes)
+      : null;
   if (!type) return <NotFoundPage title="Sportart" what="Sportart nicht gefunden" />;
   return (
     <SportForm
@@ -85,6 +99,8 @@ export function SportPage() {
       date={date}
       into={entry ? null : trainingTarget(search.into)}
       history={history}
+      dayWeight={dayWeight}
+      inPackage={groupGoesOn}
     />
   );
 }
@@ -95,12 +111,18 @@ function SportForm({
   date,
   into,
   history,
+  dayWeight,
+  inPackage,
 }: {
   type: TypeOption;
   entry: ExerciseEntry | null;
   date: ISODate;
-  into: string | null;
+  into: TrainingInto | null;
   history: TrainingHistory;
+  /** `trainingWeight` of the training's day. */
+  dayWeight: { kg: number; standard: boolean };
+  /** The entry is a part of a package that has another live activity. */
+  inPackage: boolean;
 }) {
   const db = useDb();
   const navigate = useNavigate();
@@ -108,48 +130,79 @@ function SportForm({
   const returnToDiary = useReturnToDiary();
   const settings = useSettings();
   const names = useTrainingNames();
-  const currentWeight = useCurrentWeight(date);
+  // null: no saved training (or not on this device); undefined while it is read (no pin until then).
+  const template = useLiveQuery(
+    async () => (entry?.templateId ? ((await db.exerciseTemplates.get(entry.templateId)) ?? null) : null),
+    [db, entry?.templateId],
+  );
+  const headPin = usePinAction(usePinIndex())(
+    !entry
+      ? sportPin(type.key, type.name)
+      : inPackage
+        ? trainingPartPin(entry)
+        : template === undefined
+          ? null
+          : trainingEntryPin(entry, template ?? undefined, trainingTitle(entry, names).title),
+  );
   const last = entry ? null : (history.last.get(type.key) ?? null);
   const stats = entry ? null : history.stats.get(type.key);
   const start = entry ?? last ?? DEFAULT_SPORT_VALUES;
   const [minutes, setMinutes] = useState<number | null>(start.minutes);
-  const [intensity, setIntensity] = useState<Intensity>(type.custom ? 'moderate' : start.intensity);
+  const startIntensity: Intensity = type.custom ? 'moderate' : start.intensity;
+  const [intensity, setIntensity] = useState<Intensity>(startIntensity);
   const [note, setNote] = useState(start.note ?? '');
   const [own, setOwn] = useState<number | null>(entry && !isAutoTrainingKcal(entry) ? entry.kcal : null);
   // A saved training made from this page ("Als Training speichern"): the entry is logged from it.
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
 
-  const weightKg = entry?.weightKg ?? currentWeight ?? DEFAULT_WEIGHT_KG;
-  const met = metFor(type, intensity);
-  const computed = minutes ? trainingKcal(met, weightKg, minutes) : 0;
+  // An entry keeps the MET, weight and kcal it stored while duration and intensity stay (F3); a
+  // change computes with the weight of its day, like logging.
+  const kept = entry && minutes === entry.minutes && intensity === startIntensity ? entry : null;
+  const weightKg = kept ? kept.weightKg : dayWeight.kg;
+  const met = kept ? kept.met : metFor(type, intensity);
+  const computed =
+    kept && isAutoTrainingKcal(kept) ? kept.kcal : minutes ? trainingKcal(met, weightKg, minutes) : 0;
   const kcal = own ?? computed;
   const valid = !!minutes && validOwnKcal(own);
   const marks = [
-    !entry && currentWeight === undefined && 'Standardgewicht',
+    !kept && dayWeight.standard && 'Standardgewicht',
     !into && settings?.addExerciseCalories === false && 'nicht angerechnet',
   ].filter((m): m is string => !!m);
 
   const row = () => {
     const r = toLog(type, { minutes: minutes!, intensity, note, templateId: saved?.id }, weightKg);
-    return own === null ? r : { ...r, kcal: Math.round(own) };
+    const values = kept ? { ...r, met, kcal: computed } : r;
+    return own === null ? values : { ...values, kcal: Math.round(own) };
   };
 
-  const { busy, run } = useSubmitting();
+  const { busy, run, active } = useSubmitting();
   async function submit() {
     if (!valid) return;
     if (into) {
-      const ok = await addActivityToTraining(db, into, {
-        typeKey: type.key,
-        typeName: type.name,
-        minutes: minutes!,
-        intensity,
-        note: note.trim() || null,
-      });
-      if (!ok) return void notify.error('Das Training gibt es nicht mehr');
-      returnFromInto(router.history, () =>
-        openTarget(navigate, { kind: 'training', templateId: into }, date, 0),
-      );
+      const ok =
+        into.kind === 'training'
+          ? await addActivityToTraining(db, into.templateId, {
+              typeKey: type.key,
+              typeName: type.name,
+              minutes: minutes!,
+              intensity,
+              note: note.trim() || null,
+            })
+          : await addActivityToTrainingGroup(db, into.groupId, date, {
+              typeKey: type.key,
+              name: type.name,
+              minutes: minutes!,
+              intensity,
+              met: metFor(type, intensity),
+              note: note.trim(),
+            });
+      if (!ok)
+        return void notify.error(
+          into.kind === 'training' ? 'Das Training gibt es nicht mehr' : 'Den Eintrag gibt es nicht mehr',
+        );
+      notify.success(`„${type.name}“ hinzugefügt`);
+      returnFromInto(router.history, () => openTarget(navigate, into, date, 0));
       return;
     }
     if (entry) {
@@ -175,8 +228,8 @@ function SportForm({
     leave();
   }
 
-  // A part of a logged saved training stays a part: no saving it on its own.
-  const canSave = !into && !entry?.groupId;
+  // A part of a logged package stays a part: no saving it on its own (a lone part left can be saved).
+  const canSave = !into && !inPackage;
   return (
     <Page
       title={type.name}
@@ -184,6 +237,7 @@ function SportForm({
       withTabBar={false}
       actions={
         <>
+          {headPin && <PinToggleButton pin={headPin} />}
           {canSave && (
             <Button
               variant="ghost"
@@ -201,7 +255,8 @@ function SportForm({
               size="icon"
               aria-label="Training löschen"
               disabled={busy}
-              onClick={() => void run(remove)}
+              busy={active === 'delete'}
+              onClick={() => void run(remove, 'delete')}
             >
               <IconDelete className="text-destructive" aria-hidden />
             </Button>
@@ -209,7 +264,12 @@ function SportForm({
         </>
       }
       footer={
-        <Button size="lg" disabled={!valid || busy} onClick={() => void run(submit)}>
+        <Button
+          size="lg"
+          disabled={!valid || busy}
+          busy={active === 'save'}
+          onClick={() => void run(submit, 'save')}
+        >
           {into ? 'Hinzufügen' : entry ? 'Änderungen übernehmen' : 'Eintragen'}
           {!into && !entry && <span className="tabular font-normal opacity-90"> · {fmt0(kcal)} kcal</span>}
         </Button>

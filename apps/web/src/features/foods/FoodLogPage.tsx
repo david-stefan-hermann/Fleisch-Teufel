@@ -22,6 +22,7 @@ import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { NumberField } from '@/components/NumberField';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,10 +41,12 @@ import { addFoodToDraft } from '@/db/aiDraft';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { addItemToGroupDraft, groupEntries, groupName, readGroupDraft } from '@/db/groupDraft';
+import { entryPin, foodPin } from '@/db/pins';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { findFood, rememberFood, userPortions, type FoodMiss } from '@/foods/foodService';
 import { useGoals, useMealChoice, useToday } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
 import { today } from '@/lib/day';
@@ -290,7 +293,13 @@ function FoodLogEditor({
     returnFromInto(router.history, () => openTarget(navigate, target, date, meal, dm));
   }
 
-  const { busy: saving, run } = useSubmitting();
+  // The header pin pins the food; an entry without one (an AI estimate) saves an own food first.
+  const headPin = usePinAction(usePinIndex())(
+    entry ? entryPin(entry) : food.id ? foodPin(food) : null,
+    food.id ? food : undefined,
+  );
+
+  const { busy: saving, run, active } = useSubmitting();
   async function save() {
     if (!valid) return;
     if (into) return addToTarget(into);
@@ -350,7 +359,12 @@ function FoodLogEditor({
       back
       withTabBar={false}
       footer={
-        <Button size="lg" disabled={!valid || saving} onClick={() => void run(save)}>
+        <Button
+          size="lg"
+          disabled={!valid || saving}
+          busy={active === 'save'}
+          onClick={() => void run(save, 'save')}
+        >
           {entry
             ? 'Änderungen übernehmen'
             : into
@@ -363,8 +377,9 @@ function FoodLogEditor({
         </Button>
       }
       actions={
-        food.source === 'custom' || food.source === 'off' || entry ? (
+        headPin || food.source === 'custom' || food.source === 'off' || entry ? (
           <>
+            {headPin && <PinToggleButton pin={headPin} />}
             {/* A database product with wrong values: an own copy takes its place (scan and search prefer it). */}
             {food.source === 'off' && food.id && !entry && (
               <Button variant="ghost" size="icon" asChild>
@@ -405,7 +420,8 @@ function FoodLogEditor({
                 variant="ghost"
                 size="icon"
                 disabled={saving}
-                onClick={() => void run(remove)}
+                busy={active === 'delete'}
+                onClick={() => void run(remove, 'delete')}
                 aria-label="Eintrag löschen"
               >
                 <IconDelete className="text-destructive" aria-hidden />
@@ -451,12 +467,12 @@ function FoodLogEditor({
 
       {food.source === 'bls' && (
         <Footnote className="mb-4">
-          Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0.
+          Quelle: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0
         </Footnote>
       )}
       {food.source === 'off' && (
         <Footnote className="mb-4">
-          Quelle: Open Food Facts (ODbL). Angaben der Community, ohne Gewähr.
+          Quelle: Open Food Facts (ODbL). Angaben der Community, ohne Gewähr
         </Footnote>
       )}
 
@@ -514,7 +530,8 @@ function NewPortionDialog({
             Abbrechen
           </Button>
           <Button
-            disabled={!valid || busy}
+            disabled={!valid}
+            busy={busy}
             onClick={() =>
               void run(async () => {
                 await onSave(label.trim(), grams!);

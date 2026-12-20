@@ -10,7 +10,7 @@ import {
   type ISODate,
   type NutrientMap,
 } from '@ft/shared';
-import { Link } from '@tanstack/react-router';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import {
   IconAdd,
   IconBolus,
@@ -20,22 +20,25 @@ import {
   IconNight,
   IconPaste,
 } from '@/components/icons';
-import { useState, type ReactNode } from 'react';
-import { notify } from '@/lib/notify';
-import { DashedAddButton, InlineTarget, rowClass, RowToggle, rowWithLinkClass } from '@/components/tappable';
+import type { ReactNode } from 'react';
+import { notify, notifyCopied } from '@/lib/notify';
+import { DashedAddButton, InlineTarget, rowClass } from '@/components/tappable';
+import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
-import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
 import { Section, SectionBody } from '@/components/Page';
-import { SubRow, SubRows, subRowClass } from '@/components/SubRows';
-import { SwipeToDelete } from '@/components/SwipeToDelete';
+import { PinMark } from '@/components/PinMark';
+import { SavedPicture } from '@/components/SavedPicture';
+import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { copyMealToClipboard, copyToClipboard, pasteClipboard, type Clipboard } from '@/db/clipboard';
 import { prepareMealTarget, type DiaryDayMeal, type MealChoice, type MealRef } from '@/db/diaryMeals';
 import type { UserDb } from '@/db/dexie';
+import { entryPin, groupPin } from '@/db/pins';
 import type { MealSuggestions as MealSuggestionsData } from '@/db/suggestions';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useMealInfo } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAppearance } from '@/lib/appearance';
 import { useRememberLogStart } from '@/lib/logFlow';
@@ -55,7 +58,6 @@ import {
   useNewMealDropZone,
   type DragRowData,
 } from './DiaryDnd';
-import { readExpanded, setGroupExpanded } from './expandedGroups';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { BolusSyringeButton } from './bolus/BolusPanel';
 import { BolusBlock } from './bolus/BolusRow';
@@ -365,7 +367,7 @@ export function PasteButton({
       variant="ghost"
       size="icon"
       aria-label={`„${clipboard.name}“ in ${mealName} eintragen`}
-      disabled={busy}
+      busy={busy}
       onClick={() => void run(() => pasteWithToast(db, clipboard, target, mealName))}
     >
       <IconPaste className={cn(iconClassName, 'text-primary')} aria-hidden />
@@ -396,7 +398,7 @@ export async function copyMealWithToast(
 
 function copiedToast(name: string) {
   // The paste icon in the meal headers shows where it goes.
-  notify(`„${name}“ kopiert`);
+  notifyCopied(name);
 }
 
 /** Logs the clipboard into a diary meal, with an undo toast. */
@@ -427,8 +429,11 @@ export async function removeEntriesWithUndo(db: UserDb, list: FoodEntry[], messa
 }
 
 /**
- * Rows of one diary meal (single entries and groups, see `groupDiaryEntries`), swipe to delete.
- * `draggable`: long press moves a row to another meal (diary only, inside `DiaryDnd`).
+ * Rows of one diary meal (single entries and groups, see `groupDiaryEntries`): swipe left deletes, right
+ * copies, a rest and a further pull pins for the search (an entry its food, a group its saved meal; a
+ * quick entry, an AI estimate and a group without live meal are saved first, `db/pins.ts`). A pinned
+ * row shows `PinMark` after its name. `draggable`: long press moves a row to another meal (diary only,
+ * inside `DiaryDnd`).
  */
 export function DiaryRows({
   entries,
@@ -444,9 +449,10 @@ export function DiaryRows({
   mealId: string;
   draggable?: boolean;
 }) {
-  const db = useDb();
   const rows = groupDiaryEntries(entries);
   const mealInfo = useMealInfo(rows.map((r) => (r.kind === 'group' ? r.mealId : null)));
+  // One pin query for the whole card; each row resolves what it pins (`db/pins.ts`).
+  const pinOf = usePinAction(usePinIndex());
   return (
     <ul className="divide-y divide-border/70">
       {rows.map((row) =>
@@ -463,13 +469,7 @@ export function DiaryRows({
                 nutrients: row.entry.nutrients,
               }}
             >
-              <EntryRow
-                entry={row.entry}
-                date={date}
-                meal={meal}
-                onDelete={() => void removeEntriesWithUndo(db, [row.entry])}
-                onCopy={() => void copyWithToast(db, 'entry', row.entry.name, [row.entry])}
-              />
+              <EntryRow entry={row.entry} date={date} meal={meal} pin={pinOf(entryPin(row.entry))} />
             </MaybeDraggable>
           </li>
         ) : (
@@ -478,25 +478,126 @@ export function DiaryRows({
             data-row={`group:${row.groupId}`}
             data-rows={row.entries.map((e) => e.id).join(' ')}
           >
-            <GroupRow
+            <MealGroupRow
               groupId={row.groupId}
               // Own name first: a group renamed in its editor keeps that name, else it follows the saved meal.
               name={row.groupName || (row.mealId && mealInfo?.get(row.mealId)?.name) || 'Meal'}
               // The photo kept on the entries (AI analysis, meal photo at logging time) before the meal's current one.
               photoId={row.entries[0]?.photoId || (row.mealId && mealInfo?.get(row.mealId)?.photoId) || null}
+              saved={!!row.mealId && mealInfo?.get(row.mealId)?.deleted === false}
+              // Only once the meal is read: a group of a meal still loading must not save a second one.
+              pin={
+                mealInfo &&
+                pinOf(
+                  groupPin(
+                    row.entries,
+                    row.mealId ? mealInfo.get(row.mealId) : undefined,
+                    row.groupName || (row.mealId && mealInfo.get(row.mealId)?.name) || 'Meal',
+                  ),
+                )
+              }
+              partPin={(e) => pinOf(entryPin(e))}
               entries={row.entries}
               nutrients={row.nutrients}
               date={date}
               meal={meal}
               mealId={mealId}
               draggable={draggable}
-              onDelete={(list) => void removeEntriesWithUndo(db, list)}
-              onCopy={(kind, label, list) => void copyWithToast(db, kind, label, list)}
             />
           </li>
         ),
       )}
     </ul>
+  );
+}
+
+/**
+ * Entries logged together (from a saved meal, or as a named group from an AI analysis) as the library's
+ * `GroupRow`: the row opens the group editor (`/diary-group/$groupId`), "N Zutaten ⌄" expands the
+ * single entries. Only the head is draggable (the whole group moves to another meal), not its parts.
+ */
+function MealGroupRow({
+  groupId,
+  name,
+  photoId,
+  saved,
+  pin,
+  partPin,
+  entries,
+  nutrients,
+  date,
+  meal,
+  mealId,
+  draggable,
+}: {
+  groupId: string;
+  name: string;
+  photoId: string | null;
+  /** Logged from a saved meal that still exists: the picture shows (its placeholder without a photo). */
+  saved: boolean;
+  /** The swipe's pin of the group (its saved meal, or saving one). */
+  pin: SwipePin | undefined;
+  /** The pin of an opened part (its food). */
+  partPin: (e: FoodEntry) => SwipePin | undefined;
+  entries: FoodEntry[];
+  nutrients: NutrientMap;
+  date: ISODate;
+  meal: number;
+  mealId: string;
+  draggable: boolean;
+}) {
+  const db = useDb();
+  const { dragging } = useDiaryDrag();
+  return (
+    <GroupRow
+      id={groupId}
+      to={{ to: '/diary-group/$groupId', params: { groupId }, search: { date } }}
+      title={name}
+      leading={
+        (photoId || saved) && (
+          <SavedPicture
+            kind="meal"
+            photoId={photoId}
+            alt=""
+            count={entries[0] ? photoIdsOf(entries[0]).length : 0}
+          />
+        )
+      }
+      titleIcon={<MealGroupIcon fromPhoto={entries.some((e) => e.source === 'ai')} />}
+      pinned={pin?.pinned}
+      partsText={fmtIngredients(entries.length)}
+      partsNoun="Zutaten"
+      value={<NutrientSummary nutrients={nutrients} />}
+      swipe={{
+        deleteLabel: `${name} löschen`,
+        onDelete: () => void removeEntriesWithUndo(db, entries, `„${name}“ gelöscht`),
+        onCopy: () => void copyWithToast(db, 'group', name, entries),
+        copyLabel: `„${name}“ kopieren`,
+        pin,
+        disabled: dragging,
+      }}
+      wrapHead={(head) => (
+        <MaybeDraggable
+          enabled={draggable}
+          id={`group:${groupId}`}
+          data={{
+            ids: entries.map((e) => e.id),
+            meal: mealId,
+            name,
+            detail: fmtIngredients(entries.length),
+            nutrients,
+          }}
+        >
+          {head}
+        </MaybeDraggable>
+      )}
+    >
+      {entries.map((e) => (
+        <GroupPart key={e.id} to={entryLink(e, date, meal)} swipe={entrySwipe(db, e, dragging, partPin(e))}>
+          <EntryRowBody entry={e} pinned={partPin(e)?.pinned} />
+        </GroupPart>
+      ))}
+    </GroupRow>
   );
 }
 
@@ -519,43 +620,59 @@ function MaybeDraggable({
   );
 }
 
+/** The page of one diary entry: its editor, or the quick entry form. */
+function entryLink(e: FoodEntry, date: ISODate, meal: number): LinkProps {
+  return e.source === 'quick'
+    ? { to: '/quick-add', search: { date, meal, entryId: e.id } }
+    : { to: '/entry/$entryId', params: { entryId: e.id } };
+}
+
+/**
+ * The swipe of one diary entry (a single row or an opened part of a group): delete, copy and pin only
+ * it (`pin` from `usePinAction`: its food, or a quick entry or estimate saved as an own food first).
+ */
+function entrySwipe(db: UserDb, e: FoodEntry, dragging: boolean, pin: SwipePin | undefined) {
+  return {
+    deleteLabel: `${e.name} löschen`,
+    onDelete: () => void removeEntriesWithUndo(db, [e]),
+    onCopy: () => void copyWithToast(db, 'entry', e.name, [e]),
+    copyLabel: `„${e.name}“ kopieren`,
+    pin,
+    disabled: dragging,
+  };
+}
+
 function EntryRow({
   entry: e,
   date,
   meal,
-  onDelete,
-  onCopy,
-  className,
+  pin,
 }: {
   entry: FoodEntry;
   date: ISODate;
   meal: number;
-  onDelete: () => void;
-  /** Swipe right: copy this entry (also an ingredient of an expanded group, then only it). */
-  onCopy: () => void;
-  className?: string;
+  pin: SwipePin | undefined;
 }) {
+  const db = useDb();
   const { dragging } = useDiaryDrag();
   return (
-    <SwipeToDelete label={`${e.name} löschen`} onDelete={onDelete} onCopy={onCopy} disabled={dragging}>
-      <Link
-        to={e.source === 'quick' ? '/quick-add' : '/entry/$entryId'}
-        params={{ entryId: e.id }}
-        search={e.source === 'quick' ? { date, meal, entryId: e.id } : undefined}
-        className={cn(rowClass, 'select-none', className)}
-        draggable={false}
-      >
-        <EntryRowBody entry={e} />
+    <SwipeRow {...entrySwipe(db, e, dragging, pin)}>
+      <Link {...entryLink(e, date, meal)} className={cn(rowClass, 'select-none')} draggable={false}>
+        <EntryRowBody entry={e} pinned={pin?.pinned} />
       </Link>
-    </SwipeToDelete>
+    </SwipeRow>
   );
 }
 
-/** Content of a single diary row (also in the shared day image): name, brand and amount, nutrients. */
-export function EntryRowBody({ entry: e }: { entry: FoodEntry }) {
+/**
+ * Content of a single diary row (also in the shared day image, never pinned there): name with
+ * `PinMark` when `pinned`, brand and amount, nutrients.
+ */
+export function EntryRowBody({ entry: e, pinned = false }: { entry: FoodEntry; pinned?: boolean }) {
   return (
     <DiaryRowBody
       name={e.name}
+      pinned={pinned}
       detail={[e.brand, entryAmountLabel(e)].filter(Boolean).join(' · ')}
       nutrients={e.nutrients}
     />
@@ -565,17 +682,23 @@ export function EntryRowBody({ entry: e }: { entry: FoodEntry }) {
 /** What `EntryRowBody` shows, from its parts (the drag preview of an entry or a group). */
 export function DiaryRowBody({
   name,
+  pinned = false,
   detail,
   nutrients,
 }: {
   name: ReactNode;
+  /** `PinMark` after the name. */
+  pinned?: boolean;
   detail: ReactNode;
   nutrients: NutrientMap;
 }) {
   return (
     <>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{name}</div>
+        <div className="flex items-center gap-1.5 font-medium">
+          <span className="truncate">{name}</span>
+          {pinned && <PinMark />}
+        </div>
         <div className="truncate text-xs text-muted-foreground">{detail}</div>
       </div>
       <NutrientSummary nutrients={nutrients} />
@@ -583,168 +706,17 @@ export function DiaryRowBody({
   );
 }
 
-/**
- * Content of a group row (also in the shared day image): photo or icon, name, the line below it
- * ("N Zutaten", a toggle in the diary), nutrients.
- */
-export function GroupRowBody({
-  photo,
-  fromPhoto,
-  name,
-  detail,
-  nutrients,
-}: {
-  /** The photo element, or nothing for the icon. */
-  photo?: ReactNode;
-  fromPhoto: boolean;
-  name: ReactNode;
-  detail: ReactNode;
-  nutrients: NutrientMap;
-}) {
-  return (
-    <>
-      {photo}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 font-medium">
-          {photo ? null : fromPhoto ? (
-            <IconCamera className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="aus Foto" />
-          ) : (
-            <IconMealGroup className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="Meal" />
-          )}
-          {name}
-        </div>
-        {detail}
-      </div>
-      <NutrientSummary nutrients={nutrients} />
-    </>
+/** The sign before the name of a group without a photo: from an AI analysis, or a meal. */
+export function MealGroupIcon({ fromPhoto }: { fromPhoto: boolean }) {
+  return fromPhoto ? (
+    <IconCamera className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="aus Foto" />
+  ) : (
+    <IconMealGroup className="size-4 shrink-0 text-muted-foreground" role="img" aria-label="Meal" />
   );
 }
 
 /** kcal and macros of a diary row, in the form chosen under Mehr → Aussehen. */
-function NutrientSummary({ nutrients }: { nutrients: NutrientMap }) {
+export function NutrientSummary({ nutrients }: { nutrients: NutrientMap }) {
   const { diaryMacros } = useAppearance();
   return <MacroSummary nutrients={nutrients} variant={diaryMacros} />;
-}
-
-/**
- * Entries logged together (from a saved meal, or as a named group from an AI analysis): one row.
- * Tapping the row opens the group editor (`/diary-group/$groupId`); only "N Zutaten ⌄" expands the
- * single items. The row is a stretched link with the toggle button above it (a button cannot sit
- * inside a link); swipe and long-press drag still work on the whole row.
- */
-function GroupRow({
-  groupId,
-  name,
-  photoId,
-  entries,
-  nutrients,
-  date,
-  meal,
-  mealId,
-  draggable,
-  onDelete,
-  onCopy,
-}: {
-  groupId: string;
-  name: string;
-  photoId: string | null;
-  entries: FoodEntry[];
-  nutrients: NutrientMap;
-  date: ISODate;
-  meal: number;
-  mealId: string;
-  draggable: boolean;
-  onDelete: (entries: FoodEntry[]) => void;
-  onCopy: (kind: 'entry' | 'group', name: string, entries: FoodEntry[]) => void;
-}) {
-  const [expanded, setExpanded] = useState(() => readExpanded().has(groupId));
-  const { dragging } = useDiaryDrag();
-  function toggle() {
-    setExpanded(!expanded);
-    setGroupExpanded(groupId, !expanded);
-  }
-  const fromPhoto = entries.some((e) => e.source === 'ai');
-  const listId = `group-items-${groupId}`;
-  return (
-    <>
-      {/* Only the group row is draggable (the whole meal moves), not its expanded ingredients. */}
-      <MaybeDraggable
-        enabled={draggable}
-        id={`group:${groupId}`}
-        data={{
-          ids: entries.map((e) => e.id),
-          meal: mealId,
-          name,
-          detail: fmtIngredients(entries.length),
-          nutrients,
-        }}
-      >
-        <SwipeToDelete
-          label={`${name} löschen`}
-          onDelete={() => onDelete(entries)}
-          onCopy={() => onCopy('group', name, entries)}
-          disabled={dragging}
-        >
-          <div className={cn(rowWithLinkClass, 'relative min-h-19 w-full items-start select-none')}>
-            <GroupRowBody
-              photo={
-                photoId && (
-                  <div className="relative size-12 shrink-0">
-                    <MealPhoto photoId={photoId} alt="" className="size-12 rounded-md" placeholder />
-                    <PhotoCount count={entries[0] ? photoIdsOf(entries[0]).length : 0} />
-                  </div>
-                )
-              }
-              fromPhoto={fromPhoto}
-              nutrients={nutrients}
-              name={
-                <Link
-                  to="/diary-group/$groupId"
-                  params={{ groupId }}
-                  search={{ date }}
-                  draggable={false}
-                  className="truncate after:absolute after:inset-0 focus-visible:outline-none"
-                >
-                  {name}
-                </Link>
-              }
-              detail={
-                /* The tap area is the button's ::before, placed on this line (positioned): 72 px from the start
-                  of the line, from its top to the row's bottom, 44 px (the row is 76 px and starts its content at
-                  the top for that), above the stretched link. The name line, the photo and the rest of the row
-                  stay the link (the line itself lets taps through). */
-                <span className="pointer-events-none relative block">
-                  <RowToggle
-                    expanded={expanded}
-                    onToggle={toggle}
-                    controls={listId}
-                    label={`${fmtIngredients(entries.length)} von ${name}`}
-                    className="pointer-events-auto before:absolute before:top-0 before:-bottom-7 before:left-0 before:z-10 before:w-18"
-                  >
-                    {fmtIngredients(entries.length)}
-                  </RowToggle>
-                </span>
-              }
-            />
-          </div>
-        </SwipeToDelete>
-      </MaybeDraggable>
-      {expanded && (
-        <SubRows id={listId} label={`Zutaten von ${name}`}>
-          {entries.map((e) => (
-            <SubRow key={e.id}>
-              <EntryRow
-                entry={e}
-                date={date}
-                meal={meal}
-                onDelete={() => onDelete([e])}
-                onCopy={() => onCopy('entry', e.name, [e])}
-                className={subRowClass}
-              />
-            </SubRow>
-          ))}
-        </SubRows>
-      )}
-    </>
-  );
 }

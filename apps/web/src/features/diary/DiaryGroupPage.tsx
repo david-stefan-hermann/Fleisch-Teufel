@@ -25,6 +25,7 @@ import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
 import { TextField } from '@/components/Field';
@@ -55,11 +56,15 @@ import {
   type GroupDraftItem,
 } from '@/db/groupDraft';
 import { loadPhoto } from '@/db/photos';
+import { groupPin } from '@/db/pins';
 import { IMAGE_PRESETS } from '@/features/ai/image';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { endpoints, errorMessage, OfflineError } from '@/lib/api';
 import { goBackOr } from '@/lib/history';
@@ -75,7 +80,7 @@ interface GroupData {
   /** The name the diary row shows (own name, else the saved meal's). */
   name: string;
   /** Saved meal the group was logged from (also a deleted one), for the photo and "Als Meal speichern". */
-  meal: { name: string; photoId: string | null; deleted: boolean } | null;
+  meal: { id: string; name: string; photoId: string | null; deleted: boolean } | null;
 }
 
 /**
@@ -99,7 +104,9 @@ export function DiaryGroupPage() {
     return {
       entries,
       name: await groupName(db, entries),
-      meal: meal ? { name: meal.name, photoId: meal.photoId ?? null, deleted: meal.deleted } : null,
+      meal: meal
+        ? { id: meal.id, name: meal.name, photoId: meal.photoId ?? null, deleted: meal.deleted }
+        : null,
     };
   }, [db, groupId, date]);
   const draft = useLiveQuery(() => readGroupDraft(db, groupId), [db, groupId]);
@@ -168,6 +175,8 @@ function DiaryGroupForm({
     setScale(1);
     setScaleBase(items);
   };
+  // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
+  const ingredients = useRemoveWithUndo<GroupDraftItem>(draft.items, commitItems);
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
   // Photos taken in this editor, saved with the draft (blobs built once per read, stable keys by `at`).
   const draftPhotos =
@@ -223,11 +232,17 @@ function DiaryGroupForm({
     return true;
   }
 
-  const { busy: saving, run } = useSubmitting();
+  const { busy: saving, run, active } = useSubmitting();
+  // The header pin (D11): the group's saved meal, or saving the group as one (as the row's swipe).
+  const pinIndex = usePinIndex();
+  const pin = usePinAction(pinIndex)(groupPin(entries, meal ?? undefined, data.name));
+  // The ingredient cards copy and pin their food (an estimate by saving an own food for its entry).
+  const swipe = useRowSwipe(pinIndex);
   /** Taking over the changes closes the editor (back to the diary or the diary meal page). */
   async function saveAndClose() {
     if (!(await save())) return;
     leaving.current = true;
+    ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
 
@@ -241,11 +256,13 @@ function DiaryGroupForm({
     }
     notify.success(`„${mealName}“ gespeichert`);
     leaving.current = true;
+    ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
 
   async function remove() {
     await clearGroupDraft(db, draft.groupId);
+    ingredients.dismiss();
     await removeEntriesWithUndo(db, entries, `„${data.name}“ gelöscht`);
     leaving.current = true;
     goBackOr(router.history, 1, back);
@@ -301,6 +318,8 @@ function DiaryGroupForm({
         notify.error('Kein Essen erkannt', { description: result.notes ?? undefined });
         return;
       }
+      // The analysis replaced the ingredients: an older removal has no place to go back to.
+      ingredients.dismiss();
       commit(next.draft);
       setScale(1);
       setScaleBase(next.draft.items);
@@ -338,6 +357,7 @@ function DiaryGroupForm({
               <IconReanalyze aria-hidden />
             </Button>
           )}
+          {pin && <PinToggleButton pin={pin} />}
           <Button
             variant="ghost"
             size="icon"
@@ -352,14 +372,20 @@ function DiaryGroupForm({
             size="icon"
             aria-label="Eintrag löschen"
             disabled={busy || saving}
-            onClick={() => void run(remove)}
+            busy={active === 'delete'}
+            onClick={() => void run(remove, 'delete')}
           >
             <IconDelete className="text-destructive" aria-hidden />
           </Button>
         </>
       }
       footer={
-        <Button size="lg" disabled={!dirty || busy || saving} onClick={() => void run(saveAndClose)}>
+        <Button
+          size="lg"
+          disabled={!dirty || busy || saving}
+          busy={active === 'save'}
+          onClick={() => void run(saveAndClose, 'save')}
+        >
           Änderungen übernehmen
         </Button>
       }
@@ -442,7 +468,8 @@ function DiaryGroupForm({
             onCommit={(next: MealItem) =>
               commitItems(draft.items.map((it, j) => (j === i ? { ...next, entryId: it.entryId } : it)))
             }
-            onRemove={() => commitItems(draft.items.filter((_, j) => j !== i))}
+            onRemove={() => ingredients.remove(i, item.name)}
+            swipe={swipe.item(item, item.entryId)}
           />
         ))}
         <DashedAddButton className="mb-4" onClick={addIngredient}>
@@ -487,11 +514,14 @@ function DiaryGroupForm({
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={async () => {
           await clearGroupDraft(db, draft.groupId);
+          ingredients.dismiss();
           blocker.proceed?.();
         }}
         onSave={async () => {
-          if (await save()) blocker.proceed?.();
-          else blocker.reset?.();
+          if (await save()) {
+            ingredients.dismiss();
+            blocker.proceed?.();
+          } else blocker.reset?.();
         }}
       />
     </Page>

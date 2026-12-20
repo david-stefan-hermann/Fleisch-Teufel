@@ -13,7 +13,7 @@ import {
 import { dmParam, logTargetFor } from '@/lib/meals';
 import { errorMessage, ApiError, OfflineError } from '@/lib/api';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { readExpanded, setGroupExpanded, writeExpanded } from '@/features/diary/expandedGroups';
+import { readExpanded, setGroupExpanded, writeExpanded } from '@/lib/expandedGroups';
 import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft } from '@/features/foods/foodLogDraft';
 import { goBackOr } from '@/lib/history';
 import {

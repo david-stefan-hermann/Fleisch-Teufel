@@ -18,7 +18,9 @@ export const CONTROLS =
  * Every visible control that is smaller than 44 × 44 and whose surroundings (center ± 21 px, 1 px
  * inside a 44 px area) do not hit the control itself, a child, its `after:` area or its label.
  * The center is that of the box together with its absolutely placed `::before`/`::after` areas, so a
- * stretched link (a row title whose `after:inset-0` covers the row) is measured by the row it covers.
+ * stretched link (a row title whose `after:inset-0` covers the row) is measured by the row it covers;
+ * when another control of the row lies over that centre (the parts toggle of `GroupRow`), a 44 × 44
+ * square anywhere in the row that takes the link at its centre, edge middles and corners is enough.
  * A control of 44 × 44 and more is probed at its center, the middle of each edge and each corner
  * (inside its rounding): none of these points may land on the invisible area of another control (an
  * `after:` area reaching into a neighbour). A control drawn on top of it (the X on a tile, a floating
@@ -131,6 +133,9 @@ export function findSmallTargets([selector, root]: readonly [string, string | nu
     if (seen.has(el)) continue;
     seen.add(el);
     if (el.closest('[hidden], [inert]')) continue;
+    // Visually hidden for the keyboard and screen readers only (the copy and pin buttons of `SwipeRow`):
+    // nothing a finger can see or hit.
+    if (el.matches('.sr-only')) continue;
     if (el.closest('[aria-hidden=true]')) {
       // Hidden from a screen reader, so it must not be usable either: a control in there that shows
       // and takes a tap (nothing lies over it, it takes pointer events) is a finding of its own.
@@ -212,7 +217,18 @@ export function findSmallTargets([selector, root]: readonly [string, string | nu
       const hit = document.elementFromPoint(x, y);
       return !!hit && ownedBy(el, hit);
     };
-    if (points.some(([x, y]) => !hits(x, y))) out.push(label);
+    if (!points.some(([x, y]) => !hits(x, y))) continue;
+    // A stretched link (its pseudo area at least 44 × 44) whose row places another control over its
+    // middle (the parts toggle of `GroupRow`, as wide as its words): it passes when a 44 × 44 square
+    // somewhere in its area takes the link at its centre, edge middles and corners (1 px inside).
+    const stretched = right - left >= 44 && bottom - top >= 44 && (r.width < 44 || r.height < 44);
+    const square = (x0: number, y0: number) =>
+      [0, 21, 42].every((dx) => [0, 21, 42].every((dy) => hits(clampX(x0 + 1 + dx), clampY(y0 + 1 + dy))));
+    let found = false;
+    if (stretched)
+      for (let y0 = top; !found && y0 + 44 <= bottom + 0.5; y0 += 4)
+        for (let x0 = left; !found && x0 + 44 <= right + 0.5; x0 += 4) found = square(x0, y0);
+    if (!found) out.push(label);
   }
   return out;
 }

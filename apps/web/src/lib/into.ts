@@ -5,26 +5,34 @@ import type { UseNavigateResult } from '@tanstack/react-router';
  * list of an AI photo analysis under review, or a diary group being edited (its day is the `date`
  * search param). Carried as `?into=meal:<id>` / `ai:<n>` / `group:<id>` through search → food page
  * (and barcode scan), so the normal search UI can be reused. The training search has its own
- * target: a saved training being edited (`?into=training:<id>` on `/exercise` and `/sport/$typeKey`).
+ * targets: a saved training being edited (`?into=training:<id>`) or a logged training package being
+ * edited (`?into=tgroup:<id>`, its day is the `date` search param), both on `/exercise` and `/sport/$typeKey`.
  */
 export type Into =
   | { kind: 'meal'; mealId: string }
   | { kind: 'ai'; localId: number }
   | { kind: 'group'; groupId: string }
-  | { kind: 'training'; templateId: string };
+  | { kind: 'training'; templateId: string }
+  | { kind: 'trainingGroup'; groupId: string };
 
 const MEAL = /^meal:([A-Za-z0-9_-]{1,64})$/;
 const AI = /^ai:(\d{1,9})$/;
 const GROUP = /^group:([A-Za-z0-9_-]{1,64})$/;
 const TRAINING = /^training:([A-Za-z0-9_-]{1,64})$/;
+const TRAINING_GROUP = /^tgroup:([A-Za-z0-9_-]{1,64})$/;
 
-/** A target of the food search (everything but a saved training). */
-export type FoodInto = Exclude<Into, { kind: 'training' }>;
+/** A target of the training search: a saved training or a logged training package. */
+export type TrainingInto = Extract<Into, { kind: 'training' | 'trainingGroup' }>;
+
+/** A target of the food search (everything but the training targets). */
+export type FoodInto = Exclude<Into, TrainingInto>;
+
+const isTrainingInto = (p: Into): p is TrainingInto => p.kind === 'training' || p.kind === 'trainingGroup';
 
 /** The target of the food search in a search param, or null (a training target is no food target). */
 export function parseFoodInto(v: unknown): FoodInto | null {
   const p = parseInto(v);
-  return p && p.kind !== 'training' ? p : null;
+  return p && !isTrainingInto(p) ? p : null;
 }
 
 export function parseInto(v: unknown): Into | null {
@@ -37,6 +45,8 @@ export function parseInto(v: unknown): Into | null {
   if (g) return { kind: 'group', groupId: g[1]! };
   const t = TRAINING.exec(v);
   if (t) return { kind: 'training', templateId: t[1]! };
+  const tg = TRAINING_GROUP.exec(v);
+  if (tg) return { kind: 'trainingGroup', groupId: tg[1]! };
   return null;
 }
 
@@ -50,25 +60,27 @@ export function formatInto(into: Into): string {
       return `group:${into.groupId}`;
     case 'training':
       return `training:${into.templateId}`;
+    case 'trainingGroup':
+      return `tgroup:${into.groupId}`;
   }
 }
 
 /** Router validator helper of the food search: keeps only well-formed food targets. */
 export const intoParam = (v: unknown): string | undefined => {
   const p = parseInto(v);
-  return p && p.kind !== 'training' ? formatInto(p) : undefined;
+  return p && !isTrainingInto(p) ? formatInto(p) : undefined;
 };
 
-/** Router validator helper of the training search: only a saved training. */
+/** Router validator helper of the training search: a saved training or a logged training package. */
 export const trainingIntoParam = (v: unknown): string | undefined => {
   const p = parseInto(v);
-  return p?.kind === 'training' ? formatInto(p) : undefined;
+  return p && isTrainingInto(p) ? formatInto(p) : undefined;
 };
 
-/** The saved training a training search adds to, or null. */
-export const trainingTarget = (v: unknown): string | null => {
+/** What a training search adds to (a saved training or a logged package), or null. */
+export const trainingTarget = (v: unknown): TrainingInto | null => {
   const p = parseInto(v);
-  return p?.kind === 'training' ? p.templateId : null;
+  return p && isTrainingInto(p) ? p : null;
 };
 
 interface HistoryLike {
@@ -116,6 +128,13 @@ export function openTarget(
     void navigate({ to: '/meals/$mealId', params: { mealId: target.mealId }, replace: true });
   else if (target.kind === 'training')
     void navigate({ to: '/trainings/$templateId', params: { templateId: target.templateId }, replace: true });
+  else if (target.kind === 'trainingGroup')
+    void navigate({
+      to: '/diary-training/$groupId',
+      params: { groupId: target.groupId },
+      search: { date },
+      replace: true,
+    });
   else if (target.kind === 'group')
     void navigate({
       to: '/diary-group/$groupId',

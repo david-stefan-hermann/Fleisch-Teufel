@@ -98,6 +98,86 @@ describe('the one spinner', () => {
   });
 });
 
+describe('busy buttons', () => {
+  const BUSY = /useSubmitting takes busy.* See docs\/design-system\.md\.$/;
+  it.each([
+    ['a Button that calls run', '<Button disabled={busy} onClick={() => void run(save)}>x</Button>'],
+    ['a Button that calls run without disabled', '<Button onClick={() => { void run(save); }}>x</Button>'],
+    ['a RowAction that calls x.run', '<RowAction onClick={() => void flow.run(save)}>x</RowAction>'],
+    [
+      'a DashedAddButton that calls run',
+      '<DashedAddButton onClick={() => void run(add)}>x</DashedAddButton>',
+    ],
+    [
+      'a submit button disabled by saving',
+      '<Button type="submit" form="f" disabled={!valid || saving}>x</Button>',
+    ],
+  ])('refuses %s without busy', async (_name, body) => {
+    expect((await errors(jsx(body))).some((m) => BUSY.test(m))).toBe(true);
+  });
+
+  it.each([
+    ['busy', '<Button disabled={!valid} busy={busy} onClick={() => void run(save)}>x</Button>'],
+    [
+      'busy of its key',
+      "<Button disabled={busy} busy={active === 'delete'} onClick={() => void run(remove, 'delete')}>x</Button>",
+    ],
+    [
+      'a cancel button beside it',
+      '<Button variant="outline" disabled={busy} onClick={onClose}>Abbrechen</Button>',
+    ],
+    ['a submit button with busy', '<Button type="submit" form="f" disabled={!valid} busy={busy}>x</Button>'],
+  ])('lets %s through', async (_name, body) => {
+    expect((await errors(jsx(body))).filter((m) => BUSY.test(m))).toEqual([]);
+  });
+});
+
+describe('one group row', () => {
+  const GROUP = /opens its parts is GroupRow.* See docs\/design-system\.md\.$/;
+  it.each([
+    [
+      'a RowButton that toggles with a hand-placed chevron',
+      `import { IconExpand } from '@/components/icons';\nimport { RowButton } from '@/components/tappable';\n${jsx(
+        '<RowButton onClick={toggle}>2 Aktivitäten<IconExpand className="size-4" aria-hidden /></RowButton>',
+      )}`,
+    ],
+    ['IconCollapse', `import { IconCollapse } from '@/components/icons';\n${jsx('<IconCollapse />')}`],
+    ['icons.IconExpand', `import * as icons from '@/components/icons';\n${jsx('<icons.IconExpand />')}`],
+    [
+      'IconExpand under another name',
+      `import { IconExpand as Down } from '@/components/icons';\n${jsx('<Down />')}`,
+    ],
+  ])('refuses %s in a page file', async (_name, code) => {
+    expect((await errors(code)).some((m) => GROUP.test(m))).toBe(true);
+  });
+
+  it('lets a page take GroupRow and the other icons', async () => {
+    const code = `import { GroupPart, GroupRow } from '@/components/GroupRow';\nimport { IconAdd } from '@/components/icons';\n${jsx(
+      '<GroupRow id="g" to={{ to: "/" }} title="t" partsText="2 Zutaten" partsNoun="Zutaten" value={<IconAdd aria-hidden />} swipe={{}}><GroupPart to={{ to: "/" }} swipe={{}}>x</GroupPart></GroupRow>',
+    )}`;
+    expect(await errors(code)).toEqual([]);
+  });
+
+  it('the library draws the chevron (GroupRow, DisclosureRow)', async () => {
+    const code = `import { IconExpand } from '@/components/icons';\n${jsx('<IconExpand className="size-3.5" />')}`;
+    expect(await errors(code, LIBRARY)).toEqual([]);
+  });
+
+  it('each diary row takes only the row class it needs', async () => {
+    const helper = (name: string) =>
+      `import { ${name} } from '@/components/tappable';\nexport const c = ${name};\n`;
+    const TAPPABLE_HELPERS = /Use the component: ItemRow/;
+    const refused = async (name: string, file: string) =>
+      (await errors(helper(name), `apps/web/src/features/${file}`)).some((m) => TAPPABLE_HELPERS.test(m));
+    expect(await refused('rowClass', 'diary/ExerciseCard.tsx')).toBe(false);
+    expect(await refused('rowWithLinkClass', 'diary/ExerciseCard.tsx')).toBe(true);
+    expect(await refused('rowWithLinkClass', 'diary/MealCard.tsx')).toBe(true);
+    expect(await refused('rowWithLinkClass', 'steps/StepsRow.tsx')).toBe(false);
+    expect(await refused('rowClass', 'steps/StepsRow.tsx')).toBe(true);
+    expect(await refused('rowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
+  });
+});
+
 describe('the library itself may use raw elements', () => {
   it('turns the busy icon in components/ (Spinner)', async () => {
     const code = `import { IconBusy } from '@/components/icons';\n${jsx('<IconBusy className="animate-spin" />')}`;

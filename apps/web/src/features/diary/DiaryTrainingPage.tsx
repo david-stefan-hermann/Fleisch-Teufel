@@ -1,0 +1,385 @@
+import { formatDuration, metFor, type CustomExerciseType, type ExerciseEntry } from '@ft/shared';
+import {
+  useBlocker,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch,
+  type ShouldBlockFn,
+} from '@tanstack/react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { IconDelete, IconSaveForReuse } from '@/components/icons';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { notify } from '@/lib/notify';
+import { useDb } from '@/app/session';
+import { ConflictBanner } from '@/components/ConflictBanner';
+import { DashedAddButton } from '@/components/tappable';
+import { DiscardDialog } from '@/components/DiscardDialog';
+import { NotFoundPage } from '@/components/NotFoundPage';
+import { PinToggleButton } from '@/components/PinToggleButton';
+import { Page, Section } from '@/components/Page';
+import { Button } from '@/components/ui/button';
+import { groupVersion } from '@/db/groupDraft';
+import { trainingGroupPin } from '@/db/pins';
+import {
+  clearTrainingGroupDraft,
+  draftFromTrainingEntries,
+  isTrainingGroupDirty,
+  isTrainingGroupDraftStale,
+  itemKcal,
+  readTrainingGroupDraft,
+  saveTrainingGroupAsTraining,
+  saveTrainingGroupDraft,
+  trainingGroupEntries,
+  writeTrainingGroupDraft,
+  type TrainingGroupDraft,
+  type TrainingGroupDraftItem,
+} from '@/db/trainingGroupDraft';
+import { SaveTrainingDialog, type SaveTrainingMode } from '@/features/exercise/SaveTrainingDialog';
+import { describe, entryTypeOption } from '@/features/exercise/training';
+import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
+import { TrainingRow } from '@/features/exercise/TrainingRow';
+import { useSettings, useTrainingWeight } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useRowSwipe } from '@/hooks/useRowSwipe';
+import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { useSubmitting } from '@/hooks/useSubmitting';
+import { fmt0 } from '@/lib/format';
+import { goBackOr } from '@/lib/history';
+import { formatInto, rememberIntoStart } from '@/lib/into';
+import { removeTrainingsWithUndo, trainingGroupTitle } from './ExerciseCard';
+
+interface TrainingGroupData {
+  entries: ExerciseEntry[];
+  /** What the diary row is called: the saved training's current name, else the sports. */
+  title: string;
+  /** Saved training the package was logged from (also a deleted one), for "Als Training speichern". */
+  template: { name: string; deleted: boolean } | null;
+}
+
+/**
+ * Editor of one logged training package (the activities logged together from a saved training, one
+ * `groupId`), the training counterpart of `DiaryGroupPage`: duration, intensity, kcal and note per
+ * activity, remove activities, add one through the training search (`into=tgroup:<id>`). It changes
+ * only these diary entries, never the saved training. Nothing is written until "Änderungen
+ * übernehmen"; the draft lives in `kv` (see `db/trainingGroupDraft.ts`) and leaving with changes asks
+ * first. The save icon ("Als Training speichern", `SaveTrainingDialog`)
+ * keeps what the editor shows as a saved training (updating the one the package came from, or a new
+ * one) and attaches the entries to it.
+ */
+export function DiaryTrainingPage() {
+  const { groupId } = useParams({ from: '/authed/diary-training/$groupId' });
+  const { date } = useSearch({ from: '/authed/diary-training/$groupId' });
+  const db = useDb();
+  const data = useLiveQuery(async (): Promise<TrainingGroupData> => {
+    const entries = await trainingGroupEntries(db, groupId, date);
+    const templateId = entries.find((e) => e.templateId)?.templateId ?? null;
+    const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
+    return {
+      entries,
+      title: trainingGroupTitle(
+        templateId,
+        entries,
+        template ? new Map([[template.id, template.name]]) : undefined,
+      ),
+      template: template ? { name: template.name, deleted: template.deleted } : null,
+    };
+  }, [db, groupId, date]);
+  const draft = useLiveQuery(() => readTrainingGroupDraft(db, groupId), [db, groupId]);
+  // Own sports read here: a row's sport (and its MET on an intensity change) needs them.
+  const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
+  // The weight of the package's day (F3), read before the rows compute with it.
+  const dayWeight = useTrainingWeight(date);
+  // The entries changed since the draft started (another device). A draft without own changes is just
+  // old and dropped; one with changes gets the conflict banner in the form.
+  const entries = data?.entries ?? [];
+  const stale = !!draft && entries.length > 0 && isTrainingGroupDraftStale(draft, entries);
+  const conflict = stale && isTrainingGroupDirty(draft, entries);
+  useEffect(() => {
+    if (stale && !conflict) void clearTrainingGroupDraft(db, groupId);
+  }, [stale, conflict, db, groupId]);
+
+  // Mount only once everything answered, or the form would start from the entries and miss the draft.
+  // Read from the device: nothing while it reads.
+  if (data === undefined || draft === undefined || customTypes === undefined || !dayWeight) return null;
+  if (data.entries.length === 0) return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
+  if (stale && !conflict) return null;
+  return (
+    <DiaryTrainingForm
+      // Without a draft the form follows the entries; with one it keeps its base until the person decides.
+      key={`${groupId}:${draft ? (draft.baseUpdatedAt ?? 'draft') : groupVersion(data.entries)}`}
+      data={data}
+      customTypes={customTypes}
+      dayWeight={dayWeight}
+      initial={draft ?? draftFromTrainingEntries(data.entries)}
+      conflict={
+        conflict
+          ? {
+              reload: () => void clearTrainingGroupDraft(db, groupId),
+              keep: () =>
+                void writeTrainingGroupDraft(db, { ...draft, baseUpdatedAt: groupVersion(data.entries) }),
+            }
+          : null
+      }
+    />
+  );
+}
+
+/** Whether an activity still has the duration and intensity it was logged with (its stored values count). */
+const keepsStored = (item: TrainingGroupDraftItem) =>
+  !!item.stored && item.minutes === item.stored.minutes && item.intensity === item.stored.intensity;
+
+function DiaryTrainingForm({
+  data,
+  customTypes,
+  dayWeight,
+  initial,
+  conflict,
+}: {
+  data: TrainingGroupData;
+  customTypes: readonly CustomExerciseType[];
+  /** `trainingWeight` of the package's day. */
+  dayWeight: { kg: number; standard: boolean };
+  initial: TrainingGroupDraft;
+  conflict: { reload: () => void; keep: () => void } | null;
+}) {
+  const { entries, template, title } = data;
+  const db = useDb();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const settings = useSettings();
+  const [draft, setDraft] = useState(initial);
+  /** Write-through: local state for smooth typing, the `kv` draft for surviving navigation. */
+  const commit = (next: TrainingGroupDraft) => {
+    setDraft(next);
+    void writeTrainingGroupDraft(db, next);
+  };
+  const commitItems = (items: TrainingGroupDraftItem[]) => commit({ ...draft, items });
+  const updateItem = (i: number, patch: Partial<TrainingGroupDraftItem>) =>
+    commitItems(draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
+  // The trash of an activity: gone at once, "Rückgängig" puts it back at its place.
+  const activities = useRemoveWithUndo<TrainingGroupDraftItem>(draft.items, commitItems);
+  // One activity open at a time: back from "Aktivität hinzufügen" the new one (the last, without an
+  // entry yet), else the first.
+  const [open, setOpen] = useState<number | null>(
+    initial.items.at(-1)?.entryId === null ? initial.items.length - 1 : 0,
+  );
+  const dirty = isTrainingGroupDirty(draft, entries);
+  // Every activity needs a duration; typed kcal within the limit.
+  const valid = draft.items.length > 0 && draft.items.every((i) => !!i.minutes && validOwnKcal(i.own));
+  // Set right before leaving after a save or delete: the entries still show the old state then.
+  const leaving = useRef(false);
+  const into = formatInto({ kind: 'trainingGroup', groupId: draft.groupId });
+  // The way through the training search keeps the draft, so it does not count as leaving.
+  const shouldBlockFn = useCallback<ShouldBlockFn>(
+    ({ next }) =>
+      !leaving.current &&
+      dirty &&
+      !(
+        (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
+        (next.search as { into?: string }).into === into
+      ),
+    [dirty, into],
+  );
+  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
+
+  const dayKg = dayWeight.kg;
+  const totalKcal = draft.items.reduce((s, i) => s + itemKcal(i, dayKg), 0);
+  const totalMinutes = draft.items.reduce((s, i) => s + (i.minutes ?? 0), 0);
+  const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
+
+  async function save(): Promise<boolean> {
+    const ok = await saveTrainingGroupDraft(db, draft);
+    if (!ok) {
+      notify.error('Den Eintrag gibt es nicht mehr');
+      return false;
+    }
+    notify.success('Änderungen übernommen');
+    return true;
+  }
+
+  const { busy: saving, run, active } = useSubmitting();
+  // The header pin (D11), as on the meal group page: the package's saved training, or restoring it.
+  const templateId = entries.find((e) => e.templateId)?.templateId;
+  const pinIndex = usePinIndex();
+  // The activity rows copy and pin their sport, as the training editor's (the copy says the day's kcal).
+  const swipe = useRowSwipe(pinIndex, { weightKg: dayWeight.kg });
+  const pin = usePinAction(pinIndex)(
+    trainingGroupPin(entries, template && templateId ? { id: templateId, ...template } : undefined, title),
+  );
+  /** Taking over the changes closes the editor (back to the diary). */
+  async function saveAndClose() {
+    if (!(await save())) return;
+    leaving.current = true;
+    activities.dismiss();
+    goBackOr(router.history, 1, back);
+  }
+
+  const [saveTrainingOpen, setSaveTrainingOpen] = useState(false);
+  /** "Als Training speichern": the draft becomes a saved training, the entries take it over; then the editor closes. */
+  async function saveAsTraining(name: string, mode: SaveTrainingMode) {
+    const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
+    if (templateId === null) {
+      notify.error('Den Eintrag gibt es nicht mehr');
+      return;
+    }
+    notify.success(`„${name}“ gespeichert`);
+    leaving.current = true;
+    activities.dismiss();
+    goBackOr(router.history, 1, back);
+  }
+
+  async function remove() {
+    await clearTrainingGroupDraft(db, draft.groupId);
+    activities.dismiss();
+    await removeTrainingsWithUndo(db, entries, `„${title}“`);
+    leaving.current = true;
+    goBackOr(router.history, 1, back);
+  }
+
+  function addActivity() {
+    rememberIntoStart(router.history);
+    void navigate({ to: '/exercise', search: { date: draft.date, into } });
+  }
+
+  const marks = (item: TrainingGroupDraftItem) =>
+    [
+      !keepsStored(item) && dayWeight.standard && 'Standardgewicht',
+      settings?.addExerciseCalories === false && 'nicht angerechnet',
+    ].filter((m): m is string => !!m);
+
+  return (
+    <Page
+      title={title}
+      back="/"
+      withTabBar={false}
+      actions={
+        <>
+          {pin && <PinToggleButton pin={pin} />}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Als Training speichern"
+            disabled={!valid || saving}
+            onClick={() => setSaveTrainingOpen(true)}
+          >
+            <IconSaveForReuse aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Training löschen"
+            disabled={saving}
+            busy={active === 'delete'}
+            onClick={() => void run(remove, 'delete')}
+          >
+            <IconDelete className="text-destructive" aria-hidden />
+          </Button>
+        </>
+      }
+      footer={
+        <Button
+          size="lg"
+          disabled={!dirty || !valid || saving}
+          busy={active === 'save'}
+          onClick={() => void run(saveAndClose, 'save')}
+        >
+          Änderungen übernehmen
+        </Button>
+      }
+    >
+      {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
+      <Section
+        title="Aktivitäten"
+        subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}
+        meta={<span>{fmt0(totalKcal)} kcal</span>}
+      >
+        <ul className="divide-y divide-border/70">
+          {draft.items.map((item, i) => {
+            // The sport as the entry knows it (a deleted own sport keeps its name and MET, intensity locked).
+            const type = entryTypeOption(item, customTypes);
+            const kept = keepsStored(item) ? item.stored : null;
+            // A deleted own sport neither copies nor pins (as in the training editor).
+            const live = !type.custom || customTypes.some((t) => t.id === type.key);
+            return (
+              <li key={item.entryId ?? `new-${i}`}>
+                <TrainingRow
+                  title={type.name}
+                  detail={describe(null, item.minutes ?? 0, item.intensity, item.note.trim() || null)}
+                  kcal={itemKcal(item, dayKg)}
+                  open={open === i}
+                  onToggle={() => setOpen(open === i ? null : i)}
+                  removeKind="delete"
+                  removeDisabled={draft.items.length === 1}
+                  onRemove={() => {
+                    setOpen(null);
+                    activities.remove(i, type.name);
+                  }}
+                  {...(live &&
+                    item.minutes &&
+                    swipe.activity(type, {
+                      minutes: item.minutes,
+                      intensity: item.intensity,
+                      note: item.note,
+                    }))}
+                >
+                  <TrainingFields
+                    name={type.name}
+                    intensity={item.intensity}
+                    onIntensityChange={(intensity) =>
+                      updateItem(i, { intensity, met: metFor(type, intensity) })
+                    }
+                    intensityDisabled={type.custom}
+                    minutes={item.minutes}
+                    onMinutesChange={(minutes) => updateItem(i, { minutes })}
+                    note={item.note}
+                    onNoteChange={(note) => updateItem(i, { note })}
+                    kcal={
+                      <TrainingKcal
+                        computed={itemKcal({ ...item, own: null }, dayKg)}
+                        own={item.own}
+                        onOwnChange={(own) => updateItem(i, { own })}
+                        met={kept ? kept.met : item.met}
+                        weightKg={kept ? kept.weightKg : dayKg}
+                        minutes={item.minutes}
+                        marks={marks(item)}
+                      />
+                    }
+                  />
+                </TrainingRow>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="px-4 pt-1 pb-4">
+          <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
+        </div>
+      </Section>
+      <SaveTrainingDialog
+        open={saveTrainingOpen}
+        onOpenChange={setSaveTrainingOpen}
+        existing={template && !template.deleted ? { name: template.name } : null}
+        defaultName={title}
+        onConfirm={saveAsTraining}
+      />
+      <DiscardDialog
+        open={blocker.status === 'blocked'}
+        name={title}
+        apply
+        canSave={valid}
+        onKeepEditing={() => blocker.reset?.()}
+        onDiscard={async () => {
+          await clearTrainingGroupDraft(db, draft.groupId);
+          activities.dismiss();
+          blocker.proceed?.();
+        }}
+        onSave={async () => {
+          if (await save()) {
+            activities.dismiss();
+            blocker.proceed?.();
+          } else blocker.reset?.();
+        }}
+      />
+    </Page>
+  );
+}

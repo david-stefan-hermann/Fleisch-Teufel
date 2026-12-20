@@ -297,7 +297,32 @@ const GUARD_SPINNER = [
     'MemberExpression[property.name="IconBusy"]',
   ].map((selector) => ({ selector, message: SPINNER_MESSAGE })),
 ];
+// Busy buttons (2026-12-20): a button whose tap runs through useSubmitting shows that it works. Caught: a
+// Button, RowAction, SectionTextAction or DashedAddButton without a `busy` prop whose onClick calls `run(…)`
+// (or `x.run(…)`) anywhere inside it, and a submit button (`type="submit"`) whose `disabled` names busy,
+// saving or logging. Not caught: an onClick that calls a function which calls run, and controls without
+// a busy look (rows, tiles, chips, menu items, text links).
+const BUSY_BUTTONS = '/^(Button|RowAction|SectionTextAction|DashedAddButton)$/';
+const BUSY_MESSAGE = `A button that runs through useSubmitting takes busy (busy={busy}, or busy={active === 'key'} when several share one guard; the others disabled={busy}).${DOC}`;
+const GUARD_BUSY = [
+  // esquery's `:has(> a b)` matches nothing: the attribute is found by a plain descendant search.
+  `JSXOpeningElement[name.name=${BUSY_BUTTONS}]:has(JSXAttribute[name.name="onClick"] CallExpression:matches([callee.name="run"], [callee.property.name="run"])):not(:has(> JSXAttribute[name.name="busy"]))`,
+  `JSXOpeningElement[name.name=${BUSY_BUTTONS}]:has(> JSXAttribute[name.name="type"][value.value="submit"]):has(JSXAttribute[name.name="disabled"] Identifier[name=/^(busy|saving|logging)$/]):not(:has(> JSXAttribute[name.name="busy"]))`,
+].map((selector) => ({ selector, message: BUSY_MESSAGE }));
+// One group row (plan 2026-12-trainingspaket-seite.md, block 5): the chevrons that open and close something
+// live in the library (GroupRow, ItemRow, TrainingRow, DisclosureRow, SectionToggle, Select,
+// HeaderMealPicker). A page that imports one is assembling such a row by hand (a RowButton that toggles
+// with a hand-placed arrow). Named imports and `icons.IconExpand` are refused; the gallery's grid of every
+// icon reads the namespace without naming them.
+const GROUP_MESSAGE = `A row that opens its parts is GroupRow (a diary group); a row that opens its fields ItemRow expanded or TrainingRow; a disclosure DisclosureRow or SectionToggle. The chevrons live in the library.${DOC}`;
+const GUARD_GROUPS = [
+  'ImportDeclaration[source.value=/components\\x2Ficons$/] > ImportSpecifier[imported.name=/^Icon(Expand|Collapse)$/]',
+  'JSXMemberExpression[property.name=/^Icon(Expand|Collapse)$/]',
+  'MemberExpression[property.name=/^Icon(Expand|Collapse)$/]',
+].map((selector) => ({ selector, message: GROUP_MESSAGE }));
 const GUARDS = {
+  busy: GUARD_BUSY,
+  groups: GUARD_GROUPS,
   layers: GUARD_LAYERS,
   rows: GUARD_ROWS,
   headings: GUARD_HEADINGS,
@@ -379,8 +404,7 @@ const FEATURE_ONLY = [
 ];
 const TEXTAREA = ui('textarea', 'Use TextAreaField (or HintField for an analysis hint).');
 // Class helpers of components/tappable are the insides of rows and targets (M4): a page takes the
-// component. The diary rows that draw their own row (EntryRowBody, drag and swipe) keep the row classes.
-const ROW_CLASSES = ['rowClass', 'rowWithLinkClass'];
+// component. The diary rows that draw their own row keep the one row class they need (DIARY_ROWS).
 const tappableHelpers = (allowed = []) => ({
   regex: mod('components/tappable'),
   importNames: [
@@ -410,15 +434,17 @@ const featureImports = ({ textarea = false, helpers = [] } = {}) => [
 
 // Files of features/ and app/ under the full rules (H3: modules without JSX hold class strings too).
 const PAGE_FILES = ['apps/web/src/features/**/*.{ts,tsx}', 'apps/web/src/app/**/*.{ts,tsx}'];
-// The diary rows that draw their own row (see ROW_CLASSES).
-const DIARY_ROWS = [
-  'apps/web/src/features/diary/MealCard.tsx',
-  'apps/web/src/features/diary/ExerciseCard.tsx',
-  'apps/web/src/features/diary/DiaryDnd.tsx',
-  'apps/web/src/features/diary/PendingAnalysisRow.tsx',
-  'apps/web/src/features/diary/share/DayShareImage.tsx',
-  'apps/web/src/features/steps/StepsRow.tsx',
-];
+// The diary rows that draw their own row, each with the row class it may take: `rowClass` for a single
+// entry's link (`EntryRowBody`, `ExerciseRowBody`), the drag overlay and the day image; `rowWithLinkClass`
+// for a row with a stretched link and a second target (steps, a pending analysis). Group rows are GroupRow.
+const DIARY_ROWS = {
+  'apps/web/src/features/diary/MealCard.tsx': ['rowClass'],
+  'apps/web/src/features/diary/ExerciseCard.tsx': ['rowClass'],
+  'apps/web/src/features/diary/DiaryDnd.tsx': ['rowClass'],
+  'apps/web/src/features/diary/share/DayShareImage.tsx': ['rowClass'],
+  'apps/web/src/features/diary/PendingAnalysisRow.tsx': ['rowWithLinkClass'],
+  'apps/web/src/features/steps/StepsRow.tsx': ['rowWithLinkClass'],
+};
 // The assistant's own figure is a control of its own: its buttons are the figure (drag, record, the
 // side buttons), drawn by its stylesheet; it gets only the rules every component file gets.
 const ASSISTANT_BUTTON = 'apps/web/src/features/assistant/AssistantButton.tsx';
@@ -525,10 +551,10 @@ export default tseslint.config(
     files: [file],
     rules: { 'no-restricted-syntax': ['error', ...PAGE_RULES, ...ICON_SIZES, ...guards(skip)] },
   })),
-  {
-    files: DIARY_ROWS,
-    rules: { 'no-restricted-imports': featureImports({ helpers: ROW_CLASSES }) },
-  },
+  ...Object.entries(DIARY_ROWS).map(([file, helpers]) => ({
+    files: [file],
+    rules: { 'no-restricted-imports': featureImports({ helpers }) },
+  })),
   {
     // The week strip's day is a dense grid cell of its own kind (data-tap-exempt="grid").
     files: ['apps/web/src/features/diary/WeekStrip.tsx'],

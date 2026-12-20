@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { MealPhoto } from '@/components/MealPhoto';
+import { SavedPicture } from '@/components/SavedPicture';
 import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
 import { Page, Section, SectionTextAction } from '@/components/Page';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ export function TrashPage() {
   const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
   const revealed = useRevealed();
   const today = useToday();
-  const { run, busy } = useSubmitting();
+  const { run, busy, active } = useSubmitting();
   const [query, setQuery] = useState('');
   /** The rows "Endgültig löschen" asks about (fixed when the dialog opens, kept while it closes). */
   const [purging, setPurging] = useState<TrashItem[]>([]);
@@ -152,7 +152,12 @@ export function TrashPage() {
   const empty = (title: string) => (searching ? 'Keine Treffer' : title);
 
   const restoreAction = (label: string, restore: () => Promise<void>) => (
-    <RowAction disabled={busy} onClick={() => void run(restore)} aria-label={label}>
+    <RowAction
+      disabled={busy}
+      busy={active === label}
+      onClick={() => void run(restore, label)}
+      aria-label={label}
+    >
       Wiederherstellen
     </RowAction>
   );
@@ -233,7 +238,7 @@ export function TrashPage() {
               <ItemRow
                 wrapTitle
                 key={m.id}
-                leading={<MealPhoto photoId={m.photoId} alt="" className="size-12 rounded-md" />}
+                leading={<SavedPicture kind="meal" photoId={m.photoId} alt="" />}
                 title={m.name}
                 subtitle={
                   <TrashLines detail={fmtIngredients(m.items.length)} updatedAt={m.updatedAt} today={today} />
@@ -252,6 +257,7 @@ export function TrashPage() {
               <ItemRow
                 wrapTitle
                 key={t.id}
+                leading={<SavedPicture kind="training" photoId={t.photoId} alt="" />}
                 title={t.name}
                 subtitle={
                   <TrashLines

@@ -15,12 +15,13 @@ const sameOriginFetch = (path: string, init?: RequestInit) =>
 
 /**
  * Adds what the image needs beyond the diary's own data: names and photos of the saved meals of its
- * groups and the first photo of every group as a data URL (an object URL could be gone before the
+ * groups, the saved trainings' names and pictures, and the first photo of every group and the photo
+ * of every saved training as a data URL (an object URL could be gone before the
  * rasterizer fetches it). A photo that cannot be loaded shows the placeholder.
  */
 export async function collectShareData(
   db: UserDb,
-  base: Omit<DayShareData, 'savedMeals' | 'photos' | 'savedTrainings'>,
+  base: Omit<DayShareData, 'savedMeals' | 'photos' | 'savedTrainings' | 'trainingPictures'>,
 ): Promise<DayShareData> {
   const groups = base.parts.food
     ? groupDiaryEntries(base.meals.flatMap((m) => m.entries)).filter((r) => r.kind === 'group')
@@ -28,13 +29,25 @@ export async function collectShareData(
   const mealIds = [...new Set(groups.map((g) => g.mealId).filter((id): id is string => !!id))];
   const meals = mealIds.length ? await db.meals.bulkGet(mealIds) : [];
   const savedMeals = new Map(
-    meals.filter((m) => !!m).map((m) => [m.id, { name: m.name, photoId: m.photoId ?? null }]),
+    meals
+      .filter((m) => !!m)
+      .map((m) => [m.id, { name: m.name, photoId: m.photoId ?? null, deleted: m.deleted }]),
   );
   const photoIds = new Set<string>();
   for (const g of groups) {
     const id = g.entries[0]?.photoId || (g.mealId && savedMeals.get(g.mealId)?.photoId);
     if (id) photoIds.add(id);
   }
+  const trainingIds = base.parts.training
+    ? [...new Set(base.exercises.map((e) => e.templateId).filter((id): id is string => !!id))]
+    : [];
+  const trainings = (trainingIds.length ? await db.exerciseTemplates.bulkGet(trainingIds) : []).filter(
+    (t) => !!t,
+  );
+  const savedTrainings = new Map(trainings.map((t) => [t.id, t.name]));
+  // The pictures of saved trainings that still exist, like the diary rows.
+  const trainingPictures = new Map(trainings.filter((t) => !t.deleted).map((t) => [t.id, t.photoId ?? null]));
+  for (const id of trainingPictures.values()) if (id) photoIds.add(id);
   const photos = new Map<string, string>();
   await Promise.all(
     [...photoIds].map(async (id) => {
@@ -46,12 +59,7 @@ export async function collectShareData(
       }
     }),
   );
-  const trainingIds = base.parts.training
-    ? [...new Set(base.exercises.map((e) => e.templateId).filter((id): id is string => !!id))]
-    : [];
-  const trainings = trainingIds.length ? await db.exerciseTemplates.bulkGet(trainingIds) : [];
-  const savedTrainings = new Map(trainings.filter((t) => !!t).map((t) => [t.id, t.name]));
-  return { ...base, savedMeals, photos, savedTrainings };
+  return { ...base, savedMeals, photos, savedTrainings, trainingPictures };
 }
 
 function dataUrl(blob: Blob): Promise<string> {

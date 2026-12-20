@@ -11,6 +11,7 @@ import {
   quickEntryTitle,
   rescaleItem,
   scaleNutrients,
+  trainingWeight,
   uuidv7,
   type AiAnalysisResult,
   type ExerciseEntry,
@@ -205,6 +206,18 @@ export async function saveExercise(
 }
 
 /**
+ * The weight a training's computed kcal use on a date (`trainingWeight` over the live weights), read
+ * inside the caller's transaction when it includes `weightEntries`.
+ */
+export async function readTrainingWeight(
+  db: UserDb,
+  date: ISODate,
+): Promise<{ kg: number; standard: boolean }> {
+  const weights = await db.weightEntries.filter((w) => !w.deleted).toArray();
+  return trainingWeight(weights, date);
+}
+
+/**
  * A training to log: the fields of an `ExerciseEntry` without ids, date and times. Newer optional
  * fields may be left out (filled with null here, like `NewFoodEntry`).
  */
@@ -280,29 +293,47 @@ export async function reorderTrainings(
   date: ISODate,
   orderedKeys: readonly string[],
 ): Promise<string[]> {
-  return db.transaction('rw', [db.exerciseEntries, db.outbox], async () => {
-    const live = (await db.exerciseEntries.where('date').equals(date).toArray()).filter(
-      (e) => !e.deleted && !isStepsEntry(e),
-    );
-    const rows = groupTrainingEntries(live);
-    const previous = rows.map(trainingRowKey);
-    if (rows.length === 0) return previous;
-    const byKey = new Map(rows.map((r) => [trainingRowKey(r), r]));
-    const ordered: TrainingRow<ExerciseEntry>[] = [];
-    for (const key of orderedKeys) {
-      const row = byKey.get(key);
-      if (!row) continue;
-      ordered.push(row);
-      byKey.delete(key);
-    }
-    ordered.push(...byKey.values());
-    const base = Math.min(...live.map((e) => e.loggedAt));
-    const entries = ordered.flatMap((r) => (r.kind === 'entry' ? [r.entry] : r.entries));
-    for (const [i, e] of entries.entries()) {
-      if (e.loggedAt !== base + i) await patchRecord(db, 'exerciseEntries', e.id, { loggedAt: base + i });
-    }
-    return previous;
-  });
+  return db.transaction('rw', [db.exerciseEntries, db.outbox], () =>
+    renumberTrainingDay(db, date, orderedKeys),
+  );
+}
+
+/**
+ * The renumbering of `reorderTrainings` without its own transaction: call it inside one that writes
+ * `exerciseEntries` and `outbox` (also used after activities were added to a package). Returns the
+ * previous key order.
+ */
+export async function renumberTrainingDay(
+  db: UserDb,
+  date: ISODate,
+  orderedKeys: readonly string[],
+): Promise<string[]> {
+  const live = await liveTrainings(db, date);
+  const rows = groupTrainingEntries(live);
+  const previous = rows.map(trainingRowKey);
+  if (rows.length === 0) return previous;
+  const byKey = new Map(rows.map((r) => [trainingRowKey(r), r]));
+  const ordered: TrainingRow<ExerciseEntry>[] = [];
+  for (const key of orderedKeys) {
+    const row = byKey.get(key);
+    if (!row) continue;
+    ordered.push(row);
+    byKey.delete(key);
+  }
+  ordered.push(...byKey.values());
+  const base = Math.min(...live.map((e) => e.loggedAt));
+  const entries = ordered.flatMap((r) => (r.kind === 'entry' ? [r.entry] : r.entries));
+  for (const [i, e] of entries.entries()) {
+    if (e.loggedAt !== base + i) await patchRecord(db, 'exerciseEntries', e.id, { loggedAt: base + i });
+  }
+  return previous;
+}
+
+/** The live trainings of a day without its steps (the training card's rows). */
+export async function liveTrainings(db: UserDb, date: ISODate): Promise<ExerciseEntry[]> {
+  return (await db.exerciseEntries.where('date').equals(date).toArray()).filter(
+    (e) => !e.deleted && !isStepsEntry(e),
+  );
 }
 
 /** The fields of a saved training from its activities: activity 1 in the flat fields, the rest in `extraItems`. */
@@ -319,10 +350,13 @@ function trainingFields(items: readonly TrainingItem[]) {
   };
 }
 
-/** Saves a training for reuse ("gespeichertes Training") with one or more activities; returns its id. */
+/**
+ * Saves a training for reuse ("gespeichertes Training") with one or more activities and an optional
+ * photo; returns its id. A new saved training is never pinned (pins go through `db/pins.ts`).
+ */
 export async function saveTraining(
   db: UserDb,
-  data: { name: string; items: readonly TrainingItem[]; pinned?: boolean | null },
+  data: { name: string; items: readonly TrainingItem[]; photoId?: string | null },
   /** The id of a new training whose draft already has one ("Neues Training"). */
   id: string = uuidv7(),
 ): Promise<string> {
@@ -330,26 +364,27 @@ export async function saveTraining(
     id,
     name: data.name.trim().slice(0, 80),
     ...trainingFields(data.items),
-    pinned: data.pinned ? true : null,
+    pinned: null,
+    photoId: data.photoId ?? null,
   });
   return id;
 }
 
 /**
- * Changes a saved training: name, activities and pin, each only when given. False when it is gone
- * (deleted meanwhile, also on another device).
+ * Changes a saved training: name, activities and photo, each only when given. The pin is never touched
+ * here (`setPinned` in `db/pins.ts`). False when it is gone (deleted meanwhile, also on another device).
  */
 export async function updateTraining(
   db: UserDb,
   id: string,
-  patch: { name?: string; items?: readonly TrainingItem[]; pinned?: boolean | null },
+  patch: { name?: string; items?: readonly TrainingItem[]; photoId?: string | null },
 ): Promise<boolean> {
   const prev = await db.exerciseTemplates.get(id);
   if (!prev || prev.deleted) return false;
   await patchRecord(db, 'exerciseTemplates', id, {
     ...(patch.name !== undefined && { name: patch.name.trim().slice(0, 80) || prev.name }),
     ...(patch.items && trainingFields(patch.items)),
-    ...(patch.pinned !== undefined && { pinned: patch.pinned ? true : null }),
+    ...(patch.photoId !== undefined && { photoId: patch.photoId }),
   });
   return true;
 }

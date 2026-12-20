@@ -107,7 +107,7 @@ test('day overview: "Nährstoffe" swaps the target bars for the nutrient overvie
   await expect(targetBars).toHaveCount(1);
   await expect(overview.getByText('Ballaststoffe')).toHaveCount(0);
 
-  const toggle = overview.getByRole('button', { name: 'Nährstoffe' });
+  const toggle = overview.getByRole('button', { name: 'Nährstoffe', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
   // The overview replaces the three target bars: one protein meter (in the overview), no kcal switch.
@@ -120,10 +120,16 @@ test('day overview: "Nährstoffe" swaps the target bars for the nutrient overvie
   await expect(overview.getByText(/von mind\.\s30\sg/)).toBeVisible();
   await overview.getByRole('button', { name: 'Woher kommen die Zielwerte?' }).click();
   await expect(overview.getByText('DGE-Referenzwert: mind. 30 g/Tag')).toBeVisible();
+  // The link belongs to "Weitere Nährstoffe": gone while it is closed.
+  const micros = overview.getByRole('button', { name: 'Weitere Nährstoffe' });
+  await micros.click();
+  await expect(overview.getByRole('button', { name: 'Quellen ausblenden' })).toHaveCount(0);
+  await micros.click();
 
-  const less = overview.getByRole('button', { name: 'Weniger' });
-  await expect(less).toHaveAttribute('aria-expanded', 'true');
-  await less.click();
+  // The "Nährstoffe" row stays above the overview and closes it; there is no "Weniger".
+  await expect(overview.getByRole('button', { name: 'Weniger' })).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.click();
   await expect(overview.getByText('Ballaststoffe')).toHaveCount(0);
   await expect(overview.getByRole('img', { name: /^Energieverteilung/ })).toHaveCount(0);
   await expect(targetBars).toBeVisible();
@@ -309,7 +315,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
   await expect(logButton).toHaveText('200 kcal eintragen');
   await expect(page.getByRole('button', { name: /^60 kcal, Anteil/ })).toHaveCount(0);
-  await expect(page.getByText('Ohne Honig. Das gespeicherte Meal bleibt unverändert.')).toBeVisible();
+  await expect(page.getByText('Ohne Honig. Das gespeicherte Meal bleibt unverändert')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(logButton).toHaveText('260 kcal eintragen');
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
@@ -328,7 +334,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   const group = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { level: 2, name: 'Mittagessen' }) })
-    .getByRole('button', { name: /Bowl/ });
+    .getByRole('button', { name: /^[^„]*Bowl/ });
   await expect(group).toContainText(/2\sZutaten/);
   // The saved meal still has all three.
   await page.goto('/meals');
@@ -342,6 +348,11 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.getByRole('link', { name: 'Meal bearbeiten' }).click();
   await expect(page).toHaveURL(/\/meals\/[^?]+\?from=log$/);
   await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
+  // Removing has an undo that puts the ingredient back; removed again, it stays gone.
+  await page.getByRole('button', { name: 'Honig entfernen' }).click();
+  await expect(page.getByText('„Honig“ entfernt')).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByRole('button', { name: 'Honig entfernen' })).toBeVisible();
   await page.getByRole('button', { name: 'Honig entfernen' }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('„Bowl“ gespeichert', { exact: true })).toBeVisible();
@@ -518,7 +529,7 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await page.getByRole('button', { name: 'Meal eintragen' }).click();
 
   await expect(page.getByText('„Nudeln Bolo“ eingetragen')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Nudeln Bolo/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^[^„]*Nudeln Bolo/ })).toBeVisible();
   await page.goto('/meals');
   await page.getByRole('link', { name: /Nudeln Bolo/ }).click();
   await expect(page.getByRole('img', { name: 'Foto von Nudeln Bolo' })).toBeVisible();
@@ -608,7 +619,7 @@ test('AI result logged without saving becomes a named group without a saved meal
 
   // Without saving, the group takes the dish name of the analysis.
   await expect(page.getByText('„Reis mit Hähnchen“ eingetragen')).toBeVisible();
-  const group = page.getByRole('button', { name: /Reis mit Hähnchen/ });
+  const group = page.getByRole('button', { name: /^[^„]*Reis mit Hähnchen/ });
   await expect(group).toBeVisible();
   await expect(group).toContainText(/2\sZutaten/);
   // The analysed photo is kept on the entries and shown on the row.
@@ -693,7 +704,7 @@ test('a double tap on "Meal eintragen" logs the analysis once', async ({ page })
     b.click();
   });
   await expect(page.getByText('„Nudeln mit Pesto“ eingetragen')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Nudeln mit Pesto/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^[^„]*Nudeln mit Pesto/ })).toHaveCount(1);
   await expect
     .poll(
       () =>

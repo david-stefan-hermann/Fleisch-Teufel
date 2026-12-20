@@ -7,9 +7,12 @@ import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, Section, SectionBody } from '@/components/Page';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { Button } from '@/components/ui/button';
 import { quickEntryText, saveQuickEntry } from '@/db/entries';
+import { entryPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import {
@@ -24,7 +27,8 @@ import {
  * A quick entry of the diary (values without a food, with the text the person wrote): the same
  * fields as "Eingeben" on the food page, with the full text. Only "Änderungen übernehmen": an entry
  * is not analysed afterwards. New quick entries are made on the food page (`/photo?form=1`); a link
- * without an entry goes there.
+ * without an entry goes there. The header pin saves the entry as an own food and pins it (`db/pins.ts`);
+ * from then on it is a food entry and opens the food page.
  */
 export function QuickAddPage() {
   const { date, meal, dm, entryId } = useSearch({ from: '/authed/quick-add' });
@@ -37,6 +41,9 @@ export function QuickAddPage() {
   if (!entryId) return <Navigate to="/photo" search={{ date, meal, dm, form: true }} replace />;
   // Like the food page: an unknown or deleted entry is never edited (and so revived).
   if (!entry || entry.deleted) return <NotFoundPage title="Schnelleintrag" what="Eintrag nicht gefunden" />;
+  // Pinned (here or on another device): the entry is a food entry now, edited on its food page.
+  if (entry.source !== 'quick')
+    return <Navigate to="/entry/$entryId" params={{ entryId: entry.id }} replace />;
   return <QuickEntryEditor key={entry.id} entry={entry} />;
 }
 
@@ -62,7 +69,8 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
       () => void navigate({ to: '/', search: { date: entry.date }, replace: true }),
     );
 
-  const { busy: saving, run } = useSubmitting();
+  const { busy: saving, run, active } = useSubmitting();
+  const pin = usePinAction(usePinIndex())(entryPin(entry));
   async function save() {
     if (!valid) return;
     await saveQuickEntry(db, entry, quickEntryValues(state, entry.meal));
@@ -76,26 +84,38 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
       back
       withTabBar={false}
       footer={
-        <Button size="lg" disabled={!valid || saving} onClick={() => void run(save)}>
+        <Button
+          size="lg"
+          disabled={!valid || saving}
+          busy={active === 'save'}
+          onClick={() => void run(save, 'save')}
+        >
           Änderungen übernehmen
         </Button>
       }
       actions={
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Eintrag löschen"
-          disabled={saving}
-          onClick={() =>
-            void run(async () => {
-              await deleteRecord(db, 'foodEntries', entry.id);
-              notify.undo(`„${entry.name}“ gelöscht`, () => void restoreRecord(db, 'foodEntries', entry.id));
-              leave();
-            })
-          }
-        >
-          <IconDelete className="text-destructive" aria-hidden />
-        </Button>
+        <>
+          {pin && <PinToggleButton pin={pin} />}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Eintrag löschen"
+            disabled={saving}
+            busy={active === 'delete'}
+            onClick={() =>
+              void run(async () => {
+                await deleteRecord(db, 'foodEntries', entry.id);
+                notify.undo(
+                  `„${entry.name}“ gelöscht`,
+                  () => void restoreRecord(db, 'foodEntries', entry.id),
+                );
+                leave();
+              }, 'delete')
+            }
+          >
+            <IconDelete className="text-destructive" aria-hidden />
+          </Button>
+        </>
       }
     >
       <Section>

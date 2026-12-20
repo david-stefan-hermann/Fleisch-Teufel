@@ -17,7 +17,6 @@ import { ItemList, ItemRow } from '@/components/ItemRow';
 import { ListHeading } from '@/components/Page';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
-import { SubRow, SubRows } from '@/components/SubRows';
 import { SuggestionRow } from '@/components/SuggestionTile';
 import { SyncIndicator } from '@/components/SyncIndicator';
 import { TabBar } from '@/components/TabBar';
@@ -113,9 +112,6 @@ describe('N15 headings and lists', () => {
         <ItemList label="Fotos">
           <ItemRow title="Apfel" />
         </ItemList>
-        <SubRows id="parts" label="Zutaten">
-          <SubRow>Haferflocken</SubRow>
-        </SubRows>
         <SuggestionRow caption="Zuletzt" label="Vorschläge">
           <li>Apfel</li>
         </SuggestionRow>
@@ -128,7 +124,8 @@ describe('N15 headings and lists', () => {
         />
       </>,
     );
-    for (const name of ['Fotos', 'Zutaten', 'Vorschläge', 'Posen'])
+    // The parts list of `GroupRow`: test/group-row.test.tsx.
+    for (const name of ['Fotos', 'Vorschläge', 'Posen'])
       expect(screen.getByRole('list', { name }).getAttribute('role')).toBe('list');
   });
 });

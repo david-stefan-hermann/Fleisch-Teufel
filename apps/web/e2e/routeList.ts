@@ -22,6 +22,8 @@ export interface SeedRefs {
   /** A quick entry with a note in today's lunch. */
   quickEntryId: string;
   templateId: string;
+  /** Today's package of two activities logged from the saved training. */
+  trainingGroupId: string;
   /** A single training (running) of today. */
   exerciseEntryId: string;
   progressPhotoId: string;
@@ -82,6 +84,11 @@ export const ROUTES: RouteCase[] = [
     name: 'diary-group',
     pattern: '/diary-group/$groupId',
     url: (s) => `/diary-group/${s.photoGroupId}?date=${s.today}`,
+  },
+  {
+    name: 'diary-training',
+    pattern: '/diary-training/$groupId',
+    url: (s) => `/diary-training/${s.trainingGroupId}?date=${s.today}`,
   },
   { name: 'onboarding', pattern: '/onboarding', url: () => '/onboarding' },
   { name: 'goals', pattern: '/goals', url: () => '/goals' },

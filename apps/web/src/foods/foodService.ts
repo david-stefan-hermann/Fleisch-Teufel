@@ -7,6 +7,7 @@
  */
 import {
   addDays,
+  comparePinned,
   type CustomFood,
   defaultPortion,
   type Food,
@@ -18,13 +19,17 @@ import {
   indexItem,
   type Meal,
   N,
+  type Pin,
+  type PinUsage,
   type Portion,
   portionsFor,
   search,
   searchKey,
   suggestQuery,
 } from '@ft/shared';
+import { per100Amount, type FoodAmount } from '@/db/clipboard';
 import type { CachedFood, UserDb } from '@/db/dexie';
+import { pinKey } from '@/db/pins';
 import { endpoints, OfflineError, ApiError, TimeoutError } from '@/lib/api';
 import { fmt2, fmtGrams } from '@/lib/format';
 import { loadBls } from './bls';
@@ -109,6 +114,16 @@ export function usageBoost(usage: FoodUsage | undefined, foodId: string): number
 const OWN_BOOST = 55;
 /** Products used before (food cache) a little above new ones. */
 const CACHED_BOOST = 15;
+/**
+ * A pinned match (plan D12, "Typed text"): above an unused own food (55) and an exact database name, a
+ * little below a food logged before (60 and more); only matches get it, like `usageBoost`.
+ */
+export const PIN_BOOST = 45;
+
+/** `PIN_BOOST` for a pinned food or meal (`pins`: `pinKey`s of the pins as the list was shown). */
+export function pinBoost(pins: ReadonlySet<string> | undefined, kind: 'food' | 'meal', id: string): number {
+  return pins?.has(pinKey({ kind, ref: id })) ? PIN_BOOST : 0;
+}
 
 /** One row of the search: a food or a saved meal. */
 export type SearchRow =
@@ -157,15 +172,15 @@ function ownIndexes(foods: Food[], meals: Meal[]) {
 /**
  * Local search: BLS + own foods + cached products (+ saved meals with `meals`), ranked together.
  * Own foods, meals and cached products get a boost, and with `usage` everything logged before ranks
- * first. Only matches are boosted (`search` skips non-matching items), so usage never brings in
- * unrelated foods.
+ * first; with `pins` (the pins as the list was shown) a pinned match gets `PIN_BOOST`. Only matches are
+ * boosted (`search` skips non-matching items), so usage and pins never bring in unrelated foods.
  */
 export async function searchLocal(
   db: UserDb,
   query: string,
   limit = 40,
   usage?: FoodUsage,
-  opts: { meals?: boolean } = {},
+  opts: { meals?: boolean; pins?: ReadonlySet<string> } = {},
 ): Promise<LocalSearchResult> {
   const [bls, custom, cached, meals] = await Promise.all([
     loadBls().catch(() => null),
@@ -179,10 +194,12 @@ export async function searchLocal(
     [...custom.map(customToFood), ...cached.filter((f) => !shadowedByOwn(f, corrected))],
     meals,
   );
-  const boost = (f: Food) => (f.source === 'custom' ? OWN_BOOST : CACHED_BOOST) + usageBoost(usage, f.id);
+  const { pins } = opts;
+  const used = (f: Food) => usageBoost(usage, f.id) + pinBoost(pins, 'food', f.id);
+  const boost = (f: Food) => (f.source === 'custom' ? OWN_BOOST : CACHED_BOOST) + used(f);
   const foodHits = [
     ...search(own.foods, query, limit, boost),
-    ...(bls ? search(bls.index, query, limit, (f) => usageBoost(usage, f.id)) : []),
+    ...(bls ? search(bls.index, query, limit, used) : []),
   ];
   const seen = new Set<string>();
   const rows: SearchRow[] = foodHits
@@ -194,7 +211,7 @@ export async function searchLocal(
       score: h.score,
       ...(h.fuzzy ? { fuzzy: true } : {}),
     }));
-  for (const h of search(own.meals, query, limit, () => OWN_BOOST)) {
+  for (const h of search(own.meals, query, limit, (m) => OWN_BOOST + pinBoost(pins, 'meal', m.meal.id))) {
     rows.push({ kind: 'meal', id: h.item.id, meal: h.item.meal, score: h.score });
   }
   rows.sort((a, b) => b.score - a.score);
@@ -204,7 +221,7 @@ export async function searchLocal(
 
 /**
  * Online products (Open Food Facts) sorted into the local results by the same ranking: a product
- * that is a better match than a database food stands above it (below the `pinned` rows). Products
+ * that is a better match than a database food stands above it (below the `keptRows`). Products
  * already in the list stay where they are; products OFF found by other fields (ingredients) follow
  * at the end.
  */
@@ -219,17 +236,23 @@ export function mergeOnline(
    * How many of the first rows keep their place: the rows the person already sees when the online
    * answer arrives must not jump away under the finger. Only what follows is mixed by rank.
    */
-  pinned = 0,
+  keptRows = 0,
+  /** The pins as the list was shown (`pinKey`s): a pinned product gets `PIN_BOOST`, as in `searchLocal`. */
+  pins?: ReadonlySet<string>,
 ): SearchRow[] {
   const ids = new Set(rows.map((r) => r.id));
   const fresh = online.filter((f) => !ids.has(f.id) && !shadowedByOwn(f, corrected));
   if (fresh.length === 0) return rows;
   // The server picked these for the query: a brand it found through a typo ranks, too.
-  const ranked = search(fresh.map(indexItem), query, fresh.length, (f) => usageBoost(usage, f.id), {
-    allTypos: true,
-  });
+  const ranked = search(
+    fresh.map(indexItem),
+    query,
+    fresh.length,
+    (f) => usageBoost(usage, f.id) + pinBoost(pins, 'food', f.id),
+    { allTypos: true },
+  );
   const matched = new Set(ranked.map((h) => h.item.id));
-  const keep = Math.max(0, Math.min(rows.length, pinned));
+  const keep = Math.max(0, Math.min(rows.length, keptRows));
   const merged: SearchRow[] = [
     ...rows.slice(keep),
     ...ranked.map((h) => ({ kind: 'food' as const, id: h.item.id, food: h.item, score: h.score })),
@@ -272,6 +295,23 @@ export function rowAmount(food: Food, usage?: FoodUsage, userPortion?: Portion):
     return { label, kcal: (kcalPer100 * portion.grams) / 100 };
   }
   return null;
+}
+
+/**
+ * The amount a search row copies and its "+" logs (the one `rowAmount` shows): the last logged amount,
+ * else the person's own portion or the food's serving, else 100 g (or 100 ml).
+ */
+export function rowFoodAmount(food: Food, usage?: FoodUsage, userPortion?: Portion): FoodAmount {
+  const last = usage?.get(food.id)?.last;
+  if (last && last.source !== 'quick' && last.grams !== null && last.grams > 0) {
+    if (last.portionLabel && last.portionGrams !== null && last.portionGrams > 0)
+      return { portionLabel: last.portionLabel, portionGrams: last.portionGrams, quantity: last.quantity };
+    return { portionLabel: food.unit === 'ml' ? '1 ml' : '1 g', portionGrams: 1, quantity: last.grams };
+  }
+  const portion = defaultPortion(portionsFor(food, userPortion ? [userPortion] : []));
+  if (portion && portion.grams > 0)
+    return { portionLabel: portion.label, portionGrams: portion.grams, quantity: 1 };
+  return per100Amount(food);
 }
 
 export async function searchOnline(
@@ -390,21 +430,26 @@ export function filterRecent(query: string, items: readonly RecentFood[]): Recen
   return items.filter((r) => hit(r.name) || hit(r.brand));
 }
 
+/** How often (groups in the last 90 days) and when last each saved meal was logged. */
+export type MealUsage = Map<string, { count: number; lastLoggedAt: number }>;
+
 /**
  * "Kürzlich" (most recent first) and "Häufig" (most logged in the last 90 days), derived from
  * the diary so they sync across devices for free. `usage` covers every food of that period (also
- * those logged once) and feeds the search ranking.
+ * those logged once) and feeds the search ranking; `mealUsage` counts the groups logged from each saved
+ * meal (the order among pinned meals).
  */
 export async function recentAndFrequent(
   db: UserDb,
   today: string,
-): Promise<{ recent: RecentFood[]; frequent: RecentFood[]; usage: FoodUsage }> {
+): Promise<{ recent: RecentFood[]; frequent: RecentFood[]; usage: FoodUsage; mealUsage: MealUsage }> {
   const from = addDays(today, -90);
-  const entries = await db.foodEntries
+  const all90 = await db.foodEntries
     .where('date')
     .aboveOrEqual(from)
-    .filter((e) => !e.deleted && e.foodId !== null)
+    .filter((e) => !e.deleted)
     .toArray();
+  const entries = all90.filter((e) => e.foodId !== null);
   const byFood = new Map<string, RecentFood>();
   for (const e of entries) {
     const r = byFood.get(e.foodId!);
@@ -418,12 +463,156 @@ export async function recentAndFrequent(
   const usage: FoodUsage = new Map(
     all.map((r) => [r.foodId, { count: r.count, lastLoggedAt: r.last.loggedAt, last: r.last }]),
   );
+  // A meal counts once per logging (its group), not once per ingredient.
+  const mealGroups = new Map<string, { groups: Set<string>; lastLoggedAt: number }>();
+  for (const e of all90) {
+    if (!e.mealId) continue;
+    const m = mealGroups.get(e.mealId) ?? { groups: new Set<string>(), lastLoggedAt: 0 };
+    m.groups.add(e.groupId ?? e.id);
+    m.lastLoggedAt = Math.max(m.lastLoggedAt, e.loggedAt);
+    mealGroups.set(e.mealId, m);
+  }
+  const mealUsage: MealUsage = new Map(
+    [...mealGroups].map(([id, m]) => [id, { count: m.groups.size, lastLoggedAt: m.lastLoggedAt }]),
+  );
   return {
     usage,
+    mealUsage,
     recent: [...all].sort((a, b) => b.last.loggedAt - a.last.loggedAt).slice(0, 40),
     frequent: all
       .filter((r) => r.count >= 2)
       .sort((a, b) => b.count - a.count || b.last.loggedAt - a.last.loggedAt)
       .slice(0, 40),
   };
+}
+
+// ---------------------------------------------------------------- pinned things in the tabs (plan D12)
+
+/** How a pinned food was used, for `comparePinned` / `pinnedFirst`. */
+export function foodPinUsage(usage: FoodUsage | undefined, id: string, name: string): PinUsage {
+  const u = usage?.get(id);
+  return { name, uses: u?.count ?? 0, lastAt: u?.lastLoggedAt ?? null };
+}
+
+/** How a pinned saved meal was used. */
+export function mealPinUsage(usage: MealUsage | undefined, meal: Pick<Meal, 'id' | 'name'>): PinUsage {
+  const u = usage?.get(meal.id);
+  return { name: meal.name, uses: u?.count ?? 0, lastAt: u?.lastLoggedAt ?? null };
+}
+
+/**
+ * The foods of pinned food ids that this device has: own foods (not deleted), products in the food cache,
+ * BLS foods (cache or the offline catalog). A catalog product that is missing is fetched after the sync
+ * (`ensurePinnedFoods`); until then its row shows the pin's name.
+ */
+export async function pinnedFoods(db: UserDb, ids: readonly string[]): Promise<Map<string, Food>> {
+  const out = new Map<string, Food>();
+  let bls: Awaited<ReturnType<typeof loadBls>> | null | undefined;
+  for (const id of ids) {
+    if (!id.startsWith('bls:') && !id.startsWith('off:')) {
+      const c = await db.customFoods.get(id);
+      if (c && !c.deleted) out.set(id, customToFood(c));
+      continue;
+    }
+    const cached = await db.foodCache.get(id);
+    if (cached) {
+      out.set(id, cached);
+      continue;
+    }
+    if (id.startsWith('bls:')) {
+      if (bls === undefined) bls = await loadBls().catch(() => null);
+      const food = bls?.foods.get(id);
+      if (food) out.set(id, food);
+    }
+  }
+  return out;
+}
+
+/**
+ * A row of the tabs "Häufig" and "Kürzlich": a food from the history (its "+" logs the last amount), a
+ * pinned food never logged in the period (its "+" logs `rowFoodAmount`), a pinned saved meal, or a pinned
+ * catalog product this device does not have yet (`missing`: the pin's name, no values).
+ */
+export type FoodTabRow =
+  | { kind: 'recent'; id: string; recent: RecentFood }
+  | { kind: 'food'; id: string; food: Food }
+  | { kind: 'meal'; id: string; meal: Meal }
+  | { kind: 'missing'; id: string; foodId: string; name: string };
+
+/**
+ * "Häufig" (plan D12): every pinned food and saved meal first (also never logged ones), ordered by
+ * `comparePinned`, then the frequent foods as before without them. `pins` are the pins as the list was
+ * shown (D5); `foods` what `pinnedFoods` found, `meals` the saved meals the list may show.
+ */
+export function frequentRows({
+  frequent,
+  pins,
+  usage,
+  mealUsage,
+  foods,
+  meals,
+}: {
+  frequent: readonly RecentFood[];
+  pins: readonly Pick<Pin, 'kind' | 'ref' | 'name'>[];
+  usage: FoodUsage;
+  mealUsage: MealUsage;
+  foods: ReadonlyMap<string, Food>;
+  meals: readonly Meal[];
+}): FoodTabRow[] {
+  const pinned: { row: FoodTabRow; use: PinUsage }[] = [];
+  const pinnedFoodIds = new Set<string>();
+  for (const p of pins) {
+    if (p.kind === 'food') {
+      const u = usage.get(p.ref);
+      const food = foods.get(p.ref);
+      let row: FoodTabRow | null = null;
+      if (u?.last)
+        row = {
+          kind: 'recent',
+          id: p.ref,
+          recent: { foodId: p.ref, name: u.last.name, brand: u.last.brand, last: u.last, count: u.count },
+        };
+      else if (food) row = { kind: 'food', id: p.ref, food };
+      // A deleted own food stays out; a product not fetched yet shows by its pin's name.
+      else if (p.ref.startsWith('off:') || p.ref.startsWith('bls:'))
+        row = { kind: 'missing', id: p.ref, foodId: p.ref, name: p.name };
+      if (!row) continue;
+      pinnedFoodIds.add(p.ref);
+      pinned.push({ row, use: foodPinUsage(usage, p.ref, row.kind === 'recent' ? row.recent.name : p.name) });
+    } else if (p.kind === 'meal') {
+      const meal = meals.find((m) => m.id === p.ref);
+      if (meal)
+        pinned.push({
+          row: { kind: 'meal', id: `meal:${meal.id}`, meal },
+          use: mealPinUsage(mealUsage, meal),
+        });
+    }
+  }
+  pinned.sort((a, b) => comparePinned(a.use, b.use));
+  return [
+    ...pinned.map((p) => p.row),
+    ...frequent
+      .filter((r) => !pinnedFoodIds.has(r.foodId))
+      .map((recent): FoodTabRow => ({ kind: 'recent', id: recent.foodId, recent })),
+  ];
+}
+
+/** "Kürzlich": purely by the last logging, no pinned block (a pinned food keeps its place and its mark). */
+export const recentRows = (recent: readonly RecentFood[]): FoodTabRow[] =>
+  recent.map((r) => ({ kind: 'recent', id: r.foodId, recent: r }));
+
+/** The tab rows whose name (or brand, or a meal's ingredient) contains the typed text (as `filterRecent`). */
+export function filterTabRows(query: string, rows: readonly FoodTabRow[]): FoodTabRow[] {
+  const q = searchKey(query);
+  if (!q) return [...rows];
+  const hit = (text: string | null | undefined) => !!text && searchKey(text).includes(q);
+  return rows.filter((r) =>
+    r.kind === 'recent'
+      ? hit(r.recent.name) || hit(r.recent.brand)
+      : r.kind === 'food'
+        ? hit(r.food.name) || hit(r.food.brand)
+        : r.kind === 'meal'
+          ? hit(r.meal.name) || r.meal.items.some((i) => hit(i.name))
+          : hit(r.name),
+  );
 }

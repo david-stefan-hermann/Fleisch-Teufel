@@ -14,16 +14,25 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
+  computeItem,
   get,
   groupTrainingEntries,
   isAutoTrainingKcal,
   isStepsEntry,
+  metFor,
   N,
   photoIdsOf,
+  trainingItemsOf,
   trainingKcal,
-  type ExerciseEntry,
+  type ExerciseTemplate,
+  type ExerciseType,
+  type Food,
   type FoodEntry,
   type Intensity,
+  type Meal,
+  type MealItem,
+  type ExerciseEntry,
+  type TrainingItem,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 import type { LogTarget } from './diaryMeals';
@@ -258,4 +267,196 @@ export async function pasteClipboard(db: UserDb, clip: Clipboard, target: LogTar
 /** Energy of the copied items (kcal). */
 export function clipboardKcal(clip: Pick<Clipboard, 'items'>): number {
   return clip.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0);
+}
+
+// ---------------------------------------------------------------- copying from lists (search, editors)
+// Each function replaces what was copied before and returns the clipboard; the toast is the caller's
+// (`notifyCopied(clip.name)` in `lib/notify.ts`).
+
+async function putClipboard<T extends AnyClipboard>(db: UserDb, clip: T): Promise<T> {
+  await db.kv.put({ key: CLIPBOARD_KEY, value: clip });
+  return clip;
+}
+
+/** One food item as the clipboard's single entry. */
+function entryClip(item: DiaryItem, copiedAt = Date.now()): Clipboard {
+  return {
+    kind: 'entry',
+    name: item.name.trim().slice(0, 120),
+    items: [item],
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: [],
+    copiedAt,
+  };
+}
+
+/** An amount of a food: `quantity` × the portion (`100 g` and 1 when the row shows values per 100 g). */
+export interface FoodAmount {
+  portionLabel: string;
+  portionGrams: number;
+  quantity: number;
+}
+
+/** The amount a row without one shows (values per 100 g or 100 ml). */
+export const per100Amount = (food: Pick<Food, 'unit'>): FoodAmount => ({
+  portionLabel: food.unit === 'ml' ? '100 ml' : '100 g',
+  portionGrams: 100,
+  quantity: 1,
+});
+
+/** A food at an amount as a logged item (what the food page would log). */
+export function foodItem(food: Food, amount: FoodAmount): MealItem {
+  const { grams, nutrients } = computeItem({ per100: food.nutrients, ...amount });
+  return {
+    foodId: food.id,
+    source: food.source,
+    name: food.name,
+    brand: food.brand,
+    grams,
+    portionLabel: amount.portionLabel,
+    portionGrams: amount.portionGrams,
+    quantity: amount.quantity,
+    per100: food.nutrients,
+    nutrients,
+  };
+}
+
+/** How long `copyFoodToClipboard` waits for the full nutrients of a BLS food before it keeps the compact ones. */
+export const ENRICH_TIMEOUT_MS = 2500;
+
+/**
+ * Copies a food at an amount (a search row, an own food). With `enrich` (the full nutrients of a BLS food
+ * from the server, `getFood(db, id, { enrich: true })`) the item is replaced once they arrive within
+ * `ENRICH_TIMEOUT_MS`, while the clipboard still holds this copy (same `copiedAt`). Returns at once;
+ * `enriched` settles when that step is over (tests).
+ */
+export async function copyFoodToClipboard(
+  db: UserDb,
+  food: Food,
+  amount: FoodAmount,
+  enrich?: () => Promise<Food | null>,
+): Promise<Clipboard & { enriched?: Promise<void> }> {
+  const clip = await putClipboard(db, entryClip(foodItem(food, amount)));
+  if (!enrich) return clip;
+  const enriched = (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const full = await Promise.race([
+      enrich().catch(() => null),
+      new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ENRICH_TIMEOUT_MS))),
+    ]);
+    clearTimeout(timer);
+    if (!full) return;
+    await db.transaction('rw', db.kv, async () => {
+      const current = (await db.kv.get(CLIPBOARD_KEY))?.value as AnyClipboard | undefined;
+      if (current?.kind !== 'entry' || current.copiedAt !== clip.copiedAt) return;
+      await db.kv.put({ key: CLIPBOARD_KEY, value: entryClip(foodItem(full, amount), clip.copiedAt) });
+    });
+  })();
+  return { ...clip, enriched };
+}
+
+/** Copies an ingredient (meal editor, group editor, AI review, "Meal eintragen") as it is. */
+export async function copyItemToClipboard(db: UserDb, item: MealItem): Promise<Clipboard> {
+  const [plain] = entriesToMealItems([item]);
+  return putClipboard(db, entryClip(plain!));
+}
+
+/** Copies a saved meal at 1× as a group attached to it, with its photo (/meals, the food search). */
+export async function copySavedMealToClipboard(
+  db: UserDb,
+  meal: Pick<Meal, 'id' | 'name' | 'items' | 'photoId'>,
+): Promise<Clipboard> {
+  return putClipboard(db, {
+    kind: 'group',
+    name: meal.name.trim().slice(0, 120),
+    items: entriesToMealItems(meal.items),
+    mealId: meal.id,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: meal.photoId ? [meal.photoId] : [],
+    copiedAt: Date.now(),
+  });
+}
+
+/** What a training part is made of: the sport (for its MET), the activity's values and the weight. */
+export interface ActivityToCopy {
+  typeKey: string;
+  /** The sport's name as an entry carries it. */
+  name: string;
+  type: Pick<ExerciseType, 'met'>;
+  minutes: number;
+  intensity: Intensity;
+  note?: string | null;
+}
+
+function activityPart(a: ActivityToCopy, weightKg: number, templateId: string | null, group: string | null) {
+  const met = metFor(a.type, a.intensity);
+  return {
+    typeKey: a.typeKey,
+    name: a.name,
+    minutes: a.minutes,
+    intensity: a.intensity,
+    met,
+    note: a.note?.trim() || null,
+    kcal: trainingKcal(met, weightKg, a.minutes),
+    // Computed kcal: pasting computes them again with that day's weight.
+    auto: true,
+    templateId,
+    group,
+  } satisfies TrainingPart;
+}
+
+/** Copies a sport with the row's values (the training search) as one training. */
+export async function copySportToClipboard(
+  db: UserDb,
+  sport: ActivityToCopy,
+  weightKg: number,
+): Promise<TrainingClipboard> {
+  return putClipboard(db, {
+    kind: 'training',
+    name: sport.name.trim().slice(0, 120),
+    parts: [activityPart(sport, weightKg, null, null)],
+    copiedAt: Date.now(),
+  });
+}
+
+/** Copies one activity (training editor, "Training eintragen", a part of a package) as one training. */
+export async function copyActivityToClipboard(
+  db: UserDb,
+  activity: ActivityToCopy,
+  weightKg: number,
+): Promise<TrainingClipboard> {
+  return copySportToClipboard(db, activity, weightKg);
+}
+
+/**
+ * Copies a saved training with all its activities (attached to it by `templateId`; two or more share
+ * one mark, so they paste as one package). `typeOf` resolves a sport by its key; an activity whose
+ * sport is unknown on this device is left out. Null when none is left.
+ */
+export async function copySavedTrainingToClipboard(
+  db: UserDb,
+  training: Pick<
+    ExerciseTemplate,
+    'id' | 'name' | 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note'
+  > & {
+    extraItems?: TrainingItem[] | null;
+  },
+  typeOf: (typeKey: string) => Pick<ExerciseType, 'met'> | undefined,
+  weightKg: number,
+): Promise<TrainingClipboard | null> {
+  const items = trainingItemsOf(training).flatMap((i) => {
+    const type = typeOf(i.typeKey);
+    return type ? [{ ...i, type, name: i.typeName }] : [];
+  });
+  if (items.length === 0) return null;
+  const group = items.length > 1 ? training.id : null;
+  return putClipboard(db, {
+    kind: 'training',
+    name: training.name.trim().slice(0, 120),
+    parts: items.map((i) => activityPart(i, weightKg, training.id, group)),
+    copiedAt: Date.now(),
+  });
 }

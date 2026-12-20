@@ -1,0 +1,499 @@
+import {
+  dayId,
+  groupTrainingEntries,
+  trainingKcal,
+  uuidv7,
+  type ExerciseEntry,
+  type Intensity,
+} from '@ft/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UserDb } from '@/db/dexie';
+import { logTrainings, saveTraining } from '@/db/entries';
+import { groupVersion } from '@/db/groupDraft';
+import {
+  clearTrainingGroupDraft,
+  draftFromTrainingEntries,
+  isTrainingGroupDirty,
+  isTrainingGroupDraftStale,
+  itemKcal,
+  readTrainingGroupDraft,
+  saveTrainingGroupAsTraining,
+  saveTrainingGroupDraft,
+  trainingGroupEntries,
+  writeTrainingGroupDraft,
+  type TrainingGroupDraft,
+  type TrainingGroupDraftItem,
+} from '@/db/trainingGroupDraft';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
+import { removeTrainingsWithUndo } from '@/features/diary/ExerciseCard';
+import { entryTypeOption } from '@/features/exercise/training';
+
+/*
+ * Data of a logged training package (plan "trainingspaket-seite", block 3): the draft, saving it
+ * with the weight of the package's day, deleting it with undo and saving it as a training.
+ */
+
+vi.mock('@/app/session', () => ({ useDb: () => db }));
+const undos: (() => void)[] = [];
+vi.mock('@/lib/notify', () => {
+  const fn = Object.assign(() => 0, {
+    success: () => 0,
+    error: () => 0,
+    undo: (_m: string, action: () => void) => {
+      undos.push(action);
+      return 0;
+    },
+    dismiss: () => 0,
+  });
+  return { notify: fn, notifyCopied: () => 0, ACTION_MS: 10_000 };
+});
+
+let db: UserDb;
+beforeEach(() => {
+  db = new UserDb(`tgd-${uuidv7()}`);
+  undos.length = 0;
+});
+
+const DAY = '2026-11-05';
+const RUN = { light: 7, moderate: 9.8, vigorous: 11.8 }; // running
+const STRETCH = 2.3;
+
+const weigh = (date: string, kg: number) =>
+  saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg });
+
+function activity(
+  typeKey: string,
+  name: string,
+  met: number,
+  weightKg: number,
+  minutes: number,
+  opts: { intensity?: Intensity; kcal?: number; note?: string } = {},
+) {
+  return {
+    typeKey,
+    name,
+    minutes,
+    intensity: opts.intensity ?? ('moderate' as Intensity),
+    met,
+    weightKg,
+    kcal: opts.kcal ?? trainingKcal(met, weightKg, minutes),
+    note: opts.note ?? null,
+  };
+}
+
+/** Logs a package of running 30 min, stretching 15 min (and optionally more) from a saved training. */
+async function logPackage(weightKg = 80, extra: ReturnType<typeof activity>[] = []) {
+  const templateId = await saveTraining(db, {
+    name: 'Gym-Besuch',
+    items: [
+      { typeKey: 'running', typeName: 'Laufen / Joggen', minutes: 30, intensity: 'moderate', note: null },
+      { typeKey: 'stretching', typeName: 'Dehnen', minutes: 15, intensity: 'moderate', note: null },
+    ],
+  });
+  const rows = [
+    activity('running', 'Laufen / Joggen', RUN.moderate, weightKg, 30),
+    activity('stretching', 'Dehnen', STRETCH, weightKg, 15),
+    ...extra,
+  ].map((r) => ({ ...r, templateId, group: templateId }));
+  const ids = await logTrainings(db, DAY, rows);
+  const entries = await trainingGroupEntries(db, (await db.exerciseEntries.get(ids[0]!))!.groupId!, DAY);
+  return { templateId, ids, entries, groupId: entries[0]!.groupId! };
+}
+
+const get = async (id: string) => (await db.exerciseEntries.get(id))!;
+const withItem = (
+  draft: TrainingGroupDraft,
+  index: number,
+  change: Partial<TrainingGroupDraftItem>,
+): TrainingGroupDraft => ({
+  ...draft,
+  items: draft.items.map((i, n) => (n === index ? { ...i, ...change } : i)),
+});
+
+describe('draft from entries', () => {
+  it('takes the entries in order with their stored values and recognises typed kcal', async () => {
+    const { entries, groupId } = await logPackage(80, [
+      activity('cycling', 'Radfahren', 7.5, 80, 40, { kcal: 512 }),
+    ]);
+    const draft = draftFromTrainingEntries(entries);
+    expect(draft.groupId).toBe(groupId);
+    expect(draft.date).toBe(DAY);
+    expect(draft.baseUpdatedAt).toBe(groupVersion(entries));
+    expect(draft.items.map((i) => i.name)).toEqual(['Laufen / Joggen', 'Dehnen', 'Radfahren']);
+    expect(draft.items[0]).toMatchObject({
+      entryId: entries[0]!.id,
+      minutes: 30,
+      intensity: 'moderate',
+      met: RUN.moderate,
+      own: null,
+      note: '',
+      stored: { minutes: 30, intensity: 'moderate', met: RUN.moderate, weightKg: 80, kcal: entries[0]!.kcal },
+    });
+    expect(draft.items[2]!.own).toBe(512);
+    expect(isTrainingGroupDirty(draft, entries)).toBe(false);
+  });
+
+  it('reads only live non-steps entries of the group on its day', async () => {
+    const { ids, groupId } = await logPackage();
+    await deleteRecord(db, 'exerciseEntries', ids[1]!);
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.id)).toEqual([ids[0]]);
+    expect(await trainingGroupEntries(db, groupId, '2026-11-06')).toEqual([]);
+  });
+
+  it('keeps the draft in kv per package', async () => {
+    const { entries, groupId } = await logPackage();
+    const draft = withItem(draftFromTrainingEntries(entries), 0, { minutes: 45 });
+    await writeTrainingGroupDraft(db, draft);
+    expect(await readTrainingGroupDraft(db, groupId)).toEqual(draft);
+    await clearTrainingGroupDraft(db, groupId);
+    expect(await readTrainingGroupDraft(db, groupId)).toBeNull();
+  });
+});
+
+describe('stale and dirty', () => {
+  it('an untouched draft is stale but not dirty after a foreign change of the order (the page drops it)', async () => {
+    const { ids, entries, groupId } = await logPackage();
+    const draft = draftFromTrainingEntries(entries);
+    await patchRecord(db, 'exerciseEntries', ids[0]!, { loggedAt: entries[0]!.loggedAt - 10 });
+    const now = await trainingGroupEntries(db, groupId, DAY);
+    expect(isTrainingGroupDraftStale(draft, now)).toBe(true);
+    expect(isTrainingGroupDirty(draft, now)).toBe(false);
+  });
+
+  it('a changed draft against a foreign change is a conflict', async () => {
+    const { ids, entries, groupId } = await logPackage();
+    const draft = withItem(draftFromTrainingEntries(entries), 1, { note: 'Hüfte' });
+    expect(isTrainingGroupDirty(draft, entries)).toBe(true);
+    expect(isTrainingGroupDraftStale(draft, entries)).toBe(false);
+    await patchRecord(db, 'exerciseEntries', ids[0]!, { minutes: 50 });
+    const now = await trainingGroupEntries(db, groupId, DAY);
+    expect(isTrainingGroupDraftStale(draft, now) && isTrainingGroupDirty(draft, now)).toBe(true);
+  });
+
+  it('an entry deleted elsewhere moves the version', async () => {
+    const { ids, entries, groupId } = await logPackage();
+    const draft = draftFromTrainingEntries(entries);
+    await deleteRecord(db, 'exerciseEntries', ids[1]!);
+    expect(isTrainingGroupDraftStale(draft, await trainingGroupEntries(db, groupId, DAY))).toBe(true);
+  });
+
+  it('a note with only spaces is no change', async () => {
+    const { entries } = await logPackage();
+    expect(
+      isTrainingGroupDirty(withItem(draftFromTrainingEntries(entries), 0, { note: '  ' }), entries),
+    ).toBe(false);
+  });
+});
+
+describe('itemKcal', () => {
+  const stored = {
+    minutes: 30,
+    intensity: 'moderate' as Intensity,
+    met: RUN.moderate,
+    weightKg: 80,
+    kcal: 345,
+  };
+  it('typed, kept, recomputed', () => {
+    const base = { minutes: 30, intensity: 'moderate' as Intensity, met: RUN.moderate, stored, own: null };
+    // Stored 345 is not the computed value for 80 kg: a typed value reset keeps the stored MET and weight.
+    expect(itemKcal(base, 70)).toBe(trainingKcal(RUN.moderate, 80, 30));
+    const auto = { ...base, stored: { ...stored, kcal: trainingKcal(RUN.moderate, 80, 30) } };
+    expect(itemKcal(auto, 70)).toBe(trainingKcal(RUN.moderate, 80, 30));
+    expect(itemKcal({ ...auto, minutes: 40 }, 70)).toBe(trainingKcal(RUN.moderate, 70, 40));
+    expect(itemKcal({ ...auto, minutes: 40, own: 400.4 }, 70)).toBe(400);
+    expect(itemKcal({ ...auto, stored: null, minutes: null }, 70)).toBe(0);
+  });
+});
+
+describe('saveTrainingGroupDraft', () => {
+  it('writes only changed entries and drops the draft', async () => {
+    const { ids, entries, groupId } = await logPackage(80, [activity('cycling', 'Radfahren', 7.5, 80, 40)]);
+    const before = await Promise.all(ids.map(get));
+    let draft = draftFromTrainingEntries(entries);
+    draft = withItem(draft, 1, { note: ' Hüfte ' });
+    await writeTrainingGroupDraft(db, draft);
+    const outbox = await db.outbox.count();
+    expect(await saveTrainingGroupDraft(db, draft)).toBe(true);
+    const after = await Promise.all(ids.map(get));
+    expect(after[0]!.updatedAt).toBe(before[0]!.updatedAt);
+    expect(after[2]!.updatedAt).toBe(before[2]!.updatedAt);
+    expect(after[1]).toMatchObject({ note: 'Hüfte', weightKg: 80, kcal: before[1]!.kcal, met: STRETCH });
+    expect(after[1]!.updatedAt).toBeGreaterThan(before[1]!.updatedAt);
+    expect(await db.outbox.count()).toBeGreaterThanOrEqual(outbox);
+    expect(await readTrainingGroupDraft(db, groupId)).toBeNull();
+  });
+
+  it('an unchanged draft writes nothing (no drift with a newer weight)', async () => {
+    const { ids, entries } = await logPackage(80);
+    await weigh(DAY, 70);
+    const before = await Promise.all(ids.map(get));
+    expect(await saveTrainingGroupDraft(db, draftFromTrainingEntries(entries))).toBe(true);
+    expect(await Promise.all(ids.map(get))).toEqual(before);
+  });
+
+  it('a note only change keeps weightKg and kcal even when the day has another weight now', async () => {
+    const { ids, entries } = await logPackage(80);
+    await weigh(DAY, 70);
+    await saveTrainingGroupDraft(db, withItem(draftFromTrainingEntries(entries), 0, { note: 'Intervalle' }));
+    expect(await get(ids[0]!)).toMatchObject({
+      note: 'Intervalle',
+      weightKg: 80,
+      kcal: trainingKcal(RUN.moderate, 80, 30),
+    });
+  });
+
+  it('a changed intensity takes the new MET and the weight of the day', async () => {
+    const { ids, entries } = await logPackage(80);
+    await weigh(DAY, 72);
+    const draft = withItem(draftFromTrainingEntries(entries), 0, {
+      intensity: 'vigorous',
+      met: RUN.vigorous,
+    });
+    await saveTrainingGroupDraft(db, draft);
+    expect(await get(ids[0]!)).toMatchObject({
+      intensity: 'vigorous',
+      met: RUN.vigorous,
+      weightKg: 72,
+      kcal: trainingKcal(RUN.vigorous, 72, 30),
+    });
+  });
+
+  describe('a changed duration computes with the weight of the package day', () => {
+    const save = async () => {
+      const { ids, entries } = await logPackage(80);
+      return { ids, entries };
+    };
+    const changeAndSave = async (entries: ExerciseEntry[]) =>
+      saveTrainingGroupDraft(db, withItem(draftFromTrainingEntries(entries), 0, { minutes: 60 }));
+
+    it('a weight logged on that day after the package counts', async () => {
+      const { ids, entries } = await save();
+      await weigh(DAY, 77);
+      await changeAndSave(entries);
+      expect(await get(ids[0]!)).toMatchObject({
+        minutes: 60,
+        weightKg: 77,
+        kcal: trainingKcal(RUN.moderate, 77, 60),
+      });
+    });
+
+    it('with an earlier weighing a later one does not count', async () => {
+      const { ids, entries } = await save();
+      await weigh('2026-11-01', 81);
+      await weigh('2026-11-09', 90);
+      await changeAndSave(entries);
+      expect(await get(ids[0]!)).toMatchObject({ weightKg: 81, kcal: trainingKcal(RUN.moderate, 81, 60) });
+    });
+
+    it('only a later weighing: that one', async () => {
+      const { ids, entries } = await save();
+      await weigh('2026-11-09', 90);
+      await weigh('2026-11-12', 95);
+      await changeAndSave(entries);
+      expect(await get(ids[0]!)).toMatchObject({ weightKg: 90 });
+    });
+
+    it('no weighing at all: the standard 75 kg', async () => {
+      const { ids, entries } = await save();
+      await changeAndSave(entries);
+      expect(await get(ids[0]!)).toMatchObject({ weightKg: 75, kcal: trainingKcal(RUN.moderate, 75, 60) });
+    });
+  });
+
+  it('typed kcal stay typed when the duration changes', async () => {
+    const { ids, entries } = await logPackage(80, [
+      activity('cycling', 'Radfahren', 7.5, 80, 40, { kcal: 512 }),
+    ]);
+    await weigh(DAY, 70);
+    const draft = draftFromTrainingEntries(entries);
+    expect(draft.items[2]!.own).toBe(512);
+    await saveTrainingGroupDraft(db, withItem(draft, 2, { minutes: 60 }));
+    expect(await get(ids[2]!)).toMatchObject({ minutes: 60, kcal: 512, weightKg: 70 });
+  });
+
+  it('a typed kcal on an unchanged activity writes only the kcal', async () => {
+    const { ids, entries } = await logPackage(80);
+    await weigh(DAY, 70);
+    await saveTrainingGroupDraft(db, withItem(draftFromTrainingEntries(entries), 1, { own: 99 }));
+    expect(await get(ids[1]!)).toMatchObject({ kcal: 99, weightKg: 80, minutes: 15 });
+  });
+
+  it('a removed activity is deleted', async () => {
+    const { ids, entries } = await logPackage(80, [activity('cycling', 'Radfahren', 7.5, 80, 40)]);
+    const draft = draftFromTrainingEntries(entries);
+    await saveTrainingGroupDraft(db, { ...draft, items: draft.items.filter((_, i) => i !== 1) });
+    expect((await get(ids[1]!)).deleted).toBe(true);
+    expect((await get(ids[0]!)).deleted).toBe(false);
+    expect((await get(ids[2]!)).deleted).toBe(false);
+  });
+
+  it('an activity deleted on another device is not revived', async () => {
+    const { ids, entries } = await logPackage(80, [activity('cycling', 'Radfahren', 7.5, 80, 40)]);
+    const draft = withItem(draftFromTrainingEntries(entries), 1, { minutes: 50 });
+    await deleteRecord(db, 'exerciseEntries', ids[1]!);
+    const deleted = await get(ids[1]!);
+    expect(await saveTrainingGroupDraft(db, draft)).toBe(true);
+    expect(await get(ids[1]!)).toEqual(deleted);
+  });
+
+  it('false when the package is gone; throws for an empty draft or a missing duration', async () => {
+    const { ids, entries } = await logPackage();
+    const draft = draftFromTrainingEntries(entries);
+    await expect(saveTrainingGroupDraft(db, { ...draft, items: [] })).rejects.toThrow();
+    await expect(saveTrainingGroupDraft(db, withItem(draft, 0, { minutes: null }))).rejects.toThrow();
+    for (const id of ids) await deleteRecord(db, 'exerciseEntries', id);
+    expect(await saveTrainingGroupDraft(db, draft)).toBe(false);
+  });
+
+  it('writes nothing when a write throws', async () => {
+    const { ids, entries } = await logPackage();
+    const before = await Promise.all(ids.map(get));
+    let draft = withItem(draftFromTrainingEntries(entries), 0, { minutes: 45 });
+    draft = withItem(draft, 1, { own: 99_999 }); // beyond the schema's 20 000
+    await writeTrainingGroupDraft(db, draft);
+    await expect(saveTrainingGroupDraft(db, draft)).rejects.toThrow();
+    expect(await Promise.all(ids.map(get))).toEqual(before);
+    expect(await readTrainingGroupDraft(db, draft.groupId)).not.toBeNull();
+  });
+
+  it('an added activity joins the package after its last one and keeps the card order', async () => {
+    const { entries, groupId, templateId } = await logPackage(80);
+    const [later] = await logTrainings(db, DAY, [activity('swimming', 'Schwimmen', 6, 80, 20)]);
+    // The single row logged right after the package: its `loggedAt` is the package's last + 1 or more.
+    await patchRecord(db, 'exerciseEntries', later!, { loggedAt: entries[1]!.loggedAt + 1 });
+    await weigh(DAY, 70);
+    const draft = draftFromTrainingEntries(entries);
+    const added: TrainingGroupDraftItem = {
+      entryId: null,
+      typeKey: 'cycling',
+      name: 'Radfahren',
+      minutes: 20,
+      intensity: 'moderate',
+      met: 7.5,
+      stored: null,
+      note: '',
+      own: null,
+    };
+    await saveTrainingGroupDraft(db, { ...draft, items: [...draft.items, added] });
+    const pkg = await trainingGroupEntries(db, groupId, DAY);
+    expect(pkg.map((e) => e.name)).toEqual(['Laufen / Joggen', 'Dehnen', 'Radfahren']);
+    expect(pkg[2]).toMatchObject({ templateId, weightKg: 70, kcal: trainingKcal(7.5, 70, 20), note: null });
+    const live = (await db.exerciseEntries.where('date').equals(DAY).toArray()).filter((e) => !e.deleted);
+    const rows = groupTrainingEntries(live);
+    expect(rows.map((r) => (r.kind === 'group' ? 'pkg' : r.entry.name))).toEqual(['pkg', 'Schwimmen']);
+    expect(new Set(live.map((e) => e.loggedAt)).size).toBe(live.length);
+  });
+});
+
+describe('delete the package with undo', () => {
+  it('deletes every activity in one go and undo restores exactly these', async () => {
+    const { ids, entries, groupId } = await logPackage();
+    const [other] = await logTrainings(db, DAY, [activity('swimming', 'Schwimmen', 6, 80, 20)]);
+    await deleteRecord(db, 'exerciseEntries', other!);
+    await clearTrainingGroupDraft(db, groupId);
+    await removeTrainingsWithUndo(db, entries, '„Gym-Besuch“');
+    expect(await trainingGroupEntries(db, groupId, DAY)).toEqual([]);
+    expect(undos).toHaveLength(1);
+    undos[0]!();
+    await vi.waitFor(async () =>
+      expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.id)).toEqual(ids),
+    );
+    expect((await get(other!)).deleted).toBe(true);
+  });
+});
+
+describe('saveTrainingGroupAsTraining', () => {
+  it('update of a live training replaces its activities; name, pin and photo stay', async () => {
+    const { ids, entries, templateId } = await logPackage(80);
+    const photoId = uuidv7();
+    await patchRecord(db, 'exerciseTemplates', templateId, { pinned: true, photoId });
+    const draft = withItem(draftFromTrainingEntries(entries), 0, { minutes: 45, note: 'Hügel' });
+    expect(await saveTrainingGroupAsTraining(db, draft, { mode: 'update', name: 'Egal' })).toBe(templateId);
+    const t = (await db.exerciseTemplates.get(templateId))!;
+    expect(t).toMatchObject({ name: 'Gym-Besuch', pinned: true, photoId, minutes: 45, note: 'Hügel' });
+    expect(t.extraItems).toEqual([
+      { typeKey: 'stretching', typeName: 'Dehnen', minutes: 15, intensity: 'moderate', note: null },
+    ]);
+    expect(await get(ids[0]!)).toMatchObject({ minutes: 45, templateId });
+    expect((await get(ids[1]!)).templateId).toBe(templateId);
+  });
+
+  it('update of a training deleted meanwhile saves a new one and the entries take its id', async () => {
+    const { ids, entries, templateId } = await logPackage(80);
+    await deleteRecord(db, 'exerciseTemplates', templateId);
+    const id = await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
+      mode: 'update',
+      name: 'Gym-Besuch',
+    });
+    expect(id).not.toBe(templateId);
+    expect((await db.exerciseTemplates.get(templateId))!.deleted).toBe(true);
+    expect(await db.exerciseTemplates.get(id!)).toMatchObject({
+      name: 'Gym-Besuch',
+      deleted: false,
+      pinned: null,
+    });
+    for (const e of ids) expect((await get(e)).templateId).toBe(id);
+  });
+
+  it('a new training gets every activity and every entry of the package its id', async () => {
+    const { ids, entries, templateId } = await logPackage(80);
+    const before = await get(ids[0]!);
+    const id = await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
+      mode: 'new',
+      name: ' Abendrunde ',
+    });
+    expect(id).not.toBe(templateId);
+    const t = (await db.exerciseTemplates.get(id!))!;
+    expect(t).toMatchObject({ name: 'Abendrunde', typeKey: 'running', photoId: null, pinned: null });
+    expect(t.extraItems).toHaveLength(1);
+    expect((await db.exerciseTemplates.get(templateId))!.name).toBe('Gym-Besuch');
+    const after = await get(ids[0]!);
+    expect(after).toEqual({ ...before, templateId: id, updatedAt: after.updatedAt });
+    expect((await get(ids[1]!)).templateId).toBe(id);
+  });
+
+  it('null when the package is gone (no training saved)', async () => {
+    const { ids, entries } = await logPackage();
+    for (const id of ids) await deleteRecord(db, 'exerciseEntries', id);
+    const count = await db.exerciseTemplates.count();
+    expect(
+      await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), { mode: 'new', name: 'X' }),
+    ).toBe(null);
+    expect(await db.exerciseTemplates.count()).toBe(count);
+  });
+});
+
+describe('a package of one', () => {
+  it('removing down to one activity leaves a single row that still saves', async () => {
+    const { ids, entries, groupId } = await logPackage();
+    const draft = draftFromTrainingEntries(entries);
+    await saveTrainingGroupDraft(db, { ...draft, items: [draft.items[0]!] });
+    const left = await trainingGroupEntries(db, groupId, DAY);
+    expect(left.map((e) => e.id)).toEqual([ids[0]]);
+    expect(groupTrainingEntries(left)[0]!.kind).toBe('entry');
+    // The page still edits what is left.
+    const one = draftFromTrainingEntries(left);
+    expect(await saveTrainingGroupDraft(db, withItem(one, 0, { minutes: 40 }))).toBe(true);
+    expect(await get(ids[0]!)).toMatchObject({ minutes: 40, groupId });
+  });
+});
+
+describe('entryTypeOption', () => {
+  const entry = (typeKey: string, name = 'Alt', met = 4) => ({ typeKey, name, met });
+  it('built-in, own sport, own sport deleted meanwhile', () => {
+    expect(entryTypeOption(entry('running'), [])).toMatchObject({ key: 'running', custom: false, met: RUN });
+    const own = { id: uuidv7(), name: 'Klettern', met: 8 };
+    expect(entryTypeOption(entry(own.id), [own])).toEqual({
+      key: own.id,
+      name: 'Klettern',
+      met: { moderate: 8 },
+      custom: true,
+    });
+    expect(entryTypeOption(entry('gone', 'Bouldern', 5.5), [own])).toEqual({
+      key: 'gone',
+      name: 'Bouldern',
+      met: { moderate: 5.5 },
+      custom: true,
+    });
+  });
+});
