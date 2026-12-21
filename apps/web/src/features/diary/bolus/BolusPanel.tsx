@@ -56,6 +56,8 @@ export function BolusSyringeButton({
       aria-controls={state.open ? bolusPanelId(mealId) : undefined}
       aria-label={`Bolus-Empfehlung für ${mealName}`}
       className="aria-expanded:bg-accent"
+      // A sign of the meal's state beside the head menu, never inside it (plan 2026-12-koepfe-ein-menue H1).
+      data-head-indicator=""
       onClick={() => state.setOpen(!state.open)}
     >
       <IconBolus className={`${iconClassName} text-bolus`} aria-hidden />

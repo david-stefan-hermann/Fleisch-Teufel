@@ -9,19 +9,12 @@ import {
   sumNutrients,
   targetsForDate,
   type AiAnalysisResult,
+  type Meal,
   type ResolvedTargets,
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  IconAdd,
-  IconAi,
-  IconCamera,
-  IconEdit,
-  IconReanalyze,
-  IconSaveForReuse,
-  IconSaved,
-} from '@/components/icons';
+import { IconAdd, IconAi, IconCamera, IconEdit, IconSaved } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { DashedAddButton, TextLink } from '@/components/tappable';
@@ -31,6 +24,8 @@ import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { DayNote } from '@/components/DayNote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
+import { HeadMenu } from '@/components/HeadMenu';
+import { NameTitle } from '@/components/NameTitle';
 import { Footnote } from '@/components/Footnote';
 import { HintField } from '@/components/HintField';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
@@ -55,8 +50,10 @@ import {
   rowGrams,
   scaleDraft,
   userRow,
+  type AiItem,
   type RowGrams,
 } from '@/db/aiDraft';
+import { itemsMatchSaved } from '@/db/groupDraft';
 import type { AiDraft, AiDraftRow, AiQueueItem } from '@/db/dexie';
 import { mealIdOf } from '@/db/diaryMeals';
 import { aiMealItems, createAiMeal } from '@/db/entries';
@@ -205,7 +202,14 @@ export function ResultEditor({
     return m && !m.deleted ? m.id : null;
   }
   const name = mealName.trim() || 'Foto-Meal';
-  const [saveOpen, setSaveOpen] = useState(false);
+  /** The review is its saved meal (same parts, one proportion): nothing to save or update (H2). */
+  const isSaved =
+    !!savedMealId &&
+    !!savedMeal &&
+    reviewMatchesMeal(
+      resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion })),
+      savedMeal,
+    );
   const [hint, setHint] = useState(item.text);
   const [askRedo, setAskRedo] = useState(false);
   const { busy: logging, run } = useSubmitting();
@@ -222,15 +226,19 @@ export function ResultEditor({
 
   /**
    * "Als Meal speichern": creates the meal with the photo (logs nothing); once saved, "„…“ aktualisieren"
-   * gives it the current name and ingredients, "Als neues Meal speichern" makes another one.
+   * gives it the current ingredients and keeps its name (as the group page), "Als neues Meal speichern"
+   * makes another one.
    */
   async function saveAsMeal(newName: string, mode: SaveMealMode) {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
     let id = await liveSavedMealId();
-    if (id && mode === 'update')
-      await patchRecord(db, 'meals', id, { name: newName, items: aiMealItems(items) });
-    else id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
-    commit({ ...draft, mealName: newName, savedMealId: id });
+    if (id && mode === 'update') {
+      await patchRecord(db, 'meals', id, { items: aiMealItems(items) });
+      commit({ ...draft, savedMealId: id });
+    } else {
+      id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
+      commit({ ...draft, mealName: newName, savedMealId: id });
+    }
     notify.success(`„${newName}“ gespeichert`);
   }
 
@@ -269,7 +277,16 @@ export function ResultEditor({
 
   return (
     <Page
-      title="Ergebnis prüfen"
+      title={
+        // The dish name (H4-c): a tap renames the review's draft, as the group page renames its draft.
+        <NameTitle
+          name={mealName}
+          empty="Foto-Meal"
+          maxLength={120}
+          onRename={(next) => commit({ ...draft, mealName: next })}
+        />
+      }
+      docTitle={name}
       back
       onBack={onClose}
       withTabBar={false}
@@ -285,32 +302,43 @@ export function ResultEditor({
       }
       actions={
         <>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Neu analysieren"
-            disabled={busy}
-            onClick={() => (draftChanged({ ...item, draft }) ? setAskRedo(true) : void redo())}
-          >
-            <IconReanalyze aria-hidden />
-          </Button>
-          {/* Attached to a live saved meal: "„…“ aktualisieren", else "Als Meal speichern" (as the group page). */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={savedMealId ? `„${name}“ aktualisieren` : 'Als Meal speichern'}
-            disabled={busy || resolved.length === 0}
-            onClick={() => setSaveOpen(true)}
-          >
-            {savedMealId ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
-          </Button>
-          {/* The diary meal it logs into, last in the head as on the camera page ([↻] [save] [picker]). */}
+          {/* The diary meal it logs into, left of the menu as on every page that logs food (H7). */}
           <HeaderMealPicker
             date={item.date}
             meal={meal}
             dm={dm}
             disabled={busy}
             onChange={(pick) => commit({ ...draft, meal: pick.meal, diaryMealId: pick.dm ?? null })}
+          />
+          <HeadMenu
+            label={`Aktionen für ${name}`}
+            size="page"
+            items={[
+              {
+                kind: 'refresh',
+                label: 'Neu analysieren',
+                disabled: busy,
+                // Changed ingredients would be lost: ask first, else analyse at once.
+                onSelect: () => (draftChanged({ ...item, draft }) ? setAskRedo(true) : redo()),
+              },
+              // Attached to a live saved meal: "„…“ aktualisieren" while it differs, nothing while it equals
+              // it, else "Als Meal speichern" (as the group page).
+              !isSaved && {
+                kind: 'save',
+                label: savedMealId && savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern',
+                icon: savedMealId ? IconSaved : undefined,
+                disabled: busy || resolved.length === 0,
+                dialog: (state) => (
+                  <SaveMealDialog
+                    {...state}
+                    count={resolved.length}
+                    defaultName={name}
+                    existing={savedMealId && savedMeal ? { name: savedMeal.name } : null}
+                    onConfirm={saveAsMeal}
+                  />
+                ),
+              },
+            ]}
           />
         </>
       }
@@ -473,16 +501,16 @@ export function ResultEditor({
         description="Deine Änderungen an den Zutaten gehen verloren."
         onConfirm={() => void redo()}
       />
-      <SaveMealDialog
-        open={saveOpen}
-        onOpenChange={setSaveOpen}
-        count={resolved.length}
-        defaultName={name}
-        existing={savedMealId ? { name } : null}
-        onConfirm={saveAsMeal}
-      />
     </Page>
   );
+}
+
+/**
+ * Whether the review's ingredients are its saved meal (plan 2026-12-koepfe-ein-menue, H2): as stored by
+ * "Als Meal speichern" (`aiMealItems`), the same parts in one proportion (`itemsMatchSaved`).
+ */
+export function reviewMatchesMeal(items: AiItem[], meal: Pick<Meal, 'items'>): boolean {
+  return itemsMatchSaved(aiMealItems(items), meal.items);
 }
 
 /**

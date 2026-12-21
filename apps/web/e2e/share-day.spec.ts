@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { appDay, shiftDay } from './days';
+import { pickFromHead } from './headMenu';
 
 test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet', async ({ page }) => {
   await page.context().addInitScript(() => {
@@ -28,12 +29,13 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('Croissant', { exact: true })).toBeVisible();
 
-  // Header: the cloud first, sharing last (the clipboard menu sits between them while something is copied).
+  // Head: the cloud first, the one ⋯ last; "Tag teilen" is its item (the clipboard group sits above it while
+  // something is copied).
   const headerButtons = page.getByRole('banner').getByRole('button');
-  await expect(headerButtons.last()).toHaveAccessibleName('Tag teilen');
+  await expect(headerButtons.last()).toHaveAccessibleName('Aktionen für den Tag');
   const cloud = page.getByRole('banner').getByRole('button', { name: /synchronisiert/i });
   expect((await cloud.boundingBox())!.x).toBeLessThan(
-    (await page.getByRole('button', { name: 'Tag teilen' }).boundingBox())!.x,
+    (await page.getByRole('button', { name: 'Aktionen für den Tag' }).boundingBox())!.x,
   );
   // A tap on the cloud shows the loading animation for at least a second, then the state again.
   await cloud.click();
@@ -57,7 +59,7 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
     }).observe(document.body, { childList: true, subtree: true });
   }, time);
 
-  await page.getByRole('button', { name: 'Tag teilen' }).click();
+  await pickFromHead(page, 'Aktionen für den Tag', 'Tag teilen', { how: 'tap' });
   const dialog = page.getByRole('dialog', { name: 'Tag teilen' });
   await expect(dialog.getByRole('checkbox', { name: 'Essen' })).toBeChecked();
   // No training and no note that day: both are disabled and say why.
@@ -123,7 +125,7 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
         w.__stepsInImage = true;
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await page.getByRole('button', { name: 'Tag teilen' }).click();
+  await pickFromHead(page, 'Aktionen für den Tag', 'Tag teilen', { how: 'tap' });
   await expect(dialog.getByRole('checkbox', { name: /Training/ })).toBeEnabled();
   await dialog.getByRole('checkbox', { name: /Training/ }).click();
   await dialog.getByRole('button', { name: 'Teilen' }).click();

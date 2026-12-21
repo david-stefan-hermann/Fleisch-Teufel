@@ -6,12 +6,11 @@ import {
   INTENSITY_LABELS_DE,
   isStepsEntry,
   stepsEntryOf,
-  shortSportName,
 } from '@ft/shared';
 import type { ExerciseEntry, ExerciseTemplate, ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconPaste, IconTraining } from '@/components/icons';
+import { IconTraining } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
@@ -21,7 +20,6 @@ import { Section } from '@/components/Page';
 import { RowTitle } from '@/components/RowTitle';
 import { SavedPicture } from '@/components/SavedPicture';
 import { SwipeRow } from '@/components/SwipeRow';
-import { Button } from '@/components/ui/button';
 import {
   copiesOf,
   copyTrainingToClipboard,
@@ -33,6 +31,7 @@ import {
 import type { UserDb } from '@/db/dexie';
 import { logTrainings, readTrainingWeight, reorderTrainings, trainingRowKey } from '@/db/entries';
 import { trainingEntryPin, trainingGroupPin, trainingPartPin } from '@/db/pins';
+import { packageName } from '@/db/trainingGroupDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { trainingTitle } from '@/features/exercise/training';
 import { TrainingChip } from '@/features/exercise/TrainingChips';
@@ -51,8 +50,9 @@ import { TrainingCardMenu } from './TrainingCardMenu';
 import { SortableDndContext, SortableRow, SortableRows } from './DiarySortable';
 
 /**
- * The diary's training card, like a diary meal: header with the total and [footprints: fetch steps]
- * [paste] [⋯ `TrainingCardMenu`, only while there is a training] [+], the day's steps first (from Apple Health, own row, never copied),
+ * The diary's training card, like a diary meal: header with the total, [footprints: fetch steps] and the
+ * one ⋯ (`TrainingCardMenu`: add, yesterday, paste, copy, save, delete), the day's steps first (from Apple
+ * Health, own row, never copied),
  * then rows (a single training, or the activities of a saved training logged together as one
  * `GroupRow`) that a long press drags into another order, swipe left deletes (a package as a whole),
  * "Zuletzt" below. A tap on a training opens it on its sport page, a tap on a package its page
@@ -71,7 +71,7 @@ export function ExerciseCard(props: ExerciseCardProps) {
 interface ExerciseCardProps {
   date: ISODate;
   exercises: ExerciseEntry[];
-  /** Copied trainings: the paste icon stands before the "+". */
+  /** Copied trainings: the paste item of the head menu. */
   clipboard: TrainingClipboard | null;
 }
 
@@ -96,7 +96,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   // Display of "Wie gestern" only; logging reads the day's weight itself (`logCopiesWithUndo`).
   const weightKg = useTrainingWeight(date)?.kg ?? DEFAULT_WEIGHT_KG;
   const yesterday = useDayExercises(addDays(date, -1));
-  const { busy, run, active } = useSubmitting();
+  const { busy, run } = useSubmitting();
   const { dragging } = useDiaryDrag();
   // Fetching steps only where the shortcut runs (an iPhone with the access set up).
   const canFetchSteps = useStepsRefreshAvailable();
@@ -104,8 +104,8 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   const onCopy = (title: string, list: ExerciseEntry[]) =>
     void copyTrainingToClipboard(db, title, list).then(() => notifyCopied(title));
   /** Logs copied trainings on this day (kcal with its weight), with undo. */
-  const logCopies = (parts: readonly TrainingPart[], message: string, key?: string) =>
-    run(() => logCopiesWithUndo(db, date, parts, message), key);
+  const logCopies = (parts: readonly TrainingPart[], message: string) =>
+    run(() => logCopiesWithUndo(db, date, parts, message));
   const steps = stepsEntryOf(exercises, date);
   const trainings = exercises.filter((e) => !isStepsEntry(e));
   const yesterdayTrainings = yesterday?.filter((e) => !isStepsEntry(e)) ?? [];
@@ -114,18 +114,6 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   const yesterdayDetail = `${fmt0(yesterdayRows)} ${yesterdayRows === 1 ? 'Training' : 'Trainings'} · ${fmt0(
     trainingPartsKcal(yesterdayParts, weightKg),
   )} kcal`;
-  const headerAction = clipboard && (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={`„${clipboard.name}“ ins Training eintragen`}
-      disabled={busy}
-      busy={active === 'paste'}
-      onClick={() => void logCopies(clipboard.parts, `„${clipboard.name}“ eingetragen`, 'paste')}
-    >
-      <IconPaste className="size-5 text-primary" aria-hidden />
-    </Button>
-  );
   const leadingChips = yesterdayRows > 0 && trainings.length === 0 && (
     <li className="shrink-0">
       <TrainingChip
@@ -149,24 +137,17 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
       // The card head is `Section`'s (title, kcal, icons; no badge: the calorie card shows what counts).
       title="Training"
       meta={total > 0 && <span>{fmt0(total)} kcal</span>}
+      // [footprints] [⋯]: fetching steps stays a visible sign (H1-b declined); the menu is always there, its
+      // first item "Training eintragen".
       action={
         <>
           {canFetchSteps && <StepsRefreshButton icon="footprints" />}
-          {headerAction}
-          {/* Like a meal: the menu only while the card has a training of its own (steps alone have none). */}
-          {trainings.length > 0 && (
-            <TrainingCardMenu date={date} trainings={trainings} yesterdayParts={yesterdayParts} />
-          )}
-          <Button variant="ghost" size="icon" asChild>
-            <Link
-              to="/exercise"
-              search={{ date }}
-              onClick={() => rememberStart(date)}
-              aria-label="Training eintragen"
-            >
-              <IconAdd className="size-5 text-primary" aria-hidden />
-            </Link>
-          </Button>
+          <TrainingCardMenu
+            date={date}
+            trainings={trainings}
+            yesterdayParts={yesterdayParts}
+            clipboard={clipboard}
+          />
         </>
       }
     >
@@ -292,13 +273,13 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   );
 }
 
-/** The title of a logged package: the saved training's current name, else its sports. */
+/** The title of a logged package: its own name, else the saved training's current name, else its sports. */
 export function trainingGroupTitle(
   templateId: string | null,
-  entries: readonly Pick<ExerciseEntry, 'name'>[],
+  entries: readonly Pick<ExerciseEntry, 'name' | 'groupName'>[],
   names: ReadonlyMap<string, string> | undefined,
 ): string {
-  return (templateId && names?.get(templateId)) || entries.map((e) => shortSportName(e.name)).join(' · ');
+  return packageName(templateId ? names?.get(templateId) : null, entries);
 }
 
 /** "2 Aktivitäten · 1 Std. 15 Min.". */

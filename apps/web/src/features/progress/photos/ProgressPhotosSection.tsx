@@ -1,18 +1,25 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useDb } from '@/app/session';
+import { HeadMenu } from '@/components/HeadMenu';
 import { Section } from '@/components/Page';
 import { PhotoTile } from '@/components/PhotoTile';
 import { FooterRow } from '@/components/tappable';
 import { fmt1, fmtDayDot } from '@/lib/format';
 import { usePhotoDays, useTrendOn } from './hooks';
-import { AddPhotosButton, RevealButton } from './parts';
+import { revealItem } from './parts';
 import { ProgressImage } from './ProgressImage';
 import { useRevealed } from './reveal';
+import { pickProgressPhotos } from './upload';
 
 /**
  * "Fotos" at the end of the progress page: one tile per day (newest left) with the first photo, the
- * day, the number of photos and the trend weight of that day. Blurred until the eye reveals them.
+ * day, the number of photos and the trend weight of that day. Blurred until "Fotos zeigen" reveals them.
+ * The head's ⋯: "Fotos hochladen" (picks photos, then opens "Fotos") and, while there are photos, "Fotos
+ * zeigen" / "Fotos verbergen".
  */
 export function ProgressPhotosSection() {
+  const db = useDb();
+  const navigate = useNavigate();
   const days = usePhotoDays();
   const trendOn = useTrendOn();
   const revealed = useRevealed();
@@ -21,10 +28,18 @@ export function ProgressPhotosSection() {
     <Section
       title="Fotos"
       action={
-        <>
-          {count > 0 && <RevealButton />}
-          <AddPhotosButton />
-        </>
+        // Always a ⋯ (it always holds "Fotos hochladen"), so the head never turns from an icon into a menu.
+        <HeadMenu
+          label="Aktionen für Fotos"
+          items={[
+            {
+              kind: 'add',
+              label: 'Fotos hochladen',
+              onSelect: () => pickProgressPhotos(db, () => void navigate({ to: '/progress/photos' })),
+            },
+            count > 0 && revealItem(revealed),
+          ]}
+        />
       }
     >
       {days && days.length > 0 && (

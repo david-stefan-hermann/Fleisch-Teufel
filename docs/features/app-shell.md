@@ -36,6 +36,14 @@ A tap shows the loading animation for at least `MIN_SPIN_MS` (1 s), also offline
 Syncs the app starts itself spin only while they run. A warning on the cloud points to records the server refused
 ([`account-and-data.md`](account-and-data.md)).
 
+## Page and card heads (`components/Page.tsx`)
+
+- A page title and a card title are one line; a text title too long for it runs in `MarqueeText`.
+- The actions of a head stand in the head cluster (`.head-icons`, `--head-icon-pitch` 36 px per icon, areas touching
+  without overlap); one action per head, from two on `HeadMenu`, status signs and values (`data-head-indicator`) left
+  of it ([`../design-system.md`](../design-system.md)).
+- `SyncIndicator` carries `data-head-indicator`: it is a status, never counted as an action.
+
 ## Route errors and missing records
 
 - A URL record this device does not have (unknown id, deleted, not synced yet) shows `NotFoundPage`

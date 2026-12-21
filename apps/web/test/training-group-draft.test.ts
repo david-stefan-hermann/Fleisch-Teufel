@@ -24,6 +24,7 @@ import {
   type TrainingGroupDraft,
   type TrainingGroupDraftItem,
 } from '@/db/trainingGroupDraft';
+import { copiesOf, copyTrainingToClipboard } from '@/db/clipboard';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { removeTrainingsWithUndo } from '@/features/diary/ExerciseCard';
 import { entryTypeOption } from '@/features/exercise/training';
@@ -130,7 +131,7 @@ describe('draft from entries', () => {
       stored: { minutes: 30, intensity: 'moderate', met: RUN.moderate, weightKg: 80, kcal: entries[0]!.kcal },
     });
     expect(draft.items[2]!.own).toBe(512);
-    expect(isTrainingGroupDirty(draft, entries)).toBe(false);
+    expect(isTrainingGroupDirty(draft, entries, 'Paket')).toBe(false);
   });
 
   it('reads only live non-steps entries of the group on its day', async () => {
@@ -157,17 +158,17 @@ describe('stale and dirty', () => {
     await patchRecord(db, 'exerciseEntries', ids[0]!, { loggedAt: entries[0]!.loggedAt - 10 });
     const now = await trainingGroupEntries(db, groupId, DAY);
     expect(isTrainingGroupDraftStale(draft, now)).toBe(true);
-    expect(isTrainingGroupDirty(draft, now)).toBe(false);
+    expect(isTrainingGroupDirty(draft, now, 'Paket')).toBe(false);
   });
 
   it('a changed draft against a foreign change is a conflict', async () => {
     const { ids, entries, groupId } = await logPackage();
     const draft = withItem(draftFromTrainingEntries(entries), 1, { note: 'Hüfte' });
-    expect(isTrainingGroupDirty(draft, entries)).toBe(true);
+    expect(isTrainingGroupDirty(draft, entries, 'Paket')).toBe(true);
     expect(isTrainingGroupDraftStale(draft, entries)).toBe(false);
     await patchRecord(db, 'exerciseEntries', ids[0]!, { minutes: 50 });
     const now = await trainingGroupEntries(db, groupId, DAY);
-    expect(isTrainingGroupDraftStale(draft, now) && isTrainingGroupDirty(draft, now)).toBe(true);
+    expect(isTrainingGroupDraftStale(draft, now) && isTrainingGroupDirty(draft, now, 'Paket')).toBe(true);
   });
 
   it('an entry deleted elsewhere moves the version', async () => {
@@ -180,7 +181,7 @@ describe('stale and dirty', () => {
   it('a note with only spaces is no change', async () => {
     const { entries } = await logPackage();
     expect(
-      isTrainingGroupDirty(withItem(draftFromTrainingEntries(entries), 0, { note: '  ' }), entries),
+      isTrainingGroupDirty(withItem(draftFromTrainingEntries(entries), 0, { note: '  ' }), entries, 'Paket'),
     ).toBe(false);
   });
 });
@@ -460,6 +461,94 @@ describe('saveTrainingGroupAsTraining', () => {
       await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), { mode: 'new', name: 'X' }),
     ).toBe(null);
     expect(await db.exerciseTemplates.count()).toBe(count);
+  });
+});
+
+describe("the package name (H4-b, the twin of a meal group's name)", () => {
+  it('an own name lands on every entry and on added ones; empty keeps it; the default clears it', async () => {
+    const { ids, entries, groupId } = await logPackage(80);
+    expect(
+      isTrainingGroupDirty(
+        { ...draftFromTrainingEntries(entries), name: 'Gym-Besuch' },
+        entries,
+        'Gym-Besuch',
+      ),
+    ).toBe(false);
+    const named = { ...draftFromTrainingEntries(entries), name: ' Montag ' };
+    expect(isTrainingGroupDirty(named, entries, 'Gym-Besuch')).toBe(true);
+    await saveTrainingGroupDraft(db, {
+      ...named,
+      items: [...named.items, { ...named.items[1]!, entryId: null, stored: null, own: null }],
+    });
+    const after = await trainingGroupEntries(db, groupId, DAY);
+    expect(after.map((e) => e.groupName)).toEqual(['Montag', 'Montag', 'Montag']);
+    expect((await get(ids[0]!)).minutes).toBe(30);
+    // An empty name in a later draft keeps it.
+    await saveTrainingGroupDraft(db, withItem(draftFromTrainingEntries(after), 0, { note: 'Hügel' }));
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([
+      'Montag',
+      'Montag',
+      'Montag',
+    ]);
+    // The saved training's name is no own name: the row follows the training again.
+    const now = await trainingGroupEntries(db, groupId, DAY);
+    await saveTrainingGroupDraft(db, { ...draftFromTrainingEntries(now), name: 'Gym-Besuch' });
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("saved as a new training under its own name: the name is the training's, no own name stays", async () => {
+    const { entries, groupId } = await logPackage(80);
+    const id = await saveTrainingGroupAsTraining(
+      db,
+      { ...draftFromTrainingEntries(entries), name: 'Abendrunde' },
+      { mode: 'new', name: 'Abendrunde' },
+    );
+    expect((await db.exerciseTemplates.get(id!))!.name).toBe('Abendrunde');
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([null, null]);
+  });
+
+  it("an update keeps the training's name and the package's own name", async () => {
+    const { entries, groupId, templateId } = await logPackage(80);
+    await saveTrainingGroupAsTraining(
+      db,
+      withItem({ ...draftFromTrainingEntries(entries), name: 'Montag' }, 0, { minutes: 40 }),
+      { mode: 'update', name: 'Gym-Besuch' },
+    );
+    expect((await db.exerciseTemplates.get(templateId))!.name).toBe('Gym-Besuch');
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([
+      'Montag',
+      'Montag',
+    ]);
+  });
+
+  it('a name carried by a later entry only (an older app wrote the first) survives a save without retyping', async () => {
+    const { entries, groupId } = await logPackage(80);
+    await db.exerciseEntries.update(entries[1]!.id, { groupName: 'Montag' });
+    const mixed = await trainingGroupEntries(db, groupId, DAY);
+    await saveTrainingGroupDraft(db, withItem(draftFromTrainingEntries(mixed), 0, { note: 'Hügel' }));
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([
+      'Montag',
+      'Montag',
+    ]);
+  });
+
+  it('a copied package keeps its name when pasted (clipboard)', async () => {
+    const { entries, groupId } = await logPackage(80);
+    await saveTrainingGroupDraft(db, { ...draftFromTrainingEntries(entries), name: 'Montag' });
+    const named = await trainingGroupEntries(db, groupId, DAY);
+    const clip = await copyTrainingToClipboard(db, 'Montag', named);
+    expect(clip.parts.map((p) => p.groupName)).toEqual(['Montag', 'Montag']);
+    const pasted = await logTrainings(db, '2026-11-06', copiesOf(clip.parts, 80));
+    expect((await Promise.all(pasted.map(get))).map((e) => e.groupName)).toEqual(['Montag', 'Montag']);
+    // A single training copied out of a package has no package name.
+    const single = await logTrainings(db, '2026-11-07', [
+      activity('running', 'Laufen', RUN.moderate, 80, 20),
+    ]);
+    expect((await get(single[0]!)).groupName).toBeNull();
   });
 });
 

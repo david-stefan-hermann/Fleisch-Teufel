@@ -42,8 +42,11 @@ that pose, trash included, in one transaction; undo `restorePoseRename`) and del
 ## Blurring
 
 On the phone (section "Fotos" at the end of `/progress`, `/progress/photos`, `/progress/photos/$photoId`, Mehr →
-Posen, trash section "Fotos") photos are blurred until the eye is tapped (`reveal.ts`; blurred again when the app is
-hidden). The photo page and the wide view show them sharp.
+Posen, trash section "Fotos") photos are blurred until "Fotos zeigen" is picked (`revealItem` in `parts.tsx`, an
+item of the head's ⋯ on the progress card "Fotos", the photos page and the trash section; "Fotos verbergen" blurs
+again; `reveal.ts`; blurred again when the app is hidden). The progress card's ⋯ "Aktionen für Fotos" always holds
+"Fotos hochladen" (picks photos, then opens "Fotos"), "Fotos zeigen" while there are photos; the trash section's
+⋯ holds "Fotos zeigen" and the red "Alle löschen" (asks first, `ConfirmDialog`). The photo page and the wide view show them sharp.
 
 ## The photos page `/progress/photos` ("Fotos", `PhotosPage`)
 
@@ -51,7 +54,8 @@ hidden). The photo page and the wide view show them sharp.
   placeholders, sections by day with one row per photo ("wartet", upload bar, "Gesichert" for this session's and
   unsaved ones, "N von M gesichert"; `clearSessionPhotos` when the page is left with all saved). A swipe deletes one;
   footer "Fotos hochladen".
-- Selecting: the header "Auswählen" or a long press on a row (`usePressSelect`, 400 ms; moving on while pressed marks
+- Head: ⋯ "Aktionen für Fotos" ["Auswählen", "Fotos zeigen"]; while selecting only the X.
+- Selecting: "Auswählen" of the ⋯ or a long press on a row (`usePressSelect`, 400 ms; moving on while pressed marks
   the rows passed, the page does not scroll, the release click is dropped; rows keep their elements while selecting)
   turns rows into checkboxes (`ItemRow select`; "Alle" / "Keine" per day). Footer "Löschen" and "Datum ändern (N)".
 - `PhotoTimeDialog` (one photo or several) has the native date and time fields like the weight dialog (any day up to
@@ -60,7 +64,8 @@ hidden). The photo page and the wide view show them sharp.
 
 ## History on a computer (`/progress/verlauf`, `features/progress/verlauf`)
 
-- Offered only as the header icon "Großansicht" on `/progress` while `useMediaQuery(WIDE_QUERY)` (1024 px).
+- Offered only as the row "Großansicht" (`FooterRow` with the forward arrow) at the foot of the card
+  "Gewichtsverlauf" on `/progress` while `useMediaQuery(WIDE_QUERY)` (1024 px).
   `Page wide` (`max-w-7xl`); view and range sit in `headerExtra` (`RangeSwitch`); the header action is "Fotos hochladen"
   with its word.
 - Search params: `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and

@@ -3,6 +3,7 @@ import {
   isAutoTrainingKcal,
   isStepsEntry,
   metFor,
+  trainingItemsOf,
   trainingKcal,
   type ExerciseEntry,
   type Intensity,
@@ -10,7 +11,7 @@ import {
 } from '@ft/shared';
 import { Navigate, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete, IconSaved, IconSaveForReuse } from '@/components/icons';
+import { IconSaved } from '@/components/icons';
 import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
@@ -18,16 +19,20 @@ import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
-import { addActivityToTrainingGroup, trainingGroupEntries } from '@/db/trainingGroupDraft';
+import {
+  activitiesMatchSaved,
+  addActivityToTrainingGroup,
+  trainingGroupEntries,
+} from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
-import { deleteRecord, restoreRecord } from '@/db/write';
+import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -50,10 +55,10 @@ import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
  * The page of a sport, like the food page: `/sport/$typeKey?date` logs one training of it (duration
  * wheel, intensity, kcal, note; "Eintragen"), with `into=training:<id>` it adds the activity to a
  * saved training and with `into=tgroup:<id>` to a logged package being edited ("Hinzufügen"), and
- * `/exercise-entry/$entryId` edits a logged training ("Änderungen übernehmen", trash). The header's save icon makes a saved training of one activity.
- * The head starts with the pin (`PinToggleButton`, the second way beside the swipe): the sport; on an
- * entry the thing its diary row pins (its saved training while that exists, a deleted one restored, else
- * the sport; a part of a package its sport).
+ * `/exercise-entry/$entryId` edits a logged training ("Änderungen übernehmen"). The head is one ⋯
+ * (`HeadMenu`): save makes a saved training of one activity (H2 rule), the pin (the second way beside the
+ * swipe) pins the sport, on an entry the thing its diary row pins (its saved training while that exists, a
+ * deleted one restored, else the sport; a part of a package its sport), and an entry's red delete.
  */
 export function SportPage() {
   const params = useParams({ strict: false }) as { typeKey?: string; entryId?: string };
@@ -153,7 +158,13 @@ function SportForm({
   const [own, setOwn] = useState<number | null>(entry && !isAutoTrainingKcal(entry) ? entry.kcal : null);
   // A saved training made from this page ("Als Training speichern"): the entry is logged from it.
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
-  const [saveOpen, setSaveOpen] = useState(false);
+  /** The saved training this page's thing belongs to: made here, else the entry's own while it lives (H2). */
+  const attachedId = saved?.id ?? (template && !template.deleted ? template.id : null);
+  const attached = useLiveQuery(
+    async () => (attachedId ? ((await db.exerciseTemplates.get(attachedId)) ?? null) : null),
+    [db, attachedId],
+  );
+  const live = attached && !attached.deleted ? attached : null;
 
   // An entry keeps the MET, weight and kcal it stored while duration and intensity stay (F3); a
   // change computes with the weight of its day, like logging.
@@ -202,8 +213,9 @@ function SportForm({
       return;
     }
     if (entry) {
+      // An entry keeps its saved training, or takes the one saved here (as the group pages attach theirs).
       const { templateId: _t, ...changes } = row();
-      await saveExercise(db, { ...changes, date: entry.date }, entry);
+      await saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry);
       notify.success(`„${trainingTitle(entry, names).title}“: ${fmt0(kcal)} kcal`);
       return leave();
     }
@@ -225,39 +237,65 @@ function SportForm({
   }
 
   // A part of a logged package stays a part: no saving it on its own (a lone part left can be saved).
-  const canSave = !into && !inPackage;
+  // Equal to its saved training (sport, intensity, note, minutes): nothing to save or update (H2).
+  const isSaved =
+    !!live &&
+    activitiesMatchSaved(
+      [{ typeKey: type.key, minutes, intensity, note: note.trim() || null }],
+      trainingItemsOf(live),
+    );
+  const canSave = !into && !inPackage && !isSaved;
   return (
     <Page
       title={type.name}
       back
       withTabBar={false}
       actions={
-        <>
-          {headPin && <PinToggleButton pin={headPin} />}
-          {canSave && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={saved ? `„${saved.name}“ aktualisieren` : 'Als Training speichern'}
-              disabled={!minutes}
-              onClick={() => setSaveOpen(true)}
-            >
-              {saved ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
-            </Button>
-          )}
-          {entry && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Training löschen"
-              disabled={busy}
-              busy={active === 'delete'}
-              onClick={() => void run(remove, 'delete')}
-            >
-              <IconDelete className="text-destructive" aria-hidden />
-            </Button>
-          )}
-        </>
+        <HeadMenu
+          label={`Aktionen für ${type.name}`}
+          size="page"
+          items={[
+            canSave && {
+              kind: 'save',
+              label: live ? `„${live.name}“ aktualisieren` : 'Als Training speichern',
+              icon: live ? IconSaved : undefined,
+              disabled: !minutes || busy,
+              dialog: (state) => (
+                <SaveTrainingDialog
+                  {...state}
+                  count={1}
+                  existing={live ? { name: live.name } : null}
+                  defaultName={type.name}
+                  onConfirm={async (name, mode) => {
+                    if (!minutes) return;
+                    const items = [
+                      {
+                        typeKey: type.key,
+                        typeName: type.name,
+                        minutes,
+                        intensity,
+                        note: note.trim() || null,
+                      },
+                    ];
+                    if (live && mode === 'update') {
+                      if (!(await updateTraining(db, live.id, { items })))
+                        throw new MessageError('Das Training gibt es nicht mehr');
+                      notify.success(`„${live.name}“ gespeichert`);
+                      return;
+                    }
+                    const id = await saveTraining(db, { name, items });
+                    // A logged entry now belongs to it, as the group and package pages attach their entries.
+                    if (entry) await patchRecord(db, 'exerciseEntries', entry.id, { templateId: id });
+                    // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
+                    setSaved({ id, name });
+                  }}
+                />
+              ),
+            },
+            headPin && { kind: 'pin', pin: headPin },
+            entry && { kind: 'destructive', label: 'Training löschen', disabled: busy, onSelect: remove },
+          ]}
+        />
       }
       footer={
         <Button
@@ -310,28 +348,6 @@ function SportForm({
           />
         </SectionBody>
       </Section>
-      <SaveTrainingDialog
-        open={saveOpen}
-        onOpenChange={setSaveOpen}
-        count={1}
-        existing={saved}
-        defaultName={type.name}
-        onConfirm={async (name, mode) => {
-          if (!minutes) return;
-          const items = [
-            { typeKey: type.key, typeName: type.name, minutes, intensity, note: note.trim() || null },
-          ];
-          if (saved && mode === 'update') {
-            if (!(await updateTraining(db, saved.id, { items })))
-              throw new MessageError('Das Training gibt es nicht mehr');
-            notify.success(`„${saved.name}“ aktualisiert`);
-            return;
-          }
-          const id = await saveTraining(db, { name, items });
-          // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
-          setSaved({ id, name });
-        }}
-      />
     </Page>
   );
 }

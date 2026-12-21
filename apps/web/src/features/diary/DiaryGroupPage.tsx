@@ -16,7 +16,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconCamera, IconDelete, IconReanalyze, IconSaved, IconSaveForReuse } from '@/components/icons';
+import { IconCamera, IconSaved } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
@@ -25,10 +25,10 @@ import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
-import { TextField } from '@/components/Field';
+import { NameTitle } from '@/components/NameTitle';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Page, Section, SectionBody } from '@/components/Page';
@@ -43,6 +43,7 @@ import {
   groupVersion,
   isGroupDraftStale,
   groupDraftFromAnalysis,
+  groupMatchesMeal,
   groupEntries,
   groupName,
   isGroupDirty,
@@ -66,7 +67,7 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { endpoints, errorMessage, OfflineError } from '@/lib/api';
+import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
@@ -80,17 +81,18 @@ interface GroupData {
   /** The name the diary row shows (own name, else the saved meal's). */
   name: string;
   /** Saved meal the group was logged from (also a deleted one), for the photo and "Als Meal speichern". */
-  meal: { id: string; name: string; photoId: string | null; deleted: boolean } | null;
+  meal: { id: string; name: string; photoId: string | null; deleted: boolean; items: MealItem[] } | null;
 }
 
 /**
  * Editor of one diary group (entries logged together from a saved meal or an AI analysis), opened
- * by tapping its row in the diary: name, amounts per ingredient and in total, remove and add
- * ingredients. Photos can be added (saved with the draft, then on every entry of the group); a group
- * with photos can be analysed again with all of them (↻, with an optional hint): the result
+ * by tapping its row in the diary: name (a tap on the title, `NameTitle`), amounts per ingredient and in
+ * total, remove and add ingredients. Photos can be added (saved with the draft, then on every entry of the
+ * group); every group can be analysed from the head's ⋯: with photos "Neu analysieren" (all of them, with
+ * an optional hint), without "Analysieren" (opens the photo sheet and analyses what it took). The result
  * replaces the ingredients of the draft. It changes only these diary entries, never the saved meal. Nothing is written until
  * "Änderungen übernehmen"; the draft lives in `kv` (see `db/groupDraft.ts`) and leaving with changes
- * asks first. The save icon ("Als Meal speichern", `SaveMealDialog`) keeps what the editor shows as a
+ * asks first. The save item ("Als Meal speichern", `SaveMealDialog`) keeps what the editor shows as a
  * saved meal (new, or updating the meal the group came from) and attaches the entries to it.
  */
 export function DiaryGroupPage() {
@@ -105,7 +107,13 @@ export function DiaryGroupPage() {
       entries,
       name: await groupName(db, entries),
       meal: meal
-        ? { id: meal.id, name: meal.name, photoId: meal.photoId ?? null, deleted: meal.deleted }
+        ? {
+            id: meal.id,
+            name: meal.name,
+            photoId: meal.photoId ?? null,
+            deleted: meal.deleted,
+            items: meal.items,
+          }
         : null,
     };
   }, [db, groupId, date]);
@@ -218,10 +226,11 @@ function DiaryGroupForm({
       ? [meal.photoId]
       : [];
   const photoCount = stored.length + draftPhotos.length;
-  const [sheet, setSheet] = useState(false);
-  function openSheet() {
+  // The photo sheet adds photos to the draft (`add`), or takes the photos "Analysieren" looks at (`analyse`).
+  const [sheet, setSheet] = useState<'add' | 'analyse' | null>(null);
+  function openSheet(mode: 'add' | 'analyse' = 'add') {
     warmUpCamera();
-    setSheet(true);
+    setSheet(mode);
   }
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
@@ -249,9 +258,10 @@ function DiaryGroupForm({
     goBackOr(router.history, 1, back);
   }
 
-  const [saveMealOpen, setSaveMealOpen] = useState(false);
   /** The live saved meal the group is attached to (its save icon updates it), else null. */
   const savedMeal = first.mealId && meal && !meal.deleted ? { name: meal.name } : null;
+  /** The group is its saved meal (same parts, one proportion): nothing to save or update (H2). */
+  const isSaved = !!savedMeal && !!meal && groupMatchesMeal(draft, meal);
   /** "Als Meal speichern": the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMeal(mealName: string, mode: SaveMealMode) {
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
@@ -273,7 +283,6 @@ function DiaryGroupForm({
     goBackOr(router.history, 1, back);
   }
 
-  const [redoOpen, setRedoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // The hint the group's analysis was made with, fetched ahead so the dialog opens with it (best
@@ -301,17 +310,22 @@ function DiaryGroupForm({
     };
   }, []);
 
-  /** "Neu analysieren": one more Claude call with all photos; the result goes into the draft only. */
-  async function reanalyze() {
-    if (photoCount === 0 || busy) return;
-    setRedoOpen(false);
+  /**
+   * "Neu analysieren" (the group has photos) and "Analysieren" (it has none: the photos just taken in the
+   * sheet, which also go into the draft): one Claude call through the server's budget (`aiGate`); the
+   * result replaces the ingredients of the draft only (H3). A timeout is never repeated by itself (the
+   * call may have been processed and paid for): the person decides.
+   */
+  async function analyse(taken: readonly Blob[] = []) {
+    if ((photoCount === 0 && taken.length === 0) || busy) return;
+    const word = taken.length ? 'Analysieren' : 'Neu analysieren';
     setBusy(true);
     try {
       const fetchFn = (path: string, init?: RequestInit) =>
         fetch(path, { credentials: 'same-origin', ...init });
       // A photo that cannot be loaded (deleted, another device offline) is left out.
       const loaded = await Promise.all(stored.map((id) => loadPhoto(db, id, fetchFn).catch(() => null)));
-      const photos = [...loaded.filter((b) => b !== null), ...draftPhotos.map((p) => p.blob)];
+      const photos = [...loaded.filter((b) => b !== null), ...draftPhotos.map((p) => p.blob), ...taken];
       if (photos.length === 0) {
         notify.error('Foto nicht mehr vorhanden');
         return;
@@ -332,7 +346,11 @@ function DiaryGroupForm({
       notify.success('Analyse fertig');
     } catch (e) {
       notify.error(
-        e instanceof OfflineError ? 'Offline. Neu analysieren geht nur mit Verbindung' : errorMessage(e),
+        e instanceof OfflineError
+          ? `Offline. ${word} geht nur mit Verbindung`
+          : e instanceof TimeoutError
+            ? 'Die Analyse hat zu lange gedauert'
+            : errorMessage(e),
       );
     } finally {
       setBusy(false);
@@ -346,44 +364,73 @@ function DiaryGroupForm({
 
   return (
     <Page
-      title={name}
+      title={
+        // The group's name: a tap renames the draft (written with "Änderungen übernehmen"), as the package page.
+        <NameTitle
+          name={name}
+          empty={data.name}
+          maxLength={120}
+          onRename={(next) => commit({ ...draft, name: next })}
+        />
+      }
+      docTitle={name}
       back="/"
       withTabBar={false}
       actions={
-        <>
-          {photoCount > 0 && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Neu analysieren"
-              disabled={busy}
-              onClick={() => setRedoOpen(true)}
-            >
-              <IconReanalyze aria-hidden />
-            </Button>
-          )}
-          {pin && <PinToggleButton pin={pin} />}
-          {/* Attached to a live saved meal: "„…“ aktualisieren", else "Als Meal speichern" (as the AI review). */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern'}
-            disabled={!hasItems || busy || saving}
-            onClick={() => setSaveMealOpen(true)}
-          >
-            {savedMeal ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Eintrag löschen"
-            disabled={busy || saving}
-            busy={active === 'delete'}
-            onClick={() => void run(remove, 'delete')}
-          >
-            <IconDelete className="text-destructive" aria-hidden />
-          </Button>
-        </>
+        <HeadMenu
+          label={`Aktionen für ${name}`}
+          size="page"
+          items={[
+            // Always there (H3): without photos "Analysieren" opens the photo sheet and analyses what it took.
+            photoCount === 0 && {
+              kind: 'refresh',
+              label: 'Analysieren',
+              disabled: busy,
+              onSelect: () => openSheet('analyse'),
+            },
+            photoCount > 0 && {
+              kind: 'refresh',
+              label: 'Neu analysieren',
+              disabled: busy,
+              dialog: (state) => (
+                <ReanalyzeDialog
+                  {...state}
+                  description={`Die KI sieht sich ${photoCount > 1 ? `die ${photoCount} Fotos` : 'das Foto'} noch einmal an. Ihr Ergebnis ersetzt die Zutaten dieses Eintrags; geschrieben wird erst mit „Änderungen übernehmen“.`}
+                  hint={{ value: hint ?? '', onChange: setHint }}
+                  onConfirm={() => {
+                    state.onOpenChange(false);
+                    void analyse();
+                  }}
+                />
+              ),
+            },
+            // Attached to a live saved meal: "„…“ aktualisieren" while it differs, nothing while it equals
+            // it, else "Als Meal speichern" (as the AI review, the package page and the sport page).
+            !isSaved && {
+              kind: 'save',
+              label: savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern',
+              icon: savedMeal ? IconSaved : undefined,
+              disabled: !hasItems || busy || saving,
+              dialog: (state) => (
+                <SaveMealDialog
+                  {...state}
+                  count={draft.items.length}
+                  defaultName={name}
+                  existing={savedMeal}
+                  dirty={dirty}
+                  onConfirm={saveAsMeal}
+                />
+              ),
+            },
+            pin && { kind: 'pin', pin },
+            {
+              kind: 'destructive',
+              label: 'Eintrag löschen',
+              disabled: busy || saving,
+              onSelect: remove,
+            },
+          ]}
+        />
       }
       footer={
         <Button
@@ -414,7 +461,7 @@ function DiaryGroupForm({
             max={MAX_ANALYSIS_PHOTOS}
             busy={busy}
             addLabel="Foto aufnehmen oder wählen"
-            onAdd={openSheet}
+            onAdd={() => openSheet()}
             onRemove={(key) => {
               if (key.startsWith('group:'))
                 void removeGroupDraftPhoto(db, draft.groupId, Number(key.slice(key.lastIndexOf(':') + 1)));
@@ -428,7 +475,7 @@ function DiaryGroupForm({
         <DashedAddButton
           className="mb-4"
           icon={<IconCamera className="size-4 shrink-0" aria-hidden />}
-          onClick={openSheet}
+          onClick={() => openSheet()}
         >
           Foto aufnehmen oder wählen
         </DashedAddButton>
@@ -438,27 +485,23 @@ function DiaryGroupForm({
           title="Foto aufnehmen oder wählen"
           max={MAX_ANALYSIS_PHOTOS - photoCount}
           preset={IMAGE_PRESETS.analysis}
-          footerLabel={(n) => (n === 0 ? 'Hinzufügen' : `Hinzufügen (${n} ${n === 1 ? 'Foto' : 'Fotos'})`)}
+          // "Analysieren" takes the camera flow's word, adding the editor's.
+          footerLabel={(n) => {
+            const word = sheet === 'analyse' ? 'Analysieren' : 'Hinzufügen';
+            return n === 0 ? word : `${word} (${n} ${n === 1 ? 'Foto' : 'Fotos'})`;
+          }}
           hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
           onSubmit={(blobs) => {
-            setSheet(false);
+            const analysing = sheet === 'analyse';
+            setSheet(null);
+            // The photos join the draft (stored with "Änderungen übernehmen"), the analysis looks at them.
             void addGroupDraftPhotos(db, draft.groupId, blobs);
+            if (analysing) void analyse(blobs);
           }}
-          onClose={() => setSheet(false)}
+          onClose={() => setSheet(null)}
         />
       )}
       <div className={cn(busy && BUSY)} aria-busy={busy || undefined}>
-        <Section>
-          <SectionBody>
-            <TextField
-              id="group-name"
-              label="Name"
-              maxLength={120}
-              value={draft.name}
-              onChange={(name) => commit({ ...draft, name })}
-            />
-          </SectionBody>
-        </Section>
         {draft.items.map((item, i) => (
           <MealItemCard
             key={item.entryId ?? `new-${i}`}
@@ -499,22 +542,6 @@ function DiaryGroupForm({
           </Section>
         )}
       </div>
-      <ReanalyzeDialog
-        open={redoOpen}
-        onOpenChange={setRedoOpen}
-        description={`Die KI sieht sich ${photoCount > 1 ? `die ${photoCount} Fotos` : 'das Foto'} noch einmal an. Ihr Ergebnis ersetzt die Zutaten dieses Eintrags; geschrieben wird erst mit „Änderungen übernehmen“.`}
-        hint={{ value: hint ?? '', onChange: setHint }}
-        onConfirm={() => void reanalyze()}
-      />
-      <SaveMealDialog
-        open={saveMealOpen}
-        onOpenChange={setSaveMealOpen}
-        count={draft.items.length}
-        defaultName={name}
-        existing={savedMeal}
-        dirty={dirty}
-        onConfirm={saveAsMeal}
-      />
       <DiscardDialog
         open={blocker.status === 'blocked'}
         name={data.name}

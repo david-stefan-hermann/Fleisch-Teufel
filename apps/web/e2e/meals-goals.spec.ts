@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
+import { addFoodTo, menuItems, pageMenuItems, pasteInto, pickFromHead, pickFromPage } from './headMenu';
+import { nameTitle, rename, shownName } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -234,7 +236,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
 
   await page.locator('input[type=file]').nth(1).setInputFiles('public/pwa-192x192.png');
   await expect(page.getByRole('img', { name: 'Foto von Mein Frühstück' })).toBeVisible();
-  await page.getByLabel('Name').fill('Porridge');
+  await rename(page, 'Porridge');
   await expect(page.getByRole('heading', { level: 1, name: 'Porridge' })).toBeVisible();
 
   // Nothing reached the server so far.
@@ -270,17 +272,17 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
 
   // An edit discarded in the dialog leaves the meal as it was.
   await page.getByRole('link', { name: /Porridge/ }).click();
-  await page.getByLabel('Name').fill('Verworfen');
+  await rename(page, 'Verworfen');
   await page.getByRole('button', { name: 'Zurück' }).click();
   await ask.getByRole('button', { name: 'Verwerfen' }).click();
   await expect(page).toHaveURL(/\/meals$/);
   await expect(page.getByRole('link', { name: /Porridge/ })).toBeVisible();
   await page.getByRole('link', { name: /Porridge/ }).click();
-  await expect(page.getByLabel('Name')).toHaveValue('Porridge');
+  await expect.poll(() => shownName(page)).toBe('Porridge');
   await expect(save).toBeDisabled();
 
   // Saving from "Mehr" closes the editor too: back to the list, without asking.
-  await page.getByLabel('Name').fill('Porridge Deluxe');
+  await rename(page, 'Porridge Deluxe');
   await save.click();
   await expect(page).toHaveURL(/\/meals$/);
   await expect(ask).toHaveCount(0);
@@ -299,9 +301,10 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
-  // Read-only ingredients, no editing in the head.
-  await expect(page.getByRole('button', { name: 'Meal löschen' })).toHaveCount(0);
-  await expect(page.getByLabel('Name')).toHaveCount(0);
+  // Read-only ingredients: the head has the meal picker and a ⋯ with "Bearbeiten" and the pin, no delete.
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Mahlzeit: / })).toBeVisible();
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Anpinnen']);
+  await expect(nameTitle(page)).toHaveCount(0);
   const logButton = page.getByRole('button', { name: 'Eintragen', exact: true });
   await expect(logButton).toHaveText('Eintragen');
   // The footer only says "Eintragen" (F4); the sum of what gets logged stands in "Nährwerte".
@@ -365,12 +368,12 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.goto('/meals');
   await expect(page.getByRole('link', { name: /Bowl/ })).toContainText(/3\sZutaten/);
 
-  // The pencil ("Meal bearbeiten") opens the editor; saving closes it and logging shows the changes,
+  // "Bearbeiten" in the ⋯ opens the editor; saving closes it and logging shows the changes,
   // without asking about unsaved changes.
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
   const logUrl = page.url();
-  await page.getByRole('link', { name: 'Meal bearbeiten' }).click();
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
   await expect(page).toHaveURL(/\/meals\/[^?]+\?from=log$/);
   await expect(page.getByRole('button', { name: 'Speichern', exact: true })).toBeDisabled();
   // Removing has an undo that puts the ingredient back; removed again, it stays gone.
@@ -387,8 +390,8 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await expect(page.getByText('Honig', { exact: true })).toHaveCount(0);
 
   // Deleting in the editor returns past "Meal eintragen" to the search; undo brings the meal back.
-  await page.getByRole('link', { name: 'Meal bearbeiten' }).click();
-  await page.getByRole('button', { name: 'Meal löschen' }).click();
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
+  await pickFromPage(page, 'Meal löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/add\?/);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByRole('link', { name: /Bowl/ })).toBeVisible();
@@ -503,7 +506,7 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   await page.getByLabel('Hinweis für die Analyse (optional)').fill('viel Parmesan');
   await page.getByRole('button', { name: 'Analysieren' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   expect(hint).toBe('viel Parmesan');
   await expect(page.getByRole('img', { name: 'Analysiertes Foto' })).toBeVisible();
   await page.getByLabel('Menge', { exact: true }).first().fill('180');
@@ -520,7 +523,7 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).click();
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   await expect(page.getByText('von dir hinzugefügt')).toBeVisible();
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('180');
 
@@ -549,29 +552,23 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   await expect(summary.locator('output')).toHaveText('200 %');
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('400');
 
-  // Saving (header icon, name dialog) stores the meal with the photo but logs nothing yet.
+  // Saving (item of the head's ⋯, name dialog) stores the meal with the photo but logs nothing yet.
   await expect(page.getByLabel('Name des Meals')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Als Meal speichern' }).click();
+  await pickFromPage(page, 'Als Meal speichern', { how: 'tap' });
   const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
   await expect(dialog).toContainText('Alle 2 Zutaten werden einzeln als wiederverwendbares Meal gespeichert');
   await expect(dialog.getByLabel('Name')).toHaveValue('Nudeln mit Soße');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Nudeln mit Soße“ gespeichert', { exact: true })).toBeVisible();
-  // Saved: the head icon updates that meal (plan D3, the rule of the group pages).
-  const chip = page.getByRole('button', { name: '„Nudeln mit Soße“ aktualisieren' });
-  await expect(chip).toBeVisible();
-  // It reopens the dialog to rename the meal.
-  await chip.click();
-  await dialog.getByLabel('Name').fill('Nudeln Bolo');
-  await dialog.getByRole('button', { name: 'Meal speichern' }).click();
-  await expect(page.getByText('„Nudeln Bolo“ gespeichert', { exact: true })).toBeVisible();
+  // Saved and equal to the meal: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Neu analysieren']);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
 
-  await expect(page.getByText('„Nudeln Bolo“ eingetragen')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^[^„]*Nudeln Bolo/ })).toBeVisible();
+  await expect(page.getByText('„Nudeln mit Soße“ eingetragen')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^[^„]*Nudeln mit Soße/ })).toBeVisible();
   await page.goto('/meals');
-  await page.getByRole('link', { name: /Nudeln Bolo/ }).click();
-  await expect(page.getByRole('img', { name: 'Foto von Nudeln Bolo' })).toBeVisible();
+  await page.getByRole('link', { name: /Nudeln mit Soße/ }).click();
+  await expect(page.getByRole('img', { name: 'Foto von Nudeln mit Soße' })).toBeVisible();
   await expect(page.getByText('Hafer Flocken', { exact: true })).toBeVisible();
 });
 
@@ -620,12 +617,12 @@ test('AI result logged without saving becomes a named group without a saved meal
   await page.goto('/photo?meal=1');
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   await page.getByRole('button', { name: 'Analysieren' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   // Regression (WebKit, broken thumbnails): many review writes, a reload, the photo still shows.
   const grams = page.getByLabel('Menge', { exact: true }).first();
   for (const g of ['210', '220', '230', '240', '200']) await grams.fill(g);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   await expect(page.getByRole('img', { name: 'Analysiertes Foto' })).toHaveJSProperty('complete', true);
   await expect
     .poll(() =>
@@ -653,7 +650,7 @@ test('AI result logged without saving becomes a named group without a saved meal
   await expect(page.getByRole('button', { name: /Lebensmittel erkannt/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: /Lebensmittel erkannt/ }).click();
-  await expect(page.getByRole('button', { name: 'Als Meal speichern' })).toBeVisible();
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Neu analysieren', 'Als Meal speichern']);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
 
   // Without saving, the group takes the dish name of the analysis.
@@ -733,7 +730,7 @@ test('a double tap on "Meal eintragen" logs the analysis once', async ({ page })
   await page.goto('/photo?meal=1');
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   await page.getByRole('button', { name: 'Analysieren' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   // Two taps in one go (the second lands while the first still writes): both in the same task, because
   // Playwright's click would wait for the button to be enabled again, and a second separate dispatch can
   // come after the logged review is gone (no button left to click).
@@ -873,7 +870,7 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   await page.getByLabel('Hinweis für die Analyse (optional)').fill('mit Butter');
   await page.getByRole('button', { name: 'Analysieren' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
 
   // The hint of the preview is in the review, under the note of the AI.
   const hint = page.getByLabel('Hinweis für die Analyse', { exact: true });
@@ -882,22 +879,21 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
 
   // After a change to the ingredients ↻ asks first; "Abbrechen" keeps everything.
   await page.getByLabel('Menge', { exact: true }).first().fill('180');
-  const redo = page.getByRole('button', { name: 'Neu analysieren' });
-  await redo.click();
+  await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   const ask = page.getByRole('dialog', { name: 'Neu analysieren?' });
   await expect(ask).toContainText('Deine Änderungen an den Zutaten gehen verloren.');
   await ask.getByRole('button', { name: 'Abbrechen' }).click();
-  // While the dialog closes, the page behind it is hidden from the accessibility tree: `redo` would
-  // find the dialog's own "Neu analysieren" and confirm it.
   await expect(ask).toHaveCount(0);
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('180');
 
   // New hint, ↻, confirm: the review is greyed out under the overlay, ↻ is locked meanwhile.
   await hint.fill('ohne Butter, mit Reis');
-  await redo.click();
+  await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   await ask.getByRole('button', { name: 'Neu analysieren', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Analysiere Foto…' })).toBeVisible();
-  await expect(redo).toBeDisabled();
+  // The head is locked too (the meal picker and the ⋯'s items share the `busy` of the review).
+  const picker = page.getByRole('banner').getByRole('button', { name: /^Mahlzeit: / });
+  await expect(picker).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Eintragen', exact: true })).toBeDisabled();
   await expect(hint).toBeDisabled();
   // The overlay shows before the request leaves: wait until the route has it (and set `release`).
@@ -907,7 +903,7 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
   // The new result replaces the rows; one queue item, the hint stays.
   await expect(page.getByText('Erkannt: Reis mit Gemüse.')).toBeVisible();
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('150');
-  await expect(redo).toBeEnabled();
+  await expect(picker).toBeEnabled();
   await expect(page.getByLabel('Hinweis für die Analyse', { exact: true })).toHaveValue(
     'ohne Butter, mit Reis',
   );
@@ -1175,10 +1171,10 @@ test('leaving during the analysis goes to the diary; the result is logged there,
   await expect(lunch.getByText('Linsensuppe', { exact: true })).toBeVisible();
   await expect(lunch.getByLabel('2 Fotos')).toBeVisible();
   await expect(page).not.toHaveURL(/review=/);
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toHaveCount(0);
+  await expect(nameTitle(page)).toHaveCount(0);
 
   // 2. Browser back (the swipe on the iPhone) works the same; in the app, not a new page load.
-  await page.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).click();
+  await addFoodTo(page, 'Mittagessen');
   await expect(page).toHaveURL(/\/photo/);
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   await page.getByRole('button', { name: 'Analysieren' }).click();
@@ -1188,7 +1184,7 @@ test('leaving during the analysis goes to the diary; the result is logged there,
   releases[1]!();
   await expect(page.getByText('„Tomatensuppe“ analysiert und eingetragen')).toBeVisible();
   await expect(page).not.toHaveURL(/\/photo/);
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toHaveCount(0);
+  await expect(nameTitle(page)).toHaveCount(0);
 });
 
 test('several photos: preview, review and diary group editor add photos, ↻ sends all of them', async ({
@@ -1260,7 +1256,7 @@ test('several photos: preview, review and diary group editor add photos, ↻ sen
   await page.getByRole('button', { name: 'Fotos hinzufügen' }).click();
   await addInSheet('Fotos hinzufügen', 'public/pwa-512x512.png');
   await page.getByRole('button', { name: 'Analysieren (2 Fotos)' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   expect(sent).toEqual([2]);
   await expect(page.getByRole('button', { name: /^Foto \d anzeigen$/ })).toHaveCount(2);
 
@@ -1271,7 +1267,7 @@ test('several photos: preview, review and diary group editor add photos, ↻ sen
   // The badge on the photo; the meal select of the review can say "Neu" too.
   const newPhotoBadge = page.locator('span.pointer-events-none', { hasText: /^Neu$/ });
   await expect(newPhotoBadge).toBeVisible();
-  await page.getByRole('button', { name: 'Neu analysieren' }).click();
+  await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   await expect.poll(() => sent).toEqual([2, 3]);
   await expect(newPhotoBadge).toHaveCount(0);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
@@ -1288,7 +1284,7 @@ test('several photos: preview, review and diary group editor add photos, ↻ sen
   await page.getByRole('button', { name: 'Foto aufnehmen oder wählen' }).click();
   await addInSheet('Foto aufnehmen oder wählen', 'public/pwa-512x512.png');
   await expect(page.getByRole('button', { name: /^Foto \d anzeigen$/ })).toHaveCount(4);
-  await page.getByRole('button', { name: 'Neu analysieren' }).click();
+  await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   const redo = page.getByRole('dialog', { name: 'Neu analysieren?' });
   await expect(redo).toContainText('die 4 Fotos');
   await redo.getByRole('button', { name: 'Neu analysieren', exact: true }).click();
@@ -1339,40 +1335,46 @@ test('clipboard: swipe right copies a diary row, paste into other meals and days
   const bowlRows = page.getByRole('link', { name: 'Bowl', exact: true });
   await expect(bowlRows).toHaveCount(1);
 
-  // Nothing copied yet: no paste icons, no clipboard in the header.
-  await expect(page.getByRole('button', { name: 'Zwischenablage' })).toHaveCount(0);
+  // Nothing copied yet: no paste item in a meal's ⋯, no clipboard in the diary head's ⋯.
+  const dayMenu = () => page.getByRole('button', { name: 'Aktionen für den Tag' });
+  await dayMenu().tap();
+  expect(await menuItems(page)).toEqual(['Tag teilen']);
+  await expect(page.getByRole('menu').getByText('Kopiert')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await swipeRight(page, bowlRows.first());
   await expect(page.getByText('„Bowl“ kopiert')).toBeVisible();
   // The swipe did not open the group editor.
   await expect(page).not.toHaveURL(/diary-group/);
-  for (const meal of ['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'])
-    await expect(page.getByRole('button', { name: `„Bowl“ in ${meal} eintragen` })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Zwischenablage' })).toBeVisible();
-  // Header order: cloud, clipboard, share.
+  for (const meal of ['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks']) {
+    await page.getByRole('button', { name: `Aktionen für ${meal}` }).tap();
+    // Third after "Essen eintragen" and "Wie gestern eintragen" (none here: no day before).
+    expect((await menuItems(page)).slice(0, 2)).toEqual(['Essen eintragen', '„Bowl“ einfügen']);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  }
+  // Head order: cloud, then the one ⋯ last; the clipboard is the group on top of its menu.
   const xOf = async (name: string | RegExp) =>
     (await page.getByRole('banner').getByRole('button', { name }).boundingBox())!.x;
-  const [cloudX, clipX, shareX] = [
-    await xOf(/synchronisier|Änderung/i),
-    await xOf('Zwischenablage'),
-    await xOf('Tag teilen'),
-  ];
-  expect(cloudX).toBeLessThan(clipX);
-  expect(clipX).toBeLessThan(shareX);
+  expect(await xOf(/synchronisier|Änderung/i)).toBeLessThan(await xOf('Aktionen für den Tag'));
+  await dayMenu().tap();
+  await expect(page.getByRole('menu').getByText('Kopiert')).toBeVisible();
+  expect(await menuItems(page)).toEqual(['Als Meal speichern', 'Zwischenablage leeren', 'Tag teilen']);
+  await page.keyboard.press('Escape');
 
   // Paste into Abendessen, undo, paste again.
-  await page.getByRole('button', { name: '„Bowl“ in Abendessen eintragen' }).click();
+  await pasteInto(page, 'Abendessen', 'Bowl', { how: 'tap' });
   await expect(page.getByText('„Bowl“ in Abendessen eingetragen')).toBeVisible();
   await expect(bowlRows).toHaveCount(2);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(bowlRows).toHaveCount(1);
-  await page.getByRole('button', { name: '„Bowl“ in Abendessen eintragen' }).click();
+  await pasteInto(page, 'Abendessen', 'Bowl');
   await expect(bowlRows).toHaveCount(2);
 
   // The clipboard survives a reload and stays filled after pasting: paste on the day before.
   await page.reload();
   await shiftDay(page, -1);
-  await page.getByRole('button', { name: '„Bowl“ in Frühstück eintragen' }).click();
+  await pasteInto(page, 'Frühstück', 'Bowl');
   await expect(bowlRows).toHaveCount(1);
   await expect(page.getByRole('button', { name: '2 Zutaten von Bowl' })).toBeVisible();
 
@@ -1380,32 +1382,35 @@ test('clipboard: swipe right copies a diary row, paste into other meals and days
   await page.getByRole('button', { name: '2 Zutaten von Bowl' }).click();
   await swipeRight(page, 'Beeren');
   await expect(page.getByText('„Beeren“ kopiert')).toBeVisible();
-  await page.getByRole('button', { name: 'Zwischenablage' }).click();
+  await dayMenu().click();
   const menu = page.getByRole('menu');
   await expect(menu.getByText('Beeren', { exact: true })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Als Meal speichern' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '„Beeren“ in Frühstück eintragen' }).click();
+  await pasteInto(page, 'Frühstück', 'Beeren');
   await expect(page.getByText('„Beeren“ in Frühstück eingetragen')).toBeVisible();
   await expect(page.getByRole('button', { name: '1 Zutat von Beeren' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Beeren/ })).toHaveCount(2);
 
-  // Copy the group again and save it as a meal from the header menu.
+  // Copy the group again and save it as a meal from the head menu.
   await swipeRight(page, bowlRows.first());
   await expect(page.getByText('„Bowl“ kopiert')).toBeVisible();
-  await page.getByRole('button', { name: 'Zwischenablage' }).click();
-  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
+  await pickFromHead(page, 'Aktionen für den Tag', 'Als Meal speichern');
   const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
   await expect(dialog.getByLabel('Name')).toHaveValue('Bowl');
   await dialog.getByLabel('Name').fill('Bowl Kopie');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Bowl Kopie“ gespeichert')).toBeVisible();
 
-  // Clearing removes the paste icons and the header menu.
-  await page.getByRole('button', { name: 'Zwischenablage' }).click();
-  await page.getByRole('menuitem', { name: 'Zwischenablage leeren' }).click();
-  await expect(page.getByRole('button', { name: 'Zwischenablage' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^„Bowl“ in/ })).toHaveCount(0);
+  // Clearing removes the paste items and the clipboard group.
+  await pickFromHead(page, 'Aktionen für den Tag', 'Zwischenablage leeren', { how: 'tap' });
+  await expect(page.getByText('Zwischenablage geleert')).toBeVisible();
+  await dayMenu().click();
+  expect(await menuItems(page)).toEqual(['Tag teilen']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
+  await expect(page.getByRole('menuitem', { name: /einfügen$/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await page.goto('/meals');
   await expect(page.getByText('Bowl Kopie', { exact: true })).toBeVisible();

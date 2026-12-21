@@ -31,7 +31,8 @@ visible.
 ## In the diary (`features/diary/bolus`, `useBolusAdvice`)
 
 - The syringe before ⋯ in the meal header opens the panel under the entries (also on `/diary-meal`); it reports
-  `aria-expanded`.
+  `aria-expanded`. It is a sign (`data-head-indicator`) and stays visible beside the one ⋯ (`HeadMenu`), never an
+  item of it.
 - The panel has three glucose rows (`bolusGlucoseRows`), highest glucose first: `steady`, `falling`, `low`. Each is a
   row with the round check that marks the meal's start at the first bite (today only, `confirmBolus` in
   `db/bolus.ts`). It freezes the advice with the tapped row (`bolus.glucose`, its lead via `bolusGlucoseLead`) into the

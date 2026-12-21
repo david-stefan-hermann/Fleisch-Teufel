@@ -10,8 +10,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 
 ## Diary header
 
-The diary header reads: cloud (`SyncIndicator`, [`app-shell.md`](app-shell.md)), `ClipboardMenu`, share. The menu has
-"Als Meal speichern" (groups and meals, `saveMealFromItems`) and "Zwischenablage leeren". The diary header has no day
+The diary header reads: cloud (`SyncIndicator`, a sign, [`app-shell.md`](app-shell.md)), then the one ⋯
+(`DiaryHeadMenu` on `HeadMenu`, always shown): while something is copied the clipboard group on top (overline
+"Kopiert", the name, kcal and parts; "Als Meal speichern" for groups and meals, `saveMealFromItems`; the red
+"Zwischenablage leeren" with undo), then "Tag teilen" (disabled until the day is read). The diary header has no day
 arrows (days change in the week strip); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
 
 ## Calorie card
@@ -82,12 +84,14 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   one ingredient of an expanded group pastes as a plain entry.
 - A whole diary meal is copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s,
   pasted with the same structure); the training card's ⋯ copies all trainings of the day the same way. Both menus
-  are the library's `DiaryCardMenu` ([`diary-meals.md`](diary-meals.md), [`trainings.md`](trainings.md)).
+  are the library's `HeadMenu` ([`diary-meals.md`](diary-meals.md), [`trainings.md`](trainings.md)), where pasting
+  is the item „„<Name>“ einfügen“ too.
 - Trainings share the same `kv` key (`TrainingClipboard`); `foodClipboard`/`trainingClipboard` narrow it: meals
-  paste only food, the training card shows its paste icon only for trainings.
+  paste only food, the training card shows its paste item only for trainings.
 - The lists under "Mehr" take the clipboard too, each only its kind (`mealSource`, `ownFoodSource`,
-  `trainingClipboard`): the paste icon in their page head opens the "new" editor prefilled with the copy
-  ([`meals-and-foods.md`](meals-and-foods.md), [`trainings.md`](trainings.md)). The `ClipboardMenu` stays the diary's.
+  `trainingClipboard`): the paste item of their page head's ⋯ opens the "new" editor prefilled with the copy
+  ([`meals-and-foods.md`](meals-and-foods.md), [`trainings.md`](trainings.md)). The clipboard group of the diary
+  head's ⋯ stays the diary's.
 - "Wie gestern", the clipboard and the suggestions log through `diaryParts`/`logParts` (`db/entries.ts`).
 - A meal saved from diary rows takes every ingredient on its own and the first photo of any group (`firstPhotoId`).
   Every "Als Meal speichern" uses `SaveMealDialog`.
@@ -97,22 +101,27 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 ## Diary group editor
 
 `/diary-group/$groupId?date=` (`features/diary/DiaryGroupPage.tsx`) changes only these entries, never the saved
-meal, except through its save icon.
+meal, except through its save item.
 
-- Head: [↻ with photos] [pin] [save] [trash], the same order as the package page. The pin (`PinToggleButton`,
-  `groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The save icon is
-  `IconSaved` „„<Name>“ aktualisieren“ while the group is attached to a live saved meal, else `IconSaveForReuse` "Als
+- Title: the group's name as `NameTitle` (a tap opens "Umbenennen"; the name goes into the draft, stored with
+  "Änderungen übernehmen"; no name field in the content).
+- Head: one ⋯ (`HeadMenu`) [Analysieren or Neu analysieren, save, Anpinnen, separator, "Eintrag löschen"], the
+  order of the package page; no meal picker (the group stays in its diary meal; moving is the diary's drag). The
+  pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
+  save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
+  one proportion within 1 % or 0.5 g, so a half portion is still that meal), `IconSaved` „„<Name>“ aktualisieren“
+  while it is attached to one and differs (`SaveMealDialog` then preselects the update), else `IconSaveForReuse` "Als
   Meal speichern" (the rule of the package page, the AI review and the sport page; no colour of its own).
 - "Als Meal speichern" (`saveGroupAsMeal`, `SaveMealDialog`): what the editor shows becomes a new meal or, for a group
-  logged from a meal, updates that meal (keeping its photo and cooked weight). The entries take over the draft and
+  logged from a meal, updates that meal (preselected; keeping its name, photo and cooked weight). The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
-- Otherwise it edits name, amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
+- Otherwise it edits amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
 - Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast
-  „„…“ entfernt“, undo puts it back at its place in the current draft; saving, deleting, discarding and ↻ (its result
+  „„…“ entfernt“, undo puts it back at its place in the current draft; saving, deleting, discarding and „Neu analysieren“ (its result
   replaces the ingredients) close the toast. The last one can go too: the list is empty, "Zutat hinzufügen" stays,
   the card with "Gegessen gesamt" and "Summe" goes, and "Änderungen übernehmen", "Als Meal speichern" and the save of
-  `DiscardDialog` are disabled (an emptied group is never deleted by saving; the head trash deletes it).
+  `DiscardDialog` are disabled (an emptied group is never deleted by saving; "Eintrag löschen" of the ⋯ deletes it).
 - The head line of each ingredient card swipes right like every row: copy (`entry`) and pin its food; an estimate
   pins by saving an own food and attaching its entry (`useRowSwipe().item(item, entryId)`; an open draft follows).
 - Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same
@@ -121,15 +130,20 @@ meal, except through its save icon.
   `PhotoCaptureSheet`). They wait as bytes in `kv` (`groupDraftPhotos:<id>`, count as a change) and `saveGroupDraft`
   appends them to every entry. The group's saved photos have an X too (`removedPhotoIds` in the draft, dropped from
   every entry on saving).
-- A group with photos has ↻ "Neu analysieren" with all of them (dialog with an optional hint, one more Claude call,
-  online only). `groupDraftFromAnalysis` replaces the ingredients of the draft like an unchanged review (first
+- The analysis is always the first item of the ⋯ (`test/group-analyse.test.tsx`): a group with photos has "Neu
+  analysieren" with all of them (dialog with an optional hint, one more Claude call, online only); a group without
+  photos has "Analysieren", which opens `PhotoCaptureSheet` (its footer "Analysieren (N Fotos)") and analyses the
+  photos it took (they join the draft as added photos). The budget goes through `aiGate`; a timeout is said once
+  and never repeated by itself. No cost line on this page. `groupDraftFromAnalysis` replaces the ingredients of the draft like an unchanged review (first
   candidate, the model's grams; the name follows the dish unless the group has a saved meal); it is written only on
   "Änderungen übernehmen", with the new `aiAnalysisId`.
 - `DiscardDialog apply` says "Übernehmen".
 - A logged training package has the same editor for its activities: `/diary-training/$groupId?date=`
   (`features/diary/DiaryTrainingPage.tsx`, [`trainings.md`](trainings.md)); the same loading, draft, conflict, head
-  (pin, save icon, red trash; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, with `TrainingRow`s instead of ingredient cards and
-  without name field, photos and nutrients.
+  (one ⋯: save, pin, red delete; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, with `TrainingRow`s instead of ingredient cards and
+  without photos and nutrients. Its title is `NameTitle` too: the package's own name (`exerciseEntries.groupName`)
+  goes into the draft and onto every entry with "Änderungen übernehmen"; null (also when the typed name equals the
+  default) shows the saved training's name, without one the sports (`packageName` in `db/trainingGroupDraft.ts`).
 
 ## Suggestions ("Zuletzt")
 
@@ -208,7 +222,7 @@ stays the start page: no streaks, no verdicts.
 
 `features/diary/share`:
 
-- Share icon in the diary header opens `ShareDayDialog` (Essen on, Training and Notiz off and disabled when the day
+- „Tag teilen“ in the diary head's ⋯ opens `ShareDayDialog` (Essen on, Training and Notiz off and disabled when the day
   has none; not remembered).
 - `DayShareImage` is a static tree from the same building blocks as the diary (`CalorieOverview`, `EntryRowBody`,
   `GroupRowBody` of the library (meal groups and training packages), `ExerciseRowBody`, `StepsRowBody`; change them there, never

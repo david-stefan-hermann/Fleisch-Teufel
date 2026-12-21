@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { pickFromHead } from './headMenu';
 
 const FIXTURES = resolve(import.meta.dirname, '../test/fixtures/exif');
 
@@ -15,10 +16,14 @@ async function register(page: Page) {
   await expect(page).toHaveURL(/\/onboarding$/);
 }
 
-/** Picks files in the library dialog the "+" of the photos opens. */
-async function upload(page: Page, files: string[]) {
+/**
+ * Picks files in the library dialog "Fotos hochladen" opens: the item of the photos card's ⋯ on the progress
+ * page (`card`), else the button of the page.
+ */
+async function upload(page: Page, files: string[], { card = false } = {}) {
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Fotos hochladen' }).first().click();
+  if (card) await pickFromHead(page, 'Aktionen für Fotos', 'Fotos hochladen', { how: 'tap' });
+  else await page.getByRole('button', { name: 'Fotos hochladen' }).first().click();
   await (await chooser).setFiles(files.map((f) => resolve(FIXTURES, f)));
 }
 
@@ -55,17 +60,17 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(section).toBeVisible();
 
   // One photo with an EXIF date, one without (its file date counts).
-  await upload(page, ['jpeg-exif-be.jpg', 'jpeg-no-exif.jpg']);
+  await upload(page, ['jpeg-exif-be.jpg', 'jpeg-no-exif.jpg'], { card: true });
   await expect(page).toHaveURL(/\/progress\/photos$/);
   await expect(page.getByRole('link', { name: 'Sa. 28.11. · 07:42' })).toBeVisible();
   await expect(page.getByText('Dateidatum')).toBeVisible();
   await expect(page.getByText('Gesichert', { exact: true })).toHaveCount(2, { timeout: 15_000 });
   await expect(page.getByText('2 von 2 gesichert')).toBeVisible();
 
-  // On the progress page the photos are blurred until the eye reveals them.
+  // On the progress page the photos are blurred until "Fotos zeigen" of the card's ⋯ reveals them.
   await page.goto('/progress');
   await expect(section.getByRole('img', { name: 'Foto verborgen' })).toHaveCount(2);
-  await section.getByRole('button', { name: 'Fotos zeigen' }).click();
+  await pickFromHead(page, 'Aktionen für Fotos', 'Fotos zeigen', { scope: section, how: 'tap' });
   await expect(section.getByRole('img', { name: 'Foto vom 28.11.' })).toBeVisible();
   await expect(section.getByRole('link', { name: 'Alle Fotos (2)' })).toBeVisible();
 
@@ -165,7 +170,7 @@ test('progress photos: one page for all photos and uploads, several get one day 
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByText('Tag und Uhrzeit von 2 Fotos geändert')).toBeVisible();
   // The selection ends; both photos sit on one day and keep their times.
-  await expect(page.getByRole('button', { name: 'Auswählen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aktionen für Fotos' })).toBeVisible();
   await expect(dayLists).toHaveCount(1);
   await expect(page.getByRole('list', { name: 'Fotos vom Do. 20.11.' }).getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Do. 20.11. · 07:42' })).toBeVisible();
@@ -174,7 +179,7 @@ test('progress photos: one page for all photos and uploads, several get one day 
   await expect(page.getByRole('link', { name: 'Sa. 28.11. · 07:42' })).toBeVisible();
 
   // One time for all.
-  await page.getByRole('button', { name: 'Auswählen' }).click();
+  await pickFromHead(page, 'Aktionen für Fotos', 'Auswählen', { how: 'tap' });
   await expect(page.getByRole('button', { name: 'Datum ändern' })).toBeDisabled();
   for (const box of await page.getByRole('checkbox').all()) await box.click();
   await page.getByRole('button', { name: 'Datum ändern (2)' }).click();
@@ -184,7 +189,7 @@ test('progress photos: one page for all photos and uploads, several get one day 
   await expect(page.getByRole('link', { name: 'Sa. 28.11. · 08:00' })).toHaveCount(2);
 
   // Several deleted at once, with undo.
-  await page.getByRole('button', { name: 'Auswählen' }).click();
+  await pickFromHead(page, 'Aktionen für Fotos', 'Auswählen', { how: 'tap' });
   for (const box of await page.getByRole('checkbox').all()) await box.click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('2 Fotos gelöscht')).toBeVisible();

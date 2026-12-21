@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
+import { addFoodTo, menuItems, pasteInto } from './headMenu';
 import { mealHeadLink, openMealNameMenu } from './mealName';
 
 const MINUTE = 60_000;
@@ -114,13 +115,14 @@ test('the header lists the meals of the day and a new one with the name it would
   await expect(row(page, 'Mittagessen', 'Linseneintopf')).toBeVisible();
 });
 
-test('the "+" of a meal wins over the 30 minutes', async ({ page }) => {
+test('"Essen eintragen" of a meal wins over the 30 minutes', async ({ page }) => {
   const noon = await startAtNoon(page);
   await openFoodPage(page);
   await logQuick(page, 'Haferbrei', 300);
 
   await page.clock.setFixedTime(noon + 6 * 60 * MINUTE);
-  await page.getByRole('link', { name: 'Essen zu Frühstück eintragen' }).click();
+  // The card's "+" is the first item of its ⋯ now: two taps.
+  await addFoodTo(page, 'Frühstück', { how: 'tap' });
   await expect(picker(page)).toContainText('Frühstück');
   await expect(picker(page)).toContainText('12:00');
   await expect(page).not.toHaveURL(/dm=new/);
@@ -160,12 +162,19 @@ const timeOf = (page: Page, meal: string) =>
     .filter({ has: page.getByRole('heading', { level: 2, name: meal }) })
     .getByText(/^\d\d:\d\d$/);
 
-const undo = (page: Page, message: string) =>
-  page
+/**
+ * Undoes by the toast's "Rückgängig", then takes the mouse off the toasts: a pointer resting on them keeps the
+ * stack open and its timers paused (sonner), so a toast stayed over the rows and menus near the bottom and took
+ * the next click (a flake of the full run; a finger leaves the screen).
+ */
+async function undo(page: Page, message: string) {
+  await page
     .locator('[data-sonner-toast]')
     .filter({ hasText: message })
     .getByRole('button', { name: 'Rückgängig' })
     .click();
+  await page.mouse.move(0, 0);
+}
 
 test('an empty day shows one card; "Mahlzeit hinzufügen" writes nothing until something is logged', async ({
   page,
@@ -174,7 +183,11 @@ test('an empty day shows one card; "Mahlzeit hinzufügen" writes nothing until s
   await expect(page.getByRole('heading', { level: 2, name: 'Frühstück' })).toBeVisible();
   for (const name of ['Mittagessen', 'Abendessen', 'Snacks'])
     await expect(page.getByRole('heading', { level: 2, name })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Aktionen für Frühstück' })).toHaveCount(0);
+  // The empty card's ⋯ holds what needs no entry: "Essen eintragen" alone (nothing is copied).
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
+  expect(await menuItems(page)).toEqual(['Essen eintragen']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.locator('[data-meal]')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Mahlzeit hinzufügen' })).toHaveCount(0);
 
@@ -590,7 +603,7 @@ test('a meal copied on one day goes into the empty card of another; "Wie gestern
   await startAtNoon(page);
   await shiftDay(page, -1);
   await expect(page).toHaveURL(/date=/);
-  await mealCard(page, 'Frühstück').getByRole('link', { name: 'Essen zu Frühstück eintragen' }).click();
+  await addFoodTo(page, 'Frühstück', { scope: mealCard(page, 'Frühstück') });
   await logQuick(page, 'Haferbrei', 300);
   // A meal logged later for a past day takes the typical time of its name.
   await expect(timeOf(page, 'Frühstück')).toHaveText('08:00');
@@ -603,14 +616,17 @@ test('a meal copied on one day goes into the empty card of another; "Wie gestern
   await expect(
     card.getByRole('button', { name: 'Wie gestern, Frühstück 08:00 · 300 kcal, eintragen' }),
   ).toBeVisible();
-  await card.getByRole('button', { name: '„Frühstück“ in Frühstück eintragen' }).click();
+  // The empty card's ⋯: "Essen eintragen", then the paste item (by touch).
+  await card.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
+  expect(await menuItems(page)).toEqual(['Essen eintragen', '„Frühstück“ einfügen']);
+  await page.getByRole('menuitem', { name: '„Frühstück“ einfügen' }).tap();
   await expect(page.getByText('„Frühstück“ in Frühstück eingetragen')).toBeVisible();
   await expect(row(page, 'Frühstück', 'Haferbrei')).toBeVisible();
   await expect(timeOf(page, 'Frühstück')).toHaveText('12:00');
   await expect(page.locator('[data-meal]')).toHaveCount(1);
 
   // The clipboard stays: pasted into the meal tapped, not into a new one.
-  await card.getByRole('button', { name: '„Frühstück“ in Frühstück eintragen' }).click();
+  await pasteInto(page, 'Frühstück', 'Frühstück', { scope: card, how: 'tap' });
   await expect(card.getByRole('link', { name: /^Haferbrei/ })).toHaveCount(2);
   await expect(page.locator('[data-meal]')).toHaveCount(1);
 });

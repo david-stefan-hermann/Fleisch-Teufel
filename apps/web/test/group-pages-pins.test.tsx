@@ -19,15 +19,21 @@ import {
   trainingGroupEntries,
   writeTrainingGroupDraft,
 } from '@/db/trainingGroupDraft';
-import { deleteRecord, saveRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
+import { SportPage } from '@/features/exercise/SportPage';
+import { IconDelete, IconPinned, IconReanalyze, IconSaved, IconSaveForReuse } from '@/components/icons';
+import { anatomy, closeMenu, headControls, lucideOf, openMenu } from './headMenu';
+import { findNameTitle } from './rename';
 
 /*
- * Pin plan block 2, the header pins (D11): the meal group page `/diary-group`, the package page
- * `/diary-training` (twins: pin, save, trash in that order) and the quick entry editor; and the known
- * edge of block 1: an open draft of a group follows a pin that attaches its entries.
+ * Pin plan block 2, the header pins (D11), in the head's one ⋯ (plan 2026-12-koepfe-ein-menue, H1): the meal
+ * group page `/diary-group`, the package page `/diary-training` and the sport page of a logged training
+ * `/exercise-entry` (twins: save, pin, a separator and the red delete in the menu's kind order) and the quick
+ * entry editor ([picker] [⋯]); and the known edge of block 1: an open draft of a group follows a pin that
+ * attaches its entries.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => db }));
@@ -41,7 +47,7 @@ vi.mock('@tanstack/react-router', () => ({
     navigated.push(props);
     return null;
   },
-  useParams: () => ({ groupId: route.groupId }),
+  useParams: () => ({ groupId: route.groupId, entryId: route.entryId || undefined }),
   useSearch: () => ({ date: DAY, meal: 0, entryId: route.entryId || undefined }),
   useNavigate: () => vi.fn(),
   useRouter: () => ({ history: { location: { state: {} }, go: vi.fn() } }),
@@ -137,39 +143,127 @@ async function seedPackage() {
   return { templateId };
 }
 
-/** The header's actions after the back arrow (and the meal page's "Neu analysieren"). */
-async function headActions() {
+const MENU = /^Aktionen für /;
+/** The head's ⋯ item by item, once it is there; the menu is closed again. */
+async function headMenu() {
   const header = (await screen.findByRole('banner')) as HTMLElement;
-  await within(header).findByRole('button', { name: 'Anpinnen' });
-  return within(header)
-    .getAllByRole('button')
-    .filter((b) => !['Zurück', 'Neu analysieren'].includes(b.getAttribute('aria-label') ?? ''));
+  const menu = await openMenu(header, MENU);
+  const rows = anatomy(menu);
+  await closeMenu();
+  return rows;
+}
+/** Waits until the head's ⋯ holds an item with these words (a menu opened per try, never inside `waitFor`). */
+async function menuShows(text: string) {
+  let last: string[] = [];
+  for (let tries = 0; tries < 30; tries++) {
+    try {
+      last = (await headMenu()).map((r) => r.text ?? '|');
+      if (last.includes(text)) return;
+    } catch (e) {
+      // The page may mount its head again while a pin settles (the draft follows): try once more.
+      last = [String(e).slice(0, 60)];
+    }
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+  }
+  expect(last).toContain(text);
+}
+/** The head's ⋯ once its words read `texts` (the page reads its saved thing and pins after its rows). */
+async function menuReads(texts: (string | undefined)[]) {
+  let rows = await headMenu();
+  for (
+    let tries = 0;
+    tries < 40 && JSON.stringify(rows.map((r) => r.text)) !== JSON.stringify(texts);
+    tries++
+  ) {
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    rows = await headMenu();
+  }
+  expect(rows.map((r) => r.text)).toEqual(texts);
+  return rows;
+}
+/** Taps an item of the head's ⋯. */
+async function tapItem(text: string | RegExp) {
+  const menu = await openMenu(screen.getByRole('banner'), MENU);
+  await act(async () => fireEvent.click(within(menu).getByText(text)));
 }
 
-const kind = (b: HTMLElement) => {
-  const label = b.getAttribute('aria-label') ?? '';
-  if (label === 'Anpinnen') return 'pin';
+const kind = (row: { kind: string | null; text?: string }) => {
+  if (row.kind === 'separator') return 'separator';
+  const label = row.text ?? '';
+  if (label === 'Anpinnen' || label === 'Lösen') return 'pin';
   if (label.startsWith('Als ') || label.endsWith(' aktualisieren')) return 'save';
-  if (label.endsWith('löschen')) return 'trash';
+  if (label.endsWith('löschen')) return 'delete';
   return label;
 };
+/** The words that name the thing differ by design; the rest of a row is the same. */
+const neutral = (rows: Awaited<ReturnType<typeof headMenu>>) =>
+  rows.map((r) => ({ ...r, text: r.text && kind(r) }));
 
 describe('the header pins of the two group pages are twins', () => {
-  it('both show pin, save, trash in that order, the pin as a pressed toggle', async () => {
+  it('group page, package page and sport page: one ⋯ with save, pin, a separator and delete', async () => {
     await seedGroup();
     render(<DiaryGroupPage />);
-    const meal = await headActions();
-    expect(meal.map(kind)).toEqual(['pin', 'save', 'trash']);
-    expect(meal[0]!.getAttribute('aria-pressed')).toBe('false');
-    const mealClasses = meal.map((b) => b.className);
+    // "Analysieren" leads a meal group's menu (H3, also without a photo); a package has no analysis, so
+    // the twins are compared from the save item on.
+    const withAnalyse = await menuReads([
+      'Analysieren',
+      'Als Meal speichern',
+      'Anpinnen',
+      undefined,
+      'Eintrag löschen',
+    ]);
+    expect(headControls()).toEqual(['menu']);
+    expect(withAnalyse[0]!.icon).toBe(lucideOf(<IconReanalyze />));
+    const meal = withAnalyse.slice(1);
+    expect(meal.map((r) => r.icon)).toEqual([
+      lucideOf(<IconSaveForReuse />),
+      lucideOf(<IconPinned />),
+      undefined,
+      lucideOf(<IconDelete />),
+    ]);
+    expect(meal.filter((r) => r.red).map((r) => r.text)).toEqual(['Eintrag löschen']);
     cleanup();
 
     await seedPackage();
     render(<DiaryTrainingPage />);
-    const pkg = await headActions();
-    expect(pkg.map(kind)).toEqual(['pin', 'save', 'trash']);
-    expect(pkg[0]!.getAttribute('aria-pressed')).toBe('false');
-    expect(pkg.map((b) => b.className)).toEqual(mealClasses);
+    const pkg = await menuReads(['„Push Day“ aktualisieren', 'Anpinnen', undefined, 'Training löschen']);
+    expect(neutral(pkg).map((r) => ({ ...r, icon: undefined }))).toEqual(
+      neutral(meal).map((r) => ({ ...r, icon: undefined })),
+    );
+    cleanup();
+
+    // A single logged training on its sport page: the same three kinds, the same order.
+    const [single] = await logTrainings(db, DAY, [
+      {
+        typeKey: 'running',
+        name: 'Laufen',
+        minutes: 30,
+        intensity: 'moderate',
+        met: 6,
+        weightKg: 80,
+        kcal: 400,
+        note: null,
+      },
+    ]);
+    route.entryId = single!;
+    render(<SportPage />);
+    const sport = await menuReads(['Als Training speichern', 'Anpinnen', undefined, 'Training löschen']);
+    expect(neutral(sport)).toEqual(neutral(meal));
+  });
+
+  it('a group with photos: "Neu analysieren" first, as on the AI review (refresh before save)', async () => {
+    const group = { groupId: 'g2', groupName: 'Bowl', source: 'ai' as const, photoIds: ['photo-1'] };
+    await food({ name: 'Reis', ...group });
+    route.groupId = 'g2';
+    render(<DiaryGroupPage />);
+    const rows = await menuReads([
+      'Neu analysieren',
+      'Als Meal speichern',
+      'Anpinnen',
+      undefined,
+      'Eintrag löschen',
+    ]);
+    expect(rows[0]!.icon).toBe(lucideOf(<IconReanalyze />));
   });
 
   it('the meal group page saves the group as a meal and pins it; an open draft keeps its changes', async () => {
@@ -177,16 +271,14 @@ describe('the header pins of the two group pages are twins', () => {
     const entries = await groupEntries(db, 'g1', DAY);
     await writeGroupDraft(db, { ...draftFromEntries(entries, 'Rührei'), name: 'Rührei mit Speck' });
     render(<DiaryGroupPage />);
-    const [pin] = await headActions();
-    await act(async () => fireEvent.click(pin!));
+    await headMenu();
+    await tapItem('Anpinnen');
     await waitFor(async () => expect(await db.meals.count()).toBe(1));
     expect(undos.at(-1)!.message).toBe('„Rührei“ als Meal gespeichert und angepinnt');
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true'),
-    );
+    await menuShows('Lösen');
     // The draft followed: no conflict banner, the typed name stays.
     expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Rührei mit Speck');
+    expect((await findNameTitle()).getAttribute('aria-label')).toBe('Rührei mit Speck, Name ändern');
     const meal = (await db.meals.toArray())[0]!;
     expect((await db.foodEntries.get(ei.id))?.mealId).toBe(meal.id);
     expect((await db.foodEntries.get(sosse.id))?.mealId).toBe(meal.id);
@@ -196,59 +288,70 @@ describe('the header pins of the two group pages are twins', () => {
     const { templateId } = await seedPackage();
     await deleteRecord(db, 'exerciseTemplates', templateId);
     render(<DiaryTrainingPage />);
-    const [pin] = await headActions();
-    await act(async () => fireEvent.click(pin!));
+    await headMenu();
+    await tapItem('Anpinnen');
     await waitFor(async () => expect((await db.exerciseTemplates.get(templateId))?.deleted).toBe(false));
     expect((await db.exerciseTemplates.get(templateId))?.pinned).toBe(true);
     expect(undos.at(-1)!.message).toBe('„Push Day“ wiederhergestellt und angepinnt');
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true'),
-    );
+    await menuShows('Lösen');
   });
 });
 
-/** The save icon of a group page's head: its name, its picture (lucide class) and its classes. */
-async function saveIcon() {
-  const button = (await headActions()).find((b) => kind(b) === 'save')!;
-  const svg = button.querySelector('svg')!.getAttribute('class') ?? '';
-  return {
-    label: button.getAttribute('aria-label'),
-    icon: svg.includes('bookmark-check') ? 'saved' : svg.includes('bookmark-plus') ? 'saveForReuse' : svg,
-    // No colour of its own (the AI review's green went, plan D).
-    tinted: /\btext-/.test(svg),
-    className: button.className,
-  };
+/** The save item of a group page's ⋯: its words and its picture (lucide class); null when there is none. */
+async function saveItem() {
+  const row = (await headMenu()).find((r) => kind(r) === 'save');
+  return row
+    ? {
+        label: row.text,
+        icon:
+          row.icon === lucideOf(<IconSaved />)
+            ? 'saved'
+            : row.icon === lucideOf(<IconSaveForReuse />)
+              ? 'saveForReuse'
+              : row.icon,
+        red: row.red,
+      }
+    : null;
+}
+/** Waits until the save item reads `label` (a menu opened per try, never inside `waitFor`). */
+async function saveReads(label: string) {
+  for (let tries = 0; tries < 30 && (await saveItem())?.label !== label; tries++) await flush();
+  expect((await saveItem())?.label).toBe(label);
 }
 
 describe('the save icon of the two group pages: one rule (plan D3)', () => {
   it('"Als …" while nothing live is attached, IconSaved "„…“ aktualisieren" when attached, one look', async () => {
-    await seedGroup();
+    const { sosse } = await seedGroup();
     let r = render(<DiaryGroupPage />);
-    const mealFree = await saveIcon();
+    const mealFree = await saveItem();
     r.unmount();
     await pinCreating(db, groupPin(await groupEntries(db, 'g1', DAY), undefined, 'Rührei') as PinSource);
+    // Equal to its saved meal: no save item at all (plan 2026-12-koepfe-ein-menue, H2).
+    r = render(<DiaryGroupPage />);
+    await menuShows('Lösen');
+    expect(await saveItem()).toBeNull();
+    r.unmount();
+    // A changed amount differs: the update is offered.
+    await patchRecord(db, 'foodEntries', sosse.id, { grams: 150 });
     render(<DiaryGroupPage />);
-    await waitFor(() => expect(screen.getByRole('button', { name: '„Rührei“ aktualisieren' })).toBeTruthy());
-    const mealSaved = await saveIcon();
+    await saveReads('„Rührei“ aktualisieren');
+    const mealSaved = await saveItem();
     cleanup();
 
     const { templateId } = await seedPackage();
     r = render(<DiaryTrainingPage />);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '„Push Day“ aktualisieren' })).toBeTruthy(),
-    );
-    const pkgSaved = await saveIcon();
+    await saveReads('„Push Day“ aktualisieren');
+    const pkgSaved = await saveItem();
     r.unmount();
     await deleteRecord(db, 'exerciseTemplates', templateId);
     render(<DiaryTrainingPage />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Als Training speichern' })).toBeTruthy());
-    const pkgFree = await saveIcon();
+    await saveReads('Als Training speichern');
+    const pkgFree = await saveItem();
 
-    expect(mealFree).toMatchObject({ label: 'Als Meal speichern', icon: 'saveForReuse', tinted: false });
-    expect(pkgFree).toMatchObject({ label: 'Als Training speichern', icon: 'saveForReuse', tinted: false });
-    expect(mealSaved).toMatchObject({ label: '„Rührei“ aktualisieren', icon: 'saved', tinted: false });
-    expect(pkgSaved).toMatchObject({ label: '„Push Day“ aktualisieren', icon: 'saved', tinted: false });
-    expect(new Set([mealFree, pkgFree, mealSaved, pkgSaved].map((x) => x.className)).size).toBe(1);
+    expect(mealFree).toEqual({ label: 'Als Meal speichern', icon: 'saveForReuse', red: false });
+    expect(pkgFree).toEqual({ label: 'Als Training speichern', icon: 'saveForReuse', red: false });
+    expect(mealSaved).toEqual({ label: '„Rührei“ aktualisieren', icon: 'saved', red: false });
+    expect(pkgSaved).toEqual({ label: '„Push Day“ aktualisieren', icon: 'saved', red: false });
   }, 20_000);
 });
 
@@ -266,7 +369,7 @@ const flush = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 
 /** Removes every part of a group page, one after another, and reads what the page shows then. */
 async function emptyGroupPage(opts: { add: string; save: string; trash: string; sums: () => boolean }) {
-  await within(await screen.findByRole('banner')).findByRole('button', { name: 'Anpinnen' });
+  await within(await screen.findByRole('banner')).findByRole('button', { name: MENU });
   await waitFor(() => expect(partButtons().length).toBe(2));
   const sumsBefore = opts.sums();
   while (partButtons().length > 0) {
@@ -275,14 +378,16 @@ async function emptyGroupPage(opts: { add: string; save: string; trash: string; 
     fireEvent.click(first!);
     await flush();
   }
+  const menu = await headMenu();
+  const enabled = (text: string) => menu.some((r) => r.text === text && !r.disabled);
   return {
     sumsBefore,
     toasts: undos.length,
     add: !!screen.queryByRole('button', { name: opts.add }),
     sums: opts.sums(),
     footer: !button('Änderungen übernehmen').disabled,
-    save: !button(opts.save).disabled,
-    trash: !button(opts.trash).disabled,
+    save: enabled(opts.save),
+    trash: enabled(opts.trash),
   };
 }
 
@@ -393,14 +498,11 @@ describe('the quick entry editor', () => {
     });
     route.entryId = e.id;
     render(<QuickAddPage />);
-    const pin = await screen.findByRole('button', { name: 'Anpinnen' });
-    const header = screen.getByRole('banner');
-    expect(
-      within(header)
-        .getAllByRole('button')
-        .map((b) => b.getAttribute('aria-label')),
-    ).toEqual(['Zurück', 'Anpinnen', 'Eintrag löschen']);
-    await act(async () => fireEvent.click(pin));
+    // The entry's meal left of the one ⋯ (H7), then "Anpinnen", a separator and the red delete.
+    await within(await screen.findByRole('banner')).findByRole('button', { name: /^Mahlzeit: / });
+    expect(headControls()).toEqual(['picker', 'menu']);
+    await menuReads(['Anpinnen', undefined, 'Eintrag löschen']);
+    await tapItem('Anpinnen');
     await waitFor(async () => expect((await db.foodEntries.get(e.id))?.source).toBe('custom'));
     expect(undos.at(-1)!.message).toBe('„Kaffee to go“ als eigenes Lebensmittel gespeichert und angepinnt');
     await waitFor(() =>

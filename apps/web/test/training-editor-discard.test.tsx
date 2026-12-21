@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
+import { renameTo } from './rename';
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
 const params = { templateId: '' };
@@ -38,7 +39,7 @@ afterEach(() => cleanup());
 describe('TrainingEditorPage discard dialog', () => {
   it('offers no "Speichern" while the open duration is invalid', async () => {
     const view = render(<TrainingEditorPage />);
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Zirkel neu' } });
+    await renameTo('Zirkel neu');
     fireEvent.change(screen.getByLabelText('Dauer'), { target: { value: '' } });
     // Leaving now: the blocker holds the navigation and the dialog opens.
     blocker.status = 'blocked';
@@ -54,7 +55,7 @@ describe('TrainingEditorPage discard dialog', () => {
 
   it('offers "Speichern" with a valid duration', async () => {
     const view = render(<TrainingEditorPage />);
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Zirkel neu' } });
+    await renameTo('Zirkel neu');
     blocker.status = 'blocked';
     view.rerender(<TrainingEditorPage />);
     const dialog = await screen.findByRole('dialog');

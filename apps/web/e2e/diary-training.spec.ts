@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { addFoodTo, menuItems, pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
+import { press, rename, shownName } from './rename';
 
 /** Registers a fresh account and leaves the onboarding (lands on the diary). */
 async function register(page: Page) {
@@ -76,10 +78,17 @@ test('copy a training to another day, "Wie gestern" on an empty card', async ({ 
   // Swipe right copies; only the training card offers to paste it (no meal does).
   await swipeRight(page, page.getByText('Radfahren', { exact: true }));
   await expect(page.getByText('„Radfahren“ kopiert')).toBeVisible();
-  await expect(page.getByRole('button', { name: '„Radfahren“ ins Training eintragen' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^„Radfahren“ in .* eintragen$/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Aktionen für Training' }).tap();
+  await expect(page.getByRole('menuitem', { name: '„Radfahren“ einfügen' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  for (const meal of await page.getByRole('button', { name: /^Aktionen für (?!Training$)/ }).all()) {
+    await meal.tap();
+    await expect(page.getByRole('menuitem', { name: 'Essen eintragen' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /einfügen$/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
   await page.goto(`/?date=${day(-3)}`);
-  await page.getByRole('button', { name: '„Radfahren“ ins Training eintragen' }).click();
+  await pickFromHead(page, 'Aktionen für Training', '„Radfahren“ einfügen', { how: 'tap' });
   await expect(page.getByText('„Radfahren“ eingetragen')).toBeVisible();
   await expect(page.getByRole('link', { name: /^Radfahren/ })).toContainText(/30 Min\. · Mittel/);
 
@@ -117,7 +126,7 @@ test('⋯ of the training card copies the whole day, pasting gives the same rows
   await expect(page.getByText(/^„Training .*“ kopiert$/)).toBeVisible();
 
   await page.goto(`/?date=${day(-3)}`);
-  await page.getByRole('button', { name: /^„Training .*“ ins Training eintragen$/ }).click();
+  await pickFromHead(page, 'Aktionen für Training', /^„Training .*“ einfügen$/, { how: 'tap' });
   await expect(page.getByText(/^„Training .*“ eingetragen$/)).toBeVisible();
   await expect(rows).toHaveCount(2);
   expect(await rows.allInnerTexts()).toEqual(before);
@@ -174,13 +183,13 @@ test('a sport: search, duration wheel with an exact value, own kcal, edit, save 
   await page.goto('/exercise');
   await searchTraining(page, 'dehn');
   await page.getByRole('link', { name: /^Dehnen/ }).click();
-  await page.getByRole('button', { name: 'Als Training speichern' }).click();
+  await pickFromPage(page, 'Als Training speichern', { how: 'tap' });
   const dialog = page.getByRole('dialog', { name: 'Als Training speichern' });
   await dialog.getByLabel('Name').fill('Abenddehnen');
   await dialog.getByRole('button', { name: 'Training speichern' }).click();
   await expect(page.getByText('Gespeichert als „Abenddehnen“')).toBeVisible();
-  // Saved: the icon says so and would update it (the rule of the group pages, plan D3).
-  await expect(page.getByRole('button', { name: '„Abenddehnen“ aktualisieren' })).toBeEnabled();
+  // Saved and equal to the page: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Anpinnen']);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByRole('link', { name: /^Abenddehnen/ })).toContainText(
     /Dehnen \/ Mobility · 30 Min\. · Mittel/,
@@ -216,7 +225,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await expect(page.getByRole('heading', { level: 1, name: 'Neues Training' })).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
-  await page.getByLabel('Name').fill('Gym-Besuch');
+  await rename(page, 'Gym-Besuch');
   // "Aktivität hinzufügen" is the training search with the training as target (only sports).
   for (const [query, sport] of [
     ['kraft', /^Krafttraining/],
@@ -260,7 +269,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await parts.getByRole('link', { name: /^Krafttraining/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Krafttraining' })).toBeVisible();
   // A part of a package is no saved training of its own.
-  await expect(page.getByRole('button', { name: 'Als Training speichern' })).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).not.toContain('Als Training speichern');
   await page.getByRole('button', { name: 'Zurück' }).click();
   // The open state lasts for the session, like a meal group's.
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -281,7 +290,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
 
   // The trash on the page deletes the whole package, undo brings back both.
   await pkgTitle.click();
-  await page.getByRole('button', { name: 'Training löschen' }).click();
+  await pickFromPage(page, 'Training löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(page.getByText('2 Aktivitäten · 1 Std. 15 Min.')).toHaveCount(0);
   await page
@@ -300,29 +309,44 @@ test('saved trainings with several activities: editor via the search, pin, log, 
     .click();
   await expect(page.getByText('2 Aktivitäten · 1 Std. 15 Min.')).toBeVisible();
 
-  // "Als Training speichern" on the package page updates the saved training with the package's activities.
+  // The package (45 and 30 minutes) differs from its saved training (30 and 30): the head offers the update,
+  // preselected; equal again, nothing is offered (plan 2026-12-koepfe-ein-menue, H2).
   await pkgTitle.click();
-  await page.getByRole('textbox', { name: 'Dauer' }).fill('30');
-  await page.getByRole('button', { name: '„Gym-Besuch“ aktualisieren' }).click();
+  await pickFromPage(page, '„Gym-Besuch“ aktualisieren', { how: 'tap' });
   const update = page.getByRole('dialog', { name: 'Als Training speichern' });
   await expect(update.getByRole('radio', { name: '„Gym-Besuch“ aktualisieren' })).toBeChecked();
-  await update.getByRole('button', { name: 'Training speichern' }).click();
-  await expect(page.getByText('„Gym-Besuch“ gespeichert', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(update).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Dauer' }).fill('30');
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Anpinnen', 'Training löschen']);
+  await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(page.getByRole('button', { name: '2 Aktivitäten · 1 Std. von Gym-Besuch' })).toBeVisible();
+
+  // The package gets its own name by a tap on the title (H4-b), like a meal group; the saved training
+  // keeps its name. Back to the saved name, the package follows the training again.
+  await pkgTitle.click();
+  await rename(page, 'Beintag am Montag');
+  await expect.poll(() => shownName(page)).toBe('Beintag am Montag');
+  await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const ownName = page.getByRole('link', { name: 'Beintag am Montag', exact: true });
+  await expect(ownName).toBeVisible();
+  await ownName.click();
+  await rename(page, 'Gym-Besuch');
+  await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
+  await expect(pkgTitle).toBeVisible();
 
   // "Training eintragen" of the saved training: its saved values, a change marks the row and is for this
   // entry only (no save icon, plan D1: the pencil changes the saved training).
   await page.goto('/exercise');
   await page.getByRole('link', { name: /Gym-Besuch/ }).click();
   await expect(page).toHaveURL(/\/trainings\/[^/?]+\?date=/);
-  // The header pin (first of the head, as on "Meal eintragen") pins the saved training (D11).
-  const headPin = page.getByRole('button', { name: 'Anpinnen', exact: true });
-  await expect(headPin).toHaveAttribute('aria-pressed', 'false');
-  await headPin.click();
+  // The head's ⋯ (as on "Meal eintragen") pins the saved training (D11); pinned, the item reads "Lösen".
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Anpinnen']);
+  await pickFromPage(page, 'Anpinnen', { how: 'tap' });
   await expect(page.getByText('„Gym-Besuch“ angepinnt', { exact: true })).toBeVisible();
-  await expect(headPin).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: 'Als Training speichern' })).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
   await expect(page.getByText('geändert')).toHaveCount(0);
   // A duration between the chips goes into the field.
   await expect(page.getByRole('group', { name: 'Dauer Krafttraining schnell wählen' })).toBeVisible();
@@ -342,7 +366,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   // Delete from the editor, then restore from the trash.
   await page.goto('/trainings');
   await page.getByRole('link', { name: /Gym-Besuch/ }).click();
-  await page.getByRole('button', { name: 'Training löschen' }).click();
+  await pickFromPage(page, 'Training löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/trainings$/);
   await page.goto('/settings/trash');
   const trashRow = page.getByRole('listitem').filter({ hasText: 'Gym-Besuch' });
@@ -362,7 +386,7 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   // The photo card comes first, as in the meal editor: the two tiles while there is none.
   await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aus Mediathek' })).toBeVisible();
-  await page.getByLabel('Name').fill('Beintag');
+  await rename(page, 'Beintag');
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
   const editorPhoto = page.getByRole('img', { name: 'Foto von Beintag' });
   await expect(editorPhoto).toBeVisible();
@@ -412,7 +436,7 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   // Deleted, the trash row shows the photo; restored, it is back on /trainings.
   await page.goto('/trainings');
   await listRow.click();
-  await page.getByRole('button', { name: 'Training löschen' }).click();
+  await pickFromPage(page, 'Training löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/trainings$/);
   await page.goto('/settings/trash');
   const trashRow = page.getByRole('listitem').filter({ hasText: 'Beintag' });
@@ -435,7 +459,7 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await register(page);
   await page.goto('/trainings');
   await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
-  await page.getByLabel('Name').fill('Zirkel');
+  await rename(page, 'Zirkel');
   for (const [query, sport] of [
     ['kraft', /^Krafttraining/],
     ['dehn', /^Dehnen/],
@@ -586,10 +610,10 @@ test('add menu: weight, food (highlighted, middle), training; the food page lead
     // Today: the form names no day.
     await expect(page.getByText(/^(Gestern|Morgen), /)).toHaveCount(0);
   }
-  // The "+" of a meal always wins.
+  // "Essen eintragen" of a meal always wins.
   await quickAdd(page, 1, 'Suppe', '100');
   await page.goto('/');
-  await page.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).click();
+  await addFoodTo(page, 'Mittagessen', { how: 'tap' });
   await expect(page).toHaveURL(/\/photo\?.*meal=1/);
 });
 
@@ -625,32 +649,37 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
 const mealCard = (page: Page, name: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name }) });
 
-test('an empty day offers the next meal; the "+" of a meal opens the food page for that meal', async ({
+test('an empty day offers the next meal; "Essen eintragen" of a meal opens the food page for that meal', async ({
   page,
 }) => {
   await register(page);
   await page.goto('/');
-  // One card for the next meal, nothing to do on it but logging.
-  await expect(page.getByRole('button', { name: /^Aktionen für / })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Essen zu Frühstück eintragen' }).click();
+  // One card for the next meal, nothing to do on it but logging: its ⋯ holds "Essen eintragen" alone.
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
+  expect(await menuItems(page)).toEqual(['Essen eintragen']);
+  await page.getByRole('menuitem', { name: 'Essen eintragen' }).tap();
   await expect(page).toHaveURL(/\/photo\?.*dm=new/);
   await page.goto('/');
   await mealCard(page, 'Frühstück').getByRole('link', { name: 'Essen eintragen', exact: true }).click();
   await expect(page).toHaveURL(/\/photo\?.*dm=new/);
 
   await quickAdd(page, 1, 'Suppe', '100');
-  await page.getByRole('button', { name: 'Aktionen für Mittagessen' }).click();
+  await page.getByRole('button', { name: 'Aktionen für Mittagessen' }).tap();
+  expect(await menuItems(page)).toEqual([
+    'Essen eintragen',
+    'Kopieren',
+    'Als Meal speichern',
+    'Mahlzeit löschen',
+  ]);
   for (const name of ['Kopieren', 'Als Meal speichern', 'Mahlzeit löschen'])
     await expect(page.getByRole('menuitem', { name })).toBeEnabled();
-  await expect(page.getByRole('menuitem', { name: 'Wie gestern eintragen' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).click();
+  await page.getByRole('menuitem', { name: 'Essen eintragen' }).tap();
   await expect(page).toHaveURL(/\/photo\?.*meal=1/);
   await expect(page.getByRole('button', { name: 'Mahlzeit: Mittagessen' })).toBeVisible();
 
-  // The same "+" on the meal's own page; a meal the day does not have has no page.
+  // The same item on the meal's own page; a meal the day does not have has no page.
   await page.goto('/diary-meal?meal=1');
-  await page.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).click();
+  await addFoodTo(page, 'Mittagessen', { how: 'tap' });
   await expect(page).toHaveURL(/\/photo\?.*meal=1/);
   await page.goto('/diary-meal?meal=3');
   await expect(page.getByText('Mahlzeit nicht gefunden')).toBeVisible();
@@ -668,13 +697,14 @@ test('back means the page before: the diary keeps its place, shows the new entry
   await page.getByRole('link', { name: 'Tagebuch' }).click();
   await expect(page.getByText('Happen 15', { exact: true })).toBeVisible();
   const scrollY = () => page.evaluate(() => window.scrollY);
-  const plus = page.getByRole('link', { name: 'Essen zu Abendessen eintragen' });
-  await plus.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const more = page.getByRole('button', { name: 'Aktionen für Abendessen' });
+  await more.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const y = await scrollY();
   expect(y).toBeGreaterThan(300);
 
-  // (b) "+", search, then back twice: every step is the page before, the diary stands where it stood.
-  await plus.click();
+  // (b) "Essen eintragen" of the meal's ⋯, search, then back twice: every step is the page before, the
+  // diary stands where it stood.
+  await addFoodTo(page, 'Abendessen', { how: 'tap' });
   await expect(page).toHaveURL(/\/photo\?.*meal=2/);
   await page.getByRole('link', { name: 'Suchen' }).click();
   await expect(page).toHaveURL(/\/add\?/);
@@ -686,9 +716,9 @@ test('back means the page before: the diary keeps its place, shows the new entry
   await expect.poll(scrollY).toBeGreaterThan(y - 3);
   expect(await scrollY()).toBeLessThan(y + 3);
 
-  // (a) "+", search, food page, log: the diary is back at the old place with the new entry on the
-  // screen (it was there already, so nothing moved).
-  await plus.click();
+  // (a) "Essen eintragen", search, food page, log: the diary is back at the old place with the new entry on
+  // the screen (it was there already, so nothing moved).
+  await addFoodTo(page, 'Abendessen', { how: 'tap' });
   await page.getByRole('link', { name: 'Suchen' }).click();
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).click();
@@ -708,7 +738,7 @@ test('back means the page before: the diary keeps its place, shows the new entry
   // (c) Open the entry and delete it: back to the diary, and "back" does not show the deleted entry.
   await mealCard(page, 'Abendessen').getByText('Hafer Flocken', { exact: true }).click();
   await expect(page).toHaveURL(/\/entry\//);
-  await page.getByRole('button', { name: 'Eintrag löschen' }).click();
+  await pickFromPage(page, 'Eintrag löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByText('„Hafer Flocken“ gelöscht')).toBeVisible();
   await page.goBack();
@@ -790,7 +820,7 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
   const apply = page.getByRole('button', { name: 'Änderungen übernehmen' });
   await expect(apply).toBeDisabled();
-  await page.getByLabel('Name').fill('Große Bowl');
+  await rename(page, 'Große Bowl');
   await page.getByLabel('Menge', { exact: true }).first().fill('2');
   await expect(apply).toBeEnabled();
 
@@ -804,7 +834,7 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-group\//);
   await expect(page.getByText('Hafer Flocken', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Name')).toHaveValue('Große Bowl');
+  await expect.poll(() => shownName(page)).toBe('Große Bowl');
 
   // Leaving with changes asks first.
   await page.getByRole('button', { name: 'Zurück' }).click();
@@ -826,9 +856,96 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   // The saved meal is unchanged.
   await page.goto('/meals');
   await page.getByRole('link', { name: /Bowl/ }).click();
-  await expect(page.getByLabel('Name')).toHaveValue('Bowl');
+  await expect.poll(() => shownName(page)).toBe('Bowl');
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('1');
   await expect(page.getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
+});
+
+test('a diary group without a photo: "Analysieren" in its ⋯ takes a photo, the result waits in the draft', async ({
+  page,
+}) => {
+  await register(page);
+  await page.route('**/api/ai/status', (r) =>
+    r.fulfill({ json: { enabled: true, model: 'claude-opus-5-5' } }),
+  );
+  let analyses = 0;
+  await page.route('**/api/ai/analyze', (r) => {
+    analyses++;
+    const id = 'bls:R';
+    return r.fulfill({
+      json: {
+        analysisId: '00000000-0000-7000-8000-0000000000a1',
+        dishName: 'Reis mit Hähnchen',
+        items: [
+          {
+            name: 'Reis gekocht',
+            grams: 200,
+            confidence: 'high',
+            preparation: null,
+            packaged: false,
+            searchTerms: [],
+            candidates: [
+              {
+                food: {
+                  id,
+                  source: 'bls',
+                  sourceId: id,
+                  name: 'Reis gekocht',
+                  nameEn: null,
+                  brand: null,
+                  group: null,
+                  unit: 'g',
+                  nutrients: { ENERCC: 130, PROT625: 3, CHO: 28, FAT: 0.3 },
+                  portions: [],
+                },
+                score: 1,
+              },
+            ],
+          },
+        ],
+        notes: null,
+        model: 'claude-opus-5-5',
+        usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.03 },
+      },
+    });
+  });
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 0, 'Beeren', '50');
+  await saveDiaryMeal(page, 'Frühstück', 'Bowl');
+  await page.goto('/add?meal=1&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  const lunch = mealCard(page, 'Mittagessen');
+  await lunch.getByRole('link', { name: 'Bowl', exact: true }).click();
+  await expect(page).toHaveURL(/\/diary-group\//);
+
+  // Always in the ⋯ (H3), first; without a photo it opens the photo sheet with the camera flow's word.
+  await expect.poll(() => pageMenuItems(page)).toContain('Analysieren');
+  await pickFromPage(page, 'Analysieren', { how: 'tap' });
+  const sheet = page.getByRole('dialog', { name: 'Foto aufnehmen oder wählen' });
+  await sheet.locator('input[type=file]').setInputFiles('public/pwa-192x192.png');
+  await press(page, sheet.getByRole('button', { name: 'Analysieren (1 Foto)' }));
+  await expect(sheet).toHaveCount(0);
+
+  // The result replaces the ingredients in the draft; the name stays; nothing is stored yet.
+  await expect(page.getByText('Reis gekocht', { exact: true })).toBeVisible();
+  await expect(page.getByText('Joghurt', { exact: true })).toHaveCount(0);
+  expect(analyses).toBe(1);
+  await expect.poll(() => shownName(page)).toBe('Bowl');
+  await expect.poll(() => pageMenuItems(page)).toContain('Neu analysieren');
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await page
+    .getByRole('dialog', { name: 'Änderungen verwerfen?' })
+    .getByRole('button', { name: 'Weiter bearbeiten' })
+    .click();
+  await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  // 200 g rice at 130 kcal per 100 g, with the photo on the row.
+  const row = lunch
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: 'Bowl', exact: true }) });
+  await expect(row).toContainText('260');
+  await expect(row.locator('img').first()).toBeVisible();
 });
 
 test('drag an entry to another meal, with undo', async ({ page }) => {

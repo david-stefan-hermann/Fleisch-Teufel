@@ -14,10 +14,10 @@ import {
   type WeightEntry,
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { IconAdd, IconDelete, IconScreen, IconWeight } from '@/components/icons';
+import { IconAdd, IconDelete, IconWeight } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
-import { DisclosureRow } from '@/components/tappable';
+import { DisclosureRow, FooterRow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ChartFrame } from '@/components/ChartFrame';
@@ -209,18 +209,9 @@ export function ProgressPage() {
     <Page
       title="Fortschritt"
       actions={
-        <>
-          {wide && (
-            <Button variant="ghost" size="icon" asChild>
-              <Link to="/progress/verlauf" aria-label="Großansicht">
-                <IconScreen aria-hidden />
-              </Link>
-            </Button>
-          )}
-          <Button variant="ghost" size="icon" onClick={() => setLogOpen(true)} aria-label="Gewicht eintragen">
-            <IconAdd aria-hidden />
-          </Button>
-        </>
+        <Button variant="ghost" size="icon" onClick={() => setLogOpen(true)} aria-label="Gewicht eintragen">
+          <IconAdd aria-hidden />
+        </Button>
       }
     >
       {weights && weights.length === 0 ? (
@@ -315,6 +306,12 @@ export function ProgressPage() {
                 <EmptyState compact title="Keine Werte in diesem Zeitraum" />
               )}
             </ChartFrame>
+            {/* The big history view (wide screens): a row at the foot, so the head keeps its "+" alone. */}
+            {wide && (
+              <FooterRow icon="right" asChild>
+                <Link to="/progress/verlauf">Großansicht</Link>
+              </FooterRow>
+            )}
           </Section>
 
           <Section title="Einträge">

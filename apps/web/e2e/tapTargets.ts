@@ -28,7 +28,11 @@ export const CONTROLS =
  * Exempt: `data-tap-exempt="inline"` (a link inside a sentence, WCAG 2.5.8 exception) only while its
  * block has text of its own beside the link, and, only for the width, `data-tap-exempt="grid"` (a
  * dense grid like the seven days of the week strip: at least 44 px high and 24 px wide, and every cell
- * touches its neighbours in the row, at most 1 px apart).
+ * touches its neighbours in the row, at most 1 px apart). A control under 44 px in a head cluster
+ * (`data-head-cluster`, the action box of `Page`, `Section` and `DialogHeader`, plan 2026-12-koepfe-ein-menue
+ * H6) is probed ± 21 px vertically and, from the centre of its box, ± (`--head-icon-pitch` / 2 − 1) px toward a
+ * neighbouring control of its cluster and ± 21 px toward a free side; its size and touching are
+ * `headClusterViolations`.
  * Disabled controls (`:disabled`, `aria-disabled="true"`) are skipped: they take no tap.
  * A control under `aria-hidden` is not measured, but reported when it shows and takes a tap (a screen
  * reader would not know it); under `hidden` or `inert` it is skipped.
@@ -203,13 +207,29 @@ export function findSmallTargets([selector, root]: readonly [string, string | nu
         Math.max(bottom, pb),
       ];
     }
-    const cx = (left + right) / 2;
+    let cx = (left + right) / 2;
     const cy = (top + bottom) / 2;
     const clampX = (x: number) => Math.min(window.innerWidth - 1, Math.max(0, x));
     const clampY = (y: number) => Math.min(window.innerHeight - 1, Math.max(0, y));
+    // A head cluster: toward a neighbouring control of the cluster only half the pitch (less 1 px).
+    let [toLeft, toRight] = [R, R];
+    const cluster = el.closest('[data-head-cluster]');
+    if (cluster) {
+      const root = getComputedStyle(document.documentElement);
+      const raw = root.getPropertyValue('--head-icon-pitch').trim();
+      const pitch = raw.endsWith('rem') ? parseFloat(raw) * parseFloat(root.fontSize) : parseFloat(raw) || 44;
+      cx = (r.left + r.right) / 2;
+      for (const o of cluster.querySelectorAll(selector)) {
+        if (o === el || o.contains(el) || el.contains(o)) continue;
+        const b = o.getBoundingClientRect();
+        if (b.width === 0 || b.bottom <= r.top || b.top >= r.bottom) continue;
+        if (b.right <= r.left + 1 && b.right >= r.left - 6) toLeft = pitch / 2 - 1;
+        if (b.left >= r.right - 1 && b.left <= r.right + 6) toRight = pitch / 2 - 1;
+      }
+    }
     const points: [number, number][] = [
-      [clampX(cx - R), cy],
-      [clampX(cx + R), cy],
+      [clampX(cx - toLeft), cy],
+      [clampX(cx + toRight), cy],
       [cx, clampY(cy - R)],
       [cx, clampY(cy + R)],
     ];
@@ -812,4 +832,215 @@ export function collectHeads([root]: readonly [string | null]): HeadParts[] {
 /** The findings of the card head check on the page or inside `within`. */
 export async function headOverlapViolations(page: Page, within?: string): Promise<string[]> {
   return headOverlaps(await page.evaluate(collectHeads, [within ?? null] as const));
+}
+
+/** The controls of one head's action box: the names of those that act (status signs and values left out). */
+export interface HeadActions {
+  /** The head's title, for the report. */
+  label: string;
+  /** Every visible control that is no `data-head-indicator` (the cloud, the syringe, the meal picker, the steps). */
+  actions: string[];
+}
+
+/**
+ * One action per head (plan 2026-12-koepfe-ein-menue, H1): a head holds at most one action control; two or
+ * more go into one `HeadMenu`. Status signs and values (`data-head-indicator`) do not count. Pure, tested in
+ * `test/head-actions.test.ts`.
+ */
+export function headActions(heads: readonly HeadActions[]): string[] {
+  return heads
+    .filter((h) => h.actions.length > 1)
+    .map(
+      (h) =>
+        `head "${h.label}": ${h.actions.length} actions (${h.actions.join(', ')}), put them into HeadMenu`,
+    );
+}
+
+/**
+ * Collects the action boxes of every visible head (`data-head-cluster`: `Page`, `Section`, `DialogHeader`;
+ * `data-head-action`: the head of `IngredientCard`) inside the page or `within` (self-contained).
+ */
+export function collectHeadActions([root, selector]: readonly [string | null, string]): HeadActions[] {
+  const scope: ParentNode = (root && document.querySelector(root)) || document;
+  const shown = (e: Element) =>
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden], [inert]');
+  const out: HeadActions[] = [];
+  for (const box of scope.querySelectorAll('[data-head-cluster], [data-head-action]')) {
+    if (!shown(box) || box.parentElement?.closest('[data-head-cluster], [data-head-action]')) continue;
+    const title =
+      box.closest('[data-section-head]')?.querySelector('h2') ??
+      box.closest('[data-slot=dialog-header]')?.querySelector('[data-slot=dialog-title]') ??
+      box.closest('header')?.querySelector('h1') ??
+      box.parentElement;
+    const actions: string[] = [];
+    for (const c of box.querySelectorAll(selector)) {
+      if (!shown(c) || c.matches('.sr-only') || c.closest('[data-head-indicator]')) continue;
+      if (c.parentElement?.closest(selector)) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      actions.push(`"${c.getAttribute('aria-label') ?? c.textContent?.trim().slice(0, 40) ?? ''}"`);
+    }
+    out.push({ label: (title?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40), actions });
+  }
+  return out;
+}
+
+/** The findings of the one action check on the page or inside `within`. */
+export async function headActionViolations(page: Page, within?: string): Promise<string[]> {
+  return headActions(await page.evaluate(collectHeadActions, [within ?? null, CONTROLS] as const));
+}
+
+/** The text of one head title: the boxes of its visible text, line by line as the browser broke it. */
+export interface HeadLine {
+  /** "page title" or "card title" and its text, for the report. */
+  label: string;
+  rects: HeadBox[];
+}
+
+/**
+ * One line heads (plan 2026-12-koepfe-ein-menue, H5): every page title (`header h1`) and card title (the `h2`
+ * of a `Section` head) is one line; a long one runs in `MarqueeText`. A text box that lies wholly below
+ * another (they do not share a line) is a wrap. Pure, tested in `test/head-overlap.test.ts`.
+ */
+export function headLines(heads: readonly HeadLine[]): string[] {
+  const out: string[] = [];
+  for (const head of heads) {
+    const wraps = head.rects.some((a) => head.rects.some((b) => b.top >= a.bottom - 1));
+    if (wraps) out.push(`${head.label} wraps to a second line`);
+  }
+  return out;
+}
+
+/** Collects every visible page and card title inside the page or `within` (self-contained). */
+export function collectHeadLines([root]: readonly [string | null]): HeadLine[] {
+  const scope: ParentNode = (root && document.querySelector(root)) || document;
+  const shown = (e: Element) =>
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden], [inert]');
+  const out: HeadLine[] = [];
+  const titles = [
+    ...[...scope.querySelectorAll('header h1')].map((t) => ['page title', t] as const),
+    ...[...scope.querySelectorAll('[data-section-head] h2')].map((t) => ['card title', t] as const),
+  ];
+  for (const [kind, title] of titles) {
+    if (!shown(title)) continue;
+    const rects: HeadBox[] = [];
+    const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const parent = n.parentElement;
+      if (!n.textContent?.trim() || !parent || parent.closest('.sr-only') || !shown(parent)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects())
+        if (r.width > 0 && r.height > 0)
+          rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    }
+    const text = (title.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    out.push({ label: `${kind} "${text}"`, rects });
+  }
+  return out;
+}
+
+/** The findings of the one line check on the page or inside `within`. */
+export async function headLineViolations(page: Page, within?: string): Promise<string[]> {
+  return headLines(await page.evaluate(collectHeadLines, [within ?? null] as const));
+}
+
+/** One head cluster: the pitch and the hit area (box plus `after:` area) of every control in it. */
+export interface HeadCluster {
+  label: string;
+  /** `--head-icon-pitch` in px. */
+  pitch: number;
+  cells: { name: string; icon: boolean; area: HeadBox }[];
+}
+
+/**
+ * The head cluster (plan 2026-12-koepfe-ein-menue, H6): every control of a head's action box is at least 44 px
+ * high to hit, an icon at least one pitch wide, and the areas of neighbours touch (at most 1 px apart) and never
+ * overlap, so a tap between two icons always reaches one of them. Pure, tested in `test/head-overlap.test.ts`.
+ */
+export function headClusters(clusters: readonly HeadCluster[]): string[] {
+  const out: string[] = [];
+  for (const c of clusters) {
+    const cells = [...c.cells].sort((a, b) => a.area.left - b.area.left);
+    for (const cell of cells) {
+      const h = cell.area.bottom - cell.area.top;
+      const w = cell.area.right - cell.area.left;
+      if (h < 43.5) out.push(`head "${c.label}": ${cell.name} is ${Math.round(h)} px high to hit`);
+      if (cell.icon && w < c.pitch - 0.5)
+        out.push(`head "${c.label}": ${cell.name} is ${Math.round(w)} px wide to hit, less than the pitch`);
+    }
+    for (let i = 0; i + 1 < cells.length; i++) {
+      const [a, b] = [cells[i]!, cells[i + 1]!];
+      const gap = b.area.left - a.area.right;
+      if (gap > 1) out.push(`head "${c.label}": ${a.name} and ${b.name} are ${Math.round(gap)} px apart`);
+      else if (gap < -0.5)
+        out.push(`head "${c.label}": the areas of ${a.name} and ${b.name} overlap by ${Math.round(-gap)} px`);
+    }
+  }
+  return out;
+}
+
+/** Collects every visible head cluster (`data-head-cluster`) inside the page or `within` (self-contained). */
+export function collectHeadClusters([root, selector]: readonly [string | null, string]): HeadCluster[] {
+  const scope: ParentNode = (root && document.querySelector(root)) || document;
+  const shown = (e: Element) =>
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden], [inert]');
+  const rootStyle = getComputedStyle(document.documentElement);
+  const raw = rootStyle.getPropertyValue('--head-icon-pitch').trim();
+  const pitch = raw.endsWith('rem') ? parseFloat(raw) * parseFloat(rootStyle.fontSize) : parseFloat(raw);
+  /** The box together with its absolutely placed `::before`/`::after` areas. */
+  const area = (el: Element): HeadBox => {
+    const r = el.getBoundingClientRect();
+    let out: HeadBox = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    const cs = getComputedStyle(el);
+    if (cs.position === 'static') return out;
+    for (const pseudo of ['::before', '::after']) {
+      const ps = getComputedStyle(el, pseudo);
+      if (ps.content === 'none' || ps.position !== 'absolute' || ps.pointerEvents === 'none') continue;
+      const px = (v: string) => (v === 'auto' ? null : parseFloat(v));
+      const [l, t, rr, b] = [px(ps.left), px(ps.top), px(ps.right), px(ps.bottom)];
+      const x0 = r.left + parseFloat(cs.borderLeftWidth);
+      const y0 = r.top + parseFloat(cs.borderTopWidth);
+      const x1 = r.right - parseFloat(cs.borderRightWidth);
+      const y1 = r.bottom - parseFloat(cs.borderBottomWidth);
+      if (l === null || t === null || rr === null || b === null) continue;
+      out = {
+        left: Math.min(out.left, x0 + l),
+        top: Math.min(out.top, y0 + t),
+        right: Math.max(out.right, x1 - rr),
+        bottom: Math.max(out.bottom, y1 - b),
+      };
+    }
+    return out;
+  };
+  const clusters: HeadCluster[] = [];
+  for (const box of scope.querySelectorAll('[data-head-cluster]')) {
+    if (!shown(box)) continue;
+    const title =
+      box.closest('[data-section-head]')?.querySelector('h2') ??
+      box.closest('[data-slot=dialog-header]')?.querySelector('[data-slot=dialog-title]') ??
+      box.closest('header')?.querySelector('h1');
+    const cells: HeadCluster['cells'] = [];
+    for (const c of box.querySelectorAll(selector)) {
+      if (!shown(c) || c.matches('.sr-only') || c.parentElement?.closest(selector)) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      cells.push({
+        name: `"${c.getAttribute('aria-label') ?? c.textContent?.trim().slice(0, 40) ?? ''}"`,
+        icon: c.getAttribute('data-size') === 'icon',
+        area: area(c),
+      });
+    }
+    clusters.push({
+      label: (title?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      pitch,
+      cells,
+    });
+  }
+  return clusters;
+}
+
+/** The findings of the head cluster check on the page or inside `within`. */
+export async function headClusterViolations(page: Page, within?: string): Promise<string[]> {
+  return headClusters(await page.evaluate(collectHeadClusters, [within ?? null, CONTROLS] as const));
 }

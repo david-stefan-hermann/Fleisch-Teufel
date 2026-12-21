@@ -23,8 +23,9 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
 
 ## Editing from where you log
 
-- Own foods (`/food/$id`) and saved meals ("Meal eintragen") have a header pencil to `/custom-food/$id?from=food` /
-  `/meals/$id?from=log`. Saved trainings have the same pencil (`from=log`, [`trainings.md`](trainings.md)).
+- Own foods (`/food/$id`) and saved meals ("Meal eintragen") have the item "Bearbeiten" in their head's ⋯ (a link) to
+  `/custom-food/$id?from=food` / `/meals/$id?from=log`. Saved trainings have the same item (`from=log`,
+  [`trainings.md`](trainings.md)). Two taps from the page that logs (⋯, then "Bearbeiten").
 - Saving in the custom food and meal editors closes them (back to the page that opened them, `goBackOr`). The meal
   editor sets a `leaving` ref so its blocker does not ask.
 - Deleting goes back past the page that opened the editor when `from` says so.

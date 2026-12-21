@@ -15,6 +15,7 @@ import {
   type AiAnalysisResult,
   type Food,
   type FoodEntry,
+  type Meal,
   type MealItem,
 } from '@ft/shared';
 import { draftFromResult } from './aiDraft';
@@ -212,6 +213,41 @@ export function isGroupDirty(draft: GroupDraft, entries: readonly FoodEntry[], n
     JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(saved)) ||
     (draft.removedPhotoIds ?? []).some((id) => photoIdsOf(entries[0]!).includes(id))
   );
+}
+
+/** The identity of a part for "equal" (plan 2026-12-koepfe-ein-menue, H2): its food, else its name. */
+const partKey = (i: Pick<MealItem, 'foodId' | 'name'>) => i.foodId ?? `name:${i.name.trim().toLowerCase()}`;
+const amountOf = (i: Pick<MealItem, 'grams' | 'quantity'>) => i.grams ?? i.quantity;
+
+/**
+ * Whether logged ingredients are their saved meal (H2: no save or update offered then): the same parts in
+ * the same order (food id, else name) and the amounts in one common proportion (a group logged at 50 % of a
+ * meal is still that meal: `TotalAmount` makes exactly such a factor), within 1 % or half a gram. The name
+ * does not count (a group's own name is its diary label).
+ */
+export function itemsMatchSaved(
+  items: readonly Pick<MealItem, 'foodId' | 'name' | 'grams' | 'quantity'>[],
+  saved: readonly Pick<MealItem, 'foodId' | 'name' | 'grams' | 'quantity'>[],
+): boolean {
+  if (items.length === 0 || items.length !== saved.length) return false;
+  let ratio: number | null = null;
+  for (let k = 0; k < items.length; k++) {
+    const [a, b] = [items[k]!, saved[k]!];
+    if (partKey(a) !== partKey(b)) return false;
+    const [x, y] = [amountOf(a), amountOf(b)];
+    if (x === 0 || y === 0) {
+      if (x !== y) return false;
+      continue;
+    }
+    ratio ??= x / y;
+    if (Math.abs(x - ratio * y) > Math.max(0.5, ratio * y * 0.01)) return false;
+  }
+  return true;
+}
+
+/** Whether a diary group's draft equals the saved meal it is attached to (`itemsMatchSaved`). */
+export function groupMatchesMeal(draft: Pick<GroupDraft, 'items'>, meal: Pick<Meal, 'items'>): boolean {
+  return itemsMatchSaved(draft.items, meal.items);
 }
 
 /**

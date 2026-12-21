@@ -1,4 +1,5 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
+import { headItems } from './headMenu';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { markBeforeTitle, pinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
@@ -347,33 +348,24 @@ describe('the food search and the training search: one row anatomy', () => {
   });
 });
 
-/** The head's actions after the back arrow, as kinds. */
-function headKinds() {
-  const header = screen.getByRole('banner');
-  return [...header.querySelectorAll('button, a')]
-    .map((b) => b.getAttribute('aria-label') ?? '')
-    .filter((l) => l !== 'Zurück')
-    .map((l) =>
-      l === 'Anpinnen' ? 'pin' : l.startsWith('Als ') ? 'save' : l.endsWith('bearbeiten') ? 'edit' : l,
-    );
-}
-
 describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy', () => {
-  it('the head starts with the pin (pressed for a pinned thing) and ends with the pencil', async () => {
+  it('the head is one ⋯: "Bearbeiten", then the pin ("Lösen" for a pinned thing)', async () => {
     const meal = (await sessionDb.meals.get(ids.meal))!;
     const m = render(<MealLogView meal={meal} date={DAY} mealIndex={0} />);
-    await screen.findByRole('button', { name: 'Anpinnen', pressed: true });
-    const mealHead = headKinds();
+    await within(await screen.findByRole('banner')).findByRole('button', { name: /^Aktionen für / });
+    await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
+    const mealHead = (await headItems()).map((i) => i.text);
     m.unmount();
 
     const template = (await sessionDb.exerciseTemplates.get(ids.training))!;
     render(<TrainingLogView template={template} date={DAY} />);
-    await screen.findByRole('button', { name: 'Anpinnen', pressed: true });
-    const trainingHead = headKinds();
+    await within(await screen.findByRole('banner')).findByRole('button', { name: /^Aktionen für / });
+    await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
+    const trainingHead = (await headItems()).map((i) => i.text);
 
-    // Plan D1: no save icon on either log page, the pencil changes the saved record.
-    expect(mealHead).toEqual(['pin', 'edit']);
-    expect(trainingHead).toEqual(['pin', 'edit']);
+    // Plan D1: no save item on either log page, "Bearbeiten" changes the saved record.
+    expect(mealHead).toEqual(['Bearbeiten', 'Lösen']);
+    expect(trainingHead).toEqual(['Bearbeiten', 'Lösen']);
   });
 
   it('an ingredient row and an activity row: copy, pin its food / sport, mark, leave out', async () => {

@@ -12,7 +12,6 @@ import {
 } from '@ft/shared';
 import { useBlocker, useNavigate, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { notify } from '@/lib/notify';
@@ -20,7 +19,7 @@ import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { CardActions } from '@/components/CardActions';
 import { NameDialog } from '@/components/NameDialog';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { NumberField } from '@/components/NumberField';
 import { Footnote } from '@/components/Footnote';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
@@ -28,7 +27,7 @@ import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
-import { TextField } from '@/components/Field';
+import { NameTitle } from '@/components/NameTitle';
 import {
   clearMealDraft,
   draftFromMeal,
@@ -50,6 +49,7 @@ import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
+import { useNameAsk } from '@/hooks/useNameAsk';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -59,8 +59,9 @@ import { MealItemCard, scaleItems } from './IngredientCard';
 /**
  * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels,
  * total amount and nutrients. Nothing is logged here and nothing is written until "Speichern"; the
- * draft lives in `kv` (see `db/mealDraft.ts`) and leaving with changes asks first. A new meal
- * ("Neues Meal", `isNew` draft, `meal` is a placeholder) saves once it has a name and an ingredient.
+ * draft lives in `kv` (see `db/mealDraft.ts`) and leaving with changes asks first. The name is the
+ * page title (`NameTitle`: a tap renames the draft). A new meal ("Neues Meal", `isNew` draft, `meal` is a
+ * placeholder) saves once it has an ingredient; "Speichern" without a name asks for it first.
  */
 export function MealEditor({ meal, fromLog = false }: { meal: Meal; fromLog?: boolean }) {
   const db = useDb();
@@ -148,11 +149,15 @@ function MealEditorForm({
   const isNew = draft.isNew === true;
   const headPin = usePinAction(pinIndex)(isNew ? null : mealPin(meal));
   const dirty = isDirty(draft, meal);
-  // A meal needs an ingredient (the schema wants at least one), a new one also a name. The last ingredient
-  // can be removed (a photo may wait in the draft while the person goes on); saving waits for a new one.
-  // A new meal saves without a change too: a pasted copy is stored as it came.
+  // A meal needs an ingredient (the schema wants at least one), a new one also a name: "Speichern" asks
+  // for it (`useNameAsk`), the leave dialog cannot. The last ingredient can be removed (a photo may wait in
+  // the draft while the person goes on); saving waits for a new one. A new meal saves without a change
+  // too: a pasted copy is stored as it came.
   const hasItems = draft.items.length > 0;
-  const canSave = (isNew || dirty) && hasItems && (!isNew || draft.name.trim().length > 0);
+  const named = !isNew || draft.name.trim().length > 0;
+  const canSubmit = (isNew || dirty) && hasItems;
+  const canSave = canSubmit && named;
+  const nameAsk = useNameAsk('Meal speichern');
   const into = `meal:${meal.id}`;
   // Set right before leaving after a save or delete: the meal prop still shows the old state then.
   const leaving = useRef(false);
@@ -188,22 +193,23 @@ function MealEditorForm({
     notify.success(`„${foodName}“ als Lebensmittel gespeichert`);
   }
 
-  async function save(): Promise<boolean> {
-    if (!canSave) return false;
-    const ok = await saveMealDraft(db, draft);
+  /** `d`: the draft with a name just given in the dialog (the state follows a render later). */
+  async function save(d: MealDraft = draft): Promise<boolean> {
+    if (!canSubmit || (isNew && !d.name.trim())) return false;
+    const ok = await saveMealDraft(db, d);
     if (!ok) {
       notify.error('Das Meal gibt es nicht mehr');
       return false;
     }
-    setDraft((d) => ({ ...d, photo: 'keep' }));
-    notify.success(`„${name}“ gespeichert`);
+    setDraft((now) => ({ ...now, photo: 'keep' }));
+    notify.success(`„${d.name.trim() || name}“ gespeichert`);
     return true;
   }
 
   /** Saving closes the editor: back to the page that opened it ("Meal eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
-  async function saveAndClose() {
-    if (!(await save())) return;
+  async function saveAndClose(d: MealDraft = draft) {
+    if (!(await save(d))) return;
     leaving.current = true;
     ingredients.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
@@ -226,32 +232,44 @@ function MealEditorForm({
 
   return (
     <Page
-      title={name}
+      title={
+        <NameTitle
+          name={draft.name.trim() || meal.name}
+          empty="Neues Meal"
+          maxLength={120}
+          placeholder="z. B. Overnight Oats"
+          {...nameAsk.title}
+          onRename={async (next) => {
+            commit({ name: next });
+            // "Speichern" asked for the name: it saves now, with the name just given.
+            if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+          }}
+        />
+      }
+      docTitle={name}
       back="/meals"
       withTabBar={false}
       actions={
-        !isNew && (
-          <>
-            {headPin && <PinToggleButton pin={headPin} />}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Meal löschen"
-              disabled={saving}
-              busy={active === 'delete'}
-              onClick={() => void run(remove, 'delete')}
-            >
-              <IconDelete className="text-destructive" aria-hidden />
-            </Button>
-          </>
-        )
+        <HeadMenu
+          label={`Aktionen für ${name}`}
+          size="page"
+          items={[
+            !isNew && headPin && { kind: 'pin', pin: headPin },
+            !isNew && {
+              kind: 'destructive',
+              label: 'Meal löschen',
+              disabled: saving,
+              onSelect: remove,
+            },
+          ]}
+        />
       }
       footer={
         <Button
           size="lg"
-          disabled={!canSave || saving}
+          disabled={!canSubmit || saving}
           busy={active === 'save'}
-          onClick={() => void run(saveAndClose, 'save')}
+          onClick={() => (named ? void run(() => saveAndClose(), 'save') : nameAsk.ask())}
         >
           Speichern
         </Button>
@@ -267,18 +285,6 @@ function MealEditorForm({
         store={(p) => setMealDraftPhoto(db, meal.id, p)}
         onChange={(photo) => commit({ photo })}
       />
-      <Section>
-        <SectionBody>
-          <TextField
-            id="meal-name"
-            label="Name"
-            maxLength={120}
-            value={draft.name}
-            placeholder={isNew ? 'z. B. Overnight Oats' : undefined}
-            onChange={(name) => commit({ name })}
-          />
-        </SectionBody>
-      </Section>
       {draft.items.map((item: KeyedItem, i) => (
         <MealItemCard
           key={item.key ?? i}

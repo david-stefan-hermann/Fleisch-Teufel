@@ -205,7 +205,9 @@ export const DIALOG_CASES: DialogCase[] = [
     name: 'share-day',
     url: () => '/',
     open: async (page) => {
-      await page.getByRole('button', { name: 'Tag teilen' }).click();
+      // An item of the diary head's one ⋯ (plan 2026-12-koepfe-ein-menue, H1).
+      await page.getByRole('button', { name: 'Aktionen für den Tag' }).click();
+      await page.getByRole('menuitem', { name: 'Tag teilen' }).click();
       return openDialog(page, 'Tag teilen');
     },
   },
@@ -271,12 +273,13 @@ export const DIALOG_CASES: DialogCase[] = [
   {
     name: 'clipboard-menu',
     url: () => '/',
-    // The diary header shows the clipboard menu only while something is copied: copy breakfast first.
+    // The diary head's ⋯ shows the clipboard group only while something is copied: copy breakfast first.
     open: async (page) => {
       await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
       await page.getByRole('menuitem', { name: 'Kopieren' }).click();
       await expect(page.getByRole('menu')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Zwischenablage' }).click();
+      await page.getByRole('button', { name: 'Aktionen für den Tag' }).click();
+      await expect(page.getByRole('menu').getByText('Kopiert')).toBeVisible();
       return openMenu(page);
     },
   },

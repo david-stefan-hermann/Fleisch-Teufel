@@ -193,6 +193,12 @@
   --pattern-top: 22%;
 }
 
+/* The pitch of the icons in a head (plan 2026-12-koepfe-ein-menue, H6; owner's decision 36 px): each head icon is
+   this wide and 44 px high to hit, neighbours touching (`head-icons` below). `static`: always emitted, CSS reads it. */
+@theme static {
+  --head-icon-pitch: 2.25rem;
+}
+
 @theme inline {
   /* The pin icon of a swiped row pops once when the pin arms (`SwipeRow`), then stays larger. */
   --animate-swipe-pin-pop: swipe-pin-pop 240ms ease-out forwards;
@@ -1043,6 +1049,35 @@ input[type='time']::-webkit-datetime-edit {
 .suggestion-row[data-fade-start][data-fade-end] {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+/* The one head cluster (plan 2026-12-koepfe-ein-menue, H6): the action box of `Page`, `Section` and `DialogHeader`.
+   An icon button (`size="icon"`) is one `--head-icon-pitch` wide and 40 px high; its area is 44 px high, and as wide
+   as its box toward a neighbouring icon (the two areas meet at their edge, never overlap) and 4 px wider toward a
+   free side (alone it keeps its 44 by 44). A text target beside it (the meal picker, a word) keeps 4 px. Unlayered,
+   so it wins over the button's size utilities; the tap check (`e2e/tapTargets.ts`) reads the same token. */
+.head-icons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0;
+}
+.head-icons > * + :not([data-size='icon'], .sr-only),
+.head-icons > :not([data-size='icon'], .sr-only) + * {
+  margin-left: 0.25rem;
+}
+.head-icons > [data-size='icon'] {
+  width: var(--head-icon-pitch);
+}
+.head-icons > [data-size='icon']::after {
+  inset: -2px calc((2.75rem - var(--head-icon-pitch)) / -2);
+}
+.head-icons > [data-size='icon'] + [data-size='icon']::after,
+.head-icons > [data-size='icon'] + .sr-only + [data-size='icon']::after {
+  left: 0;
+}
+.head-icons > [data-size='icon']:has(+ [data-size='icon'], + .sr-only + [data-size='icon'])::after {
+  right: 0;
 }
 
 /* A name too long for its place runs through it twice, then stands cut off (`MarqueeText`). The box reaches 6 px to the left, so the

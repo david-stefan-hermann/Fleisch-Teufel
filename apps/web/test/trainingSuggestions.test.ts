@@ -93,6 +93,7 @@ describe('trainingHistory ("Zuletzt")', () => {
       name: 'Schritte',
       loggedAt: 1,
       groupId: null,
+      groupName: null,
       steps: 8432,
       distanceM: null,
     });

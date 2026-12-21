@@ -78,6 +78,7 @@ const training = (date: string) => ({
   note: null,
   templateId: null,
   groupId: null,
+  groupName: null,
   steps: null,
   distanceM: null,
 });

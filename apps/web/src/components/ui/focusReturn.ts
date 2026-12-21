@@ -108,3 +108,23 @@ export function useFocusReturn(onOpenAutoFocus?: FocusHandler, onCloseAutoFocus?
     },
   };
 }
+
+/**
+ * Swallows the one click a tap outside an open menu still sends. A finger closes the menu on `pointerdown`,
+ * which gives the page its pointers back; the browser sends the click of that tap only after the finger
+ * lifts, so the row under the finger opened as well (a tap to close a menu went through to the page). The
+ * click is stopped on `window` in the capture phase, for at most `ms` (a finger that scrolls sends none).
+ */
+export function swallowNextClick(win: Window = window, ms = 800): void {
+  const stop = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    done();
+  };
+  const done = () => {
+    win.removeEventListener('click', stop, true);
+    win.clearTimeout(timer);
+  };
+  win.addEventListener('click', stop, true);
+  const timer = win.setTimeout(done, ms);
+}

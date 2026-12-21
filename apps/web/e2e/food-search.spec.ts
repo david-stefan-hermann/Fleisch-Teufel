@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pageMenuItems, pickFromPage } from './headMenu';
+import { nameTitle, rename, saveNamed, shownName } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -179,22 +181,24 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await register(page);
   await page.goto('/add?meal=0&tab=mine');
   await page.getByRole('link', { name: 'Eigenes Lebensmittel anlegen' }).click();
-  await page.getByLabel('Name').fill('Omas Apfelkuchen');
   await page.getByLabel('Kalorien', { exact: true }).fill('285');
-  await page.getByRole('button', { name: 'Speichern und eintragen' }).click();
+  // Without a name "Speichern" asks for it, in the dialog of the title.
+  await saveNamed(page, 'Omas Apfelkuchen', 'Lebensmittel speichern', 'Speichern und eintragen');
   await expect(page).toHaveURL(/\/food\//);
   const foodUrl = page.url();
   await expect(page.getByRole('heading', { level: 2, name: 'Omas Apfelkuchen' })).toBeVisible();
-  // No text link any more, the pencil sits in the header.
-  await expect(page.getByRole('link', { name: 'Bearbeiten', exact: true })).toHaveCount(0);
+  // No text link: "Bearbeiten" is an item of the head's ⋯, before the pin.
+  await expect(page.getByRole('main').getByRole('link', { name: 'Bearbeiten', exact: true })).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Anpinnen']);
 
   // An unsaved amount survives the way to the editor and back.
   // Without own portions the food page counts grams (100 g by default).
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('100');
   await page.getByLabel('Menge', { exact: true }).fill('200');
-  await page.getByRole('link', { name: 'Lebensmittel bearbeiten' }).click();
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
   await expect(page).toHaveURL(/\/custom-food\/[^?]+\?from=food$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Lebensmittel bearbeiten' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
+  expect(await shownName(page)).toBe('Omas Apfelkuchen');
   await page.getByLabel('Kalorien', { exact: true }).fill('300');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('„Omas Apfelkuchen“ gespeichert', { exact: true }).last()).toBeVisible();
@@ -208,8 +212,8 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('100');
 
   // Leaving the editor with a changed name asks first; "Verwerfen" keeps the old name.
-  await page.getByRole('link', { name: 'Lebensmittel bearbeiten' }).click();
-  await page.getByLabel('Name').fill('Omas Kuchen');
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
+  await rename(page, 'Omas Kuchen');
   await page.getByRole('button', { name: 'Zurück' }).click();
   const discard = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
   await discard.getByRole('button', { name: 'Verwerfen' }).click();
@@ -217,8 +221,8 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await expect(page.getByText('Omas Apfelkuchen').first()).toBeVisible();
 
   // Deleting in the editor does not land on the dead food page but on the search before it.
-  await page.getByRole('link', { name: 'Lebensmittel bearbeiten' }).click();
-  await page.getByRole('button', { name: 'Lebensmittel löschen' }).click();
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
+  await pickFromPage(page, 'Lebensmittel löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/add\?/);
   await expect(page.getByText('„Omas Apfelkuchen“ gelöscht')).toBeVisible();
 });
@@ -235,7 +239,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await save.click();
   await expect(page.getByText('Kalorien oder Makros angeben')).toBeVisible();
 
-  await page.getByLabel('Name').fill('Omas Apfelkuchen');
+  await rename(page, 'Omas Apfelkuchen');
   await page.getByLabel('Barcode (optional)').fill('4006040123453');
   const kcal = page.getByLabel('Kalorien', { exact: true });
   await page.getByRole('textbox', { name: 'Protein' }).fill('4');
@@ -261,7 +265,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await expect(page.getByRole('button', { name: /^289 kcal, Anteil/ })).toBeVisible();
 
   // Reopened, the kcal are still automatic (no mode is stored); typing makes them an own input.
-  await page.getByRole('link', { name: 'Lebensmittel bearbeiten' }).click();
+  await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
   await expect(page.getByText('aus den Makros berechnet')).toBeVisible();
   await page.getByLabel('Kalorien', { exact: true }).fill('300');
   await expect(page.getByText(/eigene Eingabe/)).toBeVisible();
@@ -270,7 +274,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
 
   // A second food with the same barcode gets a hint, saving still works.
   await page.goto('/custom-food/new');
-  await page.getByLabel('Name').fill('Apfelkuchen (Blech)');
+  await rename(page, 'Apfelkuchen (Blech)');
   await page.getByLabel('Barcode (optional)').fill('4006040123453');
   await expect(page.getByText('Schon bei „Omas Apfelkuchen“ hinterlegt')).toBeVisible();
   await page.getByLabel('Kalorien', { exact: true }).fill('250');
@@ -279,7 +283,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
 
   // Per portion: converted to 100 g, the portion is kept.
   await page.goto('/custom-food/new');
-  await page.getByLabel('Name').fill('Proteinriegel');
+  await rename(page, 'Proteinriegel');
   await page.getByRole('radio', { name: 'pro Portion' }).click();
   await page.getByLabel('Portionsgröße').fill('45');
   await page.getByLabel('Kalorien', { exact: true }).fill('175');
@@ -386,8 +390,7 @@ test('own food from a label photo: two photos, one call, form filled and highlig
   expect(calls).toBe(2);
   expect(photos).toBe(1);
   await expect(page.getByText('Vom Etikett übernommen, bitte prüfen')).toBeVisible();
-  await expect(page.getByLabel('Name')).toHaveValue('Proteinriegel Schoko');
-  await expect(page.getByLabel('Name')).toHaveClass(/field-flash/);
+  await expect.poll(() => shownName(page)).toBe('Proteinriegel Schoko');
   await expect(page.getByLabel('Marke (optional)')).toHaveValue('Bergkorn');
   await expect(page.getByLabel('Barcode (optional)')).toHaveValue('4006040123453');
   await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('389');
@@ -436,18 +439,16 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   for (const name of ['Apfelmus selbst', 'Zwetschgenkuchen']) {
     await page.goto('/custom-foods');
     await page.getByRole('link', { name: 'Neues Lebensmittel' }).click();
-    await page.getByLabel('Name').fill(name);
+    await rename(page, name);
     await page.getByLabel('Kalorien', { exact: true }).fill('200');
     await page.getByRole('button', { name: /^Speichern/ }).click();
     await expect(page).not.toHaveURL(/\/custom-food\/new/);
   }
   await page.goto('/add?meal=0&tab=mine');
   await page.getByRole('link', { name: /Zwetschgenkuchen/ }).click();
-  const pin = page.getByRole('button', { name: 'Anpinnen', exact: true });
-  await expect(pin).toHaveAttribute('aria-pressed', 'false');
-  await pin.click();
+  await pickFromPage(page, 'Anpinnen', { how: 'tap' });
   await expect(page.getByText('„Zwetschgenkuchen“ angepinnt')).toBeVisible();
-  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
 
   // A database food pinned too (never logged).
   await page.goto('/add?meal=0');
@@ -458,7 +459,10 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   );
   const bls = (await main.locator('li a [data-row-title] .marquee-track > span').first().textContent())!;
   await main.locator('li a').first().click();
-  await page.getByRole('button', { name: 'Anpinnen', exact: true }).click();
+  // A database food: no "Bearbeiten" (an Open Food Facts product offers "Werte korrigieren"), the pin last.
+  await expect.poll(() => pageMenuItems(page)).toContain('Anpinnen');
+  expect(await pageMenuItems(page)).not.toContain('Bearbeiten');
+  await pickFromPage(page, 'Anpinnen', { how: 'tap' });
   await expect(page.getByText(`„${bls}“ angepinnt`)).toBeVisible();
 
   // "Häufig": both pinned (never logged, so by name), each with its mark.

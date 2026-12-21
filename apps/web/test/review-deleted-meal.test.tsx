@@ -1,4 +1,5 @@
 import { uuidv7, type AiAnalysisResult, type Food, type MealItem } from '@ft/shared';
+import { headItem } from './headMenu';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb, type AiQueueItem } from '@/db/dexie';
@@ -110,8 +111,7 @@ describe('AI review with a saved meal deleted on another device', () => {
   it('offers only a new meal and leaves the deleted one alone', async () => {
     await deleteMeal();
     render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
-    const save = await screen.findByRole('button', { name: 'Als Meal speichern' });
-    fireEvent.click(save);
+    fireEvent.click(await headItem('Als Meal speichern'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByText(/aktualisieren/)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Meal speichern' }));
@@ -124,7 +124,7 @@ describe('AI review with a saved meal deleted on another device', () => {
 
   it('"aktualisieren" chosen before the deletion arrived saves a new meal instead', async () => {
     render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: /aktualisieren$/ }));
+    fireEvent.click(await headItem(/aktualisieren$/));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: /aktualisieren/ }));
     await deleteMeal();

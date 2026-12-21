@@ -1,67 +1,102 @@
 import type { FoodEntry } from '@ft/shared';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { DiaryCardMenu } from '@/components/DiaryCardMenu';
+import { HeadMenu } from '@/components/HeadMenu';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
+import type { Clipboard } from '@/db/clipboard';
 import type { MealRef } from '@/db/diaryMeals';
 import { saveMealFromEntries } from '@/db/entries';
 import type { YesterdayMeal } from '@/db/suggestions';
 import { fmtDate } from '@/lib/format';
-import { copyMealWithToast, removeEntriesWithUndo } from './MealCard';
+import { copyMealWithToast, pasteWithToast, removeEntriesWithUndo, useStartLogging } from './MealCard';
 import { copyYesterdayWithToast } from './MealSuggestions';
 
 /**
- * The ⋯ menu of a diary meal (card header in the diary and `/diary-meal`) on the library's
- * `DiaryCardMenu`: copy the whole meal into the clipboard, save it as a reusable meal (every ingredient
- * on its own), log yesterday's meal again and delete the meal, which means its entries (with undo).
- * Waiting analyses are not entries and stay out of all of it. The twin of `TrainingCardMenu`.
+ * The one ⋯ of a diary meal's head (its card in the diary, the card of a day without meals and
+ * `/diary-meal`) on the library's `HeadMenu` (plan 2026-12-koepfe-ein-menue, H1): "Essen eintragen" first
+ * (the camera page for this meal, the "+" it replaces), "Wie gestern eintragen" (while the meal has entries;
+ * an empty meal offers it as the chip of "Zuletzt"), „„…“ einfügen“ (only while something is copied), then
+ * what needs the meal's entries: copy, save as a reusable meal, and the red "Mahlzeit löschen" (with undo).
+ * Always shown (H1-a): an empty meal still holds "Essen eintragen". Waiting analyses are not entries and
+ * stay out of all of it. The twin of `TrainingCardMenu`.
  */
 export function DiaryMealMenu({
   target,
   mealName,
   entries,
   yesterday,
-  iconClassName = 'size-5',
+  clipboard,
+  size = 'card',
   onDeleted,
 }: {
-  /** This meal: "Wie gestern eintragen" logs into it. */
+  /** This meal (`dm: 'new'` for the card of a day without meals): adding, pasting and yesterday log into it. */
   target: MealRef;
   mealName: string;
   entries: readonly FoodEntry[];
   /** The meal of the day before that fits this one: "Wie gestern eintragen" only when there is one. */
   yesterday: YesterdayMeal | null;
-  /** Icon size: 20 px in a card header; page headers pass '' and get their 24 px. */
-  iconClassName?: string;
+  /** What was copied (food): the paste item only then. */
+  clipboard: Clipboard | null;
+  /** 20 px in a card head, 24 px in the page head. */
+  size?: 'card' | 'page';
   /** After "Mahlzeit löschen", for a page that shows only this meal. */
   onDeleted?: () => void;
 }) {
   const db = useDb();
+  const startLogging = useStartLogging(target.date);
+  const filled = entries.length > 0;
   return (
-    <DiaryCardMenu
+    <HeadMenu
       label={`Aktionen für ${mealName}`}
-      onCopy={() => copyMealWithToast(db, mealName, entries)}
-      save={{
-        label: 'Als Meal speichern',
-        dialog: (state) => (
-          <SaveMealDialog
-            {...state}
-            count={entries.length}
-            defaultName={`${mealName} ${fmtDate(target.date)}`}
-            onConfirm={async (name) => {
-              await saveMealFromEntries(db, name, entries);
-              notify.success(`„${name}“ gespeichert`);
-            }}
-          />
-        ),
-      }}
-      yesterday={yesterday && (() => copyYesterdayWithToast(db, yesterday, target, mealName))}
-      deleteLabel="Mahlzeit löschen"
-      onDelete={async () => {
-        await removeEntriesWithUndo(db, [...entries], `„${mealName}“ gelöscht`);
-        onDeleted?.();
-      }}
-      empty={entries.length === 0}
-      iconClassName={iconClassName}
+      size={size}
+      items={[
+        // At a meal only food makes sense: straight to the camera page for this meal.
+        {
+          kind: 'add',
+          label: 'Essen eintragen',
+          link: { to: '/photo', search: target },
+          onSelect: startLogging,
+        },
+        filled &&
+          yesterday && {
+            kind: 'yesterday',
+            label: 'Wie gestern eintragen',
+            onSelect: () => copyYesterdayWithToast(db, yesterday, target, mealName),
+          },
+        clipboard && {
+          kind: 'paste',
+          label: `„${clipboard.name}“ einfügen`,
+          onSelect: () => pasteWithToast(db, clipboard, target, mealName),
+        },
+        filled && {
+          kind: 'copy',
+          label: 'Kopieren',
+          onSelect: () => copyMealWithToast(db, mealName, entries),
+        },
+        filled && {
+          kind: 'save',
+          label: 'Als Meal speichern',
+          dialog: (state) => (
+            <SaveMealDialog
+              {...state}
+              count={entries.length}
+              defaultName={`${mealName} ${fmtDate(target.date)}`}
+              onConfirm={async (name) => {
+                await saveMealFromEntries(db, name, entries);
+                notify.success(`„${name}“ gespeichert`);
+              }}
+            />
+          ),
+        },
+        filled && {
+          kind: 'destructive',
+          label: 'Mahlzeit löschen',
+          onSelect: async () => {
+            await removeEntriesWithUndo(db, [...entries], `„${mealName}“ gelöscht`);
+            onDeleted?.();
+          },
+        },
+      ]}
     />
   );
 }

@@ -30,7 +30,7 @@ import { NameDialog } from '@/components/NameDialog';
 import { HintCount, HintField } from '@/components/HintField';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
-import { ClipboardMenu } from '@/features/diary/ClipboardMenu';
+import { DiaryHeadMenu } from '@/features/diary/DiaryHeadMenu';
 import { CLIPBOARD_TTL_MS } from '@/db/clipboard';
 import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
@@ -1798,10 +1798,12 @@ describe('HintField (analysis hint growing with its text)', () => {
   });
 });
 
-describe('ClipboardMenu with copied trainings', () => {
-  it('names the trainings with kcal and activities, offers only clearing', async () => {
+describe('the diary head menu with copied trainings', () => {
+  it('names the trainings with kcal and activities, offers only clearing besides sharing', async () => {
     render(
-      <ClipboardMenu
+      <DiaryHeadMenu
+        canShare
+        onShare={() => {}}
         clipboard={{
           kind: 'training',
           name: 'Gym-Besuch',
@@ -1835,15 +1837,20 @@ describe('ClipboardMenu with copied trainings', () => {
         }}
       />,
     );
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Zwischenablage' }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Aktionen für den Tag' }), {
       button: 0,
       ctrlKey: false,
     });
     const menu = await screen.findByRole('menu');
+    expect(menu.textContent).toContain('Kopiert');
     expect(menu.textContent).toContain('Gym-Besuch');
     expect(menu.textContent).toContain('430 kcal · 2 Aktivitäten');
     expect(within(menu).queryByText('Als Meal speichern')).toBeNull();
-    expect(within(menu).getByText('Zwischenablage leeren')).toBeTruthy();
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent?.trim()),
+    ).toEqual(['Zwischenablage leeren', 'Tag teilen']);
   });
 });
 
@@ -1931,7 +1938,7 @@ describe('SaveTrainingDialog', () => {
 });
 
 describe('SaveMealDialog', () => {
-  it('offers to update the meal a group came from and fills in its name', async () => {
+  it('offers to update the meal a group came from, preselected (twin of SaveTrainingDialog)', async () => {
     const onConfirm = vi.fn();
     render(
       <SaveMealDialog
@@ -1947,10 +1954,12 @@ describe('SaveMealDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Als Meal speichern' });
     expect(dialog.textContent).toContain('Alle 3 Zutaten werden einzeln');
     expect(dialog.textContent).toContain('Übernimmt auch deine Änderungen');
+    expect(dialog.textContent).toContain('Bereits eingetragene Tage bleiben');
+    // The update is chosen: no name to type, it keeps the meal's.
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Als neues Meal speichern' }));
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Curry vom Foto');
     fireEvent.click(screen.getByRole('radio', { name: '„Curry“ aktualisieren' }));
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Curry');
-    expect(dialog.textContent).toContain('Bereits eingetragene Tage bleiben');
     fireEvent.click(screen.getByRole('button', { name: 'Meal speichern' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('Curry', 'update'));
   });
@@ -2042,6 +2051,7 @@ describe('DayShareImage', () => {
       note: null,
       templateId: null,
       groupId: null,
+      groupName: null,
       steps: null,
       distanceM: null,
       purgedAt: null,
@@ -2063,6 +2073,7 @@ describe('DayShareImage', () => {
       note: 'Beine',
       templateId: 't1',
       groupId: null,
+      groupName: null,
       steps: null,
       distanceM: null,
       purgedAt: null,
@@ -2202,6 +2213,7 @@ describe('DayShareImage', () => {
       loggedAt: 10 + minutes,
       templateId: 't-gym',
       groupId: 'g-gym',
+      groupName: null,
       steps: null,
       distanceM: null,
     });
@@ -2289,27 +2301,43 @@ describe('diary meal cards', () => {
     const open = within(card).getByRole('link', { name: 'Mittagessen, 509 kcal' });
     expect(open.getAttribute('href')).toContain('/diary-meal');
     expect(open.getAttribute('href')).toContain('dm=meal-1');
-    expect(within(card).getByRole('button', { name: 'Aktionen für Mittagessen' })).toBeTruthy();
-    expect(
-      within(card).getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).getAttribute('href'),
-    ).toContain('dm=meal-1');
+    fireEvent.pointerDown(within(card).getByRole('button', { name: 'Aktionen für Mittagessen' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    const add = await screen.findByRole('menuitem', { name: 'Essen eintragen' });
+    expect(add.getAttribute('href')).toContain('/photo');
+    expect(add.getAttribute('href')).toContain('dm=meal-1');
   });
+
+  /** The items of a card's ⋯, opened like a finger does. */
+  async function menuItems(card: HTMLElement, label: string) {
+    fireEvent.pointerDown(within(card).getByRole('button', { name: label }), { button: 0, ctrlKey: false });
+    return within(await screen.findByRole('menu')).getAllByRole('menuitem');
+  }
 
   it('a meal of waiting analyses alone has its name and time, nothing to open or delete', async () => {
     const waiting = { localId: 1 } as unknown as AiQueueItem;
     renderCard(meal({ entries: [], pending: [waiting] }));
     expect(await screen.findByText('12:35')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /^Mittagessen,/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Aktionen für Mittagessen' })).toBeNull();
+    const card = screen.getByRole('heading', { level: 2, name: 'Mittagessen' }).closest('section')!;
+    // The ⋯ holds only what needs no entry: adding.
+    expect((await menuItems(card, 'Aktionen für Mittagessen')).map((i) => i.textContent?.trim())).toEqual([
+      'Essen eintragen',
+    ]);
   });
 
-  it('the empty card names the next meal, has no time and no ⋯, and starts a new meal', async () => {
+  it('the empty card names the next meal, has no time, its ⋯ and its button start a new meal', async () => {
     renderInRouter(<EmptyMealCard date={DATE} next={{ name: 'Frühstück', slot: 0 }} />);
     const card = (await screen.findByRole('heading', { level: 2, name: 'Frühstück' })).closest('section')!;
     expect(card.textContent).not.toMatch(/\d\d:\d\d/);
-    expect(within(card).queryByRole('button', { name: /^Aktionen/ })).toBeNull();
-    for (const name of ['Essen zu Frühstück eintragen', 'Essen eintragen'])
-      expect(within(card).getByRole('link', { name }).getAttribute('href')).toContain('dm=new');
+    expect(within(card).getByRole('link', { name: 'Essen eintragen' }).getAttribute('href')).toContain(
+      'dm=new',
+    );
+    const items = await menuItems(card, 'Aktionen für Frühstück');
+    expect(items.map((i) => i.textContent?.trim())).toEqual(['Essen eintragen']);
+    expect(items[0]!.getAttribute('href')).toContain('dm=new');
   });
 
   /** The time field over the time text: the picker confirmed (or Enter, a tap elsewhere) is a blur. */

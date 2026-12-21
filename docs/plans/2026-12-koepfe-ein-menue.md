@@ -6,6 +6,100 @@ visible icon next to it, like the bolus syringe on a meal card. The pencil becom
 trash of the editors go into the menu (H1-e to h as recommended). New from the iPhone test: every "Zuletzt" chip row
 keeps the page margin and fades at the edge where it continues (handled by the check session of 2026-12-21).
 
+**Status of blocks 1 and 2 (2026-12-21): implemented, not committed.** Block 1: `HeadMenu` (`HEAD_MENU_ORDER`,
+pin as an item, `group`, dialog items), `NameTitle`, `data-head-indicator` on `SyncIndicator`, `BolusSyringeButton`,
+`HeaderMealPicker` and the steps footprints (H1-b declined, so they are a sign too), page and card titles one line in
+`MarqueeText`, the head cluster `.head-icons` with `--head-icon-pitch` 36 px in `Page`, `Section` and `DialogHeader`
+(card heads keep 12 px, the last glyph centre stays on the end line), `headActionViolations`, `headLineViolations`,
+`headClusterViolations` with pure tests, `e2e/head-cluster.spec.ts` (touch, both engines), the ESLint rule
+`design/one-head-action` with 18 page files under `GUARD_EXCEPTIONS` `heads`, gallery pieces, `LAYERS` and lookup
+rows. Nothing is converted to `HeadMenu` yet (blocks 3 to 5). Decisions beyond the plan: `HeadMenu` counts as one
+action in the lint rule (the E2E check counts it too); the route run skips only `headActionViolations` on the routes in
+`HEAD_ACTIONS_PENDING` (`routes.spec.ts`, the twin of `GUARD_EXCEPTIONS` `heads`, only shrinks, empty after block
+5); the clipboard group's red "Zwischenablage leeren" stands in the group without its own separator. Block 2: H7 found
+no cause: in the built app (Chromium and WebKit, 390 px) the picker shows on every way into `/add` (add sheet and
+"Mahlzeit hinzufügen" through `/photo`, a meal card's "+", no `dm`, `dm=new`, a stale id, another day's id); it is
+absent only for the instant the device read takes. Most likely the iPhone ran an older build. A guard test went into
+`test/log-target-twin.test.tsx`, no code change. H2: `itemsMatchSaved` / `groupMatchesMeal` (`db/groupDraft.ts`),
+`activitiesMatchSaved` / `packageMatchesTraining` (`db/trainingGroupDraft.ts`), `reviewMatchesMeal`; group page,
+package page, review and sport page (which now reads its entry's template) offer nothing while equal;
+`SaveMealDialog` preselects the update and hides the name for it like `SaveTrainingDialog` (an update no longer renames the meal; renaming is H4);
+`test/save-offer.test.tsx`.
+
+**Status of block 3 (2026-12-21): implemented, not committed.** H1 in the diary: the meal card, the empty meal
+card and `/diary-meal` take `DiaryMealMenu`, the training card `TrainingCardMenu`, the diary head `DiaryHeadMenu`, all
+on `HeadMenu` and always shown (H1-a). Heads now: meal card and meal page [syringe] [⋯], empty meal card [⋯],
+training card [footprints] [⋯], diary [cloud] [⋯]. Items: add ("Essen eintragen" / "Training eintragen", a real link,
+new `HeadMenu` item field `link`, preloaded on intent; the menu is controlled so the link closes it), yesterday,
+paste (only while the clipboard fits), copy, save, separator, delete; the diary head: the clipboard group
+("Als Meal speichern", red "Zwischenablage leeren") and "Tag teilen". `DiaryCardMenu`, `ClipboardMenu` (now
+`DiaryHeadMenu.tsx`, which keeps `trainingClipboardDetail`), the head use of `PasteButton` and `IconClipboard` are
+gone; the paste icon beside "Mahlzeit hinzufügen" stays (an add row). `GUARD_EXCEPTIONS` `heads` lost `MealCard`,
+`ExerciseCard`, `DiaryMealPage`, `DiaryPage`; `HEAD_ACTIONS_PENDING` lost `diary`, `diary-yesterday`, `diary-meal`.
+Twin test `test/head-menu-twin.test.tsx` (replaces `diary-card-menu-twin.test.tsx`), E2E helper `e2e/headMenu.ts`.
+Decisions beyond the plan: "Wie gestern eintragen" stays where it was (an item while the card has records, the
+"Zuletzt" chip while it has none), so it is never offered twice; the paste toasts keep their words (a meal names its
+meal, the training card says „„…“ eingetragen“); the menu keeps its one order also when Radix opens it above the ⋯
+(too little room below), so add is then the row farthest from the finger; a meal of waiting analyses only gets the
+menu with add (and paste) too. The WebKit flake of `diary-drag-touch` ("running name") had a cause in the test: the
+cards above the meals ("Noch keine Ziele", on Mondays the week review) come in after the first paint and push the
+meals down, so in WebKit's 659 px screen the name was shown, then pushed off the screen, and a name that has left the
+screen rests for good (`MarqueeText`, as intended). The test now lets the page settle below a low screen and scrolls
+the name into view; it also gets 120 s (it took 45 to 56 s of 60).
+
+**Status of blocks 4 and 5 (2026-12-21): implemented, not committed.** H1 on the record pages, all on `HeadMenu`
+("Aktionen für <Ding>", `size="page"`): diary group page ⋯ [Neu analysieren with photos, save, Anpinnen, separator,
+"Eintrag löschen"], package page and sport page ⋯ [save, Anpinnen, separator, "Training löschen"], AI review [picker]
+[⋯ Neu analysieren, save], "Meal eintragen" [picker] [⋯ Bearbeiten, Anpinnen], "Training eintragen" [⋯ Bearbeiten,
+Anpinnen], the three editors ⋯ [Anpinnen, separator, delete] for a stored record (nothing for a new one), food page
+[picker] [⋯ Werte korrigieren (Open Food Facts) or Bearbeiten (own food), Anpinnen, separator, "Eintrag löschen" for
+an entry], `/quick-add` [picker] [⋯ Anpinnen, separator, "Eintrag löschen"]. The lists under "Mehr" show a ⋯ with the
+one paste item only while the clipboard fits (`ListPasteMenu` replaces `ListPasteButton`). `PinToggleButton` is gone.
+H7: the picker on `/food`, "Meal eintragen" (both write the pick into the URL, `useMealPickInUrl` in `lib/logFlow.ts`),
+`/entry` and `/quick-add` (a pick moves the entry on "Änderungen übernehmen": `updateFoodEntry` / `saveQuickEntry`
+with a `MealRef`, `prepareMealTarget` before the transaction, `placeMovedEntry` inside); none with `into`, none on the
+group page. Block 5: photos page ⋯ [Auswählen, Fotos zeigen / verbergen] (selecting: the X alone), photos card ⋯
+[Fotos hochladen, Fotos zeigen], trash "Fotos" ⋯ [Fotos zeigen, red "Alle löschen"], "Großansicht" a `FooterRow` at the
+foot of the card "Gewichtsverlauf" (wide screens). `GUARD_EXCEPTIONS` `heads` and `HEAD_ACTIONS_PENDING` are removed.
+Decisions beyond the plan: a record page always shows its ⋯, also with one item (a database food: only "Anpinnen";
+the sport page while adding into a training; the photos card), by H1-a, so a head never turns from an icon into a
+menu; the pick on `/entry` stays on the page and is not carried through "Bearbeiten" to the own food editor;
+`HeadMenu` keys its items by kind and position instead of label, so an open save dialog survives its item's label
+changing (the review's „„…“ aktualisieren“ after saving closed the dialog). The flaky `toast-over-dialog` test had its
+cause in the test: sonner slides a toast in for 400 ms from below, where the tab bar is, and the test tapped at once;
+it now waits until the toast rests (`restingBox`), as a finger would.
+
+**Status of blocks 6 and 7 (2026-12-21): implemented, not committed.** Block 6 (H4): `NameTitle` is the one way to
+rename on the meal editor, the training editor, the own food editor (the brand keeps its field), the diary group
+page, the package page and the AI review (the dish name, "Foto-Meal" while empty); the name fields in the content are
+gone. A record without a name asks on "Speichern" in the same dialog worded "Meal speichern" / "Training speichern" /
+"Lebensmittel speichern" (`NameTitle asking`, `hooks/useNameAsk.ts`); its confirm saves, "Abbrechen" stores nothing,
+a pasted copy keeps its name and saves at once, the save of `DiscardDialog` is off without a name, and the own food
+editor shows a refused value's error before it asks. H4-b: the new nullable synced field `exerciseEntries.groupName`
+(migration `0027_training-group-name`, no Dexie version: not indexed); the package page's title writes it through
+its draft (`TrainingGroupDraft.name`), null when it equals the default (`packageDefaultName`), the clipboard keeps
+it, the diary row shows it first (`packageName`). Block 7 (H3): "Analysieren" is always the first item of the group
+page's ⋯ (without photos it opens the photo sheet with the footer "Analysieren (N Fotos)", with photos "Neu
+analysieren" as before); the result replaces the draft's ingredients, stored only with "Änderungen übernehmen";
+`aiGate` for the budget, a timeout said once and never repeated. Decisions beyond the plan: logging from the review
+with an attached saved meal still renames that meal to the review's name (behaviour before this plan, kept); the
+name ask is the `NameTitle`'s own dialog (no second building block). Tests: `test/name-title-twin.test.tsx`,
+`test/group-analyse.test.tsx`, the package name in `training-group-draft.test.ts` and `device-sync.test.ts`, the
+E2E helper `e2e/rename.ts` (touch on the phone projects).
+
+**Status of block 8 (2026-12-21): checked, not committed.** Every head of the inventory and every ⋯ driven by touch
+in Chromium and WebKit at 390 px (one action or one ⋯ per head, signs beside it, 36 px pitch, one line titles, menus
+open down and up, close on an outside tap with the focus back, keyboard); the flows of H2, H3, H4 and H7 by touch.
+Fixed in this block: a tap outside an open menu also opened the row under the finger (both engines; `swallowNextClick`
+in `ui/focusReturn.ts`, `test/menu-outside-tap.test.tsx`); the review's „„…“ aktualisieren“ named the review and
+renamed the saved meal (now the saved meal's name, the update takes the ingredients only); the review's rename dialog
+opened prefilled with "Foto-Meal"; `/entry` and `/quick-add` of a part of a group showed the picker and moved one part
+out of its group (no picker there now); the sport page's "Als Training speichern" on `/exercise-entry` did not attach
+the entry, and its update said „„…“ aktualisiert“ (now „„…“ gespeichert“ as its twins); pinning a renamed package
+without a live training kept the own name on the entries (`pinTraining`); a package's own name was read from its first
+entry only; a `HeadMenu` dialog whose item went away opened again by itself when the item came back; the picker of
+"Meal eintragen" stayed enabled while logging; the title of an emptied `/diary-meal` was cut instead of running.
+
 Plan of 2026-12-20 for seven points of the owner after testing the dev build on the iPhone (H1 to H7), plus a list
 of bugs for a bug fix session. Paths are relative to `apps/web/src` unless they start with `apps/`, `docs/` or
 `packages/`. Line numbers are the state of the uncommitted working tree on 2026-12-20 (the plans

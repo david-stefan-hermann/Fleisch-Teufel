@@ -90,16 +90,21 @@ Where entries go is settled before the write transaction:
   for the keyboard and screen readers, which have no long press); the relative day stands grey behind it. An empty
   meal card, a meal of waiting analyses only and an emptied meal page keep the plain name (nothing to open or
   rename).
-- **Header actions** (also on `/diary-meal`): [`PasteButton` while something is copied] [syringe, only for bolus
-  accounts and a meal with entries, see [`bolus.md`](bolus.md)] [⋯ `DiaryMealMenu` on the library's `DiaryCardMenu`,
-  the twin of the training card's: Kopieren, Als Meal speichern, Wie gestern eintragen (only while yesterday has a
-  fitting meal), separator, Mahlzeit löschen; in the card only while the meal has entries, on the page always (an
-  emptied page disables copy, save and delete)] [+]. The "+" links straight to `/photo` for that meal. The menus of
-  card, page and training card are held equal by `test/diary-card-menu-twin.test.tsx`.
+- **Header actions** (also on `/diary-meal`): [syringe, only for bolus accounts and a meal with entries, see
+  [`bolus.md`](bolus.md)] [⋯ `DiaryMealMenu` on the library's `HeadMenu`, the twin of the training card's]. The ⋯ is
+  always there (the empty card of a day without meals, a meal of waiting analyses only and an emptied meal page
+  too) and holds, in this order: "Essen eintragen" (a link straight to `/photo` for that meal, the camera warmed up;
+  the "+" of earlier), "Wie gestern eintragen" (while the meal has entries and yesterday has a fitting meal; an empty
+  meal offers it as the chip of "Zuletzt"), „„<Name>“ einfügen“ (only while food is copied; toast „„…“ in <Mahlzeit>
+  eingetragen“ with undo), "Kopieren", "Als Meal speichern", separator, the red "Mahlzeit löschen" (with undo; on
+  the page it leaves for the diary). What needs entries (yesterday, copy, save, delete) is left out while the meal
+  has none. Logging food into a meal from its head is two taps (⋯, "Essen eintragen"); the dashed "Essen eintragen"
+  of the empty card and the meal page's empty state stay one tap. The menus of card, page and training card are held
+  equal by `test/head-menu-twin.test.tsx`.
 - An empty day shows one card for the next meal (`nextMealName`: the first standard name the day lacks, then
   "Weitere Mahlzeit").
 - "Mahlzeit hinzufügen" below the meals (`AddMealLink`) opens `/photo?dm=new` and writes nothing by itself. Next to
-  it a `PasteButton` (only food, gone while a drag runs) begins a new meal with what was copied (`dm: 'new'`: next
+  it a paste icon (only food, gone while a drag runs; an add row, not a head) begins a new meal with what was copied (`dm: 'new'`: next
   name, time now; toast "… in neue Mahlzeit „<Name>“ eingetragen"). Below it stand the next meal's suggestions
   ([`diary.md`](diary.md), "Suggestions").
 
@@ -156,7 +161,8 @@ Where entries go is settled before the write transaction:
   target first, so both keep name and time; undo via `restoreEntryMeals`. The moved entry keeps its `loggedAt` and
   so stands in the target where its logging time puts it (not at the drop position: the target card shows no
   place while the finger is over it). Toast "„…“ zu <Mahlzeit> verschoben". Editing an entry into another meal
-  uses `placeMovedEntry`.
+  (the `HeaderMealPicker` of `/entry` and `/quick-add`, applied on "Änderungen übernehmen") uses `placeMovedEntry`
+  inside the save's transaction, after `prepareMealTarget` (`updateFoodEntry`, `saveQuickEntry`).
 - While a drag runs, `AddMealLink` (always mounted, `data-new-meal-drop`, `useNewMealDropZone`) is a drop target
   "Neue Mahlzeit <next name>" (`h-16`). A row dropped there goes through `moveEntriesToNewDiaryMeal` in one
   transaction: `prepareMealTarget` with `dm: 'new'` (so the meal it leaves still counts for `nextMealName`), time

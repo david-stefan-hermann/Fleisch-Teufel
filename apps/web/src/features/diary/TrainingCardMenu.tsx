@@ -1,65 +1,94 @@
 import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { notify, notifyCopied } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { DiaryCardMenu } from '@/components/DiaryCardMenu';
+import { HeadMenu } from '@/components/HeadMenu';
 import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
-import { copyTrainingToClipboard, type TrainingPart } from '@/db/clipboard';
+import { copyTrainingToClipboard, type TrainingClipboard, type TrainingPart } from '@/db/clipboard';
 import { MAX_TRAINING_ITEMS, saveTrainingFromEntries, trainingItemsFromEntries } from '@/db/entries';
 import { fmtDate } from '@/lib/format';
+import { useRememberLogStart } from '@/lib/logFlow';
 import { logCopiesWithUndo, removeTrainingsWithUndo } from './ExerciseCard';
 
 /**
- * The ⋯ menu of the training card on the library's `DiaryCardMenu`, the twin of a diary meal's
- * (`DiaryMealMenu`): copy all trainings of the day (steps never) into the clipboard, save them as one
- * saved training (packages taken apart into their activities, no kcal kept, the entries stay as they
- * are), log yesterday's trainings again (computed kcal with the weight of this day) and delete all
- * trainings of the day (with undo). The card shows it only while it has a training that is not steps.
+ * The one ⋯ of the training card's head on the library's `HeadMenu`, the twin of a diary meal's
+ * (`DiaryMealMenu`; plan 2026-12-koepfe-ein-menue, H1): "Training eintragen" first (the training search for
+ * this day, the "+" it replaces), "Wie gestern eintragen" (while the card has trainings; an empty card
+ * offers it as its first chip), „„…“ einfügen“ (only while trainings are copied), then what needs the day's
+ * trainings: copy them (steps never), save them as one saved training (packages taken apart into their
+ * activities, no kcal kept, the entries stay as they are) and the red "Alle Trainings löschen" (with undo).
+ * Always shown: the card always holds "Training eintragen". The steps footprints stay a sign beside it.
  */
 export function TrainingCardMenu({
   date,
   trainings,
   yesterdayParts,
+  clipboard,
 }: {
   date: ISODate;
   /** The day's trainings without the steps. */
   trainings: readonly ExerciseEntry[];
   /** Yesterday's trainings as parts: "Wie gestern eintragen" only when there are some. */
   yesterdayParts: readonly TrainingPart[];
+  /** Copied trainings: the paste item only then. */
+  clipboard: TrainingClipboard | null;
 }) {
   const db = useDb();
+  const rememberStart = useRememberLogStart();
   const name = `Training ${fmtDate(date)}`;
   const count = trainingItemsFromEntries(trainings).length;
+  const filled = trainings.length > 0;
   return (
-    <DiaryCardMenu
+    <HeadMenu
       label="Aktionen für Training"
-      onCopy={async () => {
-        const clip = await copyTrainingToClipboard(db, name, trainings);
-        notifyCopied(clip.name);
-      }}
-      save={{
-        label: 'Als Training speichern',
-        // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
-        disabled: count > MAX_TRAINING_ITEMS,
-        dialog: (state) => (
-          <SaveTrainingDialog
-            {...state}
-            count={count}
-            defaultName={name}
-            onConfirm={async (saveAs) => {
-              await saveTrainingFromEntries(db, saveAs, trainings);
-              notify.success(`„${saveAs}“ gespeichert`);
-            }}
-          />
-        ),
-      }}
-      yesterday={
-        yesterdayParts.length > 0
-          ? () => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen')
-          : null
-      }
-      deleteLabel="Alle Trainings löschen"
-      onDelete={() => removeTrainingsWithUndo(db, trainings, 'Alle Trainings')}
-      empty={trainings.length === 0}
+      items={[
+        {
+          kind: 'add',
+          label: 'Training eintragen',
+          link: { to: '/exercise', search: { date } },
+          onSelect: () => rememberStart(date),
+        },
+        filled &&
+          yesterdayParts.length > 0 && {
+            kind: 'yesterday',
+            label: 'Wie gestern eintragen',
+            onSelect: () => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen'),
+          },
+        clipboard && {
+          kind: 'paste',
+          label: `„${clipboard.name}“ einfügen`,
+          onSelect: () => logCopiesWithUndo(db, date, clipboard.parts, `„${clipboard.name}“ eingetragen`),
+        },
+        filled && {
+          kind: 'copy',
+          label: 'Kopieren',
+          onSelect: async () => {
+            const clip = await copyTrainingToClipboard(db, name, trainings);
+            notifyCopied(clip.name);
+          },
+        },
+        filled && {
+          kind: 'save',
+          label: 'Als Training speichern',
+          // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
+          disabled: count > MAX_TRAINING_ITEMS,
+          dialog: (state) => (
+            <SaveTrainingDialog
+              {...state}
+              count={count}
+              defaultName={name}
+              onConfirm={async (saveAs) => {
+                await saveTrainingFromEntries(db, saveAs, trainings);
+                notify.success(`„${saveAs}“ gespeichert`);
+              }}
+            />
+          ),
+        },
+        filled && {
+          kind: 'destructive',
+          label: 'Alle Trainings löschen',
+          onSelect: () => removeTrainingsWithUndo(db, trainings, 'Alle Trainings'),
+        },
+      ]}
     />
   );
 }

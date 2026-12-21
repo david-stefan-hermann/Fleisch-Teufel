@@ -239,6 +239,56 @@ const SVG_TEXT = [
 // The closed system (2026-12-19): what a page could still build by hand without one of the rules above.
 // Every message names the component and the doc that lists them all.
 const DOC = ' See docs/design-system.md.';
+
+// One action per head (plan 2026-12-koepfe-ein-menue, H1): a fragment passed as `actions` of `Page` or `action`
+// of `Section` holds at most one action; two or more go into one `HeadMenu`. Status signs and values beside the
+// menu do not count: `SyncIndicator`, `BolusSyringeButton`, `HeaderMealPicker`, the steps of the training card
+// (`StepsRefreshButton`, owner H1-b) and any element marked `data-head-indicator`. A conditional child counts
+// (a head that shows two actions in any state holds two). Paste is always a `HeadMenu` item.
+const HEAD_SIGNS = new Set(['SyncIndicator', 'BolusSyringeButton', 'HeaderMealPicker', 'StepsRefreshButton']);
+const HEAD_MESSAGE = `One action per head: put them into HeadMenu (status signs and values stay beside it, data-head-indicator).${DOC}`;
+const oneHeadAction = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const elementName = (el) => {
+      const n = el.openingElement.name;
+      return n.type === 'JSXIdentifier' ? n.name : n.type === 'JSXMemberExpression' ? n.property.name : '';
+    };
+    const isSign = (el) =>
+      HEAD_SIGNS.has(elementName(el)) ||
+      el.openingElement.attributes.some(
+        (a) => a.type === 'JSXAttribute' && a.name.name === 'data-head-indicator',
+      );
+    /** How many actions an expression adds to a head (an element, `a && <X />`, `a ? <X /> : <Y />`). */
+    const count = (node) => {
+      if (!node) return 0;
+      switch (node.type) {
+        case 'JSXElement':
+          return isSign(node) ? 0 : 1;
+        case 'JSXFragment':
+          return node.children.reduce((sum, child) => sum + count(child), 0);
+        case 'JSXExpressionContainer':
+          return count(node.expression);
+        case 'LogicalExpression':
+          return count(node.right);
+        case 'ConditionalExpression':
+          return Math.max(count(node.consequent), count(node.alternate));
+        default:
+          return 0;
+      }
+    };
+    return {
+      JSXAttribute(node) {
+        const parent = node.parent;
+        const owner = parent?.name?.type === 'JSXIdentifier' ? parent.name.name : '';
+        const prop = node.name.name;
+        if (!((owner === 'Page' && prop === 'actions') || (owner === 'Section' && prop === 'action'))) return;
+        if (count(node.value) > 1) context.report({ node, message: HEAD_MESSAGE });
+      },
+    };
+  },
+};
+const DESIGN_PLUGIN = { rules: { 'one-head-action': oneHeadAction } };
 const GUARD_LAYERS = [
   {
     selector: 'JSXOpeningElement[name.name=/^(dialog|iframe|progress|meter)$/]',
@@ -558,14 +608,18 @@ export default tseslint.config(
     // primitives, no class helpers, no inline disables (the skill: never work around a rule).
     files: PAGE_FILES,
     linterOptions: { noInlineConfig: true },
+    plugins: { design: DESIGN_PLUGIN },
     rules: {
       'no-restricted-imports': featureImports(),
       'no-restricted-syntax': ['error', ...PAGE_RULES, ...ICON_SIZES, ...guards()],
+      'design/one-head-action': 'error',
     },
   },
   ...Object.entries(GUARD_EXCEPTIONS).map(([file, skip]) => ({
     files: [file],
-    rules: { 'no-restricted-syntax': ['error', ...PAGE_RULES, ...ICON_SIZES, ...guards(skip)] },
+    rules: {
+      'no-restricted-syntax': ['error', ...PAGE_RULES, ...ICON_SIZES, ...guards(skip)],
+    },
   })),
   ...Object.entries(DIARY_ROWS).map(([file, helpers]) => ({
     files: [file],

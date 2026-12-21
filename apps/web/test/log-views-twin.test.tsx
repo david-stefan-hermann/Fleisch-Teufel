@@ -7,12 +7,15 @@ import { saveTraining } from '@/db/entries';
 import { saveRecord } from '@/db/write';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { MealLogView } from '@/features/meals/MealLogView';
+import { IconEdit, IconPinned } from '@/components/icons';
+import { anatomy, headControls, lucideOf, openMenu, settledMenu } from './headMenu';
 
 /**
  * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D1, E, F4): "Meal eintragen" and "Training
  * eintragen", the two pages that log a saved thing with parts left out for this entry only.
  *
- * - One head: [pin] [pencil], no save icon (the thing is saved; the pencil changes it).
+ * - One head: one ⋯ with "Bearbeiten" and "Anpinnen" (plan 2026-12-koepfe-ein-menue, H1-e), no save item
+ *   (the thing is saved; "Bearbeiten" changes it). "Meal eintragen" shows its diary meal left of it (H7).
  * - Restore: `IconRestore` in the head of "Zutaten" / "Aktivitäten", only while a part is left out (also
  *   on an emptied list). A tap brings every left out part back at its place, the total amount and the
  *   changed values of the kept parts stay, the removal toasts close and one undo toast says it;
@@ -22,8 +25,16 @@ import { MealLogView } from '@/features/meals/MealLogView';
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, 'aria-label': label }: { children?: ReactNode; 'aria-label'?: string }) => (
-    <a href="#" aria-label={label}>
+  // A link as the DOM sees it (a menu item hands it its role and handlers); router props are left out.
+  Link: ({
+    children,
+    to: _to,
+    params: _params,
+    search: _search,
+    preload: _preload,
+    ...rest
+  }: Record<string, unknown> & { children?: ReactNode }) => (
+    <a href="#" {...rest}>
       {children}
     </a>
   ),
@@ -139,23 +150,41 @@ const VIEWS = {
 };
 
 describe('"Meal eintragen" and "Training eintragen": one head, one restore, one footer', () => {
-  it('the head is [pin] [pencil] on both, no save icon', async () => {
-    const heads: (string | null)[][] = [];
-    for (const v of Object.values(VIEWS)) {
+  it('the head is one ⋯ ("Bearbeiten", "Anpinnen") on both, no save item; the meal shows its target', async () => {
+    const heads: string[][] = [];
+    const menus: ReturnType<typeof anatomy>[] = [];
+    for (const [kind, v] of Object.entries(VIEWS)) {
       const view = await v.render();
       const header = await screen.findByRole('banner');
-      await within(header).findByRole('button', { name: 'Anpinnen' });
-      heads.push(
-        [...header.querySelectorAll('button, a')]
-          .map((b) => b.getAttribute('aria-label'))
-          .filter((l) => l !== 'Zurück'),
-      );
+      await within(header).findByRole('button', { name: /^Aktionen für / });
+      // "Meal eintragen" logs into a diary meal: its picker stands left of the menu (H7).
+      if (kind === 'meal') await within(header).findByRole('button', { name: /^Mahlzeit: / });
+      heads.push(headControls());
+      menus.push(await settledMenu(header, /^Aktionen für /));
       view.unmount();
     }
-    expect(heads).toEqual([
-      ['Anpinnen', 'Meal bearbeiten'],
-      ['Anpinnen', 'Training bearbeiten'],
+    expect(heads).toEqual([['picker', 'menu'], ['menu']]);
+    expect(menus[0]).toEqual([
+      { kind: 'menuitem', text: 'Bearbeiten', icon: lucideOf(<IconEdit />), red: false, disabled: false },
+      { kind: 'menuitem', text: 'Anpinnen', icon: lucideOf(<IconPinned />), red: false, disabled: false },
     ]);
+    expect(menus[1]).toEqual(menus[0]);
+  });
+
+  it('adding to a meal (`into`): no picker and no "Bearbeiten", the pin stays', async () => {
+    render(
+      <MealLogView
+        meal={(await sessionDb.meals.get(ids.meal))!}
+        date={DAY}
+        mealIndex={0}
+        into={{ kind: 'meal', mealId: 'other' }}
+      />,
+    );
+    const header = await screen.findByRole('banner');
+    await within(header).findByRole('button', { name: /^Aktionen für / });
+    await settle();
+    expect(headControls()).toEqual(['menu']);
+    expect(anatomy(await openMenu(header, /^Aktionen für /)).map((i) => i.text)).toEqual(['Anpinnen']);
   });
 
   it('restore: hidden at first, after leaving out two it brings both back in order, the change stays', async () => {

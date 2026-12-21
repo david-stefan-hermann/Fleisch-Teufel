@@ -1,13 +1,14 @@
 import { get, N, type FoodEntry } from '@ft/shared';
 import { Navigate, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, Section, SectionBody } from '@/components/Page';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
+import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { Button } from '@/components/ui/button';
 import { quickEntryText, saveQuickEntry } from '@/db/entries';
 import { entryPin } from '@/db/pins';
@@ -27,8 +28,9 @@ import {
  * A quick entry of the diary (values without a food, with the text the person wrote): the same
  * fields as "Eingeben" on the food page, with the full text. Only "Änderungen übernehmen": an entry
  * is not analysed afterwards. New quick entries are made on the food page (`/photo?form=1`); a link
- * without an entry goes there. The header pin saves the entry as an own food and pins it (`db/pins.ts`);
- * from then on it is a food entry and opens the food page.
+ * without an entry goes there. The head shows the entry's diary meal (`HeaderMealPicker`: a pick moves the
+ * entry there on "Änderungen übernehmen") and one ⋯: the pin saves the entry as an own food and pins it
+ * (`db/pins.ts`; from then on it is a food entry and opens the food page), then the red delete.
  */
 export function QuickAddPage() {
   const { date, meal, dm, entryId } = useSearch({ from: '/authed/quick-add' });
@@ -71,9 +73,18 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
 
   const { busy: saving, run, active } = useSubmitting();
   const pin = usePinAction(usePinIndex())(entryPin(entry));
+  const entryMeal: MealPick = { meal: entry.meal, dm: mealIdOf(entry) };
+  const [move, setMove] = useState<MealPick | null>(null);
+  const pickMove = (pick: MealPick) =>
+    setMove(pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   async function save() {
     if (!valid) return;
-    await saveQuickEntry(db, entry, quickEntryValues(state, entry.meal));
+    await saveQuickEntry(
+      db,
+      entry,
+      quickEntryValues(state, entry.meal),
+      move && { date: entry.date, ...move },
+    );
     notify.success('Änderungen übernommen');
     leave();
   }
@@ -95,26 +106,37 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
       }
       actions={
         <>
-          {pin && <PinToggleButton pin={pin} />}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Eintrag löschen"
-            disabled={saving}
-            busy={active === 'delete'}
-            onClick={() =>
-              void run(async () => {
-                await deleteRecord(db, 'foodEntries', entry.id);
-                notify.undo(
-                  `„${entry.name}“ gelöscht`,
-                  () => void restoreRecord(db, 'foodEntries', entry.id),
-                );
-                leave();
-              }, 'delete')
-            }
-          >
-            <IconDelete className="text-destructive" aria-hidden />
-          </Button>
+          {/* The entry's meal; a pick moves it there on "Änderungen übernehmen" (as the food page, H7);
+              none for a part of a group, which moves only as a whole. */}
+          {!entry.groupId && (
+            <HeaderMealPicker
+              date={entry.date}
+              meal={(move ?? entryMeal).meal}
+              dm={(move ?? entryMeal).dm}
+              disabled={saving}
+              onChange={pickMove}
+            />
+          )}
+          <HeadMenu
+            label={`Aktionen für ${entry.name}`}
+            size="page"
+            items={[
+              pin && { kind: 'pin', pin },
+              {
+                kind: 'destructive',
+                label: 'Eintrag löschen',
+                disabled: saving,
+                onSelect: async () => {
+                  await deleteRecord(db, 'foodEntries', entry.id);
+                  notify.undo(
+                    `„${entry.name}“ gelöscht`,
+                    () => void restoreRecord(db, 'foodEntries', entry.id),
+                  );
+                  leave();
+                },
+              },
+            ]}
+          />
         </>
       }
     >

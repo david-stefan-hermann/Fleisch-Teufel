@@ -38,7 +38,8 @@ const buttonVariants = cva(
         default: 'h-10 px-4 py-2 has-[>svg]:px-3 after:inset-x-0 after:-inset-y-[3px]',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 after:inset-x-0 after:-inset-y-[7px]',
         lg: 'h-12 rounded-md px-6 text-base has-[>svg]:px-4 after:inset-0',
-        // Exactly 44 px to hit: two head icons `gap-1` apart (card, page, dialog heads) touch, never overlap.
+        // Exactly 44 px to hit. In a head (`head-icons` in index.css) it is one `--head-icon-pitch` wide and
+        // the areas of two neighbours meet at their edge, never overlap.
         icon: 'size-10 after:-inset-0.5',
         'icon-sm': 'size-8 after:-inset-[7px]',
         // As high as the field it stands next to (44 px; the manual barcode field).

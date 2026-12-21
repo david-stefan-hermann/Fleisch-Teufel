@@ -23,17 +23,18 @@ export interface SaveMealDialogProps {
   count: number;
   /** Prefilled name for a new meal. */
   defaultName: string;
-  /** The saved meal this comes from: offers "„…“ aktualisieren" next to a new meal. */
+  /** The saved meal this comes from: offers "„…“ aktualisieren" (preselected) next to a new meal. */
   existing?: { name: string } | null;
   /** The editor has changes that saving takes over too (group editor). */
   dirty?: boolean;
-  /** Called with the trimmed name; the dialog closes once it resolves. */
+  /** Called with the trimmed name (for an update: the existing one); the dialog closes once it resolves. */
   onConfirm: (name: string, mode: SaveMealMode) => Promise<void> | void;
 }
 
 /**
- * "Als Meal speichern" of a diary meal, a copied meal and a diary group: asks for the name; for a group
- * logged from a saved meal also whether it becomes a new meal (default) or updates that one.
+ * "Als Meal speichern" of a diary meal, a copied meal, a diary group and the AI review: updates the saved meal
+ * it comes from (preselected) or saves the ingredients as a new one with a name. The twin of
+ * `SaveTrainingDialog` (plan 2026-12-koepfe-ein-menue, H2): the same order, the same preselection.
  */
 export function SaveMealDialog({ open, onOpenChange, ...props }: SaveMealDialogProps) {
   const opening = useOpenCount(open);
@@ -55,23 +56,18 @@ function SaveMealForm({
   onConfirm,
   onClose,
 }: Omit<SaveMealDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
-  const [mode, setMode] = useState<SaveMealMode>('new');
+  const [mode, setMode] = useState<SaveMealMode>(existing ? 'update' : 'new');
   const [name, setName] = useState(defaultName);
   const { busy, run } = useSubmitting();
-  const valid = name.trim().length > 0;
+  const valid = mode === 'update' || name.trim().length > 0;
   // A failure stays open with the typed name (useSubmitting toasts it), so nothing is lost.
   const confirm = () => {
     if (!valid) return;
     void run(async () => {
-      await onConfirm(name.trim(), mode);
+      await onConfirm(mode === 'update' && existing ? existing.name : name.trim(), mode);
       onClose();
     });
   };
-  function pick(next: SaveMealMode) {
-    setMode(next);
-    // Updating keeps the meal's name unless the person types another one.
-    if (existing) setName(next === 'update' ? existing.name : defaultName);
-  }
   const description = [
     count === 1
       ? '1 Zutat wird als wiederverwendbares Meal gespeichert.'
@@ -92,21 +88,22 @@ function SaveMealForm({
           <ChoiceList
             label="Speichern als"
             value={mode}
-            onChange={pick}
+            onChange={setMode}
             options={[
-              { value: 'new', title: 'Als neues Meal speichern' },
               { value: 'update', title: `„${existing.name}“ aktualisieren` },
+              { value: 'new', title: 'Als neues Meal speichern' },
             ]}
             className="-mx-4"
           />
         )}
-        <NameField
-          value={name}
-          onChange={setName}
-          onEnter={confirm}
-          autoFocus={!existing}
-          placeholder="z. B. Mein Mittagessen…"
-        />
+        {mode === 'new' && (
+          <NameField
+            value={name}
+            onChange={setName}
+            onEnter={confirm}
+            placeholder="z. B. Mein Mittagessen…"
+          />
+        )}
       </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>

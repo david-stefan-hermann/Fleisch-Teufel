@@ -528,6 +528,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     note: null,
     templateId: null,
     groupId: null,
+    groupName: null,
     steps: null,
     distanceM: null,
     purgedAt: null,

@@ -1,8 +1,9 @@
 import { photoDays, type PhotoDay, type ProgressPhoto } from '@ft/shared';
-import { IconClose, IconPhoto } from '@/components/icons';
+import { IconClose, IconPhoto, IconSelect } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { HeadMenu } from '@/components/HeadMenu';
 import { EmptyState, Page, PageMeta, Section } from '@/components/Page';
 import { RowArrow, TextLink } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -14,7 +15,7 @@ import { removePhotos, restorePhotos } from '@/db/progressPhotos';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
-import { RevealButton, SavedBadge } from './parts';
+import { revealItem, SavedBadge } from './parts';
 import { PhotoTimeDialog } from './PhotoTimeDialog';
 import { usePressSelect } from './pressSelect';
 import { ProgressImage } from './ProgressImage';
@@ -126,12 +127,14 @@ export function PhotosPage() {
           </Button>
         ) : (
           hasPhotos && (
-            <>
-              <RevealButton />
-              <Button variant="ghost" onClick={() => setSelecting(true)}>
-                Auswählen
-              </Button>
-            </>
+            <HeadMenu
+              label="Aktionen für Fotos"
+              size="page"
+              items={[
+                { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: () => setSelecting(true) },
+                revealItem(revealed),
+              ]}
+            />
           )
         )
       }

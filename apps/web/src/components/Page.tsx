@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
+import { MarqueeText } from '@/components/MarqueeText';
 import { PageFooter } from '@/components/PageFooter';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -84,7 +85,9 @@ export function Page({
       >
         <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
           {back ? (
-            <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück">
+            // z-10: the title's marquee reaches 6 px to the left for its fade and, while it runs, paints above
+            // the back button's hit area; the button stays on top so its 44 px still take the tap.
+            <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück" className="z-10">
               <IconBack className="size-6" aria-hidden />
             </Button>
           ) : (
@@ -92,19 +95,22 @@ export function Page({
           )}
           <h1
             className={cn(
-              'min-w-0 flex-1 text-lg font-semibold tracking-tight text-balance',
-              // A text title wraps to two lines at most (the 56 px row holds two), then ends in an ellipsis:
-              // `truncate` beside `text-balance` let a long name wrap to three lines in the fixed row, cut at
-              // top and bottom. A title that is a control (the meal's name picker) keeps its one line.
-              typeof title === 'string' ? 'line-clamp-2 break-words' : 'truncate',
+              'min-w-0 flex-1 text-lg font-semibold tracking-tight',
+              // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
+              // `MarqueeText` (a tap runs it once more); a title that is a control brings its own.
+              typeof title !== 'string' && 'truncate',
             )}
           >
-            {title}
+            {typeof title === 'string' ? <MarqueeText text={title} /> : title}
           </h1>
           {actions && (
-            // Header icons are 24 px (the button default is 16 px); an explicit size- class still wins.
-            // gap-1: the head icons' gap (card, page and dialog heads alike; 44 px areas just touch).
-            <div className="flex items-center gap-1 [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
+            // The head cluster (`head-icons` in index.css, H6): icon buttons one `--head-icon-pitch` wide,
+            // their 44 px areas touching. Header icons are 24 px (the button default is 16 px); an explicit
+            // size- class still wins. `data-head-cluster`: the head checks of `e2e/tapTargets.ts`.
+            <div
+              data-head-cluster=""
+              className="head-icons [&_:is(button,a)_svg:not([class*='size-'])]:size-6"
+            >
               {actions}
             </div>
           )}
@@ -139,10 +145,10 @@ const SectionTitled = createContext(false);
  * that is text or a form goes into `SectionBody`; lists (`ItemList`) stand edge to edge without it.
  *
  * The one card head (plan 2026-12-tagebuch-koepfe, point 1): pages never build its boxes. The title
- * column takes the room the action leaves (`flex-1`), the title gives way inside it (a plain title
- * wraps between words, a name in `MarqueeText` runs and is cut), `meta` and the action keep their width, so title,
- * meta and icons never lie on each other. The action is a box of its own (`gap-1`, the head icons'
- * gap); pass its icon buttons as a fragment. A head with an action is 44 px plus the top space, so
+ * column takes the room the action leaves (`flex-1`), the title gives way inside it (one line: a plain
+ * title runs in `MarqueeText`, plan 2026-12-koepfe-ein-menue H5), `meta` and the action keep their width, so
+ * title, meta and icons never lie on each other. The action is the head cluster (`head-icons`, H6); pass
+ * its icon buttons as a fragment. A head with an action is 44 px plus the top space, so
  * its icons keep their 44 px areas above the first row.
  */
 export function Section({
@@ -180,25 +186,27 @@ export function Section({
       )}
     >
       {head && (
-        // The end line (`RowEnd` in `components/tappable.tsx`): a 40 px icon button (`size="icon"`, the
-        // one size of card heads) ends 10 px from the edge, so its glyph centre lies 30 px from it like
-        // the end signs of the rows below (with 8 px it sat at 28). Its 44 px hit area keeps 8 px.
+        // The end line (`RowEnd` in `components/tappable.tsx`): a head icon (`size="icon"`, one
+        // `--head-icon-pitch` of 36 px wide in the head cluster) ends 12 px from the edge, so its glyph
+        // centre lies 30 px from it like the end signs of the rows below. Its 44 px area keeps 8 px.
         <div
           data-section-head=""
-          className={cn('flex items-center gap-2 pt-2 pl-4', action ? 'min-h-13 pr-2.5' : 'min-h-12 pr-4')}
+          className={cn('flex items-center gap-2 pt-2 pl-4', action ? 'min-h-13 pr-3' : 'min-h-12 pr-4')}
         >
           {title && (
             // 12 px between title and `meta` (`meta` holds figures and badges, never a control).
             <div className="flex min-w-0 flex-1 items-center gap-x-3">
-              {/* A flex box, so a title that is a control (the meal card's head link, `min-w-0`) shrinks and its name
-                  clips inside `MarqueeText`; a plain title wraps between words; the subtitle wraps below when
-                  there is no room beside it. No `overflow-hidden`: it would cut the hit area of a control. */}
-              <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-base font-semibold">
-                {title}
+              {/* One line (H5): a plain title runs in `MarqueeText` when it does not fit, a title that is a
+                  control (the meal card's head link, `min-w-0`) brings its own; the subtitle keeps its width
+                  behind it. No `overflow-hidden` here: it would cut the hit area of a control. */}
+              <h2 className="flex min-w-0 items-baseline gap-x-1 text-base font-semibold">
+                {typeof title === 'string' ? <MarqueeText text={title} /> : title}
                 {subtitle && (
                   <>
                     {' '}
-                    <span className="tabular text-sm font-normal text-muted-foreground">{subtitle}</span>
+                    <span className="tabular shrink-0 text-sm font-normal whitespace-nowrap text-muted-foreground">
+                      {subtitle}
+                    </span>
                   </>
                 )}
               </h2>
@@ -212,9 +220,10 @@ export function Section({
               )}
             </div>
           )}
-          {/* Marks the action for the end line check (`e2e/rowEnds.ts`) and the head check (`tapTargets.ts`). */}
+          {/* Marks the action for the end line check (`e2e/rowEnds.ts`) and the head checks (`tapTargets.ts`);
+              `head-icons` is the one head cluster (H6). */}
           {action && (
-            <div className="ml-auto flex shrink-0 items-center gap-1" data-section-action="">
+            <div className="head-icons ml-auto" data-section-action="" data-head-cluster="">
               {action}
             </div>
           )}
@@ -227,7 +236,7 @@ export function Section({
 
 /**
  * A word as the action of a card head ("Alle löschen"): a ghost `Button` whose word, not its invisible
- * box, ends 8 px from the card edge, on the edge of the `RowAction` boxes below. The head keeps 10 px
+ * box, ends 8 px from the card edge, on the edge of the `RowAction` boxes below. The head keeps 12 px
  * for icon buttons (`Section`); this button cancels that with its margin, so its box (hover, hit
  * area) reaches exactly to the card edge and is never cut. Next to icon buttons put it last. A word
  * has no glyph: the end line check leaves it out.
@@ -237,7 +246,7 @@ export function SectionTextAction({
   className,
   ...props
 }: Omit<ComponentProps<typeof Button>, 'size' | 'variant'> & { variant?: 'ghost' | 'ghost-destructive' }) {
-  return <Button variant={variant} size="sm" className={cn('-mr-2.5 px-2', className)} {...props} />;
+  return <Button variant={variant} size="sm" className={cn('-mr-3 px-2', className)} {...props} />;
 }
 
 /**

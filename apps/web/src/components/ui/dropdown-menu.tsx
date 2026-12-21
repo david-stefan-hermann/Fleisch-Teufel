@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { focusBack } from '@/components/ui/focusReturn';
+import { focusBack, swallowNextClick } from '@/components/ui/focusReturn';
 import { cn } from '@/lib/utils';
 import { IconCheck, IconDot, IconForward } from '@/components/icons';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
@@ -27,6 +27,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   onCloseAutoFocus,
   onInteractOutside,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   // A right click outside closes a menu without handing the focus back (as Radix does for a modal menu).
@@ -36,6 +37,12 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        // A finger outside closes the menu and nothing else: the click of that tap does not open the row below.
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event);
+          if (!event.defaultPrevented && event.detail.originalEvent.pointerType === 'touch')
+            swallowNextClick();
+        }}
         onInteractOutside={(event) => {
           onInteractOutside?.(event);
           const original = event.detail.originalEvent as PointerEvent;

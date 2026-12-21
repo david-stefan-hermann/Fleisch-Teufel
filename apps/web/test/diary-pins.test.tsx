@@ -363,6 +363,7 @@ describe('diary training rows pin for the search', () => {
       note: null,
       loggedAt: 1,
       groupId: null,
+      groupName: null,
       templateId: null,
       steps: 8000,
       distanceM: 6000,

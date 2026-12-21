@@ -1,4 +1,5 @@
 import { dayId, metFor, pinId, trainingKcal, uuidv7, type ExerciseTemplate, type ISODate } from '@ft/shared';
+import { headItem, headItems } from './headMenu';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { getPinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
@@ -290,15 +291,11 @@ describe('"Training eintragen": header pin first, activity rows copy and pin', (
       ],
     });
     render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(id))!} date={DAY} />);
-    const header = await screen.findByRole('banner');
-    const pin = await within(header).findByRole('button', { name: 'Anpinnen' });
-    const order = [...header.querySelectorAll('button, a')].map((b) => b.getAttribute('aria-label'));
-    // Plan D1: no save icon, the training is saved already (the pencil changes it).
-    expect(order.filter((l) => l !== 'Zurück')).toEqual(['Anpinnen', 'Training bearbeiten']);
-    expect(pin.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(pin);
+    // Plan D1: no save item, the training is saved already ("Bearbeiten" changes it).
+    expect((await headItems()).map((i) => i.text)).toEqual(['Bearbeiten', 'Anpinnen']);
+    fireEvent.click(await headItem('Anpinnen'));
     await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(id))?.pinned).toBe(true));
-    await waitFor(() => expect(pin.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
 
     fireEvent.click(screen.getByRole('button', { name: '„Krafttraining“ kopieren' }));
     await waitFor(() => expect(toasts.plain).toEqual(['„Krafttraining“ kopiert']));
@@ -327,19 +324,11 @@ describe('training editor: activity rows copy and pin, the head pin pins the tra
     const row = screen.getByRole('button', { name: /^Krafttraining/, expanded: true });
     await waitFor(() => expect(getPinMark(row)).toBeTruthy());
     // Plan G: the head pin is the saved training's, the editor's row and the list agree.
-    const headPin = within(screen.getByRole('banner')).getByRole('button', { name: 'Anpinnen' });
-    expect(headPin.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(headPin);
+    fireEvent.click(await headItem('Anpinnen'));
     await waitFor(async () =>
       expect((await sessionDb.exerciseTemplates.get(route.params.templateId!))?.pinned).toBe(true),
     );
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole('banner'))
-          .getByRole('button', { name: 'Anpinnen' })
-          .getAttribute('aria-pressed'),
-      ).toBe('true'),
-    );
+    await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
   });
 });
 
@@ -348,8 +337,7 @@ describe('sport page: the header pin', () => {
     route.params = { typeKey: 'yoga' };
     route.search = { date: DAY };
     render(<SportPage />);
-    const pin = await screen.findByRole('button', { name: 'Anpinnen' });
-    fireEvent.click(pin);
+    fireEvent.click(await headItem('Anpinnen'));
     await waitFor(async () =>
       expect((await sessionDb.pins.get(pinId('sport', 'yoga')))?.deleted).toBe(false),
     );
@@ -373,7 +361,7 @@ describe('sport page: the header pin', () => {
     const [single] = await logTrainings(sessionDb, DAY, [row('strength', 'Krafttraining')]);
     route.params = { entryId: single! };
     const view = render(<SportPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Anpinnen' }));
+    fireEvent.click(await headItem('Anpinnen'));
     await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(templateId))?.pinned).toBe(true));
     view.unmount();
 
@@ -383,7 +371,7 @@ describe('sport page: the header pin', () => {
     ]);
     route.params = { entryId: part! };
     render(<SportPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Anpinnen' }));
+    fireEvent.click(await headItem('Anpinnen'));
     await waitFor(async () =>
       expect((await sessionDb.pins.get(pinId('sport', 'running')))?.deleted).toBe(false),
     );

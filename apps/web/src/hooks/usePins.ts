@@ -71,7 +71,7 @@ async function pinSource(db: UserDb, source: PinSource) {
 }
 
 /**
- * The `pin` of a row or of the header pin (`PinToggleButton`), from what a resolver of `db/pins.ts`
+ * The `pin` of a row or of the pin item of a head menu (`HeadMenu`), from what a resolver of `db/pins.ts`
  * returned for it: a target (pin or unpin), a source (save it, then pin) or null (D9: nothing to pin, so
  * no pin at all). `food` is the row's food, so a pinned catalog product is kept on the device. Every row
  * and every header pin goes through this, so the toasts and words are the same everywhere.

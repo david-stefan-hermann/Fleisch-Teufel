@@ -209,6 +209,8 @@ async function staysInside(page: Page) {
 test('a finger moves a single entry with a running name to another meal; swipe and tap work after', async ({
   page,
 }) => {
+  // Six foods from the database and eight drag steps: 45 to 56 s in WebKit with four workers.
+  test.setTimeout(120_000);
   await register(page);
   const yesterday = await appDay(page, -1);
   // "Zuletzt" rows in the cards and below the last meal, as on a day of the owner.
@@ -219,11 +221,34 @@ test('a finger moves a single entry with a running name to another meal; swipe a
   const long = 'Vollkornbrot mit Frischkäse und Gurkenscheiben vom Bäcker';
   await quick(page, 0, long);
   await quick(page, 1, 'Suppe');
+  // The cards above the meals come in late ("Noch keine Ziele", on a Monday "Letzte Woche") and push the
+  // meals down: in WebKit's 659 px screen the name was on the first paint, then pushed off the screen, and
+  // a name that has left the screen rests for good (`MarqueeText`). So the page settles (the row stands
+  // still) below a low screen, and the name comes into view only after.
+  const screen = page.viewportSize()!;
+  await page.setViewportSize({ width: screen.width, height: 300 });
   await page.goto('/');
-  await expect(page.getByText('Zuletzt · Abendessen', { exact: true })).toBeVisible();
+  await expect(page.getByText('Zuletzt · Abendessen', { exact: true })).toBeAttached();
+  await expect(page.getByText('Noch keine Ziele', { exact: true })).toBeAttached();
+  const title = mealCard(page, 'Frühstück').locator('[data-row-title]').first();
+  const top = () => title.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const now = await top();
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { intervals: [400] },
+    )
+    .toBe(true);
+  await page.setViewportSize(screen);
   await staysInside(page);
   // The name runs (the case of the report).
   const name = mealCard(page, 'Frühstück').locator('[data-row-title] .marquee').first();
+  await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(name).toHaveAttribute('data-running', '');
 
   const row = mealCard(page, 'Frühstück').getByText(long, { exact: true });

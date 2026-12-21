@@ -174,6 +174,7 @@ describe('resolvers', () => {
     note: null,
     templateId: null,
     groupId: null,
+    groupName: null,
     steps: null,
     distanceM: null,
     purgedAt: null,
@@ -345,6 +346,38 @@ describe('pinCreating', () => {
     expect(res.target.ref).not.toBe('m1');
     expect(res.target.name).toBe('Bowl');
     expect((await entriesOf(d))[0]!.mealId).toBe(res.target.ref);
+  });
+
+  it('a renamed package pinned without a live training: the new training takes the name, the rows follow it', async () => {
+    const d = db();
+    const ids = await logTrainings(
+      d,
+      DAY,
+      ['running', 'cycling'].map((typeKey) => ({
+        typeKey,
+        name: typeKey,
+        minutes: 20,
+        intensity: 'moderate' as const,
+        met: 6,
+        weightKg: 80,
+        kcal: 160,
+        note: null,
+        group: 'p',
+        groupName: 'Morgenrunde',
+      })),
+    );
+    const entries = (await d.exerciseEntries.bulkGet(ids)).map((e) => e!);
+    expect(entries.every((e) => e.groupName === 'Morgenrunde')).toBe(true);
+    const source = trainingGroupPin(entries, undefined, 'Morgenrunde') as PinSource;
+    const res = await pinCreating(d, source);
+    expect(res.outcome).toBe('created');
+    expect(res.target.name).toBe('Morgenrunde');
+    const after = (await d.exerciseEntries.bulkGet(ids)).map((e) => e!);
+    // The name is the training's now: no own name, so a later rename of the training shows on the row.
+    expect(after.map((e) => [e.templateId, e.groupName])).toEqual([
+      [res.target.ref, null],
+      [res.target.ref, null],
+    ]);
   });
 
   it('makes an own food of a quick entry and turns the entry into a food entry', async () => {

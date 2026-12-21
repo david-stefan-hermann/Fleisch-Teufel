@@ -1,11 +1,13 @@
 import { SYNC_SCHEMAS } from '@ft/shared';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { pageMenuItems, pickFromPage } from './headMenu';
+import { rename, shownName } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
 
 /**
  * Duplicating own things on the three lists under "Mehr" (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
  * A): copy a row (a short swipe right with real touch in Chromium; WebKit gets no touch moves from
- * Playwright, so there the row's keyboard button copies), tap the paste icon in the list head, the "new"
+ * Playwright, so there the row's keyboard button copies), tap the paste item of the list head's ⋯, the "new"
  * editor opens with the same name, change the name, "Speichern": both exist. The same run for Meals,
  * Eigene Lebensmittel and Trainings.
  */
@@ -170,16 +172,14 @@ test('copy, paste, rename and save on Meals, Eigene Lebensmittel and Trainings',
 
   for (const c of CASES) {
     await page.goto(c.path);
-    const header = page.locator('header');
-    const paste = header.getByRole('button', { name: `„${c.name}“ als ${c.noun} einfügen` });
-    // Before the copy, the clipboard holds the previous list's thing: this list shows no paste icon.
-    await expect(header.getByRole('button', { name: /einfügen$/ })).toHaveCount(0);
+    // Before the copy, the clipboard holds the previous list's thing: this list's head has no ⋯.
+    await expect.poll(() => pageMenuItems(page)).toEqual([]);
     await copyRow(page, browserName, c.name);
-    await expect(paste).toBeVisible();
-    await paste.tap();
+    await expect.poll(() => pageMenuItems(page)).toEqual([`„${c.name}“ als ${c.noun} einfügen`]);
+    await pickFromPage(page, `„${c.name}“ als ${c.noun} einfügen`, { how: 'tap' });
 
-    const field = page.getByLabel('Name', { exact: true });
-    await expect(field).toHaveValue(c.name);
+    // The copy keeps the name in the title.
+    await expect.poll(() => shownName(page)).toBe(c.name);
     if (c.path === '/meals') {
       // The meal's photo and its ingredient came along.
       await expect(page.getByRole('button', { name: 'Foto ändern' })).toBeVisible();
@@ -192,7 +192,7 @@ test('copy, paste, rename and save on Meals, Eigene Lebensmittel and Trainings',
     }
     if (c.path === '/trainings') await expect(page.getByText('Yoga').first()).toBeVisible();
 
-    await field.fill(`${c.name} 2`);
+    await rename(page, `${c.name} 2`);
     await page.getByRole('button', { name: 'Speichern', exact: true }).tap();
     await expect(page).toHaveURL(new RegExp(`${c.path}$`));
     const list = page.getByRole('list', { name: c.list });

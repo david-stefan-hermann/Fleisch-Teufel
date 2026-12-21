@@ -10,8 +10,8 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
-import { Link, useNavigate, useRouter } from '@tanstack/react-router';
-import { IconEdit, IconRemove, IconRestore } from '@/components/icons';
+import { useNavigate, useRouter } from '@tanstack/react-router';
+import { IconRemove, IconRestore } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { RowArrow } from '@/components/tappable';
@@ -20,7 +20,8 @@ import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { SavedPicture } from '@/components/SavedPicture';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
@@ -40,19 +41,19 @@ import { mealPin } from '@/db/pins';
 import { getFood } from '@/foods/foodService';
 import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
-import { prepareFlowTarget, useReturnToDiary } from '@/lib/logFlow';
+import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
 import { DayNote } from '@/components/DayNote';
 import { logItems } from './logMeal';
 
 /**
  * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe or the X leaves
  * one out of this entry only (an open row goes with it; the last one too, then logging waits), a tap
- * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The pencil ("Meal bearbeiten") opens the
- * editor; saving there comes back here with the new ingredients (`MealPage` keys this view by `updatedAt`).
- * It logs into the diary meal of its URL, chosen on the food search (`HeaderMealPicker` on `/add`); the
- * footer reads "Eintragen", like every footer that logs. With `into` (food search for a meal, an AI
- * review or a diary group) the kept ingredients are added there one by one instead ("Hinzufügen"; no
- * pencil).
+ * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The head's ⋯ holds
+ * "Bearbeiten" (the editor; saving there comes back here with the new ingredients) and the meal's pin.
+ * It logs into the diary meal of its URL, shown and changed by `HeaderMealPicker` left of the menu (a
+ * pick goes into the URL); the footer reads "Eintragen", like every footer that logs. With `into` (food
+ * search for a meal, an AI review or a diary group) the kept ingredients are added there one by one
+ * instead ("Hinzufügen"; no picker, no "Bearbeiten").
  */
 export function MealLogView({
   meal,
@@ -71,6 +72,7 @@ export function MealLogView({
   const navigate = useNavigate();
   const router = useRouter();
   const returnToDiary = useReturnToDiary();
+  const pickMeal = useMealPickInUrl();
   const goals = useGoals();
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
@@ -165,19 +167,22 @@ export function MealLogView({
       withTabBar={false}
       actions={
         <>
-          {headPin && <PinToggleButton pin={headPin} />}
+          {/* The diary meal this log goes into (H7); adding to a meal, a review or a group has none. */}
           {!into && (
-            <Button variant="ghost" size="icon" asChild>
-              <Link
-                to="/meals/$mealId"
-                params={{ mealId: meal.id }}
-                search={{ from: 'log' }}
-                aria-label="Meal bearbeiten"
-              >
-                <IconEdit aria-hidden />
-              </Link>
-            </Button>
+            <HeaderMealPicker date={date} meal={mealIndex} dm={dm} disabled={busy} onChange={pickMeal} />
           )}
+          <HeadMenu
+            label={`Aktionen für ${meal.name}`}
+            size="page"
+            items={[
+              !into && {
+                kind: 'edit',
+                label: 'Bearbeiten',
+                link: { to: '/meals/$mealId', params: { mealId: meal.id }, search: { from: 'log' } },
+              },
+              headPin && { kind: 'pin', pin: headPin },
+            ]}
+          />
         </>
       }
       footer={

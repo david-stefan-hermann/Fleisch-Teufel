@@ -169,10 +169,27 @@ export async function logQuickEntry(
   return id;
 }
 
-/** "Änderungen übernehmen" of a quick entry: text, values and meal; day, time and group stay. */
-export async function saveQuickEntry(db: UserDb, entry: FoodEntry, values: QuickEntryValues): Promise<void> {
+/**
+ * "Änderungen übernehmen" of a quick entry: text and values over the record as stored; day, time and
+ * group stay. The entry changes its meal only with `move` (the person picked another one in the head),
+ * placed like a moved entry of the food page (`updateFoodEntry`).
+ */
+export async function saveQuickEntry(
+  db: UserDb,
+  entry: FoodEntry,
+  values: QuickEntryValues,
+  move: MealRef | null = null,
+): Promise<void> {
   const keep = QUICK_ENTRY_DEFAULT_NAMES.includes(entry.name) ? entry.name : undefined;
-  await saveRecord(db, 'foodEntries', { ...entry, ...quickEntryFields(values, keep) });
+  const target = move && (await prepareMealTarget(db, move));
+  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    const place = target ? await placeMovedEntry(db, entry.id, target) : null;
+    await upsertRecord(db, 'foodEntries', entry.id, (prev) => ({
+      ...(prev ?? entry),
+      ...quickEntryFields(values, keep),
+      ...place,
+    }));
+  });
 }
 
 /** The text a quick entry shows in its form: the note, else the name the person gave it. */
@@ -183,7 +200,7 @@ export function quickEntryText(entry: Pick<FoodEntry, 'name' | 'note'>): string 
 /** Saves a training entry; editing keeps its day, time, group and saved training. */
 export async function saveExercise(
   db: UserDb,
-  { group: _group, ...data }: TrainingToLog & { date: ISODate },
+  { group: _group, groupName: _name, ...data }: TrainingToLog & { date: ISODate },
   existing: ExerciseEntry | null,
 ): Promise<void> {
   if (existing)
@@ -191,6 +208,7 @@ export async function saveExercise(
       ...existing,
       ...data,
       groupId: existing.groupId ?? null,
+      groupName: existing.groupName ?? null,
       templateId: data.templateId === undefined ? (existing.templateId ?? null) : data.templateId,
       date: existing.date,
     });
@@ -199,6 +217,7 @@ export async function saveExercise(
       ...data,
       templateId: data.templateId ?? null,
       groupId: null,
+      groupName: null,
       steps: null,
       distanceM: null,
       id: uuidv7(),
@@ -232,12 +251,15 @@ export type TrainingToLog = Omit<
   | 'date'
   | 'templateId'
   | 'groupId'
+  | 'groupName'
   | 'steps'
   | 'distanceM'
 > & {
   templateId?: string | null;
   /** Rows with the same mark share a new `groupId` (the activities of one saved training). */
   group?: string;
+  /** Own name of the package a marked row goes into (a pasted package keeps its name); null without. */
+  groupName?: string | null;
 };
 
 /**
@@ -254,7 +276,7 @@ export async function logTrainings(
   return db.transaction('rw', [db.exerciseEntries, db.outbox], async () => {
     const ids: string[] = [];
     const groups = new Map<string, string>();
-    for (const [i, { group, ...row }] of rows.entries()) {
+    for (const [i, { group, groupName, ...row }] of rows.entries()) {
       const id = uuidv7();
       let groupId: string | null = null;
       if (group !== undefined) {
@@ -265,6 +287,7 @@ export async function logTrainings(
         ...row,
         templateId: row.templateId ?? null,
         groupId,
+        groupName: groupId ? groupName?.trim().slice(0, 80) || null : null,
         steps: null,
         distanceM: null,
         id,

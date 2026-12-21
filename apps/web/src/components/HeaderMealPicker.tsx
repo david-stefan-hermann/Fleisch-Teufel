@@ -15,7 +15,7 @@ import { fmtTime } from '@/lib/format';
 import { mealOptions } from '@/lib/meals';
 
 /**
- * The diary meal a page logs into, at the right end of its header (`Page actions`): the name and
+ * The diary meal a page logs into, in its header (`Page actions`, left of the menu or the single icon): the name and
  * below it the time, or "Neu" for a meal that begins with this entry. A tap opens the meals of the
  * day and "Neue Mahlzeit" with the name it would get.
  */
@@ -47,6 +47,8 @@ export function HeaderMealPicker({
         <InlineTarget
           twoLine
           disabled={disabled}
+          // A value beside the head menu, never inside it (plan 2026-12-koepfe-ein-menue H1).
+          data-head-indicator=""
           aria-label={`Mahlzeit: ${current.name}, ${current.eatenAt === null ? 'Neu' : fmtTime(current.eatenAt)}`}
           className="max-w-[45vw]"
         >

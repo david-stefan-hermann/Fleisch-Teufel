@@ -149,7 +149,7 @@ describe('Save dialogs choose with the ChoiceList (M3)', () => {
       within(group)
         .getAllByRole('radio')
         .map((r) => r.textContent),
-    ).toEqual(['Als neues Meal speichern', '„Curry“ aktualisieren']);
+    ).toEqual(['„Curry“ aktualisieren', 'Als neues Meal speichern']);
   });
 });
 

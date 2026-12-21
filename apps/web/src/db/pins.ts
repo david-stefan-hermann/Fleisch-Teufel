@@ -525,9 +525,13 @@ async function pinTraining(
   undo.push(unCreate(db, 'exerciseTemplates', id));
   const attach = async () => {
     for (const e of entries) {
-      const before = e.templateId ?? null;
-      await patchRecord(db, 'exerciseEntries', e.id, { templateId: id });
-      undo.push(() => patchRecord(db, 'exerciseEntries', e.id, { templateId: before }));
+      const before = { templateId: e.templateId ?? null, groupName: e.groupName ?? null };
+      // A name equal to the training's is no own name: the row follows the training (as `pinGroup`).
+      await patchRecord(db, 'exerciseEntries', e.id, {
+        templateId: id,
+        groupName: e.groupName && e.groupName.trim() !== name ? e.groupName : null,
+      });
+      undo.push(() => patchRecord(db, 'exerciseEntries', e.id, before));
     }
   };
   const groupId = entries[0]?.groupId;

@@ -69,16 +69,20 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   it is and moves the next time the list opens.
 - Every row (typed results, online products, the tabs, "Eigene") copies with a right swipe and pins after a rest
   (`useRowSwipe`, `hooks/useRowSwipe.ts`: a food at the row's amount, a history row as last logged, a meal at 1×);
-  there is no left swipe. The food page `/food/$foodId` (logging and editing an entry) has the header pin
-  (`PinToggleButton`); an entry without food (an AI estimate) saves an own food first.
+  there is no left swipe. The food page `/food/$foodId` (logging and editing an entry) pins with the item "Anpinnen" of
+  its head's ⋯; an entry without food (an AI estimate) saves an own food first.
 - The tabs run on `onClick` alone (no `onValueChange`: Radix changes on mouse down, and the click after it would
   switch the filter twice).
 - Without `into` the title is "Suchen" and the right end of the head is `HeaderMealPicker` (as on the camera page,
-  `/photo`): it shows the diary meal of the URL (from the "+" of a diary meal that meal) and a pick goes into the
-  URL with `replace`, so every row (food page, "Meal eintragen", the scanner, "Eigenes Lebensmittel anlegen") and
-  every "+" logs into it. The pages behind it (`/food`, `/entry`, "Meal eintragen") have no picker and no
-  "Mahlzeit" field; an entry moves to another meal by the diary's drag. With `into` the title is "Zutat hinzufügen"
-  and there is no picker (no diary meal involved). Reached from the camera page (pushed; back returns to the
+  `/photo`): it shows the diary meal of the URL (from "Essen eintragen" of a diary meal that meal) and a pick goes into the
+  URL with `replace` (shown on every way in: the add sheet and "Mahlzeit hinzufügen" through `/photo`, a meal
+  card's "Essen eintragen", `dm=new`, a meal id, an id of a deleted meal or another day, none; `test/log-target-twin.test.tsx`;
+  it is absent only for the instant the device read takes), so every row (food page, "Meal eintragen", the scanner, "Eigenes Lebensmittel anlegen") and
+  every "+" logs into it. The pages behind it (`/food`, "Meal eintragen") start with that meal in their own
+  `HeaderMealPicker` (left of the ⋯); a pick there goes into their URL (`useMealPickInUrl`) and changes where this log
+  lands. `/entry` and `/quick-add` show the entry's meal; a pick moves the entry there on "Änderungen übernehmen"
+  (`placeMovedEntry`, as the diary's drag). Never a "Mahlzeit" field. With `into` the title is "Zutat hinzufügen"
+  and there is no picker, on the pages behind it neither (no diary meal involved). Reached from the camera page (pushed; back returns to the
   camera); `test/log-target-twin.test.tsx`, `e2e/log-target.spec.ts`.
 - Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in
   `foods/foodService.ts`); the barcode lookup prefers own foods anyway.
@@ -91,5 +95,5 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 - Offline, timeout (`TimeoutError`) and errors have their own panels with "Erneut versuchen" (offline also "Selbst
   anlegen").
 - A label reading takes up to `MAX_LABEL_PHOTOS` (5, shared `schemas.ts`, the same limit in the API).
-- An Open Food Facts food has a pencil "Werte korrigieren": `/custom-food/new?copy=<foodId>` prefills an own food
-  with the same barcode.
+- An Open Food Facts food has the item "Werte korrigieren" in the ⋯ of its food page (not on an entry):
+  `/custom-food/new?copy=<foodId>` prefills an own food with the same barcode.

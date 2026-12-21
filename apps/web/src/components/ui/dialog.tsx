@@ -124,12 +124,13 @@ function DialogHeader({
       {...props}
     >
       <div className="flex min-w-0 flex-col gap-2 text-left">{children}</div>
-      {/* A 40 px icon button lines up with the title's first line. The end line of rows (`RowEnd` in
+      {/* A 40 px high icon button lines up with the title's first line. The end line of rows (`RowEnd` in
           `components/tappable.tsx`): a `ChoiceList` in the body (`-mx-4`) centres its check 30 px before
-          its edge, 38 px inside the dialog's border; `-mr-1.5` lets the button end 18 px inside it, so its
-          glyph centre stands on that line. `gap-1`: the head icons' gap (as `Section` and `Page`). Marked
-          for the end line check (`e2e/rowEnds.ts`). */}
-      <div className="-mt-2.5 -mr-1.5 flex shrink-0 gap-1" data-head-action="">
+          its edge, 38 px inside the dialog's border; `-mr-1` lets the 36 px button (one `--head-icon-pitch`)
+          end 20 px inside it, so its glyph centre stands on that line. `head-icons`: the one head cluster
+          (as `Section` and `Page`, plan 2026-12-koepfe-ein-menue H6). Marked for the end line check
+          (`e2e/rowEnds.ts`) and the head checks (`e2e/tapTargets.ts`). */}
+      <div className="head-icons -mt-2.5 -mr-1" data-head-action="" data-head-cluster="">
         {action}
       </div>
     </div>

@@ -28,7 +28,8 @@ import { today } from '@/lib/day';
  * the same kind of thing looks and behaves the same, nothing built twice). The meal card, the empty
  * meal card and the training card, each with every head icon shown, render one head of `Section`: one
  * action box (`data-section-action`) whose children are the controls themselves (no box of the page
- * around them), the title in the head's `h2`, the paste icon before ⋯ and "+" last; no card writes a
+ * around them), the title in the head's `h2`, the signs (syringe, footprints) before the one ⋯ (plan
+ * 2026-12-koepfe-ein-menue, H1: adding and pasting are its items); no card writes a
  * head box of its own (`min-h-11` title spans, a `div` of its own around the icons). ESLint refuses
  * such a box in a page file (`lint-guards.test.ts`); this test holds the rendered result.
  */
@@ -194,28 +195,13 @@ describe('diary card heads', () => {
     }
   });
 
-  it('every head icon shown, in one order: paste before ⋯, "+" last', async () => {
+  it('every head control shown, in one order: the signs, then the one ⋯ last', async () => {
     await renderCards();
     const [meal, empty, training] = heads().map(({ section }) => controlNames(section));
-    expect(meal).toEqual([
-      `„Apfel“ in ${LONG} eintragen`,
-      `Bolus-Empfehlung für ${LONG}`,
-      `Aktionen für ${LONG}`,
-      `Essen zu ${LONG} eintragen`,
-    ]);
-    expect(empty).toEqual(['„Apfel“ in Abendessen eintragen', 'Essen zu Abendessen eintragen']);
-    expect(training).toEqual([
-      'Schritte abrufen',
-      '„Laufen“ ins Training eintragen',
-      'Aktionen für Training',
-      'Training eintragen',
-    ]);
-    for (const names of [meal!, empty!, training!]) {
-      expect(names.at(-1)).toMatch(/eintragen$/);
-      const paste = names.findIndex((n) => n.startsWith('„'));
-      const more = names.findIndex((n) => n.startsWith('Aktionen für'));
-      if (more >= 0) expect(paste).toBeLessThan(more);
-    }
+    expect(meal).toEqual([`Bolus-Empfehlung für ${LONG}`, `Aktionen für ${LONG}`]);
+    expect(empty).toEqual(['Aktionen für Abendessen']);
+    expect(training).toEqual(['Schritte abrufen', 'Aktionen für Training']);
+    for (const names of [meal!, empty!, training!]) expect(names.at(-1)).toMatch(/^Aktionen für /);
   });
 
   it('the title is the head h2 itself: no title box of the card, no badge in the head', async () => {

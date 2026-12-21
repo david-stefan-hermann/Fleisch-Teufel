@@ -1,12 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { addFoodTo } from './headMenu';
 
 const email = `e2e-${Date.now()}@example.com`;
 const password = 'e2e-password-123';
 
 async function addOats(page: Page, grams: string) {
-  // The meal's "+" opens the food page for that meal; "Suchen" under the camera leads to the search.
-  await page.getByRole('link', { name: 'Essen zu Frühstück eintragen' }).click();
+  // "Essen eintragen" of the meal's ⋯ opens the camera page for that meal; "Suchen" leads to the search.
+  await addFoodTo(page, 'Frühstück');
   await page.getByRole('link', { name: 'Suchen' }).click();
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   // Logged before, the row says so: "1× eingetragen" opens the subline, before the source.

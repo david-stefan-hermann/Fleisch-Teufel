@@ -8,11 +8,11 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement, ReactNode } from 'react';
-import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
-import { IconCopy, IconDelete, IconHistory, IconSaveForReuse } from '@/components/icons';
+import { anatomy, closeMenu, lucideOf, openMenu } from './headMenu';
+import type { ReactNode } from 'react';
+import { IconAdd, IconCopy, IconDelete, IconHistory, IconPaste, IconSaveForReuse } from '@/components/icons';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { copyToClipboard, copyTrainingToClipboard, foodClipboard, trainingClipboard } from '@/db/clipboard';
 import { readDay, type DiaryDayMeal } from '@/db/diaryMeals';
 import { UserDb } from '@/db/dexie';
 import { logTrainings, MAX_TRAINING_ITEMS, type TrainingToLog } from '@/db/entries';
@@ -21,17 +21,23 @@ import { DiaryDnd } from '@/features/diary/DiaryDnd';
 import { DiaryMealPage } from '@/features/diary/DiaryMealPage';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { MealCard } from '@/features/diary/MealCard';
-import { useDayExercises, useDaySuggestions } from '@/hooks/data';
+import { useClipboard, useDayExercises, useDaySuggestions } from '@/hooks/data';
 
 /**
- * The twin test of the diary cards' ⋯ menu (plan 2026-12-tagebuch-koepfe, point 2; the owner's rule: the
- * same kind of thing looks and behaves the same, nothing built twice). The meal card, the meal page and
- * the training card open one `DiaryCardMenu`: the same items in the same order with the same icons and
- * the separator before the red delete word, "Wie gestern eintragen" only when the day before has
- * something, the same disabled states, and the same toast for the same kind of action (copy
- * `notifyCopied`, save a success after its dialog, yesterday and delete at once with undo; nothing asks
- * first). No menu on a card without its own records (an empty training card, steps only, a meal of
- * waiting analyses only).
+ * The twin test of the diary heads' one ⋯ (plan 2026-12-koepfe-ein-menue, H1; the owner's rule: the same
+ * kind of thing looks and behaves the same, nothing built twice). The meal card, the meal page and the
+ * training card open one `HeadMenu` with the items in its kind order: add first ("Essen eintragen" /
+ * "Training eintragen", a link to the page the "+" opened), "Wie gestern eintragen" (only while the card
+ * has records and the day before has something), „„…“ einfügen“ (only while the clipboard holds what the
+ * card takes), copy, save, a separator and the red delete word. The same icon per kind, the same disabled
+ * and hidden states, the same toast for the same kind of action (copy `notifyCopied`, save a success after
+ * its dialog, yesterday, paste and delete at once with undo; nothing asks first). The menu is always there
+ * (H1-a): a card without records (an empty training card, steps only, a meal of waiting analyses only, an
+ * emptied meal page) holds add and paste only.
+ *
+ * Left different, with the reason: the words that name the card's thing ("Essen" / "Training", "Meal" /
+ * "Training", "Mahlzeit löschen" / "Alle Trainings löschen") and the paste toast's target (a meal names
+ * its meal, the training card is the one place of the day: „„…“ eingetragen“).
  */
 
 const toasts = vi.hoisted(() => ({
@@ -127,17 +133,18 @@ const at = (date: ISODate, hour: number) =>
 function Diary() {
   const exercises = useDayExercises(DAY);
   const suggestions = useDaySuggestions(DAY);
+  const clipboard = useClipboard();
   const meals = useDayMealsOnce();
-  if (!exercises || !suggestions || !meals) return null;
+  if (!exercises || !suggestions || !meals || clipboard === undefined) return null;
   return (
     <DiaryDnd date={DAY} meals={meals}>
       {meals.map((meal) => (
         <div key={meal.id} data-testid="meal">
-          <MealCard meal={meal} suggestions={suggestions.get(meal.id)} />
+          <MealCard meal={meal} suggestions={suggestions.get(meal.id)} clipboard={foodClipboard(clipboard)} />
         </div>
       ))}
       <div data-testid="training">
-        <ExerciseCard date={DAY} exercises={exercises} clipboard={null} />
+        <ExerciseCard date={DAY} exercises={exercises} clipboard={trainingClipboard(clipboard)} />
       </div>
     </DiaryDnd>
   );
@@ -188,77 +195,69 @@ async function fillDays({ yesterday = true } = {}) {
   }
 }
 
-async function openMenu(scope: HTMLElement, label: RegExp) {
-  const trigger = await within(scope).findByRole('button', { name: label });
-  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-  return screen.findByRole('menu');
-}
-
-/** Item by item: what it is, its words, its icon (the lucide class), red or not, disabled or not. */
-function anatomy(menu: HTMLElement) {
-  return [...menu.children].map((el) => {
-    if (el.getAttribute('role') === 'separator') return { kind: 'separator' };
-    const icon = [...(el.querySelector('svg')?.classList ?? [])].find((c) => c.startsWith('lucide-'));
-    return {
-      kind: el.getAttribute('role'),
-      text: el.textContent?.trim(),
-      icon,
-      red: el.getAttribute('data-variant') === 'destructive',
-      disabled: el.hasAttribute('data-disabled'),
-    };
-  });
-}
-
 /** The words that name the card's thing differ by design; everything else is the same. */
 const neutral = (items: ReturnType<typeof anatomy>) =>
   items.map((i) => ({
     ...i,
     text: i.text
-      ?.replace(/Als (Meal|Training) speichern/, 'Als … speichern')
+      ?.replace(/^(Essen|Training) eintragen$/, '… eintragen')
+      .replace(/^„.*“ einfügen$/, '„…“ einfügen')
+      .replace(/Als (Meal|Training) speichern/, 'Als … speichern')
       .replace(/^(Mahlzeit|Alle Trainings) löschen$/, '… löschen'),
   }));
-
-/** The lucide class of an icon of `components/icons.ts`. */
-function lucideOf(icon: ReactElement) {
-  const box = document.createElement('div');
-  const root = createRoot(box);
-  flushSync(() => root.render(icon));
-  const name = [...(box.querySelector('svg')?.classList ?? [])].find((c) => c.startsWith('lucide-'));
-  root.unmount();
-  return name;
-}
 
 const mealCard = () => screen.getByTestId('meal');
 const trainingCard = () => screen.getByTestId('training');
 
-describe('one ⋯ menu for the diary cards', () => {
+const MEAL_MENU = /^Aktionen für (?!Training$)/;
+const TRAINING_MENU = /^Aktionen für Training$/;
+
+/** Copies the day's first food entry (a single row, swipe right). */
+async function copyFood() {
+  const [e] = (await sessionDb.foodEntries.where('date').equals(DAY).toArray()).filter((x) => !x.deleted);
+  await copyToClipboard(sessionDb, 'entry', e!.name, [e!]);
+  return e!.name;
+}
+
+/** Copies the day's first training (a single row, swipe right). */
+async function copyTraining() {
+  const [e] = (await sessionDb.exerciseEntries.where('date').equals(DAY).sortBy('loggedAt')).filter(
+    (x) => !x.deleted && !x.groupId,
+  );
+  await copyTrainingToClipboard(sessionDb, 'Laufen', [e!]);
+  return 'Laufen';
+}
+
+describe('one ⋯ for the diary heads', () => {
   it('meal card, meal page and training card: the same items, order, icons, separator and states', async () => {
     await fillDays();
     await renderAt('/');
-    const meal = anatomy(await openMenu(mealCard(), /^Aktionen für /));
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    const training = anatomy(await openMenu(trainingCard(), /^Aktionen für Training$/));
+    const meal = anatomy(await openMenu(mealCard(), MEAL_MENU));
+    await closeMenu();
+    const training = anatomy(await openMenu(trainingCard(), TRAINING_MENU));
     expect(meal.map((i) => i.text)).toEqual([
+      'Essen eintragen',
+      'Wie gestern eintragen',
       'Kopieren',
       'Als Meal speichern',
-      'Wie gestern eintragen',
       undefined,
       'Mahlzeit löschen',
     ]);
     expect(training.map((i) => i.text)).toEqual([
+      'Training eintragen',
+      'Wie gestern eintragen',
       'Kopieren',
       'Als Training speichern',
-      'Wie gestern eintragen',
       undefined,
       'Alle Trainings löschen',
     ]);
     expect(neutral(training)).toEqual(neutral(meal));
-    // The icons of `components/icons.ts` by meaning.
+    // The icons of `components/icons.ts` by kind.
     expect(meal.map((i) => i.icon)).toEqual([
+      lucideOf(<IconAdd />),
+      lucideOf(<IconHistory />),
       lucideOf(<IconCopy />),
       lucideOf(<IconSaveForReuse />),
-      lucideOf(<IconHistory />),
       undefined,
       lucideOf(<IconDelete />),
     ]);
@@ -268,31 +267,123 @@ describe('one ⋯ menu for the diary cards', () => {
 
     const dm = shownMeals[0]!;
     await renderAt(`/diary-meal?date=${DAY}&meal=${dm.slot}&dm=${dm.id}`);
-    const page = anatomy(await openMenu(document.body, /^Aktionen für /));
-    expect(page).toEqual(meal);
+    await openMenu(document.body, MEAL_MENU);
+    // The page reads yesterday's meal after its rows; the open menu takes it over.
+    await waitFor(() => expect(anatomy(screen.getByRole('menu'))).toEqual(meal));
+  });
+
+  it('add first: a link to the page the "+" opened, for this meal or this day', async () => {
+    await fillDays();
+    await renderAt('/');
+    const dm = shownMeals[0]!;
+    const mealAdd = within(await openMenu(mealCard(), MEAL_MENU)).getAllByRole('menuitem')[0]!;
+    expect(mealAdd.tagName).toBe('A');
+    expect(mealAdd.getAttribute('href')).toBe(
+      `/photo?date=${DAY}&meal=${dm.slot}&dm=${encodeURIComponent(dm.id)}`,
+    );
+    await closeMenu();
+    const trainingAdd = within(await openMenu(trainingCard(), TRAINING_MENU)).getAllByRole('menuitem')[0]!;
+    expect(trainingAdd.tagName).toBe('A');
+    expect(trainingAdd.getAttribute('href')).toBe(`/exercise?date=${DAY}`);
+    await closeMenu();
+    cleanup();
+
+    await renderAt(`/diary-meal?date=${DAY}&meal=${dm.slot}&dm=${dm.id}`);
+    const pageAdd = within(await openMenu(document.body, MEAL_MENU)).getAllByRole('menuitem')[0]!;
+    expect(pageAdd.getAttribute('href')).toBe(mealAdd.getAttribute('href'));
   });
 
   it('"Wie gestern eintragen" only when the day before has something, in both cards', async () => {
     await fillDays({ yesterday: false });
     await renderAt('/');
     for (const [card, label] of [
-      [mealCard(), /^Aktionen für /],
-      [trainingCard(), /^Aktionen für Training$/],
+      [mealCard(), MEAL_MENU],
+      [trainingCard(), TRAINING_MENU],
     ] as const) {
       const menu = await openMenu(card, label);
       expect(within(menu).queryByText('Wie gestern eintragen')).toBeNull();
-      expect(anatomy(menu).map((i) => i.kind)).toEqual(['menuitem', 'menuitem', 'separator', 'menuitem']);
-      fireEvent.keyDown(menu, { key: 'Escape' });
-      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      expect(anatomy(menu).map((i) => i.kind)).toEqual([
+        'menuitem',
+        'menuitem',
+        'menuitem',
+        'separator',
+        'menuitem',
+      ]);
+      await closeMenu();
     }
+  });
+
+  it('paste: hidden while nothing fits, the same item where it fits, at once with undo', async () => {
+    await fillDays();
+    await renderAt('/');
+    const pasteOf = async (card: HTMLElement, label: RegExp) => {
+      const items = anatomy(await openMenu(card, label));
+      await closeMenu();
+      return items.filter((i) => i.text?.endsWith('einfügen'));
+    };
+    expect(await pasteOf(mealCard(), MEAL_MENU)).toEqual([]);
+    expect(await pasteOf(trainingCard(), TRAINING_MENU)).toEqual([]);
+
+    // Food copied: only the meal takes it, third after add and yesterday.
+    const food = await copyFood();
+    await waitFor(async () => expect(await pasteOf(mealCard(), MEAL_MENU)).toHaveLength(1));
+    const mealPaste = (await pasteOf(mealCard(), MEAL_MENU))[0]!;
+    expect(mealPaste).toMatchObject({
+      text: `„${food}“ einfügen`,
+      icon: lucideOf(<IconPaste />),
+      red: false,
+    });
+    expect(await pasteOf(trainingCard(), TRAINING_MENU)).toEqual([]);
+    const mealItems = anatomy(await openMenu(mealCard(), MEAL_MENU));
+    expect(mealItems.findIndex((i) => i.text === mealPaste.text)).toBe(2);
+    fireEvent.click(within(screen.getByRole('menu')).getByText(`„${food}“ einfügen`));
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+
+    // Trainings copied: only the training card takes them, at the same place.
+    const sport = await copyTraining();
+    await waitFor(async () => expect(await pasteOf(trainingCard(), TRAINING_MENU)).toHaveLength(1));
+    expect(await pasteOf(mealCard(), MEAL_MENU)).toEqual([]);
+    const trainingItems = anatomy(await openMenu(trainingCard(), TRAINING_MENU));
+    expect(neutral(trainingItems)).toEqual(neutral(mealItems));
+    fireEvent.click(within(screen.getByRole('menu')).getByText(`„${sport}“ einfügen`));
+    await waitFor(() => expect(toasts.undo).toHaveLength(2));
+
+    expect(toasts.undo.map(([m]) => m)).toEqual([
+      `„${food}“ in ${shownMeals[0]!.name} eingetragen`,
+      `„${sport}“ eingetragen`,
+    ]);
+    const live = async () => ({
+      food: (await sessionDb.foodEntries.where('date').equals(DAY).toArray()).filter((e) => !e.deleted)
+        .length,
+      trainings: (await sessionDb.exerciseEntries.where('date').equals(DAY).toArray()).filter(
+        (e) => !e.deleted,
+      ).length,
+    });
+    expect(await live()).toEqual({ food: 2, trainings: 4 });
+    toasts.undo[0]![1]();
+    toasts.undo[1]![1]();
+    await waitFor(async () => expect(await live()).toEqual({ food: 1, trainings: 3 }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the meal page pastes like the meal card', async () => {
+    await fillDays();
+    const food = await copyFood();
+    const dm = shownMeals[0] ?? (await readDay(sessionDb, DAY))[0]!;
+    await renderAt(`/diary-meal?date=${DAY}&meal=${dm.slot}&dm=${dm.id}`);
+    const menu = await openMenu(document.body, MEAL_MENU);
+    await waitFor(() => expect(within(menu).getByText(`„${food}“ einfügen`)).toBeTruthy());
+    fireEvent.click(within(menu).getByText(`„${food}“ einfügen`));
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    expect(toasts.undo[0]![0]).toBe(`„${food}“ in ${dm.name} eingetragen`);
   });
 
   it('copy: the same plain toast „…“ kopiert, nothing asked', async () => {
     await fillDays();
     await renderAt('/');
-    fireEvent.click(within(await openMenu(mealCard(), /^Aktionen für /)).getByText('Kopieren'));
+    fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Kopieren'));
     await waitFor(() => expect(toasts.plain).toHaveLength(1));
-    fireEvent.click(within(await openMenu(trainingCard(), /^Aktionen für Training$/)).getByText('Kopieren'));
+    fireEvent.click(within(await openMenu(trainingCard(), TRAINING_MENU)).getByText('Kopieren'));
     await waitFor(() => expect(toasts.plain).toHaveLength(2));
     expect(toasts.plain).toEqual([`„${shownMeals[0]!.name}“ kopiert`, '„Training 10.12.2026“ kopiert']);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -304,7 +395,7 @@ describe('one ⋯ menu for the diary cards', () => {
     await renderAt('/');
     const before = await sessionDb.exerciseEntries.toArray();
 
-    fireEvent.click(within(await openMenu(mealCard(), /^Aktionen für /)).getByText('Als Meal speichern'));
+    fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Als Meal speichern'));
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/^1 Zutat wird/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Meal speichern' }));
@@ -312,7 +403,7 @@ describe('one ⋯ menu for the diary cards', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     fireEvent.click(
-      within(await openMenu(trainingCard(), /^Aktionen für Training$/)).getByText('Als Training speichern'),
+      within(await openMenu(trainingCard(), TRAINING_MENU)).getByText('Als Training speichern'),
     );
     dialog = await screen.findByRole('dialog');
     // Three activities: the package taken apart.
@@ -344,11 +435,9 @@ describe('one ⋯ menu for the diary cards', () => {
     const liveTrainings = async () =>
       (await sessionDb.exerciseEntries.where('date').equals(DAY).toArray()).filter((e) => !e.deleted);
 
-    fireEvent.click(within(await openMenu(mealCard(), /^Aktionen für /)).getByText('Wie gestern eintragen'));
+    fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Wie gestern eintragen'));
     await waitFor(() => expect(toasts.undo).toHaveLength(1));
-    fireEvent.click(
-      within(await openMenu(trainingCard(), /^Aktionen für Training$/)).getByText('Wie gestern eintragen'),
-    );
+    fireEvent.click(within(await openMenu(trainingCard(), TRAINING_MENU)).getByText('Wie gestern eintragen'));
     await waitFor(() => expect(toasts.undo).toHaveLength(2));
     expect(toasts.undo.map(([m]) => m.endsWith('von gestern eingetragen'))).toEqual([true, true]);
     expect((await liveFood()).map((e) => e.name).sort()).toEqual(['Apfel', 'Brot']);
@@ -363,10 +452,10 @@ describe('one ⋯ menu for the diary cards', () => {
     await waitFor(async () => expect(await liveTrainings()).toHaveLength(3));
     toasts.undo.length = 0;
 
-    fireEvent.click(within(await openMenu(mealCard(), /^Aktionen für /)).getByText('Mahlzeit löschen'));
+    fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Mahlzeit löschen'));
     await waitFor(() => expect(toasts.undo).toHaveLength(1));
     fireEvent.click(
-      within(await openMenu(trainingCard(), /^Aktionen für Training$/)).getByText('Alle Trainings löschen'),
+      within(await openMenu(trainingCard(), TRAINING_MENU)).getByText('Alle Trainings löschen'),
     );
     await waitFor(() => expect(toasts.undo).toHaveLength(2));
     expect(toasts.undo.map(([m]) => m)).toEqual([
@@ -389,16 +478,18 @@ describe('one ⋯ menu for the diary cards', () => {
       Array.from({ length: MAX_TRAINING_ITEMS + 1 }, () => sport('running')),
     );
     await renderAt('/');
-    const items = anatomy(await openMenu(trainingCard(), /^Aktionen für Training$/));
+    const items = anatomy(await openMenu(trainingCard(), TRAINING_MENU));
     expect(items.find((i) => i.text === 'Als Training speichern')?.disabled).toBe(true);
     expect(items.filter((i) => i.disabled).map((i) => i.text)).toEqual(['Als Training speichern']);
   });
 
-  it('no menu on an empty training card or one with steps only; "Wie gestern" is the chip there', async () => {
+  it('an empty training card and one with steps only: the menu with add alone, "Wie gestern" the chip', async () => {
     await logTrainings(sessionDb, YESTERDAY, [sport('running')]);
     await renderAt('/');
     await within(trainingCard()).findByRole('button', { name: /^Wie gestern, / });
-    expect(within(trainingCard()).queryByRole('button', { name: /^Aktionen für/ })).toBeNull();
+    expect(anatomy(await openMenu(trainingCard(), TRAINING_MENU)).map((i) => i.text)).toEqual([
+      'Training eintragen',
+    ]);
     cleanup();
 
     await saveRecord(sessionDb, 'exerciseEntries', {
@@ -415,15 +506,18 @@ describe('one ⋯ menu for the diary cards', () => {
       loggedAt: 1,
       templateId: null,
       groupId: null,
+      groupName: null,
       steps: 8000,
       distanceM: 6000,
     });
     await renderAt('/');
     await within(trainingCard()).findByRole('button', { name: /^Wie gestern, / });
-    expect(within(trainingCard()).queryByRole('button', { name: /^Aktionen für/ })).toBeNull();
+    expect(anatomy(await openMenu(trainingCard(), TRAINING_MENU)).map((i) => i.text)).toEqual([
+      'Training eintragen',
+    ]);
   });
 
-  it('no menu on a meal of waiting analyses only', async () => {
+  it('a meal of waiting analyses only: the menu with add alone, no link to a meal page', async () => {
     await renderAt('/');
     cleanup();
     shownMeals = [
@@ -445,7 +539,20 @@ describe('one ⋯ menu for the diary cards', () => {
       />,
     );
     await within(await screen.findByTestId('meal')).findByText('Frühstück');
-    expect(within(mealCard()).queryByRole('button', { name: /^Aktionen für/ })).toBeNull();
+    expect(anatomy(await openMenu(mealCard(), MEAL_MENU)).map((i) => i.text)).toEqual(['Essen eintragen']);
     expect(within(mealCard()).queryByRole('link', { name: /kcal$/ })).toBeNull();
+  });
+
+  it('an emptied meal page: the menu with add alone, like an empty card', async () => {
+    await fillDays();
+    const dm = (await readDay(sessionDb, DAY))[0]!;
+    await renderAt(`/diary-meal?date=${DAY}&meal=${dm.slot}&dm=${dm.id}`);
+    await openMenu(document.body, MEAL_MENU);
+    await waitFor(() => expect(anatomy(screen.getByRole('menu'))).toHaveLength(6));
+    await closeMenu();
+    for (const e of await sessionDb.foodEntries.where('date').equals(DAY).toArray())
+      await sessionDb.foodEntries.update(e.id, { deleted: true });
+    await waitFor(() => expect(screen.getByText('Noch nichts eingetragen')).toBeTruthy());
+    expect(anatomy(await openMenu(document.body, MEAL_MENU)).map((i) => i.text)).toEqual(['Essen eintragen']);
   });
 });

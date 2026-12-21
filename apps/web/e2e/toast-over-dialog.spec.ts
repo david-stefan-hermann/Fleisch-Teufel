@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * A toast stays usable by a finger while a Radix dialog is open or closing: the dialog sets
@@ -38,6 +38,23 @@ async function touchTools(page: Page) {
   };
 }
 
+/**
+ * The box of a toast's control once the toast stands still: sonner slides a new toast up from below for
+ * 400 ms, from where the tab bar lies, so a box read at its first frame sends the tap to the tab bar. A
+ * finger aims where it sees the toast, after it came in (a person needs more than those 400 ms to read it
+ * and reach for it), so the test waits for the same: two reads 100 ms apart that agree.
+ */
+async function restingBox(control: Locator) {
+  let last = await control.boundingBox();
+  for (let i = 0; i < 30; i++) {
+    await control.page().waitForTimeout(100);
+    const now = await control.boundingBox();
+    if (now && last && now.x === last.x && now.y === last.y) return now;
+    last = now;
+  }
+  throw new Error('the toast never came to rest');
+}
+
 const weightRow = (page: Page) => page.getByRole('button', { name: /^\d+\.\d+\.\d{4} 84,5 kg$/ });
 
 /** Logs a weight, then deletes it by the trash in its dialog: the undo toast "Gewicht gelöscht". */
@@ -66,7 +83,7 @@ test('the undo toast takes a finger while a dialog is open over the page', async
   const dialog = page.getByRole('dialog', { name: 'Gewicht eintragen' });
   await expect(dialog).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe('none');
-  const undo = (await toast.getByRole('button', { name: 'Rückgängig' }).boundingBox())!;
+  const undo = await restingBox(toast.getByRole('button', { name: 'Rückgängig' }));
   await tap(undo.x + undo.width / 2, undo.y + undo.height / 2);
   await expect(toast).toHaveCount(0);
   // The tap on the toast is no tap outside the dialog: the dialog stays open.
@@ -84,7 +101,7 @@ test('a toast over an open dialog swipes away sideways', async ({ page }) => {
   await page.getByRole('button', { name: 'Gewicht eintragen' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Gewicht eintragen' });
   await expect(dialog).toBeVisible();
-  const box = (await toast.boundingBox())!;
+  const box = await restingBox(toast);
   const y = box.y + box.height / 2;
   await swipe(box.x + 40, y, box.x + box.width - 10, y);
   await expect(toast).toHaveCount(0);
@@ -96,8 +113,7 @@ test('the undo toast takes a finger right after the dialog that deleted closes',
   const { tap } = await touchTools(page);
   const toast = await logAndDelete(page);
   await expect(toast).toBeVisible();
-  const undo = toast.getByRole('button', { name: 'Rückgängig' });
-  const box = (await undo.boundingBox())!;
+  const box = await restingBox(toast.getByRole('button', { name: 'Rückgängig' }));
   await tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(toast).toHaveCount(0);
   await expect(weightRow(page)).toBeVisible();

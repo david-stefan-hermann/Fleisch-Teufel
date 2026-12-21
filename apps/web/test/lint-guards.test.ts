@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
@@ -204,5 +205,75 @@ describe('the library itself may use raw elements', () => {
 
   it('takes a button and a heading in components/', async () => {
     expect(await errors(jsx('<div><h2>x</h2><button type="button">x</button></div>'), LIBRARY)).toEqual([]);
+  });
+});
+
+describe('one action per head (plan 2026-12-koepfe-ein-menue, H1)', () => {
+  const HEAD = /One action per head: put them into HeadMenu.* See docs\/design-system\.md\.$/;
+  const refused = async (code: string, file = PAGE) => (await errors(code, file)).some((m) => HEAD.test(m));
+  it.each([
+    [
+      'two icons in a page head',
+      '<Page title="t" actions={<><Button>a</Button><Button>b</Button></>}>x</Page>',
+    ],
+    [
+      'a conditional pin beside a trash',
+      '<Page title="t" actions={<>{stored && <PinButton pin={p} />}<Button>b</Button></>}>x</Page>',
+    ],
+    [
+      'paste, menu and add in a card head',
+      '<Section title="t" action={<>{c && <PasteButton />}<DiaryMealMenu /><Button>+</Button></>}>x</Section>',
+    ],
+    [
+      'a menu beside another icon',
+      '<Section title="t" action={<><HeadMenu label="a" items={[]} /><Button>+</Button></>}>x</Section>',
+    ],
+  ])('refuses %s', async (_name, body) => {
+    expect(await refused(jsx(body))).toBe(true);
+  });
+
+  it.each([
+    [
+      'the cloud beside the menu',
+      '<Page title="t" actions={<><SyncIndicator /><HeadMenu label="a" items={[]} /></>}>x</Page>',
+    ],
+    [
+      'the syringe beside the menu',
+      '<Section title="t" action={<><BolusSyringeButton state={s} mealId="m" mealName="n" /><HeadMenu label="a" items={[]} /></>}>x</Section>',
+    ],
+    [
+      'the picker beside one icon',
+      '<Page title="t" actions={<><HeaderMealPicker date="d" meal={0} onChange={f} /><Button>a</Button></>}>x</Page>',
+    ],
+    [
+      'a marked sign beside the menu',
+      '<Section title="t" action={<><Button data-head-indicator="">s</Button><HeadMenu label="a" items={[]} /></>}>x</Section>',
+    ],
+    ['one icon alone', '<Page title="t" actions={<Button>a</Button>}>x</Page>'],
+  ])('lets %s through', async (_name, body) => {
+    expect(await refused(jsx(body))).toBe(false);
+  });
+
+  it('no page is let through any more: GUARD_EXCEPTIONS holds no `heads` (blocks 3 to 5 done)', async () => {
+    const body = jsx('<Page title="t" actions={<><Button>a</Button><Button>b</Button></>}>x</Page>');
+    expect(await refused(body, 'apps/web/src/features/meals/MealEditor.tsx')).toBe(true);
+    expect(readFileSync(join(ROOT, 'eslint.config.js'), 'utf8')).not.toMatch(/\['heads'\]|'heads'/);
+  });
+});
+
+describe('the head cluster (plan 2026-12-koepfe-ein-menue, H6)', () => {
+  const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+  it('Page, Section and DialogHeader draw their action box as the one head cluster', () => {
+    const page = read('apps/web/src/components/Page.tsx');
+    expect(page.match(/className="head-icons[^"]*"/g)).toHaveLength(2);
+    expect(page.match(/data-head-cluster=""/g)).toHaveLength(2);
+    const dialog = read('apps/web/src/components/ui/dialog.tsx');
+    expect(dialog).toMatch(/className="head-icons[^"]*" data-head-action="" data-head-cluster=""/);
+  });
+
+  it('the pitch is one token of 36 px', () => {
+    const css = read('apps/web/src/index.css');
+    expect(css).toMatch(/--head-icon-pitch: 2\.25rem;/);
+    expect(css).toMatch(/\.head-icons > \[data-size='icon'\] \{\s*width: var\(--head-icon-pitch\);/);
   });
 });

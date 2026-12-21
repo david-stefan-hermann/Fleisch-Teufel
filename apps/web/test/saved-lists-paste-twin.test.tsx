@@ -7,14 +7,12 @@ import {
   copySavedMealToClipboard,
   copySavedTrainingToClipboard,
   readClipboard,
-  type Clipboard,
 } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
 import { readMealDraft } from '@/db/mealDraft';
 import { readTrainingDraft } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
-import { PasteButton } from '@/features/diary/MealCard';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { TrainingsPage } from '@/features/exercise/TrainingsPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
@@ -22,13 +20,16 @@ import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
 import { MealPage } from '@/features/meals/MealPage';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { customToFood } from '@/foods/foodService';
+import { IconPaste } from '@/components/icons';
+import { anatomy, lucideOf, openMenu } from './headMenu';
+import { renameTo, shownName } from './rename';
 
 /**
- * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, A): the paste icon of the three lists under
- * "Mehr" (Meals, Eigene Lebensmittel, Trainings) is one piece (`ListPasteButton`). Each list shows it in
- * its page head, last, while the clipboard holds what that list takes (a meal never a training, a training
- * never food, a single ingredient never a meal), named „„<Name>“ als neues … einfügen“, with the icon of
- * the diary's paste in a page head. A tap opens the list's "new" editor prefilled with the copy under the
+ * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, A; plan `2026-12-koepfe-ein-menue.md`, H1
+ * "Paste"): the paste of the three lists under "Mehr" (Meals, Eigene Lebensmittel, Trainings) is one piece
+ * (`ListPasteMenu`). Each list shows a ⋯ in its page head only while the clipboard holds what that list
+ * takes (a meal never a training, a training never food, a single ingredient never a meal), with the one
+ * item „„<Name>“ als neues … einfügen“ (`IconPaste`). The item opens the list's "new" editor prefilled with the copy under the
  * same name; nothing is stored until "Speichern" (which is ready at once), and leaving the untouched copy
  * leaves nothing behind and asks nothing.
  *
@@ -149,43 +150,34 @@ const LISTS = {
 type Kind = keyof typeof LISTS;
 const KINDS = Object.keys(LISTS) as Kind[];
 
-/** The paste icon of a list page as the person sees it, or null; `expected` waits for it. */
+/**
+ * The paste of a list page as the person sees it: the head's ⋯ (null when there is none) and, opened, its
+ * items; `expected` waits for the ⋯. `button` is the paste item of the open menu.
+ */
 async function pasteOf(kind: Kind, expected = false) {
   const Page = LISTS[kind].page;
   const view = render(<Page />);
   // The list has loaded once its rows are there (every list has one row).
   await screen.findByText(NAMES[kind], {}, LIVE);
   const header = view.container.querySelector('header')!;
-  if (expected) await within(header).findByRole('button', { name: /einfügen$/ }, LIVE);
+  const label = `Aktionen für ${LISTS[kind].title}`;
+  if (expected) await within(header).findByRole('button', { name: label }, LIVE);
   // The clipboard is a live query of its own: give it the time the rows had.
   else await new Promise((r) => setTimeout(r, 100));
-  const button = within(header).queryByRole('button', { name: /einfügen$/ });
-  const head = button && {
-    name: button.getAttribute('aria-label'),
-    /** Last in the page head's actions, after nothing else. */
-    last: button.parentElement?.lastElementChild === button,
-    icon: button.querySelector('svg')?.getAttribute('class'),
-  };
-  return { view, button, head };
+  const trigger = within(header).queryByRole('button', { name: label });
+  if (!trigger) return { view, button: null, head: null };
+  // The ⋯ is the only control of the head after the back arrow.
+  const alone =
+    within(header)
+      .queryAllByRole('button')
+      .filter((b) => b.getAttribute('aria-label') !== 'Zurück').length === 1;
+  const menu = await openMenu(header, label);
+  const items = anatomy(menu);
+  const button = within(menu).getByRole('menuitem');
+  return { view, button, head: { items, alone } };
 }
 
-/** The icon of the diary's paste in a page head (`DiaryMealPage`: `PasteButton iconClassName=""`). */
-function diaryPasteIcon(clip: Clipboard) {
-  const view = render(
-    <PasteButton
-      db={sessionDb}
-      clipboard={clip}
-      target={{ date: '2026-12-20', meal: 0, dm: 'new' }}
-      mealName="x"
-      iconClassName=""
-    />,
-  );
-  const cls = view.container.querySelector('svg')?.getAttribute('class');
-  view.unmount();
-  return cls;
-}
-
-describe('the paste icon of the three lists under "Mehr"', () => {
+describe('the paste of the three lists under "Mehr"', () => {
   it('nothing copied: no list shows it', async () => {
     for (const kind of KINDS) {
       const { view, button } = await pasteOf(kind);
@@ -195,32 +187,24 @@ describe('the paste icon of the three lists under "Mehr"', () => {
   });
 
   it.each(KINDS)(
-    'a copied %s shows only on its own list, last in the head, one name pattern',
+    'a copied %s shows a ⋯ only on its own list, its one item, one name pattern',
     async (copied) => {
-      const clip = await copy[copied]();
+      await copy[copied]();
       const shown: Record<string, unknown> = {};
       for (const kind of KINDS) {
         const { view, head } = await pasteOf(kind, kind === copied);
-        shown[kind] = head && { name: head.name, last: head.last };
-        if (head) expect(head.icon).toContain('lucide-clipboard-paste');
-        if (head) expect(head.icon).toContain('text-primary');
+        shown[kind] = head && { items: head.items, alone: head.alone };
         view.unmount();
       }
-      expect(shown).toEqual({
-        meal: copied === 'meal' ? { name: `„${NAMES.meal}“ als neues Meal einfügen`, last: true } : null,
-        food:
-          copied === 'food' ? { name: `„${NAMES.food}“ als neues Lebensmittel einfügen`, last: true } : null,
-        training:
-          copied === 'training'
-            ? { name: `„${NAMES.training}“ als neues Training einfügen`, last: true }
-            : null,
+      const item = (text: string) => ({
+        alone: true,
+        items: [{ kind: 'menuitem', text, icon: lucideOf(<IconPaste />), red: false, disabled: false }],
       });
-      if (clip && clip.kind !== 'training') {
-        // The same look as the diary's paste in a page head (24 px, primary).
-        const { view, head } = await pasteOf(copied, true);
-        expect(head?.icon).toBe(diaryPasteIcon(clip));
-        view.unmount();
-      }
+      expect(shown).toEqual({
+        meal: copied === 'meal' ? item(`„${NAMES.meal}“ als neues Meal einfügen`) : null,
+        food: copied === 'food' ? item(`„${NAMES.food}“ als neues Lebensmittel einfügen`) : null,
+        training: copied === 'training' ? item(`„${NAMES.training}“ als neues Training einfügen`) : null,
+      });
     },
   );
 
@@ -230,15 +214,13 @@ describe('the paste icon of the three lists under "Mehr"', () => {
     const view = render(<CustomFoodsPage />);
     const header = view.container.querySelector('header')!;
     await new Promise((r) => setTimeout(r, 300));
-    expect(within(header).queryByRole('button', { name: /einfügen$/ })).toBeNull();
+    expect(within(header).queryByRole('button', { name: 'Aktionen für Eigene Lebensmittel' })).toBeNull();
     await restoreRecord(sessionDb, 'customFoods', ids.food);
-    expect(
-      await within(header).findByRole(
-        'button',
-        { name: '„Magerquark“ als neues Lebensmittel einfügen' },
-        LIVE,
-      ),
-    ).toBeTruthy();
+    await within(header).findByRole('button', { name: 'Aktionen für Eigene Lebensmittel' }, LIVE);
+    const menu = await openMenu(header, 'Aktionen für Eigene Lebensmittel');
+    expect(within(menu).getByRole('menuitem').textContent?.trim()).toBe(
+      '„Magerquark“ als neues Lebensmittel einfügen',
+    );
   });
 
   it('a BLS or Open Food Facts food is taken by the own foods list (as "Werte korrigieren")', async () => {
@@ -258,7 +240,7 @@ describe('the paste icon of the three lists under "Mehr"', () => {
     await sessionDb.foodCache.put({ ...off, lastUsedAt: Date.now() });
     await copyFoodToClipboard(sessionDb, off, { portionLabel: '100 g', portionGrams: 100, quantity: 1 });
     const { button } = await pasteOf('food', true);
-    expect(button?.getAttribute('aria-label')).toBe('„Skyr Natur“ als neues Lebensmittel einfügen');
+    expect(button?.textContent?.trim()).toBe('„Skyr Natur“ als neues Lebensmittel einfügen');
     fireEvent.click(button!);
     await waitFor(() =>
       expect(route.navigate).toEqual([
@@ -269,7 +251,7 @@ describe('the paste icon of the three lists under "Mehr"', () => {
     route.params = { id: 'new' };
     route.search = { copy: off.id };
     render(<CustomFoodPage />);
-    expect(((await screen.findByLabelText('Name', {}, LIVE)) as HTMLInputElement).value).toBe('Skyr Natur');
+    expect(await shownName(LIVE)).toBe('Skyr Natur');
     // A product's barcode comes along, as with "Werte korrigieren".
     expect((screen.getByLabelText('Barcode (optional)') as HTMLInputElement).value).toBe('4001234567890');
     expect(screen.getByText('Kopie von „Skyr Natur“')).toBeTruthy();
@@ -315,7 +297,7 @@ describe('a tap opens the "new" editor prefilled; nothing is stored until "Speic
         { meal: '/meals/$mealId', training: '/trainings/$templateId', food: '/custom-food/$id' }[kind],
       );
       // The same name, never "(Kopie)".
-      expect(((await screen.findByLabelText('Name', {}, LIVE)) as HTMLInputElement).value).toBe(NAMES[kind]);
+      expect(await shownName(LIVE)).toBe(NAMES[kind]);
       // Its parts (an ingredient, an activity, the own food's portion).
       expect(
         screen.getAllByText({ meal: 'Haferflocken', training: 'Krafttraining', food: 'Becher' }[kind]).length,
@@ -340,8 +322,7 @@ describe('a tap opens the "new" editor prefilled; nothing is stored until "Speic
   it.each(KINDS)('%s: a changed name asks before leaving, "Speichern" stores a second one', async (kind) => {
     const before = await counts();
     const to = await pasteAndOpen(kind);
-    const field = await screen.findByLabelText('Name', {}, LIVE);
-    fireEvent.change(field, { target: { value: `${NAMES[kind]} 2` } });
+    await renameTo(`${NAMES[kind]} 2`, LIVE);
     await waitFor(() =>
       expect(
         blocker.shouldBlock!({ current: { pathname: to.to }, next: { pathname: '/more', search: {} } }),

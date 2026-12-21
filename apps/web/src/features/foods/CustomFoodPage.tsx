@@ -26,19 +26,21 @@ import { LabelCaptureSheet } from '@/components/LabelCaptureSheet';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { NumberField } from '@/components/NumberField';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { NutrientEditor } from '@/components/NutrientEditor';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { ActionTile } from '@/components/ActionTile';
 import { Button } from '@/components/ui/button';
 import { Field, TextField } from '@/components/Field';
+import { NameTitle } from '@/components/NameTitle';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { foodPin } from '@/db/pins';
 import { deleteRecord, restoreRecord, upsertRecord } from '@/db/write';
 import { getFood } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useNameAsk } from '@/hooks/useNameAsk';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { goBackOr } from '@/lib/history';
@@ -171,8 +173,11 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         : null,
     [db, barcodeClean, existing?.id],
   );
+  // The name is the page title (`NameTitle`); "Speichern" without one asks for it (`useNameAsk`, as the
+  // meal and training editors), so it has no error line of its own.
+  const named = name.trim().length > 0;
+  const nameAsk = useNameAsk('Lebensmittel speichern');
   const errors = {
-    name: !name.trim() ? 'Bitte einen Namen eingeben' : null,
     nutrients: nutrientError(nutrients),
     serving: mode === 'perPortion' && !factor ? 'Portionsgröße angeben' : null,
     barcode:
@@ -213,10 +218,13 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
   }
 
   const { busy: saving, run, active } = useSubmitting();
-  /** Writes the food; null when the form holds a refused value (its error shows at the field). */
-  async function persist(): Promise<CustomFood | null> {
+  /**
+   * Writes the food; null when the form holds a refused value (its error shows at the field). `foodName`:
+   * the name just given in the dialog (the state follows a render later).
+   */
+  async function persist(foodName: string = name): Promise<CustomFood | null> {
     setTouched(true);
-    if (!valid || !factor) return null;
+    if (!valid || !factor || !foodName.trim()) return null;
     const allPortions = [...portions];
     if (mode === 'perPortion' && servingGrams && !allPortions.some((p) => p.grams === servingGrams)) {
       allPortions.unshift({ label: `Portion (${servingGrams} ${unit})`, grams: servingGrams });
@@ -225,7 +233,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     // Over the stored record: fields this form does not know (newer app version) stay.
     const record = await upsertRecord(db, 'customFoods', id, () => ({
       id,
-      name: name.trim(),
+      name: foodName.trim(),
       brand: brand.trim() || null,
       barcode: barcodeClean || null,
       unit,
@@ -238,8 +246,8 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     return record;
   }
 
-  async function save() {
-    const record = await persist();
+  async function save(foodName: string = name) {
+    const record = await persist(foodName);
     if (!record) return;
     // "Speichern und eintragen" opens the new food's page; everything else closes the editor.
     if (isNew && search.date !== undefined) {
@@ -259,9 +267,33 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     }
   }
 
+  /**
+   * "Speichern": a refused value shows its error first; a food without a name then asks for it, else it
+   * saves.
+   */
+  const submit = () => {
+    if (!valid || !factor) setTouched(true);
+    else if (!named) nameAsk.ask();
+    else void run(() => save(), 'save');
+  };
+
   return (
     <Page
-      title={isNew ? 'Eigenes Lebensmittel' : 'Lebensmittel bearbeiten'}
+      title={
+        <NameTitle
+          name={name}
+          empty="Neues Lebensmittel"
+          maxLength={200}
+          placeholder="z. B. Omas Apfelkuchen…"
+          {...nameAsk.title}
+          onRename={async (next) => {
+            setName(next);
+            // "Speichern" asked for the name: it saves now, with the name just given.
+            if (nameAsk.asking) await run(() => save(next), 'save');
+          }}
+        />
+      }
+      docTitle={title}
       back="/custom-foods"
       withTabBar={false}
       footer={
@@ -276,17 +308,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         </Button>
       }
       actions={
-        existing ? (
-          <>
-            {headPin && <PinToggleButton pin={headPin} />}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Lebensmittel löschen"
-              disabled={saving}
-              busy={active === 'delete'}
-              onClick={() =>
-                void run(async () => {
+        existing && (
+          <HeadMenu
+            label={`Aktionen für ${name.trim() || existing.name}`}
+            size="page"
+            items={[
+              headPin && { kind: 'pin', pin: headPin },
+              {
+                kind: 'destructive',
+                label: 'Lebensmittel löschen',
+                disabled: saving,
+                onSelect: async () => {
                   await deleteRecord(db, 'customFoods', existing.id);
                   notify.undo(
                     `„${existing.name}“ gelöscht`,
@@ -295,13 +327,11 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                   leaving.current = true;
                   // From the food page back past it (it would show the deleted food), else to the list.
                   goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);
-                }, 'delete')
-              }
-            >
-              <IconDelete className="text-destructive" aria-hidden />
-            </Button>
-          </>
-        ) : undefined
+                },
+              },
+            ]}
+          />
+        )
       }
     >
       <form
@@ -309,7 +339,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void run(save, 'save');
+          submit();
         }}
       >
         {template && <PageMeta badges={<Badge variant="secondary">Kopie von „{template.name}“</Badge>} />}
@@ -322,17 +352,6 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         )}
         <Section>
           <SectionBody>
-            <TextField
-              id="cf-name"
-              label="Name"
-              name="name"
-              maxLength={200}
-              value={name}
-              onChange={setName}
-              placeholder="z. B. Omas Apfelkuchen…"
-              error={touched ? errors.name : null}
-              highlight={flash.has('name')}
-            />
             <TextField
               id="cf-brand"
               label="Marke (optional)"
@@ -496,7 +515,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         open={blocker.status === 'blocked'}
         name={title}
         onKeepEditing={() => blocker.reset?.()}
-        canSave={valid && factor !== null}
+        canSave={valid && named && factor !== null}
         onDiscard={() => blocker.proceed?.()}
         onSave={async () => {
           if (await persist()) blocker.proceed?.();

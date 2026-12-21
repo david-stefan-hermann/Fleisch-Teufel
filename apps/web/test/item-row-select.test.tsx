@@ -60,7 +60,7 @@ describe('RowAction', () => {
 });
 
 describe('Section', () => {
-  it('ends a header action 10 px from the edge: a 40 px icon button centres its glyph on the end line', () => {
+  it('ends a header action 12 px from the edge: a 36 px head icon centres its glyph on the end line', () => {
     render(
       <Section title="Gewicht" action={<button>Alle löschen</button>}>
         <p>x</p>
@@ -68,11 +68,11 @@ describe('Section', () => {
     );
     const mark = screen.getByRole('button', { name: 'Alle löschen' }).parentElement!;
     expect(mark.hasAttribute('data-section-action')).toBe(true);
-    // The head's own action box (plan 2026-12-tagebuch-koepfe): keeps its width, the head icons' gap.
-    expect(mark.className).toMatch(/(^| )shrink-0( |$)/);
-    expect(mark.className).toMatch(/(^| )gap-1( |$)/);
+    // The one head cluster (plan 2026-12-koepfe-ein-menue, H6): keeps its width, icons one pitch apart.
+    expect(mark.className).toMatch(/(^| )head-icons( |$)/);
+    expect(mark.hasAttribute('data-head-cluster')).toBe(true);
     const head = mark.parentElement!;
-    expect(head.className).toMatch(/(^| )pr-2\.5( |$)/);
+    expect(head.className).toMatch(/(^| )pr-3( |$)/);
     expect(head.className).toMatch(/(^| )pl-4( |$)/);
   });
 

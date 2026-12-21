@@ -8,14 +8,13 @@ import {
   type ISODate,
   type TrainingItem,
 } from '@ft/shared';
-import { Link } from '@tanstack/react-router';
-import { IconEdit, IconRestore } from '@/components/icons';
+import { IconRestore } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
 import { Page, PageMeta, Section } from '@/components/Page';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { SavedPicture } from '@/components/SavedPicture';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -64,9 +63,9 @@ const changed = (r: Row) =>
  * row), swipe left or the X leaves one out today (the last one too, then logging waits), swipe right
  * copies one (its values here) and a rest and a pull pins its sport. "Eintragen" logs all as one group.
  * The photo stands on top as on "Meal eintragen" (`SavedPicture size="hero"`, only when there is one). The head
- * equals "Meal eintragen": the pin of the saved training (`PinToggleButton`) and the pencil to the editor;
- * no save icon, the training is saved already (a change here is for this entry only, changing the saved
- * training is the pencil). While an activity is left out, the restore icon in the head of "Aktivitäten"
+ * equals "Meal eintragen": one ⋯ with "Bearbeiten" (the editor) and the pin of the saved training; no
+ * save item, the training is saved already (a change here is for this entry only, changing the saved
+ * training is "Bearbeiten"). No meal picker: trainings have no diary meal. While an activity is left out, the restore icon in the head of "Aktivitäten"
  * brings back every left out one with its saved values; the changed values of the kept ones stay.
  */
 export function TrainingLogView({ template, date }: { template: ExerciseTemplate; date: ISODate }) {
@@ -176,19 +175,22 @@ function TrainingLogForm({
       back
       withTabBar={false}
       actions={
-        <>
-          {headPin && <PinToggleButton pin={headPin} />}
-          <Button variant="ghost" size="icon" asChild>
-            <Link
-              to="/trainings/$templateId"
-              params={{ templateId: template.id }}
-              search={{ from: 'log' }}
-              aria-label="Training bearbeiten"
-            >
-              <IconEdit aria-hidden />
-            </Link>
-          </Button>
-        </>
+        <HeadMenu
+          label={`Aktionen für ${template.name}`}
+          size="page"
+          items={[
+            {
+              kind: 'edit',
+              label: 'Bearbeiten',
+              link: {
+                to: '/trainings/$templateId',
+                params: { templateId: template.id },
+                search: { from: 'log' },
+              },
+            },
+            headPin && { kind: 'pin', pin: headPin },
+          ]}
+        />
       }
       footer={
         <Button size="lg" disabled={!valid} busy={busy} onClick={() => void run(log)}>

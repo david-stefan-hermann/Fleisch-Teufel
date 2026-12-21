@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
+import { pageMenuItems, pasteInto, pickFromPage } from './headMenu';
+import { nameTitle, saveNamed } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -64,19 +66,22 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
   // Copy the whole Mittagessen, paste into yesterday's Abendessen: same rows, the group stays a group.
   await mealMenu(page, 'Mittagessen', 'Kopieren');
   await expect(page.getByText('„Mittagessen“ kopiert')).toBeVisible();
-  // [Einfügen] [⋯] [+] stay on the line of the card title on an iPhone.
-  const icons = [
-    lunchCard.getByRole('button', { name: '„Mittagessen“ in Mittagessen eintragen' }),
-    lunchCard.getByRole('button', { name: 'Aktionen für Mittagessen' }),
-    lunchCard.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }),
-  ];
+  // The one ⋯ stays on the line of the card title on an iPhone; its paste item is third (add, yesterday).
+  const more = lunchCard.getByRole('button', { name: 'Aktionen für Mittagessen' });
   const title = (await lunchCard.getByRole('heading', { level: 2 }).boundingBox())!;
   const card = (await lunchCard.boundingBox())!;
-  for (const icon of icons) {
-    const b = (await icon.boundingBox())!;
-    expect(Math.abs(b.y + b.height / 2 - (title.y + title.height / 2))).toBeLessThan(4);
-    expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
-  }
+  const b = (await more.boundingBox())!;
+  expect(Math.abs(b.y + b.height / 2 - (title.y + title.height / 2))).toBeLessThan(4);
+  expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+  await more.tap();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+    'Essen eintragen',
+    '„Mittagessen“ einfügen',
+    'Kopieren',
+    'Als Meal speichern',
+    'Mahlzeit löschen',
+  ]);
+  await page.keyboard.press('Escape');
   await shiftDay(page, -1);
   await expect(page).toHaveURL(/date=/);
   const yesterday = new URL(page.url()).searchParams.get('date');
@@ -84,7 +89,7 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
   await page.getByLabel('Was hast du gegessen?').fill('Tee');
   await page.getByLabel('Kalorien').fill('5');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
-  await page.getByRole('button', { name: '„Mittagessen“ in Abendessen eintragen' }).click();
+  await pasteInto(page, 'Abendessen', 'Mittagessen', { how: 'tap' });
   await expect(page.getByText('„Mittagessen“ in Abendessen eingetragen')).toBeVisible();
   const dinner = mealCard(page, 'Abendessen');
   await expect(dinner.getByText('Brot', { exact: true })).toBeVisible();
@@ -138,15 +143,14 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   await mealMenu(page, 'Mittagessen', 'Als Meal speichern');
   await saveMealDialog(page, 'Mittag komplett');
 
-  // "Neues Meal": nothing to save until it has a name and an ingredient.
+  // "Neues Meal": nothing to save until it has an ingredient; "Speichern" then asks for the name.
   await page.goto('/meals');
   await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Neues Meal' })).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Meal löschen' })).toHaveCount(0);
-  await page.getByLabel('Name', { exact: true }).fill('Mein Teller');
-  await expect(save).toBeDisabled();
+  // A new meal has nothing to pin or delete: no ⋯.
+  await expect.poll(() => pageMenuItems(page)).toEqual([]);
   const editorUrl = page.url();
 
   // A saved meal in the search adds its ingredients one by one, scaled.
@@ -155,13 +159,15 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   await page.getByLabel('Lebensmittel suchen').fill('Bowl');
   await page.getByRole('link', { name: /Bowl/ }).click();
   await expect(page.getByLabel('Mahlzeit')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Meal bearbeiten' })).toHaveCount(0);
+  // Adding to an editor: no meal picker and no "Bearbeiten", only the pin.
+  await expect(page.getByRole('banner').getByRole('button', { name: /^Mahlzeit/ })).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Anpinnen']);
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page).toHaveURL(editorUrl);
   await expect(page.getByText('Joghurt', { exact: true })).toBeVisible();
   await expect(page.getByText('Beeren', { exact: true })).toBeVisible();
   await expect(save).toBeEnabled();
-  await save.click();
+  await saveNamed(page, 'Mein Teller', 'Meal speichern');
   await expect(page.getByText('„Mein Teller“ gespeichert')).toBeVisible();
   await expect(page).toHaveURL(/\/meals$/);
   await expect(page.getByRole('link', { name: /Mein Teller/ })).toContainText(/2\sZutaten/);
@@ -240,10 +246,10 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   const oneLine = (await hintField.boundingBox())!.height;
   await hintField.fill('Reis mit Hähnchen aus der Kantine, '.repeat(6).trim());
   await hintField.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toHaveCount(0);
+  await expect(nameTitle(page)).toHaveCount(0);
   expect((await hintField.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5);
   await page.getByRole('button', { name: 'Analysieren' }).click();
-  await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   expect(hint.length).toBeGreaterThan(150);
   await expect(page.getByLabel('Hinweis für die Analyse', { exact: true })).toHaveValue(/Kantine/);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
@@ -252,7 +258,7 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   // Tap the group, save it as a new meal (no meal yet: no choice).
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-group\//);
-  await page.getByRole('button', { name: 'Als Meal speichern' }).click();
+  await pickFromPage(page, 'Als Meal speichern', { how: 'tap' });
   const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
   await expect(dialog.getByRole('radio')).toHaveCount(0);
   await expect(dialog.getByLabel('Name')).toHaveValue('Reis mit Hähnchen');
@@ -264,16 +270,20 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await page.getByLabel('Menge', { exact: true }).first().fill('100');
   // Attached to a live saved meal: the head icon says it updates that meal (plan D3).
-  await page.getByRole('button', { name: '„Reis mit Hähnchen“ aktualisieren' }).click();
+  await pickFromPage(page, '„Reis mit Hähnchen“ aktualisieren', { how: 'tap' });
   await expect(dialog).toContainText('Übernimmt auch deine Änderungen');
-  await dialog.getByRole('radio', { name: '„Reis mit Hähnchen“ aktualisieren' }).click();
+  // The update is preselected and keeps the meal's name (the twin of the training dialog, plan
+  // 2026-12-koepfe-ein-menue, H2).
+  await expect(dialog.getByRole('radio', { name: '„Reis mit Hähnchen“ aktualisieren' })).toBeChecked();
   await expect(dialog).toContainText('Bereits eingetragene Tage bleiben');
-  await dialog.getByLabel('Name').fill('Reis Hähnchen leicht');
+  await expect(dialog.getByLabel('Name')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
-  await expect(page.getByText('„Reis Hähnchen leicht“ gespeichert')).toBeVisible();
+  // The toast of the first save may still show: the last one is this update's.
+  await expect(page.getByText('„Reis mit Hähnchen“ gespeichert').last()).toBeVisible();
+  await expect(page).not.toHaveURL(/\/diary-group\//);
 
   await page.goto('/meals');
   await expect(page.getByRole('link', { name: /Reis/ })).toHaveCount(1);
-  await page.getByRole('link', { name: /Reis Hähnchen leicht/ }).click();
+  await page.getByRole('link', { name: /Reis mit Hähnchen/ }).click();
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('100');
 });

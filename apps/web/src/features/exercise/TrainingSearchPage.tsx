@@ -94,7 +94,7 @@ export function TrainingSearchPage() {
     async () => (intoId ? (await readTrainingDraft(db, intoId))?.name : null),
     [db, intoId],
   );
-  // A logged package is called like its page: its saved training's current name, else its sports.
+  // A logged package is called like its page: its own name, else its saved training's current name, else its sports.
   const targetGroupTitle = useLiveQuery(async () => {
     if (!intoGroup) return null;
     const entries = await trainingGroupEntries(db, intoGroup, date);

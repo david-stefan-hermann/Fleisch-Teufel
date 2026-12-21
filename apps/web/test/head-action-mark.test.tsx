@@ -26,7 +26,7 @@ describe('head actions on the end line', () => {
     expect(button.className).toContain('size-11');
   });
 
-  it('DialogHeader: the action sits in a marked place ending 18 px inside the border', () => {
+  it('DialogHeader: the action sits in a marked place ending 20 px inside the border', () => {
     render(
       <Dialog open>
         <DialogContent aria-describedby={undefined}>
@@ -38,7 +38,9 @@ describe('head actions on the end line', () => {
     );
     const mark = screen.getByRole('button', { name: 'Löschen' }).parentElement!;
     expect(mark.hasAttribute('data-head-action')).toBe(true);
-    expect(mark.className).toMatch(/(^| )-mr-1\.5( |$)/);
+    // A 36 px head icon (one `--head-icon-pitch`) ends 20 px inside: its glyph centre 38 px, the end line.
+    expect(mark.className).toMatch(/(^| )-mr-1( |$)/);
+    expect(mark.className).toMatch(/(^| )head-icons( |$)/);
     expect(mark.className).toMatch(/(^| )-mt-2\.5( |$)/);
   });
 });

@@ -1,4 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { pageMenuItems } from './headMenu';
+import { rename } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
 
 /**
@@ -82,7 +84,7 @@ test.describe('food lists copy and pin by swiping', () => {
     // An own food: /custom-foods.
     await page.goto('/custom-foods');
     await page.getByRole('link', { name: 'Neues Lebensmittel' }).click();
-    await page.getByLabel('Name').fill('Omas Apfelkuchen');
+    await rename(page, 'Omas Apfelkuchen');
     await page.getByLabel('Kalorien', { exact: true }).fill('285');
     await page.getByRole('button', { name: /^Speichern/ }).click();
     await expect(page).not.toHaveURL(/\/custom-food\/new/);
@@ -95,7 +97,7 @@ test.describe('food lists copy and pin by swiping', () => {
     // A saved meal with one ingredient: /meals, the editor's ingredient card, "Meal eintragen".
     await page.goto('/meals');
     await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
-    await page.getByLabel('Name', { exact: true }).fill('Kuchenteller');
+    await rename(page, 'Kuchenteller');
     await page.getByRole('button', { name: 'Zutat hinzufügen' }).click();
     await page.getByRole('tab', { name: 'Eigene' }).click();
     await page.getByRole('link', { name: /Omas Apfelkuchen/ }).click();
@@ -112,13 +114,10 @@ test.describe('food lists copy and pin by swiping', () => {
     expect(await outcome(page, cdp, plate, PIN)).toEqual(['„Kuchenteller“ angepinnt']);
     await expect(plate.locator('[data-pin-mark]')).toBeVisible();
 
-    // "Meal eintragen": the header pin shows the meal pinned; an ingredient row copies and pins.
+    // "Meal eintragen": the head's ⋯ shows the meal pinned; an ingredient row copies and pins.
     await page.goto('/add?meal=0&tab=mine');
     await page.getByRole('link', { name: /Kuchenteller/ }).click();
-    await expect(page.getByRole('button', { name: 'Anpinnen', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
     const ingredient = rowOf(page.locator('section').filter({ hasText: 'Zutaten' }), 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, ingredient, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);
     expect(await outcome(page, cdp, ingredient, PIN)).toEqual(['„Omas Apfelkuchen“ angepinnt']);
@@ -151,7 +150,7 @@ test.describe('training lists copy and pin by swiping', () => {
     // A saved training with one activity: the editor's activity row, /trainings, "Training eintragen".
     await page.goto('/trainings');
     await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
-    await page.getByLabel('Name').fill('Abendruhe');
+    await rename(page, 'Abendruhe');
     await page.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
     await page.getByLabel('Sportart suchen').fill('yoga');
     // The results first: a click on the "Yoga" row of the list before the query replaced it hit nothing.
@@ -170,13 +169,10 @@ test.describe('training lists copy and pin by swiping', () => {
     expect(await outcome(page, cdp, saved, PIN)).toEqual(['„Abendruhe“ angepinnt']);
     await expect(saved.locator('[data-pin-mark]')).toBeVisible();
 
-    // "Training eintragen": the header pin shows the training pinned; an activity row copies and unpins.
+    // "Training eintragen": the head's ⋯ shows the training pinned; an activity row copies and unpins.
     await page.goto('/exercise?tab=mine');
     await page.getByRole('link', { name: /Abendruhe/ }).click();
-    await expect(page.getByRole('button', { name: 'Anpinnen', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
     const part = rowOf(page.locator('section').filter({ hasText: 'Aktivitäten' }), 'Yoga');
     expect(await outcome(page, cdp, part, COPY)).toEqual(['„Yoga“ kopiert']);
     expect(await outcome(page, cdp, part, PIN)).toEqual(['„Yoga“ nicht mehr angepinnt']);

@@ -1,5 +1,5 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { IconGoal, IconShare } from '@/components/icons';
+import { IconGoal } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { DateTrigger } from '@/components/DateField';
 import { Page } from '@/components/Page';
@@ -23,7 +23,7 @@ import { clearLogStart } from '@/lib/logFlow';
 import { foodClipboard, trainingClipboard } from '@/db/clipboard';
 import { NEXT_MEAL_KEY } from '@/db/suggestions';
 import { CalorieCard } from './CalorieCard';
-import { ClipboardMenu } from './ClipboardMenu';
+import { DiaryHeadMenu } from './DiaryHeadMenu';
 import { DiaryDnd } from './DiaryDnd';
 import { useDiaryScroll } from './diaryScroll';
 import { ExerciseCard } from './ExerciseCard';
@@ -85,21 +85,11 @@ export function DiaryPage() {
         </span>
       }
       docTitle={`Tagebuch, ${longDate}`}
+      // [cloud] [⋯]: the sync state is a sign; sharing and the clipboard are items of the one menu.
       actions={
-        // Cloud, clipboard (while something is copied), share.
         <>
           <SyncIndicator />
-          {clipboard && <ClipboardMenu clipboard={clipboard} />}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-muted-foreground"
-            onClick={() => setSharing(true)}
-            disabled={!canShare}
-            aria-label="Tag teilen"
-          >
-            <IconShare aria-hidden />
-          </Button>
+          <DiaryHeadMenu clipboard={clipboard ?? null} canShare={canShare} onShare={() => setSharing(true)} />
         </>
       }
       headerExtra={<WeekStrip date={date} today={today} />}

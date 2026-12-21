@@ -7,12 +7,14 @@ import {
   type Intensity,
   type SyncTable,
 } from '@ft/shared';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { menuItems } from './headMenu';
 
 /**
- * The training card's ⋯ menu, the twin of a diary meal's (plan 2026-12-tagebuch-koepfe, point 2), in the
- * built app: "Wie gestern eintragen" recomputes computed kcal with the weight of this day and keeps typed
+ * The diary heads' one ⋯ (plan 2026-12-koepfe-ein-menue, H1) in the built app, by touch: the meal card,
+ * the meal page and the training card open it with their add item first, right under the ⋯; an empty
+ * card holds add alone. The training card's ⋯, the twin of a diary meal's: "Wie gestern eintragen" recomputes computed kcal with the weight of this day and keeps typed
  * ones, "Als Training speichern" saves every training of the day (a package taken apart, steps never) as
  * one saved training and leaves the diary as it was. The data is pushed as another device would leave
  * it on the server; the diary loads it by the sync.
@@ -83,6 +85,7 @@ function training(
       note: null,
       templateId: extra.templateId ?? null,
       groupId: extra.groupId ?? null,
+      groupName: null,
       steps: null,
       distanceM: null,
       purgedAt: null,
@@ -121,15 +124,16 @@ test('training ⋯ "Wie gestern eintragen": kcal with the weight of this day, ty
   await openDiary(page, sportName('cycling'));
 
   const card = trainingCard(page);
-  await card.getByRole('button', { name: 'Aktionen für Training' }).click();
+  await card.getByRole('button', { name: 'Aktionen für Training' }).tap();
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem')).toHaveText([
+    'Training eintragen',
+    'Wie gestern eintragen',
     'Kopieren',
     'Als Training speichern',
-    'Wie gestern eintragen',
     'Alle Trainings löschen',
   ]);
-  await menu.getByRole('menuitem', { name: 'Wie gestern eintragen' }).click();
+  await menu.getByRole('menuitem', { name: 'Wie gestern eintragen' }).tap();
   const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Trainings von gestern eingetragen' });
   await expect(toast).toBeVisible();
 
@@ -194,8 +198,8 @@ test('training ⋯ "Als Training speichern": every activity of the day, a packag
   const card = trainingCard(page);
   const rowsBefore = await card.locator('[data-row]').allInnerTexts();
 
-  await card.getByRole('button', { name: 'Aktionen für Training' }).click();
-  await page.getByRole('menuitem', { name: 'Als Training speichern' }).click();
+  await card.getByRole('button', { name: 'Aktionen für Training' }).tap();
+  await page.getByRole('menuitem', { name: 'Als Training speichern' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Als Training speichern' });
   await expect(
     dialog.getByText('Alle 3 Aktivitäten werden als wiederverwendbares Training gespeichert.'),
@@ -232,7 +236,7 @@ test('training ⋯ "Als Training speichern": every activity of the day, a packag
   await expect(page.getByText('Mein Tag', { exact: true })).toBeVisible();
 });
 
-test('the training card has no ⋯ while it has no training of its own (steps only)', async ({ page }) => {
+test('the training card with steps only: its ⋯ holds "Training eintragen" alone', async ({ page }) => {
   await register(page);
   const today = await appDay(page, 0);
   const steps = training(`s:${today}`, today, 'walking', 60, 80, Date.now() - 3600_000);
@@ -240,5 +244,106 @@ test('the training card has no ⋯ while it has no training of its own (steps on
     { ...steps, data: { ...steps.data, typeKey: 'steps', name: 'Schritte', steps: 8000, distanceM: 6000 } },
   ]);
   await openDiary(page, '8.000');
-  await expect(trainingCard(page).getByRole('button', { name: /^Aktionen für/ })).toHaveCount(0);
+  await trainingCard(page).getByRole('button', { name: 'Aktionen für Training' }).tap();
+  expect(await menuItems(page)).toEqual(['Training eintragen']);
+  await page.getByRole('menuitem', { name: 'Training eintragen' }).tap();
+  await expect(page).toHaveURL(new RegExp(`/exercise\\?date=${today}`));
+});
+
+const mealCard = (page: Page, name: string) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name }) });
+
+/** Opens a head's ⋯ by touch: the menu shows at once beside the ⋯, add first. */
+async function openByTouch(page: Page, trigger: Locator, first: string) {
+  // Held as an element: an open menu hides the rest of the page from the accessibility tree.
+  const handle = (await trigger.elementHandle())!;
+  await trigger.tap();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const items = menu.getByRole('menuitem');
+  await expect(items.first()).toHaveText(first);
+  // Right at the ⋯: under it, or above it where the room below is short (Radix flips the menu), its right
+  // edge at the ⋯'s; under it the add item is the row next to the finger.
+  const t = (await handle.boundingBox())!;
+  const box = (await menu.boundingBox())!;
+  const below = box.y >= t.y + t.height - 1;
+  if (below) expect(box.y - (t.y + t.height)).toBeLessThan(12);
+  else expect(t.y - (box.y + box.height)).toBeLessThan(12);
+  expect(Math.abs(box.x + box.width - (t.x + t.width))).toBeLessThan(24);
+  if (below) expect((await items.first().boundingBox())!.y - box.y).toBeLessThan(12);
+  return items;
+}
+
+test('by touch: every diary head opens its ⋯ with the add item first, under the ⋯, and it goes there', async ({
+  page,
+}) => {
+  await register(page);
+  const today = await appDay(page, 0);
+  // An empty day first: the empty meal card and the empty training card.
+  await openDiary(page, 'Training eintragen');
+  let items = await openByTouch(
+    page,
+    mealCard(page, 'Frühstück').getByRole('button', { name: 'Aktionen für Frühstück' }),
+    'Essen eintragen',
+  );
+  await expect(items).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  items = await openByTouch(
+    page,
+    trainingCard(page).getByRole('button', { name: 'Aktionen für Training' }),
+    'Training eintragen',
+  );
+  await expect(items).toHaveCount(1);
+  await page.keyboard.press('Escape');
+
+  // A logged breakfast and a training.
+  await push(page, [training('t-bike', today, 'cycling', 30, 80, Date.now() - 3600_000)]);
+  await page.goto('/photo?form=1&meal=0');
+  await page.getByLabel('Was hast du gegessen?').fill('Joghurt');
+  await page.getByLabel('Kalorien').fill('150');
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await openDiary(page, sportName('cycling'));
+
+  // Meal card: two taps to the camera page of that meal.
+  const card = mealCard(page, 'Frühstück');
+  items = await openByTouch(
+    page,
+    card.getByRole('button', { name: 'Aktionen für Frühstück' }),
+    'Essen eintragen',
+  );
+  await expect(items).toHaveText(['Essen eintragen', 'Kopieren', 'Als Meal speichern', 'Mahlzeit löschen']);
+  await items.first().tap();
+  await expect(page).toHaveURL(/\/photo\?.*meal=0.*dm=/);
+  await expect(page.getByRole('button', { name: /^Mahlzeit: Frühstück/ })).toBeVisible();
+
+  // Training card: the same place, the same order.
+  await page.goto('/');
+  items = await openByTouch(
+    page,
+    trainingCard(page).getByRole('button', { name: 'Aktionen für Training' }),
+    'Training eintragen',
+  );
+  await expect(items).toHaveText([
+    'Training eintragen',
+    'Kopieren',
+    'Als Training speichern',
+    'Alle Trainings löschen',
+  ]);
+  await items.first().tap();
+  await expect(page).toHaveURL(new RegExp(`/exercise\\?date=${today}`));
+
+  // Meal page: the same menu as its card.
+  await page.goto('/');
+  await mealCard(page, 'Frühstück')
+    .getByRole('link', { name: /^Frühstück, / })
+    .tap();
+  await expect(page).toHaveURL(/\/diary-meal\?/);
+  items = await openByTouch(
+    page,
+    page.getByRole('button', { name: 'Aktionen für Frühstück' }),
+    'Essen eintragen',
+  );
+  await expect(items).toHaveText(['Essen eintragen', 'Kopieren', 'Als Meal speichern', 'Mahlzeit löschen']);
+  await items.first().tap();
+  await expect(page).toHaveURL(/\/photo\?.*meal=0.*dm=/);
 });

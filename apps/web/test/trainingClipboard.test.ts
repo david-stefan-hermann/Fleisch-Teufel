@@ -12,7 +12,7 @@ import {
 import { UserDb } from '@/db/dexie';
 import { logTrainings } from '@/db/entries';
 import { saveRecord } from '@/db/write';
-import { trainingClipboardDetail } from '@/features/diary/ClipboardMenu';
+import { trainingClipboardDetail } from '@/features/diary/DiaryHeadMenu';
 import { fmt0 } from '@/lib/format';
 
 const db = () => new UserDb(`t-${uuidv7()}`);
@@ -59,6 +59,7 @@ describe('training clipboard (copy by swiping right, paste into the training car
       loggedAt: 1,
       templateId: null,
       groupId: null,
+      groupName: null,
       steps: 8432,
       distanceM: null,
     });

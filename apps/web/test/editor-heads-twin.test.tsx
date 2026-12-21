@@ -11,12 +11,16 @@ import { patchRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
 import { MealEditor } from '@/features/meals/MealEditor';
+import { IconDelete, IconPinned } from '@/components/icons';
+import { confirmName, findNameTitle, openRename, renameTo } from './rename';
+import { anatomy, closeMenu, headControls, lucideOf, openMenu, settledMenu } from './headMenu';
 
 /**
- * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D and G): the heads of the three editors of
- * what the searches pin, the meal editor, the training editor and the own food editor, are one head:
- * [pin] [trash] for a stored record, nothing for a new one. The pin acts at once with the toast of every
- * pin (never through the draft or "Speichern"), so "Verwerfen" keeps it; an open draft of a saved training
+ * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D and G; plan `2026-12-koepfe-ein-menue.md`,
+ * H1-f): the heads of the three editors of what the searches pin, the meal editor, the training editor and
+ * the own food editor, are one head: one ⋯ ("Anpinnen", a separator, the red delete word) for a stored
+ * record, nothing for a new one. The pin acts at once with the toast of every pin (never through the draft
+ * or "Speichern"), so "Verwerfen" keeps it; delete at once with undo; an open draft of a saved training
  * follows the pin (its record changes), so no `ConflictBanner` appears and the form stays mounted. "Als
  * Lebensmittel speichern" is a worded button at the foot of the meal editor's "Rezept" card.
  */
@@ -44,6 +48,8 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
 }));
 vi.mock('@/hooks/useAiStatus', () => ({ useAiStatus: () => 'off' }));
+// A deleted record shows "nicht gefunden" (its page reads the sync state, which this test has not).
+vi.mock('@/components/NotFoundPage', () => ({ NotFoundPage: () => <p>nicht gefunden</p> }));
 const toasts = vi.hoisted(() => ({ undo: [] as { message: string; onUndo: () => void }[] }));
 vi.mock('@/lib/notify', async (orig) => {
   const real = await orig<typeof import('@/lib/notify')>();
@@ -118,23 +124,29 @@ const editors = {
 };
 const NAMES = { meal: 'Overnight Oats', training: 'Beintag', food: 'Magerquark' };
 
-/** The head's controls after the back arrow, as kinds, and their classes. */
-function head() {
-  const controls = within(screen.getByRole('banner'))
-    .queryAllByRole('button')
-    .filter((b) => b.getAttribute('aria-label') !== 'Zurück');
-  return {
-    kinds: controls.map((b) => {
-      const label = b.getAttribute('aria-label') ?? '';
-      if (label === 'Anpinnen') return 'pin';
-      if (label.endsWith('löschen')) return 'trash';
-      return label;
-    }),
-    classes: controls.map((b) => b.className),
-  };
+const LABEL = /^Aktionen für /;
+const banner = () => screen.getByRole('banner');
+/** The pin item of the open editor's ⋯: its words, read with the menu open, then closed again. */
+async function pinItemText(): Promise<string | undefined> {
+  const menu = await openMenu(banner(), LABEL);
+  const text = anatomy(menu).find((i) => i.text === 'Anpinnen' || i.text === 'Lösen')?.text;
+  await closeMenu();
+  return text;
+}
+/** Taps "Anpinnen" or "Lösen" in the head's ⋯. */
+async function tapPin() {
+  const menu = await openMenu(banner(), LABEL);
+  fireEvent.click(within(menu).getByText(/^(Anpinnen|Lösen)$/));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 }
 
-const nameField = () => screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+/** The name in the page head (`NameTitle`): the same element while the form stays mounted. */
+const nameField = () => within(screen.getByRole('banner')).getByRole('button', { name: /, Name ändern$/ });
+/** The name the head shows. */
+const shownName = () =>
+  nameField()
+    .getAttribute('aria-label')!
+    .replace(/, Name ändern$/, '');
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 60)));
 
 /** Whether the thing an editor shows is pinned, read from the tables. */
@@ -146,34 +158,59 @@ async function pinned(kind: keyof typeof editors): Promise<boolean> {
 }
 
 describe('the heads of the three editors are one head', () => {
-  it('a stored record: [pin] [trash], the same buttons; a new one: nothing', async () => {
-    const heads: Record<string, ReturnType<typeof head>> = {};
+  it('a stored record: one ⋯ with "Anpinnen", a separator and the delete word; a new one: nothing', async () => {
+    const menus: Record<string, ReturnType<typeof anatomy>> = {};
     for (const kind of ['meal', 'training', 'food'] as const) {
       const view = await editors[kind]();
-      await within(await screen.findByRole('banner')).findByRole('button', { name: 'Anpinnen' });
-      heads[kind] = head();
+      await within(await screen.findByRole('banner')).findByRole('button', { name: LABEL });
+      expect(headControls()).toEqual(['menu']);
+      menus[kind] = await settledMenu(banner(), LABEL);
       view.unmount();
     }
-    for (const kind of ['meal', 'training', 'food'])
-      expect({ kind, kinds: heads[kind]!.kinds }).toEqual({ kind, kinds: ['pin', 'trash'] });
-    expect(heads.training!.classes).toEqual(heads.meal!.classes);
-    expect(heads.food!.classes).toEqual(heads.meal!.classes);
+    expect(menus.meal).toEqual([
+      { kind: 'menuitem', text: 'Anpinnen', icon: lucideOf(<IconPinned />), red: false, disabled: false },
+      { kind: 'separator' },
+      { kind: 'menuitem', text: 'Meal löschen', icon: lucideOf(<IconDelete />), red: true, disabled: false },
+    ]);
+    // The same anatomy; only the word that names the thing differs.
+    const neutral = (rows: ReturnType<typeof anatomy>) =>
+      rows.map((r) => ({
+        ...r,
+        text: r.text?.replace(/^(Meal|Training|Lebensmittel) löschen$/, '… löschen'),
+      }));
+    expect(neutral(menus.training!)).toEqual(neutral(menus.meal!));
+    expect(neutral(menus.food!)).toEqual(neutral(menus.meal!));
+    expect(menus.training![2]!.text).toBe('Training löschen');
+    expect(menus.food![2]!.text).toBe('Lebensmittel löschen');
 
     const newMeal = await startNewMeal(sessionDb);
     const m = render(<MealEditor meal={newMealPlaceholder(newMeal)} />);
     await screen.findByRole('button', { name: 'Zutat hinzufügen' });
-    const mealNew = head().kinds;
+    const mealNew = headControls();
     m.unmount();
     route.params = { templateId: await startNewTraining(sessionDb) };
     const t = render(<TrainingEditorPage />);
     await screen.findByRole('button', { name: 'Aktivität hinzufügen' });
-    const trainingNew = head().kinds;
+    const trainingNew = headControls();
     t.unmount();
     route.params = { id: 'new' };
     render(<CustomFoodPage />);
-    await screen.findByRole('textbox', { name: 'Name' });
-    const foodNew = head().kinds;
+    await findNameTitle();
+    const foodNew = headControls();
     expect([mealNew, trainingNew, foodNew]).toEqual([[], [], []]);
+  });
+
+  it('delete: at once with an undo toast in all three, nothing asked', async () => {
+    for (const kind of ['meal', 'training', 'food'] as const) {
+      const view = await editors[kind]();
+      const menu = await openMenu(await screen.findByRole('banner'), LABEL);
+      fireEvent.click(within(menu).getByText(/löschen$/));
+      await waitFor(() => expect(toasts.undo).toHaveLength(1));
+      expect(toasts.undo[0]!.message).toBe(`„${NAMES[kind]}“ gelöscht`);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      toasts.undo.length = 0;
+      view.unmount();
+    }
   });
 
   it('"Als Lebensmittel speichern" is a worded button at the foot of "Rezept", not in the head', async () => {
@@ -189,26 +226,20 @@ describe('the head pin acts at once, beside the draft', () => {
   for (const kind of ['meal', 'training', 'food'] as const) {
     it(`${kind}: with an edited draft the pin writes at once, no conflict, the form stays, "Verwerfen" keeps it`, async () => {
       await editors[kind]();
-      const pin = await within(await screen.findByRole('banner')).findByRole('button', { name: 'Anpinnen' });
-      expect(pin.getAttribute('aria-pressed')).toBe('false');
-      fireEvent.change(nameField(), { target: { value: `${NAMES[kind]} neu` } });
+      await within(await screen.findByRole('banner')).findByRole('button', { name: LABEL });
+      expect(await pinItemText()).toBe('Anpinnen');
+      await renameTo(`${NAMES[kind]} neu`);
       await settle();
       const field = nameField();
 
-      fireEvent.click(pin);
+      await tapPin();
       await waitFor(async () => expect(await pinned(kind)).toBe(true));
-      await waitFor(() =>
-        expect(
-          within(screen.getByRole('banner'))
-            .getByRole('button', { name: 'Anpinnen' })
-            .getAttribute('aria-pressed'),
-        ).toBe('true'),
-      );
+      await waitFor(async () => expect(await pinItemText()).toBe('Lösen'));
       await settle();
       expect(toasts.undo.map((t) => t.message)).toEqual([`„${NAMES[kind]}“ angepinnt`]);
       // The edit stays in the form (the same field, not mounted again) and in the device draft.
       expect(nameField()).toBe(field);
-      expect(nameField().value).toBe(`${NAMES[kind]} neu`);
+      expect(shownName()).toBe(`${NAMES[kind]} neu`);
       expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
       if (kind === 'meal')
         expect((await readMealDraft(sessionDb, ids.meal))!.name).toBe('Overnight Oats neu');
@@ -223,13 +254,19 @@ describe('the head pin acts at once, beside the draft', () => {
       await waitFor(async () => expect(await pinned(kind)).toBe(false));
       await settle();
       expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
-      expect(nameField().value).toBe(`${NAMES[kind]} neu`);
+      expect(shownName()).toBe(`${NAMES[kind]} neu`);
 
       // Pinned again, then left with "Verwerfen": the pin stays, the edit goes.
-      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Anpinnen' }));
+      await tapPin();
       await waitFor(async () => expect(await pinned(kind)).toBe(true));
+      // The page shows the pin first: a render of it after the way out is held would open the leave
+      // dialog over the open name dialog (under load it came that late).
+      await waitFor(async () => expect(await pinItemText()).toBe('Lösen'));
+      await settle();
+      // Renamed while the router holds the way out: the rename's change shows the leave dialog.
+      await openRename();
       blocker.status = 'blocked';
-      fireEvent.change(nameField(), { target: { value: `${NAMES[kind]} neuer` } });
+      await confirmName(`${NAMES[kind]} neuer`);
       fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }));
       await settle();
       expect(await pinned(kind)).toBe(true);
@@ -241,16 +278,14 @@ describe('the head pin acts at once, beside the draft', () => {
   it('a training draft started before a pin on the list follows it too (no conflict on opening)', async () => {
     route.params = { templateId: ids.training };
     const view = render(<TrainingEditorPage />);
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
-      target: { value: 'Beintag 2' },
-    });
+    await renameTo('Beintag 2');
     await settle();
     view.unmount();
     await setPinned(sessionDb, { kind: 'training', ref: ids.training, name: 'Beintag' }, true);
     render(<TrainingEditorPage />);
-    await screen.findByRole('textbox', { name: 'Name' });
+    await findNameTitle();
     await settle();
-    expect(nameField().value).toBe('Beintag 2');
+    expect(shownName()).toBe('Beintag 2');
     expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
   });
 
@@ -268,7 +303,7 @@ describe('the head pin acts at once, beside the draft', () => {
     fireEvent.click(second);
     await settle();
     const field = nameField();
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Anpinnen' }));
+    await tapPin();
     await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(id))?.pinned).toBe(true));
     await settle();
     // The same form: the field is the same element and the second activity is still the open one.
@@ -276,21 +311,19 @@ describe('the head pin acts at once, beside the draft', () => {
     expect(screen.getByRole('button', { name: /^Laufen \/ Joggen/, expanded: true })).toBeTruthy();
     expect(await readTrainingDraft(sessionDb, id)).toBeNull();
     // An edit after the pin starts its draft on the pinned version: no conflict.
-    fireEvent.change(nameField(), { target: { value: 'Ganzkörper 2' } });
+    await renameTo('Ganzkörper 2');
     await settle();
     expect((await readTrainingDraft(sessionDb, id))!.baseUpdatedAt).toBe(
       (await sessionDb.exerciseTemplates.get(id))!.updatedAt,
     );
     expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
-    expect(nameField().value).toBe('Ganzkörper 2');
+    expect(shownName()).toBe('Ganzkörper 2');
   });
 
   it('a change from elsewhere still shows the conflict (only a pin is followed)', async () => {
     route.params = { templateId: ids.training };
     const view = render(<TrainingEditorPage />);
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
-      target: { value: 'Beintag 2' },
-    });
+    await renameTo('Beintag 2');
     await settle();
     view.unmount();
     await patchRecord(sessionDb, 'exerciseTemplates', ids.training, { name: 'Beintag (Gerät B)' });

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { addFoodTo } from './headMenu';
+import { nameTitle } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -177,7 +179,7 @@ test('"Eingeben" with a text: analysed without a photo, typed values go along as
   expect(Math.abs(a.y - l.y)).toBeLessThan(2);
   expect(Math.abs(a.width - l.width)).toBeLessThan(2);
   await analyze.click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ergebnis prüfen' })).toBeVisible();
+  await expect(nameTitle(page)).toBeVisible();
   expect(images).toBe(0);
   expect(text).toContain('Döner mit allem');
   // The typed values are a clue for the AI; the review shows what it found.
@@ -205,7 +207,7 @@ test('"Eingeben" with values: a quick entry titled with the beginning of the tex
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('Suppe', { exact: true })).toBeVisible();
   await page.goto('/');
-  await page.getByRole('link', { name: 'Essen zu Mittagessen eintragen' }).click();
+  await addFoodTo(page, 'Mittagessen');
   await expect(page).toHaveURL(/\/photo\?.*meal=1/);
   // No header icons any more; two buttons of the same width under the camera.
   for (const name of ['Schnelleingabe', 'Lebensmittel suchen'])

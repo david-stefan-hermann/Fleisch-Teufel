@@ -12,7 +12,7 @@ import {
   type NutrientMap,
 } from '@ft/shared';
 import { Link, type LinkProps } from '@tanstack/react-router';
-import { IconAdd, IconBolus, IconCamera, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
+import { IconBolus, IconCamera, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
 import { DashedAddButton, rowClass } from '@/components/tappable';
@@ -70,7 +70,7 @@ export function entryAmountLabel(
 }
 
 /** The taps that open the food page: the camera starts, and logging returns to this diary. */
-function useStartLogging(date: ISODate) {
+export function useStartLogging(date: ISODate) {
   const rememberStart = useRememberLogStart();
   return () => {
     warmUpCamera();
@@ -88,16 +88,14 @@ export function MealCard({
   suggestions,
 }: {
   meal: DiaryDayMeal;
-  /** What was copied (swipe right); shows the paste icon next to "+". */
+  /** What was copied (swipe right): the paste item of the head menu. */
   clipboard?: Clipboard | null;
   /** "Zuletzt" of this meal (`useDaySuggestions`), undefined while loading. */
   suggestions?: MealSuggestionsData;
 }) {
-  const db = useDb();
   const { id, date, name, slot, entries, pending } = meal;
   const { setDropRef, isOver: dropOver } = useMealDropZone(id);
   const kcal = get(sumNutrients(entries.map((e) => e.nutrients)), N.kcal);
-  const startLogging = useStartLogging(date);
   const target = { date, meal: slot, dm: id };
   const bolus = useBolusAdvice(meal);
 
@@ -112,30 +110,17 @@ export function MealCard({
         // One link to the meal's page (name, kcal, chevron); a press and hold opens the name picker. A meal
         // of waiting analyses only has no record yet that could be opened or take a name.
         title={entries.length > 0 ? <MealNameMenu meal={meal} kcal={kcal} /> : <MarqueeText text={name} />}
+        // [syringe] [⋯]: the bolus is a sign beside the one menu, whose first item is "Essen eintragen".
         action={
           <>
-            {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} />}
             {bolus && entries.length > 0 && <BolusSyringeButton state={bolus} mealId={id} mealName={name} />}
-            {entries.length > 0 && (
-              <DiaryMealMenu
-                target={target}
-                mealName={name}
-                entries={entries}
-                yesterday={suggestions?.yesterday ?? null}
-              />
-            )}
-            {/* At a meal only food makes sense: straight to the food page for this meal. */}
-            <Button variant="ghost" size="icon" asChild>
-              <Link
-                to="/photo"
-                preload="intent"
-                onClick={startLogging}
-                search={target}
-                aria-label={`Essen zu ${name} eintragen`}
-              >
-                <IconAdd className="size-5 text-primary" aria-hidden />
-              </Link>
-            </Button>
+            <DiaryMealMenu
+              target={target}
+              mealName={name}
+              entries={entries}
+              yesterday={suggestions?.yesterday ?? null}
+              clipboard={clipboard}
+            />
           </>
         }
       >
@@ -227,28 +212,21 @@ export function EmptyMealCard({
   clipboard?: Clipboard | null;
   suggestions?: MealSuggestionsData;
 }) {
-  const db = useDb();
   const startLogging = useStartLogging(date);
   const target = { date, meal: next.slot, dm: 'new' };
   return (
     <Section
       className="mb-4.5"
       title={<MarqueeText text={next.name} />}
+      // The same menu as a filled meal (H1-a): "Essen eintragen", and „„…“ einfügen“ while something is copied.
       action={
-        <>
-          {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={next.name} />}
-          <Button variant="ghost" size="icon" asChild>
-            <Link
-              to="/photo"
-              preload="intent"
-              onClick={startLogging}
-              search={target}
-              aria-label={`Essen zu ${next.name} eintragen`}
-            >
-              <IconAdd className="size-5 text-primary" aria-hidden />
-            </Link>
-          </Button>
-        </>
+        <DiaryMealMenu
+          target={target}
+          mealName={next.name}
+          entries={[]}
+          yesterday={null}
+          clipboard={clipboard}
+        />
       }
     >
       <SectionBody>
@@ -326,21 +304,21 @@ export function AddMealLink({
   );
 }
 
-/** Paste icon of a diary meal: logs what was copied into this meal of the day. */
-export function PasteButton({
+/**
+ * The paste icon beside "Mahlzeit hinzufügen" (an add row of the day, not a head: heads paste through their
+ * `HeadMenu`): begins a new meal of the day with what was copied.
+ */
+function PasteButton({
   db,
   clipboard,
   target,
   mealName,
-  iconClassName = 'size-5',
 }: {
   db: UserDb;
   clipboard: Clipboard;
   /** The meal it pastes into (`dm: 'new'` begins a new one). */
   target: MealRef;
   mealName: string;
-  /** Icon size: 20 px in a card header; page headers pass '' and get their 24 px. */
-  iconClassName?: string;
 }) {
   // The clipboard stays after pasting: a second tap while the first runs would log it twice.
   const { run, busy } = useSubmitting();
@@ -352,7 +330,7 @@ export function PasteButton({
       busy={busy}
       onClick={() => void run(() => pasteWithToast(db, clipboard, target, mealName))}
     >
-      <IconPaste className={cn(iconClassName, 'text-primary')} aria-hidden />
+      <IconPaste className="size-5 text-primary" aria-hidden />
     </Button>
   );
 }
@@ -379,7 +357,7 @@ export async function copyMealWithToast(
 }
 
 function copiedToast(name: string) {
-  // The paste icon in the meal headers shows where it goes.
+  // The paste item of the meal heads' menus shows where it goes.
   notifyCopied(name);
 }
 

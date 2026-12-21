@@ -16,7 +16,10 @@
 import {
   groupTrainingEntries,
   isAutoTrainingKcal,
+  shortSportName,
+  trainingItemsOf,
   trainingKcal,
+  type ExerciseTemplate,
   type ExerciseEntry,
   type ISODate,
   type Intensity,
@@ -68,6 +71,11 @@ export interface TrainingGroupDraft {
   groupId: string;
   /** Day of the package (the entries are looked up by date). */
   date: ISODate;
+  /**
+   * The name the title shows, renamed by a tap on it (`NameTitle`, plan 2026-12-koepfe-ein-menue H4-b);
+   * empty (or missing in an older draft) keeps the package's name. The twin of `GroupDraft.name`.
+   */
+  name?: string;
   items: TrainingGroupDraftItem[];
   /** `groupVersion` of the entries the draft started from (see `GroupDraft.baseUpdatedAt`). */
   baseUpdatedAt?: number;
@@ -94,12 +102,35 @@ const storedOf = (e: ExerciseEntry): StoredTrainingValues => ({
   kcal: e.kcal,
 });
 
-/** Draft of the package as logged: typed kcal recognised by `isAutoTrainingKcal`. */
-export function draftFromTrainingEntries(entries: readonly ExerciseEntry[]): TrainingGroupDraft {
+/**
+ * The name a package shows without an own name: its saved training's current name (also of a deleted
+ * one), else its sports ("Laufen · Dehnen").
+ */
+export function packageDefaultName(
+  templateName: string | null | undefined,
+  entries: readonly Pick<ExerciseEntry, 'name'>[],
+): string {
+  return templateName || entries.map((e) => shortSportName(e.name)).join(' · ');
+}
+
+/** The name a package shows (diary row, its page, the day image): its own (`groupName`), else the default. */
+export function packageName(
+  templateName: string | null | undefined,
+  entries: readonly Pick<ExerciseEntry, 'name' | 'groupName'>[],
+): string {
+  return entries.find((e) => e.groupName)?.groupName || packageDefaultName(templateName, entries);
+}
+
+/**
+ * Draft of the package as logged: typed kcal recognised by `isAutoTrainingKcal`; `name` the name its
+ * title shows (empty: unchanged).
+ */
+export function draftFromTrainingEntries(entries: readonly ExerciseEntry[], name = ''): TrainingGroupDraft {
   const first = entries[0]!;
   return {
     groupId: first.groupId!,
     date: first.date,
+    name,
     items: entries.map((e) => ({
       entryId: e.id,
       typeKey: e.typeKey,
@@ -194,10 +225,53 @@ const noteOf = (i: Pick<TrainingGroupDraftItem, 'note'>) => i.note.trim() || nul
 const itemKey = (i: TrainingGroupDraftItem) =>
   JSON.stringify([i.entryId, i.typeKey, i.minutes, i.intensity, noteOf(i), i.own]);
 
-/** Whether the draft differs from the logged entries (activities, durations, intensities, notes, typed kcal). */
-export function isTrainingGroupDirty(draft: TrainingGroupDraft, entries: readonly ExerciseEntry[]): boolean {
+/**
+ * Whether the draft differs from the logged entries (name, activities, durations, intensities, notes,
+ * typed kcal); `name` is the name the package shows now (as `isGroupDirty`).
+ */
+export function isTrainingGroupDirty(
+  draft: TrainingGroupDraft,
+  entries: readonly ExerciseEntry[],
+  name: string,
+): boolean {
   const saved = draftFromTrainingEntries(entries);
-  return draft.items.map(itemKey).join('|') !== saved.items.map(itemKey).join('|');
+  return (
+    (draft.name?.trim() || name) !== name ||
+    draft.items.map(itemKey).join('|') !== saved.items.map(itemKey).join('|')
+  );
+}
+
+/** An activity as both a draft and a saved training hold it. */
+type Activity = { typeKey: string; minutes: number | null; intensity: Intensity; note: string | null };
+
+/**
+ * Whether activities are their saved training (plan 2026-12-koepfe-ein-menue, H2: no save or update offered
+ * then): the same activities in the same order (sport, intensity, note) with the same minutes. Typed kcal
+ * and the name do not count (a saved training holds neither).
+ */
+export function activitiesMatchSaved(items: readonly Activity[], saved: readonly TrainingItem[]): boolean {
+  const note = (n: string | null) => n?.trim() || null;
+  return (
+    items.length > 0 &&
+    items.length === saved.length &&
+    items.every((a, k) => {
+      const b = saved[k]!;
+      return (
+        a.typeKey === b.typeKey &&
+        a.minutes === b.minutes &&
+        a.intensity === b.intensity &&
+        note(a.note) === note(b.note)
+      );
+    })
+  );
+}
+
+/** Whether a logged package's draft equals the saved training it is attached to (`activitiesMatchSaved`). */
+export function packageMatchesTraining(
+  draft: Pick<TrainingGroupDraft, 'items'>,
+  template: Pick<ExerciseTemplate, 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note' | 'extraItems'>,
+): boolean {
+  return activitiesMatchSaved(draft.items, trainingItemsOf(template));
 }
 
 /** Whether an activity still has the duration and intensity it was logged with. */
@@ -300,16 +374,30 @@ async function writeTrainingGroup(
       const rowsBefore = groupTrainingEntries(await liveTrainings(db, first.date));
 
       let templateId = first.templateId ?? null;
+      // The own name of the package, read as `packageName` reads it (any entry that carries one).
+      const ownName = entries.find((e) => e.groupName)?.groupName ?? null;
+      const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
+      const typed = (draft.name ?? '').trim().slice(0, 80);
+      // The own name, as on a meal group (`writeGroup`): a name equal to the one the package shows without
+      // it is none, so the row keeps following its saved training (or its sports).
+      let groupNameValue = !typed
+        ? (ownName ?? null)
+        : typed === packageDefaultName(template?.name, entries)
+          ? null
+          : typed;
       if (asTraining) {
-        const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
         const saved = items.map(trainingItem);
+        let trainingName = asTraining.name.trim().slice(0, 80);
         // A deleted training is never revived from a draft: "update" of one deleted meanwhile saves a new one.
-        if (!(
+        if (
           asTraining.mode === 'update' &&
           template &&
           (await updateTraining(db, template.id, { items: saved }))
-        ))
-          templateId = await saveTraining(db, { name: asTraining.name, items: saved });
+        )
+          trainingName = template.name;
+        else templateId = await saveTraining(db, { name: asTraining.name, items: saved });
+        const own = typed || ownName;
+        groupNameValue = !own || own === trainingName ? null : own;
       }
 
       const byId = new Map(entries.map((e) => [e.id, e]));
@@ -338,6 +426,7 @@ async function writeTrainingGroup(
                 note,
               };
           if (asTraining && templateId !== (prev.templateId ?? null)) patch.templateId = templateId;
+          if (groupNameValue !== (prev.groupName ?? null)) patch.groupName = groupNameValue;
           if (Object.keys(patch).length) await patchRecord(db, 'exerciseEntries', prev.id, patch);
           continue;
         }
@@ -359,6 +448,7 @@ async function writeTrainingGroup(
           note: noteOf(item),
           templateId,
           groupId: first.groupId,
+          groupName: groupNameValue,
           steps: null,
           distanceM: null,
         });

@@ -1,5 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
+import { saveNamed } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
 
 /**
@@ -159,7 +161,6 @@ test.describe('diary rows copy and pin by swiping', () => {
     await register(page);
     await page.goto('/trainings');
     await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
-    await page.getByLabel('Name').fill('Gym-Besuch');
     for (const [query, sport] of [
       ['kraft', /^Krafttraining/],
       ['dehn', /^Dehnen/],
@@ -171,9 +172,10 @@ test.describe('diary rows copy and pin by swiping', () => {
       await expect(page.getByRole('button', { name: `Eigene Sportart „${query}“ anlegen` })).toBeVisible();
       await page.getByRole('link', { name: sport }).click();
       await page.getByRole('button', { name: 'Hinzufügen' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Gym-Besuch' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Neues Training' })).toBeVisible();
     }
-    await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+    // Without a name "Speichern" asks for it.
+    await saveNamed(page, 'Gym-Besuch', 'Training speichern');
     await expect(page.getByText('„Gym-Besuch“ gespeichert', { exact: true })).toBeVisible();
     await page.goto(`/exercise?date=${await appDay(page, 0)}`);
     await page.getByLabel('Sportart oder Training suchen').fill('Gym');
@@ -199,7 +201,7 @@ test.describe('diary rows copy and pin by swiping', () => {
       expect.stringMatching(/^„Dehnen.*“ kopiert$/),
     ]);
     // The copied part pastes as a single training of its sport, not as a package.
-    await page.getByRole('button', { name: /^„Dehnen.*“ ins Training eintragen$/ }).click();
+    await pickFromHead(page, 'Aktionen für Training', /^„Dehnen.*“ einfügen$/, { scope: card, how: 'tap' });
     // A row of its own outside the package's parts list (that list may still be open and show its Dehnen).
     const single = card
       .locator('a:not(ul[aria-label^="Aktivitäten von"] a)')
@@ -213,9 +215,8 @@ test.describe('diary rows copy and pin by swiping', () => {
     await quickAdd(page, 0, 'Müsli', '300');
     await page.getByRole('link', { name: /Müsli/ }).click();
     await expect(page).toHaveURL(/\/quick-add\?/);
-    const pin = page.getByRole('button', { name: 'Anpinnen', exact: true });
-    await expect(pin).toHaveAttribute('aria-pressed', 'false');
-    await pin.click();
+    await expect.poll(() => pageMenuItems(page)).toEqual(['Anpinnen', 'Eintrag löschen']);
+    await pickFromPage(page, 'Anpinnen', { how: 'tap' });
     await expect(page.getByText('„Müsli“ als eigenes Lebensmittel gespeichert und angepinnt')).toBeVisible();
     // A food entry now: it opens on the food page.
     await expect(page).toHaveURL(/\/entry\//);

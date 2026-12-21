@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { HeadMenu } from '@/components/HeadMenu';
 import { SavedPicture } from '@/components/SavedPicture';
 import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
 import { Page, Section, SectionTextAction } from '@/components/Page';
@@ -25,7 +26,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 import { useToday } from '@/hooks/data';
 import { fmt0, fmt2, fmtDate, fmtDateOf, fmtIngredients, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { ProgressImage } from '@/features/progress/photos/ProgressImage';
-import { RevealButton } from '@/features/progress/photos/parts';
+import { revealItem } from '@/features/progress/photos/parts';
 import { useRevealed } from '@/features/progress/photos/reveal';
 import { matchesTrash } from './trashSearch';
 import { SearchField } from '@/components/SearchField';
@@ -272,10 +273,22 @@ export function TrashPage() {
       <Section
         title="Fotos"
         action={
-          <>
-            {photos && photos.length > 0 && <RevealButton />}
-            {purgeSection('progressPhotos', photos, 'Fotos')}
-          </>
+          // Two actions ("Fotos zeigen" and "Alle löschen"): one ⋯, while the section has photos.
+          photos &&
+          photos.length > 0 && (
+            <HeadMenu
+              label="Aktionen für Fotos"
+              items={[
+                revealItem(revealed),
+                {
+                  kind: 'destructive',
+                  label: 'Alle löschen',
+                  disabled: busy,
+                  onSelect: () => askPurge(itemsOf('progressPhotos', photos)),
+                },
+              ]}
+            />
+          )
         }
       >
         {photos && (

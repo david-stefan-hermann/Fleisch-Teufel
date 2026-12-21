@@ -71,6 +71,8 @@ export function SyncIndicator() {
         size="icon"
         aria-label={label}
         title={label}
+        // A state beside the head menu, never inside it (plan 2026-12-koepfe-ein-menue H1).
+        data-head-indicator=""
         onClick={syncNow}
         className={!spinning && warn ? 'text-warn-text' : 'text-muted-foreground'}
       >

@@ -118,6 +118,41 @@ describe('tap targets: a link inside a sentence (M7)', () => {
   });
 });
 
+describe('tap targets: the head cluster (plan 2026-12-koepfe-ein-menue, H6)', () => {
+  /** Three head icons 36 by 40 px, their areas 44 px high, meeting at their edges, 4 px beyond the outer ends. */
+  function head(cluster: boolean) {
+    document.documentElement.style.setProperty('--head-icon-pitch', '36px');
+    document.body.innerHTML = `<div style="display:flex" ${cluster ? 'data-head-cluster=""' : ''}>${[
+      'Bolus',
+      'Aktionen',
+      'Teilen',
+    ]
+      .map((n) => `<button aria-label="${n}" style="display:block">x</button>`)
+      .join('')}</div>`;
+    document.querySelectorAll('button').forEach((b, i, all) => {
+      const left = 200 + i * 36;
+      const out = (side: 'left' | 'right') => ((side === 'left' ? i === 0 : i === all.length - 1) ? 4 : 0);
+      place(
+        b,
+        { left, top: 100, width: 36, height: 40 },
+        { left: left - out('left'), top: 98, width: 36 + out('left') + out('right'), height: 44 },
+      );
+    });
+  }
+
+  afterEach(() => document.documentElement.style.removeProperty('--head-icon-pitch'));
+
+  it('accepts touching icons one pitch apart inside a head cluster', () => {
+    head(true);
+    expect(run()).toEqual([]);
+  });
+
+  it('still reports the same icons outside a head cluster (21 px reach a neighbour)', () => {
+    head(false);
+    expect(run()).toEqual(['button "Bolus" 36×40', 'button "Aktionen" 36×40', 'button "Teilen" 36×40']);
+  });
+});
+
 describe('tap targets: dense grid (M8)', () => {
   function grid(gap: number) {
     document.body.innerHTML = `<ol style="display:block">${[1, 2, 3]

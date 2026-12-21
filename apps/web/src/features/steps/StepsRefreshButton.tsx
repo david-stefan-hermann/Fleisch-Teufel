@@ -34,6 +34,9 @@ export function StepsRefreshButton({
       disabled={running}
       className={cn(!footprints && 'text-muted-foreground', 'disabled:opacity-100', className)}
       draggable={false}
+      // In the training card head the footprints stay visible beside its menu, like the bolus syringe
+      // (owner, plan 2026-12-koepfe-ein-menue H1-b): a head sign, not one of the head's menu actions.
+      data-head-indicator={footprints ? '' : undefined}
       onClick={(e) => {
         e.stopPropagation();
         void fetchSteps(db, () => sync.sync());

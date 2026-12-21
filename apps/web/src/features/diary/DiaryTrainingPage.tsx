@@ -1,4 +1,11 @@
-import { formatDuration, metFor, type CustomExerciseType, type ExerciseEntry } from '@ft/shared';
+import {
+  formatDuration,
+  metFor,
+  trainingItemsOf,
+  type CustomExerciseType,
+  type ExerciseEntry,
+  type TrainingItem,
+} from '@ft/shared';
 import {
   useBlocker,
   useNavigate,
@@ -8,7 +15,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete, IconSaved, IconSaveForReuse } from '@/components/icons';
+import { IconSaved } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -16,12 +23,14 @@ import { ConflictBanner } from '@/components/ConflictBanner';
 import { DashedAddButton } from '@/components/tappable';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
+import { NameTitle } from '@/components/NameTitle';
 import { Page, Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { groupVersion } from '@/db/groupDraft';
 import { trainingGroupPin } from '@/db/pins';
 import {
+  activitiesMatchSaved,
   clearTrainingGroupDraft,
   draftFromTrainingEntries,
   isTrainingGroupDirty,
@@ -51,10 +60,11 @@ import { removeTrainingsWithUndo, trainingGroupTitle } from './ExerciseCard';
 
 interface TrainingGroupData {
   entries: ExerciseEntry[];
-  /** What the diary row is called: the saved training's current name, else the sports. */
+  /** What the diary row is called: its own name, else the saved training's current name, else the sports. */
   title: string;
   /** Saved training the package was logged from (also a deleted one), for "Als Training speichern". */
-  template: { name: string; deleted: boolean } | null;
+  /** The saved training of the package and its activities (H2: equal to it, nothing to save). */
+  template: { name: string; deleted: boolean; items: TrainingItem[] } | null;
 }
 
 /**
@@ -82,7 +92,9 @@ export function DiaryTrainingPage() {
         entries,
         template ? new Map([[template.id, template.name]]) : undefined,
       ),
-      template: template ? { name: template.name, deleted: template.deleted } : null,
+      template: template
+        ? { name: template.name, deleted: template.deleted, items: trainingItemsOf(template) }
+        : null,
     };
   }, [db, groupId, date]);
   const draft = useLiveQuery(() => readTrainingGroupDraft(db, groupId), [db, groupId]);
@@ -94,7 +106,7 @@ export function DiaryTrainingPage() {
   // old and dropped; one with changes gets the conflict banner in the form.
   const entries = data?.entries ?? [];
   const stale = !!draft && entries.length > 0 && isTrainingGroupDraftStale(draft, entries);
-  const conflict = stale && isTrainingGroupDirty(draft, entries);
+  const conflict = stale && isTrainingGroupDirty(draft, entries, data!.title);
   useEffect(() => {
     if (stale && !conflict) void clearTrainingGroupDraft(db, groupId);
   }, [stale, conflict, db, groupId]);
@@ -111,7 +123,7 @@ export function DiaryTrainingPage() {
       data={data}
       customTypes={customTypes}
       dayWeight={dayWeight}
-      initial={draft ?? draftFromTrainingEntries(data.entries)}
+      initial={draft ?? draftFromTrainingEntries(data.entries, data.title)}
       conflict={
         conflict
           ? {
@@ -163,7 +175,9 @@ function DiaryTrainingForm({
   const [open, setOpen] = useState<number | null>(
     initial.items.at(-1)?.entryId === null ? initial.items.length - 1 : 0,
   );
-  const dirty = isTrainingGroupDirty(draft, entries);
+  const dirty = isTrainingGroupDirty(draft, entries, title);
+  /** The name the title shows: the draft's (renamed by a tap on it), else the package's. */
+  const name = draft.name?.trim() || title;
   // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
   // package is not deleted by that (its trash does it), the actions that need an activity wait.
   const valid = draft.items.length > 0 && draft.items.every((i) => !!i.minutes && validOwnKcal(i.own));
@@ -215,9 +229,10 @@ function DiaryTrainingForm({
     goBackOr(router.history, 1, back);
   }
 
-  const [saveTrainingOpen, setSaveTrainingOpen] = useState(false);
   /** The live saved training the package is attached to (its save icon updates it), else null. */
   const savedTraining = template && !template.deleted ? { name: template.name } : null;
+  /** The package is its saved training (same activities and minutes): nothing to save or update (H2). */
+  const isSaved = !!savedTraining && !!template && activitiesMatchSaved(draft.items, template.items);
   /** "Als Training speichern": the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTraining(name: string, mode: SaveTrainingMode) {
     const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
@@ -249,33 +264,45 @@ function DiaryTrainingForm({
 
   return (
     <Page
-      title={title}
+      title={
+        // The package's own name (H4-b): a tap renames the draft, written with "Änderungen übernehmen", as
+        // the group page.
+        <NameTitle
+          name={name}
+          empty={title}
+          maxLength={80}
+          onRename={(next) => commit({ ...draft, name: next })}
+        />
+      }
+      docTitle={name}
       back="/"
       withTabBar={false}
       actions={
-        <>
-          {pin && <PinToggleButton pin={pin} />}
-          {/* Attached to a live saved training: "„…“ aktualisieren", else "Als Training speichern" (as the group page). */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={savedTraining ? `„${savedTraining.name}“ aktualisieren` : 'Als Training speichern'}
-            disabled={!valid || saving}
-            onClick={() => setSaveTrainingOpen(true)}
-          >
-            {savedTraining ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Training löschen"
-            disabled={saving}
-            busy={active === 'delete'}
-            onClick={() => void run(remove, 'delete')}
-          >
-            <IconDelete className="text-destructive" aria-hidden />
-          </Button>
-        </>
+        <HeadMenu
+          label={`Aktionen für ${name}`}
+          size="page"
+          items={[
+            // Attached to a live saved training: "„…“ aktualisieren", else "Als Training speichern" (as the
+            // group page).
+            !isSaved && {
+              kind: 'save',
+              label: savedTraining ? `„${savedTraining.name}“ aktualisieren` : 'Als Training speichern',
+              icon: savedTraining ? IconSaved : undefined,
+              disabled: !valid || saving,
+              dialog: (state) => (
+                <SaveTrainingDialog
+                  {...state}
+                  count={draft.items.length}
+                  existing={savedTraining}
+                  defaultName={name}
+                  onConfirm={saveAsTraining}
+                />
+              ),
+            },
+            pin && { kind: 'pin', pin },
+            { kind: 'destructive', label: 'Training löschen', disabled: saving, onSelect: remove },
+          ]}
+        />
       }
       footer={
         <Button
@@ -354,14 +381,6 @@ function DiaryTrainingForm({
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
       </Section>
-      <SaveTrainingDialog
-        open={saveTrainingOpen}
-        onOpenChange={setSaveTrainingOpen}
-        count={draft.items.length}
-        existing={savedTraining}
-        defaultName={title}
-        onConfirm={saveAsTraining}
-      />
       <DiscardDialog
         open={blocker.status === 'blocked'}
         name={title}

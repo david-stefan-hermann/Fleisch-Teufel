@@ -37,7 +37,7 @@ export interface RouteCase {
   url: (s: SeedRefs) => string;
   /**
    * A page the app offers only on a computer is checked at the window it is made for: the history view
-   * (`/progress/verlauf`) is reached only by the header icon "Großansicht", which `/progress` shows from
+   * (`/progress/verlauf`) is reached only by the row "Großansicht" of the weight card, which `/progress` shows from
    * 1024 px (`WIDE_QUERY`); on a phone its 900 px chart would be shrunk to 40 %.
    */
   viewport?: { width: number; height: number };

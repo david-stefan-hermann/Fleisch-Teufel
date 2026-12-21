@@ -1,8 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDb } from '@/app/session';
-import { IconPaste } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import { HeadMenu } from '@/components/HeadMenu';
 import {
   mealPaste,
   mealSource,
@@ -14,10 +13,16 @@ import {
 import { startNewMeal } from '@/db/mealDraft';
 import { startNewTraining } from '@/db/trainingDraft';
 import { useClipboard } from '@/hooks/data';
-import { useSubmitting } from '@/hooks/useSubmitting';
 
 /** The three lists under "Mehr" that take what was copied as a new thing of their own. */
 export type PasteList = 'meals' | 'foods' | 'trainings';
+
+/** The list's page title, which names its menu. */
+const TITLE: Record<PasteList, string> = {
+  meals: 'Meals',
+  foods: 'Eigene Lebensmittel',
+  trainings: 'Trainings',
+};
 
 const NOUN: Record<PasteList, string> = {
   meals: 'neues Meal',
@@ -26,18 +31,17 @@ const NOUN: Record<PasteList, string> = {
 };
 
 /**
- * The paste icon in the head of Mehr → Meals, Eigene Lebensmittel and Trainings (one piece for all
- * three, so they look and behave the same): shown while the clipboard holds something this list takes
- * (`mealSource`, `ownFoodSource` while its own food still exists, `trainingClipboard`), the twin of the
- * paste icon of a diary meal. A tap
- * opens the list's "new" editor prefilled with it under the same name; nothing is stored until
- * "Speichern", and an untouched copy leaves without a question.
+ * The paste of Mehr → Meals, Eigene Lebensmittel and Trainings (one piece for all three, so they look and
+ * behave the same): the head's ⋯ (`HeadMenu`) with the one item „„…“ als neues … einfügen“, shown only while
+ * the clipboard holds something this list takes (`mealSource`, `ownFoodSource` while its own food still
+ * exists, `trainingClipboard`); paste always lives in a ⋯, never as a head icon (plan
+ * 2026-12-koepfe-ein-menue, H1 "Paste"). The item opens the list's "new" editor prefilled with it under the
+ * same name; nothing is stored until "Speichern", and an untouched copy leaves without a question.
  */
-export function ListPasteButton({ list }: { list: PasteList }) {
+export function ListPasteMenu({ list }: { list: PasteList }) {
   const db = useDb();
   const navigate = useNavigate();
   const clip = useClipboard();
-  const { run, busy } = useSubmitting();
   const meal = list === 'meals' ? mealSource(clip) : null;
   const food = list === 'foods' ? ownFoodSource(clip) : null;
   const training = list === 'trainings' ? trainingClipboard(clip) : null;
@@ -62,14 +66,10 @@ export function ListPasteButton({ list }: { list: PasteList }) {
   }
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={`„${name}“ als ${NOUN[list]} einfügen`}
-      busy={busy}
-      onClick={() => void run(paste)}
-    >
-      <IconPaste className="text-primary" aria-hidden />
-    </Button>
+    <HeadMenu
+      label={`Aktionen für ${TITLE[list]}`}
+      size="page"
+      items={[{ kind: 'paste', label: `„${name}“ als ${NOUN[list]} einfügen`, onSelect: paste }]}
+    />
   );
 }

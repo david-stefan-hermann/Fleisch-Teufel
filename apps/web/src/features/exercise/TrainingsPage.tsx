@@ -12,7 +12,7 @@ import { IconAdd, IconTraining } from '@/components/icons';
 import { SavedPicture } from '@/components/SavedPicture';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { ListPasteButton } from '@/features/more/ListPasteButton';
+import { ListPasteMenu } from '@/features/more/ListPasteMenu';
 import { EmptyState, Page } from '@/components/Page';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
@@ -60,7 +60,7 @@ export function TrainingsPage() {
       title="Trainings"
       back="/more"
       withTabBar={false}
-      actions={<ListPasteButton list="trainings" />}
+      actions={<ListPasteMenu list="trainings" />}
       footer={
         <Button
           size="lg"

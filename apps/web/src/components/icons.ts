@@ -22,7 +22,6 @@ export {
   BookmarkCheck as IconSaved,
   Copy as IconCopy,
   ClipboardPaste as IconPaste,
-  ClipboardList as IconClipboard,
   ClipboardX as IconClipboardClear,
   Share as IconShare,
   Download as IconDownload,

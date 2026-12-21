@@ -12,6 +12,7 @@ import {
   writeTrainingGroupDraft,
 } from '@/db/trainingGroupDraft';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
+import { headItem, headItems, itemDisabled } from './headMenu';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { fmt0 } from '@/lib/format';
 
@@ -293,7 +294,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Training löschen' }));
+    fireEvent.click(await headItem('Training löschen'));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     expect(navigate.mock.calls[0]![0]).toMatchObject({ to: '/', search: { date: DAY } });
     expect(undos.map((u) => u.message)).toEqual(['„Push Day“ gelöscht']);
@@ -311,7 +312,7 @@ describe('DiaryTrainingPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Push Day' });
     typeMinutes('60');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: '„Push Day“ aktualisieren' }));
+    fireEvent.click(await headItem('„Push Day“ aktualisieren'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('radio', { name: '„Push Day“ aktualisieren' })).toHaveProperty(
       'ariaChecked',
@@ -329,7 +330,14 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { templateId, ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    fireEvent.click(await screen.findByRole('button', { name: '„Push Day“ aktualisieren' }));
+    // Equal to its saved training: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
+    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await settle();
+    expect((await headItems()).map((i) => i.text)).toEqual(['Anpinnen', undefined, 'Training löschen']);
+    // A changed duration differs: the update is offered (preselected), a new one is the second way.
+    typeMinutes('50');
+    await settle();
+    fireEvent.click(await headItem('„Push Day“ aktualisieren'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Als neues Training speichern' }));
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Push Day kurz' } });
@@ -348,7 +356,7 @@ describe('DiaryTrainingPage', () => {
     render(<DiaryTrainingPage />);
     // The title follows the deleted training's name.
     await screen.findByRole('heading', { level: 1, name: 'Push Day' });
-    fireEvent.click(screen.getByRole('button', { name: 'Als Training speichern' }));
+    fireEvent.click(await headItem('Als Training speichern'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('radio')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Training speichern' }));
@@ -401,8 +409,6 @@ describe('DiaryTrainingPage', () => {
     typeMinutes('');
     await settle();
     expect(footer().disabled).toBe(true);
-    expect(
-      (screen.getByRole('button', { name: '„Push Day“ aktualisieren' }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect(itemDisabled(await headItem('„Push Day“ aktualisieren'))).toBe(true);
   });
 });

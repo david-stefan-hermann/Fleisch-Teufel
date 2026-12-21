@@ -2,7 +2,7 @@ import { sumNutrients, targetsForDate } from '@ft/shared';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { IconAdd } from '@/components/icons';
 import { useState } from 'react';
-import { useDb } from '@/app/session';
+import { MarqueeText } from '@/components/MarqueeText';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
@@ -19,13 +19,11 @@ import {
 } from '@/hooks/data';
 import { fmtRelativeDay } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
-import { useRememberLogStart } from '@/lib/logFlow';
-import { DiaryRows, PasteButton } from './MealCard';
+import { DiaryRows, useStartLogging } from './MealCard';
 import { SortableDndContext } from './DiarySortable';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
-import { warmUpCamera } from '@/components/cameraWarmup';
 import { BolusSyringeButton } from './bolus/BolusPanel';
 import { BolusBlock } from './bolus/BolusRow';
 import { useBolusAdvice } from './bolus/useBolusAdvice';
@@ -33,9 +31,9 @@ import { useBolusAdvice } from './bolus/useBolusAdvice';
 /**
  * One diary meal (Frühstück, Mittagessen, ...) of a day, opened from its card header: the nutrient
  * overview of the meal against the day's targets, then its entries (swipe to delete, tap to edit) and
- * "Zuletzt". The name in the title opens the name picker (`MealNameMenu`). Header like the diary card: the paste icon (when something is copied) logs the
- * clipboard into this meal, ⋯ (`DiaryMealMenu`) copies, saves, logs yesterday's or deletes it, "+" opens the camera
- * page (`/photo`).
+ * "Zuletzt". The name in the title opens the name picker (`MealNameMenu`). Head like the diary card: the
+ * syringe (bolus) and the one ⋯ (`DiaryMealMenu`: "Essen eintragen" to the camera page, yesterday, paste,
+ * copy, save, delete).
  * A meal whose last entry goes while the page is open stays here, empty: undo brings it back.
  */
 export function DiaryMealPage() {
@@ -56,19 +54,14 @@ export function DiaryMealPage() {
 
 function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
   const { id, date, name, slot, entries } = meal;
-  const db = useDb();
   const router = useRouter();
   const navigate = useNavigate();
   const today = useToday();
   const goals = useGoals();
   const clipboard = foodClipboard(useClipboard());
   const suggestions = useDaySuggestions(date);
-  const rememberStart = useRememberLogStart();
-  /** Not the diary: logging from here ends on the diary as a new page (no way back into the forms). */
-  const startLogging = () => {
-    warmUpCamera();
-    rememberStart(date);
-  };
+  // Not the diary: logging from here ends on the diary as a new page (no way back into the forms).
+  const startLogging = useStartLogging(date);
   const totals = sumNutrients(entries.map((e) => e.nutrients));
   const target = { date, meal: slot, dm: id };
   const bolus = useBolusAdvice(meal);
@@ -82,11 +75,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
         // The name opens the name picker (a tap: also the keyboard's and screen readers' way); the day grey
         // behind it. Emptied or of waiting analyses only, the meal has no record to rename: the plain name.
         <span className="flex min-w-0 items-center gap-2">
-          {entries.length > 0 ? (
-            <MealNameMenu meal={meal} />
-          ) : (
-            <span className="min-w-0 truncate">{name}</span>
-          )}
+          {entries.length > 0 ? <MealNameMenu meal={meal} /> : <MarqueeText text={name} />}
           <span className="shrink-0 text-sm font-normal text-muted-foreground">
             {fmtRelativeDay(date, today)}
           </span>
@@ -95,11 +84,9 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
       docTitle={`${name}, ${fmtRelativeDay(date, today)}`}
       back="/"
       withTabBar={false}
+      // [syringe] [⋯], as on the meal's card: one `DiaryMealMenu`, its first item "Essen eintragen".
       actions={
         <>
-          {clipboard && (
-            <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} iconClassName="" />
-          )}
           {bolus && entries.length > 0 && (
             <BolusSyringeButton state={bolus} mealId={id} mealName={name} iconClassName="" />
           )}
@@ -108,20 +95,10 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
             mealName={name}
             entries={entries}
             yesterday={suggestions?.get(id)?.yesterday ?? null}
-            iconClassName=""
+            clipboard={clipboard}
+            size="page"
             onDeleted={leave}
           />
-          <Button variant="ghost" size="icon" asChild>
-            <Link
-              to="/photo"
-              preload="intent"
-              onClick={startLogging}
-              search={target}
-              aria-label={`Essen zu ${name} eintragen`}
-            >
-              <IconAdd className="text-primary" aria-hidden />
-            </Link>
-          </Button>
         </>
       }
     >

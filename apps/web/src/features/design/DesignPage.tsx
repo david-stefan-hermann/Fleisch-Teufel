@@ -25,7 +25,6 @@ import { PageSkeleton } from '@/components/PageSkeleton';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { PinMark } from '@/components/PinMark';
 import { RowTitle } from '@/components/RowTitle';
-import { PinToggleButton } from '@/components/PinToggleButton';
 import { RecordPhoto, type PendingPhoto } from '@/components/RecordPhoto';
 import { DraftPhoto, type DraftPhotoBytes, type DraftPhotoState } from '@/components/DraftPhoto';
 import { SavedPicture } from '@/components/SavedPicture';
@@ -39,7 +38,8 @@ import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
-import { DiaryCardMenu } from '@/components/DiaryCardMenu';
+import { HeadMenu } from '@/components/HeadMenu';
+import { NameTitle } from '@/components/NameTitle';
 import { Stepper } from '@/components/Stepper';
 import { DateField, DateTrigger, TimeField, TimeTrigger } from '@/components/DateField';
 import { DurationField } from '@/components/DurationField';
@@ -168,12 +168,12 @@ const {
   IconLibrary,
   IconMore,
   IconOnline,
-  IconPaste,
   IconRefresh,
   IconRemove,
   IconRestore,
   IconSaveForReuse,
   IconSaved,
+  IconShare,
   IconSteps,
   IconTraining,
   IconWeight,
@@ -422,6 +422,7 @@ export function DesignPage() {
   const [scope, setScope] = useState<Scope>('frequent');
   const [scopeFilter, setScopeFilter] = useState<Scope | null>(null);
   const [mealName, setMealName] = useState('Frühstück');
+  const [ownName, setOwnName] = useState('Quark-Bowl');
   const [mealOfDay, setMealOfDay] = useState('m1');
   const [foodChoice, setFoodChoice] = useState(FOODS[0]!);
   const [strip, setStrip] = useState(['a', 'b', 'c']);
@@ -1104,26 +1105,19 @@ export function DesignPage() {
           </div>
         </Piece>
         <Piece
-          name="PinToggleButton"
-          use="die Nadel im Seitenkopf (Page actions): der zweite Weg zum Anpinnen, gleiche Meldung wie das Wischen"
-        >
-          <div className="flex gap-1.5">
-            <PinToggleButton pin={demoPin('Haferflocken')} />
-            <PinToggleButton
-              pin={{
-                pinned: false,
-                label: '„Rührei mit Speck“ anpinnen',
-                onToggle: () => new Promise((done) => setTimeout(done, 1500)),
-              }}
-            />
-          </div>
-        </Piece>
-        <Piece
           name="MarqueeText"
           use="eine Zeile, die nicht passt, läuft beim ersten Erscheinen zweimal durch, dann abgeschnitten; Tippen lässt sie noch einmal laufen (Name einer Mahlzeit; Zeilen über RowTitle)"
         >
           <div className="w-40 font-semibold">
             <MarqueeText text="Zweites Frühstück nach dem Training" />
+          </div>
+        </Piece>
+        <Piece
+          name="NameTitle"
+          use="der Name eines eigenen Dings als Seitentitel: eine Zeile, ein Tipp öffnet „Umbenennen“; ohne Namen „Neues Meal“"
+        >
+          <div className="flex w-56 min-w-0 items-center">
+            <NameTitle name={ownName} empty="Neues Meal" onRename={setOwnName} maxLength={60} />
           </div>
         </Piece>
         <Piece name="TextLink" use="Text, der etwas tut">
@@ -1254,8 +1248,8 @@ export function DesignPage() {
           <p className="text-sm">SectionBody divided: zweiter Teil mit Linie</p>
         </SectionBody>
       </Section>
-      {/* "Kartenkopf, voll": the fullest card head of the diary (a long name, kcal, four icons). `Section`
-          alone draws title column and action box; the head check (`headOverlapViolations`) measures it.
+      {/* "Kartenkopf, voll": the fullest card head of the diary (a long name, kcal, the syringe and the one menu).
+          `Section` alone draws title column and the head cluster (`head-icons`); the head checks measure it.
           Name, kcal and chevron are one target, as in the meal card (a tap opens, a hold picks the name). */}
       <Section
         title={
@@ -1276,40 +1270,52 @@ export function DesignPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Kartenkopf einfügen"
-              onClick={() => notify.success('Eingefügt')}
-            >
-              <IconPaste className="size-5 text-primary" aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
               aria-label="Kartenkopf Bolus"
+              data-head-indicator=""
               onClick={() => notify.success('Bolus')}
             >
               <IconBolus className="size-5 text-bolus" aria-hidden />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Kartenkopf Aktionen"
-              onClick={() => notify.success('Aktionen')}
-            >
-              <IconMore className="size-5 text-muted-foreground" aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Kartenkopf eintragen"
-              onClick={() => notify.success('Eintragen')}
-            >
-              <IconAdd className="size-5 text-primary" aria-hidden />
-            </Button>
+            <HeadMenu
+              label="Kartenkopf Aktionen"
+              items={[
+                {
+                  kind: 'destructive',
+                  label: 'Mahlzeit löschen',
+                  onSelect: () => notify.undo('„Kuchen“ gelöscht', () => {}),
+                },
+                { kind: 'copy', label: 'Kopieren', onSelect: () => notifyCopied('Kuchen bei Oma') },
+                {
+                  kind: 'save',
+                  label: 'Als Meal speichern',
+                  dialog: (state) => (
+                    <SaveMealDialog
+                      {...state}
+                      count={4}
+                      defaultName="Kuchen bei Oma"
+                      onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
+                    />
+                  ),
+                },
+                {
+                  kind: 'paste',
+                  label: '„Quark-Bowl“ einfügen',
+                  onSelect: () => notify.undo('„Quark-Bowl“ eingefügt', () => {}),
+                },
+                {
+                  kind: 'yesterday',
+                  label: 'Wie gestern eintragen',
+                  onSelect: () => notify.undo('Wie gestern eingetragen', () => {}),
+                },
+                // A link item, as in the diary: it opens a page.
+                { kind: 'add', label: 'Essen eintragen', link: { to: '/design' } },
+              ]}
+            />
           </>
         }
       >
         <SectionBody>
-          <p className="text-sm">Kartenkopf, voll: langer Name, kcal, vier Symbole</p>
+          <p className="text-sm">Kartenkopf, voll: langer Name, kcal, Spritze und das eine Menü</p>
         </SectionBody>
       </Section>
       <Section
@@ -1321,39 +1327,55 @@ export function DesignPage() {
               variant="ghost"
               size="icon"
               aria-label="Training Schritte abrufen"
+              data-head-indicator=""
               onClick={() => notify.success('Schritte')}
             >
               <IconSteps className="size-5 text-exercise" aria-hidden />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Training einfügen"
-              onClick={() => notify.success('Eingefügt')}
-            >
-              <IconPaste className="size-5 text-primary" aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Training Aktionen"
-              onClick={() => notify.success('Aktionen')}
-            >
-              <IconMore className="size-5 text-muted-foreground" aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Training im Kopf eintragen"
-              onClick={() => notify.success('Eintragen')}
-            >
-              <IconAdd className="size-5 text-primary" aria-hidden />
-            </Button>
+            <HeadMenu
+              label="Training Aktionen"
+              items={[
+                {
+                  kind: 'add',
+                  label: 'Training eintragen',
+                  onSelect: () => notify.success('Training eintragen'),
+                },
+                {
+                  kind: 'paste',
+                  label: '„Laufen“ einfügen',
+                  onSelect: () => notify.undo('„Laufen“ eingefügt', () => {}),
+                },
+                { kind: 'copy', label: 'Kopieren', onSelect: () => notifyCopied('Training 20.12.') },
+                {
+                  kind: 'destructive',
+                  label: 'Alle Trainings löschen',
+                  onSelect: () => notify.undo('Trainings gelöscht', () => {}),
+                },
+              ]}
+            />
           </>
         }
       >
         <SectionBody>
-          <p className="text-sm">Kartenkopf, voll: Titel, kcal, vier Symbole</p>
+          <p className="text-sm">Kartenkopf, voll: Titel, kcal, Schritte und das eine Menü</p>
+        </SectionBody>
+      </Section>
+      {/* A long plain title runs in one line (`MarqueeText`); subtitle, meta and the menu keep their width. */}
+      <Section
+        title="Abendessen nach dem langen Spaziergang am Sonntag"
+        subtitle="3 Fotos"
+        meta={<span>820 kcal</span>}
+        action={
+          <HeadMenu
+            label="Langer Titel Aktionen"
+            items={[
+              { kind: 'add', label: 'Fotos hochladen', onSelect: () => notify.success('Fotos hochladen') },
+            ]}
+          />
+        }
+      >
+        <SectionBody>
+          <p className="text-sm">Kartenkopf, voll: langer Titel in einer Zeile</p>
         </SectionBody>
       </Section>
       <Section>
@@ -2506,27 +2528,74 @@ export function DesignPage() {
 
       <Section title="Menüs">
         <Piece
-          name="DiaryCardMenu"
-          use="das ⋯ einer Tagebuch-Karte (Mahlzeit, Training): Kopieren, als Meal oder Training speichern, Wie gestern, löschen"
+          name="HeadMenu"
+          use="das eine ⋯ eines Kopfes ab zwei Aktionen: feste Reihenfolge, Löschen rot zuletzt, Anpinnen als Eintrag, die Zwischenablage als Gruppe oben"
         >
-          <DiaryCardMenu
-            label="Aktionen für Frühstück"
-            onCopy={() => notifyCopied('Frühstück 20.12.')}
-            save={{
-              label: 'Als Meal speichern',
-              dialog: (state) => (
-                <SaveMealDialog
-                  {...state}
-                  count={3}
-                  defaultName="Frühstück 20.12."
-                  onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-                />
-              ),
-            }}
-            yesterday={() => notify.undo('„Frühstück“ von gestern eingetragen', () => {})}
-            deleteLabel="Mahlzeit löschen"
-            onDelete={() => notify.undo('„Frühstück“ gelöscht', () => {})}
-          />
+          <div className="flex items-center gap-1">
+            <HeadMenu
+              label="Aktionen für den Tag"
+              group={{
+                overline: 'Kopiert',
+                title: 'Quark-Bowl',
+                subtitle: '420 kcal · 3 Zutaten',
+                items: [
+                  {
+                    kind: 'destructive',
+                    label: 'Zwischenablage leeren',
+                    icon: IconClipboardClear,
+                    onSelect: () => notify.undo('Zwischenablage geleert', () => {}),
+                  },
+                  {
+                    kind: 'save',
+                    label: 'Als Meal speichern',
+                    dialog: (state) => (
+                      <SaveMealDialog
+                        {...state}
+                        count={3}
+                        defaultName="Quark-Bowl"
+                        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
+                      />
+                    ),
+                  },
+                ],
+              }}
+              items={[
+                {
+                  kind: 'view',
+                  label: 'Tag teilen',
+                  icon: IconShare,
+                  onSelect: () => notify.success('Teilen'),
+                },
+              ]}
+            />
+            <HeadMenu
+              label="Aktionen für Haferflocken"
+              items={[
+                {
+                  kind: 'destructive',
+                  label: 'Eintrag löschen',
+                  onSelect: () => notify.undo('„Haferflocken“ gelöscht', () => {}),
+                },
+                { kind: 'pin', pin: demoPin('Haferflocken') },
+                { kind: 'edit', label: 'Bearbeiten', onSelect: () => notify.success('Bearbeiten') },
+                {
+                  kind: 'save',
+                  label: '„Frühstück“ aktualisieren',
+                  icon: IconSaved,
+                  dialog: (state) => (
+                    <SaveMealDialog
+                      {...state}
+                      count={2}
+                      defaultName="Frühstück"
+                      existing={{ name: 'Frühstück' }}
+                      onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
+                    />
+                  ),
+                },
+                { kind: 'refresh', label: 'Neu analysieren', onSelect: () => notify.success('Analysiert') },
+              ]}
+            />
+          </div>
         </Piece>
         <Piece
           name="InlineTarget onHold"

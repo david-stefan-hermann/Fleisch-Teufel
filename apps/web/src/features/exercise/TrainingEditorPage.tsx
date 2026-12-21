@@ -17,7 +17,6 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -26,9 +25,9 @@ import { ComputedValueField } from '@/components/ComputedValueField';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
 import { Button } from '@/components/ui/button';
-import { TextField } from '@/components/Field';
+import { NameTitle } from '@/components/NameTitle';
 import {
   clearTrainingDraft,
   draftFromTraining,
@@ -52,6 +51,7 @@ import { useToday, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
+import { useNameAsk } from '@/hooks/useNameAsk';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import { formatInto, rememberIntoStart } from '@/lib/into';
@@ -220,11 +220,15 @@ function TrainingEditorForm({
 
   const isNew = draft.isNew === true;
   const dirty = isNew ? isNewTrainingDirty(draft) : isTrainingDirty(draft, template);
-  // A saved training needs a name and an activity. The last activity can be removed (a photo may wait in
-  // the draft while the person goes on); saving waits for a new one. A new training saves without a
-  // change too: a pasted copy is stored as it came (as `MealEditor`).
+  // A saved training needs a name and an activity: "Speichern" of a new one without a name asks for it
+  // (`useNameAsk`, as `MealEditor`), the leave dialog cannot. The last activity can be removed (a photo may
+  // wait in the draft while the person goes on); saving waits for a new one. A new training saves without
+  // a change too: a pasted copy is stored as it came (as `MealEditor`).
   const hasItems = draft.items.length > 0;
-  const canSave = (isNew || dirty) && draft.name.trim().length > 0 && hasItems && !badMinutes;
+  const named = draft.name.trim().length > 0;
+  const canSubmit = (isNew || dirty) && hasItems && !badMinutes;
+  const canSave = canSubmit && named;
+  const nameAsk = useNameAsk('Training speichern');
   const into = formatInto({ kind: 'training', templateId: template.id });
   // Set right before leaving after a save or delete: the template prop still shows the old state then.
   const leaving = useRef(false);
@@ -251,21 +255,22 @@ function TrainingEditorForm({
   const totalMinutes = draft.items.reduce((s, i) => s + i.minutes, 0);
   const name = draft.name.trim() || template.name || 'Neues Training';
 
-  async function save(): Promise<boolean> {
-    if (!canSave) return false;
-    if (!(await saveTrainingDraft(db, draft))) {
+  /** `d`: the draft with a name just given in the dialog (the state follows a render later). */
+  async function save(d: TrainingDraft = draft): Promise<boolean> {
+    if (!canSubmit || !d.name.trim()) return false;
+    if (!(await saveTrainingDraft(db, d))) {
       notify.error('Das Training gibt es nicht mehr');
       return false;
     }
-    setDraft((d) => ({ ...d, photo: 'keep' }));
-    notify.success(`„${name}“ gespeichert`);
+    setDraft((now) => ({ ...now, photo: 'keep' }));
+    notify.success(`„${d.name.trim()}“ gespeichert`);
     return true;
   }
 
   /** Saving closes the editor: back to the page that opened it ("Training eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
-  async function saveAndClose() {
-    if (!(await save())) return;
+  async function saveAndClose(d: TrainingDraft = draft) {
+    if (!(await save(d))) return;
     leaving.current = true;
     activities.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
@@ -291,32 +296,44 @@ function TrainingEditorForm({
 
   return (
     <Page
-      title={name}
+      title={
+        <NameTitle
+          name={draft.name.trim() || template.name}
+          empty="Neues Training"
+          maxLength={80}
+          placeholder="z. B. Gym-Besuch"
+          {...nameAsk.title}
+          onRename={async (next) => {
+            commit({ name: next });
+            // "Speichern" asked for the name: it saves now, with the name just given.
+            if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+          }}
+        />
+      }
+      docTitle={name}
       back="/trainings"
       withTabBar={false}
       actions={
-        !isNew && (
-          <>
-            {headPin && <PinToggleButton pin={headPin} />}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Training löschen"
-              disabled={saving}
-              busy={active === 'delete'}
-              onClick={() => void run(remove, 'delete')}
-            >
-              <IconDelete className="text-destructive" aria-hidden />
-            </Button>
-          </>
-        )
+        <HeadMenu
+          label={`Aktionen für ${name}`}
+          size="page"
+          items={[
+            !isNew && headPin && { kind: 'pin', pin: headPin },
+            !isNew && {
+              kind: 'destructive',
+              label: 'Training löschen',
+              disabled: saving,
+              onSelect: remove,
+            },
+          ]}
+        />
       }
       footer={
         <Button
           size="lg"
-          disabled={!canSave || saving}
+          disabled={!canSubmit || saving}
           busy={active === 'save'}
-          onClick={() => void run(saveAndClose, 'save')}
+          onClick={() => (named ? void run(() => saveAndClose(), 'save') : nameAsk.ask())}
         >
           Speichern
         </Button>
@@ -332,17 +349,6 @@ function TrainingEditorForm({
         store={(p) => setTrainingDraftPhoto(db, template.id, p)}
         onChange={(photo) => commit({ photo })}
       />
-      <Section>
-        <SectionBody>
-          <TextField
-            label="Name"
-            maxLength={80}
-            value={draft.name}
-            placeholder={isNew ? 'z. B. Gym-Besuch' : undefined}
-            onChange={(name) => commit({ name })}
-          />
-        </SectionBody>
-      </Section>
       <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
         <ul className="divide-y divide-border/70">
           {draft.items.map((item, i) => {

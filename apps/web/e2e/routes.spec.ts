@@ -2,18 +2,30 @@ import { expect, type Page } from '@playwright/test';
 import { DIALOGS, ROUTES, type DialogName } from './routeList';
 import { DIALOG_CASES, inViewport, test, visit, type Theme } from './routeRun';
 import { rowEndViolations } from './rowEnds';
-import { contrastViolations, headOverlapViolations, smallTargets } from './tapTargets';
+import {
+  contrastViolations,
+  headActionViolations,
+  headClusterViolations,
+  headLineViolations,
+  headOverlapViolations,
+  smallTargets,
+} from './tapTargets';
 
 /**
  * The route run (plan 2026-12-designsystem-umstellung, section 7): every route of the router with the
  * seeded account and every listed dialog, in light and dark: no console errors, every control 44 px to
  * hit, text in contrast (axe), the end signs of the rows of a card on one line (`rowEnds.ts`), card
- * heads whose title, meta and icons never lie on each other (`headOverlapViolations`), no big `EmptyState` with an icon inside a card (rule 7 of section 7: lint cannot see it), nothing wider than the
- * screen. Runs on Chromium and WebKit (iPhone profiles).
+ * heads whose title, meta and icons never lie on each other (`headOverlapViolations`), page and card titles
+ * on one line (`headLineViolations`), head clusters whose icon areas touch (`headClusterViolations`), at most
+ * one action per head (`headActionViolations`), no big `EmptyState` with an icon inside a card (rule 7 of
+ * section 7: lint cannot see it), nothing wider than the screen. Runs on Chromium and WebKit (iPhone profiles).
  */
 
 async function problems(page: Page, theme: Theme, within?: string): Promise<string[]> {
   const out: string[] = [];
+  for (const h of await headLineViolations(page, within)) out.push(`${theme} ${h}`);
+  for (const h of await headClusterViolations(page, within)) out.push(`${theme} ${h}`);
+  for (const h of await headActionViolations(page, within)) out.push(`${theme} ${h}`);
   for (const t of await smallTargets(page, within)) out.push(`${theme} small target: ${t}`);
   for (const c of await contrastViolations(page, within)) out.push(`${theme} contrast: ${c}`);
   for (const r of await rowEndViolations(page, within)) out.push(`${theme} ${r}`);
@@ -22,19 +34,6 @@ async function problems(page: Page, theme: Theme, within?: string): Promise<stri
     emptyInCard: [...document.querySelectorAll('section [data-empty-state]')]
       .filter((e) => e.querySelector('svg'))
       .map((e) => e.textContent?.trim().slice(0, 40) ?? ''),
-    // The page title stays inside its header row: a long name wraps to two lines at most and is never
-    // cut at top and bottom (bug of 2026-12-20: three lines in the 56 px row of a logged meal's page).
-    title: [...document.querySelectorAll('header h1')].flatMap((h) => {
-      const r = h.getBoundingClientRect();
-      const row = h.parentElement!.getBoundingClientRect();
-      const line = parseFloat(getComputedStyle(h).lineHeight);
-      const lines = Math.round(r.height / line);
-      return r.top < row.top - 0.5 || r.bottom > row.bottom + 0.5 || lines > 2
-        ? [
-            `"${h.textContent?.trim().slice(0, 40)}" ${lines} lines, ${r.top}..${r.bottom} in ${row.top}..${row.bottom}`,
-          ]
-        : [];
-    }),
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
     // No scrollbar anywhere (plan 2026-12-tagebuch-koepfe, point 6): the global rule reaches the page.
@@ -43,7 +42,6 @@ async function problems(page: Page, theme: Theme, within?: string): Promise<stri
       : 'none',
   }));
   if (layout.scrollbar !== 'none') out.push(`${theme} the page draws a scrollbar: ${layout.scrollbar}`);
-  for (const t of layout.title) out.push(`${theme} page title cut: ${t}`);
   for (const e of layout.emptyInCard) out.push(`${theme} EmptyState with icon in a section: "${e}"`);
   if (layout.scrollWidth > layout.innerWidth)
     out.push(`${theme} wider than the screen: ${layout.scrollWidth} > ${layout.innerWidth}`);

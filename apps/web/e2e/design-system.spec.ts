@@ -4,6 +4,9 @@ import { rowEndViolations } from './rowEnds';
 import {
   animationsDone,
   contrastViolations,
+  headActionViolations,
+  headClusterViolations,
+  headLineViolations,
   headOverlapViolations,
   sliderValueViolations,
   smallTargets,
@@ -41,6 +44,10 @@ test('the gallery: every control 44 px to hit, every text in contrast, light and
   expect(await smallTargets(page)).toEqual([]);
   expect(await rowEndViolations(page)).toEqual([]);
   expect(await headOverlapViolations(page)).toEqual([]);
+  // One action per head, one line heads, the head cluster (plan 2026-12-koepfe-ein-menue, H1, H5, H6).
+  expect(await headActionViolations(page)).toEqual([]);
+  expect(await headLineViolations(page)).toEqual([]);
+  expect(await headClusterViolations(page)).toEqual([]);
   expect(await sliderValueViolations(page)).toEqual([]);
   for (const [label, cls] of THEMES) {
     await theme(page, label, cls);
@@ -53,8 +60,10 @@ test('the gallery: every control 44 px to hit, every text in contrast, light and
 const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = [
   // Menus and select lists.
   { name: 'Zwischenablage', role: 'button', within: '[data-slot=dropdown-menu-content]' },
-  // `DiaryCardMenu`.
-  { name: 'Aktionen für Frühstück', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  // `HeadMenu`: a full card head (a link item first), with the clipboard group, and with pin, edit, save and refresh.
+  { name: 'Kartenkopf Aktionen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  { name: 'Aktionen für den Tag', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  { name: 'Aktionen für Haferflocken', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Frühstück, Name ändern', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Mahlzeit wählen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Der Tag beginnt um', role: 'combobox', within: '[data-slot=select-content]' },
@@ -64,6 +73,8 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
     'Uhrzeit ändern',
     'Gewicht bearbeiten',
     'Eigener Name',
+    // `NameTitle`: "Umbenennen".
+    'Quark-Bowl, Name ändern',
     'Als Training speichern',
     'Als Meal speichern',
     'Neu analysieren',

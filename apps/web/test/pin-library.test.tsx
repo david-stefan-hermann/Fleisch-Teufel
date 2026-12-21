@@ -2,7 +2,6 @@ import { uuidv7 } from '@ft/shared';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PinMark } from '@/components/PinMark';
-import { PinToggleButton } from '@/components/PinToggleButton';
 import { RecordPhoto } from '@/components/RecordPhoto';
 import { SavedPicture } from '@/components/SavedPicture';
 import { UserDb } from '@/db/dexie';
@@ -102,22 +101,6 @@ describe('RecordPhoto', () => {
     const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
     fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg')] } });
     await waitFor(() => expect(toasts.error).toHaveLength(1));
-  });
-});
-
-describe('PinToggleButton', () => {
-  it('reports the state with aria-pressed and shows the Spinner while the toggle runs', async () => {
-    let finish!: () => void;
-    const onToggle = vi.fn(() => new Promise<void>((done) => (finish = done)));
-    render(<PinToggleButton pin={{ pinned: true, label: '„Hafer“ nicht mehr anpinnen', onToggle }} />);
-    const button = screen.getByRole('button', { name: 'Anpinnen' });
-    expect(button.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(button);
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true));
-    expect(button.querySelector('[data-slot=spinner]')).toBeTruthy();
-    await act(async () => finish());
-    expect((button as HTMLButtonElement).disabled).toBe(false);
-    expect(onToggle).toHaveBeenCalledOnce();
   });
 });
 

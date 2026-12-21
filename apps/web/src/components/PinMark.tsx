@@ -3,7 +3,7 @@ import { IconPinned } from '@/components/icons';
 /**
  * The mark of a pinned thing: the pin in `primary`, 16 px. A row shows it only through `RowTitle`, fixed
  * before the name; it is hidden from screen readers there, which hear ", angepinnt" after the name. A
- * sign, never a button: pinning happens by the swipe and the header pin (`PinToggleButton`).
+ * sign, never a button: pinning happens by the swipe and the pin item of a head's ⋯ (`HeadMenu`).
  */
 export function PinMark() {
   return (

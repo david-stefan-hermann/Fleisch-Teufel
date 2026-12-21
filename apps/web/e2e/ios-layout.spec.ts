@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { seedRoutes } from './routeSeed';
 import { mealHeadLink, openMealNameMenu } from './mealName';
 import { headOverlapViolations } from './tapTargets';
@@ -120,7 +120,6 @@ test.describe('375 px (iPhone mini and SE)', () => {
     const header = [
       slot.getByRole('link', { name: /, [\d.]+ kcal$/ }),
       slot.getByRole('button', { name: /^Aktionen für / }),
-      slot.getByRole('link', { name: /^Essen zu / }),
     ];
     for (const control of header) {
       const box = (await control.boundingBox())!;
@@ -219,7 +218,6 @@ test.describe('375 px (iPhone mini and SE)', () => {
     for (const control of [
       slot.getByRole('link', { name: /^Frühstück, / }),
       slot.getByRole('button', { name: 'Aktionen für Frühstück' }),
-      slot.getByRole('link', { name: 'Essen zu Frühstück eintragen' }),
     ]) {
       const b = (await control.boundingBox())!;
       expect(b.x).toBeGreaterThanOrEqual(card.x);
@@ -342,15 +340,23 @@ test('date and time fields keep their box', async ({ page }) => {
 });
 
 /**
- * The card heads of the diary at 390 px (plan 2026-12-tagebuch-koepfe, point 1): the training card with
- * every icon (footprints of an iPhone with the steps access, paste, ⋯, +) and the day's kcal, and a meal
- * card with a long name, the kcal link, paste, syringe, ⋯ and +. Title, meta and icons never lie on each
- * other and stay in the card (`headOverlapViolations`). The steps access and the bolus account are
+ * The card heads of the diary at 390 px (plan 2026-12-tagebuch-koepfe, point 1; 2026-12-koepfe-ein-menue,
+ * H1): the training card with every control (footprints of an iPhone with the steps access, the one ⋯) and
+ * the day's kcal, and a meal card with a long name, the kcal link, syringe and ⋯. Title, meta and icons
+ * never lie on each other and stay in the card (`headOverlapViolations`); each ⋯ opens by touch with its
+ * add item first and its paste item while something fits, inside the screen. The steps access and the bolus account are
  * answered by the test (the layout is the point, not the server's settings).
  */
 test.describe('390 px (iPhone 12 to 16)', () => {
   // The answers of the test reach the page only without the service worker in between (WebKit).
   test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+
+  /** A menu stays inside the 390 px screen. */
+  async function expectInScreen(page: Page, menu: Locator) {
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
 
   async function everyHeadIcon(page: Page) {
     await page.route('**/api/auth/me', async (route) => {
@@ -390,24 +396,36 @@ test.describe('390 px (iPhone 12 to 16)', () => {
     await page.getByRole('button', { name: 'Speichern' }).click();
     await expect(mealHeadLink(page, long)).toBeVisible();
 
-    // The training card with its clipboard: footprints, paste, ⋯, +.
-    await page.getByRole('button', { name: 'Aktionen für Training' }).click();
-    await page.getByRole('menuitem', { name: 'Kopieren' }).click();
+    // The training card with its clipboard: footprints and the one ⋯, its paste item after add.
+    await page.getByRole('button', { name: 'Aktionen für Training' }).tap();
+    await page.getByRole('menuitem', { name: 'Kopieren' }).tap();
     const training = page
       .locator('section')
       .filter({ has: page.getByRole('heading', { level: 2, name: 'Training' }) });
     await expect(training.getByRole('button', { name: 'Schritte abrufen' })).toBeVisible();
-    await expect(training.getByRole('button', { name: /ins Training eintragen$/ })).toBeVisible();
+    await expect(training.locator('[data-section-action] > *')).toHaveCount(2);
+    await training.getByRole('button', { name: 'Aktionen für Training' }).tap();
+    const items = page.getByRole('menu').getByRole('menuitem');
+    await expect(items.first()).toHaveText('Training eintragen');
+    // Paste right after add (no trainings yesterday, so no "Wie gestern eintragen" between them).
+    await expect(items.nth(1)).toHaveText(/^\s*„.*“ einfügen$/);
+    await expectInScreen(page, page.getByRole('menu'));
+    await page.keyboard.press('Escape');
     await training.scrollIntoViewIfNeeded();
     expect(await headOverlapViolations(page)).toEqual([]);
     await training.screenshot({ path: info.outputPath('training-head-390.png') });
 
-    // The meal with the long name and food in the clipboard: paste, syringe, ⋯, +.
-    await page.getByRole('button', { name: `Aktionen für ${long}` }).click();
-    await page.getByRole('menuitem', { name: 'Kopieren' }).click();
+    // The meal with the long name and food in the clipboard: syringe and the one ⋯ with the paste item.
+    await page.getByRole('button', { name: `Aktionen für ${long}` }).tap();
+    await page.getByRole('menuitem', { name: 'Kopieren' }).tap();
     const meal = page.locator('[data-meal]').filter({ has: mealHeadLink(page, long) });
-    await expect(meal.getByRole('button', { name: new RegExp(`^„${long}“ in `) })).toBeVisible();
     await expect(meal.getByRole('button', { name: `Bolus-Empfehlung für ${long}` })).toBeVisible();
+    await expect(meal.locator('[data-section-action] > *')).toHaveCount(2);
+    await meal.getByRole('button', { name: `Aktionen für ${long}` }).tap();
+    await expect(items.first()).toHaveText('Essen eintragen');
+    await expect(page.getByRole('menuitem', { name: `„${long}“ einfügen` })).toBeVisible();
+    await expectInScreen(page, page.getByRole('menu'));
+    await page.keyboard.press('Escape');
     await meal.scrollIntoViewIfNeeded();
     expect(await headOverlapViolations(page)).toEqual([]);
     await meal

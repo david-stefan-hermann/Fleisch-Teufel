@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconMeals } from '@/components/icons';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { ListPasteButton } from '@/features/more/ListPasteButton';
+import { ListPasteMenu } from '@/features/more/ListPasteMenu';
 import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, Page } from '@/components/Page';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -48,7 +48,7 @@ export function MealsPage() {
       title="Meals"
       back="/more"
       withTabBar={false}
-      actions={<ListPasteButton list="meals" />}
+      actions={<ListPasteMenu list="meals" />}
       footer={
         <Button
           size="lg"

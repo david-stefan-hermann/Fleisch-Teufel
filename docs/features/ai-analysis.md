@@ -34,7 +34,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing anything
   live in `ai/pricing.ts`. Budget, rate limit and error mapping are shared with the assistant (`ai/admit.ts`,
   `aiGate(deps)`).
 - Queue items send `requestId` (uuidv7): the server answers a repeated key with the stored `response` (or waits for
-  the running call) instead of paying again. ↻ gets a new key, "Wiederholen" keeps it.
+  the running call) instead of paying again. „Neu analysieren“ gets a new key, "Wiederholen" keeps it.
 
 ## Label reading
 
@@ -50,24 +50,30 @@ Every image is compressed before it is stored or sent:
 ## The review
 
 - `ReviewStep.tsx`. The review shows the photos as `PhotoStrip`; "+" adds more (`addQueuePhotos`), X removes one;
-  photos not in `analyzedPhotoIds` carry "Neu" and wait for ↻ (no automatic re-analysis).
-- The hint stays editable (`HintField`, below). ↻ calls `reanalyze` (the same queue item, all its photos, one more
+  photos not in `analyzedPhotoIds` carry "Neu" and wait for „Neu analysieren“ (no automatic re-analysis).
+- The hint stays editable (`HintField`, below). „Neu analysieren“ (⋯) calls `reanalyze` (the same queue item, all its photos, one more
   Claude call; asks first when `draftChanged`). While it runs the review stays visible but locked; a failed run keeps
   the old result.
 - While no ingredient is a fat (`isFatFood`, `features/ai/fatSuggestion.ts`) the review offers "+ Öl 10 g" /
   "+ Butter 10 g" (photo apps miss about 30 g fat per meal); candidates show "N× eingetragen".
 - The red trash of an ingredient removes its row with undo (`useRemoveWithUndo`, as in the meal editor): toast
-  „„…“ entfernt“, undo puts the row back at its place in the current draft; logging and a finished ↻ (the review
+  „„…“ entfernt“, undo puts the row back at its place in the current draft; logging and a finished re-analysis (the review
   remounts) close the toast. The last row can go too: the list is empty, "Zutat hinzufügen" stays, "Summe" goes, and
-  "Eintragen" and the save icon are disabled. The empty state "Kein Essen erkannt" (with "Neues Foto" and
+  "Eintragen" and the save item are disabled. The empty state "Kein Essen erkannt" (with "Neues Foto" and
   "Hinweis ergänzen") belongs to an analysis that found nothing (`result.items` empty), never to an emptied list.
 - An ingredient's head swipes like every row (`useRowSwipe().reviewRow`): right copies the row at its grams (an
   estimate with its values, without food id), a rest and a pull pins the chosen food. An estimated candidate
   (`est:…`) pins by saving an own food (brand "KI-Schätzung", `pinCreating`), which replaces the candidate in the
   stored draft; the form takes that change over from the live item (`takeCandidates`), amounts stay.
-- The head is [↻] [save] [`HeaderMealPicker`]: the save icon is `IconSaveForReuse` "Als Meal speichern", once saved
-  as a live meal `IconSaved` „„<Name>“ aktualisieren“ (no colour of its own; the rule of the group pages); the picker
-  is the diary meal it logs into, last in the head as on the camera page (no "Mahlzeit" field in the content); a pick is written into the draft (`meal`, `diaryMealId`). The footer
+- The title is the dish name as `NameTitle` ("Foto-Meal" while empty): a tap renames it in the draft (`mealName`),
+  the name of the group or the saved meal it logs. Logging with an attached saved meal still renames that meal to it.
+- The head is [`HeaderMealPicker`] [⋯ "Aktionen für <Name>"]; the ⋯ holds "Neu analysieren" (after a change to
+  the ingredients it asks first, `ReanalyzeDialog`) and the save item: `IconSaveForReuse` "Als Meal speichern", for
+  items taken from a live meal that differ from it now `IconSaved` „„<Name>“ aktualisieren“ (the saved meal's name: the
+  update takes the ingredients and keeps that name, as on the group page), none when they equal it
+  (`reviewMatchesMeal`, the rule of the group pages, `test/save-offer-twin.test.tsx`); the picker is the diary meal it
+  logs into, left of the ⋯ as on every page that logs (no "Mahlzeit" field in the content); a pick is written into the
+  draft (`meal`, `diaryMealId`). While an analysis runs the picker and the items are disabled. The footer
   "Eintragen" (exactly the word of every footer that logs) is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
   item in one transaction (also used by `logDeferred`); it returns null when the item is gone. When the analysis was
   started to correct entries already logged (`AiQueueItem.replaces`, from the assistant), `logReview` deletes those
@@ -78,7 +84,7 @@ Every image is compressed before it is stored or sent:
 
 `HintField` (`components/HintField.tsx`, on `TextAreaField compact`): label and count built in, `onChange(text)`, one
 line growing to about six, Enter is a new line, at most `MAX_HINT_LENGTH` (1 000, as on the server), `HintCount` near
-the limit. Used in the photo preview, the review and the group editor's ↻ dialog.
+the limit. Used in the photo preview, the review and the group editor's „Neu analysieren“ dialog.
 
 ## Waiting analyses
 
@@ -91,6 +97,9 @@ the limit. Used in the photo preview, the review and the group editor's ↻ dial
 - Once analysed, `logDeferred` (`features/ai/queue.ts`, only inside the serialized queue run, so never twice) logs it
   as a normal group with all photos (first candidate, the model's grams) and removes it from the queue; changes go
   through the diary group editor.
+- The diary group editor analyses too, aligned with the review, not merged with it (H3): "Analysieren" (no photo:
+  the photo sheet first) or "Neu analysieren" in its ⋯ replace the ingredients of its draft, stored only with
+  "Änderungen übernehmen"; no cost line there and no analysis in the meal editor ([`diary.md`](diary.md)).
 - An analysis the person waited for still opens the review, and one without any usable item stays a normal review
   (toast: under "Analysen"; the list on the food page is "Offene Analysen").
 

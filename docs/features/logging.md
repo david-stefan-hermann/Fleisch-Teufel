@@ -1,8 +1,8 @@
 # Logging food: the add menu, the food page, quick entry, the camera and search targets
 
 Food is logged from one page, "Essen eintragen" (`/photo`): a camera for plate photos and barcodes, with buttons to
-type values ("Eingeben") or search ("Suchen"). The tab bar's "+" opens a sheet that decides day and meal; a meal's
-own "+" goes straight to the food page for that meal. The same search and editors can also add to a saved meal, an
+type values ("Eingeben") or search ("Suchen"). The tab bar's "+" opens a sheet that decides day and meal; "Essen
+eintragen" in a meal's ⋯ goes straight to the food page for that meal. The same search and editors can also add to a saved meal, an
 AI review or a diary group instead of the diary ("into" targets).
 
 Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/` or `docs/`. The AI side of an
@@ -20,15 +20,20 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
     `DayNote`, and the diary of yesterday opens afterwards);
   - else `dm: 'new'`, a new meal with the next name.
   - Waiting analyses count like entries. On another day than today the youngest entry made for that day counts.
-- The "+" of a meal always wins.
+- "Essen eintragen" of a meal (its ⋯) always wins.
 
 ## The food page `/photo`
 
-- No header icons. The right end of its header names the meal (`components/HeaderMealPicker.tsx`: name and time, or
+- No other head actions. The right end of its header names the meal (`components/HeaderMealPicker.tsx`: name and time, or
   "Neu"). A tap opens a dropdown with the meals of the day and "Neue Mahlzeit" with the name it would get; it applies
   to everything the page does (photo, form, search, barcode), and the choice is written into the URL of the step that
-  shows (`replace`). The same picker stands at the right end of the head of the food search (`/add`) and the AI
-  review; the pages behind them (`/food`, `/entry`, "Meal eintragen") show none and log into the meal of their URL.
+  shows (`replace`). The same picker stands at the right end of the head of the food search (`/add`), and left of
+  the ⋯ on the AI review, the food page, "Meal eintragen", `/entry` and `/quick-add` (plan
+  `2026-12-koepfe-ein-menue.md`, H7): on the food page and "Meal eintragen" a pick goes into the URL
+  (`useMealPickInUrl`, `replace`) and changes where this log lands; on `/entry` and `/quick-add` it moves the entry
+  on "Änderungen übernehmen" (`updateFoodEntry` / `saveQuickEntry` with a `MealRef`: `prepareMealTarget` before the
+  transaction, `placeMovedEntry` inside). No picker with `into`, none on the diary group page and none on `/entry` or
+  `/quick-add` of a part of a group (a group moves only as a whole, by dragging its row).
 - Every footer button that logs reads exactly "Eintragen" (camera form, food page, "Meal eintragen", the review,
   "Training eintragen", the sport page): no kcal, no meal name. Every footer that adds to a meal, a diary group, an
   analysis or a training (`into`) reads exactly "Hinzufügen". "Speichern und eintragen" (a new own food) and the edit
@@ -65,16 +70,16 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `userPrompt`; the review shows what the AI found).
 - "Analysieren" is missing only when the AI is off on the server; offline the description is queued. The review
   replaces the form step in the history.
-- `/quick-add` only edits a quick entry (same fields, full text, "Änderungen übernehmen", no analysis; the entry stays
-  in its meal). Without `entryId` it redirects to `/photo?form=1`. Its head is [pin] [trash]: the pin
-  (`PinToggleButton`, `entryPin`) saves the entry as an own food and pins it, as the diary row's swipe; an entry that
+- `/quick-add` only edits a quick entry (same fields, full text, "Änderungen übernehmen", no analysis; the head's
+  picker moves it to another meal). Without `entryId` it redirects to `/photo?form=1`. Its head is [picker] [⋯
+  Anpinnen, separator, "Eintrag löschen"]: the pin item (`entryPin`) saves the entry as an own food and pins it, as the diary row's swipe; an entry that
   is no quick entry any more (pinned here or elsewhere) redirects to its food page `/entry/$entryId`.
 - Copies of a quick entry keep the note (`entryToItem`: clipboard, "Wie gestern", suggestions); ingredients of a meal
   or group never carry one.
 
 ## Camera
 
-- The taps that open `/photo` (add sheet tile, meal "+") call `warmUpCamera()` (`components/cameraWarmup.ts`) before
+- The taps that open `/photo` (add sheet tile, "Essen eintragen" of a meal's ⋯) call `warmUpCamera()` (`components/cameraWarmup.ts`) before
   navigating, so iOS starts the camera during the page change. The scanner takes the stream with `takeWarmStream()`
   (both ask with `cameraConstraints()`); an unused stream stops after 3 s.
 - Otherwise the camera never runs without a visible picture (keeping it alive was rejected).
@@ -98,8 +103,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   diary (`lib/into.ts`; return via `rememberIntoStart`/`returnFromInto`).
 - On `/meals/$mealId`, `MealLogView` adds the saved meal's kept, scaled ingredients one by one via
   `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft`; the meal being edited is not listed.
-- The header pin (`PinToggleButton`) of `/food/$foodId` and of "Meal eintragen" stays with a target: it pins the
-  food or the meal for the searches and adds nothing.
+- With a target `/food/$foodId` and "Meal eintragen" show no picker and no "Bearbeiten"; the item "Anpinnen" of
+  their ⋯ stays: it pins the food or the meal for the searches and adds nothing.
 - `into=training:<id>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
   router accepts them only on `/exercise` and `/sport`, the food search parses with `parseFoodInto`.
 - AI review state lives in `aiQueue.draft`; the open review is `/photo?review=`.

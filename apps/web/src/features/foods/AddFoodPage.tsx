@@ -18,7 +18,7 @@ import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
 import { foodItem } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
-import { applyLogTarget, mealIdOf, type MealPick } from '@/db/diaryMeals';
+import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
 import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft, mealItem } from '@/db/mealDraft';
@@ -55,7 +55,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 import { ApiError, OfflineError } from '@/lib/api';
 import { fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
 import { parseFoodInto, type FoodInto } from '@/lib/into';
-import { prepareFlowTarget } from '@/lib/logFlow';
+import { prepareFlowTarget, useMealPickInUrl } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { aiItemOf } from '@/features/meals/MealLogView';
 import { SearchField } from '@/components/SearchField';
@@ -283,12 +283,7 @@ export function AddFoodPage() {
     });
   };
   /** The diary meal picked in the header: into the URL (replace), so every row links on with it. */
-  const pickMeal = (pick: MealPick) =>
-    void navigate({
-      search: (s) => ({ ...s, meal: pick.meal, dm: pick.dm }),
-      replace: true,
-      resetScroll: false,
-    });
+  const pickMeal = useMealPickInUrl();
   const searchEverywhere = () =>
     void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
 

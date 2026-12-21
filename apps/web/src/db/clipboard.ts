@@ -83,6 +83,8 @@ export interface TrainingPart {
   templateId: string | null;
   /** Parts with the same mark were logged together (a saved training) and are pasted together again. */
   group: string | null;
+  /** The package's own name (`exerciseEntries.groupName`), kept on pasting; missing in older copies. */
+  groupName?: string | null;
 }
 
 /** Copied trainings: a single one, or the activities of a saved training logged together. */
@@ -208,6 +210,7 @@ export function trainingParts(entries: readonly ExerciseEntry[]): TrainingPart[]
       auto: isAutoTrainingKcal(e),
       templateId: e.templateId ?? null,
       group: row.kind === 'group' ? row.groupId : null,
+      groupName: row.kind === 'group' ? (row.entries.find((g) => g.groupName)?.groupName ?? null) : null,
     })),
   );
 }
@@ -246,7 +249,7 @@ export function copiesOf(parts: readonly TrainingPart[], weightKg: number): Trai
       kcal: p.auto ? trainingKcal(p.met, weightKg, p.minutes) : p.kcal,
       note: p.note,
       templateId: p.templateId,
-      ...(p.group && { group: p.group }),
+      ...(p.group && { group: p.group, groupName: p.groupName ?? null }),
     }));
 }
 

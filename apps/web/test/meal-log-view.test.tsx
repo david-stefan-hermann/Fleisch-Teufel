@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { headItem, headItems } from './headMenu';
 
 // The view reads the session, goals and the router through hooks; the test hands them in and
 // captures what would be logged and which toasts were shown or dismissed.
@@ -22,9 +23,12 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 vi.mock('@/lib/logFlow', () => ({
   useReturnToDiary: () => vi.fn(async () => {}),
+  useMealPickInUrl: () => vi.fn(),
   prepareFlowTarget: vi.fn(async () => ({ date: '2026-12-19', meal: 1, diaryMealId: null })),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
+// The target picker is held by `log-target-twin`; here the head's ⋯ alone.
+vi.mock('@/components/HeaderMealPicker', () => ({ HeaderMealPicker: () => null }));
 vi.mock('@/features/meals/logMeal', () => ({ logItems: (...args: unknown[]) => logItems(...(args as [])) }));
 vi.mock('@/lib/notify', () => ({
   notify: Object.assign(vi.fn(), {
@@ -97,14 +101,12 @@ describe('MealLogView', () => {
 
   it('pins the meal in the header; an ingredient row copies the amount the view would log', async () => {
     view();
-    fireEvent.click(await screen.findByRole('button', { name: 'Anpinnen' }));
+    fireEvent.click(await headItem('Anpinnen'));
     // The toast follows the write and the pressed state the live query: neither is there the moment the
     // pin can be read from the table (under load that gap flaked this test), so each is waited for.
     await vi.waitFor(() => expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt'));
     expect((await testDb.pins.get('p:meal:m1'))?.deleted).toBe(false);
-    await vi.waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true'),
-    );
+    await vi.waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
     // Half the amount: the copy takes the scaled ingredient.
     const field = screen.getByLabelText('Gegessen gesamt');
     fireEvent.change(field, { target: { value: '150' } });

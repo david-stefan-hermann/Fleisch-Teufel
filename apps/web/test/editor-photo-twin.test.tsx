@@ -177,8 +177,10 @@ async function editorFlow(opts: {
 }) {
   await screen.findByRole('button', { name: 'Foto aufnehmen' });
   const empty = photoBlock(opts.name);
-  // The second card holds the name field: the photo comes first.
-  const nameAfterPhoto = !!within(cards()[1]!).queryByLabelText('Name');
+  // The name is the page title (`NameTitle`), no field in the page: the photo is the first card.
+  const nameInHead =
+    !!within(screen.getByRole('banner')).queryByRole('button', { name: /, Name ändern$/ }) &&
+    !screen.queryByLabelText('Name');
   const cleanAtStart = saveButton().disabled;
 
   await pick();
@@ -214,7 +216,7 @@ async function editorFlow(opts: {
     photo: photo && { bytes: isBytes(photo.bytes), type: photo.type, uploaded: photo.uploaded },
     kv: (await sessionDb.kv.get(opts.kvKey)) ?? null,
   };
-  return { empty, nameAfterPhoto, cleanAtStart, picked, pending, removed, saved };
+  return { empty, nameInHead, cleanAtStart, picked, pending, removed, saved };
 }
 
 describe('the meal editor and the training editor: one photo block', () => {
@@ -237,7 +239,7 @@ describe('the meal editor and the training editor: one photo block', () => {
 
     const expected = {
       empty: { buttons: ['Foto aufnehmen', 'Aus Mediathek'], photo: null },
-      nameAfterPhoto: true,
+      nameInHead: true,
       cleanAtStart: true,
       picked: { buttons: ['Foto ändern', 'Foto entfernen'], photo: 'IMG' },
       pending: { bytes: true, type: 'image/jpeg', dirty: true },

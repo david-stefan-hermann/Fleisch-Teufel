@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renameTo } from './rename';
 
 // The own food editor guards unsaved changes like the meal and training editors: a router blocker
 // that holds only a changed form, and `DiscardDialog` with "Weiter bearbeiten", "Verwerfen",
@@ -42,11 +43,14 @@ vi.mock('@tanstack/react-router', () => ({
   },
 }));
 vi.mock('@/components/Page', () => ({
-  Page: ({ children, footer }: { children: ReactNode; footer?: ReactNode }) => (
-    <main>
-      {children}
-      {footer}
-    </main>
+  Page: ({ children, footer, title }: { children: ReactNode; footer?: ReactNode; title?: ReactNode }) => (
+    <>
+      <header>{title}</header>
+      <main>
+        {children}
+        {footer}
+      </main>
+    </>
   ),
   PageMeta: () => null,
   Section: ({ children, title }: { children: ReactNode; title?: string }) => (
@@ -84,17 +88,17 @@ describe('CustomFoodPage discard dialog', () => {
     expect(leave()).toBe(false);
   });
 
-  it('an untouched new food leaves without a question, a typed name asks', () => {
+  it('an untouched new food leaves without a question, a given name asks', async () => {
     params.id = 'new';
     render(<CustomFoodPage />);
     expect(leave()).toBe(false);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Omas Kuchen' } });
+    await renameTo('Omas Kuchen');
     expect(leave()).toBe(true);
   });
 
-  it('a changed food asks on leaving, not when only its URL changes', () => {
+  it('a changed food asks on leaving, not when only its URL changes', async () => {
     render(<CustomFoodPage />);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Magerquark 0,2 %' } });
+    await renameTo('Magerquark 0,2 %');
     expect(leave()).toBe(true);
     expect(
       shouldBlock({ current: { pathname: '/custom-food/f1' }, next: { pathname: '/custom-food/f1' } }),
@@ -103,7 +107,7 @@ describe('CustomFoodPage discard dialog', () => {
 
   it('shows the dialog when blocked; "Verwerfen" leaves without saving', async () => {
     const view = render(<CustomFoodPage />);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Magerquark neu' } });
+    await renameTo('Magerquark neu');
     blocker.status = 'blocked';
     view.rerender(<CustomFoodPage />);
     const dialog = await screen.findByRole('dialog');
@@ -116,7 +120,7 @@ describe('CustomFoodPage discard dialog', () => {
 
   it('"Speichern" in the dialog saves, then leaves', async () => {
     const view = render(<CustomFoodPage />);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Magerquark neu' } });
+    await renameTo('Magerquark neu');
     blocker.status = 'blocked';
     view.rerender(<CustomFoodPage />);
     const dialog = await screen.findByRole('dialog');
@@ -129,7 +133,8 @@ describe('CustomFoodPage discard dialog', () => {
 
   it('offers no "Speichern" while the form holds a refused value', async () => {
     const view = render(<CustomFoodPage />);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '' } });
+    // The name cannot be emptied any more (the dialog refuses it): a refused barcode instead.
+    fireEvent.change(screen.getByLabelText('Barcode (optional)'), { target: { value: '12' } });
     blocker.status = 'blocked';
     view.rerender(<CustomFoodPage />);
     const dialog = await screen.findByRole('dialog');

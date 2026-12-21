@@ -8,9 +8,8 @@ import {
   targetsForDate,
   uuidv7,
 } from '@ft/shared';
-import { Link, useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete, IconEdit } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -21,7 +20,8 @@ import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { NumberField } from '@/components/NumberField';
-import { PinToggleButton } from '@/components/PinToggleButton';
+import { HeadMenu } from '@/components/HeadMenu';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,7 +37,7 @@ import { TextField } from '@/components/Field';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
-import { mealIdOf } from '@/db/diaryMeals';
+import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { addItemToGroupDraft, groupEntries, groupName, readGroupDraft } from '@/db/groupDraft';
 import { entryPin, foodPin } from '@/db/pins';
@@ -50,7 +50,7 @@ import { editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
 import { today } from '@/lib/day';
 import { goBackOr } from '@/lib/history';
 import { formatInto, openTarget, parseFoodInto, returnFromInto, type FoodInto } from '@/lib/into';
-import { prepareFlowTarget, useReturnToDiary } from '@/lib/logFlow';
+import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
 import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft } from './foodLogDraft';
 
 /** Handles both `/food/$foodId` (new entry) and `/entry/$entryId` (edit). */
@@ -232,10 +232,16 @@ function FoodLogEditor({
   const portions = useMemo(() => portionsFor(food, customPortions), [food, customPortions]);
   const date = entry?.date ?? defaultDate ?? todayNow;
   const targets = targetsForDate(goals ?? [], date);
-  // A new entry goes into the diary meal of the URL, chosen before (`/photo`, `/add`, `/scan`); an edited
-  // entry stays in its meal (moving it is the diary's drag).
+  // A new entry goes into the diary meal of the URL (chosen before on `/photo`, `/add`, `/scan`, or here in
+  // the head: the pick goes into the URL). An edited entry stays in its meal unless the head's picker
+  // chose another one: "Änderungen übernehmen" then moves it there (as a drag in the diary would).
   const meal = defaultMeal ?? 0;
   const dm = defaultDm;
+  const pickMeal = useMealPickInUrl();
+  const entryMeal: MealPick | null = entry ? { meal: entry.meal, dm: mealIdOf(entry) } : null;
+  const [move, setMove] = useState<MealPick | null>(null);
+  const pickMove = (pick: MealPick) =>
+    setMove(entryMeal && pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   const [amount, setAmount] = useState<Amount>({ portion: initial.portion, quantity: initial.quantity });
   const [portionDialog, setPortionDialog] = useState(false);
 
@@ -308,7 +314,7 @@ function FoodLogEditor({
       nutrients,
     };
     if (entry) {
-      await updateFoodEntry(db, entry, fields, null);
+      await updateFoodEntry(db, entry, fields, move && { date: entry.date, ...move });
       notify.success('Änderungen übernommen');
       if (food.id) await rememberFood(db, food);
       // Back to where the entry was opened (diary, meal page, expanded group).
@@ -358,53 +364,51 @@ function FoodLogEditor({
         </Button>
       }
       actions={
-        headPin || food.source === 'custom' || food.source === 'off' || entry ? (
-          <>
-            {headPin && <PinToggleButton pin={headPin} />}
-            {/* A database product with wrong values: an own copy takes its place (scan and search prefer it). */}
-            {food.source === 'off' && food.id && !entry && (
-              <Button variant="ghost" size="icon" asChild>
-                <Link
-                  to="/custom-food/$id"
-                  params={{ id: 'new' }}
-                  search={{ copy: food.id, date, meal, dm, ...(into ? { into: formatInto(into) } : {}) }}
-                  aria-label="Werte korrigieren"
-                >
-                  <IconEdit aria-hidden />
-                </Link>
-              </Button>
-            )}
-            {food.source === 'custom' && food.id && (
-              <Button variant="ghost" size="icon" asChild>
-                {/* Edits the food, not the entry; the unsaved form state survives the way there and back. */}
-                <Link
-                  to="/custom-food/$id"
-                  params={{ id: food.id }}
-                  search={{ from: 'food' }}
-                  aria-label="Lebensmittel bearbeiten"
-                  onClick={() => {
+        <>
+          {/* The diary meal this logs into, or the entry's meal (a pick moves it on "Änderungen
+              übernehmen"); adding to a meal, a review or a group involves none (H7), and a part of a
+              group has none either: a group moves only as a whole, by dragging its row. */}
+          {!into && !entry?.groupId && (
+            <HeaderMealPicker
+              date={date}
+              meal={entry ? (move ?? entryMeal!).meal : meal}
+              dm={entry ? (move ?? entryMeal!).dm : dm}
+              disabled={saving}
+              onChange={entry ? pickMove : pickMeal}
+            />
+          )}
+          <HeadMenu
+            label={`Aktionen für ${food.name}`}
+            size="page"
+            items={[
+              // A database product with wrong values: an own copy takes its place (scan and search prefer it).
+              food.source === 'off' &&
+                !!food.id &&
+                !entry && {
+                  kind: 'edit',
+                  label: 'Werte korrigieren',
+                  link: {
+                    to: '/custom-food/$id',
+                    params: { id: 'new' },
+                    search: { copy: food.id, date, meal, dm, ...(into ? { into: formatInto(into) } : {}) },
+                  },
+                },
+              // Edits the food, not the entry; the unsaved form state survives the way there and back.
+              food.source === 'custom' &&
+                !!food.id && {
+                  kind: 'edit',
+                  label: 'Bearbeiten',
+                  link: { to: '/custom-food/$id', params: { id: food.id }, search: { from: 'food' } },
+                  onSelect: () => {
                     const { pathname, state } = router.state.location;
                     stashFoodLogDraft(pathname, state.__TSR_key, { portion: effectivePortion, quantity });
-                  }}
-                >
-                  <IconEdit aria-hidden />
-                </Link>
-              </Button>
-            )}
-            {entry && (
-              <Button
-                variant="ghost"
-                size="icon"
-                disabled={saving}
-                busy={active === 'delete'}
-                onClick={() => void run(remove, 'delete')}
-                aria-label="Eintrag löschen"
-              >
-                <IconDelete className="text-destructive" aria-hidden />
-              </Button>
-            )}
-          </>
-        ) : undefined
+                  },
+                },
+              headPin && { kind: 'pin', pin: headPin },
+              entry && { kind: 'destructive', label: 'Eintrag löschen', disabled: saving, onSelect: remove },
+            ]}
+          />
+        </>
       }
     >
       {/* The day this goes to (or the entry is on) when it is not today; an ingredient has no day. */}

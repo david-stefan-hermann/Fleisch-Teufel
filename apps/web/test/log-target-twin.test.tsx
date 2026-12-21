@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb, type AiQueueItem } from '@/db/dexie';
 import { prepareMealTarget, readDay } from '@/db/diaryMeals';
-import { logFoodEntry, saveTraining } from '@/db/entries';
+import { logFoodEntry, logQuickEntry, saveTraining } from '@/db/entries';
 import { saveRecord } from '@/db/write';
 import { PhotoPage } from '@/features/ai/PhotoPage';
 import { ResultEditor } from '@/features/ai/ReviewStep';
@@ -12,16 +12,20 @@ import { SportPage } from '@/features/exercise/SportPage';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
+import { QuickAddPage } from '@/features/foods/QuickAddPage';
+import { settledMenu } from './headMenu';
 import { MealLogView } from '@/features/meals/MealLogView';
 
 /**
  * Twins of logging (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, F, F1 to F5; owner: "the same
  * kind of thing looks and behaves the same"):
  *
- * - The diary meal a flow logs into is chosen at the right end of the page head with `HeaderMealPicker`,
- *   on the camera page (`/photo`, also its form "Eingeben"), the food search (`/add`) and the AI review.
- *   The pages behind them (food page `/food`, "Meal eintragen") show no picker and no "Mahlzeit" field:
- *   they log into the meal of their URL, which the search carries on in every row's link. Adding to a
+ * - The diary meal a page logs into shows in its head with `HeaderMealPicker` (plan
+ *   `2026-12-koepfe-ein-menue.md`, H7), left of the ⋯ or last when it is alone: the camera page (`/photo`,
+ *   also its form "Eingeben"), the food search (`/add`), the food page (`/food`), "Meal eintragen" and the
+ *   AI review. A pick changes the target of this log (the URL with replace, the review's draft); the
+ *   search carries it on in every row's link. On `/entry` and `/quick-add` it shows the entry's meal and a
+ *   pick moves the entry there on "Änderungen übernehmen". Never a "Mahlzeit" field in a card. Adding to a
  *   meal, a diary group or an analysis (`into`) involves no diary meal; trainings have none.
  * - Every footer button that logs reads exactly "Eintragen" (no kcal, no meal name): food page, "Meal
  *   eintragen", "Training eintragen", the sport page, the AI review, the camera form.
@@ -274,26 +278,60 @@ const pages = {
 };
 
 describe('the target diary meal is chosen at the right end of the head, before the pages that log', () => {
-  it('the camera page, the food search and the AI review: the picker is the last control of the head', async () => {
-    const placed: Record<string, boolean> = {};
+  it('camera page, search, food page, "Meal eintragen" and review: the picker in the head, left of the ⋯ or last', async () => {
+    const placed: Record<string, string> = {};
     for (const [name, open] of [
       ['photo', pages.photo],
       ['search', () => pages.search()],
+      ['food', () => pages.food()],
+      ['mealLog', () => pages.mealLog()],
       ['review', pages.review],
     ] as const) {
       await open();
       await waitFor(() => expect(picker()).not.toBeNull(), LIVE);
-      placed[name] = headEnd() === picker() && document.querySelector('header')!.contains(picker());
+      const controls = [...document.querySelector('header h1')!.parentElement!.querySelectorAll('button, a')];
+      const at = controls.indexOf(picker()!);
+      const after = controls[at + 1]?.getAttribute('aria-label') ?? '';
+      placed[name] =
+        headEnd() === picker()
+          ? 'last'
+          : after.startsWith('Aktionen für ') && at === controls.length - 2
+            ? 'menu'
+            : '?';
+      // Never a "Mahlzeit" field in a card.
+      expect(screen.queryByText('Mahlzeit', { exact: true })).toBeNull();
       cleanup();
     }
-    expect(placed).toEqual({ photo: true, search: true, review: true });
+    expect(placed).toEqual({ photo: 'last', search: 'last', food: 'menu', mealLog: 'menu', review: 'menu' });
   });
 
-  it('the food page, "Meal eintragen", "Training eintragen" and the sport page show no picker and no "Mahlzeit" field', async () => {
+  it('the food page of an own food and "Meal eintragen": the same ⋯ ("Bearbeiten", "Anpinnen"); an entry adds delete', async () => {
+    const menuOf = async () => {
+      const header = await screen.findByRole('banner');
+      await waitFor(() => expect(header.querySelector('[aria-label^="Aktionen für "]')).not.toBeNull(), LIVE);
+      return settledMenu(header, /^Aktionen für /);
+    };
+    pages.food();
+    const food = await menuOf();
+    cleanup();
+    await pages.mealLog();
+    const mealLog = await menuOf();
+    cleanup();
+    const egg = (await sessionDb.foodEntries.toArray())[0]!;
+    route.params = { entryId: egg.id };
+    route.search = {};
+    render(<FoodLogPage />);
+    const entry = await menuOf();
+    expect(food).toEqual(mealLog);
+    expect(food.map((r) => r.text)).toEqual(['Bearbeiten', 'Anpinnen']);
+    // A BLS food has nothing to edit; its entry: the pin, a separator and the red delete.
+    expect(entry.map((r) => r.text)).toEqual(['Anpinnen', undefined, 'Eintrag löschen']);
+    expect(entry[2]!.red).toBe(true);
+  });
+
+  it('"Training eintragen" and the sport page show no picker and no "Mahlzeit" field', async () => {
     const shown: Record<string, boolean> = {};
     for (const [name, open, ready] of [
-      ['food', () => pages.food(), 'Proteinriegel'],
-      ['mealLog', () => pages.mealLog(), 'Zutaten'],
       ['trainingLog', pages.trainingLog, 'Aktivitäten'],
       ['sport', () => pages.sport(), 'Eintragen'],
     ] as const) {
@@ -306,7 +344,7 @@ describe('the target diary meal is chosen at the right end of the head, before t
         screen.queryByRole('combobox') !== null;
       cleanup();
     }
-    expect(shown).toEqual({ food: false, mealLog: false, trainingLog: false, sport: false });
+    expect(shown).toEqual({ trainingLog: false, sport: false });
   });
 
   it('adding to a meal, a group or an analysis (`into`) has no picker; the search is then "Zutat hinzufügen"', async () => {
@@ -331,6 +369,29 @@ describe('the target diary meal is chosen at the right end of the head, before t
       () => expect(picker()?.getAttribute('aria-label')).toBe('Mahlzeit: Mittagessen, 19:00'),
       LIVE,
     );
+  });
+
+  it('the search shows the picker on every way into it: dm new, a meal id, a stale id, another day, none (H7)', async () => {
+    const shown: Record<string, string | null> = {};
+    for (const [name, dm] of [
+      ['new', 'new'],
+      ['meal', day.lunch],
+      ['stale', 'gibt-es-nicht'],
+      ['otherDay', 'dm_2026-01-01_1'],
+      ['none', undefined],
+    ] as const) {
+      pages.search({ dm });
+      await waitFor(() => expect(picker()).not.toBeNull(), LIVE);
+      shown[name] = picker()!.getAttribute('aria-label');
+      cleanup();
+    }
+    expect(shown).toEqual({
+      new: 'Mahlzeit: Abendessen, Neu',
+      meal: 'Mahlzeit: Mittagessen, 19:00',
+      stale: expect.stringMatching(/^Mahlzeit: /),
+      otherDay: expect.stringMatching(/^Mahlzeit: /),
+      none: expect.stringMatching(/^Mahlzeit: /),
+    });
   });
 
   it('a pick on the search goes into its URL, and every row links on with it', async () => {
@@ -369,6 +430,106 @@ describe('the pages behind the picker log into the meal of their URL', () => {
     pages.food();
     fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }, LIVE));
     await waitFor(async () => expect(await inMeal(day.lunch)).toEqual(['Ei', 'Proteinriegel']));
+  });
+
+  /** Picks a meal in the head's picker by the start of its name. */
+  async function pick(name: RegExp) {
+    await waitFor(() => expect(picker()).not.toBeNull(), LIVE);
+    fireEvent.pointerDown(picker()!, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name }));
+  }
+
+  it('the food page and "Meal eintragen": a pick in the head goes into the URL and logs there', async () => {
+    const { rerender } = pages.food();
+    await pick(/^Frühstück/);
+    await waitFor(() => expect(route.navigations).toHaveLength(1));
+    expect(route.search).toMatchObject({ date: DAY, meal: 0, dm: day.breakfast });
+    rerender(<FoodLogPage />);
+    await waitFor(() => expect(picker()?.getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/), LIVE);
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(async () => expect(await inMeal(day.breakfast)).toEqual(['Ei', 'Proteinriegel']));
+    cleanup();
+
+    route.search = { date: DAY, meal: 1, dm: day.lunch };
+    route.navigations = [];
+    await pages.mealLog();
+    await pick(/^Frühstück/);
+    await waitFor(() => expect(route.navigations).toHaveLength(1));
+    expect(route.search).toMatchObject({ meal: 0, dm: day.breakfast });
+  });
+
+  it('`/entry` and `/quick-add`: the entry\'s meal in the head, a pick moves it on "Änderungen übernehmen"', async () => {
+    const egg = (await sessionDb.foodEntries.toArray()).find((e) => e.diaryMealId === day.lunch)!;
+    route.params = { entryId: egg.id };
+    route.search = {};
+    render(<FoodLogPage />);
+    await waitFor(
+      () => expect(picker()?.getAttribute('aria-label')).toBe('Mahlzeit: Mittagessen, 19:00'),
+      LIVE,
+    );
+    await pick(/^Frühstück/);
+    // Nothing moves before "Änderungen übernehmen"; the URL stays.
+    await waitFor(() => expect(picker()?.getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/), LIVE);
+    expect(route.navigations).toEqual([]);
+    expect((await sessionDb.foodEntries.get(egg.id))!.diaryMealId).toBe(day.lunch);
+    fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' }));
+    await waitFor(async () =>
+      expect((await sessionDb.foodEntries.get(egg.id))!.diaryMealId).toBe(day.breakfast),
+    );
+    expect((await sessionDb.foodEntries.get(egg.id))!.meal).toBe(0);
+    cleanup();
+
+    const target = await prepareMealTarget(sessionDb, { date: DAY, meal: 1, dm: day.lunch });
+    const quick = await logQuickEntry(
+      sessionDb,
+      DAY,
+      { meal: 1, text: 'Kaffee', kcal: 40, proteinG: null, carbsG: null, fatG: null },
+      target,
+    );
+    route.search = { entryId: quick };
+    render(<QuickAddPage />);
+    await waitFor(
+      () => expect(picker()?.getAttribute('aria-label')).toBe('Mahlzeit: Mittagessen, 19:00'),
+      LIVE,
+    );
+    await pick(/^Frühstück/);
+    await waitFor(() => expect(picker()?.getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/), LIVE);
+    expect((await sessionDb.foodEntries.get(quick))!.diaryMealId).toBe(day.lunch);
+    fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' }));
+    await waitFor(async () =>
+      expect((await sessionDb.foodEntries.get(quick))!.diaryMealId).toBe(day.breakfast),
+    );
+    // The values stay as typed.
+    expect((await sessionDb.foodEntries.get(quick))!.nutrients).toMatchObject({ ENERCC: 40 });
+  });
+
+  it('`/entry` and `/quick-add` of a part of a group show no picker: a group moves only as a whole', async () => {
+    const egg = (await sessionDb.foodEntries.toArray()).find((e) => e.diaryMealId === day.lunch)!;
+    await sessionDb.foodEntries.update(egg.id, { groupId: 'g1', groupName: 'Bowl' });
+    route.params = { entryId: egg.id };
+    route.search = {};
+    render(<FoodLogPage />);
+    await screen.findByRole('button', { name: 'Änderungen übernehmen' }, LIVE);
+    await screen.findByRole('button', { name: /^Aktionen für / }, LIVE);
+    // The picker of a loose entry shows once the day's meals are read; give that read its time.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(picker()).toBeNull();
+    cleanup();
+
+    const target = await prepareMealTarget(sessionDb, { date: DAY, meal: 1, dm: day.lunch });
+    const quick = await logQuickEntry(
+      sessionDb,
+      DAY,
+      { meal: 1, text: 'Kaffee', kcal: 40, proteinG: null, carbsG: null, fatG: null },
+      target,
+    );
+    await sessionDb.foodEntries.update(quick, { groupId: 'g1', groupName: 'Bowl' });
+    route.search = { entryId: quick };
+    render(<QuickAddPage />);
+    await screen.findByRole('button', { name: /^Aktionen für / }, LIVE);
+    // The picker of a loose entry shows once the day's meals are read; give that read its time.
+    await new Promise((r) => setTimeout(r, 400));
+    expect(picker()).toBeNull();
   });
 
   it('"Meal eintragen"', async () => {

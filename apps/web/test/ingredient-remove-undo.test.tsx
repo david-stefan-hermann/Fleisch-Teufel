@@ -1,4 +1,5 @@
 import { uuidv7, type AiAnalysisResult, type Food, type Meal, type MealItem } from '@ft/shared';
+import { closeMenu, headItem, itemDisabled } from './headMenu';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb, type AiQueueItem } from '@/db/dexie';
@@ -270,9 +271,8 @@ describe('AI review', () => {
     expect(screen.getByRole('button', { name: 'Zutat hinzufügen' })).toBeTruthy();
     expect(screen.queryByText('Summe')).toBeNull();
     expect(logButton().disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'Als Meal speichern' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    expect(itemDisabled(await headItem('Als Meal speichern'))).toBe(true);
+    await closeMenu();
     await waitFor(async () => expect((await sessionDb.aiQueue.get(localId))!.draft!.rows).toEqual([]));
 
     // A stored draft without rows opens the same way.

@@ -9,8 +9,14 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 ## Saved meals
 
-- "Neues Meal" on `/meals` (`startNewMeal`): a draft with `isNew`, no record until "Speichern" with a name and an
-  ingredient; left without input it is dropped.
+- The name of a meal, a training and an own food is the page title (`NameTitle`, plan 2026-12-koepfe-ein-menue, H4):
+  a tap opens "Umbenennen" and writes the name into the draft (the form for an own food); there is no name field in
+  the content. "Speichern" of a record without a name opens the same dialog worded "Meal speichern" / "Training
+  speichern" / "Lebensmittel speichern" (`useNameAsk`, `hooks/useNameAsk.ts`); its confirm takes the name and saves,
+  "Abbrechen" stores nothing. A pasted copy keeps its name and saves at once. The save of `DiscardDialog` is off for
+  a record without a name (`test/name-title-twin.test.tsx`).
+- "Neues Meal" on `/meals` (`startNewMeal`): a draft with `isNew`, no record until "Speichern" with an ingredient
+  (the name is asked then); left without input it is dropped.
 - `/meals/$mealId` with `date` and `meal` logs (`MealLogView`, the photo on top as `SavedPicture size="hero"`): a swipe
   (the X behind the row, `leftKind="leaveOut"`) or the X at its end leaves an ingredient out of this entry only
   (`useRemoveWithUndo`, toast „„…“ entfernt“ with undo), the last one too: the list is then empty, the cards
@@ -19,14 +25,14 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   food. While an ingredient is left out, the head of "Zutaten" shows `IconRestore` "Zutaten wiederherstellen" (also
   on an emptied list): it brings every left out ingredient back at its place, the total amount stays, the removal
   toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig"; no footnote names what is left out. Its head is
-  [pin] [pencil] (`PinToggleButton` pins the meal), no save icon: the meal is saved, the pencil changes it (the twin of
-  "Training eintragen", `test/log-views-twin.test.tsx`). It logs into the diary meal of its URL (`date`, `meal`,
-  `dm`), chosen on the food search with `HeaderMealPicker`; the page has no meal picker and no "Mahlzeit" field (to
-  log elsewhere, go back one step to `/add`). The card "Menge" holds only `TotalAmount`. The footer reads exactly
+  [`HeaderMealPicker`] [⋯ "Bearbeiten", "Anpinnen"], no save item: the meal is saved, "Bearbeiten" changes it (the
+  twin of "Training eintragen", which has no picker, `test/log-views-twin.test.tsx`). It logs into the diary meal of
+  its URL (`date`, `meal`, `dm`), carried on from the food search; a pick in its head changes that meal in the URL
+  (`useMealPickInUrl`); no "Mahlzeit" field. With `into` neither picker nor "Bearbeiten", only "Anpinnen". The card "Menge" holds only `TotalAmount`. The footer reads exactly
   "Eintragen" (no kcal, no meal name; the sum stands in "Nährwerte"), with `into` exactly "Hinzufügen"; a meal of
   0 kcal that has parts stays loggable (`test/log-target-twin.test.tsx`). Without `date`/`meal` the page edits (`MealEditor`, its
-  photo card `DraftPhoto`, the same as the training editor's). The editor's head is [pin] [trash] for a stored meal
-  and empty for a new one, as the training and own food editors (`test/editor-heads-twin.test.tsx`): the pin acts at
+  photo card `DraftPhoto`, the same as the training editor's). The editor's head is a ⋯ [Anpinnen, separator, "Meal löschen"] for a
+  stored meal and empty for a new one, as the training and own food editors (`test/editor-heads-twin.test.tsx`): the pin acts at
   once with the toast of every pin (a record of `pins`, never the draft), so "Verwerfen" keeps it. A saved meal's picture in lists is
   `SavedPicture kind="meal"` (named "Meal").
 - `/meals`: pinned first, then by name (as `/trainings`); the order settles when the page opens
@@ -34,10 +40,10 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
 - `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; no
   left swipe (deleting is in the editor).
-- Duplicating (the twin of `/trainings`, one piece `ListPasteButton`, `test/saved-lists-paste-twin.test.tsx`): while
-  the clipboard holds something the list takes, its page head shows the paste icon (`IconPaste` in `text-primary`,
-  as the diary's paste in a page head), named „„<Name>“ als neues Meal einfügen“ / „„<Name>“ als neues Lebensmittel
-  einfügen“. `/meals` takes a copied group or diary meal (`mealSource`, the rule of "Als Meal speichern"), never a
+- Duplicating (the twin of `/trainings`, one piece `ListPasteMenu`, `test/saved-lists-paste-twin.test.tsx`): while
+  the clipboard holds something the list takes, its page head shows a ⋯ ("Aktionen für Meals" / "Aktionen für Eigene
+  Lebensmittel") with one item (`IconPaste`), „„<Name>“ als neues Meal einfügen“ / „„<Name>“ als neues Lebensmittel
+  einfügen“; otherwise the head has no ⋯. `/meals` takes a copied group or diary meal (`mealSource`, the rule of "Als Meal speichern"), never a
   single entry or a training; `/custom-foods` one entry of a food with an id (`ownFoodSource`: BLS, Open Food Facts
   or own; an own food deleted since takes no paste, `ownFoodSourceGone`, so the copy never opens an empty form),
   never a quick entry, an estimate or a training. A tap opens the "new" editor prefilled under the same
@@ -74,6 +80,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 ## Own food editor
 
+- The name is the title (`NameTitle`, rule above); the brand keeps its field. "Speichern" shows a refused value's
+  error first, then asks for a missing name.
 - `NutrientEditor` (the same layout as the breakdown, fields instead of numbers) on the pure form logic in
   `features/foods/customFoodForm.ts`.
 - kcal follow the macros with the EU label formula (`kcalFromMacrosEu`: 4/4/9 plus 2 kcal per g of fibre; the macro
@@ -90,6 +98,6 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   refused value. Saving and deleting leave without asking. A removed portion has its own undo ("„…“ gelöscht").
 - A copy (`?copy=<id>`: "Werte korrigieren" of a product, or pasted on `/custom-foods`) opens prefilled with the
   badge „Kopie von „<Name>““ for any source; only an Open Food Facts product brings its barcode.
-- Head: [pin] [trash] for a stored food (`PinToggleButton` with `foodPin`, at once with the toast of every pin,
+- Head: a ⋯ [Anpinnen, separator, "Lebensmittel löschen"] for a stored food (the pin item with `foodPin`, at once with the toast of every pin,
   independent of "Speichern" and of leaving without saving), nothing for a new one; the twin of the meal and training
   editors (`test/editor-heads-twin.test.tsx`).

@@ -1,6 +1,6 @@
 import { today } from './day';
-import { useRouter } from '@tanstack/react-router';
-import { knowsMeal, prepareMealTarget, type LogTarget, type MealRef } from '@/db/diaryMeals';
+import { useNavigate, useRouter } from '@tanstack/react-router';
+import { knowsMeal, prepareMealTarget, type LogTarget, type MealPick, type MealRef } from '@/db/diaryMeals';
 import type { UserDb } from '@/db/dexie';
 import { setDiaryFocus, type DiaryFocus } from '@/features/diary/diaryScroll';
 import type { IndexedHistory } from './history';
@@ -174,4 +174,19 @@ export function useReturnToDiary(): (opts: Parameters<typeof returnToDiary>[1]) 
       },
       opts,
     );
+}
+
+/**
+ * The pick of a page's `HeaderMealPicker` into its URL (`meal`, `dm`, with replace), the one way of every
+ * page that logs food (the search, the food page, "Meal eintragen"): back and the following pages keep it.
+ */
+export function useMealPickInUrl(): (pick: MealPick) => void {
+  const navigate = useNavigate();
+  return (pick) =>
+    void navigate({
+      to: '.',
+      search: (s: Record<string, unknown>) => ({ ...s, meal: pick.meal, dm: pick.dm }),
+      replace: true,
+      resetScroll: false,
+    });
 }
