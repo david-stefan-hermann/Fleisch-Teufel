@@ -842,17 +842,30 @@ describe('sync', () => {
     // A bolus of the first panel (one check for all rows) has no glucose row.
     const { glucose: _, ...firstPanel } = bolus;
     const older = { ...meal, id: uuidv7(), date: '2026-12-06', slot: 2, bolus: firstPanel };
+    // The class and the glucose row that came with later rules.
+    const high = {
+      ...bolus,
+      rules: 6,
+      kind: 'protein',
+      leadMin: 10,
+      nowPct: 100,
+      extendedMin: 0,
+      glucose: 'high',
+    };
+    const newer = { ...meal, id: uuidv7(), date: '2026-12-22', bolus: high };
     const r = await alice.post('/api/sync/push', {
       records: [
         { table: 'diaryMeals', data: meal },
         { table: 'diaryMeals', data: tooEarly },
         { table: 'diaryMeals', data: older },
+        { table: 'diaryMeals', data: newer },
       ],
     });
     expect(r.json.rejected.map((x: { id: string }) => x.id)).toEqual([tooEarly.id]);
     const { changes } = await pullAll(alice);
     expect(changes.find((x) => x.data.id === meal.id)?.data.bolus).toEqual(bolus);
     expect(changes.find((x) => x.data.id === older.id)?.data.bolus).toEqual({ ...firstPanel, glucose: null });
+    expect(changes.find((x) => x.data.id === newer.id)?.data.bolus).toEqual(high);
   });
 
   it('refuses a fixed meal id that does not fit its day and index', async () => {

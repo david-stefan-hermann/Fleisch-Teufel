@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from analysis import KIND_LABEL, ROW_LABEL, ClockCheck, Evaluated, Row, hints, table
+from analysis import KIND_LABEL, ClockCheck, Evaluated, Row, hints, table
 
 TZ = ZoneInfo("Europe/Berlin")
 
@@ -122,8 +122,8 @@ def render(evaluated: list[Evaluated], clocks: ClockCheck, since: str, until: st
             flags.append("ohne Haken")
         if b and not e.clock_ok:
             flags.append("Uhr verdächtig")
-        if shown.get("glucose"):
-            flags.append(f"Zeile {ROW_LABEL[shown['glucose']]}")
+        if e.marked_row:
+            flags.append(f"Zeile {e.marked_row}")
         if e.judged and e.judged.row_fits is False:
             flags.append("Zeile passt nicht zum G7")
         if e.judged:

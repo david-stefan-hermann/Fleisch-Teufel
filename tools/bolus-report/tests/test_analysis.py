@@ -21,9 +21,12 @@ from analysis import (
     dst_changes,
     evaluate,
     glucose_metrics,
+    glucose_row,
     hints,
     judge,
     match_meals,
+    row_label,
+    row_lead,
     table,
 )
 from render import render
@@ -31,6 +34,7 @@ from render import render
 TZ = ZoneInfo("Europe/Berlin")
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=TZ).timestamp()
 RULES = {1: {"lowMmol": 3.9, "steadyFromMmol": 5.6, "cappedLeadMin": 5}}
+RULES_V6 = {"lowMmol": 4.3, "steadyFromMmol": 5.6, "cappedLeadMin": 5, "highFromMmol": 8, "highLeadMin": 15}
 FATTY = {
     "rules": 1,
     "kind": "fatty",
@@ -204,6 +208,42 @@ class TestFollowed:
         assert judge(low, after, None, True, RULES[1], []).lead_ok
         assert judge(low, after, None, True, RULES[1], []).row_fits is None
 
+    def test_the_high_row_of_version_6(self):
+        b = Bolus(id=1, at=T0 - 15 * MIN, carbs=40)
+
+        def at(mgdl, rate=0.0):
+            return glucose_metrics(b.at, flat(b.at - HOUR, mgdl=mgdl, rate=rate), [], [])
+
+        high = meal(advice={**NORMAL, "rules": 6, "glucose": "high"}, confirmed=T0)
+        j = judge(high, b, at(180), True, RULES_V6, [])
+        assert j.lead_ok and j.row_fits
+        late = Bolus(id=2, at=T0 - 8 * MIN, carbs=40)
+        assert judge(high, late, None, True, RULES_V6, []).lead_ok is False
+        # Falling or at most 8,0 mmol/l another row fits.
+        assert judge(high, b, at(180, rate=-1.5), True, RULES_V6, []).row_fits is False
+        assert judge(high, b, at(140), True, RULES_V6, []).row_fits is False
+        # Without a marked row the G7 decides; a split bolus stays direct.
+        assert judge(meal(advice={**NORMAL, "rules": 6}, confirmed=T0), b, at(180), True, RULES_V6, []).lead_ok
+        split = meal(advice={**FATTY, "rules": 6, "glucose": "high"}, confirmed=T0)
+        assert judge(split, b, None, True, RULES_V6, []).lead_ok is False
+        assert judge(split, Bolus(id=3, at=T0, carbs=65), None, True, RULES_V6, []).lead_ok
+
+    def test_older_rules_have_no_high_row(self):
+        assert glucose_row(12.0, 0.0, RULES[1]) == "steady"
+        assert glucose_row(12.0, 0.0, RULES_V6) == "high"
+        assert row_lead("high", 10, 0, RULES[1]) == 10
+
+    def test_the_rows_are_named_after_their_rules(self):
+        rows = ("low", "falling", "steady")
+        assert [row_label(r, RULES[1]) for r in rows] == ["unter 3,9", "3,9 bis 5,6 oder fallend", "über 5,6"]
+        assert [row_label(r, RULES_V6) for r in (*rows, "high")] == [
+            "unter 4,3",
+            "4,3 bis 5,6 oder fallend",
+            "5,6 bis 8,0",
+            "über 8,0",
+        ]
+        assert row_label("high", RULES[1])
+
     def test_no_lead_without_the_check_or_with_a_suspect_clock(self):
         b = Bolus(id=1, at=T0 - 10 * MIN, carbs=40)
         assert judge(meal(), b, None, True, RULES[1], []).lead_min is None
@@ -243,3 +283,11 @@ class TestReport:
         text = render(evaluated, clocks, "2026-12-10", "2026-12-21", T0)
         assert "| Normal | v1 | ja | 11 | 10 Min. |" in text
         assert "zu wenig Daten" in text
+
+    def test_the_marked_high_row_stands_in_the_appendix(self):
+        m = meal(advice={**NORMAL, "rules": 6, "kind": "protein", "glucose": "high"}, confirmed=T0)
+        rules = {**RULES, 6: RULES_V6}
+        evaluated, clocks = evaluate([m], [], [], [], [], [], rules, T0 - HOUR, T0 + HOUR)
+        text = render(evaluated, clocks, "2026-12-22", "2026-12-22", T0)
+        assert "Zeile über 8,0" in text
+        assert "| Eiweißreich v6 |" in text

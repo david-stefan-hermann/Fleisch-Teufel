@@ -25,6 +25,7 @@ CARB_TOLERANCE_PCT = 0.30  # pump carbs vs meal carbs: 30 % or 15 g, the larger
 CARB_TOLERANCE_G = 15
 CLOCK_WINDOW = 5  # meals in a window of the clock check
 CLOCK_JUMP_MIN = 45  # a window's median this far from the overall median is a clock offset
+MAX_LEAD_MIN = 15  # `MAX_BOLUS_LEAD_MIN` of the app
 LEAD_TOLERANCE_MIN = 5  # "followed": lead within 5 min
 NOW_PCT_TOLERANCE = 10  # share given at once within 10 percentage points
 DURATION_TOLERANCE_MIN = 30  # extended duration within 30 min
@@ -270,11 +271,23 @@ def automatic_insulin(start: float, end: float, boluses: list[Bolus], basal: lis
 # ---------- followed ----------
 
 
-ROW_LABEL = {"low": "unter 3,9", "falling": "3,9 bis 5,6 oder fallend", "steady": "über 5,6"}
+def row_label(row: str, rules_glucose: dict) -> str:
+    """The row as the panel names it under these rules ("high" exists from version 6)."""
+    low, steady = (f"{rules_glucose[k]:.1f}".replace(".", ",") for k in ("lowMmol", "steadyFromMmol"))
+    high_from = rules_glucose.get("highFromMmol")
+    high = None if high_from is None else f"{high_from:.1f}".replace(".", ",")
+    if row == "low":
+        return f"unter {low}"
+    if row == "falling":
+        return f"{low} bis {steady} oder fallend"
+    if row == "steady":
+        return f"über {steady}" if high is None else f"{steady} bis {high}"
+    return "hoch" if high is None else f"über {high}"
 
 
 def glucose_row(start_mmol: float | None, start_rate: float | None, rules_glucose: dict) -> str | None:
-    """The glucose row ("low", "falling", "steady") that fit at the bolus by the G7; None without a value."""
+    """The glucose row ("low", "falling", "steady", from version 6 "high") that fit at the bolus by the G7; None
+    without a value."""
     if start_mmol is None:
         return None
     if start_mmol < rules_glucose["lowMmol"]:
@@ -282,14 +295,19 @@ def glucose_row(start_mmol: float | None, start_rate: float | None, rules_glucos
     falling = start_rate is not None and start_rate <= FALLING_MGDL_PER_MIN
     if start_mmol <= rules_glucose["steadyFromMmol"] or falling:
         return "falling"
-    return "steady"
+    high_from = rules_glucose.get("highFromMmol")
+    return "high" if high_from is not None and start_mmol > high_from else "steady"
 
 
-def row_lead(row: str, lead: float, rules_glucose: dict) -> float | None:
+def row_lead(row: str, lead: float, extended_min: float, rules_glucose: dict) -> float | None:
     """The lead of a glucose row (None: eat first). Rows as in the app's panel (`bolusGlucoseLead`)."""
     if row == "low":
         return None
-    return min(lead, rules_glucose["cappedLeadMin"]) if row == "falling" else lead
+    if row == "falling":
+        return min(lead, rules_glucose["cappedLeadMin"])
+    if row == "high" and extended_min == 0:
+        return min(rules_glucose.get("highLeadMin", lead), MAX_LEAD_MIN)
+    return lead
 
 
 def expected_lead(
@@ -301,7 +319,7 @@ def expected_lead(
     row = shown.get("glucose") or glucose_row(start_mmol, start_rate, rules_glucose)
     if row is None:
         return ("unbekannt", lead)
-    return (ROW_LABEL[row], row_lead(row, lead, rules_glucose))
+    return (row_label(row, rules_glucose), row_lead(row, lead, shown.get("extendedMin", 0), rules_glucose))
 
 
 @dataclass
@@ -393,6 +411,7 @@ class Evaluated:
     clock_ok: bool = True
     metrics: Metrics | None = None
     judged: Followed | None = None
+    marked_row: str | None = None  # the glucose row the start was marked with, as the panel named it
     marks: list[str] = field(default_factory=list)
 
 
@@ -418,13 +437,15 @@ def evaluate(
     for meal in meals:
         ev = Evaluated(meal, matches[meal.id])
         bolus = ev.match.bolus
+        rules = rules_glucose.get((meal.shown or {}).get("rules", 1), rules_glucose[1])
+        if (meal.shown or {}).get("glucose"):
+            ev.marked_row = row_label(meal.shown["glucose"], rules)
         if bolus is not None:
             ev.clock_ok = not clocks.is_suspect(bolus.at) and not (
                 meal.confirmed_at is not None and clocks.is_suspect(meal.confirmed_at)
             )
             ev.metrics = glucose_metrics(bolus.at, cgm, boluses, basal)
-            version = (meal.shown or {}).get("rules", 1)
-            ev.judged = judge(meal, bolus, ev.metrics, ev.clock_ok, rules_glucose.get(version, rules_glucose[1]), cgm)
+            ev.judged = judge(meal, bolus, ev.metrics, ev.clock_ok, rules, cgm)
             ev.marks = confounders(meal, bolus, meals, boluses, trainings)
         out.append(ev)
     return out, clocks
@@ -480,10 +501,11 @@ def table(evaluated: list[Evaluated], with_marks: bool) -> list[Row]:
     return rows
 
 
-KIND_ORDER = ["pizza", "fatty", "fast", "slow", "normal"]
+KIND_ORDER = ["pizza", "fatty", "protein", "fast", "slow", "normal"]
 KIND_LABEL = {
     "pizza": "Pizza-Typ",
     "fatty": "Fettig oder eiweißreich",
+    "protein": "Eiweißreich",
     "fast": "Schnell",
     "slow": "Langsam",
     "normal": "Normal",

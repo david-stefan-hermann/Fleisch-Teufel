@@ -1,3 +1,4 @@
+import { currentBolusRules, today } from '@ft/shared';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const PASSWORD = 'e2e-password-123';
@@ -69,7 +70,17 @@ test('bolus advice: syringe, panel, a glucose row sets the time, "geändert", sw
   await expect(card.getByText('direkt', { exact: true }).first()).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('bolus-panel.png') });
 
-  await card.getByRole('button', { name: /^Essbeginn bei über 5,6/ }).click();
+  // The rows of the rules that apply on the browser's app day (from version 6 a fourth one for a high start).
+  const now = await page.evaluate(() => {
+    const d = new Date();
+    return [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()] as const;
+  });
+  const high = currentBolusRules(today(new Date(...now))).glucose.highFromMmol !== undefined;
+  const marks = card.getByRole('button', { name: /^Essbeginn bei / });
+  await expect(marks).toHaveCount(high ? 4 : 3);
+  await card
+    .getByRole('button', { name: high ? /^Essbeginn bei 5,6 bis 8,0/ : /^Essbeginn bei über 5,6/ })
+    .click();
   const toast = page.getByText(/^Bolus eingetragen, \d\d:\d\d$/);
   await expect(toast).toBeVisible();
   const time = (await toast.textContent())!.slice(-5);
@@ -92,7 +103,7 @@ test('bolus advice: syringe, panel, a glucose row sets the time, "geändert", sw
     .click();
   await expect(card.getByText('Gespeichert: 95 g KH · direkt vorher · 70/30 über 3 Std.')).toBeVisible();
   await expect(card.getByText('111 g')).toBeVisible();
-  await expect(card.getByRole('button', { name: /^Essbeginn bei / })).toHaveCount(3);
+  await expect(marks).toHaveCount(high ? 4 : 3);
   await card
     .getByRole('button', { name: /^Bolus/ })
     .first()

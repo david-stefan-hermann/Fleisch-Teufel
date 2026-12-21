@@ -14,19 +14,29 @@ import { UserDb } from '@/db/dexie';
 import { saveRecord } from '@/db/write';
 import { DiaryDnd } from '@/features/diary/DiaryDnd';
 import { MealCard } from '@/features/diary/MealCard';
-import { today } from '@/lib/day';
+import { setDayStartHour } from '@/lib/day';
 
 const features = { bolus: true };
 let sessionDb: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb, useFeatures: () => features }));
 vi.mock('@/features/diary/PendingAnalysisRow', () => ({ PendingAnalysisRow: () => null }));
+/** The app's today in these tests (rules version 6), whatever the calendar says; only `Date` is faked. */
+let DATE = '';
+function setToday(date: string) {
+  DATE = date;
+  vi.setSystemTime(new Date(`${date}T12:30:00`));
+}
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  setDayStartHour(null);
+  setToday('2026-12-22');
   sessionDb = new UserDb(`bolus-ui-${uuidv7()}`);
   features.bolus = true;
 });
-afterEach(() => cleanup());
-
-const DATE = today();
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 async function logEntry(name: string, nutrients: Record<string, number>, foodId: string | null = null) {
   return saveRecord(sessionDb, 'foodEntries', {
@@ -56,6 +66,7 @@ async function logEntry(name: string, nutrients: Record<string, number>, foodId:
 }
 
 const PIZZA = { ENERCC: 780, PROT625: 27, FAT: 47, CHO: 70 };
+const BREAD = { ENERCC: 280, PROT625: 9, FAT: 5, CHO: 50 };
 
 /** The card of the day's only meal; `rerender` reads the day again like the live query does. */
 async function renderMeal(): Promise<{ rerender: () => Promise<void> }> {
@@ -106,15 +117,16 @@ describe('bolus advice of a diary meal', () => {
     expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
     expect(within(panel).getByText('halbe KH')).toBeTruthy();
 
-    // The three glucose rows mark the start, the highest glucose first; the notes below them do not.
+    // The four glucose rows mark the start, the highest glucose first; the notes below them do not.
     const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
     expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Essbeginn bei über 5,6 und gleich oder steigend: direkt',
+      'Essbeginn bei über 8,0 und gleich oder steigend: direkt',
+      'Essbeginn bei 5,6 bis 8,0 und gleich oder steigend: direkt',
       'Essbeginn bei 4,3 bis 5,6 oder fallend: direkt',
       'Essbeginn bei unter 4,3: erst essen, bolen ab 5,6 oder steigend',
     ]);
 
-    fireEvent.click(marks[1]!);
+    fireEvent.click(marks[2]!);
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus?.kind).toBe('pizza'));
     const record = (await readDay(sessionDb, DATE))[0]!;
     expect(record.bolus!.glucose).toBe('falling');
@@ -131,14 +143,14 @@ describe('bolus advice of a diary meal', () => {
     await logEntry('Pizza Margherita', PIZZA, 'bls:X912033');
     const live = await renderMeal();
     fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Essbeginn bei über 5,6/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Essbeginn bei 5,6 bis 8,0/ }));
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
     await live.rerender();
     // Unchanged: the frozen values, the marked row checked, nothing to tap.
     fireEvent.click(await screen.findByRole('button', { name: /^Bolus ?70 g KH/ }));
     expect(screen.queryByRole('button', { name: /^Essbeginn bei / })).toBeNull();
     const check = screen.getByRole('img', { name: 'Essbeginn' });
-    expect(check.closest('dl > div')!.textContent).toContain('über 5,6');
+    expect(check.closest('dl > div')!.textContent).toContain('5,6 bis 8,0');
     expect(screen.queryByText('geändert')).toBeNull();
 
     await logEntry('Apfelschorle', { CHO: 16 });
@@ -147,7 +159,46 @@ describe('bolus advice of a diary meal', () => {
     expect(screen.getByText('Gespeichert: 70 g KH · direkt vorher · 70/30 über 3 Std.')).toBeTruthy();
     // The figure and its unit are two nodes of one `Stat`.
     expect(screen.getByText((_, el) => el?.tagName === 'DD' && el.textContent === '86\u00a0g')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: /^Essbeginn bei / })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^Essbeginn bei / })).toHaveLength(4);
+  });
+
+  it('a tap on the high row stores it, and its frozen panel checks that row', async () => {
+    await logEntry('Brot', BREAD);
+    const live = await renderMeal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Essbeginn bei über 8,0 und gleich oder steigend: 15 Min.' }),
+    );
+    await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
+    expect((await readDay(sessionDb, DATE))[0]!.bolus).toMatchObject({
+      rules: 6,
+      kind: 'normal',
+      glucose: 'high',
+      leadMin: 10,
+    });
+    await live.rerender();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Bolus ?50 g KH · 15 Min\. vorher · sofort/ }),
+    );
+    const row = screen.getByRole('img', { name: 'Essbeginn' }).closest('dl > div')!;
+    expect(row.textContent).toContain('über 8,0');
+    expect(row.textContent).toContain('15 Min.');
+    expect(screen.getByText('Bolus 33 % kleiner')).toBeTruthy();
+    expect(screen.queryByText('Sport später')).toBeNull();
+  });
+
+  it('the day before the new rules keeps the three rows of version 4', async () => {
+    setToday('2026-12-21');
+    await logEntry('Brot', BREAD);
+    await renderMeal();
+    fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
+    const marks = screen.getAllByRole('button', { name: /^Essbeginn bei / });
+    expect(marks.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Essbeginn bei über 5,6 und gleich oder steigend: 10 Min.',
+      'Essbeginn bei 4,3 bis 5,6 oder fallend: höchstens 5 Min.',
+      'Essbeginn bei unter 4,3: erst essen, bolen ab 5,6 oder steigend',
+    ]);
+    expect(screen.queryByText(/^Sport/)).toBeNull();
   });
 
   it('below 10 g of carbs there is no syringe, and none without the feature', async () => {

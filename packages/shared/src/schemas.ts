@@ -282,11 +282,14 @@ export const foodEntrySchema = z.object({
 });
 export type FoodEntry = z.infer<typeof foodEntrySchema>;
 
-/** Classes of the bolus rules (`bolus.ts`), first match wins in this order. */
-export const BOLUS_KINDS = ['pizza', 'fatty', 'fast', 'slow', 'normal'] as const;
+/** Classes of the bolus rules; `bolusAdvice` (`bolus.ts`) holds the order they are checked in. */
+export const BOLUS_KINDS = ['pizza', 'fatty', 'fast', 'slow', 'normal', 'protein'] as const;
 
-/** The glucose row the person marked the meal's start with: under 3,9; 3,9 to 5,6 or falling; above 5,6. */
-export const BOLUS_GLUCOSE = ['low', 'falling', 'steady'] as const;
+/**
+ * The glucose row the person marked the meal's start with: low, near the lower end or falling, above that, and
+ * high (only from rules version 6). The limits in mmol/l belong to the rules version (`BolusRules.glucose`).
+ */
+export const BOLUS_GLUCOSE = ['low', 'falling', 'steady', 'high'] as const;
 
 /** A confirmed bolus advice of a diary meal (`diaryMeals.bolus`); see `bolus.ts`. */
 export const diaryMealBolusSchema = z.object({

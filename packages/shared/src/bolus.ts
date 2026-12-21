@@ -29,8 +29,10 @@ export interface BolusRules {
   minCarbsG: number;
   /** Pizza type: fat above `fatG` and protein above `proteinG` (both). */
   pizza: { fatG: number; proteinG: number };
-  /** Fatty or protein rich: fat above `fatG` or protein above `proteinG`. */
-  fatty: { fatG: number; proteinG: number };
+  /** Fatty or protein rich: fat above `fatG` or protein above `proteinG` (null: protein does not count here). */
+  fatty: { fatG: number; proteinG: number | null };
+  /** Protein rich (from version 5): protein above `proteinG`, checked after pizza and fatty. */
+  protein?: { proteinG: number };
   /** Fast or slow once more than this share of the meal's carbs comes from such foods. */
   speedShare: number;
   /** A drink meal once more than this share of the carbs comes from drinks. */
@@ -49,13 +51,26 @@ export interface BolusRules {
   /**
    * Rows by glucose (mmol/l): below `lowMmol` eat first; up to `steadyFromMmol` or falling at most `cappedLeadMin`.
    * `lowBolusFromMmol` (from version 2): after eating first, bolus once rising or above this value.
+   * `highFromMmol` (from version 6): above it and not falling a row of its own (`high`) with the lead `highLeadMin`;
+   * without it there is no such row.
    */
-  glucose: { lowMmol: number; steadyFromMmol: number; cappedLeadMin: number; lowBolusFromMmol?: number };
+  glucose: {
+    lowMmol: number;
+    steadyFromMmol: number;
+    cappedLeadMin: number;
+    lowBolusFromMmol?: number;
+    highFromMmol?: number;
+    highLeadMin?: number;
+  };
   /**
    * Forgotten bolus (from version 2), minutes after the first bite: up to `allMaxMin` all carbs, up to
    * `halfMaxMin` half of them, later a correction only (CUH Control-IQ+ supplement, section 3.1).
    */
   lateBolus?: { allMaxMin: number; halfMaxMin: number };
+  /**
+   * Sport within `withinMin` after the meal: bolus `reducePct` percent smaller (from version 5; Moser 2025).
+   */
+  activity?: { withinMin: number; reducePct: number };
 }
 
 /** The lead never goes above this, whatever the glucose (the user's rule: 20 min led to lows). */
@@ -84,9 +99,24 @@ const RULES_V2: BolusRules = {
     fast: { leadMin: 15, nowPct: 100, extendedMin: 0 },
     slow: { leadMin: 5, nowPct: 100, extendedMin: 0 },
     normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
+    // Never reached before version 5 (no `protein` threshold).
+    protein: { leadMin: 0, nowPct: 100, extendedMin: 0 },
   },
   glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5, lowBolusFromMmol: 5.6 },
   lateBolus: { allMaxMin: 30, halfMaxMin: 60 },
+};
+
+const RULES_V5: BolusRules = {
+  // Version 5: protein rich meals (protein above 40 g, fat at most 30 g) get their own class, given at once
+  // without lead (Phillip 2023: extended bolus of limited use under AID; no pre-bolus for high protein/fat
+  // meals). Fatty only by fat. One note for sport after the meal (Moser 2025).
+  ...RULES_V2,
+  version: 5,
+  validFrom: '2026-12-22',
+  fatty: { fatG: 30, proteinG: null },
+  protein: { proteinG: 40 },
+  glucose: { ...RULES_V2.glucose, lowMmol: 4.3 },
+  activity: { withinMin: 120, reducePct: 25 },
 };
 
 export const BOLUS_RULES: readonly BolusRules[] = [
@@ -111,6 +141,7 @@ export const BOLUS_RULES: readonly BolusRules[] = [
       fast: { leadMin: 15, nowPct: 100, extendedMin: 0 },
       slow: { leadMin: 5, nowPct: 100, extendedMin: 0 },
       normal: { leadMin: 10, nowPct: 100, extendedMin: 0 },
+      protein: { leadMin: 0, nowPct: 100, extendedMin: 0 },
     },
     glucose: { lowMmol: 3.9, steadyFromMmol: 5.6, cappedLeadMin: 5 },
   },
@@ -126,6 +157,16 @@ export const BOLUS_RULES: readonly BolusRules[] = [
     validFrom: '2026-12-17',
     fatty: { fatG: 30, proteinG: 40 },
     glucose: { ...RULES_V2.glucose, lowMmol: 4.3 },
+  },
+  RULES_V5,
+  // Version 6: protein rich meals get the normal lead; a row of its own for a high start (ÖDG 4.20, Scheiner
+  // 2010); sport within two hours 33 % (Moser 2025).
+  {
+    ...RULES_V5,
+    version: 6,
+    classes: { ...RULES_V5.classes, protein: { leadMin: 10, nowPct: 100, extendedMin: 0 } },
+    glucose: { ...RULES_V5.glucose, highFromMmol: 8, highLeadMin: 15 },
+    activity: { withinMin: 120, reducePct: 33 },
   },
 ];
 
@@ -249,8 +290,11 @@ export function bolusAdvice(items: readonly BolusItem[], rules: BolusRules): Bol
   if (fatG > rules.pizza.fatG && proteinG > rules.pizza.proteinG) {
     kind = 'pizza';
     trigger = { by: 'fatProtein', fatG, proteinG };
-  } else if (fatG > rules.fatty.fatG || proteinG > rules.fatty.proteinG) {
+  } else if (fatG > rules.fatty.fatG || (rules.fatty.proteinG !== null && proteinG > rules.fatty.proteinG)) {
     kind = 'fatty';
+    trigger = { by: 'fatProtein', fatG, proteinG };
+  } else if (rules.protein && proteinG > rules.protein.proteinG) {
+    kind = 'protein';
     trigger = { by: 'fatProtein', fatG, proteinG };
   } else if (speedCarbs.fast > carbs * rules.speedShare) {
     kind = 'fast';
@@ -316,13 +360,20 @@ export function freezeBolus(advice: BolusAdvice, now: number, glucose: BolusGluc
 
 // Texts. Whole numbers only, so no Intl is needed.
 
-export const BOLUS_KIND_LABEL: Record<BolusKind, string> = {
+const BOLUS_KIND_LABEL: Record<BolusKind, string> = {
   pizza: 'Pizza-Typ',
   fatty: 'Fettig oder eiweißreich',
   fast: 'Schnell',
   slow: 'Langsam',
   normal: 'Normal',
+  protein: 'Eiweißreich',
 };
+
+/** The class name under the rules the advice came from: where only fat makes a meal fatty, it says "Fettig". */
+export function bolusKindLabel(b: Pick<FrozenBolus, 'kind' | 'rules'>): string {
+  if (b.kind === 'fatty' && bolusRulesVersion(b.rules)?.fatty.proteinG === null) return 'Fettig';
+  return BOLUS_KIND_LABEL[b.kind];
+}
 
 type BolusTiming = Pick<FrozenBolus, 'leadMin' | 'nowPct' | 'extendedMin'>;
 
@@ -349,13 +400,26 @@ export function bolusSplitDetail(b: BolusTiming): string {
 }
 
 /**
- * The lead of a glucose row for a class lead: null = eat first, then bolus; "falling" at most
- * `cappedLeadMin`; "steady" the class value. Never above `MAX_BOLUS_LEAD_MIN`.
+ * The lead of a glucose row for a class: null = eat first, then bolus; "falling" at most `cappedLeadMin`;
+ * "steady" the class value; "high" `highLeadMin`, but the class value for an extended bolus (and under rules
+ * without that row). Never above `MAX_BOLUS_LEAD_MIN`.
  */
-export function bolusGlucoseLead(glucose: BolusGlucose, leadMin: number, rules: BolusRules): number | null {
-  const lead = Math.min(leadMin, MAX_BOLUS_LEAD_MIN);
-  if (glucose === 'low') return null;
-  return glucose === 'falling' ? Math.min(rules.glucose.cappedLeadMin, lead) : lead;
+export function bolusGlucoseLead(
+  glucose: BolusGlucose,
+  b: Pick<FrozenBolus, 'leadMin' | 'extendedMin'>,
+  rules: BolusRules,
+): number | null {
+  const lead = Math.min(b.leadMin, MAX_BOLUS_LEAD_MIN);
+  switch (glucose) {
+    case 'low':
+      return null;
+    case 'falling':
+      return Math.min(rules.glucose.cappedLeadMin, lead);
+    case 'steady':
+      return lead;
+    case 'high':
+      return b.extendedMin > 0 ? lead : Math.min(rules.glucose.highLeadMin ?? lead, MAX_BOLUS_LEAD_MIN);
+  }
 }
 
 /**
@@ -366,7 +430,7 @@ export function bolusShort(
   b: BolusTiming & Pick<FrozenBolus, 'carbsG'> & Partial<Pick<FrozenBolus, 'glucose' | 'rules'>>,
 ): string {
   const rules = b.glucose ? (b.rules && bolusRulesVersion(b.rules)) || BOLUS_RULES[0]! : null;
-  const lead = b.glucose && rules ? bolusGlucoseLead(b.glucose, b.leadMin, rules) : b.leadMin;
+  const lead = b.glucose && rules ? bolusGlucoseLead(b.glucose, b, rules) : b.leadMin;
   const when = lead === null ? 'erst essen' : `${bolusLead(lead)} vorher`;
   const split =
     b.extendedMin > 0 ? `${b.nowPct}/${100 - b.nowPct} über ${bolusDuration(b.extendedMin)}` : 'sofort';
@@ -385,8 +449,9 @@ export function bolusTriggerText(t: BolusTrigger): string {
   }
 }
 
+/** Always one decimal: "5,6", "8,0". */
 function mmol(v: number): string {
-  return String(v).replace('.', ',');
+  return v.toFixed(1).replace('.', ',');
 }
 
 /** One row of the list by glucose and trend; nothing is highlighted (the app knows no glucose). */
@@ -400,8 +465,8 @@ export interface BolusGlucoseRow {
 }
 
 /**
- * The rows by glucose (mmol/l) and trend for a class: the three bands first, the highest glucose on top
- * (steady, falling, low; an order of display, not a rule value), then notes. Everything else is keyed by
+ * The rows by glucose (mmol/l) and trend for a class: the bands first, the highest glucose on top
+ * (high from version 6, steady, falling, low; an order of display, not a rule value), then notes. Everything else is keyed by
  * `glucose`, never by the position.
  */
 export function bolusGlucoseRows(
@@ -409,13 +474,24 @@ export function bolusGlucoseRows(
   rules: BolusRules,
 ): BolusGlucoseRow[] {
   const g = rules.glucose;
-  const falling = bolusGlucoseLead('falling', b.leadMin, rules);
-  const rows: BolusGlucoseRow[] = [
+  const falling = bolusGlucoseLead('falling', b, rules);
+  const rows: BolusGlucoseRow[] = [];
+  if (g.highFromMmol !== undefined)
+    rows.push({
+      glucose: 'high',
+      condition: `über ${mmol(g.highFromMmol)} und`,
+      arrows: 'steady',
+      action: bolusLead(bolusGlucoseLead('high', b, rules)!),
+    });
+  rows.push(
     {
       glucose: 'steady',
-      condition: `über ${mmol(g.steadyFromMmol)} und`,
+      condition:
+        g.highFromMmol === undefined
+          ? `über ${mmol(g.steadyFromMmol)} und`
+          : `${mmol(g.steadyFromMmol)} bis ${mmol(g.highFromMmol)} und`,
       arrows: 'steady',
-      action: bolusLead(bolusGlucoseLead('steady', b.leadMin, rules)!),
+      action: bolusLead(bolusGlucoseLead('steady', b, rules)!),
     },
     {
       glucose: 'falling',
@@ -432,7 +508,7 @@ export function bolusGlucoseRows(
           ? 'erst essen, dann bolen'
           : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
     },
-  ];
+  );
   if (b.extendedMin > 0)
     rows.push({
       glucose: null,
@@ -452,7 +528,7 @@ export function bolusGlucoseRows(
     rows.push(
       {
         glucose: null,
-        condition: `vergessen, bis ${late.allMaxMin} Min. nach Essbeginn`,
+        condition: `vergessen, bis ${late.allMaxMin} Min.`,
         arrows: null,
         action: 'alle KH',
       },
@@ -469,5 +545,13 @@ export function bolusGlucoseRows(
         action: 'nur Korrektur',
       },
     );
+  const sport = rules.activity;
+  if (sport)
+    rows.push({
+      glucose: null,
+      condition: `Sport bis ${bolusDuration(sport.withinMin)} danach`,
+      arrows: null,
+      action: `Bolus ${sport.reducePct} % kleiner`,
+    });
   return rows;
 }

@@ -125,9 +125,11 @@ Schritte-Eintrags, sonst `null`), `settings.stepsMinimum` (ab wie vielen Schritt
 
 `diaryMeals.bolus` (die Bolus-Empfehlung einer Mahlzeit, eingefroren, sobald der Essbeginn über eine Zucker-Zeile
 markiert wurde: Regelversion, Klasse, Kohlenhydrate, Fett, Eiweiß, Vorlauf, Aufteilung, `confirmedAt`, `glucose` =
-die getippte Zeile `low`/`falling`/`steady`, `null` bei einem Bolus des ersten Panels mit einem Haken; `null` = keine). Ältere App-Versionen
+die getippte Zeile `low`/`falling`/`steady`/`high`, `null` bei einem Bolus des ersten Panels mit einem Haken; `null` = keine). Ältere App-Versionen
 behalten das Feld: der Pull speichert den Datensatz, wie er kommt, und jede Änderung einer Mahlzeit schreibt über
-den gespeicherten Datensatz (`upsertRecord`/`patchRecord`).
+den gespeicherten Datensatz (`upsertRecord`/`patchRecord`). Einen neuen Wert von `kind` (`protein`, ab Regeln v5) oder
+`glucose` (`high`, ab v6) kennt eine ältere Version nicht: sie überspringt die ganze Mahlzeit („App-Update nötig“) und
+holt sie nach dem Update nach.
 
 `settings.dayStartHour` (Stunde, zu der der Tag der App beginnt, `null` = 5) und `settings.waterPhases`
 (Kreatin-Phasen: `kind`, `start`, `days`, `bufferDays`, `offsetKg`, nach `start` sortiert, eine leere Liste als

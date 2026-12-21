@@ -1,6 +1,6 @@
 import {
-  BOLUS_KIND_LABEL,
   bolusGlucoseRows,
+  bolusKindLabel,
   bolusLead,
   bolusShort,
   bolusSplit,
@@ -96,7 +96,7 @@ export function BolusPanel({ meal, state }: { meal: DayMeal; state: BolusState }
         {frozen && !showFrozen && (
           <p className="tabular mb-2 text-xs text-muted-foreground">Gespeichert: {bolusShort(frozen)}</p>
         )}
-        <div className="font-medium">{BOLUS_KIND_LABEL[shown.kind]}</div>
+        <div className="font-medium">{bolusKindLabel(shown)}</div>
         <div className="tabular text-xs text-muted-foreground">{bolusTriggerText(trigger)}</div>
         <StatGrid columns={3} className="pt-3 pb-1">
           <Stat label="Kohlenhydrate" value={fmt0(shown.carbsG)} unit="g" sub="ganze Mahlzeit" />
