@@ -19,6 +19,7 @@ import { StepList } from '@/components/StepList';
 import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { RangeSwitch } from '@/components/RangeSwitch';
+import { RowTitle } from '@/components/RowTitle';
 import { MacroSummary } from '@/features/diary/MacroSummary';
 import { StripDay, stripDayClass } from '@/features/diary/StripDay';
 import { stripDays } from '@/features/diary/stripDays';
@@ -106,7 +107,7 @@ function ExampleRow({ variant }: { variant: DiaryMacrosPref }) {
   return (
     <span aria-hidden className="flex items-center gap-3">
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">Hühner Frikassee</span>
+        <RowTitle text="Hühner Frikassee" still className="font-medium" />
         <span className="block truncate text-xs text-muted-foreground">500 g</span>
       </span>
       <MacroSummary nutrients={PREVIEW} variant={variant} />

@@ -4,6 +4,7 @@ import { notify } from '@/lib/notify';
 import { rowWithLinkClass, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow } from '@/components/SwipeRow';
 import { waitingMealOf } from '@/db/diaryMeals';
 import type { AiQueueItem } from '@/db/dexie';
@@ -70,15 +71,21 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <Link
-            to="/photo"
-            search={{ date: item.date, meal: shownIn.meal, dm: shownIn.diaryMealId ?? undefined }}
-            onClick={() => rememberStart(item.date)}
-            draggable={false}
-            className="block truncate font-medium after:absolute after:inset-0 focus-visible:outline-none"
-          >
-            {name}
-          </Link>
+          <RowTitle
+            text={name}
+            className="font-medium"
+            wrap={(title) => (
+              <Link
+                to="/photo"
+                search={{ date: item.date, meal: shownIn.meal, dm: shownIn.diaryMealId ?? undefined }}
+                onClick={() => rememberStart(item.date)}
+                draggable={false}
+                className="block min-w-0 after:absolute after:inset-0 focus-visible:outline-none"
+              >
+                {title}
+              </Link>
+            )}
+          />
           <div className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>{state}</div>
           {failed && (
             <TextLink

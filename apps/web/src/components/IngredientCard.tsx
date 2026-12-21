@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { IconDelete } from '@/components/icons';
 import { Section, SectionBody } from '@/components/Page';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { fmt0 } from '@/lib/format';
@@ -13,7 +13,8 @@ import { fmt0 } from '@/lib/format';
  * removes every ingredient, the last one too (the editor then waits with its save action).
  *
  * `onCopy` and `pin` give the head the right swipe of every list row (`SwipeRow`): only the head line
- * swipes, the open amount editor below does not. `pinned` shows `PinMark` after the name.
+ * swipes, the open amount editor below does not. The name is a `RowTitle` (`PinMark` fixed before it when
+ * `pinned`, a long name runs in one line), as in the activity rows of a training (`TrainingRow`).
  */
 export function IngredientCard({
   name,
@@ -45,10 +46,7 @@ export function IngredientCard({
   const head = (
     <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-2">
       <div className="min-w-0">
-        <div className="font-semibold break-words">
-          {name}
-          {pinned && <PinMark className="ml-1.5 inline-block align-[-2px]" />}
-        </div>
+        <RowTitle text={name} pinned={pinned} className="font-semibold" />
         {brand && <div className="text-xs break-words text-muted-foreground">{brand}</div>}
         {badge && <div className="mt-1 flex flex-wrap gap-1">{badge}</div>}
       </div>

@@ -125,7 +125,8 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
   const sauce = blsFood('X321263');
   const quark = {
     id: refs.ownFoodId,
-    name: 'Magerquark Hausmarke',
+    // Long names: every row runs them (`RowTitle`), the checks see running names.
+    name: 'Magerquark Hausmarke cremig gerührt mit Vanille',
     per100: {
       ENERCC: 67,
       ENERCJ: 284,
@@ -248,7 +249,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     data: {
       id: refs.mealId,
       deleted: false,
-      name: 'Quark-Bowl',
+      name: 'Quark-Bowl mit Beeren, Honig und gerösteten Mandeln',
       items: bowlItems,
       photoId: 'seed-mp-2',
       cookedGrams: null,
@@ -491,7 +492,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     data: {
       id: refs.templateId,
       deleted: false,
-      name: 'Oberkörper und Lauf',
+      name: 'Oberkörper und Lauf im Park mit Intervallen',
       typeKey: 'strength',
       typeName: 'Krafttraining',
       minutes: 45,

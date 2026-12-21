@@ -6,7 +6,8 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { getPinMark, markBeforeTitle, pinMark } from './fixtures/pin-mark';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { setPinned } from '@/db/pins';
@@ -21,7 +22,7 @@ import { DiaryRows } from '@/features/diary/MealCard';
  * `aria-expanded` and `aria-controls` that opens the parts list "<Noun> von <Titel>", no deleting button
  * in the opened list, the same row, toggle and part classes (76 px head, 48 px parts). Logged from a
  * saved meal or training that exists, both show its picture in the same place (`SavedPicture`, 48 px
- * before the title), `PinMark` after the title once pinned, and pin by the same swipe (head: the saved
+ * before the title), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
  * thing; each part: its food or sport).
  *
  * What differs on purpose (docs/plans/2026-12-trainingspaket-seite.md, "Meals and trainings"): the
@@ -155,8 +156,6 @@ async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
               training('x', 'Krafttraining', 'strength', 45, 1, templateId),
               training('y', 'Dehnen', 'stretching', 15, 2, templateId),
             ]}
-            credited
-            stepsCredited={false}
             clipboard={null}
           />
         </div>
@@ -203,7 +202,8 @@ const TRAINING: Twin = {
 /** The group row's `li`, its title link, its toggle and its head (the 76 px row). */
 function anatomy(side: 'meal' | 'training', twin: Twin) {
   const box = screen.getByTestId(side);
-  const link = within(box).getByRole('link', { name: twin.title });
+  // The name is spoken first (", angepinnt" may follow).
+  const link = within(box).getByRole('link', { name: new RegExp(`^${twin.title}(, angepinnt)?$`) });
   const li = link.closest('li')!;
   const toggles = within(li)
     .getAllByRole('button')
@@ -297,10 +297,10 @@ describe('the twin group rows (meal group and training package)', () => {
     expect(anatomy('training', TRAINING).toggles[0]!.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('both show the picture of the saved thing in the same slot and the pin mark after the title', async () => {
+  it('both show the picture of the saved thing in the same slot and the pin mark before the title', async () => {
     await renderBoth({ saved: true });
     // The pins are read live: wait for both marks.
-    await screen.findAllByRole('img', { name: 'angepinnt' });
+    await waitFor(() => getPinMark());
     const meal = anatomy('meal', MEAL);
     const pkg = anatomy('training', TRAINING);
     for (const side of [meal, pkg]) {
@@ -308,13 +308,16 @@ describe('the twin group rows (meal group and training package)', () => {
       const picture = side.head.firstElementChild!;
       expect(picture.contains(side.link)).toBe(false);
       expect(classes(picture)).toEqual(expect.arrayContaining(['size-12', 'shrink-0', 'rounded-md']));
-      // The mark follows the title link in the title line.
-      const line = side.link.parentElement!;
-      const mark = within(line).getByRole('img', { name: 'angepinnt' });
-      expect(side.link.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // The mark stands before the name in the title line, the link holds the name (spoken first).
+      const line = side.link.closest('[data-row-title]')!;
+      const mark = getPinMark(line);
+      expect(side.link.contains(mark)).toBe(false);
+      expect(markBeforeTitle(mark, side.link.querySelector('.marquee-track > span')!)).toBe(true);
     }
     expect(classes(pkg.head.firstElementChild!)).toEqual(classes(meal.head.firstElementChild!));
-    expect(classes(pkg.link.parentElement!)).toEqual(classes(meal.link.parentElement!));
+    expect(classes(pkg.link.closest('[data-row-title]')!)).toEqual(
+      classes(meal.link.closest('[data-row-title]')!),
+    );
     expect(meal.head.querySelector('svg.lucide-utensils')).toBeTruthy();
     expect(pkg.head.querySelector('svg.lucide-dumbbell')).toBeTruthy();
   });
@@ -327,13 +330,13 @@ describe('the twin group rows (meal group and training package)', () => {
     ] as const) {
       const { head } = anatomy(side, twin);
       expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
-      expect(within(head).queryByRole('img', { name: 'angepinnt' })).toBeNull();
+      expect(pinMark(head)).toBeNull();
     }
   });
 
   it('both pin by the same swipe: the head the saved thing, each part its food or sport', async () => {
     await renderBoth({ saved: true });
-    await screen.findAllByRole('img', { name: 'angepinnt' });
+    await waitFor(() => getPinMark());
     for (const [side, twin] of [
       ['meal', MEAL],
       ['training', TRAINING],

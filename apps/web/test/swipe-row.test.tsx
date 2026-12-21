@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { getPinMark } from './fixtures/pin-mark';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOLD_MS } from '@/components/swipe';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
@@ -347,7 +348,7 @@ describe('ItemRow with the swipe', () => {
         />
       </ItemList>,
     );
-    expect(screen.getByRole('img', { name: 'angepinnt' })).toBeTruthy();
+    expect(getPinMark()).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '„Lachs“ kopieren' }));
     expect(copied).toBe(1);
     expect(screen.getByRole('button', { name: '„Lachs“ nicht mehr anpinnen' })).toBeTruthy();

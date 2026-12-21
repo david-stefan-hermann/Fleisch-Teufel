@@ -424,7 +424,6 @@ function SearchRow({
         to={{ to: '/trainings/$templateId', params: { templateId: t.id }, search: { date: search.date } }}
         leading={<SavedPicture kind="training" photoId={t.photoId} alt="Training" />}
         title={t.name}
-        wrapTitle
         subtitle={subline(trainingSummary(trainingItemsOf(t)))}
         value={value}
         onPage
@@ -436,7 +435,6 @@ function SearchRow({
     <ItemRow
       to={{ to: '/sport/$typeKey', params: { typeKey: row.type.key }, search }}
       title={row.type.name}
-      wrapTitle
       subtitle={subline(describeValues(row.values))}
       value={value}
       onPage

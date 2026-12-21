@@ -1,5 +1,6 @@
 import { uuidv7 } from '@ft/shared';
 import { cleanup, render, screen } from '@testing-library/react';
+import { pinMark } from './fixtures/pin-mark';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
@@ -39,9 +40,9 @@ describe('TrainingsPage', () => {
     const gym = (await screen.findByText('Gym-Besuch')).closest('a')!;
     const zirkel = screen.getByText('Zirkel').closest('a')!;
     expect(gym.querySelector('[role="img"][aria-label="Training"]')).not.toBeNull();
-    expect(gym.querySelector('[role="img"][aria-label="angepinnt"]')).not.toBeNull();
+    expect(pinMark(gym)).not.toBeNull();
     expect(zirkel.querySelector('[role="img"][aria-label="Training"]')).not.toBeNull();
-    expect(zirkel.querySelector('[role="img"][aria-label="angepinnt"]')).toBeNull();
+    expect(pinMark(zirkel)).toBeNull();
     expect(screen.queryByText('angepinnt')).toBeNull();
   });
 });

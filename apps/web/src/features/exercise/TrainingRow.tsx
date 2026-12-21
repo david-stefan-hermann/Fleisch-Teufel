@@ -1,7 +1,7 @@
 import { IconDelete, IconRemove } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { RowArrow, RowButton, RowEnd } from '@/components/tappable';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,8 @@ import { fmt0 } from '@/lib/format';
  *
  * The head line swipes like every list row (`SwipeRow`; the open fields below do not): `onSwipe` the left
  * side, `onCopy` and `pin` the right (copy the activity, pin its sport; one maker of `useRowSwipe`,
- * `activity`), `pinned` puts `PinMark` right after the sport, as `ItemRow` and `IngredientCard` do.
+ * `activity`); the sport is a `RowTitle` (`PinMark` fixed before it when `pinned`, a long name runs), as in
+ * `ItemRow` and `IngredientCard`.
  */
 export function TrainingRow({
   title,
@@ -55,7 +56,7 @@ export function TrainingRow({
   copyLabel?: string;
   /** Swipe right with a rest pins the sport (from `usePinAction`, only with `onCopy`). */
   pin?: SwipePin;
-  /** `PinMark` right after the title. */
+  /** `PinMark` fixed before the title (`RowTitle`). */
   pinned?: boolean;
   /** The fields, shown while the row is open. */
   children: ReactNode;
@@ -65,8 +66,7 @@ export function TrainingRow({
       <RowButton aria-expanded={open} onClick={onToggle} className="group min-w-0 flex-1">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-medium">{title}</span>
-            {pinned && <PinMark />}
+            <RowTitle text={title} pinned={pinned} className="font-medium" />
             {changed && (
               <Badge variant="secondary" className="shrink-0">
                 geändert

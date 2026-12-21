@@ -2,7 +2,7 @@ import { Link, type LinkProps } from '@tanstack/react-router';
 import { Children, type ComponentProps, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { IconError, IconWarning } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
@@ -45,8 +45,9 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * or expands (`onOpen`, a `RowButton`), or does nothing by itself. One action at its end goes into
  * `trailing` (`RowAction` for a word, an icon `Button size="icon-lg"` for trash or X); the figure
  * goes into `value`. `onDelete` lets the row be swiped away (always with an undo toast, and a visible
- * second way), `onCopy` and `pin` add the right swipe (`SwipeRow`); `pinned` shows `PinMark`. Put rows
- * into an `ItemList`.
+ * second way), `onCopy` and `pin` add the right swipe (`SwipeRow`); `pinned` shows `PinMark` before the
+ * title. The title is a `RowTitle` (one line, a long name runs; `multiline` wraps). Put rows into an
+ * `ItemList`.
  *
  * The end line (`RowEnd` in `components/tappable.tsx`): every sign at the end of a row has its glyph
  * centre 30 px from the row's right edge, whatever made it: the `openIcon` (wrapped in the 28 px
@@ -71,7 +72,6 @@ export function ItemRow({
   subtitle,
   lines,
   multiline = false,
-  wrapTitle = false,
   badges,
   leading,
   value,
@@ -104,11 +104,9 @@ export function ItemRow({
   lines?: { text: ReactNode; tone: 'error' | 'warn' }[];
   /** Title and subtitle wrap, the subtitle in 14 px with its line breaks (error log, assistant turns). */
   multiline?: boolean;
-  /** The title may take two lines (search hits with long food names). */
-  wrapTitle?: boolean;
   /** `Badge`s right after the title. */
   badges?: ReactNode;
-  /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12`, a progress photo 48 x 64. */
+  /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12` (keeps the row at 56 px), a progress photo 48 x 64. */
   leading?: ReactNode;
   value?: ItemValue;
   /** Opens a page: the row up to `trailing` is the link. */
@@ -151,7 +149,7 @@ export function ItemRow({
   copyLabel?: string;
   /** Swipe right with a rest pins (`SwipeRow pin`, only with `onCopy`; from `usePinAction`). */
   pin?: SwipePin;
-  /** `PinMark` right after the title. */
+  /** `PinMark` fixed before the title (`RowTitle`). */
   pinned?: boolean;
   /** A row on the page ground (`SwipeRow onPage`). */
   onPage?: boolean;
@@ -181,15 +179,8 @@ export function ItemRow({
     <span className="min-w-0 flex-1">
       {/* Badges wrap under a long title instead of squeezing it to a few letters. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span
-          className={cn(
-            'min-w-0 text-base font-medium',
-            multiline ? 'break-words' : wrapTitle ? 'line-clamp-2 break-words' : 'truncate',
-          )}
-        >
-          {title}
-        </span>
-        {pinned && <PinMark />}
+        {/* The name through the one row title: pin first, a long name runs (`MarqueeText`). */}
+        <RowTitle text={title} pinned={pinned} lines={multiline} className="text-base font-medium" />
         {badges && <span className="flex max-w-full min-w-0 items-center gap-1">{badges}</span>}
       </span>
       {subtitle && (
@@ -223,7 +214,10 @@ export function ItemRow({
   );
   const body = (
     <>
-      {leading && <span className="flex shrink-0 items-center">{leading}</span>}
+      {/* A 48 px picture (`SavedPicture`, `MealPhoto size-12`) hangs 4 px into the row's 8 px padding, so a
+          row with one is 56 px like a row of text only (own foods, meals and trainings alike); a progress
+          photo (48 x 64) keeps its taller row. */}
+      {leading && <span className="flex shrink-0 items-center has-[>.size-12]:-my-1">{leading}</span>}
       {text}
       {value && <RowValue {...value} />}
       {/* Only on a row that opens something: a pencil on a plain row promises an action it lacks. */}

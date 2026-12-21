@@ -187,7 +187,6 @@ export function TrashPage() {
           <ItemList empty={empty('Keine gelöschten Gewichtseinträge')}>
             {weights.slice(0, LIMIT).map((w) => (
               <ItemRow
-                wrapTitle
                 key={w.id}
                 title={
                   <span className="tabular">
@@ -211,7 +210,6 @@ export function TrashPage() {
             <ItemList empty={empty('Keine gelöschten Schritte')}>
               {steps.slice(0, LIMIT).map((e) => (
                 <ItemRow
-                  wrapTitle
                   key={e.id}
                   title={<span className="tabular">{fmtDate(e.date)}</span>}
                   subtitle={
@@ -236,7 +234,6 @@ export function TrashPage() {
           <ItemList empty={empty('Keine gelöschten Meals')}>
             {meals.slice(0, LIMIT).map((m) => (
               <ItemRow
-                wrapTitle
                 key={m.id}
                 leading={<SavedPicture kind="meal" photoId={m.photoId} alt="" />}
                 title={m.name}
@@ -255,7 +252,6 @@ export function TrashPage() {
           <ItemList empty={empty('Keine gelöschten Trainings')}>
             {trainings.slice(0, LIMIT).map((t) => (
               <ItemRow
-                wrapTitle
                 key={t.id}
                 leading={<SavedPicture kind="training" photoId={t.photoId} alt="" />}
                 title={t.name}
@@ -276,17 +272,16 @@ export function TrashPage() {
       <Section
         title="Fotos"
         action={
-          <span className="flex items-center gap-1.5">
+          <>
             {photos && photos.length > 0 && <RevealButton />}
             {purgeSection('progressPhotos', photos, 'Fotos')}
-          </span>
+          </>
         }
       >
         {photos && (
           <ItemList empty={empty('Keine gelöschten Fotos')}>
             {photos.slice(0, LIMIT).map((p) => (
               <ItemRow
-                wrapTitle
                 key={p.id}
                 leading={
                   <ProgressImage

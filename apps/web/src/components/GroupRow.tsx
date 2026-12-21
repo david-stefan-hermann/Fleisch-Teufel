@@ -1,7 +1,7 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { IconExpand } from '@/components/icons';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipeRowProps } from '@/components/SwipeRow';
 import { rowClass, rowWithLinkClass } from '@/components/tappable';
 import { readExpanded, setGroupExpanded } from '@/lib/expandedGroups';
@@ -15,8 +15,8 @@ type Swipe = Omit<SwipeRowProps, 'children'>;
  * parts line ("3 Zutaten ⌄") expands and collapses the parts below (`children`, each a `GroupPart`).
  * The open state is remembered per session (`lib/expandedGroups`), so it survives a visit to a part.
  *
- * The row is 76 px high with its content at the top: the toggle's tap area runs from the parts line to
- * the row's bottom (44 px), as wide as its words and at least 72 px, above the stretched link (a button
+ * The row is 76 px high with its content at the top: the toggle's tap area runs from the title's baseline
+ * to the row's bottom (54 px, 21 px around the middle of its words), as wide as its words and at least 72 px, above the stretched link (a button
  * cannot sit inside a link). The rest of the row, the picture included, is the link. The head swipes
  * (`swipe`, `SwipeRow`); `wrapHead` wraps the head only (a diary drag that moves the group without its
  * opened parts).
@@ -44,7 +44,7 @@ export function GroupRow({
   leading?: ReactNode;
   /** A 16 px sign before the title, shown when there is no `leading` picture. */
   titleIcon?: ReactNode;
-  /** `PinMark` after the title. */
+  /** `PinMark` fixed before the title (`RowTitle`). */
   pinned?: boolean;
   /** The toggle's visible words ("3 Zutaten", "2 Aktivitäten · 1 Std. 15 Min."). */
   partsText: string;
@@ -73,18 +73,21 @@ export function GroupRow({
           titleIcon={titleIcon}
           pinned={pinned}
           value={value}
-          title={
+          title={title}
+          // The name runs inside the stretched link; the link's `after:` area stays the row.
+          wrapTitle={(name) => (
             <Link
               {...to}
               draggable={false}
-              className="truncate after:absolute after:inset-0 focus-visible:outline-none"
+              className="block min-w-0 after:absolute after:inset-0 focus-visible:outline-none"
             >
-              {title}
+              {name}
             </Link>
-          }
+          )}
           parts={
-            // The line lets taps through to the link; only the toggle and its `before:` area take them.
-            <span className="pointer-events-none relative block">
+            // The line lets taps through to the link; only the toggle and its `before:` area take them. 4 px
+            // under the title, so the toggle's 44 px around its words end on the title's baseline.
+            <span className="pointer-events-none relative mt-1 block">
               <PartsToggle
                 expanded={expanded}
                 onToggle={toggle}
@@ -126,12 +129,15 @@ export function GroupPart({ to, swipe, children }: { to: LinkProps; swipe: Swipe
 
 /**
  * What a group row shows, without link and toggle: `GroupRow` renders it with them, the shared day
- * image closed with the parts as plain text. Picture or sign, title, pin mark, parts line, value.
+ * image closed with the parts as plain text (`still`). Picture or sign, then the `RowTitle` (pin mark
+ * before the name), parts line, value.
  */
 export function GroupRowBody({
   leading,
   titleIcon,
   title,
+  wrapTitle,
+  still = false,
   pinned = false,
   parts,
   value,
@@ -139,7 +145,11 @@ export function GroupRowBody({
   leading?: ReactNode;
   /** Shown only without `leading`. */
   titleIcon?: ReactNode;
-  title: ReactNode;
+  title: string;
+  /** Puts the name into the row's link (`RowTitle wrap`). */
+  wrapTitle?: (name: ReactNode) => ReactNode;
+  /** The name never runs (the shared day image). */
+  still?: boolean;
   pinned?: boolean;
   parts: ReactNode;
   value: ReactNode;
@@ -148,11 +158,14 @@ export function GroupRowBody({
     <>
       {leading}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 font-medium">
-          {leading ? null : titleIcon}
-          {title}
-          {pinned && <PinMark />}
-        </div>
+        <RowTitle
+          text={title}
+          pinned={pinned}
+          icon={leading ? null : titleIcon}
+          still={still}
+          wrap={wrapTitle}
+          className="font-medium"
+        />
         {parts}
       </div>
       {value}
@@ -161,8 +174,9 @@ export function GroupRowBody({
 }
 
 /**
- * "N Zutaten ⌄": grey 12 px with a turning arrow. Its tap area (`before:`) runs from the parts line to
- * the row's bottom, as wide as its words and at least 72 px, above the stretched title link; the click
+ * "N Zutaten ⌄": grey 12 px with a turning arrow. Its tap area (`before:`) reaches 14 px above its words
+ * (to the title's baseline) and down to the row's bottom, so 21 px around the middle of the words hit it
+ * in both states; as wide as its words and at least 72 px, above the stretched title link; the click
  * never reaches that link.
  */
 function PartsToggle({
@@ -191,7 +205,7 @@ function PartsToggle({
         e.stopPropagation();
         onToggle();
       }}
-      className="pointer-events-auto relative flex items-center gap-1 rounded-md text-xs text-muted-foreground before:absolute before:top-0 before:right-0 before:-bottom-7 before:left-0 before:z-10 before:min-w-18 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none"
+      className="pointer-events-auto relative flex items-center gap-1 rounded-md text-xs text-muted-foreground before:absolute before:-top-3.5 before:right-0 before:-bottom-6 before:left-0 before:z-10 before:min-w-18 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none"
     >
       {children}
       <IconExpand

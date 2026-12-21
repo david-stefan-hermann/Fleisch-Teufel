@@ -7,6 +7,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { getPinMark, pinMark } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
@@ -148,13 +149,13 @@ describe('GroupRow', () => {
   it('shows the pin mark only when pinned, and the title sign only without a picture', async () => {
     const plain = await renderInRouter(() => <Bowl />);
     await screen.findByRole('link', { name: 'Bowl' });
-    expect(screen.queryByRole('img', { name: 'angepinnt' })).toBeNull();
+    expect(pinMark()).toBeNull();
     expect(screen.getByRole('img', { name: 'Meal' })).toBeTruthy();
     plain.unmount();
 
     await renderInRouter(() => <Bowl pinned leading={<span data-testid="picture" />} />);
-    await screen.findByRole('link', { name: 'Bowl' });
-    expect(screen.getByRole('img', { name: 'angepinnt' })).toBeTruthy();
+    await screen.findByRole('link', { name: 'Bowl, angepinnt' });
+    expect(getPinMark()).toBeTruthy();
     expect(screen.getByTestId('picture')).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Meal' })).toBeNull();
   });

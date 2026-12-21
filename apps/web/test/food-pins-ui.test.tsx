@@ -1,5 +1,6 @@
 import { pinId, uuidv7, type Food, type MealItem } from '@ft/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { getPinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIPBOARD_KEY, type Clipboard } from '@/db/clipboard';
@@ -70,7 +71,7 @@ async function saveMeal(name: string) {
 const titles = (list: HTMLElement) =>
   within(list)
     .getAllByRole('listitem')
-    .map((li) => li.querySelector('a .font-medium')?.textContent);
+    .map((li) => rowName(li.querySelector('a')!));
 
 const clipboard = async () => (await sessionDb.kv.get(CLIPBOARD_KEY))?.value as Clipboard | undefined;
 
@@ -84,7 +85,7 @@ describe('/meals: pinned first, the order settles when the page opens again (D5)
 
     await act(() => setPinned(sessionDb, { kind: 'meal', ref: zz, name: 'Zucchini-Auflauf' }, true));
     const zRow = screen.getByText('Zucchini-Auflauf').closest('a')!;
-    await waitFor(() => expect(within(zRow).getByRole('img', { name: 'angepinnt' })).toBeTruthy());
+    await waitFor(() => expect(getPinMark(zRow)).toBeTruthy());
     // Same order while the page shows.
     expect(titles(list)).toEqual(['Apfelpfannkuchen', 'Zucchini-Auflauf']);
     first.unmount();
@@ -124,7 +125,7 @@ describe('/custom-foods', () => {
     await setPinned(sessionDb, { kind: 'food', ref: id, name: 'Proteinriegel' }, true);
     render(<CustomFoodsPage />);
     const row = (await screen.findByText('Proteinriegel')).closest('a')!;
-    expect(within(row).getByRole('img', { name: 'angepinnt' })).toBeTruthy();
+    expect(getPinMark(row)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: '„Proteinriegel“ kopieren' }));
     await waitFor(() => expect(toasts.plain).toEqual(['„Proteinriegel“ kopiert']));
@@ -205,7 +206,7 @@ describe('ingredient cards (meal editor, diary group editor)', () => {
     await waitFor(() => expect(toasts.plain).toEqual(['„Brötchen“ kopiert']));
     expect((await clipboard())?.items[0]).toMatchObject({ foodId: 'bls:B101000', quantity: 2, grams: 120 });
     fireEvent.click(screen.getByRole('button', { name: '„Brötchen“ anpinnen' }));
-    await screen.findByRole('img', { name: 'angepinnt' });
+    await waitFor(() => getPinMark());
     expect(await sessionDb.pins.get(pinId('food', 'bls:B101000'))).toMatchObject({ deleted: false });
   });
 

@@ -36,9 +36,10 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('PinMark', () => {
-  it('is a sign read as "angepinnt", never an end sign of its row', () => {
-    render(<PinMark />);
-    const mark = screen.getByRole('img', { name: 'angepinnt' });
+  it('is a sign hidden from screen readers (RowTitle speaks it), never an end sign of its row', () => {
+    const { container } = render(<PinMark />);
+    const mark = container.querySelector('[data-pin-mark]')!;
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
     expect(mark.hasAttribute('data-row-picture')).toBe(true);
   });
 });

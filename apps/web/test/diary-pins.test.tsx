@@ -16,6 +16,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { pinMark } from './fixtures/pin-mark';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
@@ -116,9 +117,7 @@ function LiveTraining() {
         .toArray(),
     [],
   );
-  return exercises ? (
-    <ExerciseCard date={DATE} exercises={exercises} credited stepsCredited={false} clipboard={null} />
-  ) : null;
+  return exercises ? <ExerciseCard date={DATE} exercises={exercises} clipboard={null} /> : null;
 }
 
 async function renderPage(children: React.ReactNode, ready: string) {
@@ -143,21 +142,27 @@ async function renderPage(children: React.ReactNode, ready: string) {
   await screen.findByRole('button', { name: ready });
 }
 
-const pinButton = (name: string) => screen.getByRole('button', { name: `„${name}“ anpinnen` });
-const unpinButton = (name: string) => screen.getByRole('button', { name: `„${name}“ nicht mehr anpinnen` });
+// Found, not got: the button's name follows the pins table through a live query, a moment after a write.
+const pinButton = (name: string) => screen.findByRole('button', { name: `„${name}“ anpinnen` });
+const unpinButton = (name: string) => screen.findByRole('button', { name: `„${name}“ nicht mehr anpinnen` });
+/** Clicks the button once it is there and lets its async handler finish. */
+async function tap(button: Promise<HTMLElement>) {
+  const el = await button;
+  await act(async () => fireEvent.click(el));
+}
 const rowOf = (id: string) => document.querySelector(`li[data-row="${id}"]`) as HTMLElement;
-const markIn = (el: HTMLElement) => within(el).queryByRole('img', { name: 'angepinnt' });
+const markIn = (el: HTMLElement) => pinMark(el);
 
 describe('diary food rows pin for the search', () => {
   it('a food entry pins its food; the mark shows once pinned and the label turns', async () => {
     const e = await food({ name: 'Haferflocken' });
     await renderPage(<LiveMeal />, '„Haferflocken“ anpinnen');
     expect(markIn(rowOf(e.id))).toBeNull();
-    await act(async () => fireEvent.click(pinButton('Haferflocken')));
+    await tap(pinButton('Haferflocken'));
     await waitFor(() => expect(markIn(rowOf(e.id))).toBeTruthy());
     expect((await db.pins.get(pinId('food', 'bls:Haferflocken')))?.deleted).toBe(false);
     expect(toasts.undo.at(-1)![0]).toBe('„Haferflocken“ angepinnt');
-    await act(async () => fireEvent.click(unpinButton('Haferflocken')));
+    await tap(unpinButton('Haferflocken'));
     await waitFor(() => expect(markIn(rowOf(e.id))).toBeNull());
     expect((await db.pins.get(pinId('food', 'bls:Haferflocken')))?.deleted).toBe(true);
   });
@@ -183,10 +188,10 @@ describe('diary food rows pin for the search', () => {
     });
     const est = await food({ name: 'Soße', source: 'ai', foodId: null, per100: { ENERCC: 80 } });
     await renderPage(<LiveMeal />, '„Kaffee to go“ anpinnen');
-    await act(async () => fireEvent.click(pinButton('Kaffee to go')));
+    await tap(pinButton('Kaffee to go'));
     await waitFor(async () => expect((await db.foodEntries.get(quick.id))?.source).toBe('custom'));
     expect(toasts.undo.at(-1)![0]).toBe('„Kaffee to go“ als eigenes Lebensmittel gespeichert und angepinnt');
-    await act(async () => fireEvent.click(pinButton('Soße')));
+    await tap(pinButton('Soße'));
     await waitFor(async () => expect((await db.foodEntries.get(est.id))?.foodId).toBeTruthy());
     const own = await db.customFoods.toArray();
     expect(own.map((c) => c.name).sort()).toEqual(['Kaffee to go', 'Soße']);
@@ -200,7 +205,7 @@ describe('diary food rows pin for the search', () => {
     await food({ name: 'Speck', ...group });
     await renderPage(<LiveMeal />, '„Rührei mit Speck“ anpinnen');
     const row = () => rowOf('group:g1');
-    await act(async () => fireEvent.click(pinButton('Rührei mit Speck')));
+    await tap(pinButton('Rührei mit Speck'));
     await waitFor(() => expect(markIn(row())).toBeTruthy());
     expect(toasts.undo.at(-1)![0]).toBe('„Rührei mit Speck“ als Meal gespeichert und angepinnt');
     const meals = await db.meals.toArray();
@@ -210,14 +215,14 @@ describe('diary food rows pin for the search', () => {
     // Now a group of a live saved meal: its picture shows.
     expect(row().querySelector('svg.lucide-utensils')).toBeTruthy();
 
-    await act(async () => fireEvent.click(unpinButton('Rührei mit Speck')));
+    await tap(unpinButton('Rührei mit Speck'));
     await waitFor(() => expect(markIn(row())).toBeNull());
     expect(toasts.undo.at(-1)![0]).toBe('„Rührei mit Speck“ nicht mehr angepinnt');
     expect((await db.meals.get(meals[0]!.id))?.deleted).toBe(false);
     expect((await db.foodEntries.get(a.id))?.mealId).toBe(meals[0]!.id);
 
     // Pinned again: the same meal, no second one.
-    await act(async () => fireEvent.click(pinButton('Rührei mit Speck')));
+    await tap(pinButton('Rührei mit Speck'));
     await waitFor(() => expect(markIn(row())).toBeTruthy());
     expect(await db.meals.count()).toBe(1);
   });
@@ -247,7 +252,7 @@ describe('diary food rows pin for the search', () => {
     await food({ name: 'Reis', ...group });
     await food({ name: 'Huhn', ...group });
     await renderPage(<LiveMeal />, '„Bowl“ anpinnen');
-    await act(async () => fireEvent.click(pinButton('Bowl')));
+    await tap(pinButton('Bowl'));
     await waitFor(async () => expect((await db.pins.get(pinId('meal', meal.id)))?.deleted).toBe(false));
     expect(await db.meals.count()).toBe(1);
 
@@ -257,10 +262,10 @@ describe('diary food rows pin for the search', () => {
     expect(within(parts).getByRole('button', { name: '„Huhn“ anpinnen' })).toBeTruthy();
 
     // The meal deleted: the group's pin restores it (no new meal).
-    await act(async () => fireEvent.click(unpinButton('Bowl')));
+    await tap(unpinButton('Bowl'));
     await deleteRecord(db, 'meals', meal.id);
     await waitFor(() => expect(rowOf('group:g2').querySelector('svg.lucide-utensils')).toBeNull());
-    await act(async () => fireEvent.click(pinButton('Bowl')));
+    await tap(pinButton('Bowl'));
     await waitFor(async () => expect((await db.meals.get(meal.id))?.deleted).toBe(false));
     expect(toasts.undo.at(-1)![0]).toBe('„Bowl“ wiederhergestellt und angepinnt');
     expect(await db.meals.count()).toBe(1);
@@ -283,7 +288,7 @@ describe('diary training rows pin for the search', () => {
     const [id] = await logTrainings(db, DATE, [row(STRENGTH)]);
     await renderPage(<LiveTraining />, '„Krafttraining“ anpinnen');
     expect(rowOf(id!).querySelector('svg.lucide-dumbbell')).toBeNull();
-    await act(async () => fireEvent.click(pinButton('Krafttraining')));
+    await tap(pinButton('Krafttraining'));
     await waitFor(() => expect(markIn(rowOf(id!))).toBeTruthy());
     expect((await db.pins.get(pinId('sport', 'strength')))?.deleted).toBe(false);
   });
@@ -298,7 +303,7 @@ describe('diary training rows pin for the search', () => {
     const [id] = await logTrainings(db, DATE, [row(STRENGTH, { templateId })]);
     await renderPage(<LiveTraining />, '„Beine“ anpinnen');
     expect(rowOf(id!).querySelector('svg.lucide-dumbbell')).toBeTruthy();
-    await act(async () => fireEvent.click(pinButton('Beine')));
+    await tap(pinButton('Beine'));
     await waitFor(() => expect(markIn(rowOf(id!))).toBeTruthy());
     expect((await db.exerciseTemplates.get(templateId))?.pinned).toBe(true);
     expect(await db.pins.count()).toBe(0);
@@ -325,7 +330,7 @@ describe('diary training rows pin for the search', () => {
     const li = () => document.querySelector(`li[data-rows~="${ids[0]}"]`) as HTMLElement;
     // A deleted saved training: no picture, as a training without one.
     expect(li().querySelector('svg.lucide-dumbbell')).toBeNull();
-    await act(async () => fireEvent.click(pinButton('Push Day')));
+    await tap(pinButton('Push Day'));
     await waitFor(async () => expect((await db.exerciseTemplates.get(templateId))?.deleted).toBe(false));
     expect(toasts.undo.at(-1)![0]).toBe('„Push Day“ wiederhergestellt und angepinnt');
     await waitFor(() => expect(markIn(li())).toBeTruthy());
