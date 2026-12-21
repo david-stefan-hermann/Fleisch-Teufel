@@ -205,6 +205,19 @@ button as its child
 
 **Never:** a copied name input
 
+### The names a diary meal can get (its name picker, a new meal in the target picker)
+
+`MealNameItems` (`components/MealNameItems.tsx`): items of a `DropdownMenuContent` in one order, the standard
+names (each once), a separator, the own names of the settings (`customMealNames`), a separator, "Eigener Name"
+(the `NameDialog` of `useOwnMealName`, same file: a typed name is kept for the pickers through `listMealName`,
+a full list says so in a toast); `checked` the chosen name, `hide` names not offered, `first` a name before the
+standard names when it is none of them (the automatic name), `adds` the plus before every name (each begins a
+new meal). The name picker of a diary meal (`MealNameMenu`) and `HeaderMealPicker` take it, so both list the
+same names in the same order (`test/meal-name-items-twin.test.tsx`)
+
+**Never:** a list of meal names built in a page or a menu of its own, a submenu, a sentence that explains the
+names
+
 ### Where a person is in a flow of steps (onboarding)
 
 `Stepper` (`components/Stepper.tsx`)

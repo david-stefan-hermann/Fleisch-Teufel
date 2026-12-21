@@ -177,7 +177,7 @@ export function useReturnToDiary(): (opts: Parameters<typeof returnToDiary>[1]) 
 }
 
 /**
- * The pick of a page's `HeaderMealPicker` into its URL (`meal`, `dm`, with replace), the one way of every
+ * The pick of a page's `HeaderMealPicker` into its URL (`meal`, `dm`, `mn` the name of a new meal, with replace), the one way of every
  * page that logs food (the search, the food page, "Meal eintragen"): back and the following pages keep it.
  */
 export function useMealPickInUrl(): (pick: MealPick) => void {
@@ -185,7 +185,7 @@ export function useMealPickInUrl(): (pick: MealPick) => void {
   return (pick) =>
     void navigate({
       to: '.',
-      search: (s: Record<string, unknown>) => ({ ...s, meal: pick.meal, dm: pick.dm }),
+      search: (s: Record<string, unknown>) => ({ ...s, meal: pick.meal, dm: pick.dm, mn: pick.name }),
       replace: true,
       resetScroll: false,
     });

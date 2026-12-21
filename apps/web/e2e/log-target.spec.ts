@@ -60,7 +60,7 @@ async function expectPickerBeforeMenu(page: Page) {
 /** Picks another diary meal of the day in the header. */
 async function pick(page: Page, name: string) {
   await picker(page).tap();
-  await page.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }).tap();
+  await page.getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }).tap();
   await expect(picker(page)).toContainText(name);
 }
 
@@ -257,4 +257,29 @@ test('the AI review picks the diary meal in its head', async ({ page }) => {
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Frühstück').getByText('Reis mit Hähnchen', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Abendessen').getByText('Reis mit Hähnchen', { exact: true })).toHaveCount(0);
+});
+
+test('the food page begins a new meal with an own name picked in its head', async ({ page }) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await searchFrom(page, 'Frühstück');
+  await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).tap();
+  await expect(page).toHaveURL(/\/food\//);
+  await expect(picker(page)).toContainText('Frühstück');
+  // Below the day's meals the names of a new one; "Eigener Name" asks for one.
+  await picker(page).tap();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Mittagessen', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Eigener Name' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Eigener Name' });
+  await dialog.getByLabel('Name').fill('Kuchen bei Oma');
+  await dialog.getByRole('button', { name: 'Speichern' }).tap();
+  await expect(picker(page)).toContainText('Kuchen bei Oma');
+  await expect(picker(page)).toContainText('Neu');
+  await expect(page).toHaveURL(/dm=new/);
+  await expect(page).toHaveURL(/mn=Kuchen/);
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(mealCard(page, 'Kuchen bei Oma').getByText('Hafer Flocken', { exact: true })).toBeVisible();
+  await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
 });

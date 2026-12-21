@@ -58,6 +58,7 @@ export function FoodLogPage() {
     date?: string;
     meal?: number;
     dm?: string;
+    mn?: string;
     into?: string;
   };
   const db = useDb();
@@ -134,6 +135,7 @@ export function FoodLogPage() {
       defaultDate={search.date}
       defaultMeal={search.meal}
       defaultDm={search.dm}
+      defaultName={search.mn}
       into={entry ? null : parseFoodInto(search.into)}
     />
   );
@@ -145,6 +147,8 @@ interface FormProps {
   defaultDate?: string;
   defaultMeal?: number;
   defaultDm?: string;
+  /** With `defaultDm` "new": the name picked for the new meal (`mn`). */
+  defaultName?: string;
   /** Add to a saved meal / AI analysis instead of the diary. */
   into: FoodInto | null;
 }
@@ -206,6 +210,7 @@ function FoodLogEditor({
   defaultDate,
   defaultMeal,
   defaultDm,
+  defaultName,
   into,
   customPortions,
   initial,
@@ -224,6 +229,7 @@ function FoodLogEditor({
   // chose another one: "Änderungen übernehmen" then moves it there (as a drag in the diary would).
   const meal = defaultMeal ?? 0;
   const dm = defaultDm;
+  const mn = dm === 'new' ? defaultName : undefined;
   const pickMeal = useMealPickInUrl();
   const entryMeal: MealPick | null = entry ? { meal: entry.meal, dm: mealIdOf(entry) } : null;
   const [move, setMove] = useState<MealPick | null>(null);
@@ -307,7 +313,7 @@ function FoodLogEditor({
       // Back to where the entry was opened (diary, meal page, expanded group).
       return leaveEntry(entry.date);
     }
-    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const base = { ...fields, meal: target.meal, mealId: null, aiAnalysisId: null };
     const id = await logFoodEntry(db, base, date, target);
     notify.success(`„${food.name}“ eingetragen`);
@@ -354,6 +360,7 @@ function FoodLogEditor({
               date={date}
               meal={entry ? (move ?? entryMeal!).meal : meal}
               dm={entry ? (move ?? entryMeal!).dm : dm}
+              name={entry ? move?.name : mn}
               disabled={saving}
               onChange={entry ? pickMove : pickMeal}
             />
@@ -371,7 +378,14 @@ function FoodLogEditor({
                   link: {
                     to: '/custom-food/$id',
                     params: { id: 'new' },
-                    search: { copy: food.id, date, meal, dm, ...(into ? { into: formatInto(into) } : {}) },
+                    search: {
+                      copy: food.id,
+                      date,
+                      meal,
+                      dm,
+                      mn,
+                      ...(into ? { into: formatInto(into) } : {}),
+                    },
                   },
                 },
               // Edits the food, not the entry; the unsaved form state survives the way there and back.

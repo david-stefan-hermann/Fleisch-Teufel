@@ -25,15 +25,23 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 ## The food page `/photo`
 
 - No other head actions. The right end of its header names the meal (`components/HeaderMealPicker.tsx`: name and time, or
-  "Neu"). A tap opens a dropdown with the meals of the day and "Neue Mahlzeit" with the name it would get; it applies
-  to everything the page does (photo, form, search, barcode), and the choice is written into the URL of the step that
-  shows (`replace`). The same picker stands at the right end of the head of the food search (`/add`), and left of
+  "Neu"). A tap opens a dropdown with the meals of the day (with their time), a separator and every name a new meal
+  can get that the day does not have yet (`MealNameItems`, the same names in the same order as the name picker of a
+  diary meal): the automatic name (`nextMealName`) first and chosen while nothing else is, the standard names, the
+  own names, "Eigener Name" (a typed name is kept for the pickers, `listMealName`). The pick applies to everything
+  the page does (photo, form, search, barcode), and is written into the URL of the step that shows (`replace`):
+  `dm=new` and, for a name other than the automatic one, `mn=<name>`; every link of the flow carries `mn` on
+  (search rows, scanner, own food, "Meal eintragen"), an analysis queued with it begins its meal with that name, and
+  the review keeps a pick in its draft (`newMealName`). `readMealChoice` shows the picked name, `prepareMealTarget`
+  writes it. The same picker stands at the right end of the head of the food search (`/add`), and left of
   the ⋯ on the AI review, the food page, "Meal eintragen", `/entry` and `/quick-add` (plan
   `2026-12-koepfe-ein-menue.md`, H7): on the food page and "Meal eintragen" a pick goes into the URL
   (`useMealPickInUrl`, `replace`) and changes where this log lands; on `/entry` and `/quick-add` it moves the entry
   on "Änderungen übernehmen" (`updateFoodEntry` / `saveQuickEntry` with a `MealRef`: `prepareMealTarget` before the
-  transaction, `placeMovedEntry` inside). No picker with `into`, none on the diary group page and none on `/entry` or
-  `/quick-add` of a part of a group (a group moves only as a whole, by dragging its row).
+  transaction, `placeMovedEntry` inside; a new meal's name goes in the `MealRef`). On the diary group page the picker
+  shows the meal the group is in and a pick moves the whole group at once (see [`diary-meals.md`](diary-meals.md)).
+  No picker with `into`, none on the package page (trainings are in no diary meal) and none on `/entry` or
+  `/quick-add` of a part of a group (a group moves only as a whole: by dragging its row or on its page).
 - Every footer button that logs reads exactly "Eintragen" (camera form, food page, "Meal eintragen", the review,
   "Training eintragen", the sport page): no kcal, no meal name. Every footer that adds to a meal, a diary group, an
   analysis or a training (`into`) reads exactly "Hinzufügen". "Speichern und eintragen" (a new own food) and the edit

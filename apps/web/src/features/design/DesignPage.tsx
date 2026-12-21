@@ -103,6 +103,7 @@ import { TabBar } from '@/components/TabBar';
 import { UsernameHint } from '@/components/UsernameHint';
 import { DayNote } from '@/components/DayNote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
+import { MealNameItems } from '@/components/MealNameItems';
 import { NutrientEditor } from '@/components/NutrientEditor';
 import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
 import { TorchButton } from '@/components/BarcodeScanner';
@@ -119,8 +120,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -155,7 +154,6 @@ const {
   IconAdd,
   IconClipboardClear,
   IconDelete,
-  IconEdit,
   IconBolus,
   IconCamera,
   IconCheck,
@@ -310,7 +308,6 @@ const SCOPES = [
   { id: 'mine', label: 'Eigene' },
 ] as const satisfies readonly { id: Scope; label: string }[];
 
-const MEAL_NAMES = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack'];
 const MEALS_OF_DAY = [
   { id: 'm1', name: 'Frühstück', time: '08:00' },
   { id: 'm2', name: 'Mittagessen', time: '12:30' },
@@ -2596,6 +2593,13 @@ export function DesignPage() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          </div>
+        </Piece>
+        <Piece
+          name="MealNameItems"
+          use="die Namen einer Mahlzeit: Standardnamen, eigene Namen, Eigener Name; im Namens-Menü und als neue Mahlzeit im Ziel-Menü"
+        >
+          <div className="flex flex-wrap items-center gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <InlineTarget className="mx-0 font-semibold" aria-label={`${mealName}, Name ändern`}>
@@ -2603,37 +2607,38 @@ export function DesignPage() {
                 </InlineTarget>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {MEAL_NAMES.map((n) => (
-                  <DropdownMenuCheckboxItem key={n} checked={n === mealName} onSelect={() => setMealName(n)}>
-                    {n}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => notify.success('Eigener Name')}>
-                  <IconEdit aria-hidden /> Eigener Name
-                </DropdownMenuItem>
+                <MealNameItems
+                  checked={mealName}
+                  onPick={setMealName}
+                  onOwnName={() => notify.success('Eigener Name')}
+                />
               </DropdownMenuContent>
             </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" aria-label="Mahlzeit wählen">
-                  {MEALS_OF_DAY.find((m) => m.id === mealOfDay)?.name ?? 'Neue Mahlzeit'}
+                  {MEALS_OF_DAY.find((m) => m.id === mealOfDay)?.name ?? mealOfDay}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                <DropdownMenuRadioGroup value={mealOfDay} onValueChange={setMealOfDay}>
-                  {MEALS_OF_DAY.map((m) => (
-                    <DropdownMenuRadioItem key={m.id} value={m.id}>
-                      <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                      <span className="tabular shrink-0 text-xs text-muted-foreground">{m.time}</span>
-                    </DropdownMenuRadioItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuRadioItem value="new">
-                    <IconAdd className="size-4" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">Neue Mahlzeit</span>
-                  </DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
+                {MEALS_OF_DAY.map((m) => (
+                  <DropdownMenuCheckboxItem
+                    key={m.id}
+                    checked={m.id === mealOfDay}
+                    onSelect={() => setMealOfDay(m.id)}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                    <span className="tabular shrink-0 text-xs text-muted-foreground">{m.time}</span>
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <MealNameItems
+                  adds
+                  checked={mealOfDay}
+                  hide={MEALS_OF_DAY.map((m) => m.name)}
+                  onPick={setMealOfDay}
+                  onOwnName={() => notify.success('Eigener Name')}
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

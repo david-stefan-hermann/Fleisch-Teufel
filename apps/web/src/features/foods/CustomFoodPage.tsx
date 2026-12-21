@@ -258,6 +258,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           date: search.date,
           meal: search.meal ?? 0,
           dm: search.dm,
+          mn: search.mn,
           ...(search.into ? { into: search.into } : {}),
         },
         replace: true,

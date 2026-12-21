@@ -33,14 +33,14 @@ import {
  * (`db/pins.ts`; from then on it is a food entry and opens the food page), then the red delete.
  */
 export function QuickAddPage() {
-  const { date, meal, dm, entryId } = useSearch({ from: '/authed/quick-add' });
+  const { date, meal, dm, mn, entryId } = useSearch({ from: '/authed/quick-add' });
   const db = useDb();
   const entry = useLiveQuery(
     async () => (entryId ? ((await db.foodEntries.get(entryId)) ?? null) : null),
     [db, entryId],
   );
   if (entry === undefined) return null;
-  if (!entryId) return <Navigate to="/photo" search={{ date, meal, dm, form: true }} replace />;
+  if (!entryId) return <Navigate to="/photo" search={{ date, meal, dm, mn, form: true }} replace />;
   // Like the food page: an unknown or deleted entry is never edited (and so revived).
   if (!entry || entry.deleted) return <NotFoundPage title="Schnelleintrag" what="Eintrag nicht gefunden" />;
   // Pinned (here or on another device): the entry is a food entry now, edited on its food page.
@@ -113,6 +113,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
               date={entry.date}
               meal={(move ?? entryMeal).meal}
               dm={(move ?? entryMeal).dm}
+              name={move?.name}
               disabled={saving}
               onChange={pickMove}
             />

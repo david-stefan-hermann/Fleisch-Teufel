@@ -55,15 +55,20 @@ a value with a second line in a header row; `inTitle` for a name that is a recor
 mark 8 px around the words on every side by negative margins, so its words start at the x of a plain title;
 `onPhoto` on the dark big photo view)
 
-### The meal a page logs into (camera page, search, AI review)
+### The meal a page logs into (camera page, search, AI review), the meal a diary group is in
 
 `HeaderMealPicker` in `Page actions`, left of the menu or the single icon (`data-head-indicator`: a value, no
-action) (name and time or "Neu"; a menu of the day's meals and "Neue Mahlzeit"); on every page that logs food
-(`/photo`, `/add`, the review, the food page, "Meal eintragen", `/entry`, `/quick-add`): a pick goes into the URL
-(`useMealPickInUrl`) or the draft and changes where this log lands; on `/entry` and `/quick-add` it moves the entry
-on "Änderungen übernehmen" (`placeMovedEntry`). None while adding into an editor (`into`), none on the diary group
-page and none on `/entry` or `/quick-add` of a part of a group (a group moves only as a whole); never a "Mahlzeit"
-select in a card (`test/log-target-twin.test.tsx`)
+action) (name and time or "Neu"; a menu of the day's meals with their time, a separator, then the names a new
+meal can get that the day does not have yet through `MealNameItems adds`: the automatic name first and chosen
+while nothing else is, the standard names, the own names, "Eigener Name"; no submenu, no explanation); on every
+page that logs food (`/photo`, `/add`, the review, the food page, "Meal eintragen", `/entry`, `/quick-add`): a
+pick goes into the URL (`useMealPickInUrl`: `meal`, `dm`, `mn` the picked name of a new meal) or the draft and
+changes where this log lands; on `/entry` and `/quick-add` it moves the entry on "Änderungen übernehmen"
+(`placeMovedEntry`). On the diary group page it shows the meal the group is in and a pick moves the whole group at
+once, with the undo toast of a drag (`moveRowWithUndo`). None while adding into an editor (`into`), none on the
+package page (trainings are in no diary meal) and none on `/entry` or `/quick-add` of a part of a group (a group
+moves only as a whole); never a "Mahlzeit" select in a card (`test/log-target-twin.test.tsx`,
+`test/meal-name-items-twin.test.tsx`)
 
 ### Pinning on the page of a thing (the second way beside the swipe)
 

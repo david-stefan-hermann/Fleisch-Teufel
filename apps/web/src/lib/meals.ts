@@ -1,5 +1,14 @@
-import { addDays, entryMealKey, idSchema, NEW_MEAL_GAP_MS, today as todayOf, type ISODate } from '@ft/shared';
-import type { MealChoice, MealPick } from '@/db/diaryMeals';
+import {
+  addDays,
+  entryMealKey,
+  idSchema,
+  NEW_MEAL_GAP_MS,
+  sameMealName,
+  today as todayOf,
+  type ISODate,
+  type Settings,
+} from '@ft/shared';
+import { ownMealNames, type MealChoice, type MealPick } from '@/db/diaryMeals';
 import { fmtTime } from '@/lib/format';
 
 /** What `logTargetFor` needs of a diary entry. */
@@ -85,9 +94,9 @@ export interface MealOption {
   pick: MealPick;
 }
 
-/** The rows of a meal picker: the meals of the day (and the target when it is none of them), then a new one. */
-export function mealOptions(choice: MealChoice): { meals: MealOption[]; next: MealOption } {
-  const { current, next } = choice;
+/** The meals of a target picker: the meals of the day, and the target when it is none of them. */
+export function mealOptions(choice: MealChoice): MealOption[] {
+  const { current } = choice;
   const meals = choice.meals.map((m): MealOption => ({
     value: m.id,
     name: m.name,
@@ -101,8 +110,30 @@ export function mealOptions(choice: MealChoice): { meals: MealOption[]; next: Me
       detail: current.eatenAt === null ? 'Neu' : fmtTime(current.eatenAt),
       pick: { meal: current.slot, dm: current.id },
     });
-  return {
-    meals,
-    next: { value: 'new', name: 'Neue Mahlzeit', detail: next.name, pick: { meal: next.slot, dm: 'new' } },
-  };
+  return meals;
+}
+
+/** A new meal of the picker named `name`: without a name of its own when it is the automatic one. */
+export function newMealPick(choice: MealChoice, name: string): MealPick {
+  const own = !sameMealName(name, choice.next.name);
+  return { meal: choice.next.slot, dm: 'new', ...(own && { name }) };
+}
+
+/**
+ * The names a diary meal can get, in the order every name picker lists them (`MealNameItems`): the
+ * standard names (each once), then the own names. `hide`: names not offered (the meals a day has);
+ * `first`: a name put before the standard names when it is none of the listed ones (the automatic name
+ * of a new meal, "Weitere Mahlzeit" once the day has every standard name).
+ */
+export function mealNameChoices(
+  settings: Pick<Settings, 'mealNames' | 'customMealNames'>,
+  { hide = [], first }: { hide?: readonly string[]; first?: string } = {},
+): { standard: string[]; own: string[] } {
+  const shown = (name: string) => !hide.some((h) => sameMealName(h, name));
+  const standard = settings.mealNames
+    .filter((name, i, all) => all.findIndex((n) => sameMealName(n, name)) === i)
+    .filter(shown);
+  const own = ownMealNames(settings).filter(shown);
+  if (first && ![...standard, ...own].some((n) => sameMealName(n, first))) standard.unshift(first);
+  return { standard, own };
 }

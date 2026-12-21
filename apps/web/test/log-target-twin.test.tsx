@@ -408,7 +408,7 @@ describe('the target diary meal is chosen at the right end of the head, before t
     expect(rowSearch('Proteinriegel')).toMatchObject({ meal: 1, dm: day.lunch });
 
     fireEvent.pointerDown(picker()!, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Frühstück/ }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /^Frühstück/ }));
     await waitFor(() => expect(route.navigations).toHaveLength(1));
     expect(route.search).toMatchObject({ date: DAY, meal: 0, dm: day.breakfast, tab: 'mine' });
     rerender(<AddFoodPage />);
@@ -436,7 +436,7 @@ describe('the pages behind the picker log into the meal of their URL', () => {
   async function pick(name: RegExp) {
     await waitFor(() => expect(picker()).not.toBeNull(), LIVE);
     fireEvent.pointerDown(picker()!, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name }));
   }
 
   it('the food page and "Meal eintragen": a pick in the head goes into the URL and logs there', async () => {
@@ -456,6 +456,24 @@ describe('the pages behind the picker log into the meal of their URL', () => {
     await pick(/^Frühstück/);
     await waitFor(() => expect(route.navigations).toHaveLength(1));
     expect(route.search).toMatchObject({ meal: 0, dm: day.breakfast });
+  });
+
+  it('the food page: a name picked for a new meal goes into the URL (`mn`) and the meal gets it', async () => {
+    const { rerender } = pages.food();
+    // The day has Frühstück and Mittagessen: "Snacks" is a name for a new meal.
+    await pick(/^Snacks/);
+    await waitFor(() => expect(route.navigations).toHaveLength(1));
+    expect(route.search).toMatchObject({ date: DAY, dm: 'new', mn: 'Snacks' });
+    rerender(<FoodLogPage />);
+    await waitFor(() => expect(picker()?.getAttribute('aria-label')).toBe('Mahlzeit: Snacks, Neu'), LIVE);
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(async () =>
+      expect((await readDay(sessionDb, DAY)).map((m) => m.name)).toEqual([
+        'Frühstück',
+        'Snacks',
+        'Mittagessen',
+      ]),
+    );
   });
 
   it('`/entry` and `/quick-add`: the entry\'s meal in the head, a pick moves it on "Änderungen übernehmen"', async () => {
@@ -542,7 +560,7 @@ describe('the pages behind the picker log into the meal of their URL', () => {
     await pages.review();
     await waitFor(() => expect(picker()?.getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/), LIVE);
     fireEvent.pointerDown(picker()!, { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Mittagessen/ }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /^Mittagessen/ }));
     await waitFor(async () => expect((await reviewItem()).draft?.diaryMealId).toBe(day.lunch));
     await waitFor(() => expect(picker()?.getAttribute('aria-label')).toMatch(/^Mahlzeit: Mittagessen/), LIVE);
     fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));

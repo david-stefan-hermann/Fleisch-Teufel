@@ -93,13 +93,18 @@ export function useDayMeals(date: ISODate): DiaryDayMeal[] | undefined {
   return useLiveQuery(() => readDay(db, date), [db, date]);
 }
 
-/** The meals a page can log into on a day, and what its `meal` and `dm` stand for. */
-export function useMealChoice(date: ISODate, meal: number, dm?: string): MealChoice | undefined {
+/** The meals a page can log into on a day, and what its `meal`, `dm` and `name` (of a new meal) stand for. */
+export function useMealChoice(
+  date: ISODate,
+  meal: number,
+  dm?: string,
+  name?: string,
+): MealChoice | undefined {
   const db = useDb();
   // `dm: 'new'` is the meal the running logging flow already began, like when logging (`resolveFlowMeal`).
   return useLiveQuery(
-    async () => readMealChoice(db, await resolveFlowMeal(db, { date, meal, dm })),
-    [db, date, meal, dm],
+    async () => readMealChoice(db, await resolveFlowMeal(db, { date, meal, dm, name })),
+    [db, date, meal, dm, name],
   );
 }
 

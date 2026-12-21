@@ -43,10 +43,14 @@ export function PhotoPage() {
   // from them know it too.
   const [picked, setPicked] = useState<MealPick | null>(null);
   const { meal, dm } = picked ?? search;
+  const mn = picked ? picked.name : search.mn;
   useEffect(() => {
-    if (picked && (picked.meal !== search.meal || picked.dm !== search.dm))
-      void navigate({ search: (s) => ({ ...s, meal: picked.meal, dm: picked.dm }), replace: true });
-  }, [picked, search.meal, search.dm, navigate]);
+    if (picked && (picked.meal !== search.meal || picked.dm !== search.dm || picked.name !== search.mn))
+      void navigate({
+        search: (s) => ({ ...s, meal: picked.meal, dm: picked.dm, mn: picked.name }),
+        replace: true,
+      });
+  }, [picked, search.meal, search.dm, search.mn, navigate]);
   const router = useRouter();
   const db = useDb();
   const queue = useLiveQuery(() => db.aiQueue.orderBy('createdAt').reverse().toArray(), [db]);
@@ -72,7 +76,7 @@ export function PhotoPage() {
     );
   const activeId = review ?? null;
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null);
-  const flow = usePhotoFlow({ date, meal, dm, openReview, closeForm });
+  const flow = usePhotoFlow({ date, meal, dm, mn, openReview, closeForm });
   const { shots, adding, analyzing, logging, entry } = flow;
 
   useEffect(() => {
@@ -109,7 +113,9 @@ export function PhotoPage() {
       title="Eintragen"
       back
       // The meal everything on this page logs into (photo, form, search, barcode), changed right here.
-      actions={<HeaderMealPicker date={date} meal={meal} dm={dm} onChange={setPicked} disabled={busy} />}
+      actions={
+        <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={setPicked} disabled={busy} />
+      }
       // In the preview, back drops the photos and returns to the camera; during the analysis it
       // leaves for the diary. The form is a step of its own in the history: back is the camera.
       onBack={analyzing ? flow.leaveToDiary : preview ? flow.clearShots : undefined}
@@ -189,7 +195,7 @@ export function PhotoPage() {
             busy={adding}
             onShots={(blobs) => void flow.addShots(blobs)}
             // A page of its own: back from the product returns to the camera.
-            onBarcode={(code) => void navigate({ to: '/scan', search: { date, meal, dm, code } })}
+            onBarcode={(code) => void navigate({ to: '/scan', search: { date, meal, dm, mn, code } })}
           />
           {/* The two other ways to log, where the thumb is: typing it in, or the food search. A block of
               the page like the camera and "Offene Analysen": 16 px above and below (`mb-4` of `Section`). */}
@@ -198,7 +204,7 @@ export function PhotoPage() {
               <IconKeyboard aria-hidden /> Eingeben
             </Button>
             <Button variant="outline" size="lg" asChild>
-              <Link to="/add" search={{ date, meal, dm }}>
+              <Link to="/add" search={{ date, meal, dm, mn }}>
                 <IconSearch aria-hidden /> Suchen
               </Link>
             </Button>

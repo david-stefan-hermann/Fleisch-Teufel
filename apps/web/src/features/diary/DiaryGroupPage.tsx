@@ -26,6 +26,7 @@ import { DiscardDialog } from '@/components/DiscardDialog';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { HeadMenu } from '@/components/HeadMenu';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { NameTitle } from '@/components/NameTitle';
 import { warmUpCamera } from '@/components/cameraWarmup';
@@ -52,9 +53,11 @@ import {
   saveGroupAsMeal,
   saveGroupDraft,
   writeGroupDraft,
+  withGroupDraftFollowing,
   type GroupDraft,
   type GroupDraftItem,
 } from '@/db/groupDraft';
+import { mealIdOf, readDay, type MealPick } from '@/db/diaryMeals';
 import { loadPhoto } from '@/db/photos';
 import { groupPin } from '@/db/pins';
 import { IMAGE_PRESETS } from '@/features/ai/image';
@@ -71,6 +74,7 @@ import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
 import { removeEntriesWithUndo } from './MealCard';
+import { moveRowWithUndo } from './moveRow';
 
 /** The form under a running analysis: visible, but locked. */
 const BUSY = 'pointer-events-none opacity-45 saturate-50 select-none';
@@ -93,7 +97,8 @@ interface GroupData {
  * "Änderungen übernehmen"; the draft lives in `kv` (see `db/groupDraft.ts`) and leaving with changes
  * asks first. The save items (`saveItems`) keep what the editor shows as a saved meal (updating the meal
  * the group came from at once, or a new one with a name) and attach the entries to it. "Wiederherstellen"
- * brings back the logged ingredients removed in the draft.
+ * brings back the logged ingredients removed in the draft. The head's `HeaderMealPicker` shows the diary meal the
+ * group is in; a pick moves the whole group at once (`moveRowWithUndo`, as a drag of its row).
  */
 export function DiaryGroupPage() {
   const { groupId } = useParams({ from: '/authed/diary-group/$groupId' });
@@ -289,6 +294,23 @@ function DiaryGroupForm({
     );
   }
 
+  /**
+   * The head's picker: the whole group into the picked meal of its day or a new one, at once and with
+   * "Rückgängig" (as a drag of its row between meal cards); the draft follows and stays as it is.
+   */
+  async function moveTo(pick: MealPick) {
+    if (pick.dm === mealIdOf(first)) return;
+    const meal = pick.dm === 'new' ? null : (await readDay(db, first.date)).find((m) => m.id === pick.dm);
+    if (meal === undefined) return;
+    await moveRowWithUndo(
+      db,
+      first.date,
+      { ids: entries.map((e) => e.id), name: data.name },
+      meal ? { meal } : { newMeal: true, name: pick.name },
+      (change) => withGroupDraftFollowing(db, draft.groupId, first.date, change),
+    );
+  }
+
   async function remove() {
     await clearGroupDraft(db, draft.groupId);
     ingredients.dismiss();
@@ -383,60 +405,70 @@ function DiaryGroupForm({
       back="/"
       withTabBar={false}
       actions={
-        <HeadMenu
-          label={`Aktionen für ${name}`}
-          size="page"
-          items={[
-            // Always there (H3): without photos "Analysieren" opens the photo sheet and analyses what it took.
-            photoCount === 0 && {
-              kind: 'refresh',
-              label: 'Analysieren',
-              disabled: busy,
-              onSelect: () => openSheet('analyse'),
-            },
-            photoCount > 0 && {
-              kind: 'refresh',
-              label: 'Neu analysieren',
-              disabled: busy,
-              dialog: (state) => (
-                <ReanalyzeDialog
-                  {...state}
-                  hint={{ value: hint ?? '', onChange: setHint }}
-                  onConfirm={() => {
-                    state.onOpenChange(false);
-                    void analyse();
-                  }}
-                />
-              ),
-            },
-            removedCount > 0 && {
-              kind: 'restore',
-              label: 'Wiederherstellen',
-              disabled: busy || saving,
-              onSelect: restoreRemoved,
-            },
-            // The save rule of every page (B): update and save as new, one, or none while it equals its meal.
-            {
-              kind: 'save',
-              save: {
-                thing: 'Meal',
-                saved: savedMeal,
-                equal: isSaved,
-                defaultName: name,
-                disabled: !hasItems || busy || saving,
-                onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
-                onSaveNew: (mealName) => saveAsMeal(mealName, 'new'),
+        <>
+          {/* The diary meal the group is in; a pick moves the whole group there (H7). */}
+          <HeaderMealPicker
+            date={first.date}
+            meal={first.meal}
+            dm={mealIdOf(first)}
+            disabled={busy || saving}
+            onChange={(pick) => void run(() => moveTo(pick), 'move')}
+          />
+          <HeadMenu
+            label={`Aktionen für ${name}`}
+            size="page"
+            items={[
+              // Always there (H3): without photos "Analysieren" opens the photo sheet and analyses what it took.
+              photoCount === 0 && {
+                kind: 'refresh',
+                label: 'Analysieren',
+                disabled: busy,
+                onSelect: () => openSheet('analyse'),
               },
-            },
-            pin && { kind: 'pin', pin },
-            {
-              kind: 'destructive',
-              label: 'Eintrag löschen',
-              disabled: busy || saving,
-              onSelect: remove,
-            },
-          ]}
-        />
+              photoCount > 0 && {
+                kind: 'refresh',
+                label: 'Neu analysieren',
+                disabled: busy,
+                dialog: (state) => (
+                  <ReanalyzeDialog
+                    {...state}
+                    hint={{ value: hint ?? '', onChange: setHint }}
+                    onConfirm={() => {
+                      state.onOpenChange(false);
+                      void analyse();
+                    }}
+                  />
+                ),
+              },
+              removedCount > 0 && {
+                kind: 'restore',
+                label: 'Wiederherstellen',
+                disabled: busy || saving,
+                onSelect: restoreRemoved,
+              },
+              // The save rule of every page (B): update and save as new, one, or none while it equals its meal.
+              {
+                kind: 'save',
+                save: {
+                  thing: 'Meal',
+                  saved: savedMeal,
+                  equal: isSaved,
+                  defaultName: name,
+                  disabled: !hasItems || busy || saving,
+                  onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
+                  onSaveNew: (mealName) => saveAsMeal(mealName, 'new'),
+                },
+              },
+              pin && { kind: 'pin', pin },
+              {
+                kind: 'destructive',
+                label: 'Eintrag löschen',
+                disabled: busy || saving,
+                onSelect: remove,
+              },
+            ]}
+          />
+        </>
       }
       footer={
         <Button

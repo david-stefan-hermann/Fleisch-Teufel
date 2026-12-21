@@ -11,6 +11,7 @@ import {
   saveGroupDraft,
   writeGroupDraft,
 } from '@/db/groupDraft';
+import { readDay } from '@/db/diaryMeals';
 import { entryPin, groupPin, pinCreating, trainingGroupPin, type PinSource } from '@/db/pins';
 import {
   draftFromTrainingEntries,
@@ -39,7 +40,7 @@ import { findNameTitle } from './rename';
  * Pin plan block 2, the header pins (D11), in the head's one ⋯ (plan 2026-12-koepfe-ein-menue, H1): the meal
  * group page `/diary-group`, the package page `/diary-training` and the sport page of a logged training
  * `/exercise-entry` (twins: save, pin, a separator and the red delete in the menu's kind order) and the quick
- * entry editor ([picker] [⋯]); and the known edge of block 1: an open draft of a group follows a pin that
+ * entry editor ([picker] [⋯]); the picker of the group page, which moves the whole group; and the known edge of block 1: an open draft of a group follows a pin that
  * attaches its entries.
  */
 
@@ -219,7 +220,8 @@ describe('the header pins of the two group pages are twins', () => {
       undefined,
       'Eintrag löschen',
     ]);
-    expect(headControls()).toEqual(['menu']);
+    // The diary meal the group is in stands left of the ⋯ (its picker moves the whole group).
+    expect(headControls()).toEqual(['picker', 'menu']);
     expect(withAnalyse[0]!.icon).toBe(lucideOf(<IconReanalyze />));
     const meal = withAnalyse.slice(1);
     expect(meal.map((r) => r.icon)).toEqual([
@@ -674,4 +676,53 @@ describe('restoring removed parts: the two group pages are twins', () => {
     expect(group).toEqual(expected);
     expect(pkg).toEqual(expected);
   }, 20_000);
+});
+
+describe('the picker in the head of the group page moves the whole group (owner 2026-12-21, E)', () => {
+  const picker = () => screen.getByRole('button', { name: /^Mahlzeit: / });
+  /** Opens the picker and taps an item (a meal or a name: `menuitemcheckbox`, "Eigener Name": `menuitem`). */
+  async function pick(name: RegExp, role: 'menuitemcheckbox' | 'menuitem' = 'menuitemcheckbox') {
+    await waitFor(() => expect(picker()).toBeTruthy());
+    fireEvent.pointerDown(picker(), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole(role, { name }));
+  }
+  const mealOfGroup = async () => {
+    const day = await readDay(db, DAY);
+    const ids = (await groupEntries(db, 'g1', DAY)).map((e) => e.diaryMealId);
+    return day.find((m) => m.id === ids[0])?.name;
+  };
+
+  it('into a meal of the day and into a new meal with an own name, each with "Rückgängig"; the draft follows', async () => {
+    const { ei } = await seedGroup();
+    await food({ name: 'Apfel', meal: 1 });
+    // A changed amount waits in the draft: the move neither drops it nor raises the conflict banner.
+    const start = draftFromEntries(await groupEntries(db, 'g1', DAY), 'Rührei');
+    await writeGroupDraft(db, {
+      ...start,
+      items: start.items.map((i) => (i.entryId === ei.id ? { ...i, quantity: 2, grams: 200 } : i)),
+    });
+    render(<DiaryGroupPage />);
+    await waitFor(() => expect(picker().getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/));
+
+    await pick(/^Mittagessen/);
+    await waitFor(async () => expect(await mealOfGroup()).toBe('Mittagessen'));
+    expect(undos.at(-1)!.message).toBe('„Rührei“ zu Mittagessen verschoben');
+    const draft = (await readGroupDraft(db, 'g1'))!;
+    expect(draft.items.find((i) => i.entryId === ei.id)?.quantity).toBe(2);
+    expect(isGroupDraftStale(draft, await groupEntries(db, 'g1', DAY))).toBe(false);
+    await act(async () => undos.at(-1)!.onUndo());
+    await waitFor(async () => expect(await mealOfGroup()).toBe('Frühstück'));
+
+    await waitFor(() => expect(picker().getAttribute('aria-label')).toMatch(/^Mahlzeit: Frühstück/));
+    await pick(/Eigener Name/, 'menuitem');
+    const dialog = await screen.findByRole('dialog', { name: 'Eigener Name' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Kuchen bei Oma' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    await waitFor(async () => expect(await mealOfGroup()).toBe('Kuchen bei Oma'));
+    expect(undos.at(-1)!.message).toBe('„Rührei“ in neue Mahlzeit „Kuchen bei Oma“ verschoben');
+    // Kept for the pickers like a name typed in the meal's name picker.
+    expect((await db.settings.toArray())[0]?.customMealNames).toEqual(['Kuchen bei Oma']);
+    const after = (await readGroupDraft(db, 'g1'))!;
+    expect(isGroupDraftStale(after, await groupEntries(db, 'g1', DAY))).toBe(false);
+  });
 });

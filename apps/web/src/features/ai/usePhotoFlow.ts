@@ -32,6 +32,7 @@ export function usePhotoFlow({
   date,
   meal,
   dm,
+  mn,
   openReview,
   closeForm,
 }: {
@@ -39,6 +40,8 @@ export function usePhotoFlow({
   meal: number;
   /** The meal of the day (`new`: the next one); without it `meal` alone says where entries go. */
   dm?: string;
+  /** With `dm: 'new'`: the name picked for the new meal (missing: the automatic one). */
+  mn?: string;
   /** Opens the review of a queue item; `replace` puts it in place of the form in the history. */
   openReview: (id: number, replace?: boolean) => void;
   /** Leaves "Eingeben" for the camera it was opened from. */
@@ -103,9 +106,11 @@ export function usePhotoFlow({
    * Queues into the meal this logging flow began (`dm: 'new'` after a first step began one); a new
    * meal the queued item begins is remembered for the next steps.
    */
-  async function inFlowMeal(enqueue: (dm: string | undefined) => Promise<number>): Promise<number> {
+  async function inFlowMeal(
+    enqueue: (to: { dm: string | undefined; mealName: string | undefined }) => Promise<number>,
+  ): Promise<number> {
     const to = (await resolveFlowMeal(db, { date, meal, dm })).dm;
-    const id = await enqueue(to);
+    const id = await enqueue({ dm: to, mealName: to === 'new' ? mn : undefined });
     const item = await db.aiQueue.get(id);
     if (item?.newMeal && item.diaryMealId) rememberFlowMeal({ date, id: item.diaryMealId });
     return id;
@@ -118,7 +123,7 @@ export function usePhotoFlow({
       inFlowMeal((to) =>
         enqueuePhotos(
           db,
-          { date, meal, dm: to, text, ...(replaces.length > 0 && { replaces }) },
+          { date, meal, ...to, text, ...(replaces.length > 0 && { replaces }) },
           shots.map((s) => s.blob),
         ),
       ),
@@ -139,7 +144,7 @@ export function usePhotoFlow({
       fatG: entry.fat ?? undefined,
     };
     await follow(true, () =>
-      inFlowMeal((to) => enqueueDescription(db, { date, meal, dm: to, text: entry.text, typed })),
+      inFlowMeal((to) => enqueueDescription(db, { date, meal, ...to, text: entry.text, typed })),
     );
   }
 
@@ -147,7 +152,7 @@ export function usePhotoFlow({
   /** "Eintragen" of the form: a quick entry with the typed values; the text is its note and title. */
   async function logEntry() {
     if (!quickEntryValid(entry)) return;
-    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const values = quickEntryValues(entry, target.meal);
     const id = await logQuickEntry(db, date, values, target);
     notify.success(`${fmt0(values.kcal)} kcal eingetragen`);

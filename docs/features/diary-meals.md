@@ -86,7 +86,8 @@ Where entries go is settled before the write transaction:
   A name too long for the head runs as `MarqueeText` (twice, each round after 1 s, then cut off; no `replay`: a tap
   opens the picker). `e2e/meal-head-tap.spec.ts` taps all three places by touch in both engines.
 - **Name picker** (`MealNameMenu`): the four standard names, own names from the synced `settings.customMealNames`, and
-  "Eigener Name". On `/diary-meal` (head title "Mahlzeit") the name stands on the page ground (`RecordTitle`, it
+  "Eigener Name", rendered by the library's `MealNameItems`; the target picker of the pages that log
+  (`HeaderMealPicker`) lists the same names for a new meal, without the names the day has. On `/diary-meal` (head title "Mahlzeit") the name stands on the page ground (`RecordTitle`, it
   wraps) and is the picker's button as well; the relative day stands grey under it. An empty
   meal card, a meal of waiting analyses only and an emptied meal page keep the plain name (nothing to open or
   rename).
@@ -163,8 +164,13 @@ Where entries go is settled before the write transaction:
   place while the finger is over it). Toast "„…“ zu <Mahlzeit> verschoben". Editing an entry into another meal
   (the `HeaderMealPicker` of `/entry` and `/quick-add`, applied on "Änderungen übernehmen") uses `placeMovedEntry`
   inside the save's transaction, after `prepareMealTarget` (`updateFoodEntry`, `saveQuickEntry`).
+- The `HeaderMealPicker` of the diary group page (`/diary-group`) moves the whole group at once into the picked meal
+  or a new one (with the picked name), through the drag's own `moveRowWithUndo` (`features/diary/moveRow.ts`): the
+  same functions, the same toasts, the same undo. An open draft of the group follows the move and its undo
+  (`withGroupDraftFollowing`), so it shows no conflict banner.
 - While a drag runs, `AddMealLink` (always mounted, `data-new-meal-drop`, `useNewMealDropZone`) is a drop target
-  "Neue Mahlzeit <next name>" (`h-16`). A row dropped there goes through `moveEntriesToNewDiaryMeal` in one
+  "Neue Mahlzeit <next name>" (`h-16`). A row dropped there (like "Mahlzeit hinzufügen" and pasting into a new meal,
+  it keeps the automatic name; renaming is a tap on the name) goes through `moveEntriesToNewDiaryMeal` in one
   transaction: `prepareMealTarget` with `dm: 'new'` (so the meal it leaves still counts for `nextMealName`), time
   the youngest `loggedAt` of the row (`newMealEatenAt`), toast "„…“ in neue Mahlzeit „<Name>“ verschoben", undo
   `restoreEntryMeals` (the empty record stays).

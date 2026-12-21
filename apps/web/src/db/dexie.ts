@@ -130,6 +130,8 @@ export interface AiDraft {
   meal: number;
   /** The meal picked in the review (`new`: the next one of the day); missing: the one of the queue item. */
   diaryMealId?: string | null;
+  /** With `diaryMealId: 'new'`: the name picked for the new meal; missing or null: the automatic one. */
+  newMealName?: string | null;
   /** Name of the group or meal; prefilled from the analysis, changed in the save dialog. */
   mealName: string;
   /** Set once the review was saved as a meal ("Als Meal speichern"); logging then attaches to it. */

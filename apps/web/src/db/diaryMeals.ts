@@ -60,8 +60,11 @@ export interface MealRef {
   name?: string;
 }
 
-/** The meal a page logs into, as its URL and its picker hold it. */
-export type MealPick = Pick<MealRef, 'meal' | 'dm'>;
+/**
+ * The meal a page logs into, as its URL and its picker hold it; `name` only with `dm: 'new'`, the name
+ * picked for the new meal (missing: the automatic one).
+ */
+export type MealPick = Pick<MealRef, 'meal' | 'dm' | 'name'>;
 
 /** What a meal picker shows: the meals of the day, the one picked and the one that would come next. */
 export interface MealChoice {
@@ -112,7 +115,7 @@ function queuedAt(item: AiQueueItem, meal: number, picked: string | null): Pendi
 }
 
 /**
- * The meal a waiting analysis stands in: a choice in its review goes first; "Neue Mahlzeit" picked
+ * The meal a waiting analysis stands in: a choice in its review goes first; a new meal picked
  * there has no id yet, the item then stands in the meal of its index.
  */
 export function waitingMealOf(item: AiQueueItem): { meal: number; diaryMealId: string | null } {
@@ -218,10 +221,10 @@ export async function readNextMeal(db: UserDb, date: ISODate): Promise<MealChoic
 /** Resolves a picked meal the way `prepareMealTarget` will, for showing it. */
 export async function readMealChoice(
   db: UserDb,
-  { date, meal, dm }: MealRef,
+  { date, meal, dm, name }: MealRef,
   at = Date.now(),
 ): Promise<MealChoice> {
-  const [meals, next, { unrecorded }] = await Promise.all([
+  const [meals, next, { standard, unrecorded }] = await Promise.all([
     readPlannedDay(db, date),
     readNextMeal(db, date),
     mealNames(db),
@@ -232,7 +235,12 @@ export async function readMealChoice(
     slot: m.slot,
     eatenAt: m.eatenAt,
   });
-  if (dm === 'new') return { meals, next, current: { id: 'new', ...next, eatenAt: null } };
+  if (dm === 'new') {
+    // A picked name as `prepareMealTarget` will write it, else the automatic one.
+    const picked = name?.trim();
+    const current = picked ? { name: picked, slot: slotForNewMeal(picked, standard, meals) } : next;
+    return { meals, next, current: { id: 'new', ...current, eatenAt: null } };
+  }
   const shown = dm ? meals.find((m) => m.id === dm) : undefined;
   if (shown) return { meals, next, current: shownMeal(shown) };
   const record = dm ? await recordOfDay(db, dm, date) : undefined;
@@ -444,16 +452,18 @@ export async function moveEntriesToDiaryMeal(
 }
 
 /**
- * Moves entries of a day into a new meal (dropped below the last one): the next name of the day (the
- * meals they leave still count), the time of the youngest of them. Null when none of them is a live
- * entry of that day; then nothing is written. Undo with `restoreEntryMeals`.
+ * Moves entries of a day into a new meal (dropped below the last one, or picked in the head of the diary
+ * group page): `name`, else the next name of the day (the meals they leave still count), the time of the
+ * youngest of them. Null when none of them is a live entry of that day; then nothing is written. Undo
+ * with `restoreEntryMeals`.
  */
 export async function moveEntriesToNewDiaryMeal(
   db: UserDb,
   date: ISODate,
   ids: readonly string[],
+  chosen?: string,
 ): Promise<{ name: string; moved: EntryMealPlace[] } | null> {
-  const target = await prepareMealTarget(db, { date, meal: 0, dm: 'new' });
+  const target = await prepareMealTarget(db, { date, meal: 0, dm: 'new', name: chosen });
   const { name } = target.create!;
   return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
     const day = await buildDay(db, date, []);
@@ -587,6 +597,17 @@ export async function chooseMealName(
     const stored = await db.diaryMeals.get(meal.id);
     const current = (stored?.date === meal.date ? stored.name : undefined) ?? meal.name;
     if (current !== name) await renameDiaryMeal(db, meal, name);
+    return listMealName(db, name);
+  });
+}
+
+/**
+ * Keeps a name typed under "Eigener Name" for the picker (the meal's name picker and the target picker of
+ * a page that logs), unless it is listed already. `listed` is false when the list of own names is full.
+ */
+export async function listMealName(db: UserDb, chosen: string): Promise<{ listed: boolean }> {
+  const name = chosen.trim();
+  return db.transaction('rw', [db.settings, db.outbox], async () => {
     const settings = (await db.settings.get(SETTINGS_ID)) ?? DEFAULT_SETTINGS;
     const own = ownMealNames(settings);
     const known = [...settings.mealNames, EXTRA_MEAL_NAME, ...own].some((n) => sameMealName(n, name));

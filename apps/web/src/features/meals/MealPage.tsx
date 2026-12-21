@@ -37,6 +37,7 @@ export function MealPage() {
         date={search.date}
         mealIndex={search.meal}
         dm={search.dm}
+        mealName={search.mn}
         into={parseFoodInto(search.into)}
       />
     );

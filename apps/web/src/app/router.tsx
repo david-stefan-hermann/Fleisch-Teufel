@@ -41,6 +41,9 @@ const mealParam = (v: unknown) => {
   return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0;
 };
 const strParam = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length < 100 ? v : undefined);
+/** A meal's name as the name dialogs take it (at most 40 characters). */
+const mealNameParam = (v: unknown) =>
+  typeof v === 'string' && v.trim().length > 0 && v.trim().length <= 40 ? v.trim() : undefined;
 /** `/add`: the tab a typed search is limited to; 'all' searches everything (also from "Eigene"). */
 const SEARCH_SCOPES = ['frequent', 'recent', 'mine', 'all'] as const;
 export type SearchScope = (typeof SEARCH_SCOPES)[number];
@@ -61,13 +64,15 @@ export interface MealSearch {
   meal: number;
   /** The meal of the day (`new`: the next one). Without it `meal` alone says where entries go. */
   dm?: string;
+  /** With `dm: 'new'`: the name picked for the new meal; without it the automatic one. */
+  mn?: string;
 }
 
 const validateDate = (s: Record<string, unknown>): DateSearch => clean({ date: dateParam(s.date) });
 const validateMeal = (s: Record<string, unknown>): MealSearch => ({
   date: dateParam(s.date) ?? today(),
   meal: mealParam(s.meal),
-  ...clean({ dm: dmParam(s.dm) }),
+  ...clean({ dm: dmParam(s.dm), mn: s.dm === 'new' ? mealNameParam(s.mn) : undefined }),
 });
 
 export const VERLAUF_VIEWS = ['verlauf', 'vergleich', 'zeitraffer', 'galerie'] as const;
@@ -200,6 +205,7 @@ export const routes = {
       date?: string;
       meal?: number;
       dm?: string;
+      mn?: string;
       into?: string;
       from?: 'food';
       /** '1': open the label camera right away (scan page, unknown product). */
@@ -217,6 +223,7 @@ export const routes = {
         date: dateParam(s.date),
         meal: s.meal === undefined ? undefined : mealParam(s.meal),
         dm: dmParam(s.dm),
+        mn: s.dm === 'new' ? mealNameParam(s.mn) : undefined,
       }),
     component: lazyRouteComponent(() => import('@/features/foods/CustomFoodPage'), 'CustomFoodPage'),
   }),
@@ -242,11 +249,12 @@ export const routes = {
     // `into`: the food search adds the meal's ingredients to that target instead of logging it.
     validateSearch: (
       s: Record<string, unknown>,
-    ): { date?: string; meal?: number; dm?: string; from?: 'log'; into?: string } =>
+    ): { date?: string; meal?: number; dm?: string; mn?: string; from?: 'log'; into?: string } =>
       clean({
         date: dateParam(s.date),
         meal: s.meal === undefined ? undefined : mealParam(s.meal),
         dm: dmParam(s.dm),
+        mn: s.dm === 'new' ? mealNameParam(s.mn) : undefined,
         from: s.from === 'log' ? ('log' as const) : undefined,
         into: intoParam(s.into),
       }),

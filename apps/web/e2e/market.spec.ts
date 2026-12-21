@@ -237,9 +237,9 @@ test('"Eingeben" with values: a quick entry titled with the beginning of the tex
   expect(m.x).toBeGreaterThan(h.x + h.width - 1);
   expect(m.x + m.width).toBeGreaterThan(page.viewportSize()!.width - 20);
   await picker.click();
-  await expect(page.getByRole('menuitemradio', { name: /^Mittagessen/ })).toBeChecked();
-  // A new meal instead, with the name it would get.
-  await page.getByRole('menuitemradio', { name: /^Neue Mahlzeit\s*Frühstück/ }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: /^Mittagessen/ })).toBeChecked();
+  // A new meal instead, with the automatic name (the first of the names the day does not have).
+  await page.getByRole('menuitemcheckbox', { name: 'Frühstück', exact: true }).click();
   await expect(picker).toContainText('Frühstück');
   await expect(page).toHaveURL(/meal=0/);
   await expect(page).toHaveURL(/dm=new/);

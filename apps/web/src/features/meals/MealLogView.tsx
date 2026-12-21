@@ -64,12 +64,15 @@ export function MealLogView({
   date,
   mealIndex,
   dm,
+  mealName,
   into = null,
 }: {
   meal: Meal;
   date: string;
   mealIndex: number;
   dm?: string;
+  /** With `dm: 'new'`: the name picked for the new diary meal (`mn`). */
+  mealName?: string;
   into?: FoodInto | null;
 }) {
   const db = useDb();
@@ -140,7 +143,7 @@ export function MealLogView({
   // Logging and adding need an ingredient; the list may be empty after leaving out the last one.
   const empty = kept.length === 0;
   async function log() {
-    const place = await prepareFlowTarget(db, { date, meal: mealIndex, dm });
+    const place = await prepareFlowTarget(db, { date, meal: mealIndex, dm, name: mealName });
     const ids = await logItems(db, kept, place, {
       factor,
       mealId: meal.id,
@@ -179,7 +182,14 @@ export function MealLogView({
         <>
           {/* The diary meal this log goes into (H7); adding to a meal, a review or a group has none. */}
           {!into && (
-            <HeaderMealPicker date={date} meal={mealIndex} dm={dm} disabled={busy} onChange={pickMeal} />
+            <HeaderMealPicker
+              date={date}
+              meal={mealIndex}
+              dm={dm}
+              name={mealName}
+              disabled={busy}
+              onChange={pickMeal}
+            />
           )}
           <HeadMenu
             label={`Aktionen für ${meal.name}`}

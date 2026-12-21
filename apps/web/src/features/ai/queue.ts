@@ -181,6 +181,8 @@ export async function logReview(
     items: AiItem[];
     meal: number;
     diaryMealId?: string | null;
+    /** With `diaryMealId: 'new'`: the name of the new meal (`AiDraft.newMealName`). */
+    newMealName?: string | null;
     savedMealId: string | null;
   },
 ): Promise<string[] | null> {
@@ -189,7 +191,8 @@ export async function logReview(
   // does not hold the tables the target is read from.
   const photos = await readPhotoBytes(await loadQueueImages(db, item));
   const dm = args.diaryMealId ?? item.diaryMealId ?? undefined;
-  const target = await prepareMealTarget(db, { date: item.date, meal, dm });
+  const newMealName = dm === 'new' ? (args.newMealName ?? undefined) : undefined;
+  const target = await prepareMealTarget(db, { date: item.date, meal, dm, name: newMealName });
   const analysis = { analysisId: item.result!.analysisId };
   return db.transaction(
     'rw',
@@ -242,6 +245,7 @@ async function logDeferred(db: UserDb): Promise<void> {
         items,
         meal: draft.meal,
         diaryMealId: draft.diaryMealId,
+        newMealName: draft.newMealName,
         savedMealId: null,
       });
       if (ids === null) continue; // discarded meanwhile
@@ -392,18 +396,21 @@ async function queuedMeal(
   };
 }
 
-/** Queues the photos of one meal for analysis (`dm`: the meal picked); returns the new item's `localId`. */
+/**
+ * Queues the photos of one meal for analysis (`dm`: the meal picked, `mealName` the name of a new one);
+ * returns the new item's `localId`.
+ */
 export async function enqueuePhotos(
   db: UserDb,
   item: Omit<
     AiQueueItem,
     'localId' | 'status' | 'createdAt' | 'image' | 'requestId' | 'diaryMealId' | 'newMeal'
-  > & { dm?: string },
+  > & { dm?: string; mealName?: string },
   images: readonly Blob[],
 ): Promise<number> {
-  const { dm, ...fields } = item;
+  const { dm, mealName, ...fields } = item;
   const rows = await photoRows(0, images);
-  const place = await queuedMeal(db, { date: item.date, meal: item.meal, dm });
+  const place = await queuedMeal(db, { date: item.date, meal: item.meal, dm, name: mealName });
   return db.transaction('rw', [db.aiQueue, db.aiPhotos], async () => {
     const localId = (await db.aiQueue.add({
       ...fields,
@@ -424,10 +431,10 @@ export async function enqueuePhotos(
  */
 export async function enqueueDescription(
   db: UserDb,
-  item: Pick<AiQueueItem, 'date' | 'meal' | 'text' | 'typed'> & { dm?: string },
+  item: Pick<AiQueueItem, 'date' | 'meal' | 'text' | 'typed'> & { dm?: string; mealName?: string },
 ): Promise<number> {
   const typed = cleanTypedValues(item.typed);
-  const place = await queuedMeal(db, { date: item.date, meal: item.meal, dm: item.dm });
+  const place = await queuedMeal(db, { date: item.date, meal: item.meal, dm: item.dm, name: item.mealName });
   return (await db.aiQueue.add({
     date: item.date,
     ...place,

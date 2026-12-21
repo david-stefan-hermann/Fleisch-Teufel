@@ -98,7 +98,9 @@ test('within 30 minutes the "+" stays in the meal, after that a new one begins',
   await expect(row(page, 'Frühstück', 'Linseneintopf')).toHaveCount(0);
 });
 
-test('the header lists the meals of the day and a new one with the name it would get', async ({ page }) => {
+test('the header lists the meals of the day and the names of a new one, the automatic first', async ({
+  page,
+}) => {
   const noon = await startAtNoon(page);
   await openFoodPage(page);
   await logQuick(page, 'Haferbrei', 300);
@@ -106,8 +108,11 @@ test('the header lists the meals of the day and a new one with the name it would
   await page.clock.setFixedTime(noon + 10 * MINUTE);
   await openFoodPage(page);
   await picker(page).click();
-  await expect(page.getByRole('menuitemradio', { name: /^Frühstück\s*12:00/ })).toBeChecked();
-  await page.getByRole('menuitemradio', { name: /^Neue Mahlzeit\s*Mittagessen/ }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: /^Frühstück\s*12:00/ })).toBeChecked();
+  // Below the day's meals the names it does not have yet; the automatic one leads.
+  const names = page.getByRole('menu').getByRole('menuitemcheckbox');
+  await expect(names.nth(1)).toHaveText('Mittagessen');
+  await page.getByRole('menuitemcheckbox', { name: 'Mittagessen', exact: true }).click();
   await expect(picker(page)).toContainText('Mittagessen');
   await expect(picker(page)).toContainText('Neu');
   await expect(page).toHaveURL(/dm=new/);

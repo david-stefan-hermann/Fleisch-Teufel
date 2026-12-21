@@ -1,28 +1,16 @@
-import { sameMealName } from '@ft/shared';
-import { IconEdit } from '@/components/icons';
 import { useState, type ReactNode } from 'react';
-import { notify } from '@/lib/notify';
 import { InlineTarget } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
-import { NameDialog } from '@/components/NameDialog';
+import { MealNameItems, useOwnMealName } from '@/components/MealNameItems';
 import { RecordTitle } from '@/components/RecordTitle';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { chooseMealName, ownMealNames, type DiaryDayMeal } from '@/db/diaryMeals';
-import { DEFAULT_SETTINGS } from '@/db/settings';
-import { useSettings } from '@/hooks/data';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { chooseMealName, type DiaryDayMeal } from '@/db/diaryMeals';
 import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
  * The name of a diary meal and its picker: the standard names, own ones and "Eigener Name" (plan
- * 2026-12-tagebuch-koepfe, point 5). A tap on the name opens the picker, in the meal card and on the
+ * 2026-12-tagebuch-koepfe, point 5; the items are `MealNameItems`, the list of the target picker too). A tap on the name opens the picker, in the meal card and on the
  * meal's page alike; the name is the picker's button („<Name>, Name ändern“).
  *
  * - In the meal card (`place="card"`): the name in the card head, one line (`MarqueeText`, no replay: a
@@ -40,31 +28,10 @@ export function MealNameMenu({
   detail?: ReactNode;
 }) {
   const db = useDb();
-  const settings = useSettings() ?? DEFAULT_SETTINGS;
   const { run, busy } = useSubmitting();
   const [open, setOpen] = useState(false);
-  const [ownOpen, setOwnOpen] = useState(false);
-  const standard = settings.mealNames.filter(
-    (name, i, all) => all.findIndex((n) => sameMealName(n, name)) === i,
-  );
-  const own = ownMealNames(settings);
+  const own = useOwnMealName((name) => chooseMealName(db, meal, name));
   const label = `${meal.name}, Name ändern`;
-
-  async function choose(name: string) {
-    const { listed } = await chooseMealName(db, meal, name);
-    if (!listed) notify('Die Auswahl ist voll. Der Name gilt nur für diese Mahlzeit');
-  }
-
-  const option = (name: string) => (
-    <DropdownMenuCheckboxItem
-      key={name}
-      checked={sameMealName(name, meal.name)}
-      disabled={busy}
-      onSelect={() => void run(() => choose(name))}
-    >
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-    </DropdownMenuCheckboxItem>
-  );
 
   const trigger =
     place === 'card' ? (
@@ -87,28 +54,15 @@ export function MealNameMenu({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         {place === 'card' ? trigger : <RecordTitle name={trigger} detail={detail} />}
         <DropdownMenuContent align="start">
-          {standard.map(option)}
-          <DropdownMenuSeparator />
-          {own.length > 0 && (
-            <>
-              {own.map(option)}
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuItem onSelect={() => setOwnOpen(true)}>
-            <IconEdit aria-hidden /> Eigener Name
-          </DropdownMenuItem>
+          <MealNameItems
+            checked={meal.name}
+            disabled={busy}
+            onPick={(name) => void run(() => chooseMealName(db, meal, name))}
+            onOwnName={own.ask}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
-      <NameDialog
-        open={ownOpen}
-        onOpenChange={setOwnOpen}
-        title="Eigener Name"
-        confirmLabel="Speichern"
-        defaultName=""
-        maxLength={40}
-        onConfirm={choose}
-      />
+      {own.dialog}
     </>
   );
 }

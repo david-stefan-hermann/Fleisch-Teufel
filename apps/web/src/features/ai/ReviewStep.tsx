@@ -254,6 +254,7 @@ export function ResultEditor({
       items,
       meal,
       diaryMealId: dm,
+      newMealName: draft.newMealName,
       savedMealId: await liveSavedMealId(),
     });
     const mealId = mealIdOf({ date: item.date, meal, diaryMealId: dm === 'new' ? null : dm });
@@ -297,8 +298,16 @@ export function ResultEditor({
             date={item.date}
             meal={meal}
             dm={dm}
+            name={dm === 'new' ? (draft.newMealName ?? undefined) : undefined}
             disabled={busy}
-            onChange={(pick) => commit({ ...draft, meal: pick.meal, diaryMealId: pick.dm ?? null })}
+            onChange={(pick) =>
+              commit({
+                ...draft,
+                meal: pick.meal,
+                diaryMealId: pick.dm ?? null,
+                newMealName: pick.name ?? null,
+              })
+            }
           />
           <HeadMenu
             label={`Aktionen für ${name}`}

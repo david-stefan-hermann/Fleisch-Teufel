@@ -91,10 +91,16 @@ export function AddFoodPage() {
   const navigate = useNavigate({ from: '/add' });
   const db = useDb();
   const today = useToday();
-  const { date, meal, dm } = search;
+  const { date, meal, dm, mn } = search;
   const into = parseFoodInto(search.into);
   /** Search params for links to the food page / scanner: keep the target (diary meal or `into`). */
-  const linkSearch: FoodLinkSearch = { date, meal, dm, ...(search.into ? { into: search.into } : {}) };
+  const linkSearch: FoodLinkSearch = {
+    date,
+    meal,
+    dm,
+    ...(mn ? { mn } : {}),
+    ...(search.into ? { into: search.into } : {}),
+  };
   const tab = TABS.find((t) => t.id === search.tab)?.id ?? DEFAULT_TAB;
   const [query, setQuery] = useState(search.q ?? '');
   const q = useDebounced(query.trim(), 150);
@@ -292,7 +298,7 @@ export function AddFoodPage() {
   async function followNewMeal(target: Awaited<ReturnType<typeof prepareFlowTarget>>) {
     if (dm === 'new')
       await navigate({
-        search: (s) => ({ ...s, meal: target.meal, dm: mealIdOf(target) }),
+        search: (s) => ({ ...s, meal: target.meal, dm: mealIdOf(target), mn: undefined }),
         replace: true,
         resetScroll: false,
       });
@@ -315,7 +321,7 @@ export function AddFoodPage() {
     }
     const { id: _id, updatedAt: _u, deleted: _d, ...rest } = r.last;
     const id = uuidv7();
-    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox], async () => {
       await saveRecord(db, 'foodEntries', {
         ...rest,
@@ -352,7 +358,7 @@ export function AddFoodPage() {
       notify.success(`„${full.name}“ hinzugefügt`);
       return;
     }
-    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const id = await logFoodEntry(
       db,
       { ...item, meal: target.meal, mealId: null, aiAnalysisId: null },
@@ -381,7 +387,7 @@ export function AddFoodPage() {
       notify.success(`„${saved.name}“: ${fmtIngredients(saved.items.length)} hinzugefügt`);
       return;
     }
-    const target = await prepareFlowTarget(db, { date, meal, dm });
+    const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const ids = await logItems(db, saved.items, target, {
       factor: 1,
       mealId: saved.id,
@@ -411,7 +417,7 @@ export function AddFoodPage() {
       withTabBar={false}
       // The diary meal every row logs into, as on the camera page; adding to a meal, a review or a
       // group (`into`) involves no diary meal.
-      actions={!into && <HeaderMealPicker date={date} meal={meal} dm={dm} onChange={pickMeal} />}
+      actions={!into && <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={pickMeal} />}
       headerExtra={
         <div className="grid gap-3">
           <SearchField
@@ -546,7 +552,7 @@ export function AddFoodPage() {
   );
 }
 
-type FoodLinkSearch = { date: string; meal: number; dm?: string; into?: string };
+type FoodLinkSearch = { date: string; meal: number; dm?: string; mn?: string; into?: string };
 
 /** The row makers of `useRowSwipe` (one per page). */
 type Swipe = ReturnType<typeof useRowSwipe>;

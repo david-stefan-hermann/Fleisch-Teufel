@@ -106,6 +106,7 @@ the area file named above each group.
 - A file from the device (photo library, camera app, backup, pack): `FileInput` behind a `Button`, `UsernameHint`
 - A button next to a field (manual barcode): `Button size="field"`
 - A name asked in a dialog: `NameDialog`, `NameField`
+- The names a diary meal can get (its name picker, a new meal in the target picker): `MealNameItems`
 - Where a person is in a flow of steps (onboarding): `Stepper`
 - Stepping a period back and forth: `PeriodNav`
 - A playback position (the time lapse): `Scrubber`, `ChartSlider`
@@ -116,7 +117,7 @@ the area file named above each group.
 - A card: `Section`
 - A heading over a list outside a card: `ListHeading`
 - A word that does something: `TextLink`, `InlineTarget`
-- The meal a page logs into (camera page, search, AI review): `HeaderMealPicker`
+- The meal a page logs into (camera page, search, AI review), the meal a diary group is in: `HeaderMealPicker`
 - Pinning on the page of a thing (the second way beside the swipe): `HeadMenu` item `pin`
 - Buttons of a card: `CardActions`
 - A deleting word or icon without a box ("Alle löschen" in a card head, "Papierkorb leeren"):

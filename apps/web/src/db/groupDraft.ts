@@ -167,6 +167,23 @@ export async function followGroupDraft(
   await writeGroupDraft(db, { ...draft, items, baseUpdatedAt });
 }
 
+/**
+ * Runs a change of the group's entries that is no edit of the draft (moving the group into another diary
+ * meal from its page, and its undo): an open draft based on the entries as they were follows along
+ * (`followGroupDraft`), so the editor shows no conflict banner for it.
+ */
+export async function withGroupDraftFollowing<T>(
+  db: UserDb,
+  groupId: string,
+  date: string,
+  change: () => Promise<T>,
+): Promise<T> {
+  const before = groupVersion(await groupEntries(db, groupId, date));
+  const result = await change();
+  await followGroupDraft(db, groupId, date, before, new Map());
+  return result;
+}
+
 /** Drops the draft and its added photos. */
 export async function clearGroupDraft(db: UserDb, groupId: string): Promise<void> {
   await db.kv.bulkDelete([groupDraftKey(groupId), groupDraftPhotosKey(groupId)]);

@@ -13,7 +13,8 @@
  * iOS a vertical pointer move hands the gesture to the browser's scrolling and cancels the drag,
  * the touch sensor prevents that once the drag is active. Keyboard users change the meal of an
  * entry on its detail page instead. While a drag runs, "Mahlzeit hinzufügen" below the last meal is a
- * drop target too: a row dropped there begins a new meal (`moveEntriesToNewDiaryMeal`).
+ * drop target too: a row dropped there begins a new meal (`moveEntriesToNewDiaryMeal`). The move and its
+ * undo toast are `moveRowWithUndo` (`moveRow.ts`), the diary group page's picker uses it too.
  */
 import type { ISODate, NutrientMap } from '@ft/shared';
 import {
@@ -35,19 +36,14 @@ import { restrictToWindowEdges } from '@dnd-kit/modifiers';
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import {
-  moveEntriesToDiaryMeal,
-  moveEntriesToNewDiaryMeal,
-  restoreEntryMeals,
-  type DiaryDayMeal,
-  type EntryMealPlace,
-} from '@/db/diaryMeals';
+import type { DiaryDayMeal } from '@/db/diaryMeals';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Section } from '@/components/Page';
 import { liftedRowClass, diaryRowClass } from '@/components/tappable';
 import { DiaryRowBody } from './MealCard';
 import { sortAnnouncements } from './DiarySortable';
+import { moveRowWithUndo } from './moveRow';
 
 /** Long press before a row lifts, and how far the finger may wander meanwhile. */
 export const DRAG_ACTIVATION = { delay: 300, tolerance: 8 } as const;
@@ -124,17 +120,8 @@ export function DiaryDnd({
     // One move at a time: a second drop while the first is written is ignored.
     if (moving.current) return;
     moving.current = true;
-    const undo = (moved: EntryMealPlace[]) => () => void restoreEntryMeals(db, moved);
     try {
-      if (newMeal) {
-        const result = await moveEntriesToNewDiaryMeal(db, date, row.ids);
-        if (!result) return;
-        notify.undo(`„${row.name}“ in neue Mahlzeit „${result.name}“ verschoben`, undo(result.moved));
-        return;
-      }
-      const moved = await moveEntriesToDiaryMeal(db, row.ids, target!);
-      if (moved.length === 0) return;
-      notify.undo(`„${row.name}“ zu ${target!.name} verschoben`, undo(moved));
+      await moveRowWithUndo(db, date, row, newMeal ? { newMeal: true } : { meal: target! });
     } catch (err) {
       notify.error(errorMessage(err));
     } finally {
