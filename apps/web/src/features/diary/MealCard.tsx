@@ -468,7 +468,7 @@ export function DiaryRows({
               <MealGroupRow
                 groupId={row.groupId}
                 name={name}
-                // What the group shows (`groupPicture`): its own photos, else its live saved meal's.
+                // What the group shows (`groupPicture`): its own photos, else its saved meal's.
                 picture={groupPicture(row.entries[0], row.mealId ? mealInfo?.get(row.mealId) : null)}
                 saved={!!row.mealId && mealInfo?.get(row.mealId)?.deleted === false}
                 // Only once the meal is read: a group of a meal still loading must not save a second one.

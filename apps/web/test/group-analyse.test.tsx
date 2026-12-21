@@ -242,7 +242,7 @@ describe('"Analysieren" on every logged group', () => {
  * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: the one picture rule (`groupPicture`). What is
  * logged is logged: a group logged from a saved meal owns the meal's photo of that moment, a later change
  * or deletion of the meal never reaches it, the X on the group removes it for good. A group logged before
- * the rule (no list of its own, until `adoptGroupPhotos` ran) shows its live saved meal's photo as a photo
+ * the rule (no list of its own, until `adoptGroupPhotos` ran) shows its saved meal's photo as a photo
  * like any other, with the X.
  */
 describe('the photo of a logged group', () => {
@@ -349,12 +349,11 @@ describe('the photo of a logged group', () => {
     expect(analyze).not.toHaveBeenCalled();
   });
 
-  it('a deleted saved meal no longer stands in', async () => {
+  it('a deleted saved meal still stands in: the group shows what it was logged with', async () => {
     await seedStandIn();
     await deleteRecord(db, 'meals', mealId);
     render(<DiaryGroupPage />);
-    await screen.findByRole('button', { name: 'Foto aufnehmen oder wählen' });
-    expect(screen.queryByRole('button', { name: 'Foto 1 entfernen' })).toBeNull();
-    expect((await headItems())[0]!.text).toBe('Analysieren');
+    expect(await screen.findByRole('button', { name: 'Foto 1 entfernen' })).toBeTruthy();
+    expect((await headItems())[0]!.text).toBe('Neu analysieren');
   });
 });

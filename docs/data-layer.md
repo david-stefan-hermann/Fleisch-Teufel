@@ -31,6 +31,9 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Always write synced tables through `saveRecord` / `patchRecord` / `deleteRecord` (`apps/web/src/db/write.ts`).
   They bump `updatedAt` monotonically, validate with Zod and enqueue the outbox **in one transaction**.
   Never `db.<table>.put()` a synced record directly: it would never upload.
+- A one-time takeover that fills a derived field of old records (`db/groupPhotos.ts`) writes through
+  `backfillRecord`: the version moves by 1 ms only, so devices doing it at once converge and an edit another
+  device has not uploaded yet wins. Never for something a person did: it would lose against older edits.
 - Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
 - Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through
   `usePinAction(usePinIndex())` (or a maker of `useRowSwipe`), one live index per page or card, never per row. A pin

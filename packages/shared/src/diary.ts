@@ -36,11 +36,12 @@ export interface GroupPicture {
  * shows its own photos, an empty own list nothing; a change or deletion of its saved meal never reaches it.
  * Logging from a saved meal, and binding a group to one, write what this returns as the group's own list
  * (`logItems`, `writeGroup`, the pin of a group), so `ids` is also "the photos the group takes on".
- * Only a group without a list of its own looks at the saved thing: its live saved meal or training's current
- * photo stands in (a photo like any other: the group page removes it with the same X), a deleted one never.
- * Those are a training package (logged trainings have no photo field) and a meal group logged before the
- * rule, until its device writes the picture as its own (`adoptGroupPhotos`). Group page, the editor's save,
- * the diary rows and the day image all read it.
+ * Only a group without a list of its own looks at the saved thing: its saved meal or training's photo stands
+ * in (a photo like any other: the group page removes it with the same X), also of a deleted one (its
+ * tombstone keeps `photoId`): only things logged before the rule have no list, so this shows what they were
+ * logged with. Those are a training package (logged trainings have no photo field) and a meal group logged
+ * before the rule, until its device writes the picture as its own (`adoptGroupPhotos`). Group page, the
+ * editor's save, the diary rows and the day image all read it.
  */
 export function groupPicture(
   first: GroupPhotoFields | null | undefined,
@@ -48,7 +49,7 @@ export function groupPicture(
 ): GroupPicture {
   const own = first ? ownPhotoIds(first) : null;
   if (own) return { ids: own, standIn: false };
-  if (saved && !saved.deleted && saved.photoId) return { ids: [saved.photoId], standIn: true };
+  if (saved?.photoId) return { ids: [saved.photoId], standIn: true };
   return { ids: [], standIn: false };
 }
 

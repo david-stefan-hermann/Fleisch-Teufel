@@ -24,7 +24,7 @@ import { diaryRowClass } from '@/components/tappable';
  * `aria-expanded` and `aria-controls` that opens the parts list "<Noun> von <Titel>", no deleting button
  * in the opened list, the same row, toggle and part classes (the one diary row `diaryRowClass`, 48 px parts). Logged from a
  * saved meal or training that exists, both show its picture in the same place (`SavedPicture`, 48 px
- * before the title; which photo comes from the one rule `groupPicture`: own photos, else the live saved
+ * before the title; which photo comes from the one rule `groupPicture`: own photos, else the saved
  * thing's, an empty list none), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
  * thing; each part: its food or sport).
  *
@@ -423,15 +423,19 @@ describe('the twin group rows (meal group and training package)', () => {
       await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
   });
 
-  it('a deleted saved meal or training gives neither row its photo while the row has no list of its own', async () => {
+  it('without a list of its own a meal group shows the photo of its deleted meal too (a package not yet)', async () => {
     await renderBoth({ saved: true, photos: true, gone: true });
+    await waitFor(() => expect(anatomy('meal', MEAL).head.querySelector('img')).toBeTruthy());
+    expect(anatomy('training', TRAINING).head.querySelector('img, [class*="size-12"]')).toBeNull();
+  });
+
+  it('a deleted saved meal or training without a photo leaves no placeholder', async () => {
+    await renderBoth({ saved: true, gone: true });
     for (const [side, twin] of [
       ['meal', MEAL],
       ['training', TRAINING],
-    ] as const) {
-      const { head } = anatomy(side, twin);
-      expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
-    }
+    ] as const)
+      expect(anatomy(side, twin).head.querySelector('img, [class*="size-12"]')).toBeNull();
   });
 
   it('a meal group keeps the photo it was logged with after its saved meal is deleted (a package cannot yet)', async () => {

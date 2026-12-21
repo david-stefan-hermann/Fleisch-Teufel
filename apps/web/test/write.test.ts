@@ -3,6 +3,7 @@ import {
   dailyRows,
   eatenAtOf,
   groupDiaryEntries,
+  incomingWins,
   mealsOfEntries,
   rescaleItem,
   uuidv7,
@@ -83,7 +84,14 @@ import {
 import { createBackup, parseBackup, restoreBackup } from '@/db/backup';
 import { completeDays, openDays, openPastDays, reopenDays, saveDayNote } from '@/db/notes';
 import { saveSettings } from '@/db/settings';
-import { deleteRecord, patchRecord, restoreRecord, saveRecord, upsertRecord } from '@/db/write';
+import {
+  backfillRecord,
+  deleteRecord,
+  patchRecord,
+  restoreRecord,
+  saveRecord,
+  upsertRecord,
+} from '@/db/write';
 import { localOnlyData } from '@/db/localOnly';
 import { storePhoto } from '@/db/photos';
 import { wipeWarning } from '@/features/more/wipeWarning';
@@ -105,6 +113,24 @@ describe('local writes', () => {
     const w2 = await patchRecord(d, 'weightEntries', w.id, { kg: 79.5 });
     expect(w2!.updatedAt).toBeGreaterThan(w.updatedAt);
     expect(await d.outbox.count()).toBe(1);
+  });
+
+  it('backfillRecord moves the version by 1 ms only: it uploads, but loses against any edit since', async () => {
+    const d = db();
+    const id = dayId.weight('2026-10-07');
+    const w = await saveRecord(d, 'weightEntries', { id, date: '2026-10-07', kg: 80 });
+    await d.outbox.clear();
+    // An edit of another device between the stored version and now, not uploaded yet.
+    const edit = { ...w, kg: 81, updatedAt: w.updatedAt + 2 };
+    const filled = (await backfillRecord(d, 'weightEntries', id, { kg: 79 }))!;
+    expect(filled).toEqual({ ...w, kg: 79, updatedAt: w.updatedAt + 1 });
+    expect(await d.outbox.get(`weightEntries:${id}`)).toMatchObject({ updatedAt: w.updatedAt + 1 });
+    expect(incomingWins(w, filled)).toBe(true);
+    expect(incomingWins(filled, edit)).toBe(true);
+    // The same checks as every write; a missing record is never created.
+    await expect(backfillRecord(d, 'weightEntries', id, { kg: -1 })).rejects.toThrow();
+    expect(await backfillRecord(d, 'weightEntries', dayId.weight('2026-10-08'), { kg: 80 })).toBeUndefined();
+    expect(await d.weightEntries.count()).toBe(1);
   });
 
   it('refuses a one-per-day record under another id before it reaches the outbox', async () => {

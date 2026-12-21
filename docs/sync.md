@@ -89,12 +89,15 @@ Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer Analyse; `photoId`
 Datensätze haben nur `photoId`; `[]` heißt: keine Fotos, die Gruppe zeigt keins. Was eingetragen ist, bleibt:
 eine Gruppe aus einem gespeicherten Meal bekommt beim Eintragen dessen Foto dieses Moments als eigene Liste,
 `[]` ohne Foto, und eine spätere Änderung oder Löschung des Meals erreicht sie nie. `null` ohne `photoId` heißt:
-nie eine eigene Liste, das Foto des noch vorhandenen Meals springt ein, `groupPicture`; das betrifft nur Gruppen
-von vor dieser Regel oder einer älteren App-Version. Nach jedem Sync, der etwas geholt hat (und einmal je Start),
-schreibt das Gerät solchen Gruppen das gezeigte Bild als eigene Liste (`adoptGroupPhotos`, `patchRecord`,
-idempotent; zwei Geräte schreiben denselben Wert, LWW behält einen; fehlt das Meal noch, wartet die Gruppe. Grenze:
-eine noch nicht hochgeladene Offline-Änderung eines anderen Geräts an genau so einem alten Eintrag verliert gegen
-diese neuere Version), `foodEntries.note` (der volle
+nie eine eigene Liste, das Foto des Meals springt ein, auch das eines gelöschten (der Grabstein behält `photoId`),
+`groupPicture`; das betrifft nur Gruppen von vor dieser Regel oder einer älteren App-Version. Nach jedem Sync, der
+etwas geholt hat (und einmal je Start), schreibt das Gerät solchen Gruppen das gezeigte Bild als eigene Liste
+(`adoptGroupPhotos`, `backfillRecord`, idempotent; hat ein Eintrag der Gruppe schon eine Liste, bekommen die anderen
+diese; fehlt das Meal noch, wartet die Gruppe). Die Version steigt dabei nur um 1 ms statt auf die aktuelle Zeit:
+zwei Geräte schreiben denselben Inhalt unter derselben Version, und eine noch nicht hochgeladene Änderung eines
+anderen Geräts ist neuer und gewinnt. Listen, die die erste Fassung dieser Übernahme bei gelöschten Meals geleert
+hat, bekommen das Foto des Meals einmal zurück (`restoreEmptiedGroupPhotos` in `db/groupPhotos.ts`, dort die
+Bedingungen und die Zeitgrenze `EMPTIED_UNTIL`), `foodEntries.note` (der volle
 Text eines Schnelleintrags, „Was hast du gegessen?“; `name` ist sein gekürzter Anfang, `quickEntryTitle`; bei
 allen anderen Einträgen `null`), `exerciseEntries.note`, `exerciseEntries.templateId` (das gespeicherte
 Training, aus dem der Eintrag stammt; das Tagebuch zeigt dessen aktuellen Namen, auch wenn es umbenannt oder
@@ -312,6 +315,6 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 - `apps/api/test/device-sync.test.ts`: **Ende-zu-Ende**: zwei Dexie-„Geräte“ mit der echten
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
-  zwei Geräte übernehmen das Foto einer alten Gruppe)
+  zwei Geräte übernehmen das Foto einer alten Gruppe, geleerte Listen kommen auf beiden zurück)
 - `apps/web/e2e/smoke.spec.ts`: Browser: Offline-Neuladen über den Service Worker, Offline-Eintrag,
   Sync, zweites Gerät

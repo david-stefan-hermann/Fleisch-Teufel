@@ -18,10 +18,9 @@ import {
   ESTIMATED_BRAND,
   ESTIMATED_ID_PREFIX,
   get,
+  groupPicture,
   isStepsEntry,
   N,
-  ownPhotoIds,
-  photoIdsOf,
   pinId,
   QUICK_ENTRY_DEFAULT_NAMES,
   quickEntryTitle,
@@ -340,16 +339,17 @@ async function pinGroup(db: UserDb, source: GroupPinSource, undo: Step[]): Promi
   }
   const name = (first.groupName?.trim() || source.name).slice(0, 120);
   const id = uuidv7();
+  // The group keeps the photos it shows as its own (none stays none; without a list its purged meal's):
+  // the new meal takes the first, its later photo never reaches the group.
+  const photoIds = groupPicture(first, old).ids;
   await saveRecord(db, 'meals', {
     id,
     name,
     items: entriesToMealItems(entries),
-    photoId: photoIdsOf(first)[0] ?? null,
+    photoId: photoIds[0] ?? null,
     cookedGrams: null,
   });
   undo.push(unCreate(db, 'meals', id));
-  // The group keeps its photos as its own (none stays none): the new meal's later photo never reaches it.
-  const photoIds = ownPhotoIds(first) ?? [];
   // The draft's items hold no meal fields: it only keeps its base.
   await attachInGroup(db, source, undo, new Map(), new Map(), async () => {
     for (const e of entries) {

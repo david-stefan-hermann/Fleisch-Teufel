@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { groupPicture, ownPhotoIds } from '../src/diary.js';
 
 /*
- * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: a logged group shows its own photos; while it never
- * had a list of its own, the photo of its live saved meal (or training) stands in; an empty list (the last
- * photo removed) shows nothing for good.
+ * Plans 2026-12-lebensmittel-entwurf-und-gruppenfoto (P2) and 2026-12-trainingsfotos-eigene-bilder: a logged
+ * group shows its own photos; while it never had a list of its own, the photo of its saved meal (or
+ * training) stands in, also of a deleted one; an empty list shows nothing for good.
  */
 
 const meal = { photoId: 'meal-photo', deleted: false };
@@ -21,7 +21,7 @@ describe('ownPhotoIds', () => {
 });
 
 describe('groupPicture', () => {
-  it('never had photos: the live saved meal photo stands in', () => {
+  it('never had photos: the saved meal photo stands in', () => {
     expect(groupPicture({ photoId: null, photoIds: null }, meal)).toEqual({
       ids: ['meal-photo'],
       standIn: true,
@@ -41,22 +41,31 @@ describe('groupPicture', () => {
     expect(groupPicture({ photoId: null, photoIds: [] }, meal)).toEqual({ ids: [], standIn: false });
   });
 
-  it('only a live saved meal stands in', () => {
-    expect(groupPicture({ photoId: null, photoIds: null }, { ...meal, deleted: true })).toEqual({
-      ids: [],
-      standIn: false,
+  it('a deleted saved meal stands in too; an own list, also an empty one, wins over it', () => {
+    const deleted = { ...meal, deleted: true };
+    expect(groupPicture({ photoId: null, photoIds: null }, deleted)).toEqual({
+      ids: ['meal-photo'],
+      standIn: true,
     });
+    expect(groupPicture({ photoId: null, photoIds: [] }, deleted)).toEqual({ ids: [], standIn: false });
+    expect(groupPicture({ photoId: 'p1', photoIds: ['p1'] }, deleted).ids).toEqual(['p1']);
+  });
+
+  it('nothing to stand in: no photo on the saved meal, no saved meal', () => {
     expect(groupPicture({ photoId: null, photoIds: null }, { photoId: null, deleted: false })).toEqual({
       ids: [],
       standIn: false,
     });
     expect(groupPicture({ photoId: null, photoIds: null }, undefined)).toEqual({ ids: [], standIn: false });
-    // A deleted meal changes nothing about own photos.
-    expect(groupPicture({ photoId: 'p1', photoIds: ['p1'] }, { ...meal, deleted: true }).ids).toEqual(['p1']);
   });
 
-  it('a training package (no photo fields of its own) takes its live saved training photo', () => {
-    expect(groupPicture({}, { photoId: 't1', deleted: false })).toEqual({ ids: ['t1'], standIn: true });
-    expect(groupPicture({}, { photoId: 't1', deleted: true })).toEqual({ ids: [], standIn: false });
+  it('a training package (a list, no `photoId`; a record from before the field has neither)', () => {
+    const training = { photoId: 't1', deleted: false };
+    for (const none of [{}, { photoIds: undefined }, { photoIds: null }]) {
+      expect(groupPicture(none, training)).toEqual({ ids: ['t1'], standIn: true });
+      expect(groupPicture(none, { ...training, deleted: true })).toEqual({ ids: ['t1'], standIn: true });
+    }
+    expect(groupPicture({ photoIds: ['own'] }, training)).toEqual({ ids: ['own'], standIn: false });
+    expect(groupPicture({ photoIds: [] }, training)).toEqual({ ids: [], standIn: false });
   });
 });

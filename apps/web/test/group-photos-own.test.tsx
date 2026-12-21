@@ -8,7 +8,7 @@ import {
   type MealItem,
 } from '@ft/shared';
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { copySavedMealToClipboard, foodClipboard, pasteClipboard, readClipboard } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { logAiMeal, logItems } from '@/db/entries';
@@ -20,10 +20,15 @@ import {
   saveGroupDraft,
   writeGroupDraft,
 } from '@/db/groupDraft';
-import { adoptGroupPhotos } from '@/db/groupPhotos';
+import {
+  adoptGroupPhotos,
+  EMPTIED_UNTIL,
+  PHOTO_RULE_SINCE,
+  restoreEmptiedGroupPhotos,
+} from '@/db/groupPhotos';
 import { pinCreating } from '@/db/pins';
 import { copyMealFromDay, logSuggestion } from '@/db/suggestions';
-import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
+import { deleteRecord, importRecord, patchRecord, saveRecord } from '@/db/write';
 import { DayShareImage } from '@/features/diary/share/DayShareImage';
 import { collectShareData } from '@/features/diary/share/shareDay';
 
@@ -276,29 +281,29 @@ describe('the day image', () => {
   });
 });
 
-describe('groups logged before the rule (adoptGroupPhotos)', () => {
-  /** A group of `m1` as an older app logged it: no photo list of its own. */
-  async function legacyGroup(d: UserDb, date = DAY, mealId = 'm1') {
-    const groupId = uuidv7();
-    for (const [i, it] of [item('Reis'), item('Huhn')].entries())
-      await saveRecord(d, 'foodEntries', {
-        ...it,
-        id: uuidv7(),
-        date,
-        meal: 0,
-        loggedAt: i + 1,
-        mealId,
-        aiAnalysisId: null,
-        groupId,
-        groupName: null,
-        photoId: null,
-        photoIds: null,
-        note: null,
-        diaryMealId: null,
-      });
-    return groupId;
-  }
+/** A group of `m1` as an older app logged it: no photo list of its own. */
+async function legacyGroup(d: UserDb, date = DAY, mealId = 'm1') {
+  const groupId = uuidv7();
+  for (const [i, it] of [item('Reis'), item('Huhn')].entries())
+    await saveRecord(d, 'foodEntries', {
+      ...it,
+      id: uuidv7(),
+      date,
+      meal: 0,
+      loggedAt: i + 1,
+      mealId,
+      aiAnalysisId: null,
+      groupId,
+      groupName: null,
+      photoId: null,
+      photoIds: null,
+      note: null,
+      diaryMealId: null,
+    });
+  return groupId;
+}
 
+describe('groups logged before the rule (adoptGroupPhotos)', () => {
   it('takes the photo it shows as its own once, through the outbox, and keeps it afterwards', async () => {
     const d = db();
     await meal(d, 'mp');
@@ -317,17 +322,24 @@ describe('groups logged before the rule (adoptGroupPhotos)', () => {
     await changeMealEveryWay(d, async () => expect(await shown(d, await live(d))).toEqual(['mp']));
   });
 
-  it('a meal without photo gives an empty list, a deleted meal too; a meal not on the device waits', async () => {
+  it('a meal without photo gives an empty list, a deleted meal its photo; a meal not on the device waits', async () => {
     const d = db();
     await meal(d, null);
     await meal(d, 'gone-photo', 'm2');
     await deleteRecord(d, 'meals', 'm2');
+    await meal(d, 'purged-photo', 'm3');
+    await patchRecord(d, 'meals', 'm3', { deleted: true, purgedAt: Date.now() });
+    await legacyGroup(d, '2026-12-04', 'm3');
     await legacyGroup(d, '2026-12-01', 'm1');
     await legacyGroup(d, '2026-12-02', 'm2');
     await legacyGroup(d, '2026-12-03', 'm-missing');
-    expect(await adoptGroupPhotos(d)).toBe(4);
+    expect(await adoptGroupPhotos(d)).toBe(6);
     expect((await live(d, '2026-12-01')).map((e) => e.photoIds)).toEqual([[], []]);
-    expect((await live(d, '2026-12-02')).map((e) => e.photoIds)).toEqual([[], []]);
+    expect((await live(d, '2026-12-02')).map((e) => e.photoIds)).toEqual([['gone-photo'], ['gone-photo']]);
+    expect((await live(d, '2026-12-04')).map((e) => e.photoIds)).toEqual([
+      ['purged-photo'],
+      ['purged-photo'],
+    ]);
     expect((await live(d, '2026-12-03')).map((e) => e.photoIds)).toEqual([null, null]);
     // The meal arrives with a later pull: the next run gives the group its photo.
     await meal(d, 'late', 'm-missing');
@@ -347,5 +359,155 @@ describe('groups logged before the rule (adoptGroupPhotos)', () => {
     expect((await d.foodEntries.get(b!.id))!.photoIds).toBeNull();
     const after = await groupEntries(d, groupId, DAY);
     expect((await readGroupDraft(d, groupId))!.baseUpdatedAt).toBe(after[0]!.updatedAt);
+  });
+
+  it('an entry without a list beside one with takes that list, the version moves by 1 ms only', async () => {
+    const d = db();
+    await meal(d, 'mp');
+    await legacyGroup(d);
+    const [, b] = await live(d);
+    await patchRecord(d, 'foodEntries', b!.id, { photoId: 'own', photoIds: ['own'] });
+    const [a, own] = await live(d);
+    expect(await adoptGroupPhotos(d)).toBe(1);
+    const after = await live(d);
+    expect(after.map((e) => e.photoIds)).toEqual([['own'], ['own']]);
+    expect(after.map((e) => e.updatedAt)).toEqual([a!.updatedAt + 1, own!.updatedAt]);
+  });
+});
+
+describe('lists the first takeover emptied (restoreEmptiedGroupPhotos)', () => {
+  // The device's clock runs after the deploy, so what a person does here is newer than `EMPTIED_UNTIL`.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: EMPTIED_UNTIL + 86_400_000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  const EMPTIED_AT = EMPTIED_UNTIL - 3_600_000;
+  const DELETED_AT = EMPTIED_AT - 86_400_000;
+
+  /** A group of a deleted meal as the first takeover left it; each condition can be broken alone. */
+  async function emptied(
+    d: UserDb,
+    over: {
+      lists?: (string[] | null)[];
+      loggedAt?: number;
+      emptiedAt?: number;
+      mealAt?: number;
+      meal?: Partial<Meal> | null;
+    } = {},
+  ) {
+    const groupId = uuidv7();
+    if (over.meal !== null)
+      await importRecord(d, 'meals', {
+        id: 'm1',
+        name: 'Bowl',
+        items: [item('Reis')],
+        photoId: 'mp',
+        cookedGrams: null,
+        deleted: true,
+        purgedAt: null,
+        updatedAt: over.mealAt ?? DELETED_AT,
+        ...over.meal,
+      });
+    for (const [i, photoIds] of (over.lists ?? [[], []]).entries())
+      await importRecord(d, 'foodEntries', {
+        ...item(`Teil ${i}`),
+        id: uuidv7(),
+        date: DAY,
+        meal: 0,
+        loggedAt: (over.loggedAt ?? PHOTO_RULE_SINCE - 86_400_000) + i,
+        mealId: 'm1',
+        aiAnalysisId: null,
+        groupId,
+        groupName: null,
+        photoId: photoIds?.[0] ?? null,
+        photoIds,
+        note: null,
+        diaryMealId: null,
+        deleted: false,
+        updatedAt: over.emptiedAt ?? EMPTIED_AT,
+      });
+    return groupId;
+  }
+  const lists = async (d: UserDb) => (await live(d)).map((e) => e.photoIds);
+
+  it('the photo of the deleted meal comes back, once, as a weak version through the outbox', async () => {
+    const d = db();
+    await emptied(d);
+    await d.outbox.clear();
+    expect(await restoreEmptiedGroupPhotos(d)).toBe(2);
+    expect((await live(d)).map((e) => [e.photoId, e.photoIds, e.updatedAt])).toEqual([
+      ['mp', ['mp'], EMPTIED_AT + 1],
+      ['mp', ['mp'], EMPTIED_AT + 1],
+    ]);
+    expect(await d.outbox.count()).toBe(2);
+    expect(await restoreEmptiedGroupPhotos(d)).toBe(0);
+  });
+
+  it.each([
+    ['one entry has a photo of its own', { lists: [[], ['own']] }],
+    ['one entry has no list', { lists: [[], null] }],
+    ['the meal is live', { meal: { deleted: false } }],
+    ['the meal has no photo', { meal: { photoId: null } }],
+    ['the meal is not on this device', { meal: null }],
+    ['logged since the rule', { loggedAt: PHOTO_RULE_SINCE }],
+    ['emptied after the repair shipped', { emptiedAt: EMPTIED_UNTIL }],
+    ['the meal was deleted after the list was emptied', { mealAt: EMPTIED_AT + 1 }],
+  ])('nothing is written when %s', async (_name, over) => {
+    const d = db();
+    await emptied(d, over);
+    const before = await lists(d);
+    expect(await restoreEmptiedGroupPhotos(d)).toBe(0);
+    expect(await lists(d)).toEqual(before);
+  });
+
+  it('a meal removed from the trash for good gives its photo too, whenever it was purged', async () => {
+    const d = db();
+    await emptied(d, { mealAt: EMPTIED_AT + 5000, meal: { purgedAt: EMPTIED_AT + 5000 } });
+    expect(await restoreEmptiedGroupPhotos(d)).toBe(2);
+    expect(await lists(d)).toEqual([['mp'], ['mp']]);
+  });
+
+  it('removed on the group afterwards it stays gone; an open draft follows the repair', async () => {
+    const d = db();
+    const groupId = await emptied(d);
+    await writeGroupDraft(d, draftFromEntries(await groupEntries(d, groupId, DAY), 'Bowl'));
+    await restoreEmptiedGroupPhotos(d);
+    const draft = (await readGroupDraft(d, groupId))!;
+    const entries = await groupEntries(d, groupId, DAY);
+    expect(draft.baseUpdatedAt).toBe(entries.reduce((s, e) => s + e.updatedAt, 0));
+    await saveGroupDraft(d, { ...draft, removedPhotoIds: ['mp'] });
+    expect(await lists(d)).toEqual([[], []]);
+    expect(await restoreEmptiedGroupPhotos(d)).toBe(0);
+    expect(await lists(d)).toEqual([[], []]);
+  });
+});
+
+describe('groups without a list and their meal gone', () => {
+  it('pinning the group of a purged meal: the new meal and the group keep the picture it shows', async () => {
+    const d = db();
+    await meal(d, 'mp');
+    const groupId = await legacyGroup(d);
+    await patchRecord(d, 'meals', 'm1', { deleted: true, purgedAt: Date.now() });
+    const made = await pinCreating(d, { create: 'meal', from: 'group', name: 'Bowl', groupId, date: DAY });
+    expect((await d.meals.get(made.target.ref))!.photoId).toBe('mp');
+    expect((await live(d)).map((e) => e.photoIds)).toEqual([['mp'], ['mp']]);
+    await made.undo();
+    expect((await live(d)).map((e) => [e.mealId, e.photoIds])).toEqual([
+      ['m1', null],
+      ['m1', null],
+    ]);
+  });
+
+  it('saving the group while its meal is not on this device writes no list; the takeover does later', async () => {
+    const d = db();
+    const groupId = await legacyGroup(d);
+    const draft = draftFromEntries(await groupEntries(d, groupId, DAY), 'Bowl');
+    await saveGroupDraft(d, { ...draft, items: draft.items.map((i) => ({ ...i, quantity: 2 })) });
+    expect((await live(d)).map((e) => [e.quantity, e.photoIds])).toEqual([
+      [2, null],
+      [2, null],
+    ]);
+    await meal(d, 'mp');
+    expect(await adoptGroupPhotos(d)).toBe(2);
+    expect((await live(d)).map((e) => e.photoIds)).toEqual([['mp'], ['mp']]);
   });
 });

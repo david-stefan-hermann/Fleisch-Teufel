@@ -74,12 +74,36 @@ export async function patchRecord<T extends SyncTable>(
   return writeRecord(db, table, id, (prev) => (prev ? ({ ...prev, ...patch } as Input<T>) : undefined));
 }
 
-/** Read-modify-write of one record and its outbox entry in a single transaction. */
+/**
+ * `patchRecord` for a derived field, written by a one-time takeover (`db/groupPhotos.ts`): the version is
+ * the stored one plus 1 ms instead of the current time. It still beats the stored version (so it uploads
+ * and reaches the other devices), two devices starting from the same record write the same content under
+ * the same version, and an edit another device made meanwhile but has not uploaded yet stays newer and
+ * wins. Never for something a person did: it would lose against older edits.
+ */
+export async function backfillRecord<T extends SyncTable>(
+  db: UserDb,
+  table: T,
+  id: string,
+  patch: Partial<Omit<SyncRecordMap[T], 'id' | 'updatedAt'>>,
+): Promise<SyncRecordMap[T] | undefined> {
+  // `nextVersion` with a time before every record gives the stored version plus 1.
+  return writeRecord(
+    db,
+    table,
+    id,
+    (prev) => (prev ? ({ ...prev, ...patch } as Input<T>) : undefined),
+    () => 0,
+  );
+}
+
+/** Read-modify-write of one record and its outbox entry in a single transaction; `now` is the time it is stamped with. */
 async function writeRecord<T extends SyncTable>(
   db: UserDb,
   table: T,
   id: string,
   build: (prev: SyncRecordMap[T] | undefined) => Input<T> | undefined,
+  now: () => number = () => Date.now() + db.clockOffset,
 ): Promise<SyncRecordMap[T] | undefined> {
   return db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
     const t = db.syncTable(table);
@@ -92,7 +116,7 @@ async function writeRecord<T extends SyncTable>(
       // A live record is never purged: deleting it again puts it back into the trash.
       ...(isPurgeable(table) && { purgedAt: deleted ? (input.purgedAt ?? null) : null }),
       deleted,
-      updatedAt: nextVersion(prev?.updatedAt, Date.now() + db.clockOffset),
+      updatedAt: nextVersion(prev?.updatedAt, now()),
     } as SyncRecordMap[T];
     // Validate before it can ever reach the server (a rejected record would be dropped there).
     validate(table, record);

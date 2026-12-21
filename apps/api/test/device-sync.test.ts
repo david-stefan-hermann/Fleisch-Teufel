@@ -5,7 +5,7 @@
 import 'fake-indexeddb/auto';
 import { dayId, groupPicture, SYNC_TABLES, uuidv7, type ExerciseEntry, type FoodEntry } from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { photos as photoRows, syncTables } from '../src/db/schema.js';
 import { cleanupPhotos, PHOTO_GRACE_MS } from '../src/maintenance.js';
 import { UserDb } from '../../web/src/db/dexie';
@@ -20,8 +20,10 @@ import {
   saveTrainingGroupDraft,
   trainingGroupEntries,
 } from '../../web/src/db/trainingGroupDraft';
+import { draftFromEntries, groupEntries, saveGroupDraft } from '../../web/src/db/groupDraft';
+import { EMPTIED_UNTIL } from '../../web/src/db/groupPhotos';
 import { entryPin, pinCreating, readPinIndex, setPinned, type PinSource } from '../../web/src/db/pins';
-import { deleteRecord, patchRecord, saveRecord } from '../../web/src/db/write';
+import { deleteRecord, importRecord, patchRecord, saveRecord } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
@@ -848,6 +850,73 @@ describe('device ↔ server sync', () => {
     await fresh.engine.sync();
     const blob = await loadPhoto(fresh.db, p1, fetchFn);
     expect(new Uint8Array(await new Response(blob).arrayBuffer())).toEqual(bytes);
+  });
+
+  it('emptied lists of a deleted meal come back on two devices; a later removal sticks on both', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: EMPTIED_UNTIL + 86_400_000 });
+    try {
+      const phone = device('emptied-phone');
+      const laptop = device('emptied-laptop');
+      const mealId = uuidv7();
+      const groupId = uuidv7();
+      const emptiedAt = EMPTIED_UNTIL - 3_600_000;
+      await importRecord(phone.db, 'meals', {
+        id: mealId,
+        name: 'Bowl',
+        photoId: 'emptied-photo',
+        cookedGrams: null,
+        items: [
+          {
+            foodId: null,
+            source: 'quick',
+            name: 'Bowl',
+            brand: null,
+            grams: null,
+            portionLabel: null,
+            portionGrams: null,
+            quantity: 1,
+            per100: null,
+            nutrients: { ENERCC: 600 },
+          },
+        ],
+        deleted: true,
+        purgedAt: null,
+        updatedAt: emptiedAt - 1000,
+      });
+      // As the first takeover left the group: an empty list because the meal was deleted.
+      const ids = [uuidv7(), uuidv7()];
+      for (const [i, id] of ids.entries())
+        await importRecord(phone.db, 'foodEntries', {
+          ...entry({ id, date: '2026-10-02', loggedAt: i + 1, mealId, groupId, photoIds: [] }),
+          deleted: false,
+          updatedAt: emptiedAt,
+        });
+      const lists = async (d: UserDb) => (await d.foodEntries.bulkGet(ids)).map((e) => e?.photoIds);
+      // Both repair on their own (the laptop pulls the emptied lists before the phone uploaded its repair).
+      await phone.engine.sync();
+      await laptop.engine.sync();
+      for (const d of [phone.db, laptop.db]) {
+        expect(await lists(d)).toEqual([['emptied-photo'], ['emptied-photo']]);
+        expect((await d.foodEntries.get(ids[0]!))!.updatedAt).toBe(emptiedAt + 1);
+      }
+      await phone.engine.sync();
+      await laptop.engine.sync();
+      await phone.engine.sync();
+      for (const d of [phone.db, laptop.db]) expect(await d.outbox.count()).toBe(0);
+
+      const rows = await groupEntries(phone.db, groupId, '2026-10-02');
+      await saveGroupDraft(phone.db, {
+        ...draftFromEntries(rows, 'Bowl'),
+        removedPhotoIds: ['emptied-photo'],
+      });
+      await phone.engine.sync();
+      await laptop.engine.sync();
+      await laptop.engine.sync();
+      await phone.engine.sync();
+      for (const d of [phone.db, laptop.db]) expect(await lists(d)).toEqual([[], []]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('re-uploads everything after the server database was rolled back', async () => {

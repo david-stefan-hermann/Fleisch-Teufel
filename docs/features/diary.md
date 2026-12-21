@@ -56,14 +56,15 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   the saved meal never reaches a logged group. Which photos a logged group shows is one rule, `groupPicture`
   (`packages/shared/src/diary.ts`), read by the row, the group editor, its save, the day image and `logItems`:
   its own photos (`ownPhotoIds`: a list, also an empty one, or the `photoId` of an older record), an empty list
-  none. Only a group without a list of its own (`photoIds: null`) lets the current photo of its live saved meal or
-  training stand in (a deleted one never): a training package, and a meal group logged before the rule until its
-  device writes that picture as its own list once after a sync (`adoptGroupPhotos` in `db/groupPhotos.ts`, through
-  `patchRecord`; a group whose meal is not on the device yet waits; an open draft follows). The row shows
+  none. Only a group without a list of its own (`photoIds: null`) lets the photo of its saved meal stand in, also of
+  a deleted one: a meal group logged before the rule, until its device writes that picture as its own list once after
+  a sync (`adoptGroupPhotos` in `db/groupPhotos.ts`, through `backfillRecord`; a group whose meal is not on the device
+  yet waits; an open draft follows). Lists the first version of that takeover emptied because the meal was deleted get
+  the meal's photo back once (`restoreEmptiedGroupPhotos`, conditions there). The row shows
   the first of them as `SavedPicture kind="meal"` (`count`: `PhotoCount` when there are several); without one a
   group of a live saved meal shows the cutlery placeholder, a group without either the camera or meal sign before
-  its name; its own `groupName` stands before the meal name. A package has no photos of its own, so its live saved
-  training's photo always stands in (`SavedPicture kind="training"` in the same place, the dumbbell without one); a
+  its name; its own `groupName` stands before the meal name. A package has no photos of its own, so its
+  training's photo stands in while that training is live (`SavedPicture kind="training"` in the same place, the dumbbell without one); a
   single training logged from a saved training that still exists shows it the same way.
 - Every row of the meal card and the training card (food entry, meal group, single training, package, steps, a
   waiting analysis) is the one diary row (`diaryRowClass`, `components/tappable.tsx`): 64 px, content centred, 8 px
