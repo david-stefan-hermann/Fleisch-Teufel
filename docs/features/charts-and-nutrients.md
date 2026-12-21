@@ -6,7 +6,7 @@ green for protein, where more is good). Time series use uPlot with a shared lege
 are own SVGs on the same tokens.
 
 Paths are relative to `apps/web/src`. Which component to use for a chart or a nutrient view is in
-[`../design-system.md`](../design-system.md).
+[`../design-system/figures-and-charts.md`](../design-system/figures-and-charts.md).
 
 ## Calorie ring and excess colours
 

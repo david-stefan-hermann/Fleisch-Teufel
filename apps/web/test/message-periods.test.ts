@@ -4,8 +4,8 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Messages carry no final period (owner's decision 2026-12-19, skill `design-system`, "Words"): a
- * message of one sentence ends without one, a message of two sentences keeps the period between them
+ * Messages carry no final period (owner's decision 2026-12-19, `docs/design-system.md`, "Messages end
+ * without a period"): a message of one sentence ends without one, a message of two sentences keeps the period between them
  * and has none at the end. Question marks and "…" stay. This test reads the source (TypeScript AST)
  * and checks the string literals that end up as such a message:
  *

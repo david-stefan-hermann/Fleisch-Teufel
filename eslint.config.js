@@ -159,7 +159,7 @@ const CARDS = [
   ),
   ...classRule(
     `${START}(p-(3|3\\.5|5|6)|px-3|py-2\\.5|py-3\\.5|pb-(2|3|3\\.5)|space-y-[^\\s]+)${END}`,
-    'Spacing (docs/design-system.md, "Spacing"): card content is SectionBody (px-4 pb-4, p-4 without a title, gap-4); rows ItemRow; lists ItemList.',
+    'Spacing (docs/design-system/tokens-and-spacing.md): card content is SectionBody (px-4 pb-4, p-4 without a title, gap-4); rows ItemRow; lists ItemList.',
   ),
   ...classRule(
     `${START}-?(p|px|py|pt|pb|pl|pr|ps|pe|m|mx|my|mt|mb|ml|mr|ms|me|gap|gap-x|gap-y|space-x|space-y)-\\[-?[0-9.]+[a-z%]*\\]`,

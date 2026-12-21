@@ -352,7 +352,7 @@ writing it.
 
 **P1-3. Docs and E2E.** `docs/features/meals-and-foods.md` (own food editor: the device draft, the entry route, copy;
 the list paste), `docs/data-layer.md` (one line: editor drafts through `db/editorDraft.ts`), the lookup row "Unsaved
-changes" in `docs/design-system.md` ("an editor of a saved thing keeps its draft on the device: `useEditorDraft`,
+changes" in `docs/design-system/dialogs-and-layers.md` ("an editor of a saved thing keeps its draft on the device: `useEditorDraft`,
 `useDraftLeave`"), the E2E specs named under P1 "Tests". Run the custom food E2E specs only when no other session runs
 E2E.
 

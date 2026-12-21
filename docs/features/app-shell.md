@@ -4,7 +4,7 @@ The frame around every page: how the app starts (and recovers from a blank start
 cloud in the diary header, what a broken route shows, and the rules that keep the iPhone from zooming.
 
 Paths are relative to `apps/web/src` unless they start with `apps/`. The tab bar and the add sheet are building blocks
-of the design system ([`../design-system.md`](../design-system.md)); the add sheet's choice of meal is in
+of the design system ([`../design-system/pages-and-heads.md`](../design-system/pages-and-heads.md)); the add sheet's choice of meal is in
 [`logging.md`](logging.md).
 
 ## Start guard

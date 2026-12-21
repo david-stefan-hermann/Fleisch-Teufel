@@ -78,7 +78,7 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 
 ## Swipe, copy and the clipboard
 
-- Every swipe is `SwipeRow` (`docs/design-system.md`): lists swipe left to delete with undo; diary rows also swipe
+- Every swipe is `SwipeRow` (`docs/design-system/rows-and-lists.md`): lists swipe left to delete with undo; diary rows also swipe
   right (`onCopy`), which copies into the device clipboard and says so with `notifyCopied` („„…“ kopiert“, the same
   toast for the ⋯ menus). A swipe is decided once after 8 px of finger distance (horizontal up to 51° from the
   horizontal) and is then never taken over by a scroll; a right swipe on a row without copy (steps, bolus, pending

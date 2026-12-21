@@ -91,7 +91,7 @@ existing model.
 
 ## Read before starting
 
-`AGENTS.md`, `docs/design-system.md` (in full), the skills `design-system` and `offline-sync`,
+`AGENTS.md`, `docs/design-system.md` (the core, in full) with `docs/design-system/rows-and-lists.md`, the skills `design-system` and `offline-sync`,
 `docs/features/trainings.md`, `diary.md`, `diary-meals.md`, `docs/data-layer.md`, `docs/sync.md`, the pin plan
 (sections "SwipeRow", "Element → component", "Blocks"), and the files named in "How it works today".
 
@@ -325,7 +325,7 @@ text-exercise`), no `wrapHead` (`SortableRow` stays around the `li`), parts `Gro
   "Bowl", "3 Zutaten", macros) and a training example ("Push Day", "2 Aktivitäten · 1 Std. 15 Min.", "+420"), both
   with two parts, swipe delete and copy (`notify`), links to `/design`. The pieces "RowToggle" and "SubRows,
   SubRow" go in block 5 (internals then). `GroupRowBody` shown static under them.
-- Lookup table (`docs/design-system.md`, Structure): a new row "A diary row for entries logged together (a meal
+- Lookup table (`docs/design-system/rows-and-lists.md`, index in `docs/design-system.md`): a new row "A diary row for entries logged together (a meal
   group, a training package)": `GroupRow` with `GroupPart`; the day image `GroupRowBody`; never a `RowButton` that
   toggles, a hand-placed chevron, `RowToggle`/`SubRows` in a page. Row "N Zutaten ⌄ inside a row" goes (block 5).
 - `test/group-row.test.tsx` (new): the title is a link to `to`; a click on the toggle opens and closes without
@@ -644,10 +644,11 @@ Not edited here (another session owns that plan); its block sessions should read
 
 ## Docs to update (with the block that changes the behaviour)
 
-- `docs/design-system.md`: new lookup row `GroupRow`/`GroupPart`/`GroupRowBody` (block 1); in block 5 the row "N
-  Zutaten ⌄ inside a row" goes, line 94 ("A `Link` with `rowWithLinkClass` only for diary rows…") names `GroupRow`
-  for group rows, line 95 loses "Alle N Aktivitäten löschen" and `TrainingGroupRow`, the `ItemList` note ("as
-  `SubRows`") names `GroupRow`, "Enforced" gets the `IconExpand` guard and the shrunk exceptions; "Words": adding
+- `docs/design-system/rows-and-lists.md` (and the index of `docs/design-system.md`): new lookup row
+  `GroupRow`/`GroupPart`/`GroupRowBody` (block 1); in block 5 the row "N Zutaten ⌄ inside a row" goes, the entry "A
+  row that opens a page" ("A `Link` with `rowWithLinkClass` only for diary rows…") names `GroupRow`
+  for group rows, the entry "A row that does something on the page" loses "Alle N Aktivitäten löschen" and `TrainingGroupRow`, the `ItemList` note ("as
+  `SubRows`") names `GroupRow`, "Enforced" (`docs/design-system/checks.md`) gets the `IconExpand` guard and the shrunk exceptions; "Words": adding
   activities also on a logged package (block 6); row "Removing a part": the meal editors' trash with undo (block 7).
 - `.claude/skills/design-system/SKILL.md`: the same rows.
 - `docs/features/diary.md` "Rows and groups": the group row is the library's `GroupRow` (meals and packages alike);

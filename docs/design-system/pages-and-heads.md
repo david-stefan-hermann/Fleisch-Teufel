@@ -1,0 +1,163 @@
+# Design system: pages, cards and heads
+
+Part of the design system. Read [the core](../design-system.md) in full first; this file holds the full entries of
+its lookup table for this area: what to use, how, and what never to use instead. Paths are relative to
+`apps/web/src` unless they start with `apps/` or `docs/`.
+
+## Task → component
+
+### A page
+
+`Page` (title, `back`, `actions`, `footer`, `headerExtra`; a text title is one line and runs in `MarqueeText` when
+it is too long, never wraps; the actions stand in the head cluster `head-icons`, see "Neighbours" in [the
+core](../design-system.md#rules-code-cannot-check)). A record page (a food, an entry, "Meal eintragen", "Training
+eintragen", a sport, the diary group, package and meal pages, the three editors, the AI review) names only its kind
+in the head, worded like its footer: "Eintragen" (logs), "Hinzufügen" (adds into a meal, review or group), "Eintrag
+bearbeiten" (changes logged entries: an entry, a group, a package), "Meal", "Training", "Eigenes Lebensmittel" (the
+editors), "Mahlzeit" (`/diary-meal`). The ways into logging are worded the same: the camera page (`/photo`) and the
+training search (`/exercise`) are "Eintragen", the food search "Suchen", a search that adds into a meal or a
+training "Zutat hinzufügen" / "Aktivität hinzufügen"; the record page's name stands on the page ground above the
+first card (`RecordTitle`), never in the head and never with a day line above it
+
+### A card
+
+`Section` (`title`, `subtitle` a grey figure behind the title ("75 Min.", "3 Fotos"), `meta` grey figures and
+badges at the right of the title ("520 kcal"), `link` the head row opens a page (the diary meal card: `meta` and a
+forward arrow become the link, its area covers the head row, the title's controls and the action stand above it,
+the rows below are no part of it), `action` (icon buttons `size="icon"`, the only size in a card head, passed as a
+fragment): the head keeps 12 px, the action box is the head cluster `head-icons` (`data-section-action`, 36 px per
+icon, see "Neighbours" in [the core](../design-system.md#rules-code-cannot-check)), so the glyph centre of the last
+button lies 30 px inside the border, on the end line of the rows (`RowEnd`); a word is `SectionTextAction` (ends 8
+px from the edge, exempt from the end line)). The card head is assembled in `Section` only: the title column takes
+the room the action leaves, the title is one line (a text title runs in `MarqueeText`, the `subtitle` stays whole
+behind it), `meta` and the action box keep their width, a head with an action is 44 px plus its top space; title,
+meta and icons never lie on each other (`headOverlapViolations`) and no title wraps (`headLineViolations`). A page
+never writes a box around the icons or a title box with its own height (lint; `test/diary-heads-twin.test.tsx`
+holds the meal card, the empty meal card and the training card to it); its content in `SectionBody` (`px-4 pb-4`,
+`pt-4` by itself when the card has no title, `gap-4`; `divided` a second part with a line above). Lists
+(`ItemList`) stand edge to edge in the card without `SectionBody`; a chart in `ChartFrame` (`px-2 pb-4`,
+`as="figure"`). A whole card as one tap target: `RowButton` inside (`CalorieCard`). Never a hand-written
+`rounded-lg border bg-card`
+
+### A heading over a list outside a card
+
+`ListHeading` (`components/Page.tsx`): starts on the page edge, where the text of `ItemList onPage` rows starts; no
+capitals, no action; an `h2`, inside a card's content `inset` (drops its top space, an `h3` under the card's title)
+
+### A word that does something
+
+`TextLink` (alone: 44 px area built in, no height overrides; inside a sentence `inline`, also `asChild` for an
+`<a>` or `Link`; `tone="quiet"` grey); in a header `InlineTarget` (no arrow: darkening while pressed is its one
+sign of being tappable, like `DateTrigger` and `TimeTrigger`; a target that needs an arrow brings its own:
+`HeaderMealPicker` its dropdown arrow, a card head that opens a page (`Section link`) the forward arrow; `twoLine`:
+a value with a second line in a header row; `inTitle` for a name that is a record's title in the content
+(`RecordTitle` through `NameTitle`, the name of `/diary-meal`): a block as wide as its words that wraps, its press
+mark 8 px around the words on every side by negative margins, so its words start at the x of a plain title;
+`onPhoto` on the dark big photo view)
+
+### The meal a page logs into (camera page, search, AI review)
+
+`HeaderMealPicker` in `Page actions`, left of the menu or the single icon (`data-head-indicator`: a value, no
+action) (name and time or "Neu"; a menu of the day's meals and "Neue Mahlzeit"); on every page that logs food
+(`/photo`, `/add`, the review, the food page, "Meal eintragen", `/entry`, `/quick-add`): a pick goes into the URL
+(`useMealPickInUrl`) or the draft and changes where this log lands; on `/entry` and `/quick-add` it moves the entry
+on "Änderungen übernehmen" (`placeMovedEntry`). None while adding into an editor (`into`), none on the diary group
+page and none on `/entry` or `/quick-add` of a part of a group (a group moves only as a whole); never a "Mahlzeit"
+select in a card (`test/log-target-twin.test.tsx`)
+
+### Pinning on the page of a thing (the second way beside the swipe)
+
+The `HeadMenu` item `pin` ("Anpinnen" / "Lösen") with the `pin` of `usePinAction` (`hooks/usePins.ts`) in the ⋯ of
+the page head: food page, "Meal eintragen", "Training eintragen", diary group page, package page, sport page,
+`/quick-add` and the three editors (meal, training, own food: ⋯ [Anpinnen, separator, delete], only for a stored
+record, `test/editor-heads-twin.test.tsx`). It acts at once with the usual toast, never through the draft, so
+"Verwerfen" keeps it. A record page always shows its ⋯, also when the pin is its only item (a database food), so
+the head never turns from an icon into a menu
+
+**Never:** a `SwitchRow "Anpinnen"`, a menu entry
+
+### Buttons of a card
+
+`CardActions` (`components/CardActions.tsx`): under each other, full width, `gap-2 px-4 pb-4`; `outline`, `default`
+only when the card is the page's main thing, deleting ones `Button variant="destructive-outline"`
+
+### A deleting word or icon without a box ("Alle löschen" in a card head, "Papierkorb leeren")
+
+`Button variant="ghost-destructive"` (never `text-destructive` on a `Button`); a word in a card head is
+`SectionTextAction` (`components/Page.tsx`, `variant` ghost or ghost-destructive): its word ends on the edge of the
+`RowAction` boxes below, no margin class on the page
+
+### Actions behind ⋯, a pick from a short list in a header
+
+`DropdownMenu`: no width class (one width: at least 256 px, at most the screen), rows 44 px, the chosen row
+`bg-accent`; a head with what the menu is about `DropdownMenuLabel` (`overline`, `subtitle`); a finger outside
+closes it and nothing else (the click of that tap does not reach the row below, `swallowNextClick` in
+`ui/focusReturn.ts`); a menu near the bottom stays above the tab bar and the safe area (`collisionPadding` from
+`bottomBarsInset()`, `lib/bottomBars.ts`, the same bars toasts keep clear of)
+
+### Two or more actions in a head (page head, card head)
+
+`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: add, yesterday,
+paste, restore, refresh, edit, copy, save, pin, view, then a separator and the red destructive item last), one icon
+per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
+`ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
+items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule
+(`saveItems`, row "Saving for reuse"), `group` puts a labelled part after the plain items behind a separator (the
+clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
+disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
+toasts stay with the callers. `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
+action stays an icon, from two on they go into `HeadMenu`; status signs and values (`SyncIndicator`,
+`BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) carry `data-head-indicator` and stand visible left
+of it (lint `design/one-head-action`, `headActionViolations`)
+
+### Saving for reuse
+
+The `HeadMenu` item `save` (`IconSaveForReuse`) "Als Meal speichern" / "Als Training speichern" in the ⋯ of a page
+whose thing is not saved yet; when it came from a live saved meal or training and differs from it now two items:
+`IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo: the
+saved thing has none) and "Als neues Meal speichern" / "Als neues Training speichern" asks the name (`NameDialog`);
+one rule for every place (`SaveRule`, `saveItems` in `components/HeadMenu.tsx`), the diary card menus included;
+when it equals that meal or training (same parts in the same order, amounts in one proportion within 1 % or 0.5 g;
+activities with the same minutes, intensity and note: `itemsMatchSaved`, `activitiesMatchSaved` in
+`db/groupDraft.ts`, `db/trainingGroupDraft.ts`) nothing is offered. No colour of its own (diary group page, package
+page, AI review, sport page, which reads the template of its entry; `test/save-offer.test.tsx`,
+`test/save-offer-twin.test.tsx`, `test/group-pages-pins.test.tsx`); never on a page that logs or edits a saved
+thing ("Meal eintragen", "Training eintragen", the editors: "Bearbeiten" or "Speichern" changes it). "Als
+Lebensmittel speichern" (a meal as a food) is a worded outline button in `CardActions` at the foot of the meal
+editor's "Rezept" card
+
+### The day a form is for, the state of a page, marks over the content
+
+`PageMeta` (`components/Page.tsx`, `badges`, `live` for a running count); `DayNote` renders through it
+
+### The title of a record page (every record page, see "A page")
+
+`RecordTitle` (`components/RecordTitle.tsx`: on the page ground above the first card, name 20 px that wraps to as
+many lines as it needs, never a marquee; a grey line under it with `detail` (a brand, the day of a diary meal),
+source badge, group); a name renamed by a tap is `NameTitle`, another target there an `InlineTarget inTitle` as
+`name`
+
+### Numbered steps of a setup (shortcut, Android webhook)
+
+`StepList` (`components/StepList.tsx`: `steps` with `title` and `detail`), code words in `InlineCode`
+
+### A record's name that is renamed by a tap on it
+
+`NameTitle` (`components/NameTitle.tsx`): the name (or `empty`) as an `InlineTarget inTitle` in `RecordTitle` on
+the page ground (it wraps), labelled „<Name>, Name ändern“; the tap opens `NameDialog` "Umbenennen" with
+"Übernehmen". The one way to rename a meal, a training, an own food, a diary group, a package and the AI review's
+dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern" of a record without a name opens
+the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
+saves
+
+### The frame of the signed-in app
+
+`TabBar` (the five places, the "+" in the middle opens the `AddSheet`; drawn by the signed-in layout on the four
+tab pages only; a page without it sets `Page withTabBar={false}`); `AddSheet` through
+`useAddSheet().open({ date, meal })` (the one sheet of `AddSheetProvider`: "Gewicht eintragen", "Essen eintragen",
+"Training eintragen" as `ActionTile`s); the primary action of a page `Page footer` (renders `PageFooter`, sticky,
+`data-page-footer`)
+
+### The sync state in the diary head
+
+`SyncIndicator` (the cloud; a tap syncs, spins at least `MIN_SPIN_MS`)

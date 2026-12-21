@@ -8,7 +8,8 @@ only what is specific to Claude Code.
 ## Skills to load
 
 - `design-system` before writing, changing or reviewing any UI in `apps/web` (page, dialog, field, list, mockup, plan
-  with UI). It points to `docs/design-system.md`, which you read in full.
+  with UI). It points to `docs/design-system.md` (the core), which you read in full, and to the area files under
+  `docs/design-system/` that its routing table names for your task.
 - `offline-sync` before touching synced schemas, `apps/web/src/db`, `apps/web/src/sync`, `apps/web/src/sw.ts`,
   `apps/api/src/sync` or `apps/api/src/db/schema.ts`. It points to `docs/sync.md` and `docs/data-layer.md`.
 - `claude-api` before changing `apps/api/src/ai` or `apps/api/src/assistant`.

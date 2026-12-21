@@ -1,0 +1,96 @@
+# Design system: photos, pictures and icons
+
+Part of the design system. Read [the core](../design-system.md) in full first; this file holds the full entries of
+its lookup table for this area: what to use, how, and what never to use instead. Paths are relative to
+`apps/web/src` unless they start with `apps/` or `docs/`.
+
+## Task → component
+
+### A saved thing in a list (a meal, a training)
+
+`SavedPicture` (`components/SavedPicture.tsx`, on `MealPhoto`: `kind` meal or training, `size` `row` 48 px as
+`ItemRow leading` or in a diary row, `hero` 4:3 on top of "Meal eintragen" / "Training eintragen"; the placeholder
+cutlery or dumbbell on `bg-muted`; `count` puts `PhotoCount` on a group's picture; `src` a data URL in the day
+image, where nothing loads): the photo or placeholder says it is saved, no badges for type or state; in the
+searches named "Meal" / "Training" for screen readers; in the diary the `leading` of a group row and a single
+training logged from a saved meal or training that still exists (a meal group also with a photo of its own)
+
+### A photo that is tapped
+
+`PhotoButton` (`zoom` opens the big view, `selected` with `state` pressed or current, `onPhoto` on dark views)
+
+### The number of photos on a thumbnail (a group with several)
+
+`PhotoCount` (`components/MealPhoto.tsx`, inside the thumbnail's `relative` box; nothing for one photo)
+
+### A photo with one or two lines under it (photo days on the progress page, the gallery)
+
+`PhotoTile` (`components/PhotoTile.tsx`: `image` fills a 3:4 box, `lines` 12 px, `width` 76 or `fill`, `to` or
+`onClick`; the whole tile is the target); never a hand-built tile with a link around an image
+
+### A big tile with an icon that starts something (plus sheet, "Foto aufnehmen" / "Aus Mediathek", "Etikett fotografieren")
+
+`ActionTile` (`components/ActionTile.tsx`: vertical at least 96 px, icon `size-8`, `square` for the three tiles of
+the plus sheet, `tone="primary"` the main way; `orientation="horizontal"` 64 px with `detail`)
+
+### A button on a photo or a camera picture (library, torch, "Ändern", X on a meal photo, big photo view)
+
+`Button variant="on-photo"` (round, scrim, white; `aria-pressed` turns it white for the torch); the red trash of
+the big photo view is `variant="on-photo-destructive"`
+
+### A pill on a photo ("Barcode … erkannt", "Neu" on a thumbnail, A/B)
+
+`PhotoBadge` (`components/PhotoBadge.tsx`; `size="sm"` on a thumbnail)
+
+### Two photos on top of each other with a divider (history comparison)
+
+`PhotoCompare` (`components/PhotoCompare.tsx`: `first`, `second`, `at` percent; a press moves and drags the
+divider, arrow keys, Home, End; A/B badges as `children`)
+
+### The bar under a camera picture; no camera
+
+`CameraControls` (`left`, `shutter`, `right`, a missing side keeps its place); `CameraUnavailable`
+(`components/CameraControls.tsx`: the reason from `CAM_ERRORS` as a `Callout warn`, `ActionTile`s "Foto aufnehmen"
+and "Aus Mediathek"); the barcode pages show the same sentence in their `Callout`
+
+### Photos taken so far over a camera picture
+
+`PhotoStrip tone="onPhoto"` (64 px thumbnails with a white rim and X; place it with `className`)
+
+### The shutter on a camera picture
+
+`ShutterButton`
+
+### The photo of a saved meal or training in its editor
+
+`DraftPhoto` (`components/DraftPhoto.tsx`), the one card of both editors: `RecordPhoto` wired to the editor's draft
+(`state` keep, remove or pending; `pending` the picked bytes from `kv`; `store` writes them or null, `onChange`
+patches the draft's photo field); a pick is compressed (`IMAGE_PRESETS.mealPhoto`) and waits until "Speichern".
+`RecordPhoto` (`components/RecordPhoto.tsx`) is the card it draws: the photo 4:3 with "Ändern" and the X
+(`on-photo`), or the tiles "Foto aufnehmen" / "Aus Mediathek"; its buttons `busy` while `onPick` runs, a failure
+the error toast
+
+**Never:** a photo card of its own in the editor, a `RecordPhoto` wired by the page
+
+### Logo and app name (About, login)
+
+`BrandHeader` (`components/BrandHeader.tsx`; `size="lg"` the login page's h1), grey lines as children
+
+### The photos of an analysis or a group (one big, all small with X and "+")
+
+`PhotoStrip` (`badge` "Neu" on a thumbnail, `max`, `onAdd`, `onRemove`); a meal photo or its placeholder
+`MealPhoto`; blobs only through `useObjectUrl`
+
+### The app logo; the app icon
+
+`AppLogo` (`components/AppLogo.tsx`, in `BrandHeader` and the day image); `AppIcon` (`components/Banner.tsx`, the
+install banner)
+
+### A devil drawing (rows and switches of `/more`)
+
+`TeufelIcon` (`components/TeufelIcon.tsx`: `name` from `lib/teufelIcons.ts`, a mask over `currentColor`, sized like
+an icon by `className`); the drawings are never edited and appear only on `/more` and in the page pattern
+
+### "Essen eintragen" as one icon
+
+`ScanFoodIcon` (cutlery in scan corners: the food tile of the `AddSheet`)

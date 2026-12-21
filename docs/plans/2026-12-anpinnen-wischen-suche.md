@@ -807,7 +807,7 @@ None. The ten questions of v2 were answered on 2026-12-19 as recommended (D14 to
   without a pin; the pin gives no priority there and removes nothing, the mark still shows), `trainings.md` (the
   package draft follows a pin), `logging.md` (`tgroup:`), `server.md` (photos of saved trainings and pinned OFF
   products kept), `account-and-data.md` (pictures in the trash, pins never there), `meals-and-foods.md`;
-  `docs/design-system.md` (`useRowSwipe` makers incl. `sport`, `training`, `activity` and `weightKg`, `TrainingRow`
+  `docs/design-system/rows-and-lists.md` (`useRowSwipe` makers incl. `sport`, `training`, `activity` and `weightKg`, `TrainingRow`
   props, focus back without the ring after a tap or click for dialogs, menus and the overlay). Code of the final
   check: `followTrainingGroupDraft` (`db/trainingGroupDraft.ts`, used by `pinTraining` through
   `attachInTrainingGroup`, tests in `group-pages-pins.test.tsx`); the ingredient cards of `/diary-group` and the

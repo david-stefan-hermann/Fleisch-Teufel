@@ -107,7 +107,8 @@ Everything needed to continue the project, by hand or with any AI agent, is in t
 - [`AGENTS.md`](AGENTS.md): layout, commands, the binding rules every change respects, gotchas, index of the feature
   notes.
 - [`docs/design-system.md`](docs/design-system.md): the binding design system (which component for which task) for
-  every UI change.
+  every UI change; its routing table names the area files under [`docs/design-system/`](docs/design-system/) to read
+  for a task.
 - [`docs/sync.md`](docs/sync.md) and [`docs/data-layer.md`](docs/data-layer.md): the sync protocol and the rules for
   synced data.
 - [`docs/features/`](docs/features/README.md): one note per area of the app.

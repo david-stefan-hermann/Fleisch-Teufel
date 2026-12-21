@@ -1,0 +1,224 @@
+# Design system: inputs and choices
+
+Part of the design system. Read [the core](../design-system.md) in full first; this file holds the full entries of
+its lookup table for this area: what to use, how, and what never to use instead. Paths are relative to
+`apps/web/src` unless they start with `apps/` or `docs/`.
+
+## Task → component
+
+### A date
+
+`DateField` (`components/DateField.tsx`): native field, visible, label above; `max` is today unless given (`null`
+for planned days); `clearable` for optional dates
+
+**Never:** wheels, a calendar of our own, a field hidden behind a button, three separate fields
+
+### A date behind a title
+
+`DateTrigger` (same file; the diary header only; carries its own look)
+
+**Never:** a raw `<input type="date">`
+
+### A time of day
+
+`TimeField` (same file); `step` in seconds; `onFocus`/`onBlur` for a page that saves the time only when the field
+is left; a time behind a text (the time above a diary meal) `TimeTrigger` (same file: the native field over the
+text, `onCommit` only when the field is left with another time, `onUnchanged` when a tap opened it and it was left
+on the same time: the night question)
+
+**Never:** wheels, a list of hours (exception: "Tagesbeginn", whole hours 0 to 8, is a `Select`)
+
+### A duration in minutes
+
+`DurationField` (chips 10 to 120 min plus field)
+
+**Never:** a wheel, a slider
+
+### A span in days
+
+`NumberField` with unit "Tage"
+
+### Amount of one food
+
+`AmountEditor` (wheels plus field; the only user of `Wheel`: the amount wheel is a slider, each arrow a final step;
+the unit wheel a listbox, arrows move, Enter, Space or leaving take it)
+
+**Never:** a slider, −/+ buttons
+
+### Amount of a whole meal
+
+`TotalAmount` (percentage, quick factors, grams)
+
+**Never:** a slider, a factor "1,5×"
+
+### A number
+
+`NumberField` (unit inside the field, its room follows the unit's length (`unitPaddingClass`); accepts `1,5`;
+decimal input everywhere, also own macros; `deferError` shows the error only once the field is left, typing again
+hides it); in a dense row `size="compact"` (`width` sm or md, `computed` grey, `highlight` flashes)
+
+**Never:** `type="number"`, a plain `Input` with `inputMode`, a slider, `inputClassName`, a unit next to the field
+
+### Computed value that may be typed over
+
+`ComputedValueField` (`TrainingKcal` wraps it; `layout="field"` in a form of plain fields, the quick entry)
+
+**Never:** another "auto or own" control
+
+### Body weight entry
+
+`TapeMeasure` plus `NumberField` (weight dialog)
+
+### One of 2 to 5 short options, also a period (7 T, 30 T; Woche, Monat; tempo; kcal per week or day)
+
+`RangeSwitch` (`components/RangeSwitch.tsx`: 44 px over the full width, every option the same width; `size="lg"` 48
+px next to pictures; `icon` per option, `iconsFrom="sm"` hides the icons on a phone; `value` null = none chosen
+yet). A period: the first row in the `SectionBody` of the card it filters, the first row of the page when it
+filters the page (reports), `headerExtra` in the wide history view. Under a visible label `Field` with
+`aria-labelledby`. Arrow keys move and choose (`chooseByArrow`, also in `WeekdayPicker`, `ChoiceTiles`,
+`ChoiceList`)
+
+**Never:** `ui/toggle-group` directly, height overrides, a toggle group next to a card title, a `Select` for a
+period
+
+### One of 2 to 7 options that need more than a word, also the two ways to finish a dialog ("„…“ aktualisieren" / "Als neues … speichern")
+
+`ChoiceList` (`components/ChoiceList.tsx`), edge to edge in its own `Section`, in a `DialogBody`
+`className="-mx-4"`; `hint` a second line, `trailing` computed values, `preview` a picture under an option (week
+strip looks); arrow keys move
+
+**Never:** a `Select`, cards with a border, radios, a hand-built `role="radio"`
+
+### One of 8 or more, or a choice inside a dense form row
+
+`Select` (rows 44 px); a long value that wraps: `SelectTrigger size="multiline"`
+
+**Never:** height or wrapping overrides on the trigger
+
+### Filter above a list
+
+`ChoiceChips` (`components/ChoiceChips.tsx`; 36 px to see, 44 px to hit; `allowNone`, `add`)
+
+**Never:** `Button size="sm"` as a chip
+
+### A few frequent values next to a field (durations, factors)
+
+`ChoiceChips`; chips that do something instead of choosing (hint words) `ActionChips`
+
+### Search scopes
+
+`SearchScopeTabs` (`components/SearchScopeTabs.tsx`: 44 px, 14 px text, the filtering tab carries an X, `label`
+names the tab list; food and training search)
+
+**Never:** `ui/tabs` directly
+
+### On/off with immediate effect
+
+`SwitchRow` (`components/tappable.tsx`): the whole row toggles; `disabled` pales the whole row
+
+**Never:** a `Switch` with a hand-built row or label
+
+### Picking several
+
+`CheckboxRow` (`components/ChoiceRows.tsx`; the 44 px row is the tap target, `disabled` greys it); rows of a list
+to select: `ItemRow select`
+
+**Never:** a `Checkbox` with a hand-built row
+
+### A tool that is on or off (torch, reveal); a button that opens a panel (bolus)
+
+`Button` with `aria-pressed`; the torch on a camera picture `TorchButton` (`components/BarcodeScanner.tsx`); a
+panel opener reports `aria-expanded`
+
+### One line of text
+
+`TextField` (`components/Field.tsx`: label above, `hint` or `error` under it, `enterKeyHint` "done" unless given;
+set `inputMode`, `autoComplete`). `FieldNote` (same file) is the one hint or error line under a field; `DateField`
+uses it
+
+**Never:** a raw `Input`, a placeholder as the label, an error in a toast or a callout
+
+### A label over a control without its own (RangeSwitch, chips, a Select)
+
+`Field` (same file: `role="group"` named by the label, `hint`, `error` at the field; `children` may take the label
+id for `aria-labelledby`)
+
+**Never:** a `span` as label, a group named only by `aria-label`
+
+### A value to copy into another app (access token, address)
+
+`CopyField` (`components/CopyField.tsx`: field look, monospace, "Kopieren")
+
+**Never:** a code box with a button of its own
+
+### Several lines
+
+`TextAreaField` (`components/Field.tsx`: label above, grows with its text, `hint`/`error`, `children` under the
+field; the one field of a card named by the card title takes `labelledBy` with the title's id); an analysis hint is
+`HintField` (label, one line growing to about six, `MAX_HINT_LENGTH` and its count `HintCount` built in;
+`onChange(text)`)
+
+**Never:** a raw `<textarea>`, `ui/textarea` directly
+
+### One of a few options shown as a picture (app icon, assistant figure)
+
+`ChoiceTiles` (`components/ChoiceTiles.tsx`; `onRemove` X with 44 px hit area, `add` tile picks a file; a radio
+group of its own, not Radix)
+
+**Never:** a `RangeSwitch` with pictures, tiles with `aria-pressed`
+
+### Which weekday a form below edits
+
+`WeekdayPicker` (`components/WeekdayPicker.tsx`)
+
+**Never:** hand-built tabs
+
+### Macro split (protein per kg, fat share)
+
+`MacroPlanPicker` (a `ChoiceList` plus two `NumberField` for "Eigene"); edge to edge in a `Section`, the page's
+button as its child
+
+**Never:** sliders
+
+### Searching a list
+
+`SearchField` (`components/SearchField.tsx`) in `headerExtra`
+
+**Never:** an `Input type="search"` with a hand-placed magnifier
+
+### A file from the device (photo library, camera app, backup, pack)
+
+`FileInput` (hidden) behind a visible `Button`; the hidden e-mail of a password form is `UsernameHint`
+
+**Never:** a raw `<input type="file">`
+
+### A button next to a field (manual barcode)
+
+`Button size="field"` (44 px, as high as the field)
+
+**Never:** height overrides
+
+### A name asked in a dialog
+
+`NameDialog`; inside another dialog `NameField` (same file). Saving for reuse asks only the name through
+`NameDialog` (title and button "Meal speichern" / "Training speichern", no sentence; the `save` item of `HeadMenu`)
+
+**Never:** a copied name input
+
+### Where a person is in a flow of steps (onboarding)
+
+`Stepper` (`components/Stepper.tsx`)
+
+### Stepping a period back and forth
+
+`PeriodNav` (same file: the period in the middle, 40 px arrows with 44 px areas; the arrow at the end is
+`aria-disabled`, it keeps the focus)
+
+**Never:** hand-placed arrow buttons
+
+### A playback position (the time lapse)
+
+`Scrubber` (`components/Scrubber.tsx`, the only slider; 44 px thumb area); the chosen day of an own SVG chart:
+`ChartSlider` ([figures and charts](figures-and-charts.md))
+
+**Never:** `ui/slider` directly, a slider for an amount

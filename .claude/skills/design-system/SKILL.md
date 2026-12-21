@@ -5,11 +5,14 @@ description: The binding design system of the Fleisch-Teufel web app: which comp
 
 # Fleisch-Teufel design system
 
-Read [`docs/design-system.md`](../../../docs/design-system.md) **in full** before any UI work. It is the binding
-document for every agent and every human: the lookup table "task → component", the rules (words, placement of
-actions, no explanation texts, tokens, tap targets, end line, chosen and focused, messages without a period), what
-each check enforces, and how a new building block is proposed and added (library, gallery `/design`, lookup table,
-never inside a feature). This skill holds nothing of its own beyond these notes for Claude Code:
+Read the core [`docs/design-system.md`](../../../docs/design-system.md) **in full** before any UI work, then the
+area files under [`docs/design-system/`](../../../docs/design-system/) that its routing table ("Area files") names for
+your task. Reading every area file is only needed for a review of the whole system. The core is the binding document
+for every agent and every human: the lookup table "task → component" (one line per task; the full entry with what
+never to use instead is in the area file), the rules (words, placement of actions, no explanation texts, tap
+targets, end line, chosen and focused, messages without a period) and how a new building block is proposed and added
+(library, gallery `/design`, area file and lookup table, never inside a feature). Tokens and spacing, and what each
+check enforces, are area files too. This skill holds nothing of its own beyond these notes for Claude Code:
 
 - A PreToolUse hook (`.claude/hooks/ds-reminder.sh`) reminds of the design system before the first write to a page
   file in a session.

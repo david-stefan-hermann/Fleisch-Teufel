@@ -12,8 +12,8 @@ import { describe, expect, it } from 'vitest';
  * such as `CAM_ERRORS` are no component). A part named after a component of the same file (`DialogContent` of
  * `Dialog`, `SectionBody` of `Section`) is covered by that component.
  *
- * Named in the table: the name stands as a whole word in the section "Task → component" of
- * `docs/design-system.md` (until that file exists: of `.claude/skills/design-system/SKILL.md`).
+ * Named in the table: the name stands as a whole word in a section "Task → component", that is the index of the
+ * core `docs/design-system.md` or the full entries of an area file `docs/design-system/*.md`.
  * In the gallery: the name stands as a whole word in `src/features/design/DesignPage.tsx`.
  */
 
@@ -21,7 +21,7 @@ const ROOT = join(__dirname, '../../..');
 const COMPONENTS = join(__dirname, '../src/components');
 const GALLERY = join(__dirname, '../src/features/design/DesignPage.tsx');
 const DOC = join(ROOT, 'docs/design-system.md');
-const SKILL = join(ROOT, '.claude/skills/design-system/SKILL.md');
+const AREAS = join(ROOT, 'docs/design-system');
 
 /** No gallery entry needed, each with its reason. Keep it short: a new component goes into the gallery. */
 const NOT_IN_GALLERY: Record<string, string> = {
@@ -58,8 +58,8 @@ const PRIMITIVES: Record<string, string> = {
   Drawer: 'AddSheet, Dialog, FullscreenOverlay',
 };
 
-/** Named in the doc but outside the table today. Each line here is a missing table row: add the row to
- *  docs/design-system.md, then delete the line. */
+/** Named in the doc but outside the table today. Each line here is a missing table entry: add the entry to its
+ *  area file and the index of docs/design-system.md, then delete the line. */
 const NOT_IN_TABLE: Record<string, string> = {};
 
 function files(dir: string): string[] {
@@ -99,7 +99,7 @@ function familyOf(name: string, sameFile: string[]): string {
   return roots.sort((a, b) => a.length - b.length)[0] ?? name;
 }
 
-/** The section "Task → component" of a design system document. */
+/** The section "Task → component" of one design system document. */
 function lookupTable(doc: string): string {
   const start = doc.search(/^## Task → component/m);
   if (start < 0) return '';
@@ -136,9 +136,18 @@ describe('helpers', () => {
   });
 });
 
+/** The whole lookup table: the index of the core plus the entries of every area file. */
+function lookupTables(): string {
+  const areas = existsSync(AREAS)
+    ? readdirSync(AREAS)
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => join(AREAS, name))
+    : [];
+  return [DOC, ...areas].map((path) => lookupTable(readFileSync(path, 'utf8'))).join('\n');
+}
+
 describe('every building block is in the lookup table and the gallery', () => {
-  const docPath = existsSync(DOC) ? DOC : SKILL;
-  const table = lookupTable(readFileSync(docPath, 'utf8'));
+  const table = lookupTables();
   const gallery = readFileSync(GALLERY, 'utf8');
   const blocks = files(COMPONENTS).flatMap((path) => {
     const names = exportedComponents(readFileSync(path, 'utf8'));
@@ -147,16 +156,19 @@ describe('every building block is in the lookup table and the gallery', () => {
   const isPrimitive = (b: { family: string }) => b.family in PRIMITIVES;
 
   it('reads a lookup table and finds components', () => {
-    expect(table.length, `no section "Task → component" in ${relative(ROOT, docPath)}`).toBeGreaterThan(1000);
+    expect(table.length, 'no section "Task → component" in docs/design-system.md').toBeGreaterThan(1000);
     expect(blocks.length).toBeGreaterThan(100);
   });
 
-  it(`names each in the table (${relative(ROOT, existsSync(DOC) ? DOC : SKILL)})`, () => {
+  it('names each in the table (docs/design-system.md and docs/design-system/*.md)', () => {
     const missing = blocks
       .filter((b) => !isPrimitive(b) && !(b.family in NOT_IN_TABLE))
       .filter((b) => !word(table, b.name) && !word(table, b.family))
       .map((b) => `${b.name} (components/${b.file})`);
-    expect(missing, 'add a row to the table "Task → component" of docs/design-system.md').toEqual([]);
+    expect(
+      missing,
+      'add an entry to an area file of docs/design-system and a line to the core index',
+    ).toEqual([]);
   });
 
   it('shows each in the gallery (features/design/DesignPage.tsx)', () => {

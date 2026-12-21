@@ -17,7 +17,7 @@ before changing anything. The owner-facing overview, deployment and licences are
 - `tools/bls-import`: regenerates `apps/api/data/bls-4.0.json.gz`, `apps/web/public/data/bls-compact.json`,
   `packages/shared/src/nutrients-catalog.json`. `tools/skin-pack`: assistant figure packs. `tools/bolus-report`:
   evaluates the bolus advice.
-- `docs`: [`design-system.md`](docs/design-system.md), [`sync.md`](docs/sync.md) (protocol, German),
+- `docs`: [`design-system.md`](docs/design-system.md) (core, area files in `design-system/`), [`sync.md`](docs/sync.md) (protocol, German),
   [`data-layer.md`](docs/data-layer.md), [`features/`](docs/features/README.md) (one file per area), `plans/` (specs
   and mockups the feature notes cite), `research/` (research and reports, index `README.md`), `logo/`.
 
@@ -50,7 +50,8 @@ The dev database lives in the home directory because PostgreSQL's `initdb` refus
 ## Binding rules
 
 **Design system first.** Before any UI change (page, dialog, field, list, mockup, plan with UI) read
-[`docs/design-system.md`](docs/design-system.md) in full. Look for an existing building block first; pages are
+[`docs/design-system.md`](docs/design-system.md) (the core) in full, then the area files under `docs/design-system/`
+its routing table names for the task (all of them only to review the whole system). Look for an existing building block first; pages are
 assembled from `apps/web/src/components`, never from own controls. A missing building block is proposed to the owner
 and added to the library, the gallery `/design` and the lookup table, never built inside a feature. A plan for a
 feature with UI starts with a table "task → existing building block or new one, and why", and its first implementation

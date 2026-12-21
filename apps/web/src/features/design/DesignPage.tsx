@@ -147,7 +147,7 @@ import { notify, notifyCopied } from '@/lib/notify';
 /**
  * The design gallery (`/design`, not linked anywhere): the component library as it is decided
  * (`docs/plans/2026-12-designsystem-bestandsaufnahme.md`), every piece rendered from the real
- * component, named the way `.claude/skills/design-system/SKILL.md` names it. A new component gets
+ * component, named the way the lookup table of `docs/design-system.md` names it. A new component gets
  * its example here in the change that adds it.
  */
 
