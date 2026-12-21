@@ -18,7 +18,7 @@ import {
   isNightOf,
   minuteOfDay,
   newMealEatenAt,
-  photoIdsOf,
+  ownPhotoIds,
   sameMealName,
   SETTINGS_ID,
   type DayMeal,
@@ -49,7 +49,8 @@ export interface MealSuggestion {
   mealId: string | null;
   groupName: string | null;
   aiAnalysisId: string | null;
-  photoIds: string[];
+  /** A group's own photo list as stored (`ownPhotoIds`). */
+  photoIds: string[] | null;
   /** Times it was logged in this meal within `SUGGESTION_DAYS`. */
   count: number;
   score: number;
@@ -265,7 +266,7 @@ async function rank(
           mealId: null,
           groupName: null,
           aiAnalysisId: null,
-          photoIds: [],
+          photoIds: null,
         }));
         continue;
       }
@@ -278,7 +279,7 @@ async function rank(
         mealId: row.mealId,
         groupName: row.groupName,
         aiAnalysisId: first.aiAnalysisId,
-        photoIds: photoIdsOf(first),
+        photoIds: ownPhotoIds(first),
       }));
     }
   }

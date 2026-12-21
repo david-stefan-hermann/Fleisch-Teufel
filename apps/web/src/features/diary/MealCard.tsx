@@ -3,11 +3,12 @@ import {
   get,
   groupDiaryEntries,
   N,
-  photoIdsOf,
+  groupPicture,
   sumNutrients,
   type DayMeal,
   type DiaryRow,
   type FoodEntry,
+  type GroupPicture,
   type ISODate,
   type NutrientMap,
 } from '@ft/shared';
@@ -456,10 +457,8 @@ export function DiaryRows({
               <MealGroupRow
                 groupId={row.groupId}
                 name={name}
-                // The photo kept on the entries (AI analysis, meal photo at logging time) before the meal's current one.
-                photoId={
-                  row.entries[0]?.photoId || (row.mealId && mealInfo?.get(row.mealId)?.photoId) || null
-                }
+                // What the group shows (`groupPicture`): its own photos, else its live saved meal's.
+                picture={groupPicture(row.entries[0], row.mealId ? mealInfo?.get(row.mealId) : null)}
                 saved={!!row.mealId && mealInfo?.get(row.mealId)?.deleted === false}
                 // Only once the meal is read: a group of a meal still loading must not save a second one.
                 pin={
@@ -488,7 +487,7 @@ export function DiaryRows({
 function MealGroupRow({
   groupId,
   name,
-  photoId,
+  picture,
   saved,
   pin,
   partPin,
@@ -499,7 +498,7 @@ function MealGroupRow({
 }: {
   groupId: string;
   name: string;
-  photoId: string | null;
+  picture: GroupPicture;
   /** Logged from a saved meal that still exists: the picture shows (its placeholder without a photo). */
   saved: boolean;
   /** The swipe's pin of the group (its saved meal, or saving one). */
@@ -519,13 +518,8 @@ function MealGroupRow({
       to={{ to: '/diary-group/$groupId', params: { groupId }, search: { date } }}
       title={name}
       leading={
-        (photoId || saved) && (
-          <SavedPicture
-            kind="meal"
-            photoId={photoId}
-            alt=""
-            count={entries[0] ? photoIdsOf(entries[0]).length : 0}
-          />
+        (picture.ids.length > 0 || saved) && (
+          <SavedPicture kind="meal" photoId={picture.ids[0] ?? null} alt="" count={picture.ids.length} />
         )
       }
       titleIcon={<MealGroupIcon fromPhoto={entries.some((e) => e.source === 'ai')} />}

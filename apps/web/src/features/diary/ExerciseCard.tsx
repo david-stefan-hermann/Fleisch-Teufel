@@ -2,6 +2,7 @@ import {
   addDays,
   DEFAULT_WEIGHT_KG,
   formatDuration,
+  groupPicture,
   groupTrainingEntries,
   INTENSITY_LABELS_DE,
   isStepsEntry,
@@ -227,7 +228,17 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                       search: { date },
                     }}
                     title={title}
-                    leading={saved && <SavedPicture kind="training" photoId={saved.photoId} alt="" />}
+                    // The one picture rule of a logged group (`groupPicture`): a package has no photos
+                    // of its own, its live saved training's stands in.
+                    leading={
+                      saved && (
+                        <SavedPicture
+                          kind="training"
+                          photoId={groupPicture(null, saved).ids[0] ?? null}
+                          alt=""
+                        />
+                      )
+                    }
                     pinned={pin?.pinned}
                     partsText={activitiesLabel(row.entries)}
                     partsNoun="Aktivitäten"

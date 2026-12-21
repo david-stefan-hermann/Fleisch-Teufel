@@ -1,4 +1,4 @@
-import { groupDiaryEntries, type ISODate } from '@ft/shared';
+import { groupDiaryEntries, groupPicture, type ISODate } from '@ft/shared';
 import { domToBlob } from 'modern-screenshot';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -35,7 +35,7 @@ export async function collectShareData(
   );
   const photoIds = new Set<string>();
   for (const g of groups) {
-    const id = g.entries[0]?.photoId || (g.mealId && savedMeals.get(g.mealId)?.photoId);
+    const id = groupPicture(g.entries[0], g.mealId ? savedMeals.get(g.mealId) : null).ids[0];
     if (id) photoIds.add(id);
   }
   const trainingIds = base.parts.training

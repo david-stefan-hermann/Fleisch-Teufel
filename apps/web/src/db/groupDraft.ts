@@ -10,7 +10,7 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
-  photoIdsOf,
+  groupPicture,
   uuidv7,
   type AiAnalysisResult,
   type Food,
@@ -205,13 +205,25 @@ const itemKey = (i: GroupDraftItem) => JSON.stringify([i.entryId, mealItem(i)]);
 /** The draft without its base version, for comparing with the entries. */
 const comparable = (d: GroupDraft) => d.items.map(itemKey);
 
-/** Whether the draft differs from the logged entries (name, ingredients and amounts). */
-export function isGroupDirty(draft: GroupDraft, entries: readonly FoodEntry[], name: string): boolean {
+/** The saved meal a group stands on, as far as its picture needs it (`groupPicture`). */
+export type GroupSavedMeal = Pick<Meal, 'photoId' | 'deleted'> | null | undefined;
+
+/**
+ * Whether the draft differs from the logged entries (name, ingredients and amounts, a removed photo of
+ * those the group shows: its own, or its saved meal's standing in).
+ */
+export function isGroupDirty(
+  draft: GroupDraft,
+  entries: readonly FoodEntry[],
+  name: string,
+  meal?: GroupSavedMeal,
+): boolean {
   const saved = draftFromEntries(entries, name);
+  const shown = groupPicture(entries[0], meal).ids;
   return (
     (draft.name.trim() || name) !== name ||
     JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(saved)) ||
-    (draft.removedPhotoIds ?? []).some((id) => photoIdsOf(entries[0]!).includes(id))
+    (draft.removedPhotoIds ?? []).some((id) => shown.includes(id))
   );
 }
 
@@ -297,7 +309,8 @@ export async function groupName(db: UserDb, entries: readonly FoodEntry[]): Prom
  * - added ones become new entries of the same group (same meal and photos; the analysis of the draft
  *   after "Neu analysieren", else the group's), after the last one,
  * - photos added in the editor are stored (and uploaded) and appended to the photos of every entry;
- *   saved photos removed in the editor leave every entry (`removedPhotoIds`).
+ *   saved photos removed in the editor leave every entry (`removedPhotoIds`, the saved meal's photo
+ *   standing in too); with none left the entries keep an empty list (`groupPicture`).
  * The saved meal is never touched. A name equal to the saved meal's name stays unset (`groupName`
  * null), so the row keeps following the meal. Returns false when the group is gone.
  */
@@ -340,24 +353,20 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
     const meal = first.mealId ? await db.meals.get(first.mealId) : undefined;
     const typed = draft.name.trim().slice(0, 120);
 
-    // Photos: unchanged without added or removed ones; else the group's (or the meal photo it showed)
-    // without the removed ones, plus the new.
+    // Photos (`groupPicture`): unchanged without added or removed ones; else what the group showed (its
+    // own, or the saved meal's standing in) without the removed ones, plus the new. None left is an empty
+    // list: the group stays without a photo, the saved meal's does not stand in again.
     let photos: { photoId: string | null; photoIds: string[] | null } = {
       photoId: first.photoId,
       photoIds: first.photoIds ?? null,
     };
-    const stored = photoIdsOf(first);
-    const removed = new Set((draft.removedPhotoIds ?? []).filter((id) => stored.includes(id)));
+    const shown = groupPicture(first, meal).ids;
+    const removed = new Set((draft.removedPhotoIds ?? []).filter((id) => shown.includes(id)));
     const photosChanged = added.length > 0 || removed.size > 0;
     if (photosChanged) {
-      const base = stored.length
-        ? stored.filter((id) => !removed.has(id))
-        : meal?.photoId
-          ? [meal.photoId]
-          : [];
-      const ids = [...base];
+      const ids = shown.filter((id) => !removed.has(id));
       for (const p of added) ids.push(await storePhotoBytes(db, p.bytes, p.type));
-      photos = ids.length ? { photoId: ids[0]!, photoIds: ids } : { photoId: null, photoIds: null };
+      photos = { photoId: ids[0] ?? null, photoIds: ids };
     }
 
     let mealId = first.mealId;
@@ -365,7 +374,8 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
     if (asMeal) {
       const mealName = asMeal.name.trim().slice(0, 120);
       const items = draft.items.map(mealItem);
-      const groupPhoto = photos.photoIds?.[0] ?? photos.photoId ?? meal?.photoId ?? null;
+      // The new meal takes the photo the group shows.
+      const groupPhoto = groupPicture(photos, meal).ids[0] ?? null;
       // A deleted meal is never revived from a draft: "update" of a meal deleted meanwhile saves a new one.
       if (asMeal.mode === 'update' && first.mealId && meal && !meal.deleted) {
         await patchRecord(db, 'meals', meal.id, {

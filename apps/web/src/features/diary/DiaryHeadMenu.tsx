@@ -55,7 +55,7 @@ export function DiaryHeadMenu({
                   thing: 'Meal',
                   defaultName: food.name,
                   onSaveNew: async (name) => {
-                    await saveMealFromItems(db, name, food.items, food.photoIds[0] ?? null);
+                    await saveMealFromItems(db, name, food.items, food.photoIds?.[0] ?? null);
                     notify.success(`„${name}“ gespeichert`);
                   },
                 },

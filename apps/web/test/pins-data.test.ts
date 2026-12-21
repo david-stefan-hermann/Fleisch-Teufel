@@ -49,7 +49,7 @@ describe('copying from lists', () => {
   it('copies a food at an amount as one entry', async () => {
     const d = db();
     const clip = await copyFoodToClipboard(d, hafer, { portionLabel: 'EL', portionGrams: 10, quantity: 3 });
-    expect(clip).toMatchObject({ kind: 'entry', name: 'Haferflocken', mealId: null, photoIds: [] });
+    expect(clip).toMatchObject({ kind: 'entry', name: 'Haferflocken', mealId: null, photoIds: null });
     expect(clip.items[0]).toMatchObject({
       foodId: 'bls:C1',
       source: 'bls',
@@ -112,7 +112,8 @@ describe('copying from lists', () => {
     });
     expect(
       (await copySavedMealToClipboard(d, { id: 'm2', name: 'B', items: [item], photoId: null })).photoIds,
-    ).toEqual([]);
+      // No photo list: logged like the meal itself, its later photo may stand in (`groupPicture`).
+    ).toBeNull();
   });
 
   it('copies a sport, an activity and a saved training as trainings', async () => {

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { groupEntries, readGroupDraft, readGroupDraftPhotos } from '@/db/groupDraft';
-import { saveRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { ApiError, TimeoutError } from '@/lib/api';
 import { headItem, headItems } from './headMenu';
@@ -153,6 +153,10 @@ beforeEach(async () => {
   toasts.success.length = 0;
   analyze.mockReset();
   route.groupId = 'g1';
+  let n = 0;
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => `blob:test/${++n}`);
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => cleanup());
 
@@ -231,5 +235,86 @@ describe('"Analysieren" on every logged group', () => {
     await settle();
     await settle();
     expect(analyze).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+ * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: the one picture rule (`groupPicture`). A group that
+ * never had photos of its own shows its live saved meal's photo as a photo like any other, with the X;
+ * removing the last photo leaves the group without one for good.
+ */
+describe('the photo of a logged group', () => {
+  /** "Bowl" with a photo; the group logged before it had one (no list of its own). */
+  async function seedStandIn() {
+    await seedMealGroup();
+    await db.photos.put({
+      id: 'mp',
+      bytes: new ArrayBuffer(3),
+      type: 'image/jpeg',
+      uploaded: 1,
+      createdAt: 1,
+    });
+    await patchRecord(db, 'meals', mealId, { photoId: 'mp' });
+  }
+
+  it('the saved meal photo stands in with the X; "Neu analysieren" sends what the page shows', async () => {
+    await seedStandIn();
+    analyze.mockResolvedValue(RESULT);
+    render(<DiaryGroupPage />);
+    expect(await screen.findByRole('button', { name: 'Foto 1 entfernen' })).toBeTruthy();
+    const items = await headItems();
+    expect(items[0]!.text).toBe('Neu analysieren');
+    fireEvent.click(await headItem('Neu analysieren'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu analysieren' }));
+    await waitFor(() => expect(analyze).toHaveBeenCalledTimes(1));
+    expect((analyze.mock.calls[0]![0] as Blob[]).length).toBe(1);
+  });
+
+  it('removing the stand-in leaves the group without a photo, after a remount and after sync data', async () => {
+    await seedStandIn();
+    const view = render(<DiaryGroupPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Foto 1 entfernen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Änderungen übernehmen' }));
+    await waitFor(async () =>
+      expect((await groupEntries(db, 'g1', DAY)).map((e) => e.photoIds)).toEqual([[], []]),
+    );
+    for (const e of await groupEntries(db, 'g1', DAY)) expect(e.photoId).toBeNull();
+    // The saved meal is untouched.
+    expect((await db.meals.get(mealId))!.photoId).toBe('mp');
+
+    const photoLess = async () => {
+      await screen.findByRole('button', { name: 'Foto aufnehmen oder wählen' });
+      expect(screen.queryByRole('button', { name: /^Foto \d+ entfernen$/ })).toBeNull();
+      const items = await headItems();
+      expect(items[0]!.text).toBe('Analysieren');
+      expect(items.some((i) => i.text === 'Neu analysieren')).toBe(false);
+    };
+    view.unmount();
+    render(<DiaryGroupPage />);
+    await photoLess();
+    // Sync data arrives: the saved meal changes on another device (a new photo, another name).
+    await db.photos.put({
+      id: 'mp2',
+      bytes: new ArrayBuffer(3),
+      type: 'image/jpeg',
+      uploaded: 1,
+      createdAt: 2,
+    });
+    await patchRecord(db, 'meals', mealId, { photoId: 'mp2', name: 'Bowl neu' });
+    await settle();
+    await photoLess();
+    // "Analysieren" opens the photo sheet, no call without a photo.
+    fireEvent.click(await headItem('Analysieren'));
+    expect(await screen.findByRole('dialog', { name: 'Kamera' })).toBeTruthy();
+    expect(analyze).not.toHaveBeenCalled();
+  });
+
+  it('a deleted saved meal no longer stands in', async () => {
+    await seedStandIn();
+    await deleteRecord(db, 'meals', mealId);
+    render(<DiaryGroupPage />);
+    await screen.findByRole('button', { name: 'Foto aufnehmen oder wählen' });
+    expect(screen.queryByRole('button', { name: 'Foto 1 entfernen' })).toBeNull();
+    expect((await headItems())[0]!.text).toBe('Analysieren');
   });
 });

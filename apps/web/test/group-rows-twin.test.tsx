@@ -11,7 +11,7 @@ import { getPinMark, markBeforeTitle, pinMark } from './fixtures/pin-mark';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { setPinned } from '@/db/pins';
-import { saveRecord } from '@/db/write';
+import { deleteRecord, saveRecord } from '@/db/write';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { DiaryRows } from '@/features/diary/MealCard';
 import { SortableDndContext } from '@/features/diary/DiarySortable';
@@ -23,7 +23,8 @@ import { SortableDndContext } from '@/features/diary/DiarySortable';
  * `aria-expanded` and `aria-controls` that opens the parts list "<Noun> von <Titel>", no deleting button
  * in the opened list, the same row, toggle and part classes (76 px head, 48 px parts). Logged from a
  * saved meal or training that exists, both show its picture in the same place (`SavedPicture`, 48 px
- * before the title), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
+ * before the title; which photo comes from the one rule `groupPicture`: own photos, else the live saved
+ * thing's, an empty list none), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
  * thing; each part: its food or sport).
  *
  * What differs on purpose (docs/plans/2026-12-trainingspaket-seite.md, "Meals and trainings"): the
@@ -47,6 +48,10 @@ let sessionDb: UserDb;
 beforeEach(() => {
   sessionDb = new UserDb(`twin-${uuidv7()}`);
   sessionStorage.clear();
+  let n = 0;
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => `blob:test/${++n}`);
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(cleanup);
 
@@ -110,10 +115,19 @@ const training = (
 async function renderBoth({
   saved = false,
   one,
+  photos = false,
+  gone = false,
+  groupPhotos = null,
 }: {
   saved?: boolean;
   /** One part each: `one` as logged today, `legacy` a training without a package id (only its template). */
   one?: 'one' | 'legacy';
+  /** The saved meal and training have a photo (`mp`, `tp`, stored on the device). */
+  photos?: boolean;
+  /** The saved meal and training are deleted after logging. */
+  gone?: boolean;
+  /** The meal group's own photo list (`photoIds`). */
+  groupPhotos?: string[] | null;
 } = {}) {
   const mealId = saved ? 'meal-bowl' : null;
   const templateId = saved ? 'tpl-push' : null;
@@ -122,7 +136,7 @@ async function renderBoth({
       id: 'meal-bowl',
       name: 'Bowl',
       items: [food('a', 'Reis')],
-      photoId: null,
+      photoId: photos ? 'mp' : null,
       cookedGrams: null,
     } as never);
     await saveRecord(sessionDb, 'exerciseTemplates', {
@@ -137,8 +151,20 @@ async function renderBoth({
         { typeKey: 'stretching', typeName: 'Dehnen', minutes: 15, intensity: 'moderate', note: null },
       ],
       pinned: null,
-      photoId: null,
+      photoId: photos ? 'tp' : null,
     } as never);
+    for (const id of photos ? ['mp', 'tp'] : [])
+      await sessionDb.photos.put({
+        id,
+        bytes: new ArrayBuffer(3),
+        type: 'image/jpeg',
+        uploaded: 1,
+        createdAt: 1,
+      });
+    if (gone) {
+      await deleteRecord(sessionDb, 'meals', 'meal-bowl');
+      await deleteRecord(sessionDb, 'exerciseTemplates', 'tpl-push');
+    }
     await setPinned(sessionDb, { kind: 'meal', ref: 'meal-bowl', name: 'Bowl' }, true);
     await setPinned(sessionDb, { kind: 'training', ref: 'tpl-push', name: 'Krafttraining · Dehnen' }, true);
   }
@@ -152,9 +178,10 @@ async function renderBoth({
         <div data-testid="meal">
           <SortableDndContext>
             <DiaryRows
-              entries={
-                one ? [food('a', 'Reis', mealId)] : [food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]
-              }
+              entries={(one
+                ? [food('a', 'Reis', mealId)]
+                : [food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]
+              ).map((e) => ({ ...e, photoId: groupPhotos?.[0] ?? null, photoIds: groupPhotos }))}
               date={DATE}
               meal={1}
               mealId="m1"
@@ -382,6 +409,33 @@ describe('the twin group rows (meal group and training package)', () => {
       expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
       expect(pinMark(head)).toBeNull();
     }
+  });
+
+  it("both take their picture from the one rule: the live saved thing's photo stands in", async () => {
+    await renderBoth({ saved: true, photos: true });
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const)
+      await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
+  });
+
+  it('a deleted saved meal or training gives neither row its photo', async () => {
+    await renderBoth({ saved: true, photos: true, gone: true });
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const) {
+      const { head } = anatomy(side, twin);
+      expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
+    }
+  });
+
+  it("a meal group whose photos were all removed shows the saved meal's placeholder, not its photo", async () => {
+    await renderBoth({ saved: true, photos: true, groupPhotos: [] });
+    const { head } = anatomy('meal', MEAL);
+    await waitFor(() => expect(head.querySelector('svg.lucide-utensils')).toBeTruthy());
+    expect(head.querySelector('img')).toBeNull();
   });
 
   it('both pin by the same swipe: the head the saved thing, each part its food or sport', async () => {

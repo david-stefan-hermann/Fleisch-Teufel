@@ -1466,11 +1466,11 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     expect(ids[0]).not.toBe('p1');
     for (const e of live) expect(e).toMatchObject({ photoId: ids[0], photoIds: ids });
 
-    // The last photo removed: the entries have none left.
+    // The last photo removed: the entries keep an empty list (no photo for good, `groupPicture`).
     const again = { ...draftFromEntries(live, 'Bowl'), removedPhotoIds: ids };
     expect(await saveGroupDraft(d, again)).toBe(true);
     for (const e of await groupEntries(d, groupId, '2026-10-09'))
-      expect(e).toMatchObject({ photoId: null, photoIds: null });
+      expect(e).toMatchObject({ photoId: null, photoIds: [] });
   });
 
   it('leaves the photos of the entries alone without added ones, and drops added ones with the draft', async () => {
@@ -1577,6 +1577,22 @@ describe('diary clipboard (copy by swiping right, paste into a meal)', () => {
     ]);
   });
 
+  it('a copied group keeps its photo list as stored: an emptied one stays empty, none stays none', async () => {
+    const d = db();
+    await logItems(d, [item('Reis', 130)], { date: '2026-10-07', meal: 0 }, { mealId: 'm1' });
+    await logItems(d, [item('Curry', 200)], { date: '2026-10-08', meal: 1 }, { mealId: 'm1', photoIds: [] });
+    // Never had a list: the paste has none either (the saved meal's photo may stand in).
+    await copyToClipboard(d, 'group', 'Bowl', await live(d, '2026-10-07'));
+    expect(foodClipboard(await readClipboard(d))?.photoIds).toBeNull();
+    await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: '2026-10-09', meal: 0 });
+    expect((await live(d, '2026-10-09')).map((e) => [e.photoId, e.photoIds])).toEqual([[null, null]]);
+    // Every photo removed: the paste stays without one for good.
+    await copyToClipboard(d, 'group', 'Bowl', await live(d, '2026-10-08'));
+    expect(foodClipboard(await readClipboard(d))?.photoIds).toEqual([]);
+    await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: '2026-10-10', meal: 1 });
+    expect((await live(d, '2026-10-10')).map((e) => [e.photoId, e.photoIds])).toEqual([[null, []]]);
+  });
+
   it('pastes a copied entry as a plain entry, also when it was part of a group', async () => {
     const d = db();
     await logItems(
@@ -1594,7 +1610,7 @@ describe('diary clipboard (copy by swiping right, paste into a meal)', () => {
       kind: 'entry',
       mealId: null,
       groupName: null,
-      photoIds: [],
+      photoIds: null,
     });
     await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: '2026-10-08', meal: 2 });
     expect((await live(d, '2026-10-08')).map((e) => [e.name, e.groupId, e.photoId, e.photoIds])).toEqual([
@@ -1810,7 +1826,7 @@ describe('diary clipboard: a whole diary meal', () => {
     expect(pasted[1]!.groupId).not.toBe(source[1]!.groupId);
 
     // Saved as a meal: every ingredient on its own, the photo of the group.
-    const id = await saveMealFromItems(d, clip.name, clip.items, clip.photoIds[0] ?? null);
+    const id = await saveMealFromItems(d, clip.name, clip.items, clip.photoIds?.[0] ?? null);
     const meal = (await d.meals.get(id))!;
     expect(meal.items.map((i) => i.name)).toEqual(['Brot', 'Reis', 'Curry']);
     expect(meal.photoId).toBe('p1');
@@ -1905,7 +1921,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     ]);
   });
 
-  it('never revives a meal deleted meanwhile: "update" saves a new meal with the group photo', async () => {
+  it('never revives a meal deleted meanwhile: "update" saves a new meal with the photo the group shows', async () => {
     const d = db();
     const items = [food('Reis', 130), food('Huhn', 110)];
     await saveRecord(d, 'meals', { id: 'm1', name: 'Bowl', items, photoId: 'p1', cookedGrams: 500 });
@@ -1917,9 +1933,10 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const mealId = (await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' }))!;
     expect(mealId).not.toBe('m1');
     expect(await d.meals.get('m1')).toMatchObject({ name: 'Bowl', deleted: true });
+    // The deleted meal's photo no longer stands in on the group, so the new meal has none.
     expect(await d.meals.get(mealId)).toMatchObject({
       name: 'Bowl XL',
-      photoId: 'p1',
+      photoId: null,
       cookedGrams: null,
       deleted: false,
     });

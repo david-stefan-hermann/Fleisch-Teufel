@@ -21,6 +21,7 @@ import {
   type Meal,
   type MealItem,
   type TrainingRow,
+  ownPhotoIds,
   photoIdsOf,
 } from '@ft/shared';
 import type { AiItem } from './aiDraft';
@@ -462,14 +463,17 @@ export async function logItems(
     mealId?: string | null;
     aiAnalysisId?: string | null;
     groupName?: string | null;
-    /** Photos of the group in order; the first becomes `photoId` (thumbnail). */
+    /**
+     * Photos of the group in order; the first becomes `photoId` (thumbnail). An empty list stays one (a
+     * copied group whose photos were removed stays without, `groupPicture`); null: no list of its own.
+     */
     photoIds?: readonly string[] | null;
   } = {},
 ): Promise<string[]> {
   const factor = opts.factor ?? 1;
   const groupName = opts.groupName?.trim().slice(0, 120) || null;
   const groupId = opts.mealId || groupName ? uuidv7() : null;
-  const photoIds = groupId && opts.photoIds?.length ? [...opts.photoIds] : null;
+  const photoIds = groupId && opts.photoIds ? [...opts.photoIds] : null;
   const now = Date.now();
   const ids: string[] = [];
   // One transaction: the app being killed or one invalid item never leaves half a group behind.
@@ -645,13 +649,14 @@ export async function logAiItemsRows(
   analysis: Pick<AiAnalysisResult, 'analysisId'>,
   photos: readonly PhotoBytes[] = [],
 ): Promise<string[]> {
-  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox, db.photos], async () =>
-    logItems(db, aiMealItems(items), target, {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox, db.photos], async () => {
+    const photoIds = await storePhotoRows(db, photos);
+    return logItems(db, aiMealItems(items), target, {
       groupName: name.trim() || 'Meal vom Foto',
       aiAnalysisId: analysis.analysisId,
-      photoIds: await storePhotoRows(db, photos),
-    }),
-  );
+      photoIds: photoIds.length ? photoIds : null,
+    });
+  });
 }
 
 /** The images as bytes, read outside any IndexedDB transaction. */
@@ -711,7 +716,8 @@ export interface DiaryPart {
   mealId: string | null;
   groupName: string | null;
   aiAnalysisId: string | null;
-  photoIds: string[];
+  /** A group's own photo list as stored (`ownPhotoIds`: an empty list stays empty, null had none). */
+  photoIds: string[] | null;
 }
 
 /** The rows of a diary meal as parts, in diary order (`entries` sorted by `loggedAt`). */
@@ -724,7 +730,7 @@ export function diaryParts(entries: readonly FoodEntry[]): DiaryPart[] {
         mealId: null,
         groupName: null,
         aiAnalysisId: null,
-        photoIds: [],
+        photoIds: null,
       };
     const first = row.entries[0]!;
     return {
@@ -733,7 +739,7 @@ export function diaryParts(entries: readonly FoodEntry[]): DiaryPart[] {
       mealId: row.mealId,
       groupName: row.groupName,
       aiAnalysisId: first.aiAnalysisId,
-      photoIds: photoIdsOf(first),
+      photoIds: ownPhotoIds(first),
     };
   });
 }

@@ -1,7 +1,7 @@
 import {
   MAX_ANALYSIS_PHOTOS,
   mealRawGrams,
-  photoIdsOf,
+  groupPicture,
   sumNutrients,
   targetsForDate,
   type FoodEntry,
@@ -126,7 +126,8 @@ export function DiaryGroupPage() {
   // old and dropped; one with changes gets the conflict banner in the form.
   const entries = data?.entries ?? [];
   const stale = !!draft && entries.length > 0 && isGroupDraftStale(draft, entries);
-  const conflict = stale && (isGroupDirty(draft, entries, data!.name) || (draftPhotoCount ?? 0) > 0);
+  const conflict =
+    stale && (isGroupDirty(draft, entries, data!.name, data!.meal) || (draftPhotoCount ?? 0) > 0);
   useEffect(() => {
     if (stale && !conflict && draftPhotoCount !== undefined) void clearGroupDraft(db, groupId);
   }, [stale, conflict, draftPhotoCount, db, groupId]);
@@ -196,7 +197,7 @@ function DiaryGroupForm({
         })),
       [db, draft.groupId],
     ) ?? [];
-  const dirty = isGroupDirty(draft, entries, data.name) || draftPhotos.length > 0;
+  const dirty = isGroupDirty(draft, entries, data.name, meal) || draftPhotos.length > 0;
   // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
   // that need an ingredient wait.
   const hasItems = draft.items.length > 0;
@@ -216,15 +217,10 @@ function DiaryGroupForm({
   const name = draft.name.trim() || data.name;
   const totals = sumNutrients(draft.items.map((i) => i.nutrients));
   const targets = targetsForDate(goals ?? [], draft.date);
-  // The group's photos (an older group may only have the saved meal's photo), then the new ones.
-  // Saved photos removed in the editor wait in the draft like the added ones.
-  const own = photoIdsOf(first);
+  // What the group shows (`groupPicture`: its own photos, or its saved meal's standing in), then the new
+  // ones. Saved photos removed in the editor wait in the draft like the added ones.
   const removedPhotos = new Set(draft.removedPhotoIds ?? []);
-  const stored = own.length
-    ? own.filter((id) => !removedPhotos.has(id))
-    : meal?.photoId
-      ? [meal.photoId]
-      : [];
+  const stored = groupPicture(first, meal).ids.filter((id) => !removedPhotos.has(id));
   const photoCount = stored.length + draftPhotos.length;
   // The photo sheet adds photos to the draft (`add`), or takes the photos "Analysieren" looks at (`analyse`).
   const [sheet, setSheet] = useState<'add' | 'analyse' | null>(null);
@@ -466,8 +462,8 @@ function DiaryGroupForm({
         <div className="mb-4">
           <PhotoStrip
             photos={[
-              // The group's own photos can be removed; the saved meal's photo is the meal's.
-              ...stored.map((id) => ({ key: id, photoId: id, removable: own.includes(id) })),
+              // Every photo the group shows has the X, the saved meal's standing in too.
+              ...stored.map((id) => ({ key: id, photoId: id, removable: true })),
               ...draftPhotos.map((p) => ({
                 key: `group:${draft.groupId}:${p.at}`,
                 blob: p.blob,

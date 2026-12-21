@@ -188,8 +188,9 @@ describe('diary parts (shared by "Wie gestern", clipboard and suggestions)', () 
     expect(
       parts.map((p) => [p.kind, p.items.length, p.mealId, p.groupName, p.aiAnalysisId, p.photoIds]),
     ).toEqual([
-      ['entry', 1, null, null, null, []],
-      ['group', 2, 'm1', null, null, []],
+      ['entry', 1, null, null, null, null],
+      // A group that never had a photo list keeps none (its saved meal's photo may stand in).
+      ['group', 2, 'm1', null, null, null],
       ['group', 1, null, 'Curry', 'a1', ['p1']],
     ]);
     expect(partsItems(parts).map((i) => i.name)).toEqual(['Brot', 'Hafer', 'Milch', 'Curry']);

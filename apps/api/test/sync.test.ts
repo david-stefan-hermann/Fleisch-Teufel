@@ -151,6 +151,11 @@ describe('sync', () => {
           ...((ids) => ({ photoId: ids[0]!, photoIds: ids }))([uuidv7(), uuidv7()]),
         }),
       },
+      // A group of a saved meal whose photos were all removed: an empty list, kept as one (`groupPicture`).
+      {
+        table: 'foodEntries',
+        data: entry({ groupId: uuidv7(), mealId: uuidv7(), photoId: null, photoIds: [] }),
+      },
       // A quick entry: values without a food, the full text in `note`, its beginning as the name.
       {
         table: 'foodEntries',

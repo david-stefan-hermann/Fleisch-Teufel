@@ -10,6 +10,43 @@ export function photoIdsOf(entry: Pick<FoodEntry, 'photoId'> & { photoIds?: stri
   return entry.photoIds ?? (entry.photoId ? [entry.photoId] : []);
 }
 
+/** The photo fields of a group's first entry (a training package has none). */
+export interface GroupPhotoFields {
+  photoId?: string | null;
+  photoIds?: readonly string[] | null;
+}
+
+/**
+ * The group's own photo list: `photoIds` when it is a list (an empty one too: the person removed every
+ * photo), `[photoId]` of an older record, else null (the group never had a list of its own).
+ */
+export function ownPhotoIds(first: GroupPhotoFields): string[] | null {
+  if (first.photoIds) return [...first.photoIds];
+  return first.photoId ? [first.photoId] : null;
+}
+
+/** What a logged group shows (`groupPicture`): photo ids in order; `standIn` when they are the saved thing's. */
+export interface GroupPicture {
+  ids: string[];
+  standIn: boolean;
+}
+
+/**
+ * The one picture rule of a logged group (meal group, training package): its own photos; while it never had
+ * a list of its own, the current photo of its live saved meal or training stands in (a photo like any
+ * other: the group page removes it with the same X); an empty own list shows nothing for good. A deleted
+ * saved thing never stands in. Group page, the editor's save, the diary rows and the day image all read it.
+ */
+export function groupPicture(
+  first: GroupPhotoFields | null | undefined,
+  saved: { photoId?: string | null; deleted?: boolean } | null | undefined,
+): GroupPicture {
+  const own = first ? ownPhotoIds(first) : null;
+  if (own) return { ids: own, standIn: false };
+  if (saved && !saved.deleted && saved.photoId) return { ids: [saved.photoId], standIn: true };
+  return { ids: [], standIn: false };
+}
+
 /** Inputs for a logged item derived from a food + chosen portion. */
 export interface PortionChoice {
   per100: NutrientMap;

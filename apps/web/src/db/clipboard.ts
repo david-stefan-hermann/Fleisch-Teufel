@@ -21,7 +21,7 @@ import {
   isStepsEntry,
   metFor,
   N,
-  photoIdsOf,
+  ownPhotoIds,
   trainingItemsOf,
   trainingKcal,
   type ExerciseTemplate,
@@ -63,7 +63,11 @@ export interface Clipboard {
   mealId: string | null;
   groupName: string | null;
   aiAnalysisId: string | null;
-  photoIds: string[];
+  /**
+   * A group's own photo list as stored (`ownPhotoIds`: a group whose photos were removed stays without,
+   * null had none); a whole meal: the first photo of any group.
+   */
+  photoIds: string[] | null;
   /** Only `meal`: its rows, logged again with the same structure. `items` holds all their ingredients. */
   parts?: DiaryPart[];
   copiedAt: number;
@@ -169,7 +173,7 @@ export async function ownFoodSourceGone(db: UserDb, foodId: string): Promise<boo
 
 /** What a meal pasted from the clipboard starts with: name, ingredients, the first photo (shared). */
 export function mealPaste(clip: Clipboard): MealPaste {
-  return { name: clip.name, items: entriesToMealItems(clip.items), photoId: clip.photoIds[0] ?? null };
+  return { name: clip.name, items: entriesToMealItems(clip.items), photoId: clip.photoIds?.[0] ?? null };
 }
 
 /**
@@ -277,7 +281,7 @@ export async function copyToClipboard(
     mealId: group ? first.mealId : null,
     groupName: group ? first.groupName : null,
     aiAnalysisId: group ? first.aiAnalysisId : null,
-    photoIds: group ? photoIdsOf(first) : [],
+    photoIds: group ? ownPhotoIds(first) : null,
     copiedAt: Date.now(),
   };
   await db.kv.put({ key: CLIPBOARD_KEY, value: clip });
@@ -302,7 +306,7 @@ export async function copyMealToClipboard(
     mealId: null,
     groupName: null,
     aiAnalysisId: null,
-    photoIds: photo ? [photo] : [],
+    photoIds: photo ? [photo] : null,
     parts,
     copiedAt: Date.now(),
   };
@@ -356,7 +360,7 @@ function entryClip(item: DiaryItem, copiedAt = Date.now()): Clipboard {
     mealId: null,
     groupName: null,
     aiAnalysisId: null,
-    photoIds: [],
+    photoIds: null,
     copiedAt,
   };
 }
@@ -446,7 +450,7 @@ export async function copySavedMealToClipboard(
     mealId: meal.id,
     groupName: null,
     aiAnalysisId: null,
-    photoIds: meal.photoId ? [meal.photoId] : [],
+    photoIds: meal.photoId ? [meal.photoId] : null,
     copiedAt: Date.now(),
   });
 }

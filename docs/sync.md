@@ -84,9 +84,10 @@ ohne gespeichertes Meal, z. B. eine Foto-Analyse, die ohne Speichern mit „Meal
 der Name kommt vom Meal), `exerciseEntries.groupName` (der eigene Name eines eingetragenen Trainingspakets,
 der Zwilling von `foodEntries.groupName`, an jedem Eintrag des Pakets gleich; `null` heißt: der Name des
 gespeicherten Trainings, ohne Training die Sportarten), `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
-analysierte Foto oder das Meal-Foto beim Eintragen; die Tagebuchzeile zeigt es vor dem aktuellen Foto des Meals),
-`foodEntries.photoIds` (alle Fotos der Gruppe in Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer
-Analyse; `photoId` ist immer das erste, ältere Datensätze haben nur `photoId`), `foodEntries.note` (der volle
+analysierte Foto oder das Meal-Foto beim Eintragen), `foodEntries.photoIds` (alle Fotos der Gruppe in
+Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer Analyse; `photoId` ist immer das erste, ältere
+Datensätze haben nur `photoId`; `[]` heißt: alle Fotos entfernt, die Gruppe zeigt keins mehr; `null` ohne
+`photoId` heißt: nie eine eigene Liste, das Foto des noch vorhandenen Meals springt ein, `groupPicture`), `foodEntries.note` (der volle
 Text eines Schnelleintrags, „Was hast du gegessen?“; `name` ist sein gekürzter Anfang, `quickEntryTitle`; bei
 allen anderen Einträgen `null`), `exerciseEntries.note`, `exerciseEntries.templateId` (das gespeicherte
 Training, aus dem der Eintrag stammt; das Tagebuch zeigt dessen aktuellen Namen, auch wenn es umbenannt oder

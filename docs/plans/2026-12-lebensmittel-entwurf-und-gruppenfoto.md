@@ -1,6 +1,6 @@
 # Own food draft and the photo of a logged group
 
-**Status (2026-12-21).** Proposal for the owner, nothing implemented. Two findings of the last check:
+**Status (2026-12-21).** Proposal for the owner; P2 implemented (see its status), P1 open. Two findings of the last check:
 
 - **P1.** The own food editor (`features/foods/CustomFoodPage.tsx`) keeps its form only in React state. A reload, or
   leaving and coming back, loses the renaming and every change. The meal editor and the training editor keep a draft
@@ -216,6 +216,10 @@ food part is the new code.
   rules differ more.
 
 ## P2. The photo of a logged group
+
+**Status (2026-12-21).** Implemented as proposed (Q1 to Q6 as recommended): `groupPicture` and `ownPhotoIds` in
+`packages/shared/src/diary.ts`, read by the group page, `writeGroup`, `MealCard`, the day image and the package row;
+clipboard, parts and suggestions keep the raw list. Not committed.
 
 ### Where it is decided today
 

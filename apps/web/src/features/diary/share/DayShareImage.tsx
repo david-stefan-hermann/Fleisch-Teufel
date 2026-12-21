@@ -5,7 +5,7 @@ import {
   isStepsEntry,
   stepsEntryOf,
   N,
-  photoIdsOf,
+  groupPicture,
   sumNutrients,
   type DayMeal,
   type DaySummary,
@@ -154,11 +154,12 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
             );
           }
           const saved = row.mealId ? data.savedMeals.get(row.mealId) : undefined;
-          const photoId = row.entries[0]?.photoId || saved?.photoId || null;
+          const picture = groupPicture(row.entries[0], saved);
+          const photoId = picture.ids[0] ?? null;
           return (
             <li key={row.groupId} className={ROW}>
               <GroupRowBody
-                // As in the diary: the photo, or the placeholder of a saved meal that still exists.
+                // As in the diary (`groupPicture`): the photo, or the placeholder of a saved meal that still exists.
                 leading={
                   (photoId || (saved && !saved.deleted)) && (
                     <SavedPicture
@@ -166,7 +167,7 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
                       photoId={null}
                       src={(photoId && data.photos.get(photoId)) || null}
                       alt=""
-                      count={row.entries[0] ? photoIdsOf(row.entries[0]).length : 0}
+                      count={picture.ids.length}
                     />
                   )
                 }
