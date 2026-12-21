@@ -124,11 +124,10 @@ describe('AI review with a saved meal deleted on another device', () => {
 
   it('"aktualisieren" chosen before the deletion arrived saves a new meal instead', async () => {
     render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
-    fireEvent.click(await headItem(/aktualisieren$/));
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('radio', { name: /aktualisieren/ }));
-    await deleteMeal();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Meal speichern' }));
+    const update = await headItem(/aktualisieren$/);
+    // The deletion is stored, the open menu has not heard of it yet: the tap acts on a fresh read.
+    await sessionDb.meals.update('m1', { deleted: true });
+    fireEvent.click(update);
     await waitFor(async () => expect(await sessionDb.meals.count()).toBe(2));
     expect(await sessionDb.meals.get('m1')).toMatchObject({ deleted: true, items: [{ name: 'Hafer' }] });
   });

@@ -38,7 +38,12 @@ test('neighbouring head icons take their own taps, also 1 px beside their border
   await openGallery(page);
   const bolus = page.getByRole('button', { name: 'Kartenkopf Bolus', exact: true });
   const menu = page.getByRole('button', { name: 'Kartenkopf Aktionen', exact: true });
-  await bolus.scrollIntoViewIfNeeded();
+  // High on the screen, below the page head: the menu has room below the card head and opens there. Lower down
+  // it flips above (it keeps the tab bar and the safe area free), and a tap at the top edge would land on it.
+  await bolus.evaluate((el) => {
+    el.scrollIntoView({ block: 'start' });
+    window.scrollBy(0, -140);
+  });
   const a = (await bolus.boundingBox())!;
   const b = (await menu.boundingBox())!;
   const glyphs = await page.evaluate(() =>

@@ -15,7 +15,7 @@ const copied = vi.fn();
 // A real device database: the view reads the pins (header pin, ingredient swipe) from it.
 const testDb = new UserDb(`meal-log-view-${Math.random().toString(36).slice(2)}`);
 vi.mock('@/app/session', () => ({ useDb: () => testDb }));
-vi.mock('@/hooks/data', () => ({ useGoals: () => [] }));
+vi.mock('@/hooks/data', () => ({ useGoals: () => [], useToday: () => '2026-12-19' }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   useNavigate: () => vi.fn(),

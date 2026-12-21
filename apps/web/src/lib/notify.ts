@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { toast, type ExternalToast, type ToasterProps } from 'sonner';
 import { IconCheck, IconError } from '@/components/icons';
 import { buttonVariants } from '@/components/ui/button';
+import { BOTTOM_BARS, bottomBarsPx } from '@/lib/bottomBars';
 import { cn } from '@/lib/utils';
 
 /**
@@ -28,11 +29,8 @@ type ToastFn = (message: Message, options?: ExternalToast) => string | number;
 /** The gap between a toast and what lies under it (bar or home indicator). */
 export const TOAST_GAP = 12;
 
-/**
- * What a toast keeps free at the bottom of a page: the tab bar and the page footer (the assistant's
- * button avoids the same, `features/assistant/AssistantButton.tsx`).
- */
-export const BOTTOM_BARS = 'nav[aria-label="Hauptnavigation"], [data-page-footer]';
+/** What a toast keeps free at the bottom of a page: the tab bar and the page footer (`lib/bottomBars.ts`). */
+export { BOTTOM_BARS };
 
 /**
  * The toasts' distance from the bottom of the layout viewport: `TOAST_GAP` above the highest bar
@@ -44,11 +42,7 @@ export function toastBottomPx(
   safeBottom: number,
   bars: readonly { top: number; height: number }[],
 ): number {
-  let floor = viewportHeight - safeBottom;
-  for (const r of bars) {
-    if (r.height > 0 && r.top > viewportHeight / 2) floor = Math.min(floor, r.top);
-  }
-  return Math.max(0, viewportHeight - floor) + TOAST_GAP;
+  return bottomBarsPx(viewportHeight, safeBottom, bars) + TOAST_GAP;
 }
 
 /** Measures what is at the bottom of the page now and writes `--toast-bottom` on `<html>`. */

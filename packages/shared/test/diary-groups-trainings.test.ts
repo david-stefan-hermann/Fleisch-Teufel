@@ -3,6 +3,7 @@ import { groupDiaryEntries, photoIdsOf } from '../src/diary.js';
 import {
   groupTrainingEntries,
   isAutoTrainingKcal,
+  packageIdOf,
   trainingItemsOf,
   trainingSummary,
 } from '../src/exercise.js';
@@ -82,20 +83,28 @@ describe('groupDiaryEntries', () => {
     expect(row).toMatchObject({ kind: 'group', mealId: null, groupName: 'Mittag vom Foto' });
   });
 
-  it('keeps two loggings of the same meal apart and shows leftovers of a group as single entries', () => {
+  it('keeps two loggings of the same meal apart; a group with one entry left stays a group', () => {
     const rows = groupDiaryEntries([
       entry('a1', 1, 100, 'g1'),
       entry('b1', 2, 100, 'g1'),
       entry('a2', 3, 100, 'g2'),
       entry('b2', 4, 100, 'g2'),
       entry('only', 5, 100, 'g3'),
+      entry('free', 6, 100),
     ]);
-    expect(rows.map((r) => r.kind)).toEqual(['group', 'group', 'entry']);
+    expect(rows.map((r) => r.kind)).toEqual(['group', 'group', 'group', 'entry']);
+  });
+
+  it('keeps a saved meal with one ingredient a group (it opens the group page)', () => {
+    const rows = groupDiaryEntries([entry('quark', 1, 100, 'g1')]);
+    expect(rows).toMatchObject([
+      { kind: 'group', groupId: 'g1', mealId: 'meal-1', entries: [{ id: 'quark' }] },
+    ]);
   });
 
   it('keeps an analysed meal a group, also with a single ingredient', () => {
     const analysed = { ...entry('rice', 1, 100, 'g1'), mealId: null, groupName: 'Reis', aiAnalysisId: 'a1' };
-    const rows = groupDiaryEntries([analysed, entry('only', 2, 100, 'g2')]);
+    const rows = groupDiaryEntries([analysed, entry('only', 2, 100)]);
     expect(rows.map((r) => r.kind)).toEqual(['group', 'entry']);
     expect(rows[0]).toMatchObject({ groupName: 'Reis', entries: [{ id: 'rice' }] });
   });
@@ -193,7 +202,7 @@ describe('saved trainings with several activities (packages)', () => {
     ]);
   });
 
-  it('groups entries from two of one logging, the rest of a group is a single row', () => {
+  it('groups the entries of one logging; a package of one activity stays a package', () => {
     const rows = groupTrainingEntries([
       { ...training('b', 2), groupId: 'g1', templateId: 't' },
       { ...training('a', 1), groupId: null },
@@ -202,8 +211,22 @@ describe('saved trainings with several activities (packages)', () => {
     ]);
     expect(
       rows.map((r) => (r.kind === 'entry' ? r.entry.id : `${r.groupId}:${r.entries.map((e) => e.id)}`)),
-    ).toEqual(['a', 'g1:b,c', 'd']);
+    ).toEqual(['a', 'g1:b,c', 'g2:d']);
     expect(rows[1]).toMatchObject({ kind: 'group', templateId: 't' });
+  });
+
+  it('shows an entry of a saved training without groupId (older logs) as a package of its own', () => {
+    const rows = groupTrainingEntries([
+      { ...training('old', 1), groupId: null, templateId: 't' },
+      { ...training('free', 2), groupId: null, templateId: null },
+    ]);
+    expect(rows).toMatchObject([
+      { kind: 'group', groupId: 'old', templateId: 't', entries: [{ id: 'old' }] },
+      { kind: 'entry', entry: { id: 'free' } },
+    ]);
+    expect(packageIdOf({ id: 'old', groupId: null, templateId: 't' })).toBe('old');
+    expect(packageIdOf({ id: 'x', groupId: 'g', templateId: 't' })).toBe('g');
+    expect(packageIdOf({ id: 'free', groupId: null, templateId: null })).toBeNull();
   });
 
   it('keeps the same saved training twice on a day as two groups', () => {

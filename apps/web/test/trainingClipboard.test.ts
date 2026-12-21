@@ -127,7 +127,9 @@ describe('training clipboard (copy by swiping right, paste into the training car
       training('stretching', 15, { group: 'a', templateId: 'gym' }),
     ]);
     const day = await d.exerciseEntries.where('date').equals('2026-11-05').sortBy('loggedAt');
-    expect(trainingClipboardDetail(await copyTrainingToClipboard(d, 'Gym', day))).toMatch(/· 2 Aktivitäten$/);
+    expect(trainingClipboardDetail(await copyTrainingToClipboard(d, 'Gym', day))).toMatch(
+      /· 2\u00a0Aktivitäten$/,
+    );
     expect(trainingClipboardDetail(await copyTrainingToClipboard(d, 'Kraft', day.slice(0, 1)))).toMatch(
       /^\d+ kcal · [^·]+ · Mittel$/,
     );

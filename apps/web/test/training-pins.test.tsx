@@ -344,7 +344,7 @@ describe('sport page: the header pin', () => {
     expect(toasts.undo.map((t) => t[0])).toEqual(['„Yoga“ angepinnt']);
   });
 
-  it('an entry of a saved training pins that training; a part of a package its sport', async () => {
+  it('a part of a saved training pins its sport, also when it is the only part', async () => {
     const templateId = await saveTraining(sessionDb, { name: 'Zirkel', items: [strength] });
     const row = (typeKey: string, name: string, group?: string) => ({
       typeKey,
@@ -362,7 +362,10 @@ describe('sport page: the header pin', () => {
     route.params = { entryId: single! };
     const view = render(<SportPage />);
     fireEvent.click(await headItem('Anpinnen'));
-    await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(templateId))?.pinned).toBe(true));
+    await waitFor(async () =>
+      expect((await sessionDb.pins.get(pinId('sport', 'strength')))?.deleted).toBe(false),
+    );
+    expect((await sessionDb.exerciseTemplates.get(templateId))?.pinned).toBeFalsy();
     view.unmount();
 
     const [part] = await logTrainings(sessionDb, DAY, [

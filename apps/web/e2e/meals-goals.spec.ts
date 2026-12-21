@@ -56,7 +56,7 @@ async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await expect(page).toHaveURL(/\/diary-meal\?/);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   // Wait for the write to finish before any full reload (the click resolves earlier).
@@ -329,12 +329,11 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
   await sum(200);
   await expect(page.getByRole('button', { name: /^60 kcal, Anteil/ })).toHaveCount(0);
-  // No footnote names it; the restore icon in the head of "Zutaten" shows that something is left out.
-  const restore = page.getByRole('button', { name: 'Zutaten wiederherstellen' });
-  await expect(restore).toBeVisible();
+  // No footnote names it; "Wiederherstellen" in the page's ⋯ shows that something is left out.
+  expect(await pageMenuItems(page)).toContain('Wiederherstellen');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await sum(260);
-  await expect(restore).toHaveCount(0);
+  expect(await pageMenuItems(page)).not.toContain('Wiederherstellen');
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
   await swipeLeft(page, 'Honig');
   await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
@@ -342,9 +341,9 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   // Restore brings Honig back and keeps the amount (plan E3); its undo leaves it out again.
   await page.getByRole('button', { name: /^150\s%$/ }).click();
   await sum(300);
-  await restore.click();
+  await pickFromPage(page, 'Wiederherstellen');
   await sum(390);
-  await expect(restore).toHaveCount(0);
+  expect(await pageMenuItems(page)).not.toContain('Wiederherstellen');
   await page
     .locator('[data-sonner-toast]', { hasText: 'Zutaten wiederhergestellt' })
     .getByRole('button', { name: 'Rückgängig' })
@@ -358,7 +357,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await sum(200);
 
   await logButton.click();
-  await expect(page.getByText(/^„Bowl“: 2\sZutaten eingetragen$/)).toBeVisible();
+  await expect(page.getByText(/^„Bowl“: 200 kcal$/)).toBeVisible();
   const group = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { level: 2, name: 'Mittagessen' }) })
@@ -555,8 +554,8 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
   // Saving (item of the head's ⋯, name dialog) stores the meal with the photo but logs nothing yet.
   await expect(page.getByLabel('Name des Meals')).toHaveCount(0);
   await pickFromPage(page, 'Als Meal speichern', { how: 'tap' });
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
-  await expect(dialog).toContainText('Alle 2 Zutaten werden einzeln als wiederverwendbares Meal gespeichert');
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
+  await expect(dialog.getByText(/werden/)).toHaveCount(0);
   await expect(dialog.getByLabel('Name')).toHaveValue('Nudeln mit Soße');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Nudeln mit Soße“ gespeichert', { exact: true })).toBeVisible();
@@ -881,7 +880,7 @@ test('AI review: the hint stays editable, ↻ analyzes again (asking after chang
   await page.getByLabel('Menge', { exact: true }).first().fill('180');
   await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   const ask = page.getByRole('dialog', { name: 'Neu analysieren?' });
-  await expect(ask).toContainText('Deine Änderungen an den Zutaten gehen verloren.');
+  await expect(ask).toContainText('Das Ergebnis ersetzt die Zutaten');
   await ask.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(ask).toHaveCount(0);
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('180');
@@ -1286,7 +1285,7 @@ test('several photos: preview, review and diary group editor add photos, ↻ sen
   await expect(page.getByRole('button', { name: /^Foto \d anzeigen$/ })).toHaveCount(4);
   await pickFromPage(page, 'Neu analysieren', { how: 'tap' });
   const redo = page.getByRole('dialog', { name: 'Neu analysieren?' });
-  await expect(redo).toContainText('die 4 Fotos');
+  await expect(redo).toContainText('Das Ergebnis ersetzt die Zutaten');
   await redo.getByRole('button', { name: 'Neu analysieren', exact: true }).click();
   await expect.poll(() => sent).toEqual([2, 3, 4]);
   await expect(page.getByText('Analyse fertig', { exact: true })).toBeVisible();
@@ -1353,13 +1352,13 @@ test('clipboard: swipe right copies a diary row, paste into other meals and days
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
   }
-  // Head order: cloud, then the one ⋯ last; the clipboard is the group on top of its menu.
+  // Head order: cloud, then the one ⋯ last; the clipboard is the group after "Tag teilen", its red item last.
   const xOf = async (name: string | RegExp) =>
     (await page.getByRole('banner').getByRole('button', { name }).boundingBox())!.x;
   expect(await xOf(/synchronisier|Änderung/i)).toBeLessThan(await xOf('Aktionen für den Tag'));
   await dayMenu().tap();
   await expect(page.getByRole('menu').getByText('Kopiert')).toBeVisible();
-  expect(await menuItems(page)).toEqual(['Als Meal speichern', 'Zwischenablage leeren', 'Tag teilen']);
+  expect(await menuItems(page)).toEqual(['Tag teilen', 'Als Meal speichern', 'Zwischenablage leeren']);
   await page.keyboard.press('Escape');
 
   // Paste into Abendessen, undo, paste again.
@@ -1396,7 +1395,7 @@ test('clipboard: swipe right copies a diary row, paste into other meals and days
   await swipeRight(page, bowlRows.first());
   await expect(page.getByText('„Bowl“ kopiert')).toBeVisible();
   await pickFromHead(page, 'Aktionen für den Tag', 'Als Meal speichern');
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await expect(dialog.getByLabel('Name')).toHaveValue('Bowl');
   await dialog.getByLabel('Name').fill('Bowl Kopie');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();

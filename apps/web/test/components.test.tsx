@@ -28,8 +28,6 @@ import { initFromFood, resetKcal, setField } from '@/features/foods/customFoodFo
 import { MealPhoto, PHOTO_DECODE_ATTEMPTS, useObjectUrl, usePhotoBlobFrom } from '@/components/MealPhoto';
 import { NameDialog } from '@/components/NameDialog';
 import { HintCount, HintField } from '@/components/HintField';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { DiaryHeadMenu } from '@/features/diary/DiaryHeadMenu';
 import { CLIPBOARD_TTL_MS } from '@/db/clipboard';
 import { useClipboard } from '@/hooks/data';
@@ -1799,7 +1797,7 @@ describe('HintField (analysis hint growing with its text)', () => {
 });
 
 describe('the diary head menu with copied trainings', () => {
-  it('names the trainings with kcal and activities, offers only clearing besides sharing', async () => {
+  it('names the trainings with kcal and activities; sharing first, then save and the red clearing last', async () => {
     render(
       <DiaryHeadMenu
         canShare
@@ -1844,13 +1842,14 @@ describe('the diary head menu with copied trainings', () => {
     const menu = await screen.findByRole('menu');
     expect(menu.textContent).toContain('Kopiert');
     expect(menu.textContent).toContain('Gym-Besuch');
-    expect(menu.textContent).toContain('430 kcal · 2 Aktivitäten');
+    expect(menu.textContent).toContain('430 kcal · 2\u00a0Aktivitäten');
     expect(within(menu).queryByText('Als Meal speichern')).toBeNull();
+    // A copied package saves as a training, as a copied group saves as a meal (E).
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => i.textContent?.trim()),
-    ).toEqual(['Zwischenablage leeren', 'Tag teilen']);
+    ).toEqual(['Tag teilen', 'Als Training speichern', 'Zwischenablage leeren']);
   });
 });
 
@@ -1887,81 +1886,6 @@ describe('useClipboard', () => {
     render(<Shown />);
     expect(await screen.findByText('leer')).toBeTruthy();
     await waitFor(async () => expect(await sessionDb.kv.get('clipboard')).toBeUndefined());
-  });
-});
-
-describe('SaveTrainingDialog', () => {
-  it('preselects updating the saved training it comes from; a new one asks for a name', async () => {
-    const onConfirm = vi.fn();
-    render(
-      <SaveTrainingDialog
-        open
-        onOpenChange={() => {}}
-        count={2}
-        existing={{ name: 'Gym-Besuch' }}
-        defaultName="Gym-Besuch"
-        onConfirm={onConfirm}
-      />,
-    );
-    const dialog = screen.getByRole('dialog', { name: 'Als Training speichern' });
-    const update = screen.getByRole('radio', { name: '„Gym-Besuch“ aktualisieren' });
-    expect(update.getAttribute('aria-checked')).toBe('true');
-    expect(dialog.textContent).toContain('ersetzen die von „Gym-Besuch“');
-    expect(dialog.textContent).toContain(
-      'Alle 2 Aktivitäten werden als wiederverwendbares Training gespeichert.',
-    );
-    expect(screen.queryByLabelText('Name')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Als neues Training speichern' }));
-    const name = screen.getByLabelText('Name') as HTMLInputElement;
-    fireEvent.change(name, { target: { value: 'Gym kurz' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Training speichern' }));
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('Gym kurz', 'new'));
-  });
-
-  it('without a saved training it only asks for the name', () => {
-    render(
-      <SaveTrainingDialog
-        open
-        onOpenChange={() => {}}
-        count={1}
-        defaultName="Radfahren"
-        onConfirm={() => {}}
-      />,
-    );
-    expect(screen.queryByRole('radio')).toBeNull();
-    // The twin of the meal's line ("1 Zutat wird als wiederverwendbares Meal gespeichert.").
-    expect(screen.getByRole('dialog').textContent).toContain(
-      '1 Aktivität wird als wiederverwendbares Training gespeichert.',
-    );
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Radfahren');
-  });
-});
-
-describe('SaveMealDialog', () => {
-  it('offers to update the meal a group came from, preselected (twin of SaveTrainingDialog)', async () => {
-    const onConfirm = vi.fn();
-    render(
-      <SaveMealDialog
-        open
-        onOpenChange={() => {}}
-        count={3}
-        defaultName="Curry vom Foto"
-        existing={{ name: 'Curry' }}
-        dirty
-        onConfirm={onConfirm}
-      />,
-    );
-    const dialog = screen.getByRole('dialog', { name: 'Als Meal speichern' });
-    expect(dialog.textContent).toContain('Alle 3 Zutaten werden einzeln');
-    expect(dialog.textContent).toContain('Übernimmt auch deine Änderungen');
-    expect(dialog.textContent).toContain('Bereits eingetragene Tage bleiben');
-    // The update is chosen: no name to type, it keeps the meal's.
-    expect(screen.queryByLabelText('Name')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Als neues Meal speichern' }));
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Curry vom Foto');
-    fireEvent.click(screen.getByRole('radio', { name: '„Curry“ aktualisieren' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Meal speichern' }));
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('Curry', 'update'));
   });
 });
 
@@ -2058,7 +1982,7 @@ describe('DayShareImage', () => {
       updatedAt: 1,
       deleted: false,
     },
-    // Logged from a saved training: its name is the title, the sport stands below.
+    // Logged from a saved training (an older log without groupId): a package of one, closed in the image.
     {
       id: 'x2',
       date: '2026-11-02',
@@ -2173,7 +2097,7 @@ describe('DayShareImage', () => {
     expect(screen.getByText('Radfahren')).toBeTruthy();
     expect(screen.getByText('45 Min. · Mittel')).toBeTruthy();
     expect(screen.getByText('Push Day')).toBeTruthy();
-    expect(screen.getByText('Krafttraining · 1 Std. · Intensiv · Beine')).toBeTruthy();
+    expect(screen.getByText(/1 Aktivität · 1 Std\./)).toBeTruthy();
     expect(screen.getByText('Notiz')).toBeTruthy();
     expect(screen.getByText(/Viel Hunger\.\s+Wenig Schlaf\./)).toBeTruthy();
     expect(screen.queryByText('Ziel')).toBeNull();

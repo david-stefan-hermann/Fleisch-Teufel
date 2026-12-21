@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NameDialog } from '@/components/NameDialog';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
 
 const notifyMock = vi.hoisted(() => ({ error: vi.fn<(message: string) => void>() }));
 vi.mock('@/lib/notify', () => ({
@@ -59,7 +58,7 @@ describe('DiscardDialog (N13)', () => {
   });
 });
 
-describe('NameDialog and SaveMealDialog busy button (N13)', () => {
+describe('NameDialog busy button (N13)', () => {
   it('NameDialog shows the busy icon while confirming', async () => {
     const done = deferred();
     render(
@@ -76,25 +75,6 @@ describe('NameDialog and SaveMealDialog busy button (N13)', () => {
     expect(busyIcon(button)).toBeNull();
     fireEvent.click(button);
     expect(busyIcon(screen.getByRole('button', { name: 'Training speichern' }))).not.toBeNull();
-    await act(async () => {
-      done.resolve();
-      await done.promise;
-    });
-  });
-
-  it('SaveMealDialog shows the busy icon while confirming', async () => {
-    const done = deferred();
-    render(
-      <SaveMealDialog
-        open
-        onOpenChange={() => {}}
-        count={2}
-        defaultName="Frühstück"
-        onConfirm={() => done.promise}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Meal speichern' }));
-    expect(busyIcon(screen.getByRole('button', { name: 'Meal speichern' }))).not.toBeNull();
     await act(async () => {
       done.resolve();
       await done.promise;
@@ -162,29 +142,5 @@ describe('the typed name stays while the dialog fades out (N13)', () => {
     // Opened again while it still fades out: a fresh form with the default name.
     fireEvent.click(screen.getByRole('button', { name: 'öffnen', hidden: true }));
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Frühstück');
-  });
-
-  it('SaveMealDialog keeps the confirmed name on screen', async () => {
-    function Harness() {
-      const [open, setOpen] = useState(true);
-      return (
-        <SaveMealDialog
-          open={open}
-          onOpenChange={setOpen}
-          count={1}
-          defaultName="Frühstück"
-          onConfirm={() => {}}
-        />
-      );
-    }
-    render(<Harness />);
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Brunch' } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Meal speichern' }));
-      await Promise.resolve();
-    });
-    const dialog = document.querySelector('[data-slot="dialog-content"]')!;
-    expect(dialog.getAttribute('data-state')).toBe('closed');
-    expect(within(dialog as HTMLElement).getByLabelText<HTMLInputElement>('Name').value).toBe('Brunch');
   });
 });

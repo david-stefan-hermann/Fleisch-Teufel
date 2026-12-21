@@ -24,7 +24,14 @@ import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
 import { SportPage } from '@/features/exercise/SportPage';
-import { IconDelete, IconPinned, IconReanalyze, IconSaved, IconSaveForReuse } from '@/components/icons';
+import {
+  IconDelete,
+  IconPinned,
+  IconReanalyze,
+  IconRestore,
+  IconSaved,
+  IconSaveForReuse,
+} from '@/components/icons';
 import { anatomy, closeMenu, headControls, lucideOf, openMenu } from './headMenu';
 import { findNameTitle } from './rename';
 
@@ -226,7 +233,16 @@ describe('the header pins of the two group pages are twins', () => {
 
     await seedPackage();
     render(<DiaryTrainingPage />);
-    const pkg = await menuReads(['„Push Day“ aktualisieren', 'Anpinnen', undefined, 'Training löschen']);
+    // Attached to a changed saved training: the update and "Als neues Training speichern" (B), then the rest
+    // as on the group page that is not attached.
+    const both = await menuReads([
+      '„Push Day“ aktualisieren',
+      'Als neues Training speichern',
+      'Anpinnen',
+      undefined,
+      'Eintrag löschen',
+    ]);
+    const pkg = both.filter((r) => r.text !== 'Als neues Training speichern');
     expect(neutral(pkg).map((r) => ({ ...r, icon: undefined }))).toEqual(
       neutral(meal).map((r) => ({ ...r, icon: undefined })),
     );
@@ -247,7 +263,7 @@ describe('the header pins of the two group pages are twins', () => {
     ]);
     route.entryId = single!;
     render(<SportPage />);
-    const sport = await menuReads(['Als Training speichern', 'Anpinnen', undefined, 'Training löschen']);
+    const sport = await menuReads(['Als Training speichern', 'Anpinnen', undefined, 'Eintrag löschen']);
     expect(neutral(sport)).toEqual(neutral(meal));
   });
 
@@ -421,7 +437,7 @@ describe('removing the last part: the two group pages are twins', () => {
     const pkg = await emptyGroupPage({
       add: 'Aktivität hinzufügen',
       save: '„Push Day“ aktualisieren',
-      trash: 'Training löschen',
+      trash: 'Eintrag löschen',
       sums: kcalInHead,
     });
     const pkgStored = {
@@ -471,7 +487,7 @@ describe('removing the last part: the two group pages are twins', () => {
     await emptyGroupPage({
       add: 'Aktivität hinzufügen',
       save: '„Push Day“ aktualisieren',
-      trash: 'Training löschen',
+      trash: 'Eintrag löschen',
       sums: () => true,
     });
     act(() => undos.at(-1)!.onUndo());
@@ -594,4 +610,68 @@ describe('an open package draft follows a pin that attaches its saved training',
     await pinCreating(db, trainingGroupPin(entries, undefined, 'Push Day') as PinSource);
     expect((await readTrainingGroupDraft(db, route.groupId))!.baseUpdatedAt).toBe(1);
   });
+});
+
+/** The names of the parts in the page's order (their remove buttons name them). */
+const partNames = () =>
+  partButtons().map((b) => b.getAttribute('aria-label')!.replace(/^„(.*)“ entfernen$/, '$1'));
+
+/**
+ * Plan 2026-12-angleichung, C: "Wiederherstellen" in the ⋯ of the group page and the package page, as on
+ * "Meal eintragen" and "Training eintragen", only while a logged part is removed in the open draft.
+ */
+async function restoreRun(toast: string) {
+  await within(await screen.findByRole('banner')).findByRole('button', { name: MENU });
+  await waitFor(() => expect(partButtons().length).toBe(2));
+  const names = partNames();
+  const before = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
+  fireEvent.click(partButtons()[0]!);
+  await flush();
+  await menuShows('Wiederherstellen');
+  const item = (await headMenu()).find((r) => r.text === 'Wiederherstellen')!;
+  const menu = await openMenu(screen.getByRole('banner'), MENU);
+  await act(async () => fireEvent.click(within(menu).getByText('Wiederherstellen')));
+  await flush();
+  const back = partNames();
+  const after = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
+  // Applied: the removal is the logged state, nothing left to restore.
+  fireEvent.click(partButtons()[0]!);
+  await flush();
+  await act(async () => fireEvent.click(button('Änderungen übernehmen')));
+  await flush();
+  const applied = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
+  return {
+    before,
+    icon: item.icon === lucideOf(<IconRestore />),
+    red: item.red,
+    back: JSON.stringify(back) === JSON.stringify(names),
+    toast: undos.some((u) => u.message === toast),
+    after,
+    applied,
+  };
+}
+
+describe('restoring removed parts: the two group pages are twins', () => {
+  it('"Wiederherstellen" in the ⋯ while a part is removed; brings it back at its place; gone once applied', async () => {
+    await seedGroup();
+    const g = render(<DiaryGroupPage />);
+    const group = await restoreRun('Zutaten wiederhergestellt');
+    g.unmount();
+    cleanup();
+    undos.length = 0;
+    await seedPackage();
+    render(<DiaryTrainingPage />);
+    const pkg = await restoreRun('Aktivitäten wiederhergestellt');
+    const expected = {
+      before: false,
+      icon: true,
+      red: false,
+      back: true,
+      toast: true,
+      after: false,
+      applied: false,
+    };
+    expect(group).toEqual(expected);
+    expect(pkg).toEqual(expected);
+  }, 20_000);
 });

@@ -59,6 +59,15 @@ describe('focusOrigin', () => {
     field.focus();
     expect(focusOrigin()).toBe(field);
   });
+
+  it('skips a field of the opening layer that took the focus on mount: what it took it from', () => {
+    // `NameDialog`: its name field (`autoFocus`) has the focus before the layer asks for the origin.
+    document.body.innerHTML = '<button id="b">Eigener Name</button><div id="layer"><input id="f" /></div>';
+    const button = document.getElementById('b')!;
+    button.focus();
+    document.getElementById('f')!.focus();
+    expect(focusOrigin(document.getElementById('layer'))).toBe(button);
+  });
 });
 
 describe('returnFocus', () => {

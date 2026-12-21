@@ -75,8 +75,6 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
     'Eigener Name',
     // `NameTitle`: "Umbenennen".
     'Quark-Bowl, Name ändern',
-    'Als Training speichern',
-    'Als Meal speichern',
     'Neu analysieren',
     'Editor verlassen',
     'Endgültig löschen',

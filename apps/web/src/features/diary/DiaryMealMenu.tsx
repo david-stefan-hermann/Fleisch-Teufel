@@ -2,7 +2,6 @@ import type { FoodEntry } from '@ft/shared';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
 import type { Clipboard } from '@/db/clipboard';
 import type { MealRef } from '@/db/diaryMeals';
 import { saveMealFromEntries } from '@/db/entries';
@@ -75,18 +74,14 @@ export function DiaryMealMenu({
         },
         filled && {
           kind: 'save',
-          label: 'Als Meal speichern',
-          dialog: (state) => (
-            <SaveMealDialog
-              {...state}
-              count={entries.length}
-              defaultName={`${mealName} ${fmtDate(target.date)}`}
-              onConfirm={async (name) => {
-                await saveMealFromEntries(db, name, entries);
-                notify.success(`„${name}“ gespeichert`);
-              }}
-            />
-          ),
+          save: {
+            thing: 'Meal',
+            defaultName: `${mealName} ${fmtDate(target.date)}`,
+            onSaveNew: async (name) => {
+              await saveMealFromEntries(db, name, entries);
+              notify.success(`„${name}“ gespeichert`);
+            },
+          },
         },
         filled && {
           kind: 'destructive',

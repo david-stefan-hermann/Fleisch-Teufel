@@ -4,11 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Field, TextAreaField } from '@/components/Field';
 import { HintField } from '@/components/HintField';
 import { RangeSwitch } from '@/components/RangeSwitch';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { FooterRow } from '@/components/tappable';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Badge } from '@/components/ui/badge';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 
 /** One component per task of the design system review (bibliothek.md M1, M2, M3, L10, L11). */
 
@@ -110,46 +108,6 @@ describe('TextAreaField and HintField, labelled fields of several lines (M1)', (
     expect(document.getElementById(field.getAttribute('aria-describedby')!)!.textContent).toBe(
       '850 von höchstens 1.000 Zeichen',
     );
-  });
-});
-
-describe('Save dialogs choose with the ChoiceList (M3)', () => {
-  it('moves between "aktualisieren" and "neu" with the arrow keys like every ChoiceList', () => {
-    render(
-      <SaveTrainingDialog
-        open
-        onOpenChange={() => {}}
-        count={2}
-        existing={{ name: 'Gym-Besuch' }}
-        defaultName="Gym-Besuch"
-        onConfirm={() => {}}
-      />,
-    );
-    const update = screen.getByRole('radio', { name: '„Gym-Besuch“ aktualisieren' });
-    fireEvent.keyDown(update, { key: 'ArrowDown' });
-    expect(
-      screen.getByRole('radio', { name: 'Als neues Training speichern' }).getAttribute('aria-checked'),
-    ).toBe('true');
-    expect(screen.getByLabelText('Name')).toBeTruthy();
-  });
-
-  it('shows the two ways of the meal dialog as rows of one radiogroup', () => {
-    render(
-      <SaveMealDialog
-        open
-        onOpenChange={() => {}}
-        count={2}
-        defaultName="Curry vom Foto"
-        existing={{ name: 'Curry' }}
-        onConfirm={() => {}}
-      />,
-    );
-    const group = screen.getByRole('radiogroup', { name: 'Speichern als' });
-    expect(
-      within(group)
-        .getAllByRole('radio')
-        .map((r) => r.textContent),
-    ).toEqual(['„Curry“ aktualisieren', 'Als neues Meal speichern']);
   });
 });
 

@@ -97,7 +97,7 @@ export function MealNameMenu({ meal, kcal }: { meal: DiaryDayMeal; kcal?: number
         ) : (
           <DropdownMenuTrigger asChild>
             {/* twoLine: the 44 px box of a header row (the title clips an area beyond its box). */}
-            <InlineTarget twoLine aria-label={label} className="min-w-0 text-left font-semibold">
+            <InlineTarget twoLine inTitle aria-label={label} className="min-w-0 text-left font-semibold">
               <MarqueeText text={meal.name} />
             </InlineTarget>
           </DropdownMenuTrigger>

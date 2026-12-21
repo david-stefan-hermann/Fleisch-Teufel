@@ -9,6 +9,40 @@ export function reinsertAt<T>(items: readonly T[], index: number, item: T): T[] 
 }
 
 /**
+ * The list of a draft with every stored part it lacks back at its place (the "Wiederherstellen" of the diary
+ * group page and the package page): `current` as the draft holds it, `stored` the parts as logged, `idOf` the
+ * id of a stored part (null for a part added in the draft). A kept part stays as it is now, an added one
+ * where it stands; a missing stored part comes back before the next stored part that follows it.
+ */
+export function restoreInto<T>(
+  current: readonly T[],
+  stored: readonly T[],
+  idOf: (item: T) => string | null,
+): T[] {
+  const kept = new Set(current.map(idOf).filter((id): id is string => id !== null));
+  const at = new Map(stored.map((item, i) => [idOf(item), i]));
+  const out: T[] = [];
+  let next = 0;
+  const bringUpTo = (end: number) => {
+    for (; next < end; next++) {
+      const s = stored[next]!;
+      if (!kept.has(idOf(s)!)) out.push(s);
+    }
+  };
+  for (const item of current) {
+    const id = idOf(item);
+    const pos = id === null ? undefined : at.get(id);
+    if (pos !== undefined) {
+      bringUpTo(pos);
+      next = Math.max(next, pos + 1);
+    }
+    out.push(item);
+  }
+  bringUpTo(stored.length);
+  return out;
+}
+
+/**
  * Removing a part of an editor's draft (an ingredient of the meal editor, the diary group editor or the
  * AI review; an activity of the training editor or the package page) or leaving one out of a logging
  * ("Meal eintragen", "Training eintragen"): the part leaves the list at once and the toast „„…“ entfernt“
@@ -58,8 +92,8 @@ export function useRemoveWithUndo<T>(items: readonly T[], put: (items: T[]) => v
   }, []);
 
   /**
-   * Brings back every part removed so far ("Meal eintragen", "Training eintragen": the restore icon in
-   * the card head): `all` is the full list as the page holds it again (the left out parts at their places,
+   * Brings back every part removed so far ("Wiederherstellen" in the ⋯ of "Meal eintragen", "Training
+   * eintragen", the diary group page and the package page): `all` is the full list as the page holds it again (the left out parts at their places,
    * the kept ones as they are now). The removal toasts close; one undo toast (`message`) leaves the
    * restored parts out again, edits made meanwhile stay. `keyOf` tells the parts apart (default: the
    * part itself).

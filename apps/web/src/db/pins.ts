@@ -25,6 +25,7 @@ import {
   QUICK_ENTRY_DEFAULT_NAMES,
   quickEntryTitle,
   searchKey,
+  packageIdOf,
   uuidv7,
   type CustomFood,
   type ExerciseEntry,
@@ -534,7 +535,7 @@ async function pinTraining(
       undo.push(() => patchRecord(db, 'exerciseEntries', e.id, before));
     }
   };
-  const groupId = entries[0]?.groupId;
+  const groupId = entries[0] && packageIdOf(entries[0]);
   if (groupId) await attachInTrainingGroup(db, { groupId, date: entries[0]!.date }, undo, attach);
   else await attach();
   return { target: { kind: 'training', ref: id, name }, outcome: 'created' };

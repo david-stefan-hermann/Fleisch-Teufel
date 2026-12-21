@@ -38,8 +38,8 @@ test('no scrollbar on the page, in its scrolling boxes and in a dialog', async (
   expect(await barsIn(page)).toEqual([]);
 
   // A low window makes the dialog's body scroll.
-  await page.setViewportSize({ width: 1440, height: 320 });
-  await page.getByRole('button', { name: 'Als Meal speichern', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 240 });
+  await page.getByRole('button', { name: 'Gewicht bearbeiten', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await animationsDone(page, '[role=dialog]');

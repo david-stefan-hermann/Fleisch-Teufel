@@ -1,4 +1,4 @@
-import { parseISODate, type ISODate } from '@ft/shared';
+import { diffDays, parseISODate, type ISODate } from '@ft/shared';
 
 const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
@@ -122,9 +122,21 @@ export function fmtBytes(bytes: number): string {
 /** "1 Zutat", "3 Zutaten". */
 export const fmtIngredients = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Zutat' : 'Zutaten'}`;
 
+/** "1 Aktivität", "3 Aktivitäten" (the twin of `fmtIngredients`). */
+export const fmtActivities = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Aktivität' : 'Aktivitäten'}`;
+
 /** Placeholder for a missing value in tables, stats and chart legends (the only dash the UI uses). */
 export const NO_VALUE = '–';
 
 const pct0 = new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 0 });
 /** Share as percent: 1.2 → "120 %". */
 export const fmtPercent = (share: number) => pct0.format(share);
+
+/** "Zuletzt heute", "Zuletzt gestern", "Zuletzt am Dienstag" (within a week), "Zuletzt am 3. Oktober". */
+export function lastLoggedLabel(lastDate: ISODate, today: ISODate): string {
+  const days = diffDays(lastDate, today);
+  if (days <= 0) return 'Zuletzt heute';
+  if (days === 1) return 'Zuletzt gestern';
+  if (days < 7) return `Zuletzt am ${fmtWeekday(lastDate)}`;
+  return `Zuletzt am ${fmtDayMonth(lastDate)}`;
+}

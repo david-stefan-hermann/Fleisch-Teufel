@@ -28,7 +28,7 @@ export {
   Upload as IconUpload,
   RefreshCw as IconRefresh,
   RotateCcw as IconReanalyze,
-  // Bringing back the parts left out of this one logging ("Zutaten wiederherstellen" in a card head).
+  // Bringing back the removed parts of a page ("Wiederherstellen" in its ⋯, `HeadMenu` kind `restore`).
   Undo2 as IconRestore,
   Search as IconSearch,
   ArrowUp as IconSend,

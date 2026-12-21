@@ -11,9 +11,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 ## Diary header
 
 The diary header reads: cloud (`SyncIndicator`, a sign, [`app-shell.md`](app-shell.md)), then the one ⋯
-(`DiaryHeadMenu` on `HeadMenu`, always shown): while something is copied the clipboard group on top (overline
-"Kopiert", the name, kcal and parts; "Als Meal speichern" for groups and meals, `saveMealFromItems`; the red
-"Zwischenablage leeren" with undo), then "Tag teilen" (disabled until the day is read). The diary header has no day
+(`DiaryHeadMenu` on `HeadMenu`, always shown): "Tag teilen" (disabled until the day is read), then, while something
+is copied, the clipboard group behind a separator (overline "Kopiert", the name, kcal and parts; "Als Meal speichern"
+for groups and meals, `saveMealFromItems`; "Als Training speichern" for a copied package or several copied trainings,
+not for one free training; the red "Zwischenablage leeren" with undo, last). The diary header has no day
 arrows (days change in the week strip); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
 
 ## Calorie card
@@ -41,8 +42,10 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   another order, in the diary and on `/diary-meal`, with the training card's building block (`SortableRows`,
   [`diary-meals.md`](diary-meals.md), "Drag and drop"). `DiaryRows` needs a `DndContext` around it: `DiaryDnd` in
   the diary, `SortableDndContext` on the meal's page.
-- Diary rows of an AI analysis are always a group row (`groupDiaryEntries` keeps a single entry with `aiAnalysisId`
-  as a group: name, photo, group editor). Other groups with one entry left show as a plain entry.
+- Every entry with a `groupId` is part of a group row however many entries the group has (`groupDiaryEntries`): a
+  saved meal with one ingredient, an analysis with one, a group with one entry left ("1 Zutat ⌄", group editor). Only
+  an entry without `groupId` (a single food, a quick entry) is a plain row that opens `/entry`. The training card
+  follows the same rule for packages ([`trainings.md`](trainings.md)).
 - A group carries its photos on every entry (`photoIds`: the analysed photos, or the meal photo at logging time;
   `photoId` is always the first; read old records with `photoIdsOf`). The row shows the first photo before the
   meal's current photo as `SavedPicture kind="meal"` (`count`: `PhotoCount` when there are several; a group of a
@@ -94,7 +97,7 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   head's ⋯ stays the diary's.
 - "Wie gestern", the clipboard and the suggestions log through `diaryParts`/`logParts` (`db/entries.ts`).
 - A meal saved from diary rows takes every ingredient on its own and the first photo of any group (`firstPhotoId`).
-  Every "Als Meal speichern" uses `SaveMealDialog`.
+  Every "Als Meal speichern" asks the name through `NameDialog` (the `save` item of `HeadMenu`).
 - Pasting, suggestions and "Wie gestern" get a `MealRef` and settle it with `prepareMealTarget` at the tap: they
   write into exactly the meal tapped; the empty card begins a new one.
 
@@ -105,21 +108,25 @@ meal, except through its save item.
 
 - Title: the group's name as `NameTitle` (a tap opens "Umbenennen"; the name goes into the draft, stored with
   "Änderungen übernehmen"; no name field in the content).
-- Head: one ⋯ (`HeadMenu`) [Analysieren or Neu analysieren, save, Anpinnen, separator, "Eintrag löschen"], the
+- Head: one ⋯ (`HeadMenu`) [Wiederherstellen, Analysieren or Neu analysieren, save, Anpinnen, separator, "Eintrag
+  löschen"], the
   order of the package page; no meal picker (the group stays in its diary meal; moving is the diary's drag). The
   pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
   save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
   one proportion within 1 % or 0.5 g, so a half portion is still that meal), `IconSaved` „„<Name>“ aktualisieren“
-  while it is attached to one and differs (`SaveMealDialog` then preselects the update), else `IconSaveForReuse` "Als
-  Meal speichern" (the rule of the package page, the AI review and the sport page; no colour of its own).
-- "Als Meal speichern" (`saveGroupAsMeal`, `SaveMealDialog`): what the editor shows becomes a new meal or, for a group
-  logged from a meal, updates that meal (preselected; keeping its name, photo and cooked weight). The entries take over the draft and
+  while it is attached to one and differs (it acts at once, toast „„<Name>“ gespeichert“), followed by "Als neues
+  Meal speichern" (asks the name), else `IconSaveForReuse` "Als Meal speichern" (asks the name; the one save rule
+  `saveItems` of the package page, the AI review, the sport page and the card menus; no colour of its own).
+- Saving (`saveGroupAsMeal`): what the editor shows becomes a new meal or updates the meal the group was logged from
+  (keeping its name, photo and cooked weight). The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
 - Otherwise it edits amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
 - Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast
   „„…“ entfernt“, undo puts it back at its place in the current draft; saving, deleting, discarding and „Neu analysieren“ (its result
-  replaces the ingredients) close the toast. The last one can go too: the list is empty, "Zutat hinzufügen" stays,
+  replaces the ingredients) close the toast. While a logged ingredient is removed in the open draft, the ⋯ holds
+  "Wiederherstellen": every logged ingredient removed since the last "Änderungen übernehmen" comes back at its place,
+  other changes stay, toast „Zutaten wiederhergestellt“ with undo (not after an analysis replaced the ingredients). The last one can go too: the list is empty, "Zutat hinzufügen" stays,
   the card with "Gegessen gesamt" and "Summe" goes, and "Änderungen übernehmen", "Als Meal speichern" and the save of
   `DiscardDialog` are disabled (an emptied group is never deleted by saving; "Eintrag löschen" of the ⋯ deletes it).
 - The head line of each ingredient card swipes right like every row: copy (`entry`) and pin its food; an estimate

@@ -7,10 +7,8 @@ import {
   normalize,
   tokenize,
   trainingKcal,
-  diffDays,
   type CustomExerciseType,
   type ExerciseEntry,
-  type ISODate,
   type ExerciseTemplate,
   type Intensity,
 } from '@ft/shared';
@@ -18,7 +16,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { useDb } from '@/app/session';
 import type { TrainingToLog } from '@/db/entries';
-import { fmtDate, fmtDayMonth, fmtWeekday } from '@/lib/format';
+import { fmtDate } from '@/lib/format';
 
 /** A sport to pick: one of the built-in types or an own one (`custom`, single MET value). */
 export interface TypeOption {
@@ -102,15 +100,6 @@ export function rowsToLog(
 /** Toast text for activities whose sport was deleted. */
 export const missingSportsText = (missing: readonly string[]) =>
   missing.length ? `${missing.join(', ')} gibt es nicht mehr` : '';
-
-/** "Zuletzt heute", "Zuletzt gestern", "Zuletzt am Dienstag" (within a week), "Zuletzt am 3. Oktober". */
-export function lastLoggedLabel(lastDate: ISODate, today: ISODate): string {
-  const days = diffDays(lastDate, today);
-  if (days <= 0) return 'Zuletzt heute';
-  if (days === 1) return 'Zuletzt gestern';
-  if (days < 7) return `Zuletzt am ${fmtWeekday(lastDate)}`;
-  return `Zuletzt am ${fmtDayMonth(lastDate)}`;
-}
 
 /** Saved trainings in list order: pinned first, then by name. */
 export function sortTrainings<T extends { name: string; pinned?: boolean | null }>(list: readonly T[]): T[] {

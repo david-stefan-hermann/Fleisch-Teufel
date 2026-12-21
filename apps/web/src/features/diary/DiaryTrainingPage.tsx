@@ -15,7 +15,6 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconSaved } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -44,14 +43,13 @@ import {
   type TrainingGroupDraft,
   type TrainingGroupDraftItem,
 } from '@/db/trainingGroupDraft';
-import { SaveTrainingDialog, type SaveTrainingMode } from '@/components/SaveTrainingDialog';
 import { describe, entryTypeOption } from '@/features/exercise/training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
-import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -73,9 +71,9 @@ interface TrainingGroupData {
  * activity, remove activities, add one through the training search (`into=tgroup:<id>`). It changes
  * only these diary entries, never the saved training. Nothing is written until "Änderungen
  * übernehmen"; the draft lives in `kv` (see `db/trainingGroupDraft.ts`) and leaving with changes asks
- * first. The save icon ("Als Training speichern", `SaveTrainingDialog`)
- * keeps what the editor shows as a saved training (updating the one the package came from, or a new
- * one) and attaches the entries to it.
+ * first. The save items (`saveItems`) keep what the editor shows as a saved training (updating the one
+ * the package came from at once, or a new one with a name) and attach the entries to it.
+ * "Wiederherstellen" brings back the logged activities removed in the draft.
  */
 export function DiaryTrainingPage() {
   const { groupId } = useParams({ from: '/authed/diary-training/$groupId' });
@@ -233,8 +231,8 @@ function DiaryTrainingForm({
   const savedTraining = template && !template.deleted ? { name: template.name } : null;
   /** The package is its saved training (same activities and minutes): nothing to save or update (H2). */
   const isSaved = !!savedTraining && !!template && activitiesMatchSaved(draft.items, template.items);
-  /** "Als Training speichern": the draft becomes a saved training, the entries take it over; then the editor closes. */
-  async function saveAsTraining(name: string, mode: SaveTrainingMode) {
+  /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
+  async function saveAsTraining(name: string, mode: 'new' | 'update') {
     const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
     if (templateId === null) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -244,6 +242,20 @@ function DiaryTrainingForm({
     leaving.current = true;
     activities.dismiss();
     goBackOr(router.history, 1, back);
+  }
+
+  /**
+   * "Wiederherstellen": every logged activity removed in the draft since the last "Änderungen übernehmen"
+   * comes back as it was logged, at its place; the kept ones stay as they are (the twin of the group page).
+   */
+  const logged = draftFromTrainingEntries(entries).items;
+  const removedCount = logged.filter((l) => !draft.items.some((i) => i.entryId === l.entryId)).length;
+  function restoreRemoved() {
+    activities.restore(
+      restoreInto(draft.items, logged, (i) => i.entryId),
+      'Aktivitäten wiederhergestellt',
+      (i) => i.entryId ?? i,
+    );
   }
 
   async function remove() {
@@ -282,25 +294,28 @@ function DiaryTrainingForm({
           label={`Aktionen für ${name}`}
           size="page"
           items={[
-            // Attached to a live saved training: "„…“ aktualisieren", else "Als Training speichern" (as the
-            // group page).
-            !isSaved && {
+            removedCount > 0 && {
+              kind: 'restore',
+              label: 'Wiederherstellen',
+              disabled: saving,
+              onSelect: restoreRemoved,
+            },
+            // The save rule of every page (B): update and save as new, one, or none while it equals its training.
+            {
               kind: 'save',
-              label: savedTraining ? `„${savedTraining.name}“ aktualisieren` : 'Als Training speichern',
-              icon: savedTraining ? IconSaved : undefined,
-              disabled: !valid || saving,
-              dialog: (state) => (
-                <SaveTrainingDialog
-                  {...state}
-                  count={draft.items.length}
-                  existing={savedTraining}
-                  defaultName={name}
-                  onConfirm={saveAsTraining}
-                />
-              ),
+              save: {
+                thing: 'Training',
+                saved: savedTraining,
+                equal: isSaved,
+                defaultName: name,
+                maxLength: 80,
+                disabled: !valid || saving,
+                onUpdate: () => saveAsTraining(savedTraining!.name, 'update'),
+                onSaveNew: (newName) => saveAsTraining(newName, 'new'),
+              },
             },
             pin && { kind: 'pin', pin },
-            { kind: 'destructive', label: 'Training löschen', disabled: saving, onSelect: remove },
+            { kind: 'destructive', label: 'Eintrag löschen', disabled: saving, onSelect: remove },
           ]}
         />
       }

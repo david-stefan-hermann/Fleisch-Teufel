@@ -3,6 +3,7 @@ import {
   isAutoTrainingKcal,
   isStepsEntry,
   metFor,
+  packageIdOf,
   trainingItemsOf,
   trainingKcal,
   type ExerciseEntry,
@@ -11,7 +12,6 @@ import {
 } from '@ft/shared';
 import { Navigate, useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconSaved } from '@/components/icons';
 import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
@@ -20,17 +20,12 @@ import { DayNote } from '@/components/DayNote';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { logTrainings, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
-import {
-  activitiesMatchSaved,
-  addActivityToTrainingGroup,
-  trainingGroupEntries,
-} from '@/db/trainingGroupDraft';
+import { activitiesMatchSaved, addActivityToTrainingGroup } from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
@@ -68,19 +63,13 @@ export function SportPage() {
     async () => (params.entryId ? ((await db.exerciseEntries.get(params.entryId)) ?? null) : null),
     [db, params.entryId],
   );
-  // A part of a logged package stays a part while another live activity shares its group.
-  const groupGoesOn = useLiveQuery(
-    async () =>
-      entry?.groupId ? (await trainingGroupEntries(db, entry.groupId, entry.date)).length > 1 : false,
-    [db, entry?.groupId, entry?.date],
-  );
   // Own sports read here (not `useTypeOptions`): the page must not say "not found" before they loaded.
   const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
   const date = entry?.date ?? search.date;
   const history = useTrainingHistory(date ?? '2000-01-01', true);
   // The weight of the day the training counts on (F3), read before the form computes with it.
   const dayWeight = useTrainingWeight(date ?? '2000-01-01');
-  if (entry === undefined || customTypes === undefined || groupGoesOn === undefined) return null;
+  if (entry === undefined || customTypes === undefined) return null;
   // Before the date check: an unknown entry has no date and would leave the page blank.
   if (params.entryId && (!entry || entry.deleted))
     return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
@@ -105,7 +94,8 @@ export function SportPage() {
       into={entry ? null : trainingTarget(search.into)}
       history={history}
       dayWeight={dayWeight}
-      inPackage={groupGoesOn}
+      // A part of a logged package (also its only activity) is edited here, saved on the package page.
+      inPackage={!!entry && packageIdOf(entry) !== null}
     />
   );
 }
@@ -126,7 +116,7 @@ function SportForm({
   history: TrainingHistory;
   /** `trainingWeight` of the training's day. */
   dayWeight: { kg: number; standard: boolean };
-  /** The entry is a part of a package that has another live activity. */
+  /** The entry is a part of a package (`packageIdOf`), also its only activity. */
   inPackage: boolean;
 }) {
   const db = useDb();
@@ -179,7 +169,11 @@ function SportForm({
 
   const row = () => {
     const r = toLog(type, { minutes: minutes!, intensity, note, templateId: saved?.id }, weightKg);
-    const values = kept ? { ...r, met, kcal: computed } : r;
+    // Logged after "Als Training speichern" here: a package of that training, as every saved training logs.
+    const values = {
+      ...(kept ? { ...r, met, kcal: computed } : r),
+      ...(saved && !entry && { group: saved.id }),
+    };
     return own === null ? values : { ...values, kcal: Math.round(own) };
   };
 
@@ -236,7 +230,7 @@ function SportForm({
     leave();
   }
 
-  // A part of a logged package stays a part: no saving it on its own (a lone part left can be saved).
+  // A part of a logged package stays a part: it is saved on the package page.
   // Equal to its saved training (sport, intensity, note, minutes): nothing to save or update (H2).
   const isSaved =
     !!live &&
@@ -245,6 +239,10 @@ function SportForm({
       trainingItemsOf(live),
     );
   const canSave = !into && !inPackage && !isSaved;
+  /** The page's values as the one activity of a saved training. */
+  const activityItems = () => [
+    { typeKey: type.key, typeName: type.name, minutes: minutes!, intensity, note: note.trim() || null },
+  ];
   return (
     <Page
       title={type.name}
@@ -255,45 +253,31 @@ function SportForm({
           label={`Aktionen für ${type.name}`}
           size="page"
           items={[
+            // The save rule of every page (B): update and save as new, one, or none while it equals its training.
             canSave && {
               kind: 'save',
-              label: live ? `„${live.name}“ aktualisieren` : 'Als Training speichern',
-              icon: live ? IconSaved : undefined,
-              disabled: !minutes || busy,
-              dialog: (state) => (
-                <SaveTrainingDialog
-                  {...state}
-                  count={1}
-                  existing={live ? { name: live.name } : null}
-                  defaultName={type.name}
-                  onConfirm={async (name, mode) => {
-                    if (!minutes) return;
-                    const items = [
-                      {
-                        typeKey: type.key,
-                        typeName: type.name,
-                        minutes,
-                        intensity,
-                        note: note.trim() || null,
-                      },
-                    ];
-                    if (live && mode === 'update') {
-                      if (!(await updateTraining(db, live.id, { items })))
-                        throw new MessageError('Das Training gibt es nicht mehr');
-                      notify.success(`„${live.name}“ gespeichert`);
-                      return;
-                    }
-                    const id = await saveTraining(db, { name, items });
-                    // A logged entry now belongs to it, as the group and package pages attach their entries.
-                    if (entry) await patchRecord(db, 'exerciseEntries', entry.id, { templateId: id });
-                    // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
-                    setSaved({ id, name });
-                  }}
-                />
-              ),
+              save: {
+                thing: 'Training',
+                saved: live ? { name: live.name } : null,
+                defaultName: type.name,
+                maxLength: 80,
+                disabled: !minutes || busy,
+                onUpdate: async () => {
+                  if (!live || !(await updateTraining(db, live.id, { items: activityItems() })))
+                    throw new MessageError('Das Training gibt es nicht mehr');
+                  notify.success(`„${live.name}“ gespeichert`);
+                },
+                onSaveNew: async (name) => {
+                  const id = await saveTraining(db, { name, items: activityItems() });
+                  // A logged entry now belongs to it, as the group and package pages attach their entries.
+                  if (entry) await patchRecord(db, 'exerciseEntries', entry.id, { templateId: id });
+                  // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
+                  setSaved({ id, name });
+                },
+              },
             },
             headPin && { kind: 'pin', pin: headPin },
-            entry && { kind: 'destructive', label: 'Training löschen', disabled: busy, onSelect: remove },
+            entry && { kind: 'destructive', label: 'Eintrag löschen', disabled: busy, onSelect: remove },
           ]}
         />
       }
@@ -313,7 +297,9 @@ function SportForm({
         <PageMeta
           badges={
             <>
-              {stats && stats.count > 0 && <Badge variant="exercise">{fmt0(stats.count)}× eingetragen</Badge>}
+              {stats && stats.count > 0 && (
+                <Badge variant="secondary">{fmt0(stats.count)}× eingetragen</Badge>
+              )}
               {saved && <Badge variant="secondary">Gespeichert als „{saved.name}“</Badge>}
             </>
           }

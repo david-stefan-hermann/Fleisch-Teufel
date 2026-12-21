@@ -20,6 +20,7 @@ import { MealRow } from '@/features/foods/AddFoodPage';
 import { MealItemCard } from '@/features/meals/IngredientCard';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { MealsPage } from '@/features/meals/MealsPage';
+import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 
@@ -301,6 +302,55 @@ function FoodSearchMeal({ meal }: { meal: Meal }) {
     </ItemList>
   );
 }
+
+describe('the lists under "Mehr" delete alike', () => {
+  it('Meals, Trainings and own foods: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
+    // Plan 2026-12-angleichung, D1: the own foods list deletes like the two lists of saved things.
+    await saveRecord(sessionDb, 'customFoods', {
+      id: 'cf1',
+      name: 'Magerquark',
+      brand: null,
+      barcode: null,
+      unit: 'g',
+      nutrients: { ENERCC: 67 },
+      portions: [],
+    } as never);
+    const lists = [
+      { page: <MealsPage />, title: 'Apfelmus', table: 'meals' as const, id: ids.otherMeal },
+      {
+        page: <TrainingsPage />,
+        title: 'Armtag',
+        table: 'exerciseTemplates' as const,
+        id: ids.otherTraining,
+      },
+      { page: <CustomFoodsPage />, title: 'Magerquark', table: 'customFoods' as const, id: 'cf1' },
+    ];
+    const seen = [];
+    for (const l of lists) {
+      toasts.undo.length = 0;
+      const view = render(l.page);
+      const li = (await screen.findByText(l.title)).closest('li')!;
+      // A left swipe (pointer) opens the red button, a tap on it deletes.
+      const content = li.querySelector<HTMLElement>('[data-slot=swipe-content]')!;
+      const m = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number) =>
+        fireEvent[type](content, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300 });
+      m('pointerDown', 300);
+      m('pointerMove', 270);
+      m('pointerMove', 180);
+      m('pointerUp', 180);
+      const del = li.querySelector<HTMLButtonElement>(`button[aria-label="${l.title} löschen"]`)!;
+      await waitFor(() => expect(del.tabIndex).toBe(0));
+      await act(async () => fireEvent.click(del));
+      await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(true));
+      const toast = toasts.undo.map((t) => t.message);
+      await act(async () => toasts.undo[0]!.onUndo());
+      await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(false));
+      seen.push(toast);
+      view.unmount();
+    }
+    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht']]);
+  });
+});
 
 describe('the food search and the training search: one row anatomy', () => {
   it('a saved meal and a saved training (pinned): link, picture, mark, copy, pin, no left side', async () => {

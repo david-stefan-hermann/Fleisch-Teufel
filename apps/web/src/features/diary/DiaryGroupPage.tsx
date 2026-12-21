@@ -16,7 +16,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconCamera, IconSaved } from '@/components/icons';
+import { IconCamera } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
@@ -27,7 +27,6 @@ import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { HeadMenu } from '@/components/HeadMenu';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
-import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
 import { NameTitle } from '@/components/NameTitle';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
@@ -65,7 +64,7 @@ import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
-import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
+import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
 import { goBackOr } from '@/lib/history';
@@ -92,8 +91,9 @@ interface GroupData {
  * an optional hint), without "Analysieren" (opens the photo sheet and analyses what it took). The result
  * replaces the ingredients of the draft. It changes only these diary entries, never the saved meal. Nothing is written until
  * "Änderungen übernehmen"; the draft lives in `kv` (see `db/groupDraft.ts`) and leaving with changes
- * asks first. The save item ("Als Meal speichern", `SaveMealDialog`) keeps what the editor shows as a
- * saved meal (new, or updating the meal the group came from) and attaches the entries to it.
+ * asks first. The save items (`saveItems`) keep what the editor shows as a saved meal (updating the meal
+ * the group came from at once, or a new one with a name) and attach the entries to it. "Wiederherstellen"
+ * brings back the logged ingredients removed in the draft.
  */
 export function DiaryGroupPage() {
   const { groupId } = useParams({ from: '/authed/diary-group/$groupId' });
@@ -262,8 +262,8 @@ function DiaryGroupForm({
   const savedMeal = first.mealId && meal && !meal.deleted ? { name: meal.name } : null;
   /** The group is its saved meal (same parts, one proportion): nothing to save or update (H2). */
   const isSaved = !!savedMeal && !!meal && groupMatchesMeal(draft, meal);
-  /** "Als Meal speichern": the draft becomes a saved meal, the entries take it over; then the editor closes. */
-  async function saveAsMeal(mealName: string, mode: SaveMealMode) {
+  /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
+  async function saveAsMeal(mealName: string, mode: 'new' | 'update') {
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
     if (mealId === null) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -273,6 +273,24 @@ function DiaryGroupForm({
     leaving.current = true;
     ingredients.dismiss();
     goBackOr(router.history, 1, back);
+  }
+
+  /**
+   * "Wiederherstellen": every logged ingredient removed in the draft since the last "Änderungen übernehmen"
+   * comes back as it was logged, at its place; the kept ones stay as they are. Not after an analysis
+   * replaced the ingredients (they are no removals then).
+   */
+  const logged = draftFromEntries(entries, data.name).items;
+  const replaced = !!draft.aiAnalysisId && draft.aiAnalysisId !== first.aiAnalysisId;
+  const removedCount = replaced
+    ? 0
+    : logged.filter((l) => !draft.items.some((i) => i.entryId === l.entryId)).length;
+  function restoreRemoved() {
+    ingredients.restore(
+      restoreInto(draft.items, logged, (i) => i.entryId),
+      'Zutaten wiederhergestellt',
+      (i) => i.entryId ?? i,
+    );
   }
 
   async function remove() {
@@ -395,7 +413,6 @@ function DiaryGroupForm({
               dialog: (state) => (
                 <ReanalyzeDialog
                   {...state}
-                  description={`Die KI sieht sich ${photoCount > 1 ? `die ${photoCount} Fotos` : 'das Foto'} noch einmal an. Ihr Ergebnis ersetzt die Zutaten dieses Eintrags; geschrieben wird erst mit „Änderungen übernehmen“.`}
                   hint={{ value: hint ?? '', onChange: setHint }}
                   onConfirm={() => {
                     state.onOpenChange(false);
@@ -404,23 +421,24 @@ function DiaryGroupForm({
                 />
               ),
             },
-            // Attached to a live saved meal: "„…“ aktualisieren" while it differs, nothing while it equals
-            // it, else "Als Meal speichern" (as the AI review, the package page and the sport page).
-            !isSaved && {
+            removedCount > 0 && {
+              kind: 'restore',
+              label: 'Wiederherstellen',
+              disabled: busy || saving,
+              onSelect: restoreRemoved,
+            },
+            // The save rule of every page (B): update and save as new, one, or none while it equals its meal.
+            {
               kind: 'save',
-              label: savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern',
-              icon: savedMeal ? IconSaved : undefined,
-              disabled: !hasItems || busy || saving,
-              dialog: (state) => (
-                <SaveMealDialog
-                  {...state}
-                  count={draft.items.length}
-                  defaultName={name}
-                  existing={savedMeal}
-                  dirty={dirty}
-                  onConfirm={saveAsMeal}
-                />
-              ),
+              save: {
+                thing: 'Meal',
+                saved: savedMeal,
+                equal: isSaved,
+                defaultName: name,
+                disabled: !hasItems || busy || saving,
+                onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
+                onSaveNew: (mealName) => saveAsMeal(mealName, 'new'),
+              },
             },
             pin && { kind: 'pin', pin },
             {

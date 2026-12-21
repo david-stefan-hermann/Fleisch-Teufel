@@ -339,7 +339,7 @@ test('a group dropped below the last meal moves whole', async ({ page }) => {
   await logQuick(page, 'Beeren', 40);
   await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill('Bowl');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();

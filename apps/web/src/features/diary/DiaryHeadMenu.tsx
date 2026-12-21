@@ -2,25 +2,27 @@ import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
 import { IconClipboardClear, IconShare } from '@/components/icons';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
 import {
   clearClipboard,
   clipboardKcal,
   CLIPBOARD_KEY,
   foodClipboard,
+  trainingClipboard,
+  trainingPaste,
   type AnyClipboard,
   type TrainingClipboard,
 } from '@/db/clipboard';
 import { describe } from '@/features/exercise/training';
-import { saveMealFromItems } from '@/db/entries';
-import { fmt0, fmtIngredients } from '@/lib/format';
+import { MAX_TRAINING_ITEMS, saveMealFromItems, saveTraining } from '@/db/entries';
+import { fmt0, fmtActivities, fmtIngredients } from '@/lib/format';
 import { entryAmountLabel } from './MealCard';
 
 /**
  * The one ⋯ of the diary's page head (plan 2026-12-koepfe-ein-menue, H1), beside the sync cloud: always
  * shown (H1-a), with "Tag teilen" (disabled until the day is read), and while something is copied the
- * clipboard as a group on top: "Kopiert", the name and its detail, "Als Meal speichern" for a copied group
- * (a scanned meal) or diary meal, and "Zwischenablage leeren" (with undo).
+ * clipboard as a group under it: "Kopiert", the name and its detail, "Als Meal speichern" for a copied group
+ * (a scanned meal) or diary meal, "Als Training speichern" for a copied package or several trainings, and the
+ * red "Zwischenablage leeren" (with undo) last.
  */
 export function DiaryHeadMenu({
   clipboard,
@@ -35,6 +37,7 @@ export function DiaryHeadMenu({
 }) {
   const db = useDb();
   const food = clipboard && foodClipboard(clipboard);
+  const training = clipboard && trainingClipboard(clipboard);
   return (
     <HeadMenu
       label="Aktionen für den Tag"
@@ -48,18 +51,30 @@ export function DiaryHeadMenu({
             food &&
               food.kind !== 'entry' && {
                 kind: 'save',
-                label: 'Als Meal speichern',
-                dialog: (state) => (
-                  <SaveMealDialog
-                    {...state}
-                    count={food.items.length}
-                    defaultName={food.name}
-                    onConfirm={async (name) => {
-                      await saveMealFromItems(db, name, food.items, food.photoIds[0] ?? null);
-                      notify.success(`„${name}“ gespeichert`);
-                    }}
-                  />
-                ),
+                save: {
+                  thing: 'Meal',
+                  defaultName: food.name,
+                  onSaveNew: async (name) => {
+                    await saveMealFromItems(db, name, food.items, food.photoIds[0] ?? null);
+                    notify.success(`„${name}“ gespeichert`);
+                  },
+                },
+              },
+            // Copied trainings that are more than one free entry (a package, several rows), as copied food.
+            training &&
+              !(training.parts.length === 1 && !training.parts[0]!.group) && {
+                kind: 'save',
+                save: {
+                  thing: 'Training',
+                  defaultName: training.name,
+                  maxLength: 80,
+                  disabled: training.parts.length > MAX_TRAINING_ITEMS,
+                  onSaveNew: async (name) => {
+                    const paste = await trainingPaste(db, training);
+                    await saveTraining(db, { name, items: paste.items, photoId: paste.photoId });
+                    notify.success(`„${name}“ gespeichert`);
+                  },
+                },
               },
             {
               kind: 'destructive',
@@ -95,7 +110,7 @@ export function trainingClipboardDetail(clip: TrainingClipboard): string {
       ? `${fmt0(rows)} Trainings`
       : n === 1
         ? describe(null, clip.parts[0]!.minutes, clip.parts[0]!.intensity, null)
-        : `${fmt0(n)} Aktivitäten`,
+        : fmtActivities(n),
   ].join(' · ');
 }
 

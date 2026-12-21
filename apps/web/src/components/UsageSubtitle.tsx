@@ -1,5 +1,7 @@
+import type { ISODate } from '@ft/shared';
+import { PageMeta } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
-import { fmt0 } from '@/lib/format';
+import { fmt0, lastLoggedLabel } from '@/lib/format';
 
 /**
  * The subline of a row in the food and the training search (twins, Z24): "3× eingetragen" (how often
@@ -33,5 +35,26 @@ export function UsageSubtitle({
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * How often and when a saved thing was logged, on top of the page that logs it ("Meal eintragen", "Training
+ * eintragen"; plan 2026-12-angleichung, D2): `PageMeta` with "N× eingetragen" (`Badge` secondary, as in the
+ * searches) and "Zuletzt heute" / "Zuletzt am Dienstag". Nothing while it was never logged.
+ */
+export function UsageMeta({
+  stats,
+  today,
+}: {
+  /** Loggings and the last day within `SUGGESTION_DAYS`; null or no loggings: nothing. */
+  stats: { count: number; lastDate: ISODate } | null | undefined;
+  today: ISODate;
+}) {
+  if (!stats || stats.count <= 0) return null;
+  return (
+    <PageMeta badges={<Badge variant="secondary">{fmt0(stats.count)}× eingetragen</Badge>}>
+      <span>{lastLoggedLabel(stats.lastDate, today)}</span>
+    </PageMeta>
   );
 }

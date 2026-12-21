@@ -16,6 +16,7 @@
 import {
   groupTrainingEntries,
   isAutoTrainingKcal,
+  packageIdOf,
   shortSportName,
   trainingItemsOf,
   trainingKcal,
@@ -83,14 +84,17 @@ export interface TrainingGroupDraft {
 
 export const trainingGroupDraftKey = (groupId: string) => `trainingGroupDraft:${groupId}`;
 
-/** Live trainings of a package on its day (never steps), in diary order. */
+/**
+ * Live trainings of a package on its day (never steps), in diary order. `groupId` is the package's id
+ * (`packageIdOf`): its `groupId`, or the entry id of an entry of a saved training logged without one.
+ */
 export async function trainingGroupEntries(
   db: UserDb,
   groupId: string,
   date: ISODate,
 ): Promise<ExerciseEntry[]> {
   return (await liveTrainings(db, date))
-    .filter((e) => e.groupId === groupId)
+    .filter((e) => packageIdOf(e) === groupId)
     .sort((a, b) => a.loggedAt - b.loggedAt);
 }
 
@@ -128,7 +132,7 @@ export function packageName(
 export function draftFromTrainingEntries(entries: readonly ExerciseEntry[], name = ''): TrainingGroupDraft {
   const first = entries[0]!;
   return {
-    groupId: first.groupId!,
+    groupId: packageIdOf(first)!,
     date: first.date,
     name,
     items: entries.map((e) => ({
@@ -313,7 +317,7 @@ export async function saveTrainingGroupDraft(db: UserDb, draft: TrainingGroupDra
   return (await writeTrainingGroup(db, draft, null)) !== null;
 }
 
-/** How "Als Training speichern" on the package page treats the saved training (`SaveTrainingDialog`). */
+/** How saving on the package page treats the saved training (the `save` items of `HeadMenu`). */
 export interface TrainingGroupAsTraining {
   /** `new`: a new saved training; `update`: the one the package was logged from takes over the activities. */
   mode: 'new' | 'update';
@@ -347,7 +351,7 @@ const trainingItem = (i: TrainingGroupDraftItem & { minutes: number }): Training
 });
 
 const inPackage = (r: TrainingRow<ExerciseEntry>, groupId: string) =>
-  r.kind === 'group' ? r.groupId === groupId : r.entry.groupId === groupId;
+  r.kind === 'group' ? r.groupId === groupId : packageIdOf(r.entry) === groupId;
 
 /**
  * `saveTrainingGroupDraft` and `saveTrainingGroupAsTraining` in one transaction; returns the package's
@@ -427,6 +431,8 @@ async function writeTrainingGroup(
               };
           if (asTraining && templateId !== (prev.templateId ?? null)) patch.templateId = templateId;
           if (groupNameValue !== (prev.groupName ?? null)) patch.groupName = groupNameValue;
+          // A package of an entry without `groupId` (`packageIdOf`) takes its id now, so what joins it stays in it.
+          if (!prev.groupId) patch.groupId = draft.groupId;
           if (Object.keys(patch).length) await patchRecord(db, 'exerciseEntries', prev.id, patch);
           continue;
         }
@@ -447,7 +453,7 @@ async function writeTrainingGroup(
           kcal: itemKcal({ ...item, stored: null }, dayKg),
           note: noteOf(item),
           templateId,
-          groupId: first.groupId,
+          groupId: draft.groupId,
           groupName: groupNameValue,
           steps: null,
           distanceM: null,

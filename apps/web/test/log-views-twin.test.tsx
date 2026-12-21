@@ -4,11 +4,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
-import { saveRecord } from '@/db/write';
+import { patchRecord, saveRecord } from '@/db/write';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { notify } from '@/lib/notify';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { IconEdit, IconPinned } from '@/components/icons';
-import { anatomy, headControls, lucideOf, openMenu, settledMenu } from './headMenu';
+import { anatomy, closeMenu, headControls, headItem, lucideOf, openMenu, settledMenu } from './headMenu';
 
 /**
  * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D1, E, F4): "Meal eintragen" and "Training
@@ -16,8 +18,8 @@ import { anatomy, headControls, lucideOf, openMenu, settledMenu } from './headMe
  *
  * - One head: one ⋯ with "Bearbeiten" and "Anpinnen" (plan 2026-12-koepfe-ein-menue, H1-e), no save item
  *   (the thing is saved; "Bearbeiten" changes it). "Meal eintragen" shows its diary meal left of it (H7).
- * - Restore: `IconRestore` in the head of "Zutaten" / "Aktivitäten", only while a part is left out (also
- *   on an emptied list). A tap brings every left out part back at its place, the total amount and the
+ * - Restore: the item "Wiederherstellen" in the page's ⋯ (plan 2026-12-angleichung, C), only while a part is
+ *   left out (also on an emptied list); the card head of "Zutaten" / "Aktivitäten" stays empty. A tap brings every left out part back at its place, the total amount and the
  *   changed values of the kept parts stay, the removal toasts close and one undo toast says it;
  *   "Rückgängig" leaves them out again. No footnote „Ohne …“.
  * - The footer reads exactly "Eintragen" on both, also while disabled; a meal of 0 kcal with parts logs.
@@ -119,10 +121,20 @@ const parts = (title: string) =>
 const leaveOut = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name: `„${name}“ weglassen` }));
 
+/** The words of the page's ⋯ items with the card head: restore lives in the ⋯, never in the card. */
+const head = async (title: string) => {
+  // One read per call (the page settled before): a settled read opens the menu twice or more.
+  const items = anatomy(await openMenu(screen.getByRole('banner'), /^Aktionen für /)).map((i) => i.text);
+  await closeMenu();
+  return [...cardHead(title), ...items];
+};
+const restore = async () => fireEvent.click(await headItem('Wiederherstellen'));
+const MENU = ['Bearbeiten', 'Anpinnen'];
+const WITH_RESTORE = ['Wiederherstellen', ...MENU];
+
 const VIEWS = {
   meal: {
     card: 'Zutaten',
-    restore: 'Zutaten wiederherstellen',
     toast: 'Zutaten wiederhergestellt',
     names: ['Ei', 'Speck', 'Brot'],
     render: async () =>
@@ -136,7 +148,6 @@ const VIEWS = {
   },
   training: {
     card: 'Aktivitäten',
-    restore: 'Aktivitäten wiederherstellen',
     toast: 'Aktivitäten wiederhergestellt',
     names: ['Krafttraining', 'Laufen / Joggen', 'Dehnen / Mobility'],
     render: async () =>
@@ -194,17 +205,21 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       toasts.dismissed.length = 0;
       const view = await v.render();
       await waitFor(() => expect(parts(v.card)).toEqual(v.names));
-      const before = cardHead(v.card);
+      const before = await head(v.card);
       v.change();
       leaveOut(v.names[1]!);
       leaveOut(v.names[2]!);
       await settle();
-      const out = { parts: parts(v.card), head: cardHead(v.card), noFootnote: !screen.queryByText(/^Ohne /) };
-      fireEvent.click(within(card(v.card)).getByRole('button', { name: v.restore }));
+      const out = {
+        parts: parts(v.card),
+        head: await head(v.card),
+        noFootnote: !screen.queryByText(/^Ohne /),
+      };
+      await restore();
       await settle();
       const back = {
         parts: parts(v.card),
-        head: cardHead(v.card),
+        head: await head(v.card),
         changed: v.changed(),
         toasts: toasts.undo.map((t) => t.message),
         // Both removal toasts closed when the restore came.
@@ -212,21 +227,21 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       };
       act(() => toasts.undo.at(-1)!.onUndo());
       await settle();
-      const undone = { parts: parts(v.card), head: cardHead(v.card), changed: v.changed() };
+      const undone = { parts: parts(v.card), head: await head(v.card), changed: v.changed() };
       seen[kind] = { before, out, back, undone };
       view.unmount();
     }
     const expected = (v: (typeof VIEWS)['meal' | 'training']) => ({
-      before: [],
-      out: { parts: [v.names[0]], head: [v.restore], noFootnote: true },
+      before: MENU,
+      out: { parts: [v.names[0]], head: WITH_RESTORE, noFootnote: true },
       back: {
         parts: v.names,
-        head: [],
+        head: MENU,
         changed: true,
         toasts: [`„${v.names[1]}“ entfernt`, `„${v.names[2]}“ entfernt`, v.toast],
         dismissed: true,
       },
-      undone: { parts: [v.names[0]], head: [v.restore], changed: true },
+      undone: { parts: [v.names[0]], head: WITH_RESTORE, changed: true },
     });
     expect(seen.meal).toEqual(expected(VIEWS.meal));
     expect(seen.training).toEqual(expected(VIEWS.training));
@@ -242,11 +257,11 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       await settle();
       const empty = {
         parts: parts(v.card),
-        head: cardHead(v.card),
+        head: await head(v.card),
         label: footer().textContent,
         enabled: !footer().disabled,
       };
-      fireEvent.click(within(card(v.card)).getByRole('button', { name: v.restore }));
+      await restore();
       await settle();
       const back = { parts: parts(v.card), enabled: !footer().disabled };
       seen[kind] = { ready, empty, back };
@@ -254,7 +269,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
     }
     const expected = (v: (typeof VIEWS)['meal' | 'training']) => ({
       ready: { label: 'Eintragen', enabled: true },
-      empty: { parts: [], head: [v.restore], label: 'Eintragen', enabled: false },
+      empty: { parts: [], head: WITH_RESTORE, label: 'Eintragen', enabled: false },
       back: { parts: v.names, enabled: true },
     });
     expect(seen.meal).toEqual(expected(VIEWS.meal));
@@ -267,5 +282,81 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
     await waitFor(() => expect(parts('Zutaten')).toEqual(['Wasser']));
     expect(footer().textContent).toBe('Eintragen');
     expect(footer().disabled).toBe(false);
+  });
+
+  it('logging: one toast „„Name“: N kcal“, then "1× eingetragen · Zuletzt …" on top of both', async () => {
+    const seen: Record<string, unknown> = {};
+    const success = vi.spyOn(notify, 'success');
+    for (const [kind, v] of Object.entries(VIEWS)) {
+      success.mockClear();
+      let view = await v.render();
+      await waitFor(() => expect(parts(v.card)).toEqual(v.names));
+      const metaBefore = screen.queryByText(/× eingetragen$/);
+      await act(async () => fireEvent.click(footer()));
+      await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
+      const toast = String(success.mock.calls[0]![0]);
+      view.unmount();
+      view = await v.render();
+      const badge = await screen.findByText('1× eingetragen');
+      const meta = badge.closest('[data-page-meta]') ?? badge.parentElement!.parentElement!;
+      seen[kind] = {
+        metaBefore: !!metaBefore,
+        toast: /^„(Frühstück|Zirkel)“: \d+ kcal$/.test(toast),
+        last: /Zuletzt/.test(meta.textContent ?? ''),
+        badge: badge.className,
+      };
+      view.unmount();
+    }
+    expect(seen.meal).toEqual({ metaBefore: false, toast: true, last: true, badge: expect.any(String) });
+    expect(seen.training).toEqual(seen.meal);
+  });
+
+  it('a change on another device: taken over while untouched, after a change the banner asks', async () => {
+    function LiveMeal() {
+      const meal = useLiveQuery(() => sessionDb.meals.get(ids.meal), []);
+      return meal ? <MealLogView meal={meal} date={DAY} mealIndex={0} /> : null;
+    }
+    function LiveTraining() {
+      const t = useLiveQuery(() => sessionDb.exerciseTemplates.get(ids.training), []);
+      return t ? <TrainingLogView template={t} date={DAY} /> : null;
+    }
+    // Drops the last part of the saved thing (then the last two), as another device would.
+    const cut = {
+      meal: async (n: number) => {
+        const m = (await sessionDb.meals.get(ids.meal))!;
+        await patchRecord(sessionDb, 'meals', ids.meal, { items: m.items.slice(0, 3 - n) });
+      },
+      training: async (n: number) => {
+        const t = (await sessionDb.exerciseTemplates.get(ids.training))!;
+        await patchRecord(sessionDb, 'exerciseTemplates', ids.training, {
+          extraItems: (t.extraItems ?? []).slice(0, 2 - n),
+        });
+      },
+    };
+    const banner = () => !!screen.queryByRole('button', { name: 'Neu laden' });
+    const seen: Record<string, unknown> = {};
+    for (const [kind, v] of Object.entries(VIEWS)) {
+      const view = render(kind === 'meal' ? <LiveMeal /> : <LiveTraining />);
+      await waitFor(() => expect(parts(v.card)).toEqual(v.names));
+      await act(() => cut[kind as 'meal' | 'training'](1));
+      await settle();
+      const untouched = { parts: parts(v.card), banner: banner() };
+      leaveOut(v.names[0]!);
+      await act(() => cut[kind as 'meal' | 'training'](2));
+      await settle();
+      const touched = { parts: parts(v.card), banner: banner() };
+      fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
+      await settle();
+      const reloaded = { parts: parts(v.card), banner: banner() };
+      seen[kind] = { untouched, touched, reloaded };
+      view.unmount();
+    }
+    const expected = (v: (typeof VIEWS)['meal' | 'training']) => ({
+      untouched: { parts: v.names.slice(0, 2), banner: false },
+      touched: { parts: [v.names[1]], banner: true },
+      reloaded: { parts: [v.names[0]], banner: false },
+    });
+    expect(seen.training).toEqual(expected(VIEWS.training));
+    expect(seen.meal).toEqual(expected(VIEWS.meal));
   });
 });

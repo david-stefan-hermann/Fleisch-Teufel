@@ -12,6 +12,8 @@ const TAPPABLE =
  * it: then the focus itself tells.
  */
 let pressed: HTMLElement | null = null;
+/** What lost the focus last: the opener when a field of the new layer took it first (`autoFocus`). */
+let blurred: HTMLElement | null = null;
 /** Whether the last input was a finger or the mouse (a pointer press) rather than a key. */
 let pointerLast = false;
 let listening = false;
@@ -25,6 +27,13 @@ function listen() {
       const target = event.target instanceof Element ? event.target.closest(TAPPABLE) : null;
       pressed = target instanceof HTMLElement ? menuTrigger(target) : null;
       pointerLast = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    'focusout',
+    (event) => {
+      if (event.target instanceof HTMLElement) blurred = event.target;
     },
     true,
   );
@@ -45,11 +54,18 @@ function menuTrigger(el: HTMLElement): HTMLElement {
   return (trigger && document.getElementById(trigger)) || el;
 }
 
-/** What has the focus now, else what was pressed last (WebKit focuses no tapped button). */
-export function focusOrigin(): HTMLElement | null {
+/**
+ * What has the focus now, else what was pressed last (WebKit focuses no tapped button). A field inside the
+ * opening layer (`inside`) that took the focus on mount (`autoFocus`) is no origin: then what it took the
+ * focus from, else what was pressed.
+ */
+export function focusOrigin(inside?: Element | null): HTMLElement | null {
   const active = document.activeElement;
-  if (active instanceof HTMLElement && active !== document.body) return menuTrigger(active);
-  return pressed?.isConnected ? pressed : null;
+  if (active instanceof HTMLElement && active !== document.body) {
+    if (!inside?.contains(active)) return menuTrigger(active);
+    if (blurred?.isConnected && !inside.contains(blurred)) return menuTrigger(blurred);
+  }
+  return pressed?.isConnected && !inside?.contains(pressed) ? pressed : null;
 }
 
 /**
@@ -93,9 +109,15 @@ export function returnFocus(el: HTMLElement | null) {
  */
 export function useFocusReturn(onOpenAutoFocus?: FocusHandler, onCloseAutoFocus?: FocusHandler) {
   const opener = React.useRef<HTMLElement | null>(null);
+  // The layer's node, attached in the commit that mounts it: a field with `autoFocus` took the focus just
+  // before, and then Radix sends no `onOpenAutoFocus` at all (the focus is already inside). Once per opening.
+  const ref = React.useCallback((node: HTMLElement | null) => {
+    if (node && !opener.current) opener.current = focusOrigin(node);
+  }, []);
   return {
+    ref,
     onOpenAutoFocus: (event: Event) => {
-      opener.current = focusOrigin();
+      opener.current = focusOrigin(event.target instanceof Element ? event.target : null);
       onOpenAutoFocus?.(event);
     },
     onCloseAutoFocus: (event: Event) => {

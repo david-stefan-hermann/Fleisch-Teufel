@@ -83,8 +83,8 @@ export function TrainingEditorPage() {
     return <TrainingEditor template={newTrainingPlaceholder(templateId, fresh.pasted)} />;
   if (!template || template.deleted) return <NotFoundPage title="Training" what="Training nicht gefunden" />;
   if (search.date !== undefined)
-    // A new key after an edit (pencil and back, or saved from here) starts again from the saved values.
-    return <TrainingLogView key={template.updatedAt} template={template} date={search.date} />;
+    // A change of the training (sync) is taken over while nothing was changed here, else the view asks.
+    return <TrainingLogView key={template.id} template={template} date={search.date} />;
   return <TrainingEditor template={template} fromLog={search.from === 'log'} />;
 }
 

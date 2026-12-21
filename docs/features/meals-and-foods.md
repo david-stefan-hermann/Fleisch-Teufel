@@ -22,10 +22,14 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   (`useRemoveWithUndo`, toast „„…“ entfernt“ with undo), the last one too: the list is then empty, the cards
   "Nährwerte" and "Menge" go and the footer "Eintragen" (with `into`: "Hinzufügen") is disabled until
   "Rückgängig" brings one back; a right swipe copies the ingredient at the amount the view would log and pins its
-  food. While an ingredient is left out, the head of "Zutaten" shows `IconRestore` "Zutaten wiederherstellen" (also
-  on an emptied list): it brings every left out ingredient back at its place, the total amount stays, the removal
-  toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig"; no footnote names what is left out. Its head is
-  [`HeaderMealPicker`] [⋯ "Bearbeiten", "Anpinnen"], no save item: the meal is saved, "Bearbeiten" changes it (the
+  food. While an ingredient is left out, the page ⋯ holds "Wiederherstellen" (`IconRestore`, also on an emptied
+  list; the card head of "Zutaten" stays empty): it brings every left out ingredient back at its place, the total amount stays, the removal
+  toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig"; no footnote names what is left out. On top `UsageMeta` ("N× eingetragen", "Zuletzt …": `mealLogStats`, the
+  loggings of the meal within `SUGGESTION_DAYS`), the toast of logging is „„<Name>“: N kcal“. A change of the meal on
+  another device is taken over while nothing was changed here; after a change `ConflictBanner logging` asks and the
+  view keeps the ingredients the choices were made on until "Neu laden" or "Meine Änderungen behalten" (left out
+  ones by position). Its head is [`HeaderMealPicker`] [⋯ Wiederherstellen while one is left out, "Bearbeiten",
+  "Anpinnen"], no save item: the meal is saved, "Bearbeiten" changes it (the
   twin of "Training eintragen", which has no picker, `test/log-views-twin.test.tsx`). It logs into the diary meal of
   its URL (`date`, `meal`, `dm`), carried on from the food search; a pick in its head changes that meal in the URL
   (`useMealPickInUrl`); no "Mahlzeit" field. With `into` neither picker nor "Bearbeiten", only "Anpinnen". The card "Menge" holds only `TotalAmount`. The footer reads exactly
@@ -38,8 +42,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - `/meals`: pinned first, then by name (as `/trainings`); the order settles when the page opens
   (`usePinSnapshot`), the mark (`PinMark`) shows at once. A right swipe copies the meal at 1× as a group with its
   photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
-- `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; no
-  left swipe (deleting is in the editor).
+- `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; the
+  left swipe deletes with undo („„<Name>“ gelöscht“), as `/meals` and `/trainings` (`test/saved-lists-twin.test.tsx`).
 - Duplicating (the twin of `/trainings`, one piece `ListPasteMenu`, `test/saved-lists-paste-twin.test.tsx`): while
   the clipboard holds something the list takes, its page head shows a ⋯ ("Aktionen für Meals" / "Aktionen für Eigene
   Lebensmittel") with one item (`IconPaste`), „„<Name>“ als neues Meal einfügen“ / „„<Name>“ als neues Lebensmittel

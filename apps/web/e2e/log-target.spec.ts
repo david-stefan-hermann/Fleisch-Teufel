@@ -87,7 +87,7 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await page.getByRole('link', { name: /^Frühstück/ }).tap();
   await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).tap();
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill('Bowl');
   await dialog.getByRole('button', { name: 'Meal speichern' }).tap();
   await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
@@ -97,6 +97,7 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await pick(page, 'Frühstück');
   await expect(page).toHaveURL(/meal=0/);
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await expect(page).toHaveURL(/[?&]q=haferflocken(&|$)/);
   const oats = page.getByRole('link', { name: /^Hafer Flocken BLS/ });
   await expect(oats).toHaveAttribute('href', /meal=0/);
   await oats.tap();
@@ -121,13 +122,14 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
-  // A meal of one ingredient is logged as that entry: breakfast has its yoghurt twice now.
-  await expect(mealCard(page, 'Frühstück').getByRole('link', { name: /^Joghurt/ })).toHaveCount(2);
-  await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /^Joghurt/ })).toHaveCount(0);
+  // A meal of one ingredient is a group of one (plan 2026-12-angleichung, A): breakfast has "Bowl" now.
+  await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '1 Zutat von Bowl' })).toBeVisible();
+  await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /Bowl/ })).toHaveCount(0);
 
   // Without a pick, dinner's "Essen eintragen" logs into dinner.
   await searchFrom(page, 'Abendessen');
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await expect(page).toHaveURL(/[?&]q=haferflocken(&|$)/);
   // Logged once already: the row now carries "1× eingetragen".
   await page
     .getByRole('link', { name: /^Hafer Flocken\b/ })
@@ -141,6 +143,8 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   // Picked on the food page itself: the log lands in that meal.
   await searchFrom(page, 'Abendessen');
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  // The text reaches the URL debounced: a tap on a result while that replace runs would be lost.
+  await expect(page).toHaveURL(/[?&]q=haferflocken(&|$)/);
   await page
     .getByRole('link', { name: /^Hafer Flocken\b/ })
     .first()
@@ -177,6 +181,7 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   // A food entry: logged into breakfast, moved to dinner from /entry.
   await page.goto('/add?meal=0');
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await expect(page).toHaveURL(/[?&]q=haferflocken(&|$)/);
   await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).tap();
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);

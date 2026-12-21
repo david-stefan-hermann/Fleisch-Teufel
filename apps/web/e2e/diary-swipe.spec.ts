@@ -105,7 +105,7 @@ test.describe('diary rows copy and pin by swiping', () => {
     await page.getByRole('link', { name: /^Frühstück/ }).click();
     await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
     await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+    const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
     await dialog.getByLabel('Name').fill('Bowl');
     await dialog.getByRole('button', { name: 'Meal speichern' }).click();
     await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
@@ -113,7 +113,7 @@ test.describe('diary rows copy and pin by swiping', () => {
     await page.getByRole('link', { name: /Bowl/ }).click();
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
     // The logging toast first: one that shows late would count as an outcome of the swipe below.
-    await expect(page.getByText('„Bowl“: 2 Zutaten eingetragen')).toBeVisible();
+    await expect(page.getByText(/^„Bowl“: \d+ kcal$/)).toBeVisible();
 
     const cdp = await page.context().newCDPSession(page);
     const lunch = mealCard(page, 'Mittagessen');

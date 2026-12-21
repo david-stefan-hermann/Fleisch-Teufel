@@ -4,16 +4,19 @@ import { Button } from '@/components/ui/button';
 
 /**
  * Shown in an editor whose record changed on another device while this device holds unsaved
- * changes: the person decides whether to start from the new state or keep what they typed.
+ * changes: the person decides whether to start from the new state or keep what they typed. `logging`: on a
+ * page that logs a saved thing ("Meal eintragen", "Training eintragen"), whose choices are for this logging only.
  */
 export function ConflictBanner({
   onReload,
   onKeep,
+  logging = false,
   children,
 }: {
   onReload: () => void;
   onKeep: () => void;
-  /** The text; default: the editor's (unsaved changes would overwrite the new state). */
+  logging?: boolean;
+  /** The text; default: the editor's (unsaved changes would overwrite the new state), with `logging` the log pages'. */
   children?: ReactNode;
 }) {
   return (
@@ -34,7 +37,9 @@ export function ConflictBanner({
       }
     >
       {children ??
-        'Auf einem anderen Gerät geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben'}
+        (logging
+          ? 'Auf einem anderen Gerät geändert. Deine Auswahl hier stammt vom alten Stand'
+          : 'Auf einem anderen Gerät geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben')}
     </Callout>
   );
 }

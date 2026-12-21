@@ -97,8 +97,9 @@ export function Page({
             className={cn(
               'min-w-0 flex-1 text-lg font-semibold tracking-tight',
               // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
-              // `MarqueeText` (a tap runs it once more); a title that is a control brings its own.
-              typeof title !== 'string' && 'truncate',
+              // `MarqueeText` (a tap runs it once more); a title that is a control brings its own, and gets 2 px
+              // to the left for its press area, so its text starts where a plain title starts (`InlineTarget inTitle`).
+              typeof title !== 'string' && '-ml-0.5 truncate pl-0.5',
             )}
           >
             {typeof title === 'string' ? <MarqueeText text={title} /> : title}

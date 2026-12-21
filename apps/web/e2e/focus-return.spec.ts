@@ -64,7 +64,7 @@ async function expectRing(trigger: Locator, how: How) {
   expect(ring, `focus ring on the button after closing by ${how}`).toBe(how === 'key');
 }
 
-const DIALOGS = ['Uhrzeit ändern', 'Gewicht bearbeiten', 'Als Meal speichern', 'Endgültig löschen'];
+const DIALOGS = ['Uhrzeit ändern', 'Gewicht bearbeiten', 'Eigener Name', 'Endgültig löschen'];
 
 for (const how of ['tap', 'click', 'key'] as const) {
   for (const name of DIALOGS) {

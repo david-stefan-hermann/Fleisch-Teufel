@@ -45,6 +45,7 @@ export function NameTitle({
     <>
       <InlineTarget
         twoLine
+        inTitle
         aria-label={`${shown}, Name ändern`}
         aria-haspopup="dialog"
         className="min-w-0 max-w-full text-left font-semibold"

@@ -31,8 +31,8 @@ export interface NameDialogProps {
 
 /**
  * The name field of a dialog that keeps something for reuse (plan K10): label "Name", 16 px input,
- * Enter confirms (`onEnter`), no autocomplete. `NameDialog`, `SaveMealDialog` and `SaveTrainingDialog`
- * share it.
+ * Enter confirms (`onEnter`), no autocomplete. Inside `NameDialog`; another dialog that asks a name with
+ * more fields takes it too.
  */
 export function NameField({
   value,
@@ -88,8 +88,9 @@ export function useOpenCount(open: boolean): number {
 }
 
 /**
- * Asks for a name before something is saved for reuse ("Als Meal speichern", "Als Training
- * speichern"). Enter confirms; an empty name cannot be confirmed.
+ * Asks for a name: renaming (`NameTitle`, "Umbenennen"), and before something is saved for reuse ("Meal
+ * speichern", "Training speichern": `saveItems`, `useNameAsk`). Enter confirms; an empty name cannot be
+ * confirmed.
  */
 export function NameDialog({ open, onOpenChange, ...props }: NameDialogProps) {
   const opening = useOpenCount(open);

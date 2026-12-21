@@ -245,7 +245,8 @@ export const inlineTargetClass =
 
 /**
  * `inlineTargetClass` as a button (`asChild` for a link or a menu trigger). `twoLine`: a value with a second line under it (the meal a page logs into:
- * name, time), a 44 px box that keeps its place in a header row (no negative margin). `onPhoto` on the
+ * name, time), a 44 px box that keeps its place in a header row (no negative margin); with `inTitle` it is
+ * the page title (`NameTitle`, the name of `/diary-meal`): its text starts where a plain title starts. `onPhoto` on the
  * dark big photo view (the photo's day and time). `onHold`: a second action by a long press
  * (`useHold`, `components/hold.ts`: `LONG_PRESS_MS`, the click after the hold swallowed), by a right
  * click, Shift+F10 or the menu key (`contextmenu`); the target selects no text and shows no iOS callout
@@ -257,6 +258,7 @@ export function InlineTarget({
 }: ComponentProps<'button'> & {
   asChild?: boolean;
   twoLine?: boolean;
+  inTitle?: boolean;
   onPhoto?: boolean;
   onHold?: () => void;
 }) {
@@ -293,12 +295,14 @@ function InlineTargetBox({
   className,
   asChild,
   twoLine,
+  inTitle,
   onPhoto,
   children,
   ...props
 }: ComponentProps<'button'> & {
   asChild?: boolean;
   twoLine?: boolean;
+  inTitle?: boolean;
   onPhoto?: boolean;
 }) {
   const Comp = asChild ? Slot.Root : 'button';
@@ -308,6 +312,9 @@ function InlineTargetBox({
       className={cn(
         inlineTargetClass,
         twoLine && 'mx-0 h-11 leading-tight after:inset-y-0',
+        // The page title (plan 2026-12-angleichung, E): the text starts where a plain title starts; the box
+        // reaches 2 px to the left (`Page` gives the title that room), up to the back button's area.
+        inTitle && '-ml-0.5 pl-0.5',
         // On the dark big photo view: the hover of its surfaces, a light focus ring.
         onPhoto &&
           'hover:bg-photo-surface-2 active:bg-photo-surface-2 focus-visible:ring-focus-ring-on-photo',

@@ -325,3 +325,24 @@ export async function copyMealFromDay(
   const meal = (await readDay(db, from.date)).find((m) => m.id === from.id);
   return logParts(db, diaryParts(meal?.entries ?? []), target);
 }
+
+/**
+ * How often a saved meal was logged in the `SUGGESTION_DAYS` up to `date` (once per logging, its group) and
+ * on which day last; null while it was not. The line of "Meal eintragen", the twin of `trainingHistory`'s
+ * `stats` for a saved training (plan 2026-12-angleichung, D2).
+ */
+export async function mealLogStats(
+  db: UserDb,
+  mealId: string,
+  date: ISODate,
+): Promise<{ count: number; lastDate: ISODate } | null> {
+  const entries = await db.foodEntries
+    .where('date')
+    .between(addDays(date, -SUGGESTION_DAYS), date, true, true)
+    .filter((e) => !e.deleted && e.mealId === mealId)
+    .toArray();
+  if (entries.length === 0) return null;
+  const loggings = new Set(entries.map((e) => e.groupId ?? e.id));
+  const lastDate = entries.reduce((last, e) => (e.date > last ? e.date : last), entries[0]!.date);
+  return { count: loggings.size, lastDate };
+}

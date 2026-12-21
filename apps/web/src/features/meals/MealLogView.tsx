@@ -11,14 +11,16 @@ import {
   type MealItem,
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { IconRemove, IconRestore } from '@/components/icons';
+import { IconRemove } from '@/components/icons';
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { notify } from '@/lib/notify';
 import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { SavedPicture } from '@/components/SavedPicture';
+import { UsageMeta } from '@/components/UsageSubtitle';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
@@ -27,7 +29,7 @@ import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
 import { mealIdOf } from '@/db/diaryMeals';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { useGoals } from '@/hooks/data';
+import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -38,6 +40,7 @@ import type { UserDb } from '@/db/dexie';
 import { addItemsToGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft } from '@/db/mealDraft';
 import { mealPin } from '@/db/pins';
+import { mealLogStats } from '@/db/suggestions';
 import { getFood } from '@/foods/foodService';
 import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
@@ -49,7 +52,8 @@ import { logItems } from './logMeal';
  * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe or the X leaves
  * one out of this entry only (an open row goes with it; the last one too, then logging waits), a tap
  * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The head's ⋯ holds
- * "Bearbeiten" (the editor; saving there comes back here with the new ingredients) and the meal's pin.
+ * "Bearbeiten" (the editor; saving there comes back here with the new ingredients), the meal's pin and,
+ * while an ingredient is left out, "Wiederherstellen". On top "N× eingetragen · Zuletzt …" (`UsageMeta`).
  * It logs into the diary meal of its URL, shown and changed by `HeaderMealPicker` left of the menu (a
  * pick goes into the URL); the footer reads "Eintragen", like every footer that logs. With `into` (food
  * search for a meal, an AI review or a diary group) the kept ingredients are added there one by one
@@ -74,6 +78,9 @@ export function MealLogView({
   const returnToDiary = useReturnToDiary();
   const pickMeal = useMealPickInUrl();
   const goals = useGoals();
+  const today = useToday();
+  // "N× eingetragen · Zuletzt …" as on "Training eintragen" (D2).
+  const stats = useLiveQuery(() => mealLogStats(db, meal.id, date), [db, meal.id, date]);
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
   // One ingredient row at a time shows its nutrients.
@@ -83,46 +90,48 @@ export function MealLogView({
   const pinIndex = usePinIndex();
   const headPin = usePinAction(pinIndex)(mealPin(meal));
   const swipe = useRowSwipe(pinIndex);
-  // The meal version this view started from. A change of the meal (another device) is taken over
-  // while nothing was changed here; after a change the banner asks (like the editors).
-  const [base, setBase] = useState(meal.updatedAt);
+  // The meal as this view started (its ingredients and cooked weight, the twin of the activities of
+  // "Training eintragen"). A change of the meal (another device) is taken over while nothing was changed
+  // here; after a change the banner asks and the view keeps showing what the choices were made on.
+  const [shown, setShown] = useState(meal);
   const touched = excluded.size > 0 || factor !== 1;
-  if (meal.updatedAt !== base && !touched) setBase(meal.updatedAt);
-  const conflict = meal.updatedAt !== base && touched;
+  if (meal.updatedAt !== shown.updatedAt && !touched) setShown(meal);
+  const conflict = meal.updatedAt !== shown.updatedAt && touched;
   function reload() {
     setExcluded(new Set());
     setFactor(1);
     setOpenIndex(null);
-    setBase(meal.updatedAt);
+    setShown(meal);
   }
   function keepChoices() {
     // Left-out ingredients are kept by position; positions the meal no longer has are dropped.
     setExcluded(new Set([...excluded].filter((i) => i < meal.items.length)));
-    setBase(meal.updatedAt);
+    setShown(meal);
   }
+  const { items, cookedGrams } = shown;
 
-  const kept = meal.items.filter((_, i) => !excluded.has(i));
+  const kept = items.filter((_, i) => !excluded.has(i));
   // Same rounding as `logItems`, so the sums show what gets logged.
   const scaled = kept.map((it) => scaledItem(it, factor));
   const totals = sumNutrients(scaled.map((i) => i.nutrients));
   // The grams the factor applies to: a recipe's cooked weight (the whole pot), else what is kept here,
   // so a left-out ingredient does not shrink the others when grams are typed.
-  const baseGrams = meal.cookedGrams ?? mealRawGrams(kept);
+  const baseGrams = cookedGrams ?? mealRawGrams(kept);
 
   // Leaving out goes through the removal of every editor (`useRemoveWithUndo`) on the positions kept here:
   // gone at once, „„…“ entfernt“ with "Rückgängig"; its toasts close when the view goes (logged, left).
-  const keptIndexes = meal.items.flatMap((_, i) => (excluded.has(i) ? [] : [i]));
+  const keptIndexes = items.flatMap((_, i) => (excluded.has(i) ? [] : [i]));
   const leaveOut = useRemoveWithUndo<number>(keptIndexes, (rest) =>
-    setExcluded(new Set(meal.items.flatMap((_, i) => (rest.includes(i) ? [] : [i])))),
+    setExcluded(new Set(items.flatMap((_, i) => (rest.includes(i) ? [] : [i])))),
   );
   function exclude(index: number) {
     if (openIndex === index) setOpenIndex(null);
-    leaveOut.remove(keptIndexes.indexOf(index), meal.items[index]!.name);
+    leaveOut.remove(keptIndexes.indexOf(index), items[index]!.name);
   }
-  /** The restore icon: every left out ingredient back at its place; the total amount stays. */
+  /** "Wiederherstellen" (⋯): every left out ingredient back at its place; the total amount stays. */
   function restoreAll() {
     leaveOut.restore(
-      meal.items.map((_, i) => i),
+      items.map((_, i) => i),
       'Zutaten wiederhergestellt',
     );
   }
@@ -137,7 +146,8 @@ export function MealLogView({
       mealId: meal.id,
       photoIds: meal.photoId ? [meal.photoId] : null,
     });
-    notify.success(`„${meal.name}“: ${fmtIngredients(ids.length)} eingetragen`);
+    // The toast of "Training eintragen" (D3): the thing and its kcal.
+    notify.success(`„${meal.name}“: ${fmt0(get(totals, N.kcal))} kcal`);
     await returnToDiary({ date, focus: { rows: ids, mealId: mealIdOf(place) } });
   }
 
@@ -175,6 +185,8 @@ export function MealLogView({
             label={`Aktionen für ${meal.name}`}
             size="page"
             items={[
+              // While an ingredient is left out: every one back (C), as on "Training eintragen".
+              excluded.size > 0 && { kind: 'restore', label: 'Wiederherstellen', onSelect: restoreAll },
               !into && {
                 kind: 'edit',
                 label: 'Bearbeiten',
@@ -198,30 +210,16 @@ export function MealLogView({
       }
     >
       {!into && <DayNote date={date} />}
-      {conflict && (
-        <ConflictBanner onReload={reload} onKeep={keepChoices}>
-          Auf einem anderen Gerät geändert. Deine Auswahl hier stammt vom alten Stand
-        </ConflictBanner>
-      )}
+      <UsageMeta stats={stats} today={today} />
+      {conflict && <ConflictBanner logging onReload={reload} onKeep={keepChoices} />}
       {meal.photoId && (
         <Section>
           <SavedPicture kind="meal" size="hero" photoId={meal.photoId} alt={`Foto von ${meal.name}`} />
         </Section>
       )}
-      <Section
-        title="Zutaten"
-        action={
-          excluded.size > 0 && (
-            <>
-              <Button variant="ghost" size="icon" aria-label="Zutaten wiederherstellen" onClick={restoreAll}>
-                <IconRestore className="size-5" aria-hidden />
-              </Button>
-            </>
-          )
-        }
-      >
+      <Section title="Zutaten">
         <ItemList label="Zutaten" className="border-t border-border/70">
-          {meal.items.map((it, i) =>
+          {items.map((it, i) =>
             excluded.has(i) ? null : (
               <ItemRow
                 key={i}
@@ -278,8 +276,8 @@ export function MealLogView({
                 id="meal-scale"
                 scale={factor}
                 baseGrams={baseGrams}
-                label={meal.cookedGrams ? 'Gegessen (gekocht)' : 'Gegessen gesamt'}
-                hint={meal.cookedGrams ? `Ganzes Rezept ${fmtGrams(meal.cookedGrams)} gekocht` : undefined}
+                label={cookedGrams ? 'Gegessen (gekocht)' : 'Gegessen gesamt'}
+                hint={cookedGrams ? `Ganzes Rezept ${fmtGrams(cookedGrams)} gekocht` : undefined}
                 onCommit={setFactor}
               />
             </SectionBody>

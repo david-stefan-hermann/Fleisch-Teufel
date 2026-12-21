@@ -8,6 +8,8 @@ import { ListPasteMenu } from '@/features/more/ListPasteMenu';
 import { EmptyState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { pinKey } from '@/db/pins';
+import { deleteRecord, restoreRecord } from '@/db/write';
+import { notify } from '@/lib/notify';
 import { customToFood, rowFoodAmount } from '@/foods/foodService';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -15,7 +17,8 @@ import { fmt0 } from '@/lib/format';
 
 /**
  * Mehr → Eigene Lebensmittel: pinned first, then by name (as `/meals`); swipe right copies a food at its
- * default portion and pins it by holding (no left swipe: deleting is in the editor).
+ * default portion and pins it by holding; swipe left deletes it with undo (the twin of `/meals` and
+ * `/trainings`, plan 2026-12-angleichung D1).
  */
 export function CustomFoodsPage() {
   const db = useDb();
@@ -54,6 +57,11 @@ export function CustomFoodsPage() {
             value={{ value: fmt0(get(f.nutrients, N.kcal)), unit: `kcal/100\u00a0${f.unit}` }}
             onPage
             {...swipe.food(customToFood(f), rowFoodAmount(customToFood(f)))}
+            deleteLabel={`${f.name} löschen`}
+            onDelete={async () => {
+              await deleteRecord(db, 'customFoods', f.id);
+              notify.undo(`„${f.name}“ gelöscht`, () => void restoreRecord(db, 'customFoods', f.id));
+            }}
           />
         ))}
       </ItemList>

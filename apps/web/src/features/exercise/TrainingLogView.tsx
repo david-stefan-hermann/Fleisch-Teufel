@@ -8,18 +8,19 @@ import {
   type ISODate,
   type TrainingItem,
 } from '@ft/shared';
-import { IconRestore } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
-import { Page, PageMeta, Section } from '@/components/Page';
+import { ConflictBanner } from '@/components/ConflictBanner';
+import { Page, Section } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
 import { SavedPicture } from '@/components/SavedPicture';
-import { Badge } from '@/components/ui/badge';
+import { UsageMeta } from '@/components/UsageSubtitle';
 import { Button } from '@/components/ui/button';
 import { logTrainings, type TrainingToLog } from '@/db/entries';
 import { trainingPin } from '@/db/pins';
+import { trainingFormVersion } from '@/db/trainingDraft';
 import { trainingKey } from '@/db/trainingSuggestions';
 import { useToday, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
@@ -28,14 +29,7 @@ import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { useReturnToDiary } from '@/lib/logFlow';
-import {
-  describe,
-  lastLoggedLabel,
-  missingSportsText,
-  toLog,
-  useLoadedTypeOptions,
-  type TypeOption,
-} from './training';
+import { describe, missingSportsText, toLog, useLoadedTypeOptions, type TypeOption } from './training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
 import { TrainingRow } from './TrainingRow';
 
@@ -65,8 +59,10 @@ const changed = (r: Row) =>
  * The photo stands on top as on "Meal eintragen" (`SavedPicture size="hero"`, only when there is one). The head
  * equals "Meal eintragen": one ⋯ with "Bearbeiten" (the editor) and the pin of the saved training; no
  * save item, the training is saved already (a change here is for this entry only, changing the saved
- * training is "Bearbeiten"). No meal picker: trainings have no diary meal. While an activity is left out, the restore icon in the head of "Aktivitäten"
- * brings back every left out one with its saved values; the changed values of the kept ones stay.
+ * training is "Bearbeiten"). No meal picker: trainings have no diary meal. While an activity is left out,
+ * "Wiederherstellen" in the ⋯ brings back every left out one with its saved values; the changed values of the
+ * kept ones stay. A change of the saved training on another device is taken over while nothing was changed
+ * here; after a change `ConflictBanner` asks (the twin of "Meal eintragen"; the pin is no change of it).
  */
 export function TrainingLogView({ template, date }: { template: ExerciseTemplate; date: ISODate }) {
   const options = useLoadedTypeOptions();
@@ -102,8 +98,8 @@ function TrainingLogForm({
   const missingText = missingSportsText(
     items.filter((i) => !options.some((o) => o.key === i.typeKey)).map((i) => i.typeName),
   );
-  // The activities of the saved training as this page started: what the restore icon brings back.
-  const [all] = useState<Row[]>(() =>
+  // The activities of the saved training as this page started: what "Wiederherstellen" brings back.
+  const build = (): Row[] =>
     items.flatMap((saved, index): Row[] => {
       const type = options.find((o) => o.key === saved.typeKey);
       return type
@@ -119,9 +115,40 @@ function TrainingLogForm({
             },
           ]
         : [];
-    }),
-  );
+    });
+  const [all, setAll] = useState<Row[]>(build);
   const [rows, setRows] = useState<Row[]>(all);
+  // The version of the saved training this page started from (without its pin, `trainingFormVersion`). A
+  // change on another device is taken over while nothing was changed here; after a change the banner asks.
+  const version = trainingFormVersion(template);
+  const [base, setBase] = useState(version);
+  const touched = rows.length !== all.length || rows.some(changed);
+  if (version !== base && !touched) {
+    const next = build();
+    setBase(version);
+    setAll(next);
+    setRows(next);
+  }
+  const conflict = version !== base && touched;
+  function reload() {
+    const next = build();
+    setAll(next);
+    setRows(next);
+    setOpen(0);
+    setBase(version);
+  }
+  function keepChoices() {
+    // The kept activities keep their values by position; positions the training no longer has are dropped.
+    const next = build();
+    setAll(next);
+    setRows(
+      rows.flatMap((r) => {
+        const now = next.find((n) => n.index === r.index);
+        return now ? [{ ...r, saved: now.saved, type: now.type }] : [];
+      }),
+    );
+    setBase(version);
+  }
   // An activity whose sport was deleted is left out; said once when the page opens.
   useEffect(() => {
     if (missingText) notify.error(missingText, { id: 'missing-sports' });
@@ -147,7 +174,7 @@ function TrainingLogForm({
     if (open === index) setOpen(null);
     leaveOut.remove(at, kept[at]!.type.name);
   }
-  /** The restore icon: every left out activity back at its place (saved values), the kept ones as they are. */
+  /** "Wiederherstellen" (⋯): every left out activity back at its place (saved values), the kept ones as they are. */
   function restoreAll() {
     leaveOut.restore(
       all.map((r) => kept.find((k) => k.index === r.index) ?? r),
@@ -179,6 +206,8 @@ function TrainingLogForm({
           label={`Aktionen für ${template.name}`}
           size="page"
           items={[
+            // While an activity is left out: every one back (C), as on "Meal eintragen".
+            kept.length < all.length && { kind: 'restore', label: 'Wiederherstellen', onSelect: restoreAll },
             {
               kind: 'edit',
               label: 'Bearbeiten',
@@ -199,11 +228,8 @@ function TrainingLogForm({
       }
     >
       <DayNote date={date} />
-      {stats && (
-        <PageMeta badges={<Badge variant="exercise">{fmt0(stats.count)}× eingetragen</Badge>}>
-          <span>{lastLoggedLabel(stats.lastDate, today)}</span>
-        </PageMeta>
-      )}
+      <UsageMeta stats={stats} today={today} />
+      {conflict && <ConflictBanner logging onReload={reload} onKeep={keepChoices} />}
       {template.photoId && (
         <Section>
           <SavedPicture
@@ -219,20 +245,6 @@ function TrainingLogForm({
         title="Aktivitäten"
         subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}
         meta={kept.length > 0 && <span>{fmt0(total)} kcal</span>}
-        action={
-          kept.length < all.length && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Aktivitäten wiederherstellen"
-                onClick={restoreAll}
-              >
-                <IconRestore className="size-5" aria-hidden />
-              </Button>
-            </>
-          )
-        }
       >
         <ul className="divide-y divide-border/70">
           {kept.map((r) => (

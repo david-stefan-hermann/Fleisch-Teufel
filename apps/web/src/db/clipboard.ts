@@ -503,8 +503,8 @@ export async function copyActivityToClipboard(
 }
 
 /**
- * Copies a saved training with all its activities (attached to it by `templateId`; two or more share
- * one mark, so they paste as one package). `typeOf` resolves a sport by its key; an activity whose
+ * Copies a saved training with all its activities (attached to it by `templateId`, all under one mark, so
+ * they paste as one package, also a single activity: a thing of a saved training is a package). `typeOf` resolves a sport by its key; an activity whose
  * sport is unknown on this device is left out. Null when none is left.
  */
 export async function copySavedTrainingToClipboard(
@@ -523,7 +523,7 @@ export async function copySavedTrainingToClipboard(
     return type ? [{ ...i, type, name: i.typeName }] : [];
   });
   if (items.length === 0) return null;
-  const group = items.length > 1 ? training.id : null;
+  const group = training.id;
   return putClipboard(db, {
     kind: 'training',
     name: training.name.trim().slice(0, 120),

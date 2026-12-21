@@ -398,30 +398,49 @@ type TrainingRowEntry = Pick<ExerciseEntry, 'id' | 'loggedAt'> & {
 };
 
 /**
- * Groups entries that share a `groupId` into one row at the place of its first entry (`loggedAt`
- * order). A group needs at least two entries; what is left of one (the others deleted) is a single
- * row. Titles are resolved by the app (`trainingTitle`), not here.
+ * The package an entry belongs to (plan 2026-12-angleichung, A): its `groupId`; an entry of a saved
+ * training without one (logged from a one-activity saved training by an older app version, or a free entry
+ * saved as a training on its page) is a package of its own under its entry id. A free entry has none.
+ */
+export function packageIdOf(
+  e: Pick<ExerciseEntry, 'id'> & { groupId?: string | null; templateId?: string | null },
+) {
+  return e.groupId ?? (e.templateId ? e.id : null);
+}
+
+/**
+ * Groups entries of one package (`packageIdOf`) into one row at the place of its first entry
+ * (`loggedAt` order). A thing logged from a saved training is a package however many activities it has
+ * (also one, also one left after the others were deleted); only a free entry is a single row. Titles are
+ * resolved by the app (`trainingTitle`), not here.
  */
 export function groupTrainingEntries<E extends TrainingRowEntry>(entries: readonly E[]): TrainingRow<E>[] {
   const sorted = [...entries].sort((a, b) => a.loggedAt - b.loggedAt);
   const byGroup = new Map<string, E[]>();
   for (const e of sorted) {
-    if (!e.groupId) continue;
-    const list = byGroup.get(e.groupId);
+    const id = packageIdOf(e);
+    if (!id) continue;
+    const list = byGroup.get(id);
     if (list) list.push(e);
-    else byGroup.set(e.groupId, [e]);
+    else byGroup.set(id, [e]);
   }
   const rows: TrainingRow<E>[] = [];
   const seen = new Set<string>();
   for (const e of sorted) {
-    const group = e.groupId ? byGroup.get(e.groupId) : undefined;
-    if (!group || group.length < 2) {
+    const id = packageIdOf(e);
+    if (!id) {
       rows.push({ kind: 'entry', entry: e });
       continue;
     }
-    if (seen.has(e.groupId!)) continue;
-    seen.add(e.groupId!);
-    rows.push({ kind: 'group', groupId: e.groupId!, templateId: e.templateId ?? null, entries: group });
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const group = byGroup.get(id)!;
+    rows.push({
+      kind: 'group',
+      groupId: id,
+      templateId: group.find((g) => g.templateId)?.templateId ?? null,
+      entries: group,
+    });
   }
   return rows;
 }

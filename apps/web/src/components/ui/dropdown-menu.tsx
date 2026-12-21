@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { focusBack, swallowNextClick } from '@/components/ui/focusReturn';
+import { bottomBarsInset } from '@/lib/bottomBars';
 import { cn } from '@/lib/utils';
 import { IconCheck, IconDot, IconForward } from '@/components/icons';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
@@ -37,6 +38,8 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        // Near the bottom a menu keeps the tab bar, a page footer and the home indicator free (8 px above them).
+        collisionPadding={{ bottom: bottomBarsInset() + 8, top: 8 }}
         // A finger outside closes the menu and nothing else: the click of that tap does not open the row below.
         onPointerDownOutside={(event) => {
           onPointerDownOutside?.(event);

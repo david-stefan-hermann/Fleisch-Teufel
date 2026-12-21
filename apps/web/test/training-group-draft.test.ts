@@ -553,13 +553,13 @@ describe("the package name (H4-b, the twin of a meal group's name)", () => {
 });
 
 describe('a package of one', () => {
-  it('removing down to one activity leaves a single row that still saves', async () => {
+  it('removing down to one activity keeps a package row that still saves', async () => {
     const { ids, entries, groupId } = await logPackage();
     const draft = draftFromTrainingEntries(entries);
     await saveTrainingGroupDraft(db, { ...draft, items: [draft.items[0]!] });
     const left = await trainingGroupEntries(db, groupId, DAY);
     expect(left.map((e) => e.id)).toEqual([ids[0]]);
-    expect(groupTrainingEntries(left)[0]!.kind).toBe('entry');
+    expect(groupTrainingEntries(left)[0]!.kind).toBe('group');
     // The page still edits what is left.
     const one = draftFromTrainingEntries(left);
     expect(await saveTrainingGroupDraft(db, withItem(one, 0, { minutes: 40 }))).toBe(true);

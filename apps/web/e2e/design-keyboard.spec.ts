@@ -158,8 +158,6 @@ async function smallFields(page: Page, within?: string): Promise<string[]> {
 const FIELD_DIALOGS = [
   'Uhrzeit ändern',
   'Eigener Name',
-  'Als Training speichern',
-  'Als Meal speichern',
   'Neu analysieren',
   'Pose hinzufügen',
   'Vollbild-Layer öffnen',
@@ -169,7 +167,7 @@ test.describe('at 820 px width (a tablet)', () => {
   test.use({ viewport: { width: 820, height: 1180 } });
 
   test('every text field of the gallery and its dialogs has at least 16 px text', async ({ page }) => {
-    // Seven dialogs, each opened and closed with a slow WebKit frame (`expectClosed`).
+    // Five dialogs, each opened and closed with a slow WebKit frame (`expectClosed`).
     test.setTimeout(180_000);
     await openGallery(page);
     expect(await page.locator('input, textarea').count()).toBeGreaterThan(10);

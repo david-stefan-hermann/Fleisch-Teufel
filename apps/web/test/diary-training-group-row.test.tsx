@@ -91,8 +91,10 @@ describe('diary training package row', () => {
     expect(JSON.parse(title.getAttribute('data-params')!)).toEqual({ groupId: 'g1' });
     expect(JSON.parse(title.getAttribute('data-search')!)).toEqual({ date });
     // The row itself is no button any more: the one control with a state is the toggle.
-    expect(screen.queryByRole('button', { name: /^Krafttraining · Dehnen\s*2 Aktivitäten/ })).toBeNull();
-    const toggle = screen.getByRole('button', { name: '2 Aktivitäten · 1 Std. von Krafttraining · Dehnen' });
+    expect(screen.queryByRole('button', { name: /^Krafttraining · Dehnen\s*2\sAktivitäten/ })).toBeNull();
+    const toggle = screen.getByRole('button', {
+      name: '2\u00a0Aktivitäten · 1 Std. von Krafttraining · Dehnen',
+    });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');

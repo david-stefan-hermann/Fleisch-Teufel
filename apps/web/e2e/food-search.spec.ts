@@ -21,7 +21,7 @@ async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await expect(page).toHaveURL(/\/diary-meal\?/);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   // Wait for the write to finish before any full reload (the click resolves earlier).

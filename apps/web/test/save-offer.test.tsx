@@ -1,15 +1,15 @@
 import type { MealItem, TrainingItem } from '@ft/shared';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HeadMenu, saveItems } from '@/components/HeadMenu';
 import { groupMatchesMeal, itemsMatchSaved } from '@/db/groupDraft';
 import { activitiesMatchSaved, packageMatchesTraining } from '@/db/trainingGroupDraft';
+import { openMenu } from './headMenu';
 
 /**
  * "Save" only where something is not saved yet (plan 2026-12-koepfe-ein-menue, H2): the pure "equal" helpers
  * the group page, the package page, the sport page and the AI review ask before they offer "Als … speichern"
- * or „„…“ aktualisieren“, and the two save dialogs, which preselect the update when they offer it.
+ * or „„…“ aktualisieren“, and the one save rule of `HeadMenu` (update at once, save as new with a name).
  */
 
 afterEach(cleanup);
@@ -130,47 +130,67 @@ describe('activitiesMatchSaved and packageMatchesTraining: the activities are th
   });
 });
 
-describe('both save dialogs preselect the update when they offer it', () => {
-  it('SaveMealDialog: the update first and chosen, no name field until "Als neues Meal speichern"', () => {
-    render(
-      <SaveMealDialog
-        open
-        onOpenChange={() => {}}
-        count={3}
-        defaultName="Frühstück 20.12."
-        existing={{ name: 'Bowl' }}
-        onConfirm={() => {}}
-      />,
-    );
-    const options = screen.getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual(['„Bowl“ aktualisieren', 'Als neues Meal speichern']);
-    expect(options[0]!.getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByLabelText('Name')).toBeNull();
-  });
+describe('one save rule for every place (plan 2026-12-angleichung, B)', () => {
+  const rule = (saved: { name: string } | null, equal = false) =>
+    saveItems({
+      thing: 'Meal',
+      saved,
+      equal,
+      defaultName: 'Bowl',
+      onUpdate: () => {},
+      onSaveNew: () => {},
+    });
 
-  it('SaveTrainingDialog: the same order and preselection', () => {
-    render(
-      <SaveTrainingDialog
-        open
-        onOpenChange={() => {}}
-        count={2}
-        defaultName="Training"
-        existing={{ name: 'Gym' }}
-        onConfirm={() => {}}
-      />,
-    );
-    const options = screen.getAllByRole('radio');
-    expect(options.map((o) => o.textContent)).toEqual([
-      '„Gym“ aktualisieren',
-      'Als neues Training speichern',
+  it('attached and different: update at once, then save as new with a name', () => {
+    const items = rule({ name: 'Frühstück' });
+    expect(items.map((i) => i.kind === 'save' && i.label)).toEqual([
+      '„Frühstück“ aktualisieren',
+      'Als neues Meal speichern',
     ]);
-    expect(options[0]!.getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(items[0]!.kind !== 'pin' && items[0]!.dialog).toBeFalsy();
+    expect(items[1]!.kind !== 'pin' && typeof items[1]!.dialog).toBe('function');
   });
 
-  it('without a saved one both ask only for the name', () => {
-    render(<SaveMealDialog open onOpenChange={() => {}} count={1} defaultName="Bowl" onConfirm={() => {}} />);
-    expect(screen.queryAllByRole('radio')).toEqual([]);
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Bowl');
+  it('not attached: one item that asks the name; attached and equal: none', () => {
+    expect(rule(null).map((i) => i.kind !== 'pin' && i.label)).toEqual(['Als Meal speichern']);
+    expect(rule({ name: 'Frühstück' }, true)).toEqual([]);
+    expect(
+      saveItems({ thing: 'Training', saved: null, defaultName: 'X', onSaveNew: () => {} }).map(
+        (i) => i.kind !== 'pin' && i.label,
+      ),
+    ).toEqual(['Als Training speichern']);
+  });
+
+  it('in the menu: the update acts without a dialog, save as new asks only the name', async () => {
+    const onUpdate = vi.fn();
+    const onSaveNew = vi.fn();
+    render(
+      <HeadMenu
+        label="Aktionen"
+        items={[
+          {
+            kind: 'save',
+            save: { thing: 'Training', saved: { name: 'Gym' }, defaultName: 'Laufen', onUpdate, onSaveNew },
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(within(await openMenu(document.body, 'Aktionen')).getByText('„Gym“ aktualisieren'));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.click(
+      within(await openMenu(document.body, 'Aktionen')).getByText('Als neues Training speichern'),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading').textContent).toBe('Training speichern');
+    // No sentence, no choice: only the name.
+    expect(dialog.querySelector('[data-slot="dialog-description"]')).toBeNull();
+    expect(within(dialog).queryAllByRole('radio')).toEqual([]);
+    const field = within(dialog).getByLabelText('Name') as HTMLInputElement;
+    expect(field.value).toBe('Laufen');
+    fireEvent.change(field, { target: { value: 'Lauf-Runde' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Training speichern' }));
+    await waitFor(() => expect(onSaveNew).toHaveBeenCalledWith('Lauf-Runde'));
   });
 });

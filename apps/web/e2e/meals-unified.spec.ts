@@ -33,7 +33,7 @@ async function mealMenu(page: Page, meal: string, item: string) {
 }
 
 async function saveMealDialog(page: Page, name: string) {
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText(`„${name}“ gespeichert`)).toBeVisible();
@@ -99,9 +99,7 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
   // Save today's Mittagessen as a meal: every ingredient on its own.
   await shiftDay(page, 1);
   await mealMenu(page, 'Mittagessen', 'Als Meal speichern');
-  await expect(page.getByRole('dialog', { name: 'Als Meal speichern' })).toContainText(
-    'Alle 3 Zutaten werden einzeln',
-  );
+  await expect(page.getByRole('dialog', { name: 'Meal speichern' }).getByLabel('Name')).toBeVisible();
   await saveMealDialog(page, 'Mittag komplett');
 
   // Delete the meal, then undo.
@@ -259,7 +257,7 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-group\//);
   await pickFromPage(page, 'Als Meal speichern', { how: 'tap' });
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await expect(dialog.getByRole('radio')).toHaveCount(0);
   await expect(dialog.getByLabel('Name')).toHaveValue('Reis mit Hähnchen');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
@@ -270,14 +268,11 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await page.getByLabel('Menge', { exact: true }).first().fill('100');
   // Attached to a live saved meal: the head icon says it updates that meal (plan D3).
+  // The update acts at once and keeps the meal's name (plan 2026-12-angleichung, B); "Als neues Meal
+  // speichern" stands beside it.
+  expect(await pageMenuItems(page)).toContain('Als neues Meal speichern');
   await pickFromPage(page, '„Reis mit Hähnchen“ aktualisieren', { how: 'tap' });
-  await expect(dialog).toContainText('Übernimmt auch deine Änderungen');
-  // The update is preselected and keeps the meal's name (the twin of the training dialog, plan
-  // 2026-12-koepfe-ein-menue, H2).
-  await expect(dialog.getByRole('radio', { name: '„Reis mit Hähnchen“ aktualisieren' })).toBeChecked();
-  await expect(dialog).toContainText('Bereits eingetragene Tage bleiben');
-  await expect(dialog.getByLabel('Name')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Meal speichern' }).click();
+  await expect(dialog).toHaveCount(0);
   // The toast of the first save may still show: the last one is this update's.
   await expect(page.getByText('„Reis mit Hähnchen“ gespeichert').last()).toBeVisible();
   await expect(page).not.toHaveURL(/\/diary-group\//);

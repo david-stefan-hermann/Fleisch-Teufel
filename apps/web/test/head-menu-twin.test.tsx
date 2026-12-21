@@ -390,14 +390,17 @@ describe('one ⋯ for the diary heads', () => {
     expect(toasts.undo).toEqual([]);
   });
 
-  it('save: the twin dialogs with the count line, then a success toast; the entries stay', async () => {
+  it('save: the twin name dialogs (name only, no sentence), then a success toast; the entries stay', async () => {
     await fillDays();
     await renderAt('/');
     const before = await sessionDb.exerciseEntries.toArray();
 
     fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Als Meal speichern'));
     let dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/^1 Zutat wird/)).toBeTruthy();
+    expect(within(dialog).queryByText(/wird|werden/)).toBeNull();
+    expect((within(dialog).getByRole('textbox') as HTMLInputElement).value).toBe(
+      `${shownMeals[0]!.name} 10.12.2026`,
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Meal speichern' }));
     await waitFor(() => expect(toasts.success).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -406,10 +409,7 @@ describe('one ⋯ for the diary heads', () => {
       within(await openMenu(trainingCard(), TRAINING_MENU)).getByText('Als Training speichern'),
     );
     dialog = await screen.findByRole('dialog');
-    // Three activities: the package taken apart.
-    expect(
-      within(dialog).getByText('Alle 3 Aktivitäten werden als wiederverwendbares Training gespeichert.'),
-    ).toBeTruthy();
+    expect(within(dialog).queryByText(/wird|werden/)).toBeNull();
     expect((within(dialog).getByRole('textbox') as HTMLInputElement).value).toBe('Training 10.12.2026');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Training speichern' }));
     await waitFor(() => expect(toasts.success).toHaveLength(2));

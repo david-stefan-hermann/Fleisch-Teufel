@@ -389,7 +389,7 @@ test('a finger changes the order inside a meal (single and group), undo; a move 
   await page.goto('/');
   await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
   await dialog.getByLabel('Name').fill('Bowl');
   await dialog.getByRole('button', { name: 'Meal speichern' }).click();
   await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();

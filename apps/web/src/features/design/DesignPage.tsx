@@ -1,4 +1,4 @@
-import { UsageSubtitle } from '@/components/UsageSubtitle';
+import { UsageMeta, UsageSubtitle } from '@/components/UsageSubtitle';
 import { N, planFromPreset, targetsForDate, type MacroPlan } from '@ft/shared';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
@@ -36,8 +36,6 @@ import { CopyField } from '@/components/CopyField';
 import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
-import { SaveMealDialog } from '@/components/SaveMealDialog';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
 import { Stepper } from '@/components/Stepper';
@@ -170,7 +168,6 @@ const {
   IconOnline,
   IconRefresh,
   IconRemove,
-  IconRestore,
   IconSaveForReuse,
   IconSaved,
   IconShare,
@@ -394,16 +391,7 @@ export function DesignPage() {
     notify.undo(`„${r}“ entfernt`, () => setRows(before));
   };
   const [dialog, setDialog] = useState<
-    | 'form'
-    | 'confirm'
-    | 'record'
-    | 'name'
-    | 'saveMeal'
-    | 'saveTraining'
-    | 'reanalyze'
-    | 'discard'
-    | 'discardInvalid'
-    | null
+    'form' | 'confirm' | 'record' | 'name' | 'reanalyze' | 'discard' | 'discardInvalid' | null
   >(null);
   const [redoHint, setRedoHint] = useState('');
   const [compact, setCompact] = useState<number | null>(12.5);
@@ -1287,15 +1275,11 @@ export function DesignPage() {
                 { kind: 'copy', label: 'Kopieren', onSelect: () => notifyCopied('Kuchen bei Oma') },
                 {
                   kind: 'save',
-                  label: 'Als Meal speichern',
-                  dialog: (state) => (
-                    <SaveMealDialog
-                      {...state}
-                      count={4}
-                      defaultName="Kuchen bei Oma"
-                      onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-                    />
-                  ),
+                  save: {
+                    thing: 'Meal',
+                    defaultName: 'Kuchen bei Oma',
+                    onSaveNew: (name) => void notify.success(`„${name}“ gespeichert`),
+                  },
                 },
                 {
                   kind: 'paste',
@@ -1404,24 +1388,6 @@ export function DesignPage() {
               </RowAction>
             }
           />
-        </ItemList>
-      </Section>
-
-      <Section
-        title="Zutaten"
-        action={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zutaten wiederherstellen"
-            onClick={() => notify.undo('Zutaten wiederhergestellt', () => undefined)}
-          >
-            <IconRestore className="size-5" aria-hidden />
-          </Button>
-        }
-      >
-        <ItemList label="Beispiel Wiederherstellen">
-          <ItemRow title="Haferflocken" subtitle="IconRestore: weggelassene Teile zurückholen" />
         </ItemList>
       </Section>
 
@@ -1786,6 +1752,12 @@ export function DesignPage() {
               value={{ value: '380', unit: 'kcal', tone: 'exercise' }}
             />
           </ItemList>
+        </Piece>
+        <Piece
+          name="UsageMeta"
+          use="wie oft eingetragen und wann zuletzt: oben auf „Meal eintragen“ und „Training eintragen“, als PageMeta"
+        >
+          <UsageMeta stats={{ count: 4, lastDate: '2026-12-18' }} today="2026-12-21" />
         </Piece>
         <Piece name="ItemRow select" use="Auswahl: Haken vor dem Bild, die Zeile schaltet, Wischen ruht">
           <div className="mb-2 flex justify-end">
@@ -2529,7 +2501,7 @@ export function DesignPage() {
       <Section title="Menüs">
         <Piece
           name="HeadMenu"
-          use="das eine ⋯ eines Kopfes ab zwei Aktionen: feste Reihenfolge, Löschen rot zuletzt, Anpinnen als Eintrag, die Zwischenablage als Gruppe oben"
+          use="das eine ⋯ eines Kopfes ab zwei Aktionen: feste Reihenfolge, Löschen rot zuletzt, Anpinnen als Eintrag, die Zwischenablage als Gruppe nach den Einträgen"
         >
           <div className="flex items-center gap-1">
             <HeadMenu
@@ -2547,15 +2519,11 @@ export function DesignPage() {
                   },
                   {
                     kind: 'save',
-                    label: 'Als Meal speichern',
-                    dialog: (state) => (
-                      <SaveMealDialog
-                        {...state}
-                        count={3}
-                        defaultName="Quark-Bowl"
-                        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-                      />
-                    ),
+                    save: {
+                      thing: 'Meal',
+                      defaultName: 'Quark-Bowl',
+                      onSaveNew: (name) => void notify.success(`„${name}“ gespeichert`),
+                    },
                   },
                 ],
               }}
@@ -2578,19 +2546,21 @@ export function DesignPage() {
                 },
                 { kind: 'pin', pin: demoPin('Haferflocken') },
                 { kind: 'edit', label: 'Bearbeiten', onSelect: () => notify.success('Bearbeiten') },
+                // The save rule: attached and different, "„…“ aktualisieren" at once and "Als neues Meal speichern".
                 {
                   kind: 'save',
-                  label: '„Frühstück“ aktualisieren',
-                  icon: IconSaved,
-                  dialog: (state) => (
-                    <SaveMealDialog
-                      {...state}
-                      count={2}
-                      defaultName="Frühstück"
-                      existing={{ name: 'Frühstück' }}
-                      onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-                    />
-                  ),
+                  save: {
+                    thing: 'Meal',
+                    saved: { name: 'Frühstück' },
+                    defaultName: 'Frühstück',
+                    onUpdate: () => void notify.success('„Frühstück“ gespeichert'),
+                    onSaveNew: (name) => void notify.success(`„${name}“ gespeichert`),
+                  },
+                },
+                {
+                  kind: 'restore',
+                  label: 'Wiederherstellen',
+                  onSelect: () => notify.undo('Zutaten wiederhergestellt', () => {}),
                 },
                 { kind: 'refresh', label: 'Neu analysieren', onSelect: () => notify.success('Analysiert') },
               ]}
@@ -2824,19 +2794,6 @@ export function DesignPage() {
             Eigener Name
           </Button>
         </Piece>
-        <Piece name="SaveMealDialog" use="Als Meal speichern: neu oder aktualisieren (ChoiceList), Name">
-          <Button variant="outline" onClick={() => setDialog('saveMeal')}>
-            Als Meal speichern
-          </Button>
-        </Piece>
-        <Piece
-          name="SaveTrainingDialog"
-          use="Als Training speichern, der Zwilling von SaveMealDialog: aktualisieren oder neu, Name"
-        >
-          <Button variant="outline" onClick={() => setDialog('saveTraining')}>
-            Als Training speichern
-          </Button>
-        </Piece>
         <Piece name="ReanalyzeDialog" use="Neu analysieren? mit Folge und optionalem Hinweis">
           <Button variant="outline" onClick={() => setDialog('reanalyze')}>
             Neu analysieren
@@ -3013,26 +2970,9 @@ export function DesignPage() {
         defaultName="Spätstück"
         onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
       />
-      <SaveTrainingDialog
-        open={dialog === 'saveTraining'}
-        onOpenChange={(o) => !o && setDialog(null)}
-        count={2}
-        defaultName="Training 20.12."
-        existing={{ name: 'Beintag' }}
-        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-      />
-      <SaveMealDialog
-        open={dialog === 'saveMeal'}
-        onOpenChange={(o) => !o && setDialog(null)}
-        count={3}
-        defaultName="Bowl"
-        existing={{ name: 'Müsli-Frühstück' }}
-        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
-      />
       <ReanalyzeDialog
         open={dialog === 'reanalyze'}
         onOpenChange={(o) => !o && setDialog(null)}
-        description="Das Ergebnis ersetzt die Zutaten dieses Eintrags."
         hint={{ value: redoHint, onChange: setRedoHint }}
         onConfirm={() => setDialog(null)}
       />

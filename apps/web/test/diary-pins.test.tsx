@@ -298,18 +298,21 @@ describe('diary training rows pin for the search', () => {
     expect((await db.pins.get(pinId('sport', 'strength')))?.deleted).toBe(false);
   });
 
-  it('a training of a saved training shows its picture and pins that training (its field)', async () => {
+  it('a saved training logged with one activity is a package row: its picture, it pins that training', async () => {
     const templateId = await saveTraining(db, {
       name: 'Beine',
       items: [
         { typeKey: 'strength', typeName: 'Krafttraining', minutes: 45, intensity: 'moderate', note: null },
       ],
     });
+    // Without a package id, as entries logged before packages had one.
     const [id] = await logTrainings(db, DATE, [row(STRENGTH, { templateId })]);
     await renderPage(<LiveTraining />, '„Beine“ anpinnen');
-    expect(rowOf(id!).querySelector('svg.lucide-dumbbell')).toBeTruthy();
+    const li = () => document.querySelector(`li[data-rows~="${id}"]`) as HTMLElement;
+    expect(li().querySelector('svg.lucide-dumbbell')).toBeTruthy();
+    expect(within(li()).getByRole('button', { name: /^1\sAktivität/ })).toBeTruthy();
     await tap(pinButton('Beine'));
-    await waitFor(() => expect(markIn(rowOf(id!))).toBeTruthy());
+    await waitFor(() => expect(markIn(li())).toBeTruthy());
     expect((await db.exerciseTemplates.get(templateId))?.pinned).toBe(true);
     expect(await db.pins.count()).toBe(0);
   });
@@ -341,7 +344,7 @@ describe('diary training rows pin for the search', () => {
     await waitFor(() => expect(markIn(li())).toBeTruthy());
     expect(li().querySelector('svg.lucide-dumbbell')).toBeTruthy();
 
-    fireEvent.click(within(li()).getByRole('button', { name: /^2 Aktivitäten/ }));
+    fireEvent.click(within(li()).getByRole('button', { name: /^2\sAktivitäten/ }));
     const parts = screen.getByRole('list', { name: 'Aktivitäten von Push Day' });
     expect(within(parts).getByRole('button', { name: '„Laufen“ anpinnen' })).toBeTruthy();
     await act(async () => fireEvent.click(within(parts).getByRole('button', { name: '„Laufen“ anpinnen' })));

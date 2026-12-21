@@ -41,7 +41,7 @@ import { StepsRow } from '@/features/steps/StepsRow';
 import { useDayExercises, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0 } from '@/lib/format';
+import { fmt0, fmtActivities } from '@/lib/format';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { useStepsRefreshAvailable } from '@/lib/steps';
 import { cn } from '@/lib/utils';
@@ -284,9 +284,7 @@ export function trainingGroupTitle(
 
 /** "2 Aktivitäten · 1 Std. 15 Min.". */
 export const activitiesLabel = (entries: readonly Pick<ExerciseEntry, 'minutes'>[]) =>
-  `${fmt0(entries.length)} ${entries.length === 1 ? 'Aktivität' : 'Aktivitäten'} · ${formatDuration(
-    entries.reduce((s, e) => s + e.minutes, 0),
-  )}`;
+  `${fmtActivities(entries.length)} · ${formatDuration(entries.reduce((s, e) => s + e.minutes, 0))}`;
 
 /** A single training row: the link to its entry page. */
 function EntryLink({ entry, children }: { entry: ExerciseEntry; children: ReactNode }) {

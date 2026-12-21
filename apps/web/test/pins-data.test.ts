@@ -162,7 +162,8 @@ describe('copying from lists', () => {
       80,
     ))!;
     expect(one.parts).toHaveLength(1);
-    expect(one.parts[0]!.group).toBeNull();
+    // One activity left is still a package of the saved training.
+    expect(one.parts[0]!.group).toBe('t1');
     expect(await copySavedTrainingToClipboard(d, t, () => undefined, 80)).toBeNull();
   });
 });

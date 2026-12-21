@@ -107,7 +107,14 @@ const training = (
  * Both rows; `saved`: the meal group comes from the saved meal "Bowl", the package from the saved
  * training "Krafttraining · Dehnen" (same titles), both exist and are pinned.
  */
-async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
+async function renderBoth({
+  saved = false,
+  one,
+}: {
+  saved?: boolean;
+  /** One part each: `one` as logged today, `legacy` a training without a package id (only its template). */
+  one?: 'one' | 'legacy';
+} = {}) {
   const mealId = saved ? 'meal-bowl' : null;
   const templateId = saved ? 'tpl-push' : null;
   if (saved) {
@@ -145,7 +152,9 @@ async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
         <div data-testid="meal">
           <SortableDndContext>
             <DiaryRows
-              entries={[food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]}
+              entries={
+                one ? [food('a', 'Reis', mealId)] : [food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]
+              }
               date={DATE}
               meal={1}
               mealId="m1"
@@ -155,10 +164,16 @@ async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
         <div data-testid="training">
           <ExerciseCard
             date={DATE}
-            exercises={[
-              training('x', 'Krafttraining', 'strength', 45, 1, templateId),
-              training('y', 'Dehnen', 'stretching', 15, 2, templateId),
-            ]}
+            exercises={
+              one === 'legacy'
+                ? [{ ...training('x', 'Krafttraining', 'strength', 45, 1, 'tpl-push'), groupId: null }]
+                : one
+                  ? [training('x', 'Krafttraining', 'strength', 45, 1, templateId)]
+                  : [
+                      training('x', 'Krafttraining', 'strength', 45, 1, templateId),
+                      training('y', 'Dehnen', 'stretching', 15, 2, templateId),
+                    ]
+            }
             clipboard={null}
           />
         </div>
@@ -179,7 +194,7 @@ async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
   });
   render(<RouterProvider router={router} />);
   await router.load();
-  await screen.findByRole('link', { name: 'Bowl' });
+  await screen.findByRole('link', { name: /^Bowl/ });
   return router;
 }
 
@@ -247,6 +262,38 @@ describe('the twin group rows (meal group and training package)', () => {
 
     fireEvent.click(link);
     await screen.findByText(twin.page.replace(/\/[^/]+\?.*$/, '/$groupId'));
+  });
+
+  it('one part is still a group: both rows keep the parts toggle and open the group or package page', async () => {
+    // Plan 2026-12-angleichung, A: logged from a saved meal or training, a group however many parts.
+    const router = await renderBoth({ one: 'one' });
+    const seen = [];
+    for (const [side, twin] of [
+      ['meal', MEAL],
+      ['training', TRAINING],
+    ] as const) {
+      const box = screen.getByTestId(side);
+      const link = within(box).getByRole('link', { name: twin.title === 'Bowl' ? 'Bowl' : 'Krafttraining' });
+      const toggle = within(link.closest('li')!)
+        .getAllByRole('button')
+        .find((b) => b.hasAttribute('aria-expanded'))!;
+      seen.push({ href: link.getAttribute('href'), toggle: toggle.textContent?.replace(/ ·.*$/, '').trim() });
+    }
+    expect(seen).toEqual([
+      { href: MEAL.page, toggle: '1\u00a0Zutat' },
+      { href: `/diary-training/tg?date=${DATE}`, toggle: '1\u00a0Aktivität' },
+    ]);
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('a training logged from a saved training before packages had an id opens the package page', async () => {
+    await renderBoth({ one: 'legacy', saved: true });
+    // Titled by its saved training, as a package logged today.
+    const link = await within(screen.getByTestId('training')).findByRole('link', {
+      name: /^Krafttraining · Dehnen(, angepinnt)?$/,
+    });
+    // Its package id is its entry id (`packageIdOf`).
+    expect(link.getAttribute('href')).toBe(`/diary-training/x?date=${DATE}`);
   });
 
   it('both rows have the same head, toggle and part classes (76 px head, 48 px parts)', async () => {

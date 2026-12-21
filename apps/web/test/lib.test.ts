@@ -4,6 +4,7 @@ import {
   fmtDayLongYear,
   fmtFixed,
   fmtGrams,
+  fmtActivities,
   fmtIngredients,
   fmtPercent,
   fmtRelativeDay,
@@ -78,6 +79,8 @@ describe('format', () => {
     expect(fmtPercent(1.2)).toBe('120\u00a0%');
     expect(fmtIngredients(1)).toBe('1\u00a0Zutat');
     expect(fmtIngredients(3)).toBe('3\u00a0Zutaten');
+    expect(fmtActivities(1)).toBe('1\u00a0Aktivität');
+    expect(fmtActivities(3)).toBe('3\u00a0Aktivitäten');
     expect(fmtPercent(0.25)).toBe('25\u00a0%');
     expect(NO_VALUE).toBe('\u2013');
   });

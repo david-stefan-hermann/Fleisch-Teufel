@@ -2,7 +2,6 @@ import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { notify, notifyCopied } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
-import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { copyTrainingToClipboard, type TrainingClipboard, type TrainingPart } from '@/db/clipboard';
 import { MAX_TRAINING_ITEMS, saveTrainingFromEntries, trainingItemsFromEntries } from '@/db/entries';
 import { fmtDate } from '@/lib/format';
@@ -68,20 +67,17 @@ export function TrainingCardMenu({
         },
         filled && {
           kind: 'save',
-          label: 'Als Training speichern',
-          // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
-          disabled: count > MAX_TRAINING_ITEMS,
-          dialog: (state) => (
-            <SaveTrainingDialog
-              {...state}
-              count={count}
-              defaultName={name}
-              onConfirm={async (saveAs) => {
-                await saveTrainingFromEntries(db, saveAs, trainings);
-                notify.success(`„${saveAs}“ gespeichert`);
-              }}
-            />
-          ),
+          save: {
+            thing: 'Training',
+            defaultName: name,
+            maxLength: 80,
+            // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
+            disabled: count > MAX_TRAINING_ITEMS,
+            onSaveNew: async (saveAs) => {
+              await saveTrainingFromEntries(db, saveAs, trainings);
+              notify.success(`„${saveAs}“ gespeichert`);
+            },
+          },
         },
         filled && {
           kind: 'destructive',

@@ -225,7 +225,7 @@ export const DIALOG_CASES: DialogCase[] = [
     open: async (page) => {
       await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
       await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
-      return openDialog(page, 'Als Meal speichern');
+      return openDialog(page, 'Meal speichern');
     },
   },
   {

@@ -294,7 +294,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    fireEvent.click(await headItem('Training löschen'));
+    fireEvent.click(await headItem('Eintrag löschen'));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
     expect(navigate.mock.calls[0]![0]).toMatchObject({ to: '/', search: { date: DAY } });
     expect(undos.map((u) => u.message)).toEqual(['„Push Day“ gelöscht']);
@@ -305,7 +305,7 @@ describe('DiaryTrainingPage', () => {
     });
   });
 
-  it('updates the saved training from the page ("„…“ aktualisieren" preselected)', async () => {
+  it('updates the saved training from the page at once ("„…“ aktualisieren", no dialog)', async () => {
     await weigh(DAY, 80);
     const { templateId } = await seedPackage();
     render(<DiaryTrainingPage />);
@@ -313,13 +313,8 @@ describe('DiaryTrainingPage', () => {
     typeMinutes('60');
     await settle();
     fireEvent.click(await headItem('„Push Day“ aktualisieren'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('radio', { name: '„Push Day“ aktualisieren' })).toHaveProperty(
-      'ariaChecked',
-      'true',
-    );
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Training speichern' }));
     await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(screen.queryByRole('dialog')).toBeNull();
     const template = (await db.exerciseTemplates.get(templateId))!;
     expect(template.name).toBe('Push Day');
     expect(template.minutes).toBe(60);
@@ -333,13 +328,20 @@ describe('DiaryTrainingPage', () => {
     // Equal to its saved training: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
     await screen.findByRole('heading', { level: 1, name: 'Push Day' });
     await settle();
-    expect((await headItems()).map((i) => i.text)).toEqual(['Anpinnen', undefined, 'Training löschen']);
-    // A changed duration differs: the update is offered (preselected), a new one is the second way.
+    expect((await headItems()).map((i) => i.text)).toEqual(['Anpinnen', undefined, 'Eintrag löschen']);
+    // A changed duration differs: the update and, as its own item, a new one with a name (B).
     typeMinutes('50');
     await settle();
-    fireEvent.click(await headItem('„Push Day“ aktualisieren'));
+    expect((await headItems()).map((i) => i.text)).toEqual([
+      '„Push Day“ aktualisieren',
+      'Als neues Training speichern',
+      'Anpinnen',
+      undefined,
+      'Eintrag löschen',
+    ]);
+    fireEvent.click(await headItem('Als neues Training speichern'));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Als neues Training speichern' }));
+    expect(within(dialog).queryByRole('radio')).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Push Day kurz' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Training speichern' }));
     await waitFor(() => expect(navigate).toHaveBeenCalled());

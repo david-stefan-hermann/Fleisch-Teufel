@@ -14,7 +14,7 @@ import {
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconAi, IconCamera, IconEdit, IconSaved } from '@/components/icons';
+import { IconAdd, IconAi, IconCamera, IconEdit } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { DashedAddButton, TextLink } from '@/components/tappable';
@@ -29,7 +29,6 @@ import { NameTitle } from '@/components/NameTitle';
 import { Footnote } from '@/components/Footnote';
 import { HintField } from '@/components/HintField';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
-import { SaveMealDialog, type SaveMealMode } from '@/components/SaveMealDialog';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
 import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
@@ -229,7 +228,7 @@ export function ResultEditor({
    * gives it the current ingredients and keeps its name (as the group page), "Als neues Meal speichern"
    * makes another one.
    */
-  async function saveAsMeal(newName: string, mode: SaveMealMode) {
+  async function saveAsMeal(newName: string, mode: 'new' | 'update') {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
     let id = await liveSavedMealId();
     if (id && mode === 'update') {
@@ -321,22 +320,18 @@ export function ResultEditor({
                 // Changed ingredients would be lost: ask first, else analyse at once.
                 onSelect: () => (draftChanged({ ...item, draft }) ? setAskRedo(true) : redo()),
               },
-              // Attached to a live saved meal: "„…“ aktualisieren" while it differs, nothing while it equals
-              // it, else "Als Meal speichern" (as the group page).
-              !isSaved && {
+              // The save rule of every page (B): update and save as new, one, or none while it equals its meal.
+              {
                 kind: 'save',
-                label: savedMealId && savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern',
-                icon: savedMealId ? IconSaved : undefined,
-                disabled: busy || resolved.length === 0,
-                dialog: (state) => (
-                  <SaveMealDialog
-                    {...state}
-                    count={resolved.length}
-                    defaultName={name}
-                    existing={savedMealId && savedMeal ? { name: savedMeal.name } : null}
-                    onConfirm={saveAsMeal}
-                  />
-                ),
+                save: {
+                  thing: 'Meal',
+                  saved: savedMealId && savedMeal ? { name: savedMeal.name } : null,
+                  equal: isSaved,
+                  defaultName: name,
+                  disabled: busy || resolved.length === 0,
+                  onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
+                  onSaveNew: (newName) => saveAsMeal(newName, 'new'),
+                },
               },
             ]}
           />
@@ -495,12 +490,7 @@ export function ResultEditor({
           </SectionBody>
         </Section>
       </div>
-      <ReanalyzeDialog
-        open={askRedo}
-        onOpenChange={setAskRedo}
-        description="Deine Änderungen an den Zutaten gehen verloren."
-        onConfirm={() => void redo()}
-      />
+      <ReanalyzeDialog open={askRedo} onOpenChange={setAskRedo} onConfirm={() => void redo()} />
     </Page>
   );
 }

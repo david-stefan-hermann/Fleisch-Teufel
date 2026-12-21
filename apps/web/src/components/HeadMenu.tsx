@@ -1,5 +1,6 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { Fragment, useState, type ReactNode } from 'react';
+import { NameDialog } from '@/components/NameDialog';
 import {
   IconAdd,
   IconCopy,
@@ -10,6 +11,8 @@ import {
   IconPaste,
   IconPinned,
   IconReanalyze,
+  IconRestore,
+  IconSaved,
   IconSaveForReuse,
   IconUnpin,
   type IconType,
@@ -28,12 +31,14 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
  * The kinds of a head menu in their one order (plan 2026-12-koepfe-ein-menue, H1): whatever order a caller
- * passes, the menu shows them like this, the destructive ones last after a separator.
+ * passes, the menu shows them like this, the destructive ones last after a separator. `restore` brings back
+ * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in.
  */
 export const HEAD_MENU_ORDER = [
   'add',
   'yesterday',
   'paste',
+  'restore',
   'refresh',
   'edit',
   'copy',
@@ -49,6 +54,7 @@ const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
   add: IconAdd,
   yesterday: IconHistory,
   paste: IconPaste,
+  restore: IconRestore,
   refresh: IconReanalyze,
   edit: IconEdit,
   copy: IconCopy,
@@ -56,7 +62,7 @@ const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
   destructive: IconDelete,
 };
 
-/** The state a dialog of an item gets from the menu (`SaveMealDialog`, `ReanalyzeDialog`, `ConfirmDialog`). */
+/** The state a dialog of an item gets from the menu (`NameDialog`, `ReanalyzeDialog`, `ConfirmDialog`). */
 export interface HeadMenuDialogState {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -86,9 +92,20 @@ interface PinItem {
   disabled?: boolean;
 }
 
-export type HeadMenuItem = ActionItem | PinItem;
+/**
+ * The save rule of a page (plan 2026-12-angleichung, B) as one item: the menu turns it into two items, one
+ * or none (`saveItems`).
+ */
+interface SaveRuleItem {
+  kind: 'save';
+  save: SaveRule;
+}
 
-/** A labelled group at the top of a menu (the clipboard of the diary head: "Kopiert", its name, its actions). */
+export type HeadMenuItem = ActionItem | PinItem | SaveRuleItem;
+/** An item the menu draws: a save rule is turned into its items first. */
+type DrawnItem = ActionItem | PinItem;
+
+/** A labelled group of a menu, after its plain items (the clipboard of the diary head: "Kopiert", its name, its actions). */
 export interface HeadMenuGroup {
   overline: string;
   title: string;
@@ -96,10 +113,11 @@ export interface HeadMenuGroup {
   items: (HeadMenuItem | false | null | undefined)[];
 }
 
-/** The items in the kind order (stable inside a kind), without the left out ones. */
-export function orderHeadItems(items: readonly (HeadMenuItem | false | null | undefined)[]): HeadMenuItem[] {
+/** The items in the kind order (stable inside a kind), without the left out ones, save rules turned into items. */
+export function orderHeadItems(items: readonly (HeadMenuItem | false | null | undefined)[]): DrawnItem[] {
   return items
     .filter((i): i is HeadMenuItem => !!i)
+    .flatMap((i): DrawnItem[] => ('save' in i ? saveItems(i.save) : [i]))
     .map((item, at) => ({ item, at }))
     .sort(
       (a, b) => HEAD_MENU_ORDER.indexOf(a.item.kind) - HEAD_MENU_ORDER.indexOf(b.item.kind) || a.at - b.at,
@@ -142,7 +160,7 @@ export function HeadMenu({
   const grouped = group ? orderHeadItems(group.items) : [];
   // A key per item by its kind and place among its kind, never by its words: a save item that turns from
   // "„…“ aktualisieren" into "Als Meal speichern" while its dialog is open keeps that dialog open.
-  const keys = new Map<HeadMenuItem, string>();
+  const keys = new Map<DrawnItem, string>();
   const seen = new Map<HeadMenuKind, number>();
   for (const item of [...grouped, ...main]) {
     const n = seen.get(item.kind) ?? 0;
@@ -153,11 +171,11 @@ export function HeadMenu({
   // so the dialog never opens by itself when the item comes back.
   if (openDialog !== null && ![...keys.values()].includes(openDialog)) setOpenDialog(null);
   if (main.length === 0 && grouped.length === 0) return null;
-  const itemKey = (item: HeadMenuItem) => keys.get(item)!;
+  const itemKey = (item: DrawnItem) => keys.get(item)!;
   const plain = main.filter((i) => i.kind !== 'destructive');
   const destructive = main.filter((i) => i.kind === 'destructive');
 
-  const row = (item: HeadMenuItem) => {
+  const row = (item: DrawnItem) => {
     const key = itemKey(item);
     if (item.kind === 'pin') {
       const Icon = item.pin.pinned ? IconUnpin : IconPinned;
@@ -215,18 +233,19 @@ export function HeadMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {plain.map(row)}
+          {/* The group after the plain items (plan 2026-12-angleichung, E), so a red item of it stays last. */}
           {group && grouped.length > 0 && (
             <>
+              {plain.length > 0 && <DropdownMenuSeparator />}
               <DropdownMenuLabel overline={group.overline} subtitle={group.subtitle}>
                 {group.title}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {grouped.map(row)}
-              {main.length > 0 && <DropdownMenuSeparator />}
             </>
           )}
-          {plain.map(row)}
-          {plain.length > 0 && destructive.length > 0 && <DropdownMenuSeparator />}
+          {(plain.length > 0 || grouped.length > 0) && destructive.length > 0 && <DropdownMenuSeparator />}
           {destructive.map(row)}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -242,4 +261,59 @@ export function HeadMenu({
       )}
     </>
   );
+}
+
+/**
+ * The save items of a page (plan 2026-12-angleichung, B; an item `{ kind: 'save', save }` of `HeadMenu`), one rule for every place of the save family (the
+ * diary group page, the package page, the sport page, the AI review, the diary card menus, the clipboard):
+ * attached to a live saved meal or training (`saved`) and different from it, two items, „„<Name>“
+ * aktualisieren“ (`IconSaved`, acts at once through `onUpdate`, which toasts) and "Als neues … speichern";
+ * not attached, one item "Als … speichern"; attached and `equal`, none. Saving as new asks only the name
+ * (`NameDialog` "Meal speichern" / "Training speichern", prefilled with `defaultName`) and calls `onSaveNew`.
+ */
+export interface SaveRule {
+  thing: 'Meal' | 'Training';
+  /** The live saved meal or training the page's thing is attached to, else null. */
+  saved?: { name: string } | null;
+  /** The thing equals its saved one: nothing to save. */
+  equal?: boolean;
+  defaultName: string;
+  maxLength?: number;
+  /** Waits for something (no part left, a running action). */
+  disabled?: boolean;
+  onUpdate?: () => unknown;
+  onSaveNew: (name: string) => Promise<void> | void;
+}
+
+export function saveItems({
+  thing,
+  saved,
+  equal = false,
+  defaultName,
+  maxLength,
+  disabled,
+  onUpdate,
+  onSaveNew,
+}: SaveRule): DrawnItem[] {
+  if (saved && equal) return [];
+  const saveNew: DrawnItem = {
+    kind: 'save',
+    label: saved ? `Als neues ${thing} speichern` : `Als ${thing} speichern`,
+    disabled,
+    dialog: (state) => (
+      <NameDialog
+        {...state}
+        title={`${thing} speichern`}
+        confirmLabel={`${thing} speichern`}
+        defaultName={defaultName}
+        maxLength={maxLength}
+        onConfirm={onSaveNew}
+      />
+    ),
+  };
+  if (!saved || !onUpdate) return [saveNew];
+  return [
+    { kind: 'save', label: `„${saved.name}“ aktualisieren`, icon: IconSaved, disabled, onSelect: onUpdate },
+    saveNew,
+  ];
 }
