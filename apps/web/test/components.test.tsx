@@ -2015,7 +2015,7 @@ describe('DayShareImage', () => {
     exercises,
     note: 'Viel Hunger.\nWenig Schlaf.',
     savedMeals: new Map(),
-    savedTrainings: new Map([['t1', 'Push Day']]),
+    savedTrainings: new Map([['t1', { name: 'Push Day', photoId: null }]]),
     photos: new Map(),
     parts,
   });
@@ -2149,7 +2149,7 @@ describe('DayShareImage', () => {
         data={{
           ...base,
           exercises: [part('p1', 'Krafttraining', 60, 400), part('p2', 'Dehnen / Mobility', 15, 30)],
-          savedTrainings: new Map([['t-gym', 'Gym-Besuch']]),
+          savedTrainings: new Map([['t-gym', { name: 'Gym-Besuch', photoId: null }]]),
         }}
       />,
     );

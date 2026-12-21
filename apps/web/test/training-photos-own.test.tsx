@@ -1,5 +1,14 @@
-import { groupPicture, uuidv7, type ExerciseEntry, type ISODate, type TrainingItem } from '@ft/shared';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  dayId,
+  groupPicture,
+  summarizeDay,
+  uuidv7,
+  type ExerciseEntry,
+  type ISODate,
+  type TrainingItem,
+} from '@ft/shared';
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   copiesOf,
   copySavedTrainingToClipboard,
@@ -10,18 +19,29 @@ import {
 } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { logTrainings, saveEntryAsTraining, saveExercise, saveTraining } from '@/db/entries';
+import { adoptTrainingPhotos } from '@/db/groupPhotos';
 import { pinCreating, trainingGroupPin, type PinSource } from '@/db/pins';
+import {
+  draftFromTrainingEntries,
+  isTrainingGroupDraftStale,
+  readTrainingGroupDraft,
+  trainingGroupEntries,
+  writeTrainingGroupDraft,
+} from '@/db/trainingGroupDraft';
 import { runUndo } from '@/db/undo';
-import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
+import { deleteRecord, patchRecord, restoreRecord, saveRecord } from '@/db/write';
 import { applyOps } from '@/features/assistant/execute';
 import { logCopiesWithUndo } from '@/features/diary/ExerciseCard';
+import { DayShareImage } from '@/features/diary/share/DayShareImage';
+import { collectShareData } from '@/features/diary/share/shareDay';
 import { rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 
 /*
  * What is logged is logged, also for trainings (plan 2026-12-trainingsfotos-eigene-bilder), the twin of
  * `group-photos-own.test.tsx`: a package logged from a saved training takes the training's photo of that
  * moment into its own list on every entry (every path goes through `logTrainings`); a later change of that
- * photo, its removal or the training's deletion never reaches the package.
+ * photo, its removal or the training's deletion never reaches the package. Packages logged before the rule
+ * take what they show as their own once (`adoptTrainingPhotos`).
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => d }));
@@ -34,6 +54,8 @@ vi.mock('@/lib/notify', () => ({
   }),
   notifyCopied: () => 0,
 }));
+
+afterEach(cleanup);
 
 const DAY = '2026-12-01' as ISODate;
 const NEXT = '2026-12-02' as ISODate;
@@ -249,5 +271,121 @@ describe('a package that becomes a saved training', () => {
     const made = await pinCreating(d, trainingGroupPin(before, old, 'Gym') as PinSource);
     expect(made.outcome).toBe('restored');
     expect(await live()).toEqual(before);
+  });
+});
+
+describe('packages logged before the rule (adoptTrainingPhotos)', () => {
+  /** A package of "Gym" as an older app logged it: no list, as records from before the field `undefined`. */
+  async function legacy(date: ISODate = DAY, templateId = 'gym') {
+    const ids = await logTrainings(
+      d,
+      date,
+      rows().map((r) => ({ ...r, templateId, group: templateId })),
+    );
+    for (const id of ids) {
+      const { photoIds: _p, ...e } = (await d.exerciseEntries.get(id))!;
+      await d.exerciseEntries.put(e as ExerciseEntry);
+    }
+    return (await d.exerciseEntries.get(ids[0]!))!.groupId!;
+  }
+
+  it('takes the photo it shows as its own once, as a weak version through the outbox', async () => {
+    await gym('tp');
+    await legacy();
+    await d.outbox.clear();
+    const before = await live();
+    expect(await adoptTrainingPhotos(d)).toBe(2);
+    const after = await live();
+    expect(after.map((e) => e.photoIds)).toEqual([['tp'], ['tp']]);
+    expect(after.map((e) => e.updatedAt)).toEqual(before.map((e) => e.updatedAt + 1));
+    expect(await d.outbox.count()).toBe(2);
+    expect(await adoptTrainingPhotos(d)).toBe(0);
+    expect(await live()).toEqual(after);
+    await changeTrainingEveryWay(async () => {
+      for (const e of await live()) expect(await shown(e)).toEqual(['tp']);
+    });
+  });
+
+  it('a training without a photo gives an empty list, a deleted one its photo; one not here waits', async () => {
+    await gym('tp');
+    await saveTraining(d, { name: 'Ohne', items: ITEMS }, 'bare');
+    await legacy(DAY);
+    await legacy(NEXT, 'bare');
+    await legacy('2026-12-03' as ISODate, 'missing');
+    await deleteRecord(d, 'exerciseTemplates', 'gym');
+    expect(await adoptTrainingPhotos(d)).toBe(4);
+    expect(await lists(DAY)).toEqual([['tp'], ['tp']]);
+    expect(await lists(NEXT)).toEqual([[], []]);
+    expect(await lists('2026-12-03' as ISODate)).toEqual([undefined, undefined]);
+    await saveTraining(d, { name: 'Spät', items: ITEMS, photoId: 'late' }, 'missing');
+    expect(await adoptTrainingPhotos(d)).toBe(2);
+    expect(await lists('2026-12-03' as ISODate)).toEqual([['late'], ['late']]);
+  });
+
+  it('an entry without `groupId` is a package of its own; free sports and steps keep null', async () => {
+    await gym('tp');
+    await logTrainings(d, DAY, [{ ...free(), templateId: 'gym' }, free()]);
+    const [old] = await live();
+    await patchRecord(d, 'exerciseEntries', old!.id, { photoIds: null });
+    await saveRecord(d, 'exerciseEntries', {
+      ...old!,
+      id: dayId.steps(DAY),
+      typeKey: 'steps',
+      templateId: null,
+      photoIds: null,
+      steps: 8000,
+      loggedAt: old!.loggedAt + 5,
+    });
+    expect(await adoptTrainingPhotos(d)).toBe(1);
+    expect((await live()).map((e) => [e.groupId, e.photoIds])).toEqual([
+      [null, ['tp']],
+      [null, null],
+      [null, null],
+    ]);
+  });
+
+  it("an activity an older app added without a list takes the package's, not the training's photo", async () => {
+    await gym('tp');
+    const ids = await logTrainings(d, DAY, rows());
+    await patchRecord(d, 'exerciseTemplates', 'gym', { photoId: 'tp2' });
+    await patchRecord(d, 'exerciseEntries', ids[0]!, { photoIds: null });
+    expect(await adoptTrainingPhotos(d)).toBe(1);
+    expect(await lists()).toEqual([['tp'], ['tp']]);
+  });
+
+  it('never touches a tombstone; an open draft of the package follows without a conflict', async () => {
+    await gym('tp');
+    const groupId = await legacy();
+    const [, b] = await live();
+    await deleteRecord(d, 'exerciseEntries', b!.id);
+    await writeTrainingGroupDraft(d, draftFromTrainingEntries(await trainingGroupEntries(d, groupId, DAY)));
+    expect(await adoptTrainingPhotos(d)).toBe(1);
+    expect((await d.exerciseEntries.get(b!.id))!.photoIds).toBeUndefined();
+    const draft = (await readTrainingGroupDraft(d, groupId))!;
+    expect(isTrainingGroupDraftStale(draft, await trainingGroupEntries(d, groupId, DAY))).toBe(false);
+  });
+});
+
+describe('the day image', () => {
+  it('draws what the package shows after its training changed the photo and was deleted', async () => {
+    await gym('tp');
+    for (const id of ['tp', 'tp2'])
+      await d.photos.put({ id, bytes: new ArrayBuffer(3), type: 'image/jpeg', uploaded: 1, createdAt: 1 });
+    await logTrainings(d, DAY, [...rows(), free()]);
+    await changeTrainingEveryWay(async () => {});
+    const exercises = await live();
+    const data = await collectShareData(d, {
+      date: DAY,
+      summary: summarizeDay({ date: DAY, entries: [], exercises, goals: [], settings: undefined }),
+      exerciseCredited: true,
+      meals: [],
+      exercises,
+      note: '',
+      parts: { food: false, training: true, note: false },
+    });
+    expect([...data.photos.keys()]).toEqual(['tp']);
+    const { container } = render(<DayShareImage data={data} />);
+    expect(container.querySelectorAll(`img[src="${data.photos.get('tp')}"]`)).toHaveLength(1);
+    expect(container.textContent).toContain('Gym');
   });
 });

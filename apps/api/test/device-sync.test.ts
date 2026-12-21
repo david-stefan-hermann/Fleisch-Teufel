@@ -92,6 +92,38 @@ const strayStepsCopy = (): ExerciseEntry => ({
   purgedAt: null,
 });
 
+/** A saved training with a photo and a package of it as an app version before the rule logged it: no list. */
+async function oldPackage(db: UserDb, date: string, photoId: string) {
+  const activity = { minutes: 30, intensity: 'moderate' as const, note: null };
+  const templateId = uuidv7();
+  await saveRecord(db, 'exerciseTemplates', {
+    ...activity,
+    id: templateId,
+    name: 'Gym',
+    typeKey: 'strength',
+    typeName: 'Krafttraining',
+    extraItems: [{ ...activity, typeKey: 'stretching', typeName: 'Dehnen' }],
+    pinned: null,
+    photoId,
+  });
+  const ids = await logTrainings(
+    db,
+    date,
+    ['strength', 'stretching'].map((typeKey) => ({
+      ...activity,
+      typeKey,
+      name: typeKey,
+      met: 5,
+      weightKg: 80,
+      kcal: 160,
+      templateId,
+      group: 'g',
+    })),
+  );
+  for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: null });
+  return { templateId, ids };
+}
+
 const entry = (over: Partial<FoodEntry> = {}): Omit<FoodEntry, 'updatedAt' | 'deleted'> => ({
   id: uuidv7(),
   date: '2026-10-07',
@@ -851,6 +883,65 @@ describe('device ↔ server sync', () => {
     await fresh.engine.sync();
     const blob = await loadPhoto(fresh.db, p1, fetchFn);
     expect(new Uint8Array(await new Response(blob).arrayBuffer())).toEqual(bytes);
+  });
+
+  it('a package keeps its photo: two devices adopt an old one once, a later training change never reaches it', async () => {
+    const phone = device('pack-phone');
+    const laptop = device('pack-laptop');
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 8, 8, 8]);
+    const jpeg = () => new Blob([bytes], { type: 'image/jpeg' });
+    const p1 = await storePhoto(phone.db, jpeg());
+    const { templateId, ids } = await oldPackage(phone.db, '2026-10-03', p1);
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    await phone.engine.sync();
+    const rows = async (d: UserDb) =>
+      (await d.exerciseEntries.bulkGet(ids)).map((e) => [e!.photoIds, e!.updatedAt]);
+    expect((await rows(phone.db)).map(([list]) => list)).toEqual([[p1], [p1]]);
+    expect(await rows(laptop.db)).toEqual(await rows(phone.db));
+    for (const d of [phone.db, laptop.db]) expect(await d.outbox.count()).toBe(0);
+
+    const p2 = await storePhoto(phone.db, jpeg());
+    await patchRecord(phone.db, 'exerciseTemplates', templateId, { photoId: p2 });
+    await deleteRecord(phone.db, 'exerciseTemplates', templateId);
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    const first = (await laptop.db.exerciseEntries.get(ids[0]!))!;
+    expect(groupPicture(first, await laptop.db.exerciseTemplates.get(templateId)).ids).toEqual([p1]);
+    // Only the training entries name the first photo now: the housekeeping keeps it for a new device.
+    await cleanupPhotos(ctx.db, Date.now() + PHOTO_GRACE_MS + 60_000);
+    const fresh = device('pack-fresh');
+    await fresh.engine.sync();
+    const blob = await loadPhoto(fresh.db, p1, (path, init) => server(path, init));
+    expect(new Uint8Array(await new Response(blob).arrayBuffer())).toEqual(bytes);
+  });
+
+  it('an offline edit of an old package beats the takeover of another device, the list comes with the next runs', async () => {
+    const phone = device('edit-phone');
+    const { ids } = await oldPackage(phone.db, '2026-10-04', 'edit-photo');
+    const uploaded = (await phone.db.exerciseEntries.bulkGet(ids)) as ExerciseEntry[];
+    // The run uploads the package and then adopts it here: back to the uploaded records, as on an older app.
+    await phone.engine.sync();
+    await phone.db.exerciseEntries.bulkPut(uploaded);
+    await phone.db.outbox.clear();
+    const laptop = device('edit-laptop');
+    // The phone edits offline; the laptop adopts and uploads meanwhile.
+    await patchRecord(phone.db, 'exerciseEntries', ids[0]!, { note: 'offline' });
+    await laptop.engine.sync();
+    await laptop.engine.sync();
+    expect((await laptop.db.exerciseEntries.get(ids[0]!))!.photoIds).toEqual(['edit-photo']);
+    for (let i = 0; i < 3; i++) {
+      await phone.engine.sync();
+      await laptop.engine.sync();
+    }
+    for (const d of [phone.db, laptop.db]) {
+      const [a, b] = await d.exerciseEntries.bulkGet(ids);
+      expect(a).toMatchObject({ note: 'offline', photoIds: ['edit-photo'] });
+      expect(b).toMatchObject({ note: null, photoIds: ['edit-photo'] });
+      expect(await d.outbox.count()).toBe(0);
+    }
   });
 
   it('emptied lists of a deleted meal come back on two devices; a later removal sticks on both', async () => {

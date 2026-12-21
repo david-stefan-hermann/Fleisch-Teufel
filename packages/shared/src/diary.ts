@@ -10,22 +10,26 @@ export function photoIdsOf(entry: Pick<FoodEntry, 'photoId'> & { photoIds?: stri
   return entry.photoIds ?? (entry.photoId ? [entry.photoId] : []);
 }
 
-/** The photo fields of a group's first entry (a training package has none). */
+/** The photo fields of a group's first entry (a training package has only the list, never a `photoId`). */
 export interface GroupPhotoFields {
   photoId?: string | null;
   photoIds?: readonly string[] | null;
 }
 
 /**
- * The group's own photo list: `photoIds` when it is a list (an empty one too: the person removed every
- * photo), `[photoId]` of an older record, else null (the group never had a list of its own).
+ * The own photo list of a meal group or training package: `photoIds` when it is a list (an empty one too:
+ * logged without a photo, or the person removed every one), `[photoId]` of an older record, else null (it
+ * never had a list of its own).
  */
 export function ownPhotoIds(first: GroupPhotoFields): string[] | null {
   if (first.photoIds) return [...first.photoIds];
   return first.photoId ? [first.photoId] : null;
 }
 
-/** What a logged group shows (`groupPicture`): photo ids in order; `standIn` when they are the saved thing's. */
+/**
+ * What a logged meal group or training package shows (`groupPicture`): photo ids in order; `standIn` when
+ * they are the saved thing's.
+ */
 export interface GroupPicture {
   ids: string[];
   standIn: boolean;
@@ -33,15 +37,16 @@ export interface GroupPicture {
 
 /**
  * The one picture rule of a logged group (meal group, training package). What is logged is logged: a group
- * shows its own photos, an empty own list nothing; a change or deletion of its saved meal never reaches it.
- * Logging from a saved meal, and binding a group to one, write what this returns as the group's own list
- * (`logItems`, `writeGroup`, the pin of a group), so `ids` is also "the photos the group takes on".
+ * shows its own photos, an empty own list nothing; a change or deletion of its saved meal or training never
+ * reaches it.
+ * Logging from a saved meal or training, and binding a group to one, write what this returns as the group's
+ * own list (`logItems`, `logTrainings`, `writeGroup`, `writeTrainingGroup`, the pin of a group), so `ids` is
+ * also "the photos the group takes on".
  * Only a group without a list of its own looks at the saved thing: its saved meal or training's photo stands
  * in (a photo like any other: the group page removes it with the same X), also of a deleted one (its
  * tombstone keeps `photoId`): only things logged before the rule have no list, so this shows what they were
- * logged with. Those are a training package (logged trainings have no photo field) and a meal group logged
- * before the rule, until its device writes the picture as its own (`adoptGroupPhotos`). Group page, the
- * editor's save, the diary rows and the day image all read it.
+ * logged with, until a device writes the picture as their own (`adoptGroupPhotos`, `adoptTrainingPhotos`).
+ * Group page, the editor's save, the diary rows and the day image all read it.
  */
 export function groupPicture(
   first: GroupPhotoFields | null | undefined,

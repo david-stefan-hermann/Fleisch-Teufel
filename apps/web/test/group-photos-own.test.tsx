@@ -279,6 +279,25 @@ describe('the day image', () => {
     const { container } = render(<DayShareImage data={data} />);
     expect(container.querySelector(`img[src="${data.photos.get('mp')}"]`)).toBeTruthy();
   });
+
+  it('keeps the sign before the title of a group without a picture', async () => {
+    const d = db();
+    await logItems(d, [item('Reis')], { date: DAY, meal: 0 }, { groupName: 'Teller' });
+    const entries = await live(d);
+    const data = await collectShareData(d, {
+      date: DAY,
+      summary: summarizeDay({ date: DAY, entries, exercises: [], goals: [], settings: undefined }),
+      exerciseCredited: true,
+      meals: buildDayMeals({ date: DAY, entries, records: [], names: ['A', 'B', 'C', 'D'] }),
+      exercises: [],
+      note: '',
+      parts: { food: true, training: false, note: false },
+    });
+    const { getByText } = render(<DayShareImage data={data} />);
+    const row = getByText('Teller').closest('li')!;
+    expect(row.querySelector('svg')).toBeTruthy();
+    expect(row.querySelector('[class*="size-12"]')).toBeNull();
+  });
 });
 
 /** A group of `m1` as an older app logged it: no photo list of its own. */

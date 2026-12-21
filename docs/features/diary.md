@@ -59,13 +59,14 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   none. Only a group without a list of its own (`photoIds: null`) lets the photo of its saved meal stand in, also of
   a deleted one: a meal group logged before the rule, until its device writes that picture as its own list once after
   a sync (`adoptGroupPhotos` in `db/groupPhotos.ts`, through `backfillRecord`; a group whose meal is not on the device
-  yet waits; an open draft follows). Lists the first version of that takeover emptied because the meal was deleted get
+  yet waits; an open draft follows). A training package follows the same rule with its own list and its saved training
+  (`logTrainings`, `adoptTrainingPhotos`, [`trainings.md`](trainings.md)). Lists the first version of that takeover emptied because the meal was deleted get
   the meal's photo back once (`restoreEmptiedGroupPhotos`, conditions there). The row shows
   the first of them as `SavedPicture kind="meal"` (`count`: `PhotoCount` when there are several); without one a
   group of a live saved meal shows the cutlery placeholder, a group without either the camera or meal sign before
-  its name; its own `groupName` stands before the meal name. A package has no photos of its own, so its
-  training's photo stands in while that training is live (`SavedPicture kind="training"` in the same place, the dumbbell without one); a
-  single training logged from a saved training that still exists shows it the same way.
+  its name; its own `groupName` stands before the meal name. A package shows its picture the same way
+  (`SavedPicture kind="training"`, the dumbbell without a photo while its saved training is live); a free training has
+  none.
 - Every row of the meal card and the training card (food entry, meal group, single training, package, steps, a
   waiting analysis) is the one diary row (`diaryRowClass`, `components/tappable.tsx`): 64 px, content centred, 8 px
   above and below the tallest content (a 48 px picture, the kcal column with macros and bar). `e2e/row-boxes.spec.ts`
@@ -263,9 +264,9 @@ stays the start page: no streaks, no verdicts.
   date, calorie overview closed, the day's meals (`DayShareData.meals`, each with its `MealStamp` time and moon, long
   names cut, groups closed), trainings (packages closed), note, footer with logo.
 - `renderDayImage` renders it off screen in its own root and rasterizes it with `modern-screenshot` (`domToBlob`, 2
-  to 3×; WebKit rasterizes twice). Group photos and the photos of saved trainings go in as data URLs
-  (`collectShareData`, `SavedPicture src`); rows show the same pictures as the diary (`trainingPictures` names the
-  saved trainings that still exist), never a pin mark.
+  to 3×; WebKit rasterizes twice). The photos meal groups and packages show go in as data URLs
+  (`collectShareData`, `SavedPicture src`); rows show the same pictures as the diary (`groupPicture`), never a pin
+  mark.
 - `shareImage` hands `fleisch-teufel_tagebuch_<date>.png` to Web Share (a download without it). When iOS answers
   `NotAllowedError` after the long await, the dialog offers "Bild teilen" for a fresh tap.
 - Generic file sharing for CSV and JSON: `shareOrDownloadFile` in `features/reports/export.ts`.

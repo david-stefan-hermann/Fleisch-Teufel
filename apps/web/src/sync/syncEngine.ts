@@ -32,7 +32,7 @@ import {
 } from '@ft/shared';
 import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
-import { adoptGroupPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
+import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
 import { MediaHttpError, pruneProgressMedia, uploadPendingProgressMedia } from '../db/progressMedia';
 
@@ -263,14 +263,15 @@ export class SyncEngine {
           throw photoError instanceof PhotoHttpError || photoError instanceof MediaHttpError
             ? new HttpError(photoError.status)
             : photoError;
-        // Groups of a saved meal logged before they got a photo list of their own take what they show
-        // as their own, and lists the first takeover emptied get their picture back, once this device is
+        // Groups of a saved meal and packages of a saved training logged before they got a photo list of
+        // their own take what they show as their own, and lists the first takeover emptied get their picture back, once this device is
         // up to date (after a pull that brought something, and once per start). Their writes go out with
         // the next run.
         if (total.pulled > 0 || !this.photosAdopted) {
           // Never a reason for a failed sync: the groups stay as they are until the next run.
           await restoreEmptiedGroupPhotos(this.db).catch(() => 0);
           await adoptGroupPhotos(this.db).catch(() => 0);
+          await adoptTrainingPhotos(this.db).catch(() => 0);
           this.photosAdopted = true;
         }
         // Uploaded photos nothing references any more (deleted on another device) leave this device too.

@@ -85,7 +85,9 @@ der Name kommt vom Meal), `exerciseEntries.groupName` (der eigene Name eines ein
 der Zwilling von `foodEntries.groupName`, an jedem Eintrag des Pakets gleich; `null` heißt: der Name des
 gespeicherten Trainings, ohne Training die Sportarten), `exerciseEntries.photoIds` (das Bild eines eingetragenen
 Trainingspakets, der Zwilling von `foodEntries.photoIds` ohne `photoId`, an jedem Eintrag des Pakets gleich; `[]` heißt:
-kein Bild, `null`: nie eine Liste, etwa ein freies Training, die Schritte oder ein Eintrag einer älteren App-Version),
+kein Bild, `null`: nie eine Liste, etwa ein freies Training, die Schritte oder ein Eintrag einer älteren App-Version;
+für Pakete gilt sonst alles wie gleich bei den Fotos der Gruppe, mit dem gespeicherten Training statt des Meals und
+`adoptTrainingPhotos`),
 `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
 analysierte Foto oder das Meal-Foto beim Eintragen), `foodEntries.photoIds` (alle Fotos der Gruppe in
 Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer Analyse; `photoId` ist immer das erste, ältere
@@ -263,10 +265,9 @@ kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
 `photos`, nur für den Besitzer). Ein Meal und ein gespeichertes Training verweisen per `photoId` darauf,
-Tagebuch-Gruppen und Trainingspakete per `photoIds`; eine Gruppe teilt die Id mit dem Meal, aus dem sie eingetragen wurde. Ein Foto
+Tagebuch-Gruppen und Trainingspakete per `photoIds`; eine Gruppe teilt die Id mit dem Meal, ein Paket mit dem Training, aus dem es eingetragen wurde. Ein Foto
 bleibt, solange ein Meal, ein gespeichertes Training, ein Tagebucheintrag oder ein Trainingseintrag (Grabsteine eingeschlossen) es nennt:
-die Hauswartung des Servers (`cleanupPhotos`) und das Gerät (`pruneLocalPhotos`) löschen nur ungenannte, so behält
-eine Gruppe ihr Foto, wenn das Meal ein anderes bekommt oder gelöscht wird.
+die Hauswartung des Servers (`cleanupPhotos`) und das Gerät (`pruneLocalPhotos`) löschen nur ungenannte, so behalten Gruppe und Paket ihr Foto, wenn das Meal oder Training ein anderes bekommt oder gelöscht wird.
 Fotos sind unveränderlich (ein
 neues Foto bekommt eine neue ID), deshalb gibt es keine Konflikte und der Abruf ist dauerhaft cachebar.
 Auf dem Gerät liegen sie in der Dexie-Tabelle `photos` (`uploaded` 0 wartend / 1 hochgeladen / 2 vom
@@ -318,6 +319,6 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 - `apps/api/test/device-sync.test.ts`: **Ende-zu-Ende**: zwei Dexie-„Geräte“ mit der echten
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
-  zwei Geräte übernehmen das Foto einer alten Gruppe, geleerte Listen kommen auf beiden zurück)
+  zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück)
 - `apps/web/e2e/smoke.spec.ts`: Browser: Offline-Neuladen über den Service Worker, Offline-Eintrag,
   Sync, zweites Gerät

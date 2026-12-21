@@ -127,9 +127,10 @@ async function renderBoth({
   photos?: boolean;
   /** The saved meal and training are deleted after logging. */
   gone?: boolean;
-  /** The meal group's own photo list (`photoIds`). */
-  groupPhotos?: string[] | null;
+  /** The own photo list of both (`photoIds`): `own` the photo of the saved thing, `none` an empty list. */
+  groupPhotos?: 'own' | 'none' | null;
 } = {}) {
+  const listOf = (id: string) => (groupPhotos ? (groupPhotos === 'own' ? [id] : []) : null);
   const mealId = saved ? 'meal-bowl' : null;
   const templateId = saved ? 'tpl-push' : null;
   if (saved) {
@@ -182,7 +183,7 @@ async function renderBoth({
               entries={(one
                 ? [food('a', 'Reis', mealId)]
                 : [food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]
-              ).map((e) => ({ ...e, photoId: groupPhotos?.[0] ?? null, photoIds: groupPhotos }))}
+              ).map((e) => ({ ...e, photoId: listOf('mp')?.[0] ?? null, photoIds: listOf('mp') }))}
               date={DATE}
               meal={1}
               mealId="m1"
@@ -192,16 +193,15 @@ async function renderBoth({
         <div data-testid="training">
           <ExerciseCard
             date={DATE}
-            exercises={
-              one === 'legacy'
-                ? [{ ...training('x', 'Krafttraining', 'strength', 45, 1, 'tpl-push'), groupId: null }]
-                : one
-                  ? [training('x', 'Krafttraining', 'strength', 45, 1, templateId)]
-                  : [
-                      training('x', 'Krafttraining', 'strength', 45, 1, templateId),
-                      training('y', 'Dehnen', 'stretching', 15, 2, templateId),
-                    ]
-            }
+            exercises={(one === 'legacy'
+              ? [{ ...training('x', 'Krafttraining', 'strength', 45, 1, 'tpl-push'), groupId: null }]
+              : one
+                ? [training('x', 'Krafttraining', 'strength', 45, 1, templateId)]
+                : [
+                    training('x', 'Krafttraining', 'strength', 45, 1, templateId),
+                    training('y', 'Dehnen', 'stretching', 15, 2, templateId),
+                  ]
+            ).map((e) => ({ ...e, photoIds: listOf('tp') }))}
             clipboard={null}
           />
         </div>
@@ -244,6 +244,11 @@ const TRAINING: Twin = {
   page: `/diary-training/tg?date=${DATE}`,
   partPage: /^\/exercise-entry\//,
 };
+
+const BOTH = [
+  ['meal', MEAL],
+  ['training', TRAINING],
+] as const;
 
 /** The group row's `li`, its title link, its toggle and its head (the one diary row, 64 px). */
 function anatomy(side: 'meal' | 'training', twin: Twin) {
@@ -414,19 +419,13 @@ describe('the twin group rows (meal group and training package)', () => {
     }
   });
 
-  it("without a list of their own both take the live saved thing's photo (a package, a group before the rule)", async () => {
-    await renderBoth({ saved: true, photos: true });
-    for (const [side, twin] of [
-      ['meal', MEAL],
-      ['training', TRAINING],
-    ] as const)
-      await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
-  });
-
-  it('without a list of its own a meal group shows the photo of its deleted meal too (a package not yet)', async () => {
-    await renderBoth({ saved: true, photos: true, gone: true });
-    await waitFor(() => expect(anatomy('meal', MEAL).head.querySelector('img')).toBeTruthy());
-    expect(anatomy('training', TRAINING).head.querySelector('img, [class*="size-12"]')).toBeNull();
+  it("without a list of their own both take the saved thing's photo, also of a deleted one", async () => {
+    for (const gone of [false, true]) {
+      await renderBoth({ saved: true, photos: true, gone });
+      for (const [side, twin] of BOTH)
+        await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
+      cleanup();
+    }
   });
 
   it('a deleted saved meal or training without a photo leaves no placeholder', async () => {
@@ -438,18 +437,22 @@ describe('the twin group rows (meal group and training package)', () => {
       expect(anatomy(side, twin).head.querySelector('img, [class*="size-12"]')).toBeNull();
   });
 
-  it('a meal group keeps the photo it was logged with after its saved meal is deleted (a package cannot yet)', async () => {
-    await renderBoth({ saved: true, photos: true, gone: true, groupPhotos: ['mp'] });
-    await waitFor(() => expect(anatomy('meal', MEAL).head.querySelector('img')).toBeTruthy());
-    // Open difference: logged trainings have no photo field, the package follows its live saved training.
-    expect(anatomy('training', TRAINING).head.querySelector('img')).toBeNull();
+  it('both keep the photo they were logged with after the saved thing is deleted', async () => {
+    await renderBoth({ saved: true, photos: true, gone: true, groupPhotos: 'own' });
+    for (const [side, twin] of BOTH)
+      await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
   });
 
-  it("a meal group whose photos were all removed shows the saved meal's placeholder, not its photo", async () => {
-    await renderBoth({ saved: true, photos: true, groupPhotos: [] });
-    const { head } = anatomy('meal', MEAL);
-    await waitFor(() => expect(head.querySelector('svg.lucide-utensils')).toBeTruthy());
-    expect(head.querySelector('img')).toBeNull();
+  it("with an empty list both show the live saved thing's placeholder, not its photo", async () => {
+    await renderBoth({ saved: true, photos: true, groupPhotos: 'none' });
+    for (const [[side, twin], icon] of [
+      [BOTH[0], 'svg.lucide-utensils'],
+      [BOTH[1], 'svg.lucide-dumbbell'],
+    ] as const) {
+      const { head } = anatomy(side, twin);
+      await waitFor(() => expect(head.querySelector(icon)).toBeTruthy());
+      expect(head.querySelector('img')).toBeNull();
+    }
   });
 
   it('both pin by the same swipe: the head the saved thing, each part its food or sport', async () => {

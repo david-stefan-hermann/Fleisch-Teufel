@@ -430,7 +430,7 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   await page.getByRole('button', { name: /^Eintragen/ }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
 
-  // The diary row of the logged training shows the saved training's photo before its title.
+  // The diary row of the logged training shows the photo it was logged with before its title.
   const diaryRow = page.locator('li', { hasText: 'Beintag' }).first();
   await expect(diaryRow.locator('img')).toBeVisible();
 
@@ -454,6 +454,18 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   await expect(page).toHaveURL(/\/trainings$/);
   await expect(listRow.getByRole('img', { name: 'Training', exact: true })).toBeVisible();
   await expect(listRow.locator('img')).toHaveCount(0);
+
+  // What is logged is logged: the diary keeps the photo, also after the training is deleted and a reload.
+  await page.goto('/');
+  await expect(diaryRow.locator('img')).toBeVisible();
+  await page.goto('/trainings');
+  await listRow.click();
+  await pickFromPage(page, 'Training löschen', { how: 'tap' });
+  await expect(page).toHaveURL(/\/trainings$/);
+  await page.goto('/');
+  await expect(diaryRow.locator('img')).toBeVisible();
+  await page.reload();
+  await expect(diaryRow.locator('img')).toBeVisible();
 });
 
 test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ page }) => {

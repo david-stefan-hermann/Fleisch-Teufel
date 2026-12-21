@@ -309,12 +309,16 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   per card, only once the saved trainings are read): a single training its saved training while that exists
   (`trainingEntryPin`), else its sport; a package its saved training (`trainingGroupPin`); a row whose saved
   training was deleted restores it first. A pinned row shows `PinMark` before its title (`ExerciseRowBody pinned`,
-  `GroupRow pinned`). A row logged from a saved training that still exists shows its `SavedPicture
-kind="training"` before the title (photo or dumbbell), in the place of a meal group's photo; the steps row has no
-  copy, no pin and no picture. Logged trainings have no photo field, so unlike a meal group (which owns the photo it
-  was logged with, [`diary.md`](diary.md)) this picture is the saved training's current one (`groupPicture` without
-  a list of its own) and follows its change or deletion; the package page has no photo area. Owning it needs a new
-  synced field (open).
+  `GroupRow pinned`). A package shows its picture as `SavedPicture
+kind="training"` before the title, in the place of a meal group's photo; the steps row has no copy, no pin and no
+  picture, a free training no picture.
+- Which picture is the one rule of the meal group (`groupPicture`, [`diary.md`](diary.md)): the package's own list
+  (`photoIds`, "Data" above), so a changed or removed photo or a deleted saved training never changes a logged one; an
+  empty list shows the dumbbell while the saved training is live, else nothing. Only a package without a list (logged
+  before the rule or by an older app) shows its saved training's photo, also a deleted one's, until its device writes
+  that as its own once after a sync (`adoptTrainingPhotos` in `db/groupPhotos.ts`; one whose saved training is not on
+  the device yet waits, an open draft follows). The package page has no photo area (open decision 1 of
+  [the plan](../plans/2026-12-trainingsfotos-eigene-bilder.md)).
 - Pasting and "Wie gestern" (the first chip of an empty card while the day before has trainings, and the ⋯ menu) log
   `copiesOf(parts, weight of the day)` (`logCopiesWithUndo`): computed kcal again, typed kcal kept, a package as a new
   group with its own name and photo list (`TrainingPart.photoIds`; without one the saved training's photo of the moment
@@ -326,4 +330,4 @@ kind="training"` before the title (photo or dumbbell), in the place of a meal gr
   training once per logging (`groupId`); entries of a deleted one count for their sport. `last` per sport (parts
   included), `stats` per key for "N× eingetragen" and "Kürzlich".
 - `ExerciseRowBody` and, for a package, the library's `GroupRowBody` (with `activitiesLabel` and `TrainingGroupKcal`)
-  also build the shared day image (packages closed, the saved training's picture as a data URL, no pin mark).
+  also build the shared day image (packages closed, their picture as a data URL, no pin mark).

@@ -228,6 +228,9 @@ its device adopted the photo. Photos stay loadable: server and device cleanup ke
 Q4 and Q6 below are superseded (a group's picture never follows its meal); Q1, Q2, Q3 and Q5 stand. Rules in
 `docs/features/diary.md`.
 
+Since `2026-12-trainingsfotos-eigene-bilder.md` a deleted saved meal stands in for an older group too (against Q4), and
+a training package has its own photo list (the reason given in Q5 is gone; its page still has no photo area).
+
 ### Where it is decided today
 
 The same fallback is written in four places, each as "the group's first photo, else the saved meal's current photo":

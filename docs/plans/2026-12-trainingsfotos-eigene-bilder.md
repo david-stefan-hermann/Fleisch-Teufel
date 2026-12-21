@@ -1,7 +1,9 @@
 # Logged trainings own their pictures, and lost pictures of old groups come back
 
-**Status (2026-12-21).** Approved by the owner in principle (both parts), nothing implemented. Written against
-`3a549ce`, which is also what runs in production.
+**Status (2026-12-21).** Approved by the owner (both parts; groups of meals removed for good get their picture back
+too, open decision 2) and implemented, blocks 1 to 4; not committed. Open: the deploy (check `EMPTIED_UNTIL` in
+`db/groupPhotos.ts` before it, now 2026-12-23T00:00:00Z), the check on the iPhone, and a photo area on the package page
+(open decision 1). Written against `3a549ce`.
 
 - **A.** "Eingetragen ist eingetragen" also for trainings: a logged training package owns its picture. Changing,
   removing or deleting the saved training or its photo no longer changes what a logged one shows.

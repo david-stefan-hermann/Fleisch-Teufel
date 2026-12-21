@@ -1,4 +1,11 @@
-import { groupDiaryEntries, groupPicture, type ISODate } from '@ft/shared';
+import {
+  groupDiaryEntries,
+  groupPicture,
+  groupTrainingEntries,
+  isStepsEntry,
+  type ISODate,
+  type Meal,
+} from '@ft/shared';
 import { domToBlob } from 'modern-screenshot';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -6,7 +13,7 @@ import type { UserDb } from '@/db/dexie';
 import { loadPhoto } from '@/db/photos';
 import { MessageError } from '@/lib/api';
 import { canShareFiles, downloadBlob } from '@/features/reports/export';
-import { DayShareImage, type DayShareData } from './DayShareImage';
+import { DayShareImage, type DayShareData, type SharedSaved } from './DayShareImage';
 
 export const shareDayFileName = (date: ISODate) => `fleisch-teufel_tagebuch_${date}.png`;
 
@@ -14,40 +21,33 @@ const sameOriginFetch = (path: string, init?: RequestInit) =>
   fetch(path, { credentials: 'same-origin', ...init });
 
 /**
- * Adds what the image needs beyond the diary's own data: names and photos of the saved meals of its
- * groups, the saved trainings' names and pictures, and the first photo of every group and the photo
- * of every saved training as a data URL (an object URL could be gone before the
+ * Adds what the image needs beyond the diary's own data: names and photos of the saved meals and
+ * trainings its groups and packages come from, and the first photo each of them shows (`groupPicture`)
+ * as a data URL (an object URL could be gone before the
  * rasterizer fetches it). A photo that cannot be loaded shows the placeholder.
  */
 export async function collectShareData(
   db: UserDb,
-  base: Omit<DayShareData, 'savedMeals' | 'photos' | 'savedTrainings' | 'trainingPictures'>,
+  base: Omit<DayShareData, 'savedMeals' | 'photos' | 'savedTrainings'>,
 ): Promise<DayShareData> {
   const groups = base.parts.food
     ? groupDiaryEntries(base.meals.flatMap((m) => m.entries)).filter((r) => r.kind === 'group')
     : [];
-  const mealIds = [...new Set(groups.map((g) => g.mealId).filter((id): id is string => !!id))];
-  const meals = mealIds.length ? await db.meals.bulkGet(mealIds) : [];
-  const savedMeals = new Map(
-    meals
-      .filter((m) => !!m)
-      .map((m) => [m.id, { name: m.name, photoId: m.photoId ?? null, deleted: m.deleted }]),
+  const packages = base.parts.training
+    ? groupTrainingEntries(base.exercises.filter((e) => !isStepsEntry(e))).filter((r) => r.kind === 'group')
+    : [];
+  const savedMeals = savedMap(await db.meals.bulkGet(idsOf(groups.map((g) => g.mealId))));
+  const savedTrainings = savedMap(
+    await db.exerciseTemplates.bulkGet(idsOf(packages.map((p) => p.templateId))),
   );
   const photoIds = new Set<string>();
-  for (const g of groups) {
-    const id = groupPicture(g.entries[0], g.mealId ? savedMeals.get(g.mealId) : null).ids[0];
+  for (const [first, saved] of [
+    ...groups.map((g) => [g.entries[0], savedMeals.get(g.mealId ?? '')] as const),
+    ...packages.map((p) => [p.entries[0], savedTrainings.get(p.templateId ?? '')] as const),
+  ]) {
+    const id = groupPicture(first, saved).ids[0];
     if (id) photoIds.add(id);
   }
-  const trainingIds = base.parts.training
-    ? [...new Set(base.exercises.map((e) => e.templateId).filter((id): id is string => !!id))]
-    : [];
-  const trainings = (trainingIds.length ? await db.exerciseTemplates.bulkGet(trainingIds) : []).filter(
-    (t) => !!t,
-  );
-  const savedTrainings = new Map(trainings.map((t) => [t.id, t.name]));
-  // The pictures of saved trainings that still exist, like the diary rows.
-  const trainingPictures = new Map(trainings.filter((t) => !t.deleted).map((t) => [t.id, t.photoId ?? null]));
-  for (const id of trainingPictures.values()) if (id) photoIds.add(id);
   const photos = new Map<string, string>();
   await Promise.all(
     [...photoIds].map(async (id) => {
@@ -59,8 +59,18 @@ export async function collectShareData(
       }
     }),
   );
-  return { ...base, savedMeals, photos, savedTrainings, trainingPictures };
+  return { ...base, savedMeals, photos, savedTrainings };
 }
+
+const idsOf = (ids: readonly (string | null)[]) => [...new Set(ids.filter((id) => id !== null))];
+
+/** The saved meals or trainings by id, deleted ones too (their name and photo still count). */
+const savedMap = (list: readonly (Pick<Meal, 'id' | 'name' | 'photoId' | 'deleted'> | undefined)[]) =>
+  new Map<string, SharedSaved>(
+    list
+      .filter((t) => !!t)
+      .map((t) => [t.id, { name: t.name, photoId: t.photoId ?? null, deleted: t.deleted }]),
+  );
 
 function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

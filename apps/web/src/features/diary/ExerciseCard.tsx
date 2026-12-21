@@ -8,7 +8,7 @@ import {
   isStepsEntry,
   stepsEntryOf,
 } from '@ft/shared';
-import type { ExerciseEntry, ExerciseTemplate, ISODate } from '@ft/shared';
+import type { ExerciseEntry, ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconTraining } from '@/components/icons';
@@ -85,11 +85,6 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
     [db],
   );
   const names = templates && new Map([...templates].map(([id, t]) => [id, t.name]));
-  /** The saved training a row was logged from while it exists (its picture shows). */
-  const liveTemplate = (id: string | null | undefined): ExerciseTemplate | undefined => {
-    const t = id ? templates?.get(id) : undefined;
-    return t && !t.deleted ? t : undefined;
-  };
   // One pin query for the whole card; each row resolves what it pins (`db/pins.ts`), only once the
   // saved trainings are read (a row of one still loading must not save a second one).
   const pinAction = usePinAction(usePinIndex());
@@ -185,7 +180,6 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
               const title = rowTitle(row);
               if (row.kind === 'entry') {
                 const e = row.entry;
-                const saved = liveTemplate(e.templateId);
                 const pin = pinOf(trainingEntryPin(e, templates?.get(e.templateId ?? ''), title));
                 return (
                   <SortableRow key={key} id={key} data={{ name: title }} data-row={e.id}>
@@ -202,7 +196,6 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                           entry={e}
                           title={title}
                           sport={trainingTitle(e, names).sport}
-                          leading={saved && <SavedPicture kind="training" photoId={saved.photoId} alt="" />}
                           pinned={pin?.pinned}
                         />
                       </EntryLink>
@@ -210,8 +203,10 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                   </SortableRow>
                 );
               }
-              const saved = liveTemplate(row.templateId);
-              const pin = pinOf(trainingGroupPin(row.entries, templates?.get(row.templateId ?? ''), title));
+              const template = templates?.get(row.templateId ?? '');
+              // What the package shows (`groupPicture`): its own photo, else its saved training's.
+              const picture = groupPicture(row.entries[0], template);
+              const pin = pinOf(trainingGroupPin(row.entries, template, title));
               return (
                 <SortableRow
                   key={key}
@@ -228,14 +223,14 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
                       search: { date },
                     }}
                     title={title}
-                    // The one picture rule of a logged group (`groupPicture`): a package has no photos
-                    // of its own, its live saved training's stands in.
+                    // As a meal group: the photo, or the placeholder of a saved training that still exists.
                     leading={
-                      saved && (
+                      (picture.ids.length > 0 || (template && !template.deleted)) && (
                         <SavedPicture
                           kind="training"
-                          photoId={groupPicture(null, saved).ids[0] ?? null}
+                          photoId={picture.ids[0] ?? null}
                           alt=""
+                          count={picture.ids.length}
                         />
                       )
                     }
@@ -348,8 +343,8 @@ export async function removeTrainingsWithUndo(db: UserDb, list: readonly Exercis
 }
 
 /**
- * Content of a training row (also in the shared day image, never pinned there): the picture of the
- * saved training it was logged from (`leading`, `SavedPicture`, like a meal group's), the title
+ * Content of a single training row or a part of a package (also in the shared day image, never pinned
+ * there; no picture: whatever was logged from a saved training is a package, `GroupRow`): the title
  * (`trainingTitle`: the saved training's name, else the sport) as a `RowTitle` (`PinMark` before it when
  * `pinned`; `still` in the day image), then sport (only under a saved training's name) · duration ·
  * intensity · note, and the kcal.
@@ -358,21 +353,18 @@ export function ExerciseRowBody({
   entry: e,
   title,
   sport,
-  leading,
   pinned = false,
   still = false,
 }: {
   entry: ExerciseEntry;
   title: string;
   sport: string | null;
-  leading?: ReactNode;
   pinned?: boolean;
   /** The title never runs (the shared day image). */
   still?: boolean;
 }) {
   return (
     <>
-      {leading}
       <div className="min-w-0 flex-1">
         <RowTitle text={title} pinned={pinned} still={still} className="font-medium" />
         <div className="truncate text-xs text-muted-foreground">
