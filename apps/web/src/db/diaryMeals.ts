@@ -6,6 +6,7 @@ import {
   buildDayMeals,
   dayId,
   EXTRA_MEAL_NAME,
+  groupDiaryEntries,
   MAX_CUSTOM_MEAL_NAMES,
   newMealEatenAt,
   nextMealName,
@@ -23,6 +24,7 @@ import {
   type Settings,
 } from '@ft/shared';
 import type { AiQueueItem, UserDb } from './dexie';
+import { renumberRows } from './rowOrder';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
 import { saveRecord, patchRecord, upsertRecord } from './write';
 
@@ -399,6 +401,33 @@ async function keepMeal(db: UserDb, meal: DiaryDayMeal, day: readonly DiaryDayMe
     meal,
     meal.entries.map((e) => e.id),
   );
+}
+
+/**
+ * New order of the rows of one diary meal (drag inside its card or on its page): its single entries and
+ * groups (`groupDiaryEntries`, keys `rowKey`) take the meal's existing `loggedAt` values in the new order
+ * (`renumberRows`, the training card's rule), a group as one unit. Only entries whose `loggedAt` changes
+ * are written; such an entry also names the meal (`diaryMealId`), so its new time can never hand it to
+ * another meal of the same index. Returns the previous key order (undo calls this again with it).
+ */
+export async function reorderMealEntries(
+  db: UserDb,
+  date: ISODate,
+  mealId: string,
+  orderedKeys: readonly string[],
+): Promise<string[]> {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    // The queue is outside this transaction, and only the entries matter here.
+    const meal = (await buildDay(db, date, [])).find((m) => m.id === mealId);
+    if (!meal) return [];
+    const { previous, changes } = renumberRows(groupDiaryEntries(meal.entries), orderedKeys);
+    for (const { entry, loggedAt } of changes)
+      await patchRecord(db, 'foodEntries', entry.id, {
+        loggedAt,
+        ...(entry.diaryMealId !== meal.id && { diaryMealId: meal.id }),
+      });
+    return previous;
+  });
 }
 
 /** Moves entries into a meal of their day. Returns where the moved ones were. */

@@ -159,7 +159,12 @@ async function longPressDrag(
 async function liftedRowIsQuiet(page: Page) {
   const found = await page.evaluate(() => {
     const out: string[] = [];
-    const lifted = [...document.querySelectorAll<HTMLElement>('[data-drag-preview], li[data-dragging]')];
+    // The overlay of a diary drag, or a sorted row lifted in place (not the pale place under an overlay).
+    const lifted = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-drag-preview], li[data-dragging]:not([data-drag-place])',
+      ),
+    ];
     if (lifted.length === 0) out.push('no lifted row');
     for (const el of lifted) {
       const cs = getComputedStyle(el);
@@ -314,4 +319,131 @@ test('a finger changes the order of the training card', async ({ page }) => {
       (window as unknown as { __rows: Element[] }).__rows.every((r) => r.isConnected),
     ),
   ).toBe(true);
+});
+
+/** The names of a meal card's rows in the order they stand on the screen (a group by its name). */
+async function rowNames(page: Page, meal: string) {
+  return mealCard(page, meal).evaluate((section) =>
+    [...section.querySelectorAll<HTMLElement>('li[data-row]')]
+      .filter((li) => !li.parentElement!.closest('li[data-row]'))
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .map((li) => li.querySelector('[data-row-title] .marquee-track > span')!.textContent!.trim()),
+  );
+}
+
+/** From now on, every order the rows of `meal` show on the screen, frame by frame, for 2.5 s. */
+async function recordOrders(page: Page, meal: string) {
+  await mealCard(page, meal).evaluate((section) => {
+    const w = window as unknown as { __orders: string[] };
+    w.__orders = [];
+    const t0 = performance.now();
+    const frame = () => {
+      const shown = [...section.querySelectorAll<HTMLElement>('li[data-row]')]
+        .filter((li) => !li.parentElement!.closest('li[data-row]'))
+        .map((li) => ({
+          top: li.getBoundingClientRect().top,
+          name: li.querySelector('[data-row-title] .marquee-track > span')!.textContent!.trim(),
+        }))
+        .sort((a, b) => a.top - b.top)
+        .map((r) => r.name)
+        .join(' / ');
+      if (w.__orders.at(-1) !== shown) w.__orders.push(shown);
+      if (performance.now() - t0 < 2500) requestAnimationFrame(frame);
+    };
+    frame();
+  });
+}
+
+test('a finger changes the order inside a meal (single and group), undo; a move to another meal still works', async ({
+  page,
+}) => {
+  await register(page);
+  // A saved meal "Bowl" (two parts), logged into breakfast after two single entries.
+  await quick(page, 0, 'Joghurt');
+  await quick(page, 0, 'Beeren');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
+  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Als Meal speichern' });
+  await dialog.getByLabel('Name').fill('Bowl');
+  await dialog.getByRole('button', { name: 'Meal speichern' }).click();
+  await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).click();
+  await page.getByRole('menuitem', { name: 'Mahlzeit löschen' }).click();
+  await expect(page.getByText('„Frühstück“ gelöscht')).toBeVisible();
+  await quick(page, 0, 'Apfel');
+  await quick(page, 0, 'Brot');
+  await page.goto('/add?meal=0&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await quick(page, 1, 'Suppe');
+  await page.goto('/');
+  await expect.poll(() => rowNames(page, 'Frühstück')).toEqual(['Apfel', 'Brot', 'Bowl']);
+
+  const breakfast = mealCard(page, 'Frühstück');
+  const rowOf = (name: string) =>
+    breakfast
+      .locator('li[data-row]')
+      .filter({ has: page.getByText(name, { exact: true }) })
+      .first();
+  const topOf = (name: string) => async () => (await rowOf(name).boundingBox())!.y + 4;
+
+  // A single entry onto the one above it: the two change places, at once and for good.
+  await page.evaluate(() => {
+    (window as unknown as { __rows: Element[] }).__rows = [...document.querySelectorAll('li[data-row]')];
+  });
+  await longPressDrag(page, rowOf('Brot'), topOf('Apfel'), 40, async () => {
+    await liftedRowIsQuiet(page);
+    await recordOrders(page, 'Frühstück');
+  });
+  await expect(page.getByText('Reihenfolge geändert', { exact: true })).toBeVisible();
+  await expect.poll(() => rowNames(page, 'Frühstück')).toEqual(['Brot', 'Apfel', 'Bowl']);
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await page.waitForTimeout(2600);
+  const orders = await page.evaluate(() => (window as unknown as { __orders: string[] }).__orders);
+  // Never back to the old order for a moment after the drop (the rows "jumped" on the iPhone).
+  expect(orders.at(-1)).toBe('Brot / Apfel / Bowl');
+  expect(orders.filter((o) => o === 'Apfel / Brot / Bowl').length, orders.join(' | ')).toBeLessThanOrEqual(1);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { __rows: Element[] }).__rows.every((r) => r.isConnected),
+    ),
+  ).toBe(true);
+
+  // Undo puts the old order back.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect.poll(() => rowNames(page, 'Frühstück')).toEqual(['Apfel', 'Brot', 'Bowl']);
+
+  // The group moves as one: onto the first row.
+  await longPressDrag(page, rowOf('Bowl'), topOf('Apfel'));
+  await expect.poll(() => rowNames(page, 'Frühstück')).toEqual(['Bowl', 'Apfel', 'Brot']);
+  await expect(breakfast.getByRole('button', { name: '2 Zutaten von Bowl' })).toBeVisible();
+
+  // Dropped on another meal, a row still moves there.
+  await longPressDrag(page, rowOf('Brot'), async () => {
+    const lunch = (await mealCard(page, 'Mittagessen').boundingBox())!;
+    return Math.min(lunch.y + 30, page.viewportSize()!.height - 10);
+  });
+  await expect(page.getByText('„Brot“ zu Mittagessen verschoben', { exact: true })).toBeVisible();
+  await expect.poll(() => rowNames(page, 'Mittagessen')).toContain('Brot');
+  await expect.poll(() => rowNames(page, 'Frühstück')).toEqual(['Bowl', 'Apfel']);
+
+  // A swipe left still opens the delete button, and a tap still opens the entry.
+  if (test.info().project.name.startsWith('chromium')) {
+    const apple = breakfast.getByText('Apfel', { exact: true });
+    await apple.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await apple.boundingBox())!;
+    const f = await finger(page);
+    const y = box.y + box.height / 2;
+    await f.down(box.x + 200, y);
+    for (let dx = 8; dx <= 160; dx += 8) {
+      await f.move(box.x + 200 - dx, y);
+      await page.waitForTimeout(16);
+    }
+    await f.up(box.x + 40, y);
+    await expect(page.getByRole('button', { name: 'Apfel löschen' })).toHaveAttribute('tabindex', '0');
+  }
+  await breakfast.getByRole('link', { name: 'Bowl', exact: true }).tap();
+  await expect(page).toHaveURL(/\/diary-group\//);
 });

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
 import { UserDb } from '@/db/dexie';
 import { DiaryRows } from '@/features/diary/MealCard';
+import { SortableDndContext } from '@/features/diary/DiarySortable';
 import { readExpanded } from '@/lib/expandedGroups';
 
 /** The library's group row (`GroupRow`, `GroupPart`, `GroupRowBody`) and the diary's meal group row on it. */
@@ -43,17 +44,7 @@ async function renderInRouter(ui: () => ReactNode) {
   return { ...result, router };
 }
 
-function Bowl({
-  id = 'g1',
-  pinned,
-  leading,
-  wrapHead,
-}: {
-  id?: string;
-  pinned?: boolean;
-  leading?: ReactNode;
-  wrapHead?: (head: ReactNode) => ReactNode;
-}) {
+function Bowl({ id = 'g1', pinned, leading }: { id?: string; pinned?: boolean; leading?: ReactNode }) {
   return (
     <ul>
       <li>
@@ -73,7 +64,6 @@ function Bowl({
             onCopy: () => {},
             copyLabel: '„Bowl“ kopieren',
           }}
-          wrapHead={wrapHead}
         >
           {['Reis', 'Huhn'].map((n) => (
             <GroupPart
@@ -160,14 +150,6 @@ describe('GroupRow', () => {
     expect(screen.queryByRole('img', { name: 'Meal' })).toBeNull();
   });
 
-  it('wrapHead wraps the head and not the opened parts', async () => {
-    await renderInRouter(() => <Bowl wrapHead={(head) => <div data-testid="wrap">{head}</div>} />);
-    fireEvent.click(await screen.findByRole('button', { name: '2 Zutaten von Bowl' }));
-    const wrap = screen.getByTestId('wrap');
-    expect(wrap.contains(screen.getByRole('link', { name: 'Bowl' }))).toBe(true);
-    expect(wrap.contains(screen.getByRole('list', { name: 'Zutaten von Bowl' }))).toBe(false);
-  });
-
   it('passes the swipe props to SwipeRow (the hidden copy buttons of head and parts)', async () => {
     await renderInRouter(() => <Bowl />);
     fireEvent.click(await screen.findByRole('button', { name: '2 Zutaten von Bowl' }));
@@ -238,7 +220,9 @@ describe('the diary meal group row on GroupRow', () => {
 
   it('keeps names, roles and links: title to the group editor, toggle for the ingredients', async () => {
     const { router } = await renderInRouter(() => (
-      <DiaryRows entries={entries} date={DATE} meal={1} mealId="m1" />
+      <SortableDndContext>
+        <DiaryRows entries={entries} date={DATE} meal={1} mealId="m1" />
+      </SortableDndContext>
     ));
     const link = await screen.findByRole('link', { name: 'Bowl' });
     expect(link.getAttribute('href')).toBe(`/diary-group/g1?date=${DATE}`);

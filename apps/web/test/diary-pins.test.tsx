@@ -25,6 +25,7 @@ import { setPinned } from '@/db/pins';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { DiaryRows } from '@/features/diary/MealCard';
+import { SortableDndContext } from '@/features/diary/DiarySortable';
 
 /*
  * Pin plan block 2 (docs/plans/2026-12-anpinnen-wischen-suche.md, "Every list of the app", diary rows):
@@ -104,7 +105,11 @@ function LiveMeal() {
         .sortBy('loggedAt'),
     [],
   );
-  return entries ? <DiaryRows entries={entries} date={DATE} meal={0} mealId="m" /> : null;
+  return entries ? (
+    <SortableDndContext>
+      <DiaryRows entries={entries} date={DATE} meal={0} mealId="m" />
+    </SortableDndContext>
+  ) : null;
 }
 
 function LiveTraining() {

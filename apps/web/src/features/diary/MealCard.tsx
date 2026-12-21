@@ -6,6 +6,7 @@ import {
   photoIdsOf,
   sumNutrients,
   type DayMeal,
+  type DiaryRow,
   type FoodEntry,
   type ISODate,
   type NutrientMap,
@@ -24,7 +25,14 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { copyMealToClipboard, copyToClipboard, pasteClipboard, type Clipboard } from '@/db/clipboard';
-import { prepareMealTarget, type DiaryDayMeal, type MealChoice, type MealRef } from '@/db/diaryMeals';
+import {
+  prepareMealTarget,
+  reorderMealEntries,
+  type DiaryDayMeal,
+  type MealChoice,
+  type MealRef,
+} from '@/db/diaryMeals';
+import { rowKey } from '@/db/rowOrder';
 import type { UserDb } from '@/db/dexie';
 import { entryPin, groupPin } from '@/db/pins';
 import type { MealSuggestions as MealSuggestionsData } from '@/db/suggestions';
@@ -43,13 +51,8 @@ import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
 import { MealTime } from './MealTimeDialog';
 import { PendingAnalysisRow } from './PendingAnalysisRow';
-import {
-  DraggableRow,
-  useDiaryDrag,
-  useMealDropZone,
-  useNewMealDropZone,
-  type DragRowData,
-} from './DiaryDnd';
+import { useDiaryDrag, useMealDropZone, useNewMealDropZone } from './DiaryDnd';
+import { SortableRow, SortableRows } from './DiarySortable';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { BolusSyringeButton } from './bolus/BolusPanel';
 import { BolusBlock } from './bolus/BolusRow';
@@ -136,7 +139,7 @@ export function MealCard({
           </>
         }
       >
-        {entries.length > 0 && <DiaryRows entries={entries} date={date} meal={slot} mealId={id} draggable />}
+        {entries.length > 0 && <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />}
         {pending.length > 0 && (
           <ul className={cn('divide-y divide-border/70', entries.length > 0 && 'border-t border-border/70')}>
             {pending.map((item) => (
@@ -411,89 +414,98 @@ export async function removeEntriesWithUndo(db: UserDb, list: FoodEntry[], messa
  * Rows of one diary meal (single entries and groups, see `groupDiaryEntries`): swipe left deletes, right
  * copies, a rest and a further pull pins for the search (an entry its food, a group its saved meal; a
  * quick entry, an AI estimate and a group without live meal are saved first, `db/pins.ts`). A pinned
- * row shows `PinMark` before its name. `draggable`: long press moves a row to another meal (diary only,
- * inside `DiaryDnd`).
+ * row shows `PinMark` before its name. A long press drags a row (a group with its opened parts as one)
+ * into another order (`SortableRows`, `reorderMealEntries`), and in the diary (`DiaryDnd`) also into
+ * another meal. Needs a `DndContext` around it: `DiaryDnd`, or `SortableDndContext` on the meal's page.
  */
 export function DiaryRows({
   entries,
   date,
   meal,
   mealId,
-  draggable = false,
 }: {
   entries: FoodEntry[];
   date: ISODate;
   meal: number;
   /** The id of the meal these rows stand in. */
   mealId: string;
-  draggable?: boolean;
 }) {
+  const db = useDb();
   const rows = groupDiaryEntries(entries);
   const mealInfo = useMealInfo(rows.map((r) => (r.kind === 'group' ? r.mealId : null)));
   // One pin query for the whole card; each row resolves what it pins (`db/pins.ts`).
   const pinOf = usePinAction(usePinIndex());
+  const groupName = (row: Extract<DiaryRow, { kind: 'group' }>) =>
+    // Own name first: a group renamed in its editor keeps that name, else it follows the saved meal.
+    row.groupName || (row.mealId && mealInfo?.get(row.mealId)?.name) || 'Meal';
   return (
-    <ul className="divide-y divide-border/70">
-      {rows.map((row) =>
-        row.kind === 'entry' ? (
-          <li key={row.entry.id} data-row={row.entry.id}>
-            <MaybeDraggable
-              enabled={draggable}
-              id={row.entry.id}
+    <SortableRows keys={rows.map(rowKey)} reorder={(next) => reorderMealEntries(db, date, mealId, next)}>
+      <ul className="divide-y divide-border/70">
+        {rows.map((row) => {
+          const key = rowKey(row);
+          if (row.kind === 'entry')
+            return (
+              <SortableRow
+                key={key}
+                id={key}
+                data-row={row.entry.id}
+                data={{
+                  ids: [row.entry.id],
+                  meal: mealId,
+                  name: row.entry.name,
+                  detail: entryAmountLabel(row.entry),
+                  nutrients: row.entry.nutrients,
+                }}
+              >
+                <EntryRow entry={row.entry} date={date} meal={meal} pin={pinOf(entryPin(row.entry))} />
+              </SortableRow>
+            );
+          const name = groupName(row);
+          return (
+            <SortableRow
+              key={key}
+              id={key}
+              data-row={key}
+              data-rows={row.entries.map((e) => e.id).join(' ')}
               data={{
-                ids: [row.entry.id],
+                ids: row.entries.map((e) => e.id),
                 meal: mealId,
-                name: row.entry.name,
-                detail: entryAmountLabel(row.entry),
-                nutrients: row.entry.nutrients,
+                name,
+                detail: fmtIngredients(row.entries.length),
+                nutrients: row.nutrients,
               }}
             >
-              <EntryRow entry={row.entry} date={date} meal={meal} pin={pinOf(entryPin(row.entry))} />
-            </MaybeDraggable>
-          </li>
-        ) : (
-          <li
-            key={row.groupId}
-            data-row={`group:${row.groupId}`}
-            data-rows={row.entries.map((e) => e.id).join(' ')}
-          >
-            <MealGroupRow
-              groupId={row.groupId}
-              // Own name first: a group renamed in its editor keeps that name, else it follows the saved meal.
-              name={row.groupName || (row.mealId && mealInfo?.get(row.mealId)?.name) || 'Meal'}
-              // The photo kept on the entries (AI analysis, meal photo at logging time) before the meal's current one.
-              photoId={row.entries[0]?.photoId || (row.mealId && mealInfo?.get(row.mealId)?.photoId) || null}
-              saved={!!row.mealId && mealInfo?.get(row.mealId)?.deleted === false}
-              // Only once the meal is read: a group of a meal still loading must not save a second one.
-              pin={
-                mealInfo &&
-                pinOf(
-                  groupPin(
-                    row.entries,
-                    row.mealId ? mealInfo.get(row.mealId) : undefined,
-                    row.groupName || (row.mealId && mealInfo.get(row.mealId)?.name) || 'Meal',
-                  ),
-                )
-              }
-              partPin={(e) => pinOf(entryPin(e))}
-              entries={row.entries}
-              nutrients={row.nutrients}
-              date={date}
-              meal={meal}
-              mealId={mealId}
-              draggable={draggable}
-            />
-          </li>
-        ),
-      )}
-    </ul>
+              <MealGroupRow
+                groupId={row.groupId}
+                name={name}
+                // The photo kept on the entries (AI analysis, meal photo at logging time) before the meal's current one.
+                photoId={
+                  row.entries[0]?.photoId || (row.mealId && mealInfo?.get(row.mealId)?.photoId) || null
+                }
+                saved={!!row.mealId && mealInfo?.get(row.mealId)?.deleted === false}
+                // Only once the meal is read: a group of a meal still loading must not save a second one.
+                pin={
+                  mealInfo &&
+                  pinOf(groupPin(row.entries, row.mealId ? mealInfo.get(row.mealId) : undefined, name))
+                }
+                partPin={(e) => pinOf(entryPin(e))}
+                entries={row.entries}
+                nutrients={row.nutrients}
+                date={date}
+                meal={meal}
+              />
+            </SortableRow>
+          );
+        })}
+      </ul>
+    </SortableRows>
   );
 }
 
 /**
  * Entries logged together (from a saved meal, or as a named group from an AI analysis) as the library's
  * `GroupRow`: the row opens the group editor (`/diary-group/$groupId`), "N Zutaten ⌄" expands the
- * single entries. Only the head is draggable (the whole group moves to another meal), not its parts.
+ * single entries. The whole row with its opened parts is the dragged row (`DiaryRows`).
  */
 function MealGroupRow({
   groupId,
@@ -506,8 +518,6 @@ function MealGroupRow({
   nutrients,
   date,
   meal,
-  mealId,
-  draggable,
 }: {
   groupId: string;
   name: string;
@@ -522,8 +532,6 @@ function MealGroupRow({
   nutrients: NutrientMap;
   date: ISODate;
   meal: number;
-  mealId: string;
-  draggable: boolean;
 }) {
   const db = useDb();
   const { dragging } = useDiaryDrag();
@@ -555,21 +563,6 @@ function MealGroupRow({
         pin,
         disabled: dragging,
       }}
-      wrapHead={(head) => (
-        <MaybeDraggable
-          enabled={draggable}
-          id={`group:${groupId}`}
-          data={{
-            ids: entries.map((e) => e.id),
-            meal: mealId,
-            name,
-            detail: fmtIngredients(entries.length),
-            nutrients,
-          }}
-        >
-          {head}
-        </MaybeDraggable>
-      )}
     >
       {entries.map((e) => (
         <GroupPart key={e.id} to={entryLink(e, date, meal)} swipe={entrySwipe(db, e, dragging, partPin(e))}>
@@ -577,25 +570,6 @@ function MealGroupRow({
         </GroupPart>
       ))}
     </GroupRow>
-  );
-}
-
-function MaybeDraggable({
-  enabled,
-  id,
-  data,
-  children,
-}: {
-  enabled: boolean;
-  id: string;
-  data: DragRowData;
-  children: ReactNode;
-}) {
-  if (!enabled) return <>{children}</>;
-  return (
-    <DraggableRow id={id} data={data}>
-      {children}
-    </DraggableRow>
   );
 }
 

@@ -35,6 +35,10 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   `GroupPart` per entry (`components/GroupRow.tsx`, the one group row of the app; the training card's package row
   is the same `GroupRow`, [`trainings.md`](trainings.md)). `test/group-rows-twin.test.tsx` renders both side by side
   and holds them to one anatomy.
+- Rows stand in `loggedAt` order, the only order key; a long press drags a row (a group with its opened parts) into
+  another order, in the diary and on `/diary-meal`, with the training card's building block (`SortableRows`,
+  [`diary-meals.md`](diary-meals.md), "Drag and drop"). `DiaryRows` needs a `DndContext` around it: `DiaryDnd` in
+  the diary, `SortableDndContext` on the meal's page.
 - Diary rows of an AI analysis are always a group row (`groupDiaryEntries` keeps a single entry with `aiAnalysisId`
   as a group: name, photo, group editor). Other groups with one entry left show as a plain entry.
 - A group carries its photos on every entry (`photoIds`: the analysed photos, or the meal photo at logging time;

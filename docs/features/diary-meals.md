@@ -2,7 +2,7 @@
 
 A diary day has as many meals as the person ate, each with a name and a time, sorted by time. There are no fixed
 slots: a meal exists while it has entries. This document covers how entries are assigned to meals, how the meal
-card behaves, the names page, drag and drop between meals and when a day begins.
+card behaves, the names page, drag and drop (the order inside a meal and between meals) and when a day begins.
 
 Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/` or `docs/`. Plan:
 [`../plans/2026-11-tagesmahlzeiten.md`](../plans/2026-11-tagesmahlzeiten.md) (mockup v4:
@@ -124,23 +124,48 @@ Where entries go is settled before the write transaction:
 
 ## Drag and drop
 
-- `features/diary/DiaryDnd.tsx` (dnd-kit, mouse and touch sensors, 300 ms long press). Rows are wrapped in
-  `DraggableRow`; `SwipeRow` gets `disabled` while a drag runs (`useDiaryDrag`). dnd-kit drops a drag on every
-  window `resize`, so nothing on the diary may make the page wider than the screen (a sideways row running out
-  over its card can do that on the iPhone; `e2e/diary-drag-touch.spec.ts` drags single entries and the training card's
-  rows by touch in both engines, on a day with running names and "Zuletzt" rows). The lifted row (the overlay, a
-  sorted training row) is opaque and selects no text (iOS showed its magnifier over the overlay's name), and the
-  names of the dragged row stand still and rest after the drop (`namesHeld`), so no running copy shows.
-- Moves go through `moveEntriesToDiaryMeal` (`db/diaryMeals.ts`): it writes the record of a virtual source or target
-  first, so both keep name and time; undo via `restoreEntryMeals`. Editing an entry into another meal uses
-  `placeMovedEntry`.
+- `features/diary/DiaryDnd.tsx` (dnd-kit, mouse and touch sensors, 300 ms long press) is the one `DndContext` of the
+  day's meals: the same drag sorts a row inside its meal and moves it to another meal. Every row of a meal is a
+  `SortableRow` (`features/diary/DiarySortable.tsx`, the training card's building block); a group is one row with
+  its opened parts (a long press on an opened part drags the whole group, as in the training card). `SwipeRow` gets
+  `disabled` while a drag runs (`useDiaryDrag`). dnd-kit drops a drag on every window `resize`, so nothing on the
+  diary may make the page wider than the screen (a sideways row running out over its card can do that on the
+  iPhone; `e2e/diary-drag-touch.spec.ts` drags by touch in both engines, on a day with running names and
+  "Zuletzt" rows).
+- Where the finger is decides (`collide` in `DiaryDnd`): over the row's own card the row takes the place of the
+  row nearest to it (`closestCenter` among that card's rows); over another meal card it moves there; over
+  "Mahlzeit hinzufügen" it begins a new meal. The lifted row is `DiaryDnd`'s overlay (`Section` with
+  `DiaryRowBody still`, opaque, no text selection, so it can leave its card); the row stays in the list as its
+  pale place (`data-drag-place`) and the rows of its meal make room for it. Its names stand still and rest after
+  the drop (`namesHeld`), so no running copy shows.
+- **Order inside a meal**: the rows (single entries and groups, keys `rowKey`) take the meal's existing `loggedAt`
+  values in the new order (`reorderMealEntries` in `db/diaryMeals.ts` on `renumberRows` of `db/rowOrder.ts`, the
+  training card's rule): the set of times stays, so the earliest and the latest entry of the meal keep their
+  moment, and undo restores every value exactly. Only entries whose `loggedAt` changes are written; such an entry
+  also names its meal (`diaryMealId`), so its new time can never hand it to another meal of the same index
+  (third rule above). `loggedAt` is the only order key of a meal's rows. The new order shows at once and stays
+  until the data follows; toast "Reihenfolge geändert" with "Rückgängig" (`SortableRows`, one implementation with
+  the training card, `test/diary-sort-twin.test.tsx`). Waiting analyses are not sorted: they stand below the
+  entries until they are logged.
+- What reads `loggedAt` as a time: the 20 minute rule (`logTargetFor`) takes the latest entry of the day, which
+  keeps its moment; a meal without a record takes the earliest; `newMealEatenAt` of a row dropped below the last
+  meal takes the youngest of its entries, a time within its meal's span; the latest entry of a food (its
+  "Zuletzt" amount, the food page's last amount, the order of "Kürzlich") may change only between entries of the
+  same meal. The bolus advice reads the meal's `eatenAt`, the entries CSV its time ("Uhrzeit"), both untouched.
+- **Into another meal**: `moveEntriesToDiaryMeal` (`db/diaryMeals.ts`) writes the record of a virtual source or
+  target first, so both keep name and time; undo via `restoreEntryMeals`. The moved entry keeps its `loggedAt` and
+  so stands in the target where its logging time puts it (not at the drop position: the target card shows no
+  place while the finger is over it). Toast "„…“ zu <Mahlzeit> verschoben". Editing an entry into another meal
+  uses `placeMovedEntry`.
 - While a drag runs, `AddMealLink` (always mounted, `data-new-meal-drop`, `useNewMealDropZone`) is a drop target
   "Neue Mahlzeit <next name>" (`h-16`). A row dropped there goes through `moveEntriesToNewDiaryMeal` in one
   transaction: `prepareMealTarget` with `dm: 'new'` (so the meal it leaves still counts for `nextMealName`), time
   the youngest `loggedAt` of the row (`newMealEatenAt`), toast "„…“ in neue Mahlzeit „<Name>“ verschoben", undo
   `restoreEntryMeals` (the empty record stays).
-- Meals themselves are not dragged. Food has no order within a meal yet. The training card sorts its rows with its
-  own `DndContext` ([`trainings.md`](trainings.md)).
+- The meal's page (`/diary-meal`, card "Einträge") sorts its rows the same way in a `SortableDndContext` of its own
+  (no other meal to drop on; the row itself lifts, as in the training card).
+- Meals themselves are not dragged. The training card sorts its rows with its own `SortableDndContext`
+  ([`trainings.md`](trainings.md)).
 
 ## Start of the day
 

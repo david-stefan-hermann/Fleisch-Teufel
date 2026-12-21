@@ -1,8 +1,11 @@
 /**
- * Drag and drop of diary rows between the meals of a day (dnd-kit).
+ * Drag and drop of diary rows on the day (dnd-kit): into another order inside their meal, and into
+ * another meal.
  *
  * Gestures on a row, decided within the first 300 ms:
- *   - hold still (moving less than 8 px) → the row lifts and can be dropped on another meal card
+ *   - hold still (moving less than 8 px) → the row lifts: dropped on its own meal card it takes the
+ *     place among the meal's rows (`SortableRows` of `DiarySortable.tsx`, the training card's
+ *     building block), dropped on another meal card it moves there
  *   - swipe left right away → SwipeRow (dnd-kit cancels when the finger moves beyond 8 px)
  *   - move vertically right away → normal page scroll
  * While a row is dragged, every SwipeRow in the diary is disabled (`useDiaryDrag`), so the
@@ -14,16 +17,17 @@
  */
 import type { ISODate, NutrientMap } from '@ft/shared';
 import {
+  closestCenter,
   DndContext,
   DragOverlay,
   MouseSensor,
   pointerWithin,
   TouchSensor,
-  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
@@ -41,9 +45,9 @@ import {
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Section } from '@/components/Page';
-import { namesHeld } from '@/components/MarqueeText';
 import { liftedRowClass, rowClass } from '@/components/tappable';
 import { DiaryRowBody } from './MealCard';
+import { sortAnnouncements } from './DiarySortable';
 
 /** Long press before a row lifts, and how far the finger may wander meanwhile. */
 export const DRAG_ACTIVATION = { delay: 300, tolerance: 8 } as const;
@@ -58,9 +62,10 @@ export interface DragRowData {
   nutrients: NutrientMap;
 }
 
-const DragState = createContext<{ dragging: boolean }>({ dragging: false });
+/** `overlay`: the lifted row is drawn in `DiaryDnd`'s overlay, the row itself stays as its place. */
+const DragState = createContext<{ dragging: boolean; overlay: boolean }>({ dragging: false, overlay: false });
 
-/** Provides the drag state to rows outside `DiaryDnd` (the sortable training rows). */
+/** Provides the drag state to rows outside `DiaryDnd` (`SortableDndContext`). */
 export const DragStateProvider = DragState.Provider;
 
 /** Mouse and touch sensors with the long press (see the top of this file). */
@@ -96,6 +101,20 @@ export function DiaryDnd({
   };
   const isNewMeal = (data: unknown) => !!(data as { newMeal?: boolean } | undefined)?.newMeal;
 
+  // Over a meal card (or the new meal's place) by the finger; over the row's own card the row it would
+  // take the place of, among that card's rows only.
+  const collide: CollisionDetection = (args) => {
+    const zones = args.droppableContainers.filter((c) => !c.data.current?.sortable);
+    const zone = pointerWithin({ ...args, droppableContainers: zones })[0];
+    if (!zone) return [];
+    const from = rowOf(args.active.data.current)?.meal;
+    if (args.droppableContainers.find((c) => c.id === zone.id)?.data.current?.meal !== from) return [zone];
+    const rows = args.droppableContainers.filter(
+      (c) => c.data.current?.sortable && (c.data.current as Partial<DragRowData>).meal === from,
+    );
+    return closestCenter({ ...args, droppableContainers: rows });
+  };
+
   async function onDragEnd(e: DragEndEvent) {
     setActive(null);
     const row = rowOf(e.active.data.current);
@@ -127,12 +146,16 @@ export function DiaryDnd({
   const announcements: Announcements = {
     onDragStart: ({ active }) => `${rowOf(active.data.current)?.name ?? 'Eintrag'} aufgenommen.`,
     onDragOver: ({ active, over }) => {
+      const place = sortAnnouncements.over(active, over);
+      if (place) return place;
       const name = rowOf(active.data.current)?.name ?? 'Eintrag';
       if (isNewMeal(over?.data.current)) return `${name} ist über „Neue Mahlzeit“.`;
       const m = mealOf(over?.data.current);
       return m ? `${name} ist über ${m.name}.` : `${name} ist über keiner Mahlzeit.`;
     },
     onDragEnd: ({ active, over }) => {
+      const place = sortAnnouncements.end(active, over);
+      if (place) return place;
       const row = rowOf(active.data.current);
       if (isNewMeal(over?.data.current)) return `${row?.name ?? 'Eintrag'} in eine neue Mahlzeit verschoben.`;
       const m = mealOf(over?.data.current);
@@ -144,12 +167,12 @@ export function DiaryDnd({
       `Verschieben von ${rowOf(active.data.current)?.name ?? 'Eintrag'} abgebrochen.`,
   };
 
-  const state = useMemo(() => ({ dragging: active !== null }), [active]);
+  const state = useMemo(() => ({ dragging: active !== null, overlay: true }), [active]);
   return (
     <DragState.Provider value={state}>
       <DndContext
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={collide}
         accessibility={{ announcements }}
         onDragStart={(e: DragStartEvent) => {
           setActive(rowOf(e.active.data.current) ?? null);
@@ -178,26 +201,6 @@ function DragPreview({ row }: { row: DragRowData }) {
           <DiaryRowBody name={row.name} still detail={row.detail} nutrients={row.nutrients} />
         </div>
       </Section>
-    </div>
-  );
-}
-
-/**
- * A diary row that can be picked up with a long press. Only the listeners are attached (no
- * role/tabIndex): the row content keeps its own link or button semantics.
- */
-export function DraggableRow({ id, data, children }: { id: string; data: DragRowData; children: ReactNode }) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id, data });
-  return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      data-dragging={isDragging || undefined}
-      // No iOS link preview / text selection on the long press.
-      className={cn('[-webkit-touch-callout:none] select-none', isDragging && 'opacity-40')}
-    >
-      {/* The row left behind keeps its name still (and resting after the drop): no running copy. */}
-      <namesHeld.Provider value={isDragging}>{children}</namesHeld.Provider>
     </div>
   );
 }

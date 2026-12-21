@@ -252,10 +252,12 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   - Separator, "Alle Trainings löschen": at once in one transaction, steps stay, toast "Alle Trainings gelöscht" with
     undo.
 - Order: a long press drags a row (package or single; the steps row stays first and outside) into another order
-  (`features/diary/TrainingSortable.tsx`: generic `SortableRows`/`SortableRow` with `onReorder(keys)`, the same
-  sensors via `useDragSensors`, `DragStateProvider` for `useDiaryDrag`). `reorderTrainings` (`db/entries.ts`, keys
-  `trainingRowKey`) rewrites `loggedAt` from the day's smallest value, only changed entries, with an undo toast.
-  `loggedAt` is the only order key.
+  (`features/diary/DiarySortable.tsx`: `SortableRows`/`SortableRow` with `reorder(keys)`, the same building block as
+  the rows of a diary meal ([`diary-meals.md`](diary-meals.md), "Drag and drop"), in the card's own
+  `SortableDndContext`: the same sensors via `useDragSensors`, the drag state for `useDiaryDrag`, so a running drag
+  disables the rows' swipe). `reorderTrainings` (`db/entries.ts`, keys `trainingRowKey` = `rowKey`) hands the day's
+  existing `loggedAt` values out in the new order (`renumberRows`, `db/rowOrder.ts`), only changed entries, with
+  the toast "Reihenfolge geändert" and undo, which restores every value exactly. `loggedAt` is the only order key.
 - Packages: `groupTrainingEntries` (shared; a group needs two live entries) renders a package as the library's
   `GroupRow` ([`diary.md`](diary.md), the same row as a meal group): title the saved training's current name, else
   its sports (`trainingGroupTitle`), the right column its kcal "+N" (`TrainingGroupKcal`). A tap on the row opens the
@@ -264,7 +266,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   as a single training of its sport, without `groupId` and `templateId`; pin its sport).
   The open state lasts for the session like a meal group's (`lib/expandedGroups.ts`). The open list has no delete row;
   the package goes by the swipe or the trash on its page. The whole `li` (head and opened parts) is the
-  `SortableRow`, so `GroupRow` gets no `wrapHead` here.
+  `SortableRow`, like a meal group's.
 - Swipe left deletes a row or package in one transaction with undo (`removeTrainingsWithUndo`); swipe right copies it
   (`copyTrainingToClipboard`, `TrainingClipboard` in the same `kv` key as food; `trainingClipboardDetail` says "N
   Trainings" for several rows); a rest and a further pull pins for the search (one `usePinAction(usePinIndex())`

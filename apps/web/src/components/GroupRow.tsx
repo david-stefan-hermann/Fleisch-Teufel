@@ -18,8 +18,8 @@ type Swipe = Omit<SwipeRowProps, 'children'>;
  * The row is 76 px high with its content at the top: the toggle's tap area runs from the title's baseline
  * to the row's bottom (54 px, 21 px around the middle of its words), as wide as its words and at least 72 px, above the stretched link (a button
  * cannot sit inside a link). The rest of the row, the picture included, is the link. The head swipes
- * (`swipe`, `SwipeRow`); `wrapHead` wraps the head only (a diary drag that moves the group without its
- * opened parts).
+ * (`swipe`, `SwipeRow`). A drag that sorts the row takes the whole row with its opened parts (the
+ * diary's `SortableRow` around it).
  */
 export function GroupRow({
   id,
@@ -32,7 +32,6 @@ export function GroupRow({
   partsNoun,
   value,
   swipe,
-  wrapHead,
   children,
 }: {
   /** The group's id: the list id and the remembered open state. */
@@ -54,8 +53,6 @@ export function GroupRow({
   value: ReactNode;
   /** `SwipeRow` props of the head (delete and copy the group, pin, `disabled` while a drag runs). */
   swipe: Swipe;
-  /** Wraps the head only (not the opened parts). */
-  wrapHead?: (head: ReactNode) => ReactNode;
   /** The parts, each a `GroupPart`. */
   children: ReactNode;
 }) {
@@ -104,7 +101,7 @@ export function GroupRow({
   );
   return (
     <>
-      {wrapHead ? wrapHead(head) : head}
+      {head}
       {expanded && (
         <PartsList id={listId} label={`${partsNoun} von ${title}`}>
           {children}

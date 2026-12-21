@@ -18,7 +18,7 @@ function subscribeReducedMotion(onChange: () => void) {
 }
 
 /**
- * True inside a row that is being dragged (`DraggableRow`, `SortableRow`): its names stop at once and rest
+ * True inside a row that is being dragged (`SortableRow`, also as the pale place under the diary's overlay): its names stop at once and rest
  * cut off for good, as after their rounds (a running name under the finger shows its copy beside it).
  */
 export const namesHeld = createContext(false);

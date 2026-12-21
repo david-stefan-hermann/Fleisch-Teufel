@@ -31,7 +31,7 @@ import {
   type TrainingPart,
 } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
-import { logTrainings, readTrainingWeight, trainingRowKey } from '@/db/entries';
+import { logTrainings, readTrainingWeight, reorderTrainings, trainingRowKey } from '@/db/entries';
 import { trainingEntryPin, trainingGroupPin, trainingPartPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { trainingTitle } from '@/features/exercise/training';
@@ -48,7 +48,7 @@ import { useStepsRefreshAvailable } from '@/lib/steps';
 import { cn } from '@/lib/utils';
 import { useDiaryDrag } from './DiaryDnd';
 import { TrainingCardMenu } from './TrainingCardMenu';
-import { SortableRow, TrainingSortable } from './TrainingSortable';
+import { SortableDndContext, SortableRow, SortableRows } from './DiarySortable';
 
 /**
  * The diary's training card, like a diary meal: header with the total and [footprints: fetch steps]
@@ -59,16 +59,23 @@ import { SortableRow, TrainingSortable } from './TrainingSortable';
  * (`/diary-training`); "N Aktivitäten ⌄" opens its activities. For the empty state and the chips only
  * the trainings count, not the steps.
  */
-export function ExerciseCard({
-  date,
-  exercises,
-  clipboard,
-}: {
+export function ExerciseCard(props: ExerciseCardProps) {
+  // The card's own drag context: its rows read the drag state (a running drag disables their swipe).
+  return (
+    <SortableDndContext>
+      <ExerciseCardContent {...props} />
+    </SortableDndContext>
+  );
+}
+
+interface ExerciseCardProps {
   date: ISODate;
   exercises: ExerciseEntry[];
   /** Copied trainings: the paste icon stands before the "+". */
   clipboard: TrainingClipboard | null;
-}) {
+}
+
+function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) {
   const db = useDb();
   const rememberStart = useRememberLogStart();
   // Saved trainings (also deleted ones: a row keeps their name): titles, pictures and what a row pins.
@@ -189,14 +196,7 @@ export function ExerciseCard({
           <TrainingSuggestions date={date} leading={leadingChips} />
         </div>
       ) : (
-        <TrainingSortable
-          date={date}
-          keys={keys}
-          labelOf={(key) => {
-            const row = rows[keys.indexOf(key)];
-            return row ? rowTitle(row) : 'Training';
-          }}
-        >
+        <SortableRows keys={keys} reorder={(next) => reorderTrainings(db, date, next)}>
           <ul className={cn('relative divide-y divide-border/70', steps && 'border-t border-border/70')}>
             {rows.map((row, i) => {
               const key = keys[i]!;
@@ -206,7 +206,7 @@ export function ExerciseCard({
                 const saved = liveTemplate(e.templateId);
                 const pin = pinOf(trainingEntryPin(e, templates?.get(e.templateId ?? ''), title));
                 return (
-                  <SortableRow key={key} id={key} data-row={e.id}>
+                  <SortableRow key={key} id={key} data={{ name: title }} data-row={e.id}>
                     <SwipeRow
                       deleteLabel={`${title} löschen`}
                       onDelete={() => void removeTrainingsWithUndo(db, [e], `„${title}“`)}
@@ -234,6 +234,7 @@ export function ExerciseCard({
                 <SortableRow
                   key={key}
                   id={key}
+                  data={{ name: title }}
                   data-row={key}
                   data-rows={row.entries.map((e) => e.id).join(' ')}
                 >
@@ -284,7 +285,7 @@ export function ExerciseCard({
               );
             })}
           </ul>
-        </TrainingSortable>
+        </SortableRows>
       )}
       {trainings.length > 0 && <TrainingSuggestions date={date} className="border-t border-border/70 pt-3" />}
     </Section>

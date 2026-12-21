@@ -34,6 +34,7 @@ import {
 } from './diaryMeals';
 import { addItemToMealDraft } from './mealDraft';
 import { storePhoto, storePhotoBytes } from './photos';
+import { renumberRows, rowKey } from './rowOrder';
 import { patchRecord, saveRecord, upsertRecord } from './write';
 
 export type NewFoodEntry = Omit<
@@ -276,17 +277,16 @@ export async function logTrainings(
   });
 }
 
-/** Key of a training card row: the entry id, or `group:<groupId>` for a package. */
-export const trainingRowKey = (row: TrainingRow<ExerciseEntry>) =>
-  row.kind === 'entry' ? row.entry.id : `group:${row.groupId}`;
+/** Key of a training card row: the entry id, or `group:<groupId>` for a package (`rowKey`). */
+export const trainingRowKey = (row: TrainingRow<ExerciseEntry>) => rowKey(row);
 
 /**
- * New order of the day's training rows (steps excluded; drag in the training card). Renumbers `loggedAt`
- * of every live non-steps entry from the smallest existing value upwards, a package's activities together
- * in their inner order; keys without a live row are ignored, rows missing from `orderedKeys` keep their
- * relative place at the end. Only entries whose `loggedAt` changes are written. `loggedAt` is the only
- * order key (card, day image, CSV); the training suggestions use it only as a tie-break within a day.
- * Returns the previous key order (undo).
+ * New order of the day's training rows (steps excluded; drag in the training card). The rows take the
+ * day's existing `loggedAt` values in the new order (`renumberRows`, the same rule as a diary meal's
+ * rows), a package's activities together in their inner order; keys without a live row are ignored,
+ * rows missing from `orderedKeys` keep their relative place at the end. Only entries whose `loggedAt`
+ * changes are written. `loggedAt` is the only order key (card, day image, CSV); the training
+ * suggestions use it only as a tie-break within a day. Returns the previous key order (undo).
  */
 export async function reorderTrainings(
   db: UserDb,
@@ -308,24 +308,11 @@ export async function renumberTrainingDay(
   date: ISODate,
   orderedKeys: readonly string[],
 ): Promise<string[]> {
-  const live = await liveTrainings(db, date);
-  const rows = groupTrainingEntries(live);
-  const previous = rows.map(trainingRowKey);
-  if (rows.length === 0) return previous;
-  const byKey = new Map(rows.map((r) => [trainingRowKey(r), r]));
-  const ordered: TrainingRow<ExerciseEntry>[] = [];
-  for (const key of orderedKeys) {
-    const row = byKey.get(key);
-    if (!row) continue;
-    ordered.push(row);
-    byKey.delete(key);
-  }
-  ordered.push(...byKey.values());
-  const base = Math.min(...live.map((e) => e.loggedAt));
-  const entries = ordered.flatMap((r) => (r.kind === 'entry' ? [r.entry] : r.entries));
-  for (const [i, e] of entries.entries()) {
-    if (e.loggedAt !== base + i) await patchRecord(db, 'exerciseEntries', e.id, { loggedAt: base + i });
-  }
+  const { previous, changes } = renumberRows(
+    groupTrainingEntries(await liveTrainings(db, date)),
+    orderedKeys,
+  );
+  for (const { entry, loggedAt } of changes) await patchRecord(db, 'exerciseEntries', entry.id, { loggedAt });
   return previous;
 }
 

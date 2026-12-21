@@ -14,6 +14,7 @@ import { setPinned } from '@/db/pins';
 import { saveRecord } from '@/db/write';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { DiaryRows } from '@/features/diary/MealCard';
+import { SortableDndContext } from '@/features/diary/DiarySortable';
 
 /**
  * The twin test of the two diary group rows (the owner's rule: the same kind of thing looks and behaves
@@ -142,12 +143,14 @@ async function renderBoth({ saved = false }: { saved?: boolean } = {}) {
     component: () => (
       <>
         <div data-testid="meal">
-          <DiaryRows
-            entries={[food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]}
-            date={DATE}
-            meal={1}
-            mealId="m1"
-          />
+          <SortableDndContext>
+            <DiaryRows
+              entries={[food('a', 'Reis', mealId), food('b', 'Huhn', mealId)]}
+              date={DATE}
+              meal={1}
+              mealId="m1"
+            />
+          </SortableDndContext>
         </div>
         <div data-testid="training">
           <ExerciseCard

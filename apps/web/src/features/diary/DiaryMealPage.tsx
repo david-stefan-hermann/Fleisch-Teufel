@@ -21,6 +21,7 @@ import { fmtRelativeDay } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { DiaryRows, PasteButton } from './MealCard';
+import { SortableDndContext } from './DiarySortable';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
@@ -141,7 +142,9 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
                 </Button>
               </EmptyState>
             ) : (
-              <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />
+              <SortableDndContext>
+                <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />
+              </SortableDndContext>
             )}
             {bolus && entries.length > 0 && <BolusBlock meal={meal} state={bolus} />}
             <MealSuggestions
