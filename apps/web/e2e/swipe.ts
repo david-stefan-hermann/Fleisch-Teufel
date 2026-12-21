@@ -15,12 +15,22 @@ export type PathStep = { dx: number; dy?: number; speed?: number } | { rest: num
 /** The test's step speed (4 px every 16 ms). */
 export const STEP_SPEED = 250;
 
+/**
+ * The longest pause between two moves the browser got during a gesture, in ms (`swipe` returns it).
+ * Each move waits for the browser to take it (CDP answers once the page handled the touch), so a page or
+ * a test process that stalls under load (the full suite in this container) leaves the finger standing
+ * still for the page: a pause of `HOLD_MS` (200 ms) is a real rest to `SwipeRow`, which then offers the
+ * pin, though the test meant one continuous swipe. Specs that assert "no rest" check this pause.
+ */
+export const INPUT_STALL_MS = 150;
+
 /** Moves along one step on the clock: `send` gets each position, the last one exactly at the end. */
 async function travel(
   page: Page,
   from: { x: number; y: number },
   step: { dx: number; dy?: number; speed?: number },
   send: (x: number, y: number) => Promise<unknown>,
+  gaps?: { last: number; max: number },
 ) {
   const dy = step.dy ?? 0;
   const ms = (Math.hypot(step.dx, dy) / (step.speed ?? STEP_SPEED)) * 1000;
@@ -28,6 +38,11 @@ async function travel(
   for (;;) {
     const f = Math.min(1, (Date.now() - t0) / ms);
     await send(from.x + step.dx * f, from.y + dy * f);
+    if (gaps) {
+      const now = Date.now();
+      if (gaps.last) gaps.max = Math.max(gaps.max, now - gaps.last);
+      gaps.last = now;
+    }
     if (f >= 1) break;
     await page.waitForTimeout(16);
   }
@@ -95,8 +110,8 @@ export const rowOffset = (row: Locator) =>
 
 /**
  * Puts the row in the middle of the screen (the page can scroll both ways) and runs `path` with one
- * finger from `startX` px inside the row. Returns how far the page scrolled and the row's offset just
- * before the finger lifted. `onLock` runs after the first 12 px (a check during the drag).
+ * finger from `startX` px inside the row. Returns how far the page scrolled, the row's offset just
+ * before the finger lifted and the longest unplanned pause between two moves (`INPUT_STALL_MS`). `onLock` runs after the first 12 px (a check during the drag).
  */
 export async function swipe(
   page: Page,
@@ -112,18 +127,28 @@ export async function swipe(
   let y = box.y + box.height / 2;
   const scroll0 = await page.evaluate(() => window.scrollY);
   const point = () => [{ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, id: 1 }];
+  // Pauses between moves, the planned rests left out (each step starts its own count).
+  let stall = 0;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point() });
+  const gaps = { last: Date.now(), max: 0 };
   for (const step of path) {
     if ('rest' in step) {
       await page.waitForTimeout(step.rest);
+      gaps.last = 0;
       continue;
     }
-    ({ x, y } = await travel(page, { x, y }, step, (tx, ty) =>
-      cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [{ x: Math.round(tx * 10) / 10, y: Math.round(ty * 10) / 10, id: 1 }],
-      }),
+    ({ x, y } = await travel(
+      page,
+      { x, y },
+      step,
+      (tx, ty) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: Math.round(tx * 10) / 10, y: Math.round(ty * 10) / 10, id: 1 }],
+        }),
+      gaps,
     ));
+    stall = Math.max(stall, gaps.max);
   }
   await page.waitForTimeout(32);
   const offset = await rowOffset(row);
@@ -131,7 +156,7 @@ export async function swipe(
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForTimeout(260);
   const scrolled = (await page.evaluate(() => window.scrollY)) - scroll0;
-  return { scrolled, offset };
+  return { scrolled, offset, stall };
 }
 
 /** The same path with the mouse (pointer events; WebKit, and the mouse path of `SwipeRow`). */

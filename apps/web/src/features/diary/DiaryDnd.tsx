@@ -41,6 +41,7 @@ import {
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Section } from '@/components/Page';
+import { namesHeld } from '@/components/MarqueeText';
 import { liftedRowClass, rowClass } from '@/components/tappable';
 import { DiaryRowBody } from './MealCard';
 
@@ -168,12 +169,13 @@ export function DiaryDnd({
 
 function DragPreview({ row }: { row: DragRowData }) {
   return (
-    <div aria-hidden>
+    // `data-drag-preview`: the lifted row of `e2e/diary-drag-touch.spec.ts` (opaque, no text to select, still name).
+    <div aria-hidden data-drag-preview="" className="select-none [-webkit-touch-callout:none]">
       <Section
         className={cn(liftedRowClass, 'mb-0 cursor-grabbing border-primary/40 ring-1 ring-primary/20')}
       >
         <div className={rowClass}>
-          <DiaryRowBody name={row.name} detail={row.detail} nutrients={row.nutrients} />
+          <DiaryRowBody name={row.name} still detail={row.detail} nutrients={row.nutrients} />
         </div>
       </Section>
     </div>
@@ -194,7 +196,8 @@ export function DraggableRow({ id, data, children }: { id: string; data: DragRow
       // No iOS link preview / text selection on the long press.
       className={cn('[-webkit-touch-callout:none] select-none', isDragging && 'opacity-40')}
     >
-      {children}
+      {/* The row left behind keeps its name still (and resting after the drop): no running copy. */}
+      <namesHeld.Provider value={isDragging}>{children}</namesHeld.Provider>
     </div>
   );
 }

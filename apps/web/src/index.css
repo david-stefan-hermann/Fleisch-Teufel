@@ -299,6 +299,14 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  /* No scrollbar anywhere (owner, 2026-12-20): `*` includes `html`, so the page draws none either.
+     Scrolling by touch, wheel and keys stays; the one rule, no class per scrolling box. Only the standard
+     property (Safari 18.2, Chrome 121, Firefox): a `::-webkit-scrollbar` rule gives every scrolling box
+     custom scrollbars in WebKit, and on the iPhone the sideways "Zuletzt" rows then ran out over the card
+     and the screen's edge (test/scrollbars.test.ts). */
+  * {
+    scrollbar-width: none;
+  }
   /* Inputs ≥ 16px: iOS Safari zooms into smaller inputs. */
   input,
   select,
@@ -307,15 +315,11 @@
   }
 }
 
-/* Picker wheel (components/Wheel.tsx): no scrollbar, rows fade out towards the edges. */
+/* Picker wheel (components/Wheel.tsx): rows fade out towards the edges (no bar: the global rule above). */
 .wheel {
-  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   mask-image: linear-gradient(transparent, black 34%, black 66%, transparent);
-}
-.wheel::-webkit-scrollbar {
-  display: none;
 }
 
 /* The devil pattern behind a page (components/Page.tsx, the login page): one masked layer, the band at the top
@@ -1026,6 +1030,21 @@ input[type='time']::-webkit-datetime-edit {
   }
 }
 
+/* The sideways rows of `SuggestionRow` (components/SuggestionTile.tsx): inside the side margin, an end where more
+   follows fades out over 24 px (a mask: nothing lies over the tiles, every tap reaches them). */
+.suggestion-row[data-fade-end] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.suggestion-row[data-fade-start] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+.suggestion-row[data-fade-start][data-fade-end] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
 /* A name too long for its place runs through it twice, then stands cut off (`MarqueeText`). The box reaches 6 px to the left, so the
    soft edge lies beside the first letter while the name rests. */
 .marquee {
@@ -1042,22 +1061,39 @@ input[type='time']::-webkit-datetime-edit {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 6px, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(to right, transparent, #000 6px, #000 calc(100% - 16px), transparent);
 }
+/* Two rounds, each after a pause of 1 s; between them the track is back at its start, where the copy has left
+   it (seamless). Then `MarqueeText` drops `data-running` and the name stands cut off; a tap runs one more. */
 .marquee[data-running] .marquee-track {
   display: inline-flex;
   width: max-content;
   gap: 32px;
-  /* Two rounds, then `MarqueeText` drops `data-running` and the name stands cut off; a tap runs one more. */
-  animation: marquee var(--marquee-duration) linear 2;
+  will-change: transform;
+  animation:
+    marquee var(--marquee-move) linear 1s,
+    marquee-2 var(--marquee-move) linear calc(var(--marquee-move) + 2s);
 }
 .marquee[data-running][data-again] .marquee-track {
-  animation-iteration-count: 1;
+  animation: marquee var(--marquee-move) linear 1s;
+}
+/* The copy that follows the name: CSS text, not DOM text (found once by text lookups), and with an empty
+   alternative it is not read out either; an engine without the alternative syntax keeps the first line. */
+.marquee[data-running] .marquee-track::after {
+  content: attr(data-text);
+  content: attr(data-text) / '';
 }
 @keyframes marquee {
-  0%,
-  22% {
+  from {
     transform: translateX(0);
   }
-  100% {
+  to {
+    transform: translateX(calc(-1 * var(--marquee-distance)));
+  }
+}
+@keyframes marquee-2 {
+  from {
+    transform: translateX(0);
+  }
+  to {
     transform: translateX(calc(-1 * var(--marquee-distance)));
   }
 }

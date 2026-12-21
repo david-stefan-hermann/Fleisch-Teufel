@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ListHeading } from '@/components/Page';
 import { choiceHoverClass } from '@/components/tappable';
 import { cn } from '@/lib/utils';
@@ -49,9 +49,11 @@ export function SuggestionTile({
 }
 
 /**
- * A row of `SuggestionTile`s with its caption (`ListHeading inset`), scrolling sideways to the card's
- * edges: "Zuletzt" under a diary meal and under the training card ("Zuletzt · <Name>" for the next meal
- * under "Mahlzeit hinzufügen"). Children are `li`.
+ * A row of `SuggestionTile`s with its caption (`ListHeading inset`): "Zuletzt" under a diary meal and under
+ * the training card ("Zuletzt · <Name>" for the next meal under "Mahlzeit hinzufügen", outside a card).
+ * It keeps the side margin of its card or of the page and scrolls sideways inside it; an end where more
+ * follows fades out (`data-fade-start`, `data-fade-end`: a mask in `index.css`, nothing over the tiles),
+ * so a cut tile is soft, never hard at the margin. Children are `li`.
  */
 export function SuggestionRow({
   caption,
@@ -63,12 +65,33 @@ export function SuggestionRow({
   label: string;
   children: ReactNode;
 }) {
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    // Written on the element (no render): which ends have more beyond them.
+    const ends = () => {
+      const more = list.scrollWidth - list.clientWidth;
+      list.toggleAttribute('data-fade-start', more > 1 && list.scrollLeft > 1);
+      list.toggleAttribute('data-fade-end', more > 1 && list.scrollLeft < more - 1);
+    };
+    list.addEventListener('scroll', ends, { passive: true });
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(ends);
+    sizes?.observe(list);
+    for (const tile of list.children) sizes?.observe(tile);
+    ends();
+    return () => {
+      list.removeEventListener('scroll', ends);
+      sizes?.disconnect();
+    };
+  });
   return (
     <div>
       <ListHeading inset>{caption}</ListHeading>
       <ul
+        ref={listRef}
         role="list"
-        className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-0.5"
+        className="suggestion-row flex gap-2 overflow-x-auto overscroll-x-contain pb-0.5"
         aria-label={label}
       >
         {children}

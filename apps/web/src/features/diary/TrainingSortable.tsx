@@ -15,14 +15,52 @@ import {
 } from '@dnd-kit/core';
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { reorderTrainings } from '@/db/entries';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { namesHeld } from '@/components/MarqueeText';
 import { liftedRowClass } from '@/components/tappable';
 import { DragStateProvider, useDragSensors } from './DiaryDnd';
+
+/** How long a dropped order is shown at most while the list does not change (a drop that wrote nothing). */
+const PENDING_MS = 3000;
+
+/**
+ * The rows (`SortableRow`s, by their `id`) in the order of `keys`, given directly or inside one list
+ * element (the training card's `ul`); anything else stays at the end. React keeps each row by its key, so
+ * the rows move, they are not mounted again.
+ */
+function inOrder(children: ReactNode, keys: readonly string[]): ReactNode {
+  const idOf = (c: ReactNode) =>
+    isValidElement(c) ? String((c as ReactElement<{ id?: unknown }>).props.id) : undefined;
+  const sorted = (list: ReactNode[]) => {
+    const at = (c: ReactNode) => {
+      const i = keys.indexOf(idOf(c) ?? '');
+      return i < 0 ? keys.length : i;
+    };
+    return [...list].sort((a, b) => at(a) - at(b));
+  };
+  const list = Children.toArray(children);
+  if (list.some((c) => keys.includes(idOf(c) ?? ''))) return sorted(list);
+  return list.map((c) => {
+    if (!isValidElement(c)) return c;
+    const inner = Children.toArray((c as ReactElement<{ children?: ReactNode }>).props.children);
+    return inner.some((k) => keys.includes(idOf(k) ?? '')) ? cloneElement(c, undefined, sorted(inner)) : c;
+  });
+}
 
 /** A click right after a drop is the end of the drag, not a tap on the row's link or button. */
 let suppressClickUntil = 0;
@@ -43,7 +81,19 @@ export function SortableRows({
 }) {
   const sensors = useDragSensors();
   const [dragging, setDragging] = useState(false);
-  const items = [...keys];
+  // The order of a drop until the list shows it: dnd-kit lets go of the rows at once, and the written
+  // order comes back from the device database a moment later, so without it the rows jumped back to the
+  // old order and then to the new one. It goes as soon as `keys` change (written, or changed elsewhere),
+  // and after a while in any case (a drop that wrote nothing).
+  const shownKeys = keys.join('\n');
+  const [pending, setPending] = useState<{ order: string[]; from: string } | null>(null);
+  if (pending && pending.from !== shownKeys) setPending(null);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setPending(null), PENDING_MS);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  const items = pending && pending.from === shownKeys ? pending.order : [...keys];
   const name = (id: UniqueIdentifier) => labelOf(String(id));
   const position = (id: UniqueIdentifier | undefined) => (id === undefined ? -1 : items.indexOf(String(id)));
 
@@ -53,7 +103,9 @@ export function SortableRows({
     const from = position(e.active.id);
     const to = position(e.over?.id);
     if (from < 0 || to < 0 || from === to) return;
-    onReorder(arrayMove(items, from, to));
+    const next = arrayMove(items, from, to);
+    setPending({ order: next, from: shownKeys });
+    onReorder(next);
   }
 
   // Screen reader announcements in German (dnd-kit's defaults are English).
@@ -84,7 +136,8 @@ export function SortableRows({
         onDragCancel={() => setDragging(false)}
       >
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
-          {children}
+          {/* Always through `inOrder`, so the rows keep the same keys with and without a dropped order. */}
+          {inOrder(children, items)}
         </SortableContext>
       </DndContext>
     </DragStateProvider>
@@ -125,7 +178,8 @@ export function SortableRow({
       // No iOS link preview / text selection on the long press.
       className={cn('[-webkit-touch-callout:none] select-none', isDragging && liftedRowClass, className)}
     >
-      {children}
+      {/* The lifted row's name stands still (and rests after the drop), as in `DraggableRow`. */}
+      <namesHeld.Provider value={isDragging}>{children}</namesHeld.Provider>
     </li>
   );
 }

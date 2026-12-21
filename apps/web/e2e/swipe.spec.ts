@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
-import { angled, demoRow, mouseSwipe, openSwipeGallery, swipe, toastsSoFar, type PathStep } from './swipe';
+import {
+  angled,
+  demoRow,
+  INPUT_STALL_MS,
+  mouseSwipe,
+  openSwipeGallery,
+  swipe,
+  toastsSoFar,
+  type PathStep,
+} from './swipe';
 
 /**
  * `SwipeRow` on the gallery with real touch (the plan's v3 cases, owner numbers: hold 200 ms, copy up
@@ -24,33 +33,64 @@ test.describe('touch (Chromium, CDP)', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright sends touch moves to Chromium only');
 
   test('release outcomes 0 to 5 at their distances', async ({ page }) => {
+    // Fifteen gestures one after the other on the heavy gallery: under the load of the full suite it
+    // needs more than the default minute (it once ran out of time before its first swipe).
+    test.slow();
     await openSwipeGallery(page);
     const cdp = await page.context().newCDPSession(page);
     const row = demoRow(page, HAFER);
-    const run = (path: PathStep[]) => outcomeOf(page, () => swipe(page, cdp, row, path));
+    /**
+     * One gesture and the toasts it must give. A path without a planned rest is one continuous swipe: when
+     * the browser got no move for `INPUT_STALL_MS` (the page or the test stalled under load), the finger
+     * stood still for the page and `SwipeRow` rightly saw a rest, so a wrong outcome of that attempt says
+     * nothing about the path: a pin it toggled is taken back by its undo and the gesture runs again (at
+     * most five times). A wrong outcome without such a stall, or of a path with planned rests, fails.
+     */
+    const expectRun = async (path: PathStep[], expected: string[]) => {
+      const continuous = path.every((step) => !('rest' in step));
+      for (let attempt = 1; ; attempt++) {
+        let stall = 0;
+        const toasts = await outcomeOf(page, async () => {
+          ({ stall } = await swipe(page, cdp, row, path));
+        });
+        const stalled = continuous && stall >= INPUT_STALL_MS;
+        if (!stalled || attempt === 5 || JSON.stringify(toasts) === JSON.stringify(expected)) {
+          expect(
+            toasts,
+            stalled ? `the browser got no move for ${stall} ms in every attempt` : undefined,
+          ).toEqual(expected);
+          return;
+        }
+        for (const text of toasts.filter((t) => t === PINNED || t === UNPINNED))
+          await page
+            .locator('[data-sonner-toast]')
+            .filter({ hasText: text })
+            .last()
+            .getByRole('button', { name: 'Rückgängig' })
+            .click();
+      }
+    };
     // 0: below 44 px nothing.
-    expect(await run([{ dx: 40 }])).toEqual([]);
+    await expectRun([{ dx: 40 }], []);
     // 1: quick to 70 px copies; quick to 200 px (band) copies.
-    expect(await run([{ dx: 70, speed: 600 }])).toEqual([COPIED]);
-    expect(await run([{ dx: 200, speed: 600 }])).toEqual([COPIED]);
+    await expectRun([{ dx: 70, speed: 600 }], [COPIED]);
+    await expectRun([{ dx: 200, speed: 600 }], [COPIED]);
     // A slow continuous swipe (250 px/s, the step pattern) to 160 px is no rest: it copies.
-    expect(await run([{ dx: 160 }])).toEqual([COPIED]);
+    await expectRun([{ dx: 160 }], [COPIED]);
     // 2: a rest of 260 ms at 60 px, released there: copies (a hold by accident never costs a copy).
-    expect(await run([{ dx: 60 }, { rest: 260 }])).toEqual([COPIED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }], [COPIED]);
     // 4: rest at 60 px, pull to 100 px: nothing.
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 40 }])).toEqual([]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 40 }], []);
     // 3: rest at 60 px, pull to 140 px: pins; again: unpins.
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 80 }])).toEqual([PINNED]);
-    await expect(row.getByRole('img', { name: 'angepinnt' })).toBeVisible();
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 80 }])).toEqual([UNPINNED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 80 }], [PINNED]);
+    await expect(row.locator('[data-pin-mark]')).toBeVisible();
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 80 }], [UNPINNED]);
     // 5: pulled to 140 px and back to 76 px: copies.
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 80 }, { dx: -64 }])).toEqual([COPIED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 80 }, { dx: -64 }], [COPIED]);
     // A rest with tremor still holds and pins.
-    expect(await run([{ dx: 60 }, { rest: 80 }, { dx: 2 }, { dx: -2 }, { rest: 200 }, { dx: 80 }])).toEqual([
-      PINNED,
-    ]);
+    await expectRun([{ dx: 60 }, { rest: 80 }, { dx: 2 }, { dx: -2 }, { rest: 200 }, { dx: 80 }], [PINNED]);
     // The pin pull with a 20° vertical drift pins.
-    expect(await run([{ dx: 60 }, { rest: 260 }, angled(20, 85)])).toEqual([UNPINNED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, angled(20, 85)], [UNPINNED]);
     // A pin that saves first says so.
     expect(
       await outcomeOf(page, () =>
