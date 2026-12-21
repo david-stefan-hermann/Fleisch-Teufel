@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/Spinner';
+import { useHold } from '@/components/hold';
 import { cn } from '@/lib/utils';
 
 /*
@@ -24,7 +25,7 @@ export const rowWithLinkClass =
   'flex min-h-14 items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/60 has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus-ring has-[a:focus-visible]:ring-inset';
 
 /** A row lifted by a long press while it is dragged into another order (training card): over the others. */
-export const liftedRowClass = 'relative z-10 bg-card opacity-90 shadow-lg';
+export const liftedRowClass = 'relative z-10 bg-card shadow-lg select-none [-webkit-touch-callout:none]';
 
 /**
  * A setting that is on or off and takes effect at once: the whole row is the tap target (design
@@ -245,9 +246,50 @@ export const inlineTargetClass =
 /**
  * `inlineTargetClass` as a button (`asChild` for a link or a menu trigger). `twoLine`: a value with a second line under it (the meal a page logs into:
  * name, time), a 44 px box that keeps its place in a header row (no negative margin). `onPhoto` on the
- * dark big photo view (the photo's day and time).
+ * dark big photo view (the photo's day and time). `onHold`: a second action by a long press
+ * (`useHold`, `components/hold.ts`: `LONG_PRESS_MS`, the click after the hold swallowed), by a right
+ * click, Shift+F10 or the menu key (`contextmenu`); the target selects no text and shows no iOS callout
+ * or link preview while pressed.
  */
 export function InlineTarget({
+  onHold,
+  ...props
+}: ComponentProps<'button'> & {
+  asChild?: boolean;
+  twoLine?: boolean;
+  onPhoto?: boolean;
+  onHold?: () => void;
+}) {
+  return onHold ? <HoldInlineTarget onHold={onHold} {...props} /> : <InlineTargetBox {...props} />;
+}
+
+/** The long press of `InlineTarget onHold`: its handlers before the caller's own. */
+function HoldInlineTarget({
+  onHold,
+  onPointerDown,
+  onContextMenu,
+  className,
+  ...props
+}: ComponentProps<typeof InlineTargetBox> & { onHold: () => void }) {
+  const hold = useHold({ onHold });
+  return (
+    <InlineTargetBox
+      {...props}
+      data-hold=""
+      className={cn('select-none [-webkit-touch-callout:none]', className)}
+      onPointerDown={(e) => {
+        onPointerDown?.(e);
+        hold.onPointerDown(e);
+      }}
+      onContextMenu={(e) => {
+        onContextMenu?.(e);
+        hold.onContextMenu(e);
+      }}
+    />
+  );
+}
+
+function InlineTargetBox({
   className,
   asChild,
   twoLine,

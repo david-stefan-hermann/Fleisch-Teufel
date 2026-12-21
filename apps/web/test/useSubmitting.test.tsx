@@ -91,9 +91,9 @@ describe('a failure written for the person', () => {
     expect(toastError.mock.calls[1]![0]).toBe('Unerwarteter Fehler. Versuche es erneut');
   });
 
-  it('is what TrainingLogView and shareDay throw (a plain Error would show the general text)', () => {
+  it('is what SportPage and shareDay throw (a plain Error would show the general text)', () => {
     const read = (path: string) => readFileSync(join(import.meta.dirname, '../src', path), 'utf8');
-    expect(read('features/exercise/TrainingLogView.tsx')).toContain(
+    expect(read('features/exercise/SportPage.tsx')).toContain(
       "throw new MessageError('Das Training gibt es nicht mehr')",
     );
     expect(read('features/diary/share/shareDay.tsx')).toContain(

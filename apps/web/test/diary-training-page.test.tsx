@@ -311,7 +311,7 @@ describe('DiaryTrainingPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Push Day' });
     typeMinutes('60');
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Als Training speichern' }));
+    fireEvent.click(screen.getByRole('button', { name: '„Push Day“ aktualisieren' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('radio', { name: '„Push Day“ aktualisieren' })).toHaveProperty(
       'ariaChecked',
@@ -329,7 +329,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { templateId, ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Als Training speichern' }));
+    fireEvent.click(await screen.findByRole('button', { name: '„Push Day“ aktualisieren' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Als neues Training speichern' }));
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Push Day kurz' } });
@@ -402,7 +402,7 @@ describe('DiaryTrainingPage', () => {
     await settle();
     expect(footer().disabled).toBe(true);
     expect(
-      (screen.getByRole('button', { name: 'Als Training speichern' }) as HTMLButtonElement).disabled,
+      (screen.getByRole('button', { name: '„Push Day“ aktualisieren' }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 });

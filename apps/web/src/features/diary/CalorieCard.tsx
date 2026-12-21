@@ -6,7 +6,6 @@ import { Section, SectionBody } from '@/components/Page';
 import { CalorieRing } from '@/components/CalorieRing';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { MacroBars } from '@/components/MacroBars';
-import { Badge } from '@/components/ui/badge';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { fmt0 } from '@/lib/format';
 
@@ -89,16 +88,9 @@ export function CalorieOverview({
         <KeyValueList dense className="min-w-0 flex-1">
           <KeyValueRow label="Ziel" value={fmt0(t.kcal)} />
           <KeyValueRow label="Essen" value={`− ${fmt0(eaten)}`} />
+          {/* The state of the crediting is the figure: "+ 0" grey while nothing counts, no badge. */}
           <KeyValueRow
-            label={
-              nothingCredited ? (
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  Training <Badge variant="muted">nicht angerechnet</Badge>
-                </span>
-              ) : (
-                'Training'
-              )
-            }
+            label="Training"
             value={`+ ${fmt0(summary.creditedKcal)}`}
             tone={nothingCredited ? 'muted' : undefined}
           />

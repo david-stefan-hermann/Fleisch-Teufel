@@ -8,7 +8,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete, IconSaveForReuse } from '@/components/icons';
+import { IconDelete, IconSaved, IconSaveForReuse } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -35,11 +35,11 @@ import {
   type TrainingGroupDraft,
   type TrainingGroupDraftItem,
 } from '@/db/trainingGroupDraft';
-import { SaveTrainingDialog, type SaveTrainingMode } from '@/features/exercise/SaveTrainingDialog';
+import { SaveTrainingDialog, type SaveTrainingMode } from '@/components/SaveTrainingDialog';
 import { describe, entryTypeOption } from '@/features/exercise/training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { TrainingRow } from '@/features/exercise/TrainingRow';
-import { useSettings, useTrainingWeight } from '@/hooks/data';
+import { useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -147,7 +147,6 @@ function DiaryTrainingForm({
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const settings = useSettings();
   const [draft, setDraft] = useState(initial);
   /** Write-through: local state for smooth typing, the `kv` draft for surviving navigation. */
   const commit = (next: TrainingGroupDraft) => {
@@ -217,6 +216,8 @@ function DiaryTrainingForm({
   }
 
   const [saveTrainingOpen, setSaveTrainingOpen] = useState(false);
+  /** The live saved training the package is attached to (its save icon updates it), else null. */
+  const savedTraining = template && !template.deleted ? { name: template.name } : null;
   /** "Als Training speichern": the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTraining(name: string, mode: SaveTrainingMode) {
     const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
@@ -244,10 +245,7 @@ function DiaryTrainingForm({
   }
 
   const marks = (item: TrainingGroupDraftItem) =>
-    [
-      !keepsStored(item) && dayWeight.standard && 'Standardgewicht',
-      settings?.addExerciseCalories === false && 'nicht angerechnet',
-    ].filter((m): m is string => !!m);
+    !keepsStored(item) && dayWeight.standard ? ['Standardgewicht'] : [];
 
   return (
     <Page
@@ -257,14 +255,15 @@ function DiaryTrainingForm({
       actions={
         <>
           {pin && <PinToggleButton pin={pin} />}
+          {/* Attached to a live saved training: "„…“ aktualisieren", else "Als Training speichern" (as the group page). */}
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Als Training speichern"
+            aria-label={savedTraining ? `„${savedTraining.name}“ aktualisieren` : 'Als Training speichern'}
             disabled={!valid || saving}
             onClick={() => setSaveTrainingOpen(true)}
           >
-            <IconSaveForReuse aria-hidden />
+            {savedTraining ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
           </Button>
           <Button
             variant="ghost"
@@ -358,7 +357,8 @@ function DiaryTrainingForm({
       <SaveTrainingDialog
         open={saveTrainingOpen}
         onOpenChange={setSaveTrainingOpen}
-        existing={template && !template.deleted ? { name: template.name } : null}
+        count={draft.items.length}
+        existing={savedTraining}
         defaultName={title}
         onConfirm={saveAsTraining}
       />

@@ -140,7 +140,8 @@ export function Lightbox({
               {fmtWeekdayShort(photo.date)} {fmtDate(photo.date)}
             </InlineTarget>
           </h2>
-          <span className="flex shrink-0 items-center gap-1.5">
+          {/* gap-1: the head icons' gap (as `Section`, `Page` and `DialogHeader`). */}
+          <span className="flex shrink-0 items-center gap-1">
             {/* The trash is red everywhere; on the dark panel in the dark theme's red (`--on-photo-destructive`),
                 the light theme's red reaches only 2.8:1 here. */}
             <Button

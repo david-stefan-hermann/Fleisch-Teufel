@@ -34,6 +34,24 @@ const REFUSED: [string, string, RegExp][] = [
   ['contentEditable', jsx('<div contentEditable />'), /TextField/],
   ['hand-built row', jsx('<ul><li className="flex items-center gap-3 px-4 py-3">x</li></ul>'), /ItemRow/],
   ['hand-built card', jsx('<div className="rounded-lg border bg-card">x</div>'), /Section/],
+  // One card head (plan 2026-12-tagebuch-koepfe, point 1): the three hand-built heads of the diary.
+  [
+    'own action box of a card head',
+    jsx(
+      '<Section title="Training" action={<div className="flex items-center gap-1.5"><b /></div>}>x</Section>',
+    ),
+    /Section draws the box of its action/,
+  ],
+  [
+    'own action box behind a condition',
+    jsx('<Section title="Fotos" action={a && <span className="flex gap-1.5"><b /></span>}>x</Section>'),
+    /Section draws the box of its action/,
+  ],
+  [
+    'own title column of a card head',
+    jsx('<Section title={<span className="flex min-h-11 items-center">Training</span>}>x</Section>'),
+    /Section draws its title column/,
+  ],
   ['framed box', jsx('<div className="rounded-md border p-4">x</div>'), /Section \(a card\), Callout/],
   ['overlay', jsx('<div className="fixed inset-0 bg-background/80">x</div>'), /FullscreenOverlay/],
   ['palette colour', jsx('<div className="bg-red-500">x</div>'), /tokens/],

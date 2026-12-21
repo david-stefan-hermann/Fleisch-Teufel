@@ -21,10 +21,10 @@ export function ProgressPhotosSection() {
     <Section
       title="Fotos"
       action={
-        <span className="flex items-center gap-1.5">
+        <>
           {count > 0 && <RevealButton />}
           <AddPhotosButton />
-        </span>
+        </>
       }
     >
       {days && days.length > 0 && (

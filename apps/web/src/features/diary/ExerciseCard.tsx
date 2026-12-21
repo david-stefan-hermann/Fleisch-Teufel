@@ -18,10 +18,9 @@ import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { DashedAddButton, rowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { Section } from '@/components/Page';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SavedPicture } from '@/components/SavedPicture';
 import { SwipeRow } from '@/components/SwipeRow';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   copiesOf,
@@ -53,7 +52,7 @@ import { SortableRow, TrainingSortable } from './TrainingSortable';
 
 /**
  * The diary's training card, like a diary meal: header with the total and [footprints: fetch steps]
- * [paste] [⋯ `TrainingCardMenu`] [+], the day's steps first (from Apple Health, own row, never copied),
+ * [paste] [⋯ `TrainingCardMenu`, only while there is a training] [+], the day's steps first (from Apple Health, own row, never copied),
  * then rows (a single training, or the activities of a saved training logged together as one
  * `GroupRow`) that a long press drags into another order, swipe left deletes (a package as a whole),
  * "Zuletzt" below. A tap on a training opens it on its sport page, a tap on a package its page
@@ -63,15 +62,10 @@ import { SortableRow, TrainingSortable } from './TrainingSortable';
 export function ExerciseCard({
   date,
   exercises,
-  credited,
-  stepsCredited,
   clipboard,
 }: {
   date: ISODate;
   exercises: ExerciseEntry[];
-  credited: boolean;
-  /** Setting "Schritte aufs Ziel anrechnen". */
-  stepsCredited: boolean;
   /** Copied trainings: the paste icon stands before the "+". */
   clipboard: TrainingClipboard | null;
 }) {
@@ -145,21 +139,17 @@ export function ExerciseCard({
   const keys = rows.map(trainingRowKey);
   return (
     <Section
-      // 44 px like a meal card's title: the header icons keep their 44 px area above the first row.
-      title={<span className="flex min-h-11 items-center">Training</span>}
-      meta={
-        (total > 0 || (!credited && trainings.length > 0)) && (
-          <>
-            {total > 0 && <span>{fmt0(total)} kcal</span>}
-            {!credited && trainings.length > 0 && <Badge variant="secondary">nicht angerechnet</Badge>}
-          </>
-        )
-      }
+      // The card head is `Section`'s (title, kcal, icons; no badge: the calorie card shows what counts).
+      title="Training"
+      meta={total > 0 && <span>{fmt0(total)} kcal</span>}
       action={
-        <div className="flex items-center gap-1.5">
+        <>
           {canFetchSteps && <StepsRefreshButton icon="footprints" />}
           {headerAction}
-          <TrainingCardMenu date={date} trainings={trainings} yesterdayParts={yesterdayParts} />
+          {/* Like a meal: the menu only while the card has a training of its own (steps alone have none). */}
+          {trainings.length > 0 && (
+            <TrainingCardMenu date={date} trainings={trainings} yesterdayParts={yesterdayParts} />
+          )}
           <Button variant="ghost" size="icon" asChild>
             <Link
               to="/exercise"
@@ -170,7 +160,7 @@ export function ExerciseCard({
               <IconAdd className="size-5 text-primary" aria-hidden />
             </Link>
           </Button>
-        </div>
+        </>
       }
     >
       {steps && (
@@ -180,7 +170,7 @@ export function ExerciseCard({
               deleteLabel="Schritte löschen"
               onDelete={() => void removeTrainingsWithUndo(db, [steps], 'Schritte')}
             >
-              <StepsRow entry={steps} credited={stepsCredited} />
+              <StepsRow entry={steps} />
             </SwipeRow>
           </li>
         </ul>
@@ -369,8 +359,9 @@ export async function removeTrainingsWithUndo(db: UserDb, list: readonly Exercis
 /**
  * Content of a training row (also in the shared day image, never pinned there): the picture of the
  * saved training it was logged from (`leading`, `SavedPicture`, like a meal group's), the title
- * (`trainingTitle`: the saved training's name, else the sport) with `PinMark` when `pinned`, then sport
- * (only under a saved training's name) · duration · intensity · note, and the kcal.
+ * (`trainingTitle`: the saved training's name, else the sport) as a `RowTitle` (`PinMark` before it when
+ * `pinned`; `still` in the day image), then sport (only under a saved training's name) · duration ·
+ * intensity · note, and the kcal.
  */
 export function ExerciseRowBody({
   entry: e,
@@ -378,21 +369,21 @@ export function ExerciseRowBody({
   sport,
   leading,
   pinned = false,
+  still = false,
 }: {
   entry: ExerciseEntry;
   title: string;
   sport: string | null;
   leading?: ReactNode;
   pinned?: boolean;
+  /** The title never runs (the shared day image). */
+  still?: boolean;
 }) {
   return (
     <>
       {leading}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 font-medium">
-          <span className="truncate">{title}</span>
-          {pinned && <PinMark />}
-        </div>
+        <RowTitle text={title} pinned={pinned} still={still} className="font-medium" />
         <div className="truncate text-xs text-muted-foreground">
           {[sport, formatDuration(e.minutes), INTENSITY_LABELS_DE[e.intensity], e.note]
             .filter(Boolean)

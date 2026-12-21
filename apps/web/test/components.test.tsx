@@ -29,11 +29,9 @@ import { MealPhoto, PHOTO_DECODE_ATTEMPTS, useObjectUrl, usePhotoBlobFrom } from
 import { NameDialog } from '@/components/NameDialog';
 import { HintCount, HintField } from '@/components/HintField';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
-import { SaveTrainingDialog } from '@/features/exercise/SaveTrainingDialog';
+import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { ClipboardMenu } from '@/features/diary/ClipboardMenu';
-import { TrainingCardMenu } from '@/features/diary/TrainingCardMenu';
-import { logTrainings } from '@/db/entries';
-import { CLIPBOARD_TTL_MS, readClipboard, trainingParts } from '@/db/clipboard';
+import { CLIPBOARD_TTL_MS } from '@/db/clipboard';
 import { useClipboard } from '@/hooks/data';
 import { NumberField } from '@/components/NumberField';
 import { TotalAmount } from '@/components/TotalAmount';
@@ -198,23 +196,51 @@ describe('NumberField with fixed decimals', () => {
 });
 
 describe('MarqueeText', () => {
-  /** jsdom has no layout: the box is 100 px wide, the text as wide as given. */
-  function layout(textWidth: number) {
+  /** Every observer made, to count them (one of each kind for all marquees). */
+  let made: { kind: 'resize' | 'view'; cb: (entries: unknown[]) => void; targets: Set<Element> }[] = [];
+  /** jsdom has no layout: the box is 100 px wide, the text as wide as given. `view` adds an observer of the screen. */
+  function layout(textWidth: number, { view = false } = {}) {
+    made = [];
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(private cb: ResizeObserverCallback) {}
-        observe() {
-          this.cb([], this as unknown as ResizeObserver);
+        constructor(cb: ResizeObserverCallback) {
+          made.push({ kind: 'resize', cb: cb as never, targets: new Set() });
         }
-        disconnect() {}
+        observe() {}
         unobserve() {}
+        disconnect() {}
       },
     );
+    if (view)
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          private entry;
+          constructor(cb: IntersectionObserverCallback) {
+            this.entry = { kind: 'view' as const, cb: cb as never, targets: new Set<Element>() };
+            made.push(this.entry);
+          }
+          observe(el: Element) {
+            this.entry.targets.add(el);
+          }
+          unobserve(el: Element) {
+            this.entry.targets.delete(el);
+          }
+          disconnect() {}
+        },
+      );
+    else vi.stubGlobal('IntersectionObserver', undefined);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return { width: this.classList.contains('marquee') ? 100 : textWidth } as DOMRect;
     });
   }
+  /** The marquees enter or leave the screen. */
+  const seen = (on: boolean) =>
+    act(() => {
+      for (const o of made.filter((m) => m.kind === 'view'))
+        o.cb([...o.targets].map((target) => ({ target, isIntersecting: on })));
+    });
   const reduceMotion = (matches: boolean) =>
     vi.stubGlobal('matchMedia', () => ({
       matches,
@@ -222,6 +248,14 @@ describe('MarqueeText', () => {
       removeEventListener() {},
     }));
   const box = (c: HTMLElement) => c.querySelector<HTMLElement>('.marquee')!;
+  const track = (c: HTMLElement) => c.querySelector<HTMLElement>('.marquee-track')!;
+  /** An `animationend` with its animation's name (jsdom has no `AnimationEvent`). */
+  const animationEnd = (el: Element, animationName: string) => {
+    const e = new Event('animationend', { bubbles: true });
+    Object.defineProperty(e, 'animationName', { value: animationName });
+    act(() => void el.dispatchEvent(e));
+  };
+  const roundEnds = (c: HTMLElement, animationName: string) => animationEnd(track(c), animationName);
 
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -235,15 +269,16 @@ describe('MarqueeText', () => {
     expect(screen.getAllByText('Snacks')).toHaveLength(1);
   });
 
-  it('a name that does not fit runs with a copy that is not read out', () => {
+  it('a name that does not fit runs; its copy is CSS text, so the name is in the DOM once', () => {
     layout(240);
     const { container } = render(<MarqueeText text="Kuchen bei Oma" />);
     expect(box(container).hasAttribute('data-running')).toBe(true);
-    const [first, copy] = screen.getAllByText('Kuchen bei Oma');
-    expect(first!.getAttribute('aria-hidden')).toBeNull();
-    expect(copy!.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getAllByText('Kuchen bei Oma')).toHaveLength(1);
+    expect(track(container).getAttribute('data-text')).toBe('Kuchen bei Oma');
+    expect(track(container).textContent).toBe('Kuchen bei Oma');
     expect(box(container).style.getPropertyValue('--marquee-distance')).toBe('272px');
-    expect(box(container).style.getPropertyValue('--marquee-duration')).toBe('12.5s');
+    // 272 px at 45 px/s; the pause of 1 s before each round is in the CSS.
+    expect(box(container).style.getPropertyValue('--marquee-move')).toBe('6.0s');
   });
 
   it('runs two rounds and then stands cut off; a tap runs it once more and still reaches the control', () => {
@@ -254,47 +289,94 @@ describe('MarqueeText', () => {
         <MarqueeText text="Kuchen bei Oma" />
       </button>,
     );
-    const track = () => container.querySelector<HTMLElement>('.marquee-track')!;
     expect(box(container).hasAttribute('data-running')).toBe(true);
     expect(box(container).hasAttribute('data-again')).toBe(false);
 
     // A tap while it runs changes nothing but still reaches the button.
-    fireEvent.click(screen.getByText('Kuchen bei Oma', { selector: ':not([aria-hidden])' }));
+    fireEvent.click(screen.getByText('Kuchen bei Oma'));
     expect(onOuter).toHaveBeenCalledTimes(1);
     expect(box(container).hasAttribute('data-again')).toBe(false);
 
-    // The end of both rounds (the CSS runs two iterations): cut off, no copy.
-    fireEvent.animationEnd(track());
+    // The first round ends: it goes on. The second one ends: cut off, no copy.
+    roundEnds(container, 'marquee');
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    roundEnds(container, 'marquee-2');
     expect(box(container).hasAttribute('data-running')).toBe(false);
-    expect(screen.getAllByText('Kuchen bei Oma')).toHaveLength(1);
+    expect(track(container).hasAttribute('data-text')).toBe(false);
 
     // A tap runs one more round, and the button gets its click too.
     fireEvent.click(screen.getByText('Kuchen bei Oma'));
     expect(onOuter).toHaveBeenCalledTimes(2);
     expect(box(container).hasAttribute('data-running')).toBe(true);
     expect(box(container).hasAttribute('data-again')).toBe(true);
-    fireEvent.animationEnd(track());
+    roundEnds(container, 'marquee');
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+  });
+
+  it('without replay (a row) a tap after the rounds keeps it still', () => {
+    layout(240);
+    const { container } = render(<MarqueeText text="Kuchen bei Oma" replay={false} />);
+    roundEnds(container, 'marquee-2');
+    fireEvent.click(screen.getByText('Kuchen bei Oma'));
     expect(box(container).hasAttribute('data-running')).toBe(false);
   });
 
   it('an animation ending inside the text does not stop it; a new name runs its two rounds', () => {
     layout(240);
     const { container, rerender } = render(<MarqueeText text="Kuchen bei Oma" />);
-    fireEvent.animationEnd(screen.getAllByText('Kuchen bei Oma')[0]!);
+    animationEnd(screen.getByText('Kuchen bei Oma'), 'marquee-2');
     expect(box(container).hasAttribute('data-running')).toBe(true);
-    fireEvent.animationEnd(container.querySelector('.marquee-track')!);
+    roundEnds(container, 'marquee-2');
     expect(box(container).hasAttribute('data-running')).toBe(false);
     rerender(<MarqueeText text="Zweites Frühstück im Garten" />);
     expect(box(container).hasAttribute('data-running')).toBe(true);
     expect(box(container).hasAttribute('data-again')).toBe(false);
   });
 
-  it('with reduced motion a long name is cut off: no run, no copy', () => {
+  it('with reduced motion or still a long name is cut off: no run, no copy', () => {
     layout(240);
+    const { container, unmount } = render(<MarqueeText text="Kuchen bei Oma" still />);
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+    expect(box(container).hasAttribute('data-still')).toBe(true);
+    unmount();
     reduceMotion(true);
+    const second = render(<MarqueeText text="Kuchen bei Oma" />);
+    expect(box(second.container).hasAttribute('data-running')).toBe(false);
+    expect(track(second.container).hasAttribute('data-text')).toBe(false);
+  });
+
+  it('runs only once on the screen, and only on its first appearance there', async () => {
+    layout(240, { view: true });
     const { container } = render(<MarqueeText text="Kuchen bei Oma" />);
     expect(box(container).hasAttribute('data-running')).toBe(false);
-    expect(screen.getAllByText('Kuchen bei Oma')).toHaveLength(1);
+    await seen(true);
+    expect(box(container).hasAttribute('data-running')).toBe(true);
+    // Scrolled away while running: it stops, and back on the screen it stays still.
+    await seen(false);
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+    await seen(true);
+    expect(box(container).hasAttribute('data-running')).toBe(false);
+  });
+
+  it('many marquees share one observer of sizes and one of the screen, dropped with the last', async () => {
+    layout(240, { view: true });
+    const names = Array.from({ length: 50 }, (_, i) => `Langer Name Nummer ${i}`);
+    const { container, unmount } = render(
+      <>
+        {names.map((n) => (
+          <MarqueeText key={n} text={n} />
+        ))}
+      </>,
+    );
+    expect(made.map((m) => m.kind).sort()).toEqual(['resize', 'view']);
+    expect(made.find((m) => m.kind === 'view')!.targets.size).toBe(50);
+    await seen(true);
+    expect(container.querySelectorAll('.marquee[data-running]')).toHaveLength(50);
+    unmount();
+    expect(made.find((m) => m.kind === 'view')!.targets.size).toBe(0);
+    // A marquee after the last one makes new observers.
+    render(<MarqueeText text="Kuchen bei Oma" />);
+    expect(made).toHaveLength(4);
   });
 });
 
@@ -1801,69 +1883,6 @@ describe('useClipboard', () => {
   });
 });
 
-describe('TrainingCardMenu', () => {
-  const training = (typeKey: string, group?: string) => ({
-    typeKey,
-    name: typeKey,
-    minutes: 30,
-    intensity: 'moderate' as const,
-    met: 6,
-    weightKg: 80,
-    kcal: 240,
-    note: null,
-    ...(group && { group, templateId: 'gym' }),
-  });
-  const openMenu = async () => {
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Aktionen für Training' }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    return screen.findByRole('menu');
-  };
-  const day = async (date: string) =>
-    (await sessionDb.exerciseEntries.where('date').equals(date).sortBy('loggedAt')).filter((e) => !e.deleted);
-
-  it('copies all trainings of the day and deletes them all', async () => {
-    await logTrainings(sessionDb, '2026-11-08', [
-      training('strength', 'a'),
-      training('stretching', 'a'),
-      training('running'),
-    ]);
-    const trainings = await day('2026-11-08');
-    render(<TrainingCardMenu date="2026-11-08" trainings={trainings} yesterdayParts={[]} />);
-    let menu = await openMenu();
-    expect(within(menu).queryByText('Wie gestern eintragen')).toBeNull();
-    fireEvent.click(within(menu).getByText('Kopieren'));
-    await waitFor(async () => expect(await readClipboard(sessionDb)).not.toBeNull());
-    const clip = await readClipboard(sessionDb);
-    expect(clip).toMatchObject({ kind: 'training', name: 'Training 08.11.2026' });
-    expect(clip?.kind === 'training' && clip.parts.map((p) => p.typeKey)).toEqual([
-      'strength',
-      'stretching',
-      'running',
-    ]);
-    menu = await openMenu();
-    fireEvent.click(within(menu).getByText('Alle Trainings löschen'));
-    await waitFor(async () => expect(await day('2026-11-08')).toEqual([]));
-  });
-
-  it('logs yesterday again when yesterday has trainings, with the weight of the day', async () => {
-    const { saveRecord } = await import('@/db/write');
-    await saveRecord(sessionDb, 'weightEntries', { id: 'w:2026-11-01', date: '2026-11-01', kg: 70 });
-    await saveRecord(sessionDb, 'weightEntries', { id: 'w:2026-11-09', date: '2026-11-09', kg: 90 });
-    await logTrainings(sessionDb, '2026-11-07', [training('running')]);
-    const yesterday = trainingParts(await day('2026-11-07'));
-    render(<TrainingCardMenu date="2026-11-08" trainings={[]} yesterdayParts={yesterday} />);
-    const menu = await openMenu();
-    expect(within(menu).getByText('Kopieren').closest('[role=menuitem]')?.hasAttribute('data-disabled')).toBe(
-      true,
-    );
-    fireEvent.click(within(menu).getByText('Wie gestern eintragen'));
-    await waitFor(async () => expect(await day('2026-11-08')).toHaveLength(1));
-    expect((await day('2026-11-08'))[0]).toMatchObject({ typeKey: 'running', weightKg: 70 });
-  });
-});
-
 describe('SaveTrainingDialog', () => {
   it('preselects updating the saved training it comes from; a new one asks for a name', async () => {
     const onConfirm = vi.fn();
@@ -1871,6 +1890,7 @@ describe('SaveTrainingDialog', () => {
       <SaveTrainingDialog
         open
         onOpenChange={() => {}}
+        count={2}
         existing={{ name: 'Gym-Besuch' }}
         defaultName="Gym-Besuch"
         onConfirm={onConfirm}
@@ -1880,6 +1900,9 @@ describe('SaveTrainingDialog', () => {
     const update = screen.getByRole('radio', { name: '„Gym-Besuch“ aktualisieren' });
     expect(update.getAttribute('aria-checked')).toBe('true');
     expect(dialog.textContent).toContain('ersetzen die von „Gym-Besuch“');
+    expect(dialog.textContent).toContain(
+      'Alle 2 Aktivitäten werden als wiederverwendbares Training gespeichert.',
+    );
     expect(screen.queryByLabelText('Name')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Als neues Training speichern' }));
     const name = screen.getByLabelText('Name') as HTMLInputElement;
@@ -1889,8 +1912,20 @@ describe('SaveTrainingDialog', () => {
   });
 
   it('without a saved training it only asks for the name', () => {
-    render(<SaveTrainingDialog open onOpenChange={() => {}} defaultName="Radfahren" onConfirm={() => {}} />);
+    render(
+      <SaveTrainingDialog
+        open
+        onOpenChange={() => {}}
+        count={1}
+        defaultName="Radfahren"
+        onConfirm={() => {}}
+      />,
+    );
     expect(screen.queryByRole('radio')).toBeNull();
+    // The twin of the meal's line ("1 Zutat wird als wiederverwendbares Meal gespeichert.").
+    expect(screen.getByRole('dialog').textContent).toContain(
+      '1 Aktivität wird als wiederverwendbares Training gespeichert.',
+    );
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Radfahren');
   });
 });
@@ -2108,9 +2143,17 @@ describe('DayShareImage', () => {
     expect(screen.getByText('16:05')).toBeTruthy();
     // The night after the 2nd: on a Tuesday.
     expect(screen.getByText('00:30').parentElement!.textContent).toBe('00:30Di.');
-    // No marquee: a long name is cut off.
-    expect(screen.getByText(/^Kuchen bei Oma/).className).toContain('truncate');
-    expect(container.querySelector('.marquee')).toBeNull();
+    // No running name: a long name is cut off (`MarqueeText still`, as the row names).
+    expect(
+      screen
+        .getByText(/^Kuchen bei Oma/)
+        .closest('.marquee')!
+        .hasAttribute('data-still'),
+    ).toBe(true);
+    // The row names are still: never running in a picture.
+    const names = [...container.querySelectorAll('.marquee')];
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.every((n) => n.hasAttribute('data-still') && !n.hasAttribute('data-running'))).toBe(true);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
@@ -2140,9 +2183,10 @@ describe('DayShareImage', () => {
       steps: 8432,
       distanceM: 6100,
     };
-    render(<DayShareImage data={{ ...base, exercises: [...base.exercises, steps], stepsCredited: false }} />);
+    render(<DayShareImage data={{ ...base, exercises: [...base.exercises, steps] }} />);
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
-    expect(rows[0]).toBe('8.432 Schritte6,1 kmnicht angerechnet+253');
+    // No "nicht angerechnet" (plan 2026-12-tagebuch-koepfe, point 4): the row says what was burned.
+    expect(rows[0]).toBe('8.432 Schritte6,1 km+253');
     expect(screen.getByText('+253').className).toContain('text-exercise');
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });

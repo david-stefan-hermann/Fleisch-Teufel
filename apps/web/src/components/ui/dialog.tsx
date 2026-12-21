@@ -127,8 +127,9 @@ function DialogHeader({
       {/* A 40 px icon button lines up with the title's first line. The end line of rows (`RowEnd` in
           `components/tappable.tsx`): a `ChoiceList` in the body (`-mx-4`) centres its check 30 px before
           its edge, 38 px inside the dialog's border; `-mr-1.5` lets the button end 18 px inside it, so its
-          glyph centre stands on that line. Marked for the end line check (`e2e/rowEnds.ts`). */}
-      <div className="-mt-2.5 -mr-1.5 flex shrink-0 gap-1.5" data-head-action="">
+          glyph centre stands on that line. `gap-1`: the head icons' gap (as `Section` and `Page`). Marked
+          for the end line check (`e2e/rowEnds.ts`). */}
+      <div className="-mt-2.5 -mr-1.5 flex shrink-0 gap-1" data-head-action="">
         {action}
       </div>
     </div>

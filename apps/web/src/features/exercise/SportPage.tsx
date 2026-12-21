@@ -12,22 +12,23 @@ import { Navigate, useNavigate, useParams, useRouter, useSearch } from '@tanstac
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete, IconSaved, IconSaveForReuse } from '@/components/icons';
 import { useState } from 'react';
+import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DayNote } from '@/components/DayNote';
-import { NameDialog } from '@/components/NameDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { PinToggleButton } from '@/components/PinToggleButton';
+import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { logTrainings, saveExercise, saveTraining } from '@/db/entries';
+import { logTrainings, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
 import { addActivityToTrainingGroup, trainingGroupEntries } from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { useSettings, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
+import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
@@ -36,7 +37,6 @@ import { openTarget, returnFromInto, trainingTarget, type TrainingInto } from '@
 import { useReturnToDiary } from '@/lib/logFlow';
 import {
   DEFAULT_SPORT_VALUES,
-  describe,
   describeValues,
   entryTypeOption,
   toLog,
@@ -128,7 +128,6 @@ function SportForm({
   const navigate = useNavigate();
   const router = useRouter();
   const returnToDiary = useReturnToDiary();
-  const settings = useSettings();
   const names = useTrainingNames();
   // null: no saved training (or not on this device); undefined while it is read (no pin until then).
   const template = useLiveQuery(
@@ -165,10 +164,7 @@ function SportForm({
     kept && isAutoTrainingKcal(kept) ? kept.kcal : minutes ? trainingKcal(met, weightKg, minutes) : 0;
   const kcal = own ?? computed;
   const valid = !!minutes && validOwnKcal(own);
-  const marks = [
-    !kept && dayWeight.standard && 'Standardgewicht',
-    !into && settings?.addExerciseCalories === false && 'nicht angerechnet',
-  ].filter((m): m is string => !!m);
+  const marks = !kept && dayWeight.standard ? ['Standardgewicht'] : [];
 
   const row = () => {
     const r = toLog(type, { minutes: minutes!, intensity, note, templateId: saved?.id }, weightKg);
@@ -242,8 +238,8 @@ function SportForm({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={saved ? `Gespeichert als „${saved.name}“` : 'Als Training speichern'}
-              disabled={!minutes || !!saved}
+              aria-label={saved ? `„${saved.name}“ aktualisieren` : 'Als Training speichern'}
+              disabled={!minutes}
               onClick={() => setSaveOpen(true)}
             >
               {saved ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
@@ -271,7 +267,6 @@ function SportForm({
           onClick={() => void run(submit, 'save')}
         >
           {into ? 'Hinzufügen' : entry ? 'Änderungen übernehmen' : 'Eintragen'}
-          {!into && !entry && <span className="tabular font-normal opacity-90"> · {fmt0(kcal)} kcal</span>}
         </Button>
       }
     >
@@ -315,23 +310,24 @@ function SportForm({
           />
         </SectionBody>
       </Section>
-      <NameDialog
+      <SaveTrainingDialog
         open={saveOpen}
         onOpenChange={setSaveOpen}
-        title="Als Training speichern"
-        description={minutes ? describe(type.name, minutes, intensity, null) : type.name}
-        confirmLabel="Speichern"
-        maxLength={80}
-        placeholder="z. B. Feierabendrunde…"
+        count={1}
+        existing={saved}
         defaultName={type.name}
-        onConfirm={async (name) => {
+        onConfirm={async (name, mode) => {
           if (!minutes) return;
-          const id = await saveTraining(db, {
-            name,
-            items: [
-              { typeKey: type.key, typeName: type.name, minutes, intensity, note: note.trim() || null },
-            ],
-          });
+          const items = [
+            { typeKey: type.key, typeName: type.name, minutes, intensity, note: note.trim() || null },
+          ];
+          if (saved && mode === 'update') {
+            if (!(await updateTraining(db, saved.id, { items })))
+              throw new MessageError('Das Training gibt es nicht mehr');
+            notify.success(`„${saved.name}“ aktualisiert`);
+            return;
+          }
+          const id = await saveTraining(db, { name, items });
           // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
           setSaved({ id, name });
         }}

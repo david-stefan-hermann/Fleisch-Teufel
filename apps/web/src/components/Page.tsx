@@ -82,7 +82,7 @@ export function Page({
         ref={headerRef}
         className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70"
       >
-        <div className={cn('mx-auto flex h-14 w-full items-center gap-1 px-2', width)}>
+        <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
           {back ? (
             <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück">
               <IconBack className="size-6" aria-hidden />
@@ -90,12 +90,21 @@ export function Page({
           ) : (
             <span className="w-2" />
           )}
-          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-balance">
+          <h1
+            className={cn(
+              'min-w-0 flex-1 text-lg font-semibold tracking-tight text-balance',
+              // A text title wraps to two lines at most (the 56 px row holds two), then ends in an ellipsis:
+              // `truncate` beside `text-balance` let a long name wrap to three lines in the fixed row, cut at
+              // top and bottom. A title that is a control (the meal's name picker) keeps its one line.
+              typeof title === 'string' ? 'line-clamp-2 break-words' : 'truncate',
+            )}
+          >
             {title}
           </h1>
           {actions && (
             // Header icons are 24 px (the button default is 16 px); an explicit size- class still wins.
-            <div className="flex items-center gap-1.5 [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
+            // gap-1: the head icons' gap (card, page and dialog heads alike; 44 px areas just touch).
+            <div className="flex items-center gap-1 [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
               {actions}
             </div>
           )}
@@ -128,12 +137,18 @@ const SectionTitled = createContext(false);
  * A card (plan K5): optional title row with `subtitle` (grey, after the title, wraps below it), `meta`
  * next to the title ("N kcal", badges, a link to the record's page) and `action` at its end. Content
  * that is text or a form goes into `SectionBody`; lists (`ItemList`) stand edge to edge without it.
+ *
+ * The one card head (plan 2026-12-tagebuch-koepfe, point 1): pages never build its boxes. The title
+ * column takes the room the action leaves (`flex-1`), the title gives way inside it (a plain title
+ * wraps between words, a name in `MarqueeText` runs and is cut), `meta` and the action keep their width, so title,
+ * meta and icons never lie on each other. The action is a box of its own (`gap-1`, the head icons'
+ * gap); pass its icon buttons as a fragment. A head with an action is 44 px plus the top space, so
+ * its icons keep their 44 px areas above the first row.
  */
 export function Section({
   title,
   subtitle,
   meta,
-  titleClassName,
   action,
   children,
   className,
@@ -143,10 +158,9 @@ export function Section({
   title?: ReactNode;
   /** A grey addition to the title ("3 Aktivitäten", "Nichts wird gesendet"). */
   subtitle?: ReactNode;
-  /** Next to the title: "N kcal", badges, a link to the record's own page. */
+  /** Next to the title: grey figures and badges ("N kcal"); a link to the record's page goes into the title. */
   meta?: ReactNode;
-  /** For a title that has to give way to the action next to it. */
-  titleClassName?: string;
+  /** Icon buttons (`size="icon"`) or one `SectionTextAction`, as a fragment: the head draws their box. */
   action?: ReactNode;
   children: ReactNode;
   className?: string;
@@ -168,17 +182,18 @@ export function Section({
       {head && (
         // The end line (`RowEnd` in `components/tappable.tsx`): a 40 px icon button (`size="icon"`, the
         // one size of card heads) ends 10 px from the edge, so its glyph centre lies 30 px from it like
-        // the end signs of the rows below (with 8 px it sat at 28). Its 46 px hit area keeps 7 px.
+        // the end signs of the rows below (with 8 px it sat at 28). Its 44 px hit area keeps 8 px.
         <div
-          className={cn(
-            'flex min-h-12 items-center justify-between gap-2 pt-2 pl-4',
-            action ? 'pr-2.5' : 'pr-4',
-          )}
+          data-section-head=""
+          className={cn('flex items-center gap-2 pt-2 pl-4', action ? 'min-h-13 pr-2.5' : 'min-h-12 pr-4')}
         >
           {title && (
-            // gap-5: a title that is a control (the meal name menu) keeps its hit area apart from `meta`.
-            <div className="flex min-w-0 items-center gap-x-5">
-              <h2 className={cn('min-w-0 text-base font-semibold', titleClassName)}>
+            // 12 px between title and `meta` (`meta` holds figures and badges, never a control).
+            <div className="flex min-w-0 flex-1 items-center gap-x-3">
+              {/* A flex box, so a title that is a control (the meal card's head link, `min-w-0`) shrinks and its name
+                  clips inside `MarqueeText`; a plain title wraps between words; the subtitle wraps below when
+                  there is no room beside it. No `overflow-hidden`: it would cut the hit area of a control. */}
+              <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-base font-semibold">
                 {title}
                 {subtitle && (
                   <>
@@ -188,15 +203,18 @@ export function Section({
                 )}
               </h2>
               {meta && (
-                <div className="tabular flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
+                <div
+                  data-section-meta=""
+                  className="tabular flex shrink-0 items-center gap-2 text-sm text-muted-foreground"
+                >
                   {meta}
                 </div>
               )}
             </div>
           )}
-          {/* `contents`: no box of its own; marks the action for the end line check (`e2e/rowEnds.ts`). */}
+          {/* Marks the action for the end line check (`e2e/rowEnds.ts`) and the head check (`tapTargets.ts`). */}
           {action && (
-            <div className="contents" data-section-action="">
+            <div className="ml-auto flex shrink-0 items-center gap-1" data-section-action="">
               {action}
             </div>
           )}
@@ -254,7 +272,7 @@ export function SectionBody({
 
 /**
  * One grey line over a page's content (plan K4, design system Z5): the day a form is for, the state of
- * a page ("3 von 5 gesichert"), with `badges` after it ("Kopie von Open Food Facts", "23× eingetragen").
+ * a page ("3 von 5 gesichert"), with `badges` after it ("Kopie von „Haferflocken“", "23× eingetragen").
  * `DayNote` renders through it.
  */
 export function PageMeta({

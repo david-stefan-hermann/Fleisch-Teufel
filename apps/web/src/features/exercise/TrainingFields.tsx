@@ -153,7 +153,7 @@ export const validOwnKcal = (own: number | null) =>
  * The kcal of a training: the computed value (with the formula below) until a number is typed (a
  * watch's value). A typed value stays when the duration changes. Without `onOwnChange` (the editor of
  * a saved training) the value is only shown. `marks` are short states next to the label
- * ("Standardgewicht", "nicht angerechnet").
+ * ("Standardgewicht").
  */
 export function TrainingKcal({
   label = 'Verbrauch',

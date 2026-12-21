@@ -93,3 +93,31 @@ describe('CalorieCard nutrients toggle', () => {
     expect(within(card).getByRole('button', { name: 'Quellen ausblenden' })).toBeTruthy();
   });
 });
+
+// Plan 2026-12-tagebuch-koepfe, point 4: no badge "nicht angerechnet" anywhere; the calorie card's row
+// "Training" is the state: it adds what counts, "+ 0" in grey while nothing does.
+describe('the credit state without a badge', () => {
+  afterEach(cleanup);
+
+  it('shows "+ 0" grey in the row "Training" while nothing counts, no badge', () => {
+    const card = renderCard();
+    const row = within(card).getByText('Training').closest('div')!;
+    expect(row.textContent).toBe('Training+ 0');
+    expect(row.className).toContain('text-muted-foreground');
+    expect(card.textContent).not.toContain('angerechnet');
+  });
+
+  it('no file of the app writes "nicht angerechnet"', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => {
+        const p = join(dir, n);
+        return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(n) ? [p] : [];
+      });
+    const offenders = walk(join(__dirname, '../src')).filter((f) =>
+      readFileSync(f, 'utf8').includes('nicht angerechnet'),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

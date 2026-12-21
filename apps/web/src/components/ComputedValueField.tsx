@@ -40,7 +40,7 @@ export function ComputedValueField({
   layout = 'box',
 }: {
   label: string;
-  /** Short states next to the label ("Standardgewicht", "nicht angerechnet"). */
+  /** Short states next to the label ("Standardgewicht"). */
   marks?: string[];
   /** The computed value; null while there is none yet. */
   computed: number | null;

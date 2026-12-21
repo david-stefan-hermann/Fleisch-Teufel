@@ -8,7 +8,7 @@ import { SaveMealDialog } from '@/components/SaveMealDialog';
 import { FooterRow } from '@/components/tappable';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Badge } from '@/components/ui/badge';
-import { SaveTrainingDialog } from '@/features/exercise/SaveTrainingDialog';
+import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 
 /** One component per task of the design system review (bibliothek.md M1, M2, M3, L10, L11). */
 
@@ -119,6 +119,7 @@ describe('Save dialogs choose with the ChoiceList (M3)', () => {
       <SaveTrainingDialog
         open
         onOpenChange={() => {}}
+        count={2}
         existing={{ name: 'Gym-Besuch' }}
         defaultName="Gym-Besuch"
         onConfirm={() => {}}

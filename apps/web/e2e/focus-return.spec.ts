@@ -100,7 +100,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
 
   test(`menu ⋯ opened by ${how}: Escape gives the focus back to its button`, async ({ page }) => {
     await openGallery(page, how);
-    const trigger = page.getByRole('button', { name: 'Aktionen für Frühstück', exact: true });
+    const trigger = page.getByRole('button', { name: 'Zwischenablage', exact: true });
     await open(page, trigger, how);
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
@@ -111,7 +111,7 @@ for (const how of ['tap', 'click', 'key'] as const) {
 
   test(`menu ⋯ opened by ${how}: choosing an item gives the focus back to its button`, async ({ page }) => {
     await openGallery(page, how);
-    const trigger = page.getByRole('button', { name: 'Aktionen für Frühstück', exact: true });
+    const trigger = page.getByRole('button', { name: 'Zwischenablage', exact: true });
     await open(page, trigger, how);
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();

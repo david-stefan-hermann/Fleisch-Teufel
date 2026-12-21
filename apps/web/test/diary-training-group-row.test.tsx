@@ -85,7 +85,7 @@ const pkg = () => [entry('Krafttraining', 'strength', 45, 300, 1), entry('Dehnen
 describe('diary training package row', () => {
   it('the title opens the package page; only the parts line opens the activities', () => {
     const entries = pkg();
-    render(<ExerciseCard date={date} exercises={entries} credited stepsCredited={false} clipboard={null} />);
+    render(<ExerciseCard date={date} exercises={entries} clipboard={null} />);
     const title = screen.getByRole('link', { name: 'Krafttraining · Dehnen' });
     expect(title.getAttribute('data-to')).toBe('/diary-training/$groupId');
     expect(JSON.parse(title.getAttribute('data-params')!)).toEqual({ groupId: 'g1' });

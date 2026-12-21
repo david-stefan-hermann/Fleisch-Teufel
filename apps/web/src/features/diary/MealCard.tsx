@@ -11,23 +11,15 @@ import {
   type NutrientMap,
 } from '@ft/shared';
 import { Link, type LinkProps } from '@tanstack/react-router';
-import {
-  IconAdd,
-  IconBolus,
-  IconCamera,
-  IconForward,
-  IconMealGroup,
-  IconNight,
-  IconPaste,
-} from '@/components/icons';
+import { IconAdd, IconBolus, IconCamera, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
-import { DashedAddButton, InlineTarget, rowClass } from '@/components/tappable';
+import { DashedAddButton, rowClass } from '@/components/tappable';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
 import { Section, SectionBody } from '@/components/Page';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SavedPicture } from '@/components/SavedPicture';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
@@ -42,7 +34,7 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAppearance } from '@/lib/appearance';
 import { useRememberLogStart } from '@/lib/logFlow';
-import { fmt0, fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
+import { fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MacroSummary } from './MacroSummary';
@@ -83,7 +75,10 @@ function useStartLogging(date: ISODate) {
   };
 }
 
-/** A meal of the day: its time above the card, then name, kcal, actions, entries and waiting analyses. */
+/**
+ * A meal of the day: its time above the card, then the head (name, kcal and chevron as one link to the
+ * meal's page, a press and hold on it opens the name picker; actions), entries and waiting analyses.
+ */
 export function MealCard({
   meal,
   clipboard = null,
@@ -111,26 +106,11 @@ export function MealCard({
           'mb-0 transition-[box-shadow,background-color] motion-reduce:transition-none',
           dropOver && 'bg-primary/5 ring-2 ring-primary/60',
         )}
-        titleClassName="min-w-0"
-        title={
-          <span className="flex min-h-11 min-w-0 items-center">
-            {/* A meal of waiting analyses only has no record yet that could take a name. */}
-            {entries.length > 0 ? <MealNameMenu meal={meal} /> : <MarqueeText text={name} />}
-          </span>
-        }
-        meta={
-          entries.length > 0 && (
-            // The meal's own page: nutrient overview and its entries.
-            <InlineTarget asChild className="gap-2">
-              <Link to="/diary-meal" search={target} aria-label={`${name}, ${fmt0(kcal)} kcal`}>
-                {fmt0(kcal)} kcal
-                <IconForward className="size-4 shrink-0" aria-hidden />
-              </Link>
-            </InlineTarget>
-          )
-        }
+        // One link to the meal's page (name, kcal, chevron); a press and hold opens the name picker. A meal
+        // of waiting analyses only has no record yet that could be opened or take a name.
+        title={entries.length > 0 ? <MealNameMenu meal={meal} kcal={kcal} /> : <MarqueeText text={name} />}
         action={
-          <div className="flex shrink-0 items-center gap-1.5">
+          <>
             {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={name} />}
             {bolus && entries.length > 0 && <BolusSyringeButton state={bolus} mealId={id} mealName={name} />}
             {entries.length > 0 && (
@@ -153,7 +133,7 @@ export function MealCard({
                 <IconAdd className="size-5 text-primary" aria-hidden />
               </Link>
             </Button>
-          </div>
+          </>
         }
       >
         {entries.length > 0 && <DiaryRows entries={entries} date={date} meal={slot} mealId={id} draggable />}
@@ -250,10 +230,9 @@ export function EmptyMealCard({
   return (
     <Section
       className="mb-4.5"
-      titleClassName="min-w-0"
       title={<MarqueeText text={next.name} />}
       action={
-        <div className="flex shrink-0 items-center gap-1.5">
+        <>
           {clipboard && <PasteButton db={db} clipboard={clipboard} target={target} mealName={next.name} />}
           <Button variant="ghost" size="icon" asChild>
             <Link
@@ -266,7 +245,7 @@ export function EmptyMealCard({
               <IconAdd className="size-5 text-primary" aria-hidden />
             </Link>
           </Button>
-        </div>
+        </>
       }
     >
       <SectionBody>
@@ -432,7 +411,7 @@ export async function removeEntriesWithUndo(db: UserDb, list: FoodEntry[], messa
  * Rows of one diary meal (single entries and groups, see `groupDiaryEntries`): swipe left deletes, right
  * copies, a rest and a further pull pins for the search (an entry its food, a group its saved meal; a
  * quick entry, an AI estimate and a group without live meal are saved first, `db/pins.ts`). A pinned
- * row shows `PinMark` after its name. `draggable`: long press moves a row to another meal (diary only,
+ * row shows `PinMark` before its name. `draggable`: long press moves a row to another meal (diary only,
  * inside `DiaryDnd`).
  */
 export function DiaryRows({
@@ -665,14 +644,23 @@ function EntryRow({
 }
 
 /**
- * Content of a single diary row (also in the shared day image, never pinned there): name with
- * `PinMark` when `pinned`, brand and amount, nutrients.
+ * Content of a single diary row (also in the shared day image, never pinned there, `still`): name as a
+ * `RowTitle` (`PinMark` before it when `pinned`), brand and amount, nutrients.
  */
-export function EntryRowBody({ entry: e, pinned = false }: { entry: FoodEntry; pinned?: boolean }) {
+export function EntryRowBody({
+  entry: e,
+  pinned = false,
+  still = false,
+}: {
+  entry: FoodEntry;
+  pinned?: boolean;
+  still?: boolean;
+}) {
   return (
     <DiaryRowBody
       name={e.name}
       pinned={pinned}
+      still={still}
       detail={[e.brand, entryAmountLabel(e)].filter(Boolean).join(' · ')}
       nutrients={e.nutrients}
     />
@@ -683,22 +671,22 @@ export function EntryRowBody({ entry: e, pinned = false }: { entry: FoodEntry; p
 export function DiaryRowBody({
   name,
   pinned = false,
+  still = false,
   detail,
   nutrients,
 }: {
-  name: ReactNode;
-  /** `PinMark` after the name. */
+  name: string;
+  /** `PinMark` before the name. */
   pinned?: boolean;
+  /** The name never runs (the day image, the drag preview). */
+  still?: boolean;
   detail: ReactNode;
   nutrients: NutrientMap;
 }) {
   return (
     <>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 font-medium">
-          <span className="truncate">{name}</span>
-          {pinned && <PinMark />}
-        </div>
+        <RowTitle text={name} pinned={pinned} still={still} className="font-medium" />
         <div className="truncate text-xs text-muted-foreground">{detail}</div>
       </div>
       <NutrientSummary nutrients={nutrients} />

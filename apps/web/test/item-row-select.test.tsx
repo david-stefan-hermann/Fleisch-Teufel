@@ -68,7 +68,9 @@ describe('Section', () => {
     );
     const mark = screen.getByRole('button', { name: 'Alle löschen' }).parentElement!;
     expect(mark.hasAttribute('data-section-action')).toBe(true);
-    expect(mark.className).toBe('contents');
+    // The head's own action box (plan 2026-12-tagebuch-koepfe): keeps its width, the head icons' gap.
+    expect(mark.className).toMatch(/(^| )shrink-0( |$)/);
+    expect(mark.className).toMatch(/(^| )gap-1( |$)/);
     const head = mark.parentElement!;
     expect(head.className).toMatch(/(^| )pr-2\.5( |$)/);
     expect(head.className).toMatch(/(^| )pl-4( |$)/);

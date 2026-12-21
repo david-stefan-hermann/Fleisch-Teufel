@@ -1,23 +1,19 @@
 import type { ExerciseEntry, ISODate } from '@ft/shared';
-import { IconCopy, IconDelete, IconHistory, IconMore } from '@/components/icons';
-import { notifyCopied } from '@/lib/notify';
+import { notify, notifyCopied } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DiaryCardMenu } from '@/components/DiaryCardMenu';
+import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
 import { copyTrainingToClipboard, type TrainingPart } from '@/db/clipboard';
-import { useSubmitting } from '@/hooks/useSubmitting';
+import { MAX_TRAINING_ITEMS, saveTrainingFromEntries, trainingItemsFromEntries } from '@/db/entries';
 import { fmtDate } from '@/lib/format';
 import { logCopiesWithUndo, removeTrainingsWithUndo } from './ExerciseCard';
 
 /**
- * The ⋯ menu of the training card, like a diary meal's: copy all trainings of the day (steps never) into
- * the clipboard, log yesterday's trainings again and delete all trainings of the day (with undo).
+ * The ⋯ menu of the training card on the library's `DiaryCardMenu`, the twin of a diary meal's
+ * (`DiaryMealMenu`): copy all trainings of the day (steps never) into the clipboard, save them as one
+ * saved training (packages taken apart into their activities, no kcal kept, the entries stay as they
+ * are), log yesterday's trainings again (computed kcal with the weight of this day) and delete all
+ * trainings of the day (with undo). The card shows it only while it has a training that is not steps.
  */
 export function TrainingCardMenu({
   date,
@@ -31,46 +27,39 @@ export function TrainingCardMenu({
   yesterdayParts: readonly TrainingPart[];
 }) {
   const db = useDb();
-  const { busy, run } = useSubmitting();
-  const empty = trainings.length === 0;
+  const name = `Training ${fmtDate(date)}`;
+  const count = trainingItemsFromEntries(trainings).length;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Aktionen für Training">
-          <IconMore className="size-5 text-muted-foreground" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          disabled={empty || busy}
-          onSelect={() =>
-            void run(async () => {
-              const clip = await copyTrainingToClipboard(db, `Training ${fmtDate(date)}`, trainings);
-              notifyCopied(clip.name);
-            })
-          }
-        >
-          <IconCopy aria-hidden /> Kopieren
-        </DropdownMenuItem>
-        {yesterdayParts.length > 0 && (
-          <DropdownMenuItem
-            disabled={busy}
-            onSelect={() =>
-              void run(() => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen'))
-            }
-          >
-            <IconHistory aria-hidden /> Wie gestern eintragen
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={empty || busy}
-          onSelect={() => void run(() => removeTrainingsWithUndo(db, trainings, 'Alle Trainings'))}
-        >
-          <IconDelete aria-hidden /> Alle Trainings löschen
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <DiaryCardMenu
+      label="Aktionen für Training"
+      onCopy={async () => {
+        const clip = await copyTrainingToClipboard(db, name, trainings);
+        notifyCopied(clip.name);
+      }}
+      save={{
+        label: 'Als Training speichern',
+        // A saved training holds at most `MAX_TRAINING_ITEMS` activities.
+        disabled: count > MAX_TRAINING_ITEMS,
+        dialog: (state) => (
+          <SaveTrainingDialog
+            {...state}
+            count={count}
+            defaultName={name}
+            onConfirm={async (saveAs) => {
+              await saveTrainingFromEntries(db, saveAs, trainings);
+              notify.success(`„${saveAs}“ gespeichert`);
+            }}
+          />
+        ),
+      }}
+      yesterday={
+        yesterdayParts.length > 0
+          ? () => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen')
+          : null
+      }
+      deleteLabel="Alle Trainings löschen"
+      onDelete={() => removeTrainingsWithUndo(db, trainings, 'Alle Trainings')}
+      empty={trainings.length === 0}
+    />
   );
 }

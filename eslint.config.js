@@ -117,7 +117,24 @@ const FIGURES = [
 const has = (pattern) => `(?=.*${START}(${pattern})${END})`;
 // A card split over several strings of one class helper (`cn('rounded-lg', 'shadow-card')`).
 const CLASS_CALL = 'CallExpression[callee.name=/^(cn|clsx|cva|twMerge)$/]';
+// One card head (plan 2026-12-tagebuch-koepfe, point 1): `Section` draws the title column and the action box
+// itself; a page passes its icons as a fragment and its title as text or a name component.
+const HEAD_BOX = 'JSXElement[openingElement.name.name=/^(div|span)$/]';
+// A title box with layout or height of its own (a span with an id or `tabular` stays allowed).
+const TITLE_BOX = `${HEAD_BOX} > JSXOpeningElement > JSXAttribute[name.name="className"] Literal[value=/(^|\\s)(flex|inline-flex|grid|block|truncate|min-h-[^\\s]+|h-[^\\s]+|min-w-0)(\\s|$)/]`;
+const CARD_HEADS = ['', 'LogicalExpression > ', 'ConditionalExpression > '].flatMap((via) => [
+  {
+    selector: `JSXOpeningElement[name.name="Section"] > JSXAttribute[name.name="action"] > JSXExpressionContainer > ${via}${HEAD_BOX}`,
+    message: 'Section draws the box of its action: pass the icon buttons as a fragment.',
+  },
+  {
+    selector: `JSXOpeningElement[name.name="Section"] > JSXAttribute[name.name="title"] > JSXExpressionContainer > ${via}${TITLE_BOX}`,
+    message:
+      'Section draws its title column and head height: pass the title as text or a name component (MarqueeText).',
+  },
+]);
 const CARDS = [
+  ...CARD_HEADS,
   ...classRule(
     `${has('rounded-lg')}${has('bg-card|shadow-card|border-border.70')}`,
     'Use Section (and SectionBody for its content).',
@@ -340,9 +357,8 @@ const guards = (skip = []) =>
 const GUARD_EXCEPTIONS = {
   // Five h3 over the data sources inside one card; no component for a sub-heading inside SectionBody yet.
   'apps/web/src/features/more/AboutPage.tsx': ['headings'],
-  // A static tree rasterized off screen to a PNG: its own h1, and photos as data URLs (MealPhoto reads the
-  // device database after mounting, too late for the snapshot).
-  'apps/web/src/features/diary/share/DayShareImage.tsx': ['headings', 'images'],
+  // A static tree rasterized off screen to a PNG: its own h1 (its photos are data URLs in `SavedPicture src`).
+  'apps/web/src/features/diary/share/DayShareImage.tsx': ['headings'],
   // The big photo view's date heading over a dark photo ground.
   'apps/web/src/features/progress/verlauf/Lightbox.tsx': ['headings'],
   // The progress photo component itself (thumbnail under the big image, blur), kept with its feature.

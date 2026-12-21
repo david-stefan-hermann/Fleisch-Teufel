@@ -337,7 +337,7 @@ export async function liveTrainings(db: UserDb, date: ISODate): Promise<Exercise
 }
 
 /** The fields of a saved training from its activities: activity 1 in the flat fields, the rest in `extraItems`. */
-function trainingFields(items: readonly TrainingItem[]) {
+export function trainingFields(items: readonly TrainingItem[]) {
   const [first, ...rest] = items;
   if (!first) throw new Error('A saved training needs an activity');
   return {
@@ -368,6 +368,52 @@ export async function saveTraining(
     photoId: data.photoId ?? null,
   });
   return id;
+}
+
+/** The most activities a saved training holds (activity 1 plus `extraItems`, max 19 in the schema). */
+export const MAX_TRAINING_ITEMS = 20;
+
+/**
+ * The day's trainings as the activities of one saved training ("Als Training speichern" of the training
+ * card): every training in diary order, a package taken apart into its activities (as "Als Meal
+ * speichern" takes groups apart into ingredients), steps never. Each keeps sport, minutes, intensity and
+ * note; kcal are not kept (a saved training computes them with the weight of the day it is logged).
+ */
+export function trainingItemsFromEntries(entries: readonly ExerciseEntry[]): TrainingItem[] {
+  return groupTrainingEntries(entries.filter((e) => !isStepsEntry(e)))
+    .flatMap((row) => (row.kind === 'entry' ? [row.entry] : row.entries))
+    .map((e) => ({
+      typeKey: e.typeKey,
+      typeName: e.name,
+      minutes: e.minutes,
+      intensity: e.intensity,
+      note: e.note?.trim() || null,
+    }));
+}
+
+/**
+ * Saves the day's trainings as one new saved training ("Als Training speichern" of the training card);
+ * returns its id. The entries stay as they are (not attached), the new training is not pinned; it
+ * shares the photo of the first live saved training a row was logged from (as a meal shares the first
+ * group photo).
+ */
+export async function saveTrainingFromEntries(
+  db: UserDb,
+  name: string,
+  entries: readonly ExerciseEntry[],
+): Promise<string> {
+  const items = trainingItemsFromEntries(entries);
+  if (items.length > MAX_TRAINING_ITEMS) throw new Error('Too many activities for a saved training');
+  let photoId: string | null = null;
+  for (const row of groupTrainingEntries(entries.filter((e) => !isStepsEntry(e)))) {
+    const templateId = row.kind === 'entry' ? row.entry.templateId : row.templateId;
+    const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
+    if (template && !template.deleted && template.photoId) {
+      photoId = template.photoId;
+      break;
+    }
+  }
+  return saveTraining(db, { name, items, photoId });
 }
 
 /**

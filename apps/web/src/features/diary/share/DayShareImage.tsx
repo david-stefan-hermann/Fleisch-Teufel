@@ -20,6 +20,7 @@ import { rowClass } from '@/components/tappable';
 import { fmt0, fmtDayLongYear, fmtIngredients } from '@/lib/format';
 import { CalorieOverview } from '../CalorieCard';
 import { trainingTitle } from '@/features/exercise/training';
+import { MarqueeText } from '@/components/MarqueeText';
 import { StepsRowBody } from '@/features/steps/StepsRow';
 import { activitiesLabel, ExerciseRowBody, TrainingGroupKcal, trainingGroupTitle } from '../ExerciseCard';
 import { EntryRowBody, MealGroupIcon, MealStamp, NutrientSummary } from '../MealCard';
@@ -34,7 +35,6 @@ export interface DayShareData {
   date: ISODate;
   summary: DaySummary;
   exerciseCredited: boolean;
-  stepsCredited?: boolean;
   /** The meals of the day as the diary shows them (names, times, entries). */
   meals: DayMeal[];
   exercises: ExerciseEntry[];
@@ -90,7 +90,7 @@ export function DayShareImage({ data }: { data: DayShareData }) {
           <ul className="divide-y divide-border/70">
             {steps && (
               <li className={ROW}>
-                <StepsRowBody entry={steps} credited={data.stepsCredited !== false} />
+                <StepsRowBody entry={steps} />
               </li>
             )}
             {groupTrainingEntries(trainings).map((row) =>
@@ -98,6 +98,7 @@ export function DayShareImage({ data }: { data: DayShareData }) {
                 <li key={row.entry.id} className={ROW}>
                   <ExerciseRowBody
                     entry={row.entry}
+                    still
                     {...trainingTitle(row.entry, data.savedTrainings)}
                     leading={<TrainingPicture templateId={row.entry.templateId} data={data} />}
                   />
@@ -106,11 +107,8 @@ export function DayShareImage({ data }: { data: DayShareData }) {
                 <li key={row.groupId} className={ROW}>
                   <GroupRowBody
                     leading={<TrainingPicture templateId={row.templateId} data={data} />}
-                    title={
-                      <span className="truncate">
-                        {trainingGroupTitle(row.templateId, row.entries, data.savedTrainings)}
-                      </span>
-                    }
+                    title={trainingGroupTitle(row.templateId, row.entries, data.savedTrainings)}
+                    still
                     parts={
                       <div className="text-xs text-muted-foreground">{activitiesLabel(row.entries)}</div>
                     }
@@ -142,9 +140,8 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
   return (
     <Section
       className="mb-0"
-      titleClassName="min-w-0"
-      // No marquee in a picture: a long name is cut off.
-      title={<span className="block truncate">{meal.name}</span>}
+      // No running name in a picture: a long name is cut off (as the row names, `RowTitle still`).
+      title={<MarqueeText text={meal.name} still />}
       meta={kcal > 0 && `${fmt0(kcal)} kcal`}
     >
       <ul className="divide-y divide-border/70">
@@ -152,7 +149,7 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
           if (row.kind === 'entry') {
             return (
               <li key={row.entry.id} className={ROW}>
-                <EntryRowBody entry={row.entry} />
+                <EntryRowBody entry={row.entry} still />
               </li>
             );
           }
@@ -174,7 +171,8 @@ function MealSection({ meal, data }: { meal: DayMeal; data: DayShareData }) {
                   )
                 }
                 titleIcon={<MealGroupIcon fromPhoto={row.entries.some((e) => e.source === 'ai')} />}
-                title={<span className="truncate">{row.groupName || saved?.name || 'Meal'}</span>}
+                title={row.groupName || saved?.name || 'Meal'}
+                still
                 parts={
                   <div className="text-xs text-muted-foreground">{fmtIngredients(row.entries.length)}</div>
                 }

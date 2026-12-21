@@ -153,13 +153,7 @@ export function DiaryPage() {
               suggestions={suggestions?.get(NEXT_MEAL_KEY)}
             />
           )}
-          <ExerciseCard
-            date={date}
-            exercises={exercises}
-            credited={settings.addExerciseCalories}
-            stepsCredited={settings.addStepsCalories !== false}
-            clipboard={trainingClipboard(clipboard)}
-          />
+          <ExerciseCard date={date} exercises={exercises} clipboard={trainingClipboard(clipboard)} />
           <NoteCard key={date} date={date} />
           {note !== undefined && (
             // Not `key={date}`: that is the note card's key, and siblings sharing a key leave stale
@@ -171,7 +165,6 @@ export function DiaryPage() {
               date={date}
               summary={summary}
               exerciseCredited={settings.addExerciseCalories}
-              stepsCredited={settings.addStepsCalories !== false}
               meals={meals}
               exercises={exercises}
               note={note?.note ?? ''}

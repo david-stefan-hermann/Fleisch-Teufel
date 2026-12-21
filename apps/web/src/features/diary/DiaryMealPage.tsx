@@ -22,6 +22,7 @@ import { goBackOr } from '@/lib/history';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { DiaryRows, PasteButton } from './MealCard';
 import { DiaryMealMenu } from './DiaryMealMenu';
+import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { BolusSyringeButton } from './bolus/BolusPanel';
@@ -31,8 +32,9 @@ import { useBolusAdvice } from './bolus/useBolusAdvice';
 /**
  * One diary meal (Frühstück, Mittagessen, ...) of a day, opened from its card header: the nutrient
  * overview of the meal against the day's targets, then its entries (swipe to delete, tap to edit) and
- * "Zuletzt". Header like the diary card: the paste icon (when something is copied) logs the
- * clipboard into this meal, ⋯ (`DiaryMealMenu`) copies, saves or deletes it, "+" opens the food page.
+ * "Zuletzt". The name in the title opens the name picker (`MealNameMenu`). Header like the diary card: the paste icon (when something is copied) logs the
+ * clipboard into this meal, ⋯ (`DiaryMealMenu`) copies, saves, logs yesterday's or deletes it, "+" opens the camera
+ * page (`/photo`).
  * A meal whose last entry goes while the page is open stays here, empty: undo brings it back.
  */
 export function DiaryMealPage() {
@@ -76,10 +78,18 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
   return (
     <Page
       title={
-        <>
-          {name}{' '}
-          <span className="text-sm font-normal text-muted-foreground">{fmtRelativeDay(date, today)}</span>
-        </>
+        // The name opens the name picker (a tap: also the keyboard's and screen readers' way); the day grey
+        // behind it. Emptied or of waiting analyses only, the meal has no record to rename: the plain name.
+        <span className="flex min-w-0 items-center gap-2">
+          {entries.length > 0 ? (
+            <MealNameMenu meal={meal} />
+          ) : (
+            <span className="min-w-0 truncate">{name}</span>
+          )}
+          <span className="shrink-0 text-sm font-normal text-muted-foreground">
+            {fmtRelativeDay(date, today)}
+          </span>
+        </span>
       }
       docTitle={`${name}, ${fmtRelativeDay(date, today)}`}
       back="/"

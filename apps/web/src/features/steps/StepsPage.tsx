@@ -19,7 +19,7 @@ import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
-import { useSettings, useToday } from '@/hooks/data';
+import { useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, fmtDayLong, fmtRelativeDay, NO_VALUE } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -48,7 +48,6 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const navigate = useNavigate();
   const router = useRouter();
   const today = useToday();
-  const settings = useSettings();
   const status = useStepsStatus();
   const canFetch = useStepsRefreshAvailable();
   const [own, setOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
@@ -139,7 +138,6 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
             met={STEPS_MET}
             weightKg={entry.weightKg}
             minutes={entry.minutes}
-            marks={settings?.addStepsCalories === false ? ['nicht angerechnet'] : []}
           />
         </SectionBody>
       </Section>
