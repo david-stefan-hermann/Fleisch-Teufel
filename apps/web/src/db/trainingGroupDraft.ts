@@ -31,6 +31,7 @@ import {
   uuidv7,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
+import { photosEdited, readDraftPhotos, storeDraftedPhotos, type PhotoDraft } from './draftPhotos';
 import {
   liveTrainings,
   readTrainingWeight,
@@ -70,7 +71,7 @@ export interface TrainingGroupDraftItem {
   own: number | null;
 }
 
-export interface TrainingGroupDraft {
+export interface TrainingGroupDraft extends PhotoDraft {
   groupId: string;
   /** Day of the package (the entries are looked up by date). */
   date: ISODate;
@@ -85,6 +86,9 @@ export interface TrainingGroupDraft {
 }
 
 export const trainingGroupDraftKey = (groupId: string) => `trainingGroupDraft:${groupId}`;
+
+/** The photos added on the package page, waiting for "Änderungen übernehmen" (`draftPhotos.ts`). */
+export const trainingGroupDraftPhotosKey = (groupId: string) => `trainingGroupDraftPhotos:${groupId}`;
 
 /**
  * Live trainings of a package on its day (never steps), in diary order. `groupId` is the package's id
@@ -126,6 +130,19 @@ export function packageName(
 ): string {
   return entries.find((e) => e.groupName)?.groupName || packageDefaultName(templateName, entries);
 }
+
+/** The saved training a package stands on, as far as its picture needs it (`groupPicture`). */
+type PackageSavedTraining = Pick<ExerciseTemplate, 'photoId'> | null | undefined;
+
+/** The own photo list of a package: the first one any of its entries has (an older app adds one without). */
+const packageOwnPhotoIds = (entries: readonly ExerciseEntry[]): string[] | null =>
+  entries.map(ownPhotoIds).find((ids) => ids !== null) ?? null;
+
+/** The photos a package shows on its page, and saving starts from: its own list, else `groupPicture`. */
+export const packagePhotoIds = (
+  entries: readonly ExerciseEntry[],
+  template: PackageSavedTraining,
+): string[] => packageOwnPhotoIds(entries) ?? groupPicture(entries[0], template).ids;
 
 /**
  * Draft of the package as logged: typed kcal recognised by `isAutoTrainingKcal`; `name` the name its
@@ -191,8 +208,9 @@ export async function followTrainingGroupDraft(
   await writeTrainingGroupDraft(db, { ...draft, baseUpdatedAt });
 }
 
+/** Drops the draft and its added photos. */
 export async function clearTrainingGroupDraft(db: UserDb, groupId: string): Promise<void> {
-  await db.kv.delete(trainingGroupDraftKey(groupId));
+  await db.kv.bulkDelete([trainingGroupDraftKey(groupId), trainingGroupDraftPhotosKey(groupId)]);
 }
 
 /** An activity "Aktivität hinzufügen" brings from the sport page (`into=tgroup:<id>`). */
@@ -233,17 +251,20 @@ const itemKey = (i: TrainingGroupDraftItem) =>
 
 /**
  * Whether the draft differs from the logged entries (name, activities, durations, intensities, notes,
- * typed kcal); `name` is the name the package shows now (as `isGroupDirty`).
+ * typed kcal, a removed photo of those the package shows); `name` is the name the package shows now (as
+ * `isGroupDirty`).
  */
 export function isTrainingGroupDirty(
   draft: TrainingGroupDraft,
   entries: readonly ExerciseEntry[],
   name: string,
+  template?: PackageSavedTraining,
 ): boolean {
   const saved = draftFromTrainingEntries(entries);
   return (
     (draft.name?.trim() || name) !== name ||
-    draft.items.map(itemKey).join('|') !== saved.items.map(itemKey).join('|')
+    draft.items.map(itemKey).join('|') !== saved.items.map(itemKey).join('|') ||
+    photosEdited(packagePhotoIds(entries, template), draft)
   );
 }
 
@@ -312,8 +333,10 @@ export function itemKcal(
  * - added ones become new entries of the package (its saved training, the day's weight) after its last
  *   activity, and the day's order is renumbered like `reorderTrainings`,
  * - an activity whose entry was deleted meanwhile is skipped (a deletion is never undone from a draft),
- * - a package without a photo list of its own writes what it shows as its own (`groupPicture`, while its
- *   saved training is on this device), added activities carry the package's list.
+ * - photos added on the page are stored (and uploaded) and appended to the package's list, removed ones
+ *   leave it (`removedPhotoIds`); with none left it is an empty list, which stays. Every entry carries the
+ *   same list, added activities too. A package without a list of its own writes what it shows as its own
+ *   (`groupPicture`, while its saved training is on this device).
  * The saved training is never touched. Returns false when the package is gone. Throws for an empty
  * draft or an activity without a duration.
  */
@@ -371,9 +394,10 @@ async function writeTrainingGroup(
     if (!i.minutes) throw new Error('Every activity needs a duration');
     return { ...i, minutes: i.minutes };
   });
+  const addedPhotos = await readDraftPhotos(db, trainingGroupDraftPhotosKey(draft.groupId));
   return db.transaction(
     'rw',
-    [db.exerciseEntries, db.exerciseTemplates, db.weightEntries, db.outbox, db.kv],
+    [db.exerciseEntries, db.exerciseTemplates, db.weightEntries, db.outbox, db.kv, db.photos],
     async () => {
       const entries = await trainingGroupEntries(db, draft.groupId, draft.date);
       const first = entries[0];
@@ -386,11 +410,16 @@ async function writeTrainingGroup(
       const ownName = entries.find((e) => e.groupName)?.groupName ?? null;
       const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
       const typed = (draft.name ?? '').trim().slice(0, 80);
-      // The picture, as on a meal group (`writeGroup`): the package's own list, else what it shows becomes
-      // its own; without its saved training on this device that is not known yet.
-      const own = entries.map(ownPhotoIds).find((ids) => ids !== null) ?? null;
-      const shown = own ?? groupPicture(first, template).ids;
-      const photoIds = own ?? (template || asTraining ? shown : null);
+      // The photos, as on a meal group (`writeGroup`): what the package shows without the removed ones, plus
+      // the new. Unchanged, a package without a list of its own takes what it shows as its own; without its
+      // saved training on this device that is not known yet.
+      const shown = packagePhotoIds(entries, template);
+      const photosChanged =
+        photosEdited(shown, draft, addedPhotos) ||
+        (packageOwnPhotoIds(entries) === null && (!!template || !!asTraining));
+      const photoIds = photosChanged
+        ? await storeDraftedPhotos(db, shown, draft, addedPhotos)
+        : packageOwnPhotoIds(entries);
       // The own name, as on a meal group (`writeGroup`): a name equal to the one the package shows without
       // it is none, so the row keeps following its saved training (or its sports).
       let groupNameValue = !typed
@@ -407,7 +436,7 @@ async function writeTrainingGroup(
           template &&
           (await updateTraining(db, template.id, {
             items: saved,
-            ...(!template.photoId && shown[0] && { photoId: shown[0] }),
+            ...(!template.photoId && photoIds?.[0] && { photoId: photoIds[0] }),
           }))
         )
           trainingName = template.name;
@@ -415,7 +444,7 @@ async function writeTrainingGroup(
           templateId = await saveTraining(db, {
             name: asTraining.name,
             items: saved,
-            photoId: shown[0] ?? null,
+            photoId: photoIds?.[0] ?? null,
           });
         const name = typed || ownName;
         groupNameValue = !name || name === trainingName ? null : name;
@@ -448,7 +477,9 @@ async function writeTrainingGroup(
               };
           if (asTraining && templateId !== (prev.templateId ?? null)) patch.templateId = templateId;
           if (groupNameValue !== (prev.groupName ?? null)) patch.groupName = groupNameValue;
-          if (photoIds && ownPhotoIds(prev) === null) patch.photoIds = photoIds;
+          // Every entry carries the package's list, also one another device left without it or with an older one.
+          if (photoIds && JSON.stringify(ownPhotoIds(prev)) !== JSON.stringify(photoIds))
+            patch.photoIds = photoIds;
           // A package of an entry without `groupId` (`packageIdOf`) takes its id now, so what joins it stays in it.
           if (!prev.groupId) patch.groupId = draft.groupId;
           if (Object.keys(patch).length) await patchRecord(db, 'exerciseEntries', prev.id, patch);

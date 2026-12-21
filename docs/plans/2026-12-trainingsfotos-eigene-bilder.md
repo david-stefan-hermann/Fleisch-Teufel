@@ -2,8 +2,8 @@
 
 **Status (2026-12-21).** Approved by the owner (both parts; groups of meals removed for good get their picture back
 too, open decision 2) and implemented, blocks 1 to 4; not committed. Open: the deploy (check `EMPTIED_UNTIL` in
-`db/groupPhotos.ts` before it, now 2026-12-23T00:00:00Z), the check on the iPhone, and a photo area on the package page
-(open decision 1). Written against `3a549ce`.
+`db/groupPhotos.ts` before it, now 2026-12-23T00:00:00Z), and the check on the iPhone. The photo area on the package page
+(open decision 1, "Next step: photo area") is implemented too, not committed. Written against `3a549ce`.
 
 - **A.** "Eingetragen ist eingetragen" also for trainings: a logged training package owns its picture. Changing,
   removing or deleting the saved training or its photo no longer changes what a logged one shows.
@@ -184,7 +184,7 @@ Paths that need no code of their own, but a test: "Wie gestern" and paste (`logC
 | `features/exercise/SportPage.tsx`                        | `onSaveNew` with an entry calls `saveEntryAsTraining`; without one `saveTraining` as today                                                                                                                                                                                     |
 
 `TrainingLogView`, search, `/trainings`, trash and the editor show the **saved** training's photo and stay as they are.
-The package page `/diary-training` keeps having no photo area (open decision 1).
+The package page `/diary-training` got its photo area afterwards ("Next step: photo area").
 
 ## Parallel work in the tree
 
@@ -276,9 +276,47 @@ Blocks 3 and 4 ship together: writing without reading is harmless but shows the 
 After the deploy, check on the iPhone: an old group with a deleted meal shows its picture; a package keeps its picture
 after its training was deleted.
 
+## Next step: photo area
+
+Approved by the owner on 2026-12-21 (open decision 1): the page of a logged package gets the photo area of the meal
+group page. No new library component, no new UI string: the meal group page already assembles its photo area from the
+library, and that assembly becomes one shared piece of the feature, so both pages cannot drift.
+
+| Task                                          | Building block                                                                        | Why                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Show the package's pictures, X, "+"           | `PhotoStrip` (existing)                                                               | The component of the meal group page                                                       |
+| No picture: the way to the first one          | `DashedAddButton` with `IconCamera`, "Foto aufnehmen oder wählen" (existing)          | As on the meal group page                                                                  |
+| Take or pick photos                           | `PhotoCaptureSheet` (existing), preset `analysis`, at most `MAX_ANALYSIS_PHOTOS` (5)  | Same sheet, words, size and limit                                                          |
+| These three put together                      | `features/diary/GroupPhotos.tsx` with `useGroupPhotos`, taken out of `DiaryGroupPage` | One assembly for both pages. It draws no control of its own, so it is no library component |
+| Photos waiting in a draft                     | `db/draftPhotos.ts`, taken out of `groupDraft.ts`                                     | One store (bytes plus type in `kv`) and one rule for the list a save writes                |
+| Unsaved changes, a change from another device | `DiscardDialog`, `ConflictBanner` (existing)                                          | A photo counts as a change, as on the meal group page                                      |
+
+Data rules:
+
+- New photos wait as bytes plus type under `kv` `trainingGroupDraftPhotos:<groupId>`, never in `photos` before
+  "Änderungen übernehmen"; dropping the draft drops them. So a cancelled edit leaves nothing behind and
+  `pruneLocalPhotos` never sees them. A removed photo waits as `TrainingGroupDraft.removedPhotoIds`; a draft of an
+  older version lacks the field and reads as "none removed".
+- The page shows what the save starts from (`packagePhotoIds`: the package's own list, else `groupPicture`), without
+  the removed ones, plus the new ones. The save writes that list to **every** entry; with none left it is `[]` and
+  stays. The saved training and other packages are never touched.
+- "Als Training speichern" and the update take the first photo of that list (an update only without a photo of its own).
+- A takeover (`adoptTrainingPhotos`) moves the draft's base along; removed and added photos stay in the draft.
+- "Gerätedaten löschen" counts package drafts, and drafts that hold only photos, of both kinds.
+
+Files: `db/draftPhotos.ts` (new), `db/groupDraft.ts`, `db/trainingGroupDraft.ts`, `db/localOnly.ts`,
+`features/diary/useGroupPhotos.ts` and `GroupPhotos.tsx` (new), `DiaryGroupPage.tsx`, `DiaryTrainingPage.tsx`.
+
+Tests: `training-group-draft.test.ts` (list on every entry, `[]`, old draft, takeover, cancel, save as training),
+`group-page-photos-twin.test.tsx` (new: both pages step by step), `editor-photo-twin.test.tsx` (difference 1),
+`write.test.ts` (device data), E2E `diary-training.spec.ts` (add, save, reload, remove).
+
+What stays out, because it only makes sense for food: "Analysieren" / "Neu analysieren" with its hint and the overlay
+over the photo.
+
 ## Open decisions for the owner
 
-1. **Photos on the page of a logged training.** The meal group page shows its photos and can add and remove them; the
+1. **Photos on the page of a logged training.** Decided 2026-12-21: yes, see "Next step: photo area". The meal group page shows its photos and can add and remove them; the
    package page has no photo area. Its old reason (no field) is gone, and without it the picture of one logged training
    cannot be removed or changed. Recommendation: yes, as its own next step with the same `PhotoStrip` and rules as the
    meal group, not in these blocks. It needs the draft to hold photos.

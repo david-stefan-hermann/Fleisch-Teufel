@@ -12,13 +12,15 @@ export interface LocalOnly {
   photos: number;
   /** Photo analyses not logged yet (waiting, running, failed or waiting for the review). */
   analyses: number;
-  /** Unsaved meal, diary group and training editors. */
+  /** Unsaved meal, diary group, training and training package editors. */
   drafts: number;
   /** Utterances to the assistant not sent yet (waiting for a connection, or failed). */
   utterances: number;
 }
 
-const DRAFT_PREFIXES = ['mealDraft:', 'groupDraft:', 'trainingDraft:'];
+const DRAFT_PREFIXES = ['mealDraft:', 'groupDraft:', 'trainingDraft:', 'trainingGroupDraft:'];
+/** Added photos of a logged group or package (`draftPhotos.ts`): a draft of their own while nothing else changed. */
+const DRAFT_PHOTOS = /^(groupDraft|trainingGroupDraft)Photos:/;
 
 export async function localOnlyData(db: UserDb): Promise<LocalOnly> {
   const [changes, photos, analyses, keys, utterances] = await Promise.all([
@@ -28,7 +30,11 @@ export async function localOnlyData(db: UserDb): Promise<LocalOnly> {
     db.kv.toCollection().primaryKeys(),
     db.assistantTurns.where('status').anyOf(['waiting', 'sending', 'failed']).count(),
   ]);
-  const drafts = keys.filter((k) => DRAFT_PREFIXES.some((p) => String(k).startsWith(p))).length;
+  const drafts = new Set(
+    keys
+      .map((k) => String(k).replace(DRAFT_PHOTOS, '$1:'))
+      .filter((k) => DRAFT_PREFIXES.some((p) => k.startsWith(p))),
+  ).size;
   return { changes, photos, analyses, drafts, utterances };
 }
 

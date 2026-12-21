@@ -468,6 +468,101 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   await expect(diaryRow.locator('img')).toBeVisible();
 });
 
+test('the photos of a logged training: add on its page, save, reload, remove; the saved training stays', async ({
+  page,
+}) => {
+  await register(page);
+  await page.goto('/exercise');
+  await searchTraining(page, 'dehn');
+  await page.getByRole('link', { name: /^Dehnen/ }).tap();
+  await pickFromPage(page, 'Als Training speichern', { how: 'tap' });
+  const dialog = page.getByRole('dialog', { name: 'Training speichern' });
+  await dialog.getByLabel('Name').fill('Abenddehnen');
+  await dialog.getByRole('button', { name: 'Training speichern' }).tap();
+  await expect(page.getByText('Gespeichert als „Abenddehnen“')).toBeVisible();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const title = page.getByRole('link', { name: 'Abenddehnen', exact: true });
+  const row = page.getByRole('listitem').filter({ has: title });
+  await expect(title).toBeVisible();
+  await expect(row.locator('img')).toHaveCount(0);
+
+  // Without a photo the dashed button, as on the page of a meal group; a photo waits in the draft as "Neu".
+  await title.tap();
+  await expect(page).toHaveURL(/\/diary-training\//);
+  const add = page.getByRole('button', { name: 'Foto aufnehmen oder wählen' });
+  const apply = page.getByRole('button', { name: 'Änderungen übernehmen' });
+  const shown = page.getByRole('button', { name: /^Foto \d anzeigen$/ });
+  const big = page.getByRole('img', { name: 'Foto von Abenddehnen' });
+  const addPhoto = async (file: string) => {
+    await add.tap();
+    const sheet = page.getByRole('dialog', { name: 'Foto aufnehmen oder wählen' });
+    await sheet.locator('input[type=file]').setInputFiles(file);
+    // A click, not a tap (see "Analysieren" below).
+    await sheet.getByRole('button', { name: 'Hinzufügen (1 Foto)' }).click();
+    await expect(sheet).toHaveCount(0);
+  };
+  await expect(apply).toBeDisabled();
+  await addPhoto('public/pwa-192x192.png');
+  await expect(shown).toHaveCount(1);
+  await expect(page.locator('span.pointer-events-none', { hasText: /^Neu$/ })).toBeVisible();
+  // The draft survives a reload, a second photo joins it.
+  await page.reload();
+  await expect(shown).toHaveCount(1);
+  await expect(big).toBeVisible();
+  await addPhoto('public/pwa-512x512.png');
+  await expect(shown).toHaveCount(2);
+  await apply.tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(row.getByLabel('2 Fotos')).toBeVisible();
+
+  // Stored: there after a reload, uploaded for the other devices, and only on the logged training.
+  const lists = () =>
+    page.evaluate(async () => {
+      const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+      const of = (table: string) =>
+        (changes as { table: string; data: { photoIds?: string[]; photoId?: string | null } }[])
+          .filter((c) => c.table === table)
+          .map((c) => c.data);
+      const ids = of('exerciseEntries').at(-1)?.photoIds ?? [];
+      const status = await Promise.all(ids.map(async (id) => (await fetch(`/api/photos/${id}`)).status));
+      return { status, saved: of('exerciseTemplates').map((t) => t.photoId ?? null) };
+    });
+  await expect.poll(lists, { timeout: 15_000 }).toEqual({ status: [200, 200], saved: [null] });
+  await page.reload();
+  await expect(row.locator('img').first()).toBeVisible();
+  await title.tap();
+  await expect(shown).toHaveCount(2);
+  await expect(apply).toBeDisabled();
+
+  // A tap on the X removes one from the draft; discarding brings it back.
+  await page.getByRole('button', { name: 'Foto 1 entfernen' }).tap();
+  await expect(shown).toHaveCount(1);
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await page
+    .getByRole('dialog', { name: 'Änderungen verwerfen?' })
+    .getByRole('button', { name: 'Verwerfen', exact: true })
+    .tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await title.tap();
+  await expect(shown).toHaveCount(2);
+
+  // Both removed: no photo any more, also after a reload.
+  await page.getByRole('button', { name: 'Foto 1 entfernen' }).tap();
+  await expect(shown).toHaveCount(1);
+  await page.getByRole('button', { name: 'Foto 1 entfernen' }).tap();
+  await expect(shown).toHaveCount(0);
+  await expect(add).toBeVisible();
+  await apply.tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(title).toBeVisible();
+  await expect(row.locator('img')).toHaveCount(0);
+  await page.reload();
+  await expect(title).toBeVisible();
+  await expect(row.locator('img')).toHaveCount(0);
+  await expect.poll(lists, { timeout: 15_000 }).toEqual({ status: [], saved: [null] });
+});
+
 test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ page }) => {
   await register(page);
   await page.goto('/trainings');

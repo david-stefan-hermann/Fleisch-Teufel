@@ -37,7 +37,6 @@ import {
 } from '@/db/entries';
 import { moveEntriesToDiaryMeal, readDay, restoreEntryMeals } from '@/db/diaryMeals';
 import {
-  addGroupDraftPhotos,
   addItemToGroupDraft,
   addItemsToGroupDraft,
   clearGroupDraft,
@@ -49,8 +48,7 @@ import {
   isGroupDirty,
   isGroupDraftStale,
   readGroupDraft,
-  readGroupDraftPhotos,
-  removeGroupDraftPhoto,
+  groupDraftPhotosKey,
   saveGroupAsMeal,
   saveGroupDraft,
   writeGroupDraft,
@@ -92,6 +90,7 @@ import {
   saveRecord,
   upsertRecord,
 } from '@/db/write';
+import { addDraftPhotos, readDraftPhotos, removeDraftPhoto } from '@/db/draftPhotos';
 import { localOnlyData } from '@/db/localOnly';
 import { storePhoto } from '@/db/photos';
 import { wipeWarning } from '@/features/more/wipeWarning';
@@ -1460,13 +1459,13 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
   it('appends photos added in the editor to every entry of the group on saving', async () => {
     const { d, entries, mealBefore, groupId } = await setup();
     const jpeg = (b: number) => new Blob([new Uint8Array([b])], { type: 'image/jpeg' });
-    await addGroupDraftPhotos(d, groupId, [jpeg(1), jpeg(2)]);
-    const added = await readGroupDraftPhotos(d, groupId);
+    await addDraftPhotos(d, groupDraftPhotosKey(groupId), [jpeg(1), jpeg(2)]);
+    const added = await readDraftPhotos(d, groupDraftPhotosKey(groupId));
     expect(added).toHaveLength(2);
     // Nothing stored or synced before "Änderungen übernehmen"; one can be taken out again.
     expect(await d.photos.count()).toBe(0);
-    await removeGroupDraftPhoto(d, groupId, added[0]!.at);
-    expect(await readGroupDraftPhotos(d, groupId)).toHaveLength(1);
+    await removeDraftPhoto(d, groupDraftPhotosKey(groupId), added[0]!.at);
+    expect(await readDraftPhotos(d, groupDraftPhotosKey(groupId))).toHaveLength(1);
     // Also a new ingredient gets all photos.
     const draft = draftFromEntries(entries, 'Bowl');
     draft.items.push({ ...food('Mais', 90), entryId: null });
@@ -1478,14 +1477,14 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     expect(ids[0]).toBe('p1');
     for (const e of live) expect(e).toMatchObject({ photoId: 'p1', photoIds: ids });
     expect(new Uint8Array((await d.photos.get(ids[1]!))!.bytes!)).toEqual(new Uint8Array([2]));
-    expect(await readGroupDraftPhotos(d, groupId)).toEqual([]);
+    expect(await readDraftPhotos(d, groupDraftPhotosKey(groupId))).toEqual([]);
     expect(await d.meals.get('m1')).toEqual(mealBefore);
   });
 
   it('removes saved photos taken out in the editor from every entry of the group', async () => {
     const { d, entries, groupId } = await setup();
     const jpeg = new Blob([new Uint8Array([5])], { type: 'image/jpeg' });
-    await addGroupDraftPhotos(d, groupId, [jpeg]);
+    await addDraftPhotos(d, groupDraftPhotosKey(groupId), [jpeg]);
     const draft = { ...draftFromEntries(entries, 'Bowl'), removedPhotoIds: ['p1'] };
     expect(isGroupDirty(draft, entries, 'Bowl')).toBe(true);
     expect(await saveGroupDraft(d, draft)).toBe(true);
@@ -1510,9 +1509,11 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
       photoId: 'p1',
       photoIds: ['p1'],
     });
-    await addGroupDraftPhotos(d, groupId, [new Blob([new Uint8Array([1])], { type: 'image/jpeg' })]);
+    await addDraftPhotos(d, groupDraftPhotosKey(groupId), [
+      new Blob([new Uint8Array([1])], { type: 'image/jpeg' }),
+    ]);
     await clearGroupDraft(d, groupId);
-    expect(await readGroupDraftPhotos(d, groupId)).toEqual([]);
+    expect(await readDraftPhotos(d, groupDraftPhotosKey(groupId))).toEqual([]);
   });
 
   it('refuses an empty group and reports a group that is gone', async () => {
@@ -1981,7 +1982,9 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const d = db();
     await logItems(d, [food('A', 100), food('B', 100)], { date: DATE, meal: 0 }, { groupName: 'AB' });
     const groupId = (await d.foodEntries.toCollection().first())!.groupId!;
-    await addGroupDraftPhotos(d, groupId, [new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' })]);
+    await addDraftPhotos(d, groupDraftPhotosKey(groupId), [
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }),
+    ]);
     const entries = await groupEntries(d, groupId, DATE);
     const mealId = (await saveGroupAsMeal(d, draftFromEntries(entries, 'AB'), {
       mode: 'new',
@@ -2182,6 +2185,10 @@ describe('"Gerätedaten löschen": what is only on this device', () => {
     await d.aiQueue.add({ createdAt: 1, date: '2026-10-07', meal: 1, text: '', status: 'pending' });
     await d.kv.put({ key: 'mealDraft:m1', value: {} });
     await d.kv.put({ key: 'mealDraftPhoto:m1', value: {} });
+    // A package draft with a photo is one draft; a group whose only change is a photo is one too.
+    await d.kv.put({ key: 'trainingGroupDraft:p1', value: {} });
+    await d.kv.put({ key: 'trainingGroupDraftPhotos:p1', value: [] });
+    await d.kv.put({ key: 'groupDraftPhotos:g1', value: [] });
     await d.kv.put({ key: 'clipboard', value: {} });
     const turn = { requestId: 'r', createdAt: 1, source: 'voice' as const, shownDate: '2026-10-07' };
     await d.assistantTurns.bulkAdd([
@@ -2190,10 +2197,10 @@ describe('"Gerätedaten löschen": what is only on this device', () => {
       { ...turn, status: 'done' },
     ]);
     const local = await localOnlyData(d);
-    expect(local).toEqual({ changes: 0, photos: 2, analyses: 1, drafts: 1, utterances: 2 });
+    expect(local).toEqual({ changes: 0, photos: 2, analyses: 1, drafts: 3, utterances: 2 });
     expect(wipeWarning(local)).toBe(
       'Noch nicht hochgeladen: 2 Fotos. Vor dem Löschen wird noch einmal versucht, sie hochzuladen; ' +
-        'gelingt das nicht, gehen sie verloren. Nur auf diesem Gerät, gehen verloren: 1 Analyse, 1 Entwurf, 2 Sätze an den Assistenten.',
+        'gelingt das nicht, gehen sie verloren. Nur auf diesem Gerät, gehen verloren: 1 Analyse, 3 Entwürfe, 2 Sätze an den Assistenten.',
     );
   });
 });

@@ -26,6 +26,7 @@ import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
 import { Page, Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
+import { readDraftPhotos } from '@/db/draftPhotos';
 import { groupVersion } from '@/db/groupDraft';
 import { trainingGroupPin } from '@/db/pins';
 import {
@@ -35,9 +36,11 @@ import {
   isTrainingGroupDirty,
   isTrainingGroupDraftStale,
   itemKcal,
+  packagePhotoIds,
   readTrainingGroupDraft,
   saveTrainingGroupAsTraining,
   saveTrainingGroupDraft,
+  trainingGroupDraftPhotosKey,
   trainingGroupEntries,
   writeTrainingGroupDraft,
   type TrainingGroupDraft,
@@ -55,20 +58,25 @@ import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto, rememberIntoStart } from '@/lib/into';
 import { removeTrainingsWithUndo, trainingGroupTitle } from './ExerciseCard';
+import { GroupPhotos } from './GroupPhotos';
+import { useGroupPhotos } from './useGroupPhotos';
 
 interface TrainingGroupData {
   entries: ExerciseEntry[];
   /** What the diary row is called: its own name, else the saved training's current name, else the sports. */
   title: string;
-  /** Saved training the package was logged from (also a deleted one), for "Als Training speichern". */
-  /** The saved training of the package and its activities (H2: equal to it, nothing to save). */
-  template: { name: string; deleted: boolean; items: TrainingItem[] } | null;
+  /**
+   * Saved training the package was logged from (also a deleted one): its photo, "Als Training speichern" and
+   * its activities (H2: equal to it, nothing to save).
+   */
+  template: { name: string; photoId: string | null; deleted: boolean; items: TrainingItem[] } | null;
 }
 
 /**
  * Editor of one logged training package (the activities logged together from a saved training, one
  * `groupId`), the training counterpart of `DiaryGroupPage`: duration, intensity, kcal and note per
- * activity, remove activities, add one through the training search (`into=tgroup:<id>`). It changes
+ * activity, remove activities, add one through the training search (`into=tgroup:<id>`); the photo area is
+ * the group page's (`GroupPhotos`: saved with the draft, then on every entry; no analysis). It changes
  * only these diary entries, never the saved training. Nothing is written until "Änderungen
  * übernehmen"; the draft lives in `kv` (see `db/trainingGroupDraft.ts`) and leaving with changes asks
  * first. The save items (`saveItems`) keep what the editor shows as a saved training (updating the one
@@ -91,11 +99,20 @@ export function DiaryTrainingPage() {
         template ? new Map([[template.id, template.name]]) : undefined,
       ),
       template: template
-        ? { name: template.name, deleted: template.deleted, items: trainingItemsOf(template) }
+        ? {
+            name: template.name,
+            photoId: template.photoId ?? null,
+            deleted: template.deleted,
+            items: trainingItemsOf(template),
+          }
         : null,
     };
   }, [db, groupId, date]);
   const draft = useLiveQuery(() => readTrainingGroupDraft(db, groupId), [db, groupId]);
+  const draftPhotoCount = useLiveQuery(
+    async () => (await readDraftPhotos(db, trainingGroupDraftPhotosKey(groupId))).length,
+    [db, groupId],
+  );
   // Own sports read here: a row's sport (and its MET on an intensity change) needs them.
   const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
   // The weight of the package's day (F3), read before the rows compute with it.
@@ -104,14 +121,17 @@ export function DiaryTrainingPage() {
   // old and dropped; one with changes gets the conflict banner in the form.
   const entries = data?.entries ?? [];
   const stale = !!draft && entries.length > 0 && isTrainingGroupDraftStale(draft, entries);
-  const conflict = stale && isTrainingGroupDirty(draft, entries, data!.title);
+  const conflict =
+    stale &&
+    (isTrainingGroupDirty(draft, entries, data!.title, data!.template) || (draftPhotoCount ?? 0) > 0);
   useEffect(() => {
-    if (stale && !conflict) void clearTrainingGroupDraft(db, groupId);
-  }, [stale, conflict, db, groupId]);
+    if (stale && !conflict && draftPhotoCount !== undefined) void clearTrainingGroupDraft(db, groupId);
+  }, [stale, conflict, draftPhotoCount, db, groupId]);
 
   // Mount only once everything answered, or the form would start from the entries and miss the draft.
   // Read from the device: nothing while it reads.
-  if (data === undefined || draft === undefined || customTypes === undefined || !dayWeight) return null;
+  if (data === undefined || draft === undefined || draftPhotoCount === undefined) return null;
+  if (customTypes === undefined || !dayWeight) return null;
   if (data.entries.length === 0) return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
   if (stale && !conflict) return null;
   return (
@@ -173,7 +193,13 @@ function DiaryTrainingForm({
   const [open, setOpen] = useState<number | null>(
     initial.items.at(-1)?.entryId === null ? initial.items.length - 1 : 0,
   );
-  const dirty = isTrainingGroupDirty(draft, entries, title);
+  // What the package shows (`packagePhotoIds`), without the photos removed in the draft, then the new ones.
+  const photos = useGroupPhotos(
+    trainingGroupDraftPhotosKey(draft.groupId),
+    packagePhotoIds(entries, template),
+    draft,
+  );
+  const dirty = isTrainingGroupDirty(draft, entries, title, template) || photos.added.length > 0;
   /** The name the title shows: the draft's (renamed by a tap on it), else the package's. */
   const name = draft.name?.trim() || title;
   // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
@@ -330,6 +356,11 @@ function DiaryTrainingForm({
         onRename={(next) => commit({ ...draft, name: next })}
       />
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
+      <GroupPhotos
+        photos={photos}
+        name={name}
+        onRemoveStored={(id) => commit({ ...draft, removedPhotoIds: [...(draft.removedPhotoIds ?? []), id] })}
+      />
       <Section
         title="Aktivitäten"
         subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}

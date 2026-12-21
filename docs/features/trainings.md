@@ -22,7 +22,8 @@ in [`steps.md`](steps.md).
 - What is logged is logged, as on a meal group ([`diary.md`](diary.md)): every entry of a package carries the same
   `exerciseEntries.photoIds`, the saved training's photo of the moment of logging, `[]` when it had none. `logTrainings`
   writes it, so every way of logging does (log page, "Zuletzt", paste, "Wie gestern", assistant); a free sport and the
-  steps have `null`. Editing an entry keeps the list, activities added on the package page carry it.
+  steps have `null`. Editing an entry keeps the list, activities added on the package page carry it; the package page
+  adds and removes photos (below), always one list on every entry.
 - Packages (`packageIdOf`, `packages/shared/src/exercise.ts`): a thing logged from a saved training is a package
   however many activities it has, the twin of a meal group. An entry's package is its `groupId`; an entry with a
   `templateId` and no `groupId` (logged from a one-activity saved training by an older version, or a free entry
@@ -236,6 +237,17 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   `pinned`); a deleted one is restored first (a purged one saved anew from the activities, with the photo
   the package shows, which the package keeps as its own). "Eintrag löschen" deletes all
   activities with `removeTrainingsWithUndo` („„<Titel>“ gelöscht“) and leaves to the diary of the day.
+- Photos: the photo area of the meal group page ([`diary.md`](diary.md)), the same component (`GroupPhotos` with
+  `useGroupPhotos`, `features/diary/`) in the same place (under the name and a `ConflictBanner`, before the first
+  card): `PhotoStrip` with X and "+", or the dashed "Foto aufnehmen oder wählen", at most 5 photos,
+  `test/group-page-photos-twin.test.tsx`. The page shows `packagePhotoIds` (the package's list, else `groupPicture`)
+  without the ones removed in the draft (`removedPhotoIds`), then the new ones, which wait as bytes in `kv`
+  (`trainingGroupDraftPhotos:<groupId>`, `db/draftPhotos.ts`). Both count as a change (footer, blocker, conflict);
+  discarding drops them. "Änderungen übernehmen" writes one list onto every entry; with none left it is `[]` and stays.
+  The saved training and other packages keep theirs. "Als Training speichern" takes the first photo the page shows, an
+  update only when the training has none. Differences to the meal group page, all because they only make sense for
+  food: no "Analysieren" / "Neu analysieren" in the ⋯, so no hint dialog, no overlay over the photo and no
+  "Analysieren" footer of the photo sheet.
 - `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
   (`removeKind="delete"`; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it back at its place; the
   last one too: the list is empty, the head's duration and kcal go, and "Änderungen übernehmen", "Als Training
@@ -317,8 +329,7 @@ kind="training"` before the title, in the place of a meal group's photo; the ste
   empty list shows the dumbbell while the saved training is live, else nothing. Only a package without a list (logged
   before the rule or by an older app) shows its saved training's photo, also a deleted one's, until its device writes
   that as its own once after a sync (`adoptTrainingPhotos` in `db/groupPhotos.ts`; one whose saved training is not on
-  the device yet waits, an open draft follows). The package page has no photo area (open decision 1 of
-  [the plan](../plans/2026-12-trainingsfotos-eigene-bilder.md)).
+  the device yet waits, an open draft follows).
 - Pasting and "Wie gestern" (the first chip of an empty card while the day before has trainings, and the ⋯ menu) log
   `copiesOf(parts, weight of the day)` (`logCopiesWithUndo`): computed kcal again, typed kcal kept, a package as a new
   group with its own name and photo list (`TrainingPart.photoIds`; without one the saved training's photo of the moment

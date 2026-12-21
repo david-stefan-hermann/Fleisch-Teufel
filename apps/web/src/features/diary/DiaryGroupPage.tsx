@@ -1,5 +1,4 @@
 import {
-  MAX_ANALYSIS_PHOTOS,
   mealRawGrams,
   groupPicture,
   sumNutrients,
@@ -16,40 +15,35 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconCamera } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { DiscardDialog } from '@/components/DiscardDialog';
-import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
-import { PhotoStrip } from '@/components/PhotoStrip';
 import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { NameTitle } from '@/components/NameTitle';
-import { warmUpCamera } from '@/components/cameraWarmup';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { NotFoundPage } from '@/components/NotFoundPage';
+import { readDraftPhotos } from '@/db/draftPhotos';
 import {
-  addGroupDraftPhotos,
   clearGroupDraft,
   draftFromEntries,
   groupVersion,
   isGroupDraftStale,
   groupDraftFromAnalysis,
   groupMatchesMeal,
+  groupDraftPhotosKey,
   groupEntries,
   groupName,
   isGroupDirty,
   readGroupDraft,
-  readGroupDraftPhotos,
-  removeGroupDraftPhoto,
   saveGroupAsMeal,
   saveGroupDraft,
   writeGroupDraft,
@@ -60,7 +54,6 @@ import {
 import { mealIdOf, readDay, type MealPick } from '@/db/diaryMeals';
 import { loadPhoto } from '@/db/photos';
 import { groupPin } from '@/db/pins';
-import { IMAGE_PRESETS } from '@/features/ai/image';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
@@ -73,8 +66,10 @@ import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
+import { GroupPhotos } from './GroupPhotos';
 import { removeEntriesWithUndo } from './MealCard';
 import { moveRowWithUndo } from './moveRow';
+import { useGroupPhotos } from './useGroupPhotos';
 
 /** The form under a running analysis: visible, but locked. */
 const BUSY = 'pointer-events-none opacity-45 saturate-50 select-none';
@@ -124,7 +119,7 @@ export function DiaryGroupPage() {
   }, [db, groupId, date]);
   const draft = useLiveQuery(() => readGroupDraft(db, groupId), [db, groupId]);
   const draftPhotoCount = useLiveQuery(
-    async () => (await readGroupDraftPhotos(db, groupId)).length,
+    async () => (await readDraftPhotos(db, groupDraftPhotosKey(groupId))).length,
     [db, groupId],
   );
   // The entries changed since the draft started (another device). A draft without own changes is just
@@ -192,17 +187,11 @@ function DiaryGroupForm({
   // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
   const ingredients = useRemoveWithUndo<GroupDraftItem>(draft.items, commitItems);
   // While the slider is dragged only the screen follows; the draft is written when it is let go.
-  // Photos taken in this editor, saved with the draft (blobs built once per read, stable keys by `at`).
-  const draftPhotos =
-    useLiveQuery(
-      async () =>
-        (await readGroupDraftPhotos(db, draft.groupId)).map((p) => ({
-          at: p.at,
-          blob: new Blob([p.bytes], { type: p.type }),
-        })),
-      [db, draft.groupId],
-    ) ?? [];
-  const dirty = isGroupDirty(draft, entries, data.name, meal) || draftPhotos.length > 0;
+  // What the group shows (`groupPicture`: its own photos, or its saved meal's standing in), then the new
+  // ones. Saved photos removed in the editor wait in the draft like the added ones.
+  const photos = useGroupPhotos(groupDraftPhotosKey(draft.groupId), groupPicture(first, meal).ids, draft);
+  const { stored, count: photoCount } = photos;
+  const dirty = isGroupDirty(draft, entries, data.name, meal) || photos.added.length > 0;
   // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
   // that need an ingredient wait.
   const hasItems = draft.items.length > 0;
@@ -222,17 +211,6 @@ function DiaryGroupForm({
   const name = draft.name.trim() || data.name;
   const totals = sumNutrients(draft.items.map((i) => i.nutrients));
   const targets = targetsForDate(goals ?? [], draft.date);
-  // What the group shows (`groupPicture`: its own photos, or its saved meal's standing in), then the new
-  // ones. Saved photos removed in the editor wait in the draft like the added ones.
-  const removedPhotos = new Set(draft.removedPhotoIds ?? []);
-  const stored = groupPicture(first, meal).ids.filter((id) => !removedPhotos.has(id));
-  const photoCount = stored.length + draftPhotos.length;
-  // The photo sheet adds photos to the draft (`add`), or takes the photos "Analysieren" looks at (`analyse`).
-  const [sheet, setSheet] = useState<'add' | 'analyse' | null>(null);
-  function openSheet(mode: 'add' | 'analyse' = 'add') {
-    warmUpCamera();
-    setSheet(mode);
-  }
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
   async function save(): Promise<boolean> {
@@ -361,12 +339,12 @@ function DiaryGroupForm({
         fetch(path, { credentials: 'same-origin', ...init });
       // A photo that cannot be loaded (deleted, another device offline) is left out.
       const loaded = await Promise.all(stored.map((id) => loadPhoto(db, id, fetchFn).catch(() => null)));
-      const photos = [...loaded.filter((b) => b !== null), ...draftPhotos.map((p) => p.blob), ...taken];
-      if (photos.length === 0) {
+      const sent = [...loaded.filter((b) => b !== null), ...photos.added.map((p) => p.blob), ...taken];
+      if (sent.length === 0) {
         notify.error('Foto nicht mehr vorhanden');
         return;
       }
-      const result = await analyzePhotos(photos, hint ?? '');
+      const result = await analyzePhotos(sent, hint ?? '');
       if (!alive.current) return;
       const next = groupDraftFromAnalysis(draft, result, Boolean(first.mealId));
       if (!next) {
@@ -423,7 +401,7 @@ function DiaryGroupForm({
                 kind: 'refresh',
                 label: 'Analysieren',
                 disabled: busy,
-                onSelect: () => openSheet('analyse'),
+                onSelect: () => photos.openSheet('analyse'),
               },
               photoCount > 0 && {
                 kind: 'refresh',
@@ -490,63 +468,14 @@ function DiaryGroupForm({
         onRename={(next) => commit({ ...draft, name: next })}
       />
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
-      {photoCount > 0 ? (
-        <div className="mb-4">
-          <PhotoStrip
-            photos={[
-              // Every photo the group shows has the X, the saved meal's standing in too.
-              ...stored.map((id) => ({ key: id, photoId: id, removable: true })),
-              ...draftPhotos.map((p) => ({
-                key: `group:${draft.groupId}:${p.at}`,
-                blob: p.blob,
-                badge: 'Neu',
-                removable: true,
-              })),
-            ]}
-            alt={`Foto von ${name}`}
-            max={MAX_ANALYSIS_PHOTOS}
-            busy={busy}
-            addLabel="Foto aufnehmen oder wählen"
-            onAdd={() => openSheet()}
-            onRemove={(key) => {
-              if (key.startsWith('group:'))
-                void removeGroupDraftPhoto(db, draft.groupId, Number(key.slice(key.lastIndexOf(':') + 1)));
-              else commit({ ...draft, removedPhotoIds: [...removedPhotos, key] });
-            }}
-          >
-            {busy && <AnalyzingOverlay />}
-          </PhotoStrip>
-        </div>
-      ) : (
-        <DashedAddButton
-          className="mb-4"
-          icon={<IconCamera className="size-4 shrink-0" aria-hidden />}
-          onClick={() => openSheet()}
-        >
-          Foto aufnehmen oder wählen
-        </DashedAddButton>
-      )}
-      {sheet && (
-        <PhotoCaptureSheet
-          title="Foto aufnehmen oder wählen"
-          max={MAX_ANALYSIS_PHOTOS - photoCount}
-          preset={IMAGE_PRESETS.analysis}
-          // "Analysieren" takes the camera flow's word, adding the editor's.
-          footerLabel={(n) => {
-            const word = sheet === 'analyse' ? 'Analysieren' : 'Hinzufügen';
-            return n === 0 ? word : `${word} (${n} ${n === 1 ? 'Foto' : 'Fotos'})`;
-          }}
-          hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
-          onSubmit={(blobs) => {
-            const analysing = sheet === 'analyse';
-            setSheet(null);
-            // The photos join the draft (stored with "Änderungen übernehmen"), the analysis looks at them.
-            void addGroupDraftPhotos(db, draft.groupId, blobs);
-            if (analysing) void analyse(blobs);
-          }}
-          onClose={() => setSheet(null)}
-        />
-      )}
+      <GroupPhotos
+        photos={photos}
+        name={name}
+        busy={busy}
+        overlay={busy && <AnalyzingOverlay />}
+        onRemoveStored={(id) => commit({ ...draft, removedPhotoIds: [...(draft.removedPhotoIds ?? []), id] })}
+        onAnalyse={(taken) => void analyse(taken)}
+      />
       <div className={cn(busy && BUSY)} aria-busy={busy || undefined}>
         {draft.items.map((item, i) => (
           <MealItemCard

@@ -706,7 +706,8 @@ describe('the picker in the head of the group page moves the whole group (owner 
 
     await pick(/^Mittagessen/);
     await waitFor(async () => expect(await mealOfGroup()).toBe('Mittagessen'));
-    expect(undos.at(-1)!.message).toBe('„Rührei“ zu Mittagessen verschoben');
+    // The toast comes after the write is done, so it can lag behind the stored meal.
+    await waitFor(() => expect(undos.at(-1)?.message).toBe('„Rührei“ zu Mittagessen verschoben'));
     const draft = (await readGroupDraft(db, 'g1'))!;
     expect(draft.items.find((i) => i.entryId === ei.id)?.quantity).toBe(2);
     expect(isGroupDraftStale(draft, await groupEntries(db, 'g1', DAY))).toBe(false);
@@ -719,7 +720,10 @@ describe('the picker in the head of the group page moves the whole group (owner 
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Kuchen bei Oma' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
     await waitFor(async () => expect(await mealOfGroup()).toBe('Kuchen bei Oma'));
-    expect(undos.at(-1)!.message).toBe('„Rührei“ in neue Mahlzeit „Kuchen bei Oma“ verschoben');
+    // The toast comes after the write is done, so it can lag behind the stored meal.
+    await waitFor(() =>
+      expect(undos.at(-1)?.message).toBe('„Rührei“ in neue Mahlzeit „Kuchen bei Oma“ verschoben'),
+    );
     // Kept for the pickers like a name typed in the meal's name picker.
     expect((await db.settings.toArray())[0]?.customMealNames).toEqual(['Kuchen bei Oma']);
     const after = (await readGroupDraft(db, 'g1'))!;

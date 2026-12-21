@@ -545,6 +545,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       loggedAt: tx,
       templateId: refs.templateId,
       groupId: refs.trainingGroupId,
+      photoIds: ['seed-mp-1', 'seed-mp-2'],
       note: 'Bankdrücken 4×8, Rudern 4×10',
     },
   });
@@ -557,6 +558,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       loggedAt: tx + 1,
       templateId: refs.templateId,
       groupId: refs.trainingGroupId,
+      photoIds: ['seed-mp-1', 'seed-mp-2'],
     },
   });
   add({

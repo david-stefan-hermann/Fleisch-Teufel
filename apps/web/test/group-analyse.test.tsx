@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { groupEntries, readGroupDraft, readGroupDraftPhotos } from '@/db/groupDraft';
+import { readDraftPhotos } from '@/db/draftPhotos';
+import { groupEntries, groupDraftPhotosKey, readGroupDraft } from '@/db/groupDraft';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { ApiError, TimeoutError } from '@/lib/api';
@@ -185,7 +186,7 @@ describe('"Analysieren" on every logged group', () => {
     expect(draft.aiAnalysisId).toBe('an-1');
     // A group of a saved meal keeps its name.
     expect(draft.name).toBe('Bowl');
-    expect(await readGroupDraftPhotos(db, 'g1')).toHaveLength(1);
+    expect(await readDraftPhotos(db, groupDraftPhotosKey('g1'))).toHaveLength(1);
     // Nothing stored yet.
     expect((await groupEntries(db, 'g1', DAY)).map((e) => e.name)).toEqual(['Reis', 'Huhn']);
     await settle();

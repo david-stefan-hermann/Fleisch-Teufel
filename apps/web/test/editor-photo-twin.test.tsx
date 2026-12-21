@@ -33,9 +33,8 @@ import { TrashPage } from '@/features/more/TrashPage';
  * Remaining differences, each with its reason:
  *
  * 1. A logged meal group can carry several photos (an analysis: plate, dessert, label), a saved meal and a
- *    saved training one; so the editors of saved things are twins, and the diary group editor's photo
- *    strip has no training counterpart: a logged training package owns its picture (`photoIds`) but its
- *    page has no photo area yet (open decision 1 of `docs/plans/2026-12-trainingsfotos-eigene-bilder.md`).
+ *    saved training one, and so can a logged training package; so the editors of saved things are twins
+ *    here, and the pages of logged ones, with their photo strip, in `group-page-photos-twin.test.tsx`.
  *    What both show follows the one rule `groupPicture`, `group-photos-own.test.tsx` and its twin
  *    `training-photos-own.test.tsx`.
  * 2. "Training eintragen" can save its changed activities as a new training (difference 2 of

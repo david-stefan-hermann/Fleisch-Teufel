@@ -95,5 +95,6 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Images in IndexedDB: store `ArrayBuffer` + type, never a `Blob` in a record that is written again.
   WebKit keeps IndexedDB Blobs as files; a Blob read before its record was rewritten can no longer be
   read (`WebKitBlobResource error 1`, broken thumbnails). Meal and saved training photos (`photos.bytes`, the
-  editors' picked photos in `kv` as bytes plus type) and AI queue
+  editors' picked photos in `kv` as bytes plus type, those of the diary group and package pages through
+  `db/draftPhotos.ts`) and AI queue
   photos (own table `aiPhotos`, Dexie v5; `aiImages` of v4 is only migrated from) follow this; build Blobs in memory with `photoBlob`/`imageBlob`.

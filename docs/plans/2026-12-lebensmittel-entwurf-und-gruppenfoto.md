@@ -229,7 +229,7 @@ Q4 and Q6 below are superseded (a group's picture never follows its meal); Q1, Q
 `docs/features/diary.md`.
 
 Since `2026-12-trainingsfotos-eigene-bilder.md` a deleted saved meal stands in for an older group too (against Q4), and
-a training package has its own photo list (the reason given in Q5 is gone; its page still has no photo area).
+a training package has its own photo list (the reason given in Q5 is gone; its page has the same photo area since).
 
 ### Where it is decided today
 

@@ -8,8 +8,11 @@ import {
 } from '@ft/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { addDraftPhotos, readDraftPhotos } from '@/db/draftPhotos';
 import { logTrainings, saveTraining } from '@/db/entries';
 import { groupVersion } from '@/db/groupDraft';
+import { adoptTrainingPhotos } from '@/db/groupPhotos';
+import { LOCAL_PHOTO_GRACE_MS, pruneLocalPhotos } from '@/db/photos';
 import {
   clearTrainingGroupDraft,
   draftFromTrainingEntries,
@@ -19,6 +22,7 @@ import {
   readTrainingGroupDraft,
   saveTrainingGroupAsTraining,
   saveTrainingGroupDraft,
+  trainingGroupDraftPhotosKey,
   trainingGroupEntries,
   writeTrainingGroupDraft,
   type TrainingGroupDraft,
@@ -100,6 +104,13 @@ async function logPackage(weightKg = 80, extra: ReturnType<typeof activity>[] = 
   const entries = await trainingGroupEntries(db, (await db.exerciseEntries.get(ids[0]!))!.groupId!, DAY);
   return { templateId, ids, entries, groupId: entries[0]!.groupId! };
 }
+
+const jpeg = () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' });
+/** The photo list of every entry of the package. */
+const listsOf = async (groupId: string) =>
+  (await trainingGroupEntries(db, groupId, DAY)).map((e) => e.photoIds);
+const draftNow = async (groupId: string) =>
+  draftFromTrainingEntries(await trainingGroupEntries(db, groupId, DAY));
 
 const get = async (id: string) => (await db.exerciseEntries.get(id))!;
 const withItem = (
@@ -488,6 +499,94 @@ describe('saveTrainingGroupAsTraining', () => {
     const again = draftFromTrainingEntries(await trainingGroupEntries(db, groupId, DAY));
     await saveTrainingGroupDraft(db, { ...again, items: [...again.items, added] });
     expect(await lists()).toEqual([['tp'], ['tp'], ['tp'], ['tp']]);
+  });
+
+  it('added and removed photos land as one list on every entry, added activities too', async () => {
+    const { ids, groupId, templateId } = await logPackage(80);
+    // One entry with an older list (another device wrote it): saving makes them equal.
+    await patchRecord(db, 'exerciseEntries', ids[0]!, { photoIds: ['a', 'b'] });
+    await patchRecord(db, 'exerciseEntries', ids[1]!, { photoIds: ['a'] });
+    await addDraftPhotos(db, trainingGroupDraftPhotosKey(groupId), [jpeg(), jpeg()]);
+    expect(await db.photos.count()).toBe(0);
+    const draft = await draftNow(groupId);
+    const added = { ...draft.items[1]!, entryId: null, stored: null };
+    await saveTrainingGroupDraft(db, { ...draft, items: [...draft.items, added], removedPhotoIds: ['a'] });
+    const lists = await listsOf(groupId);
+    const stored = (await db.photos.orderBy('id').toArray()).map((p) => p.id);
+    expect(stored).toHaveLength(2);
+    expect(lists).toEqual(Array(3).fill(['b', ...stored]));
+    expect((await db.exerciseTemplates.get(templateId))!.photoId ?? null).toBeNull();
+    expect(await readDraftPhotos(db, trainingGroupDraftPhotosKey(groupId))).toEqual([]);
+  });
+
+  it('the last photo removed leaves an empty list; only this package changes', async () => {
+    const { groupId, templateId, ids } = await logPackage(80);
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: null });
+    await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'tp' });
+    const other = await logTrainings(db, DAY, [
+      { ...activity('running', 'Laufen / Joggen', RUN.moderate, 80, 30), templateId, group: 'o' },
+    ]);
+    const template = await db.exerciseTemplates.get(templateId);
+    const entries = await trainingGroupEntries(db, groupId, DAY);
+    // The saved training's photo stands in: removing it counts as a change like an own one.
+    const draft = { ...draftFromTrainingEntries(entries), removedPhotoIds: ['tp'] };
+    expect(isTrainingGroupDirty(draft, entries, 'Gym-Besuch', template)).toBe(true);
+    expect(
+      isTrainingGroupDirty({ ...draft, removedPhotoIds: ['gone'] }, entries, 'Gym-Besuch', template),
+    ).toBe(false);
+    await saveTrainingGroupDraft(db, draft);
+    expect(await listsOf(groupId)).toEqual([[], []]);
+    expect(await db.exerciseTemplates.get(templateId)).toEqual(template);
+    expect((await get(other[0]!)).photoIds).toEqual(['tp']);
+    // Neither the takeover nor another save brings it back.
+    await adoptTrainingPhotos(db);
+    await saveTrainingGroupDraft(db, withItem(await draftNow(groupId), 0, { note: 'Hügel' }));
+    expect(await listsOf(groupId)).toEqual([[], []]);
+  });
+
+  it('a takeover under an open draft: no conflict, its removed and added photos stay', async () => {
+    const { groupId, templateId, ids } = await logPackage(80);
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: null });
+    await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'tp' });
+    await writeTrainingGroupDraft(db, { ...(await draftNow(groupId)), removedPhotoIds: ['tp'] });
+    await addDraftPhotos(db, trainingGroupDraftPhotosKey(groupId), [jpeg()]);
+    await adoptTrainingPhotos(db);
+    expect(await listsOf(groupId)).toEqual([['tp'], ['tp']]);
+    const draft = (await readTrainingGroupDraft(db, groupId))!;
+    expect(isTrainingGroupDraftStale(draft, await trainingGroupEntries(db, groupId, DAY))).toBe(false);
+    // The cleanup of device photos never reaches the waiting one (it is not in `photos` yet).
+    await pruneLocalPhotos(db, Date.now() + 2 * LOCAL_PHOTO_GRACE_MS);
+    await saveTrainingGroupDraft(db, draft);
+    const [photo] = await db.photos.toArray();
+    expect(photo!.bytes!.byteLength).toBe(3);
+    expect(await listsOf(groupId)).toEqual([[photo!.id], [photo!.id]]);
+  });
+
+  it('"Als Training speichern" takes the first photo of the draft; removed ones never', async () => {
+    const { groupId, templateId, ids } = await logPackage(80);
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: ['old'] });
+    await addDraftPhotos(db, trainingGroupDraftPhotosKey(groupId), [jpeg()]);
+    const removed = async () => ({ ...(await draftNow(groupId)), removedPhotoIds: ['old'] });
+    await saveTrainingGroupAsTraining(db, await removed(), { mode: 'update', name: '' });
+    const [photo] = await db.photos.toArray();
+    expect((await db.exerciseTemplates.get(templateId))!.photoId).toBe(photo!.id);
+    expect(await listsOf(groupId)).toEqual([[photo!.id], [photo!.id]]);
+    const id = await saveTrainingGroupAsTraining(
+      db,
+      { ...(await draftNow(groupId)), removedPhotoIds: [photo!.id] },
+      { mode: 'new', name: 'Ohne Foto' },
+    );
+    expect((await db.exerciseTemplates.get(id!))!.photoId).toBeNull();
+    expect(await listsOf(groupId)).toEqual([[], []]);
+  });
+
+  it('a save that fails keeps the draft and its photos, and stores none', async () => {
+    const { groupId } = await logPackage(80);
+    await addDraftPhotos(db, trainingGroupDraftPhotosKey(groupId), [jpeg()]);
+    const bad = { ...(await draftNow(groupId)), removedPhotoIds: [] };
+    await expect(saveTrainingGroupDraft(db, withItem(bad, 1, { minutes: -5 }))).rejects.toThrow();
+    expect(await db.photos.count()).toBe(0);
+    expect(await readDraftPhotos(db, trainingGroupDraftPhotosKey(groupId))).toHaveLength(1);
   });
 
   it('while its saved training is not on this device a package without a list stays without one', async () => {

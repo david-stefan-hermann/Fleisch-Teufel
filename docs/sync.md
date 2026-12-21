@@ -63,8 +63,9 @@ merkt sich, womit er begann; sein Foto ist die geteilte Id des kopierten (Fotos 
 „Speichern“ schreibt sie in `photoId`.
 Genauso der Gruppen-Editor im Tagebuch: `groupDraft:<id>`, neue Fotos als Bytes unter `groupDraftPhotos:<id>`;
 erst „Änderungen übernehmen“ legt sie in `photos` an und hängt sie an alle Einträge der Gruppe.
-Genauso das Trainingspaket im Tagebuch: `trainingGroupDraft:<groupId>` (`apps/web/src/db/trainingGroupDraft.ts`);
-erst „Änderungen übernehmen“ schreibt `exerciseEntries`.
+Genauso das Trainingspaket im Tagebuch: `trainingGroupDraft:<groupId>` (`apps/web/src/db/trainingGroupDraft.ts`),
+neue Fotos unter `trainingGroupDraftPhotos:<groupId>` (für beide `apps/web/src/db/draftPhotos.ts`);
+erst „Änderungen übernehmen“ schreibt `exerciseEntries` und legt die Fotos in `photos` an.
 Ebenfalls nur auf dem Gerät liegt die Zwischenablage des Tagebuchs (`kv`-Schlüssel `clipboard`,
 `apps/web/src/db/clipboard.ts`): eine Momentaufnahme der kopierten Zeile. Erst das Einfügen schreibt normale
 `foodEntries`; eine eingefügte Gruppe verweist auf dieselben Foto-Ids wie das Original (Fotos sind unveränderlich).

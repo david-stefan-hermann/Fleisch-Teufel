@@ -21,15 +21,15 @@ import {
 } from '@ft/shared';
 import { draftFromResult } from './aiDraft';
 import type { UserDb } from './dexie';
+import { photosEdited, readDraftPhotos, storeDraftedPhotos, type PhotoDraft } from './draftPhotos';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
-import { storePhotoBytes } from './photos';
 import { deleteRecord, patchRecord, saveRecord } from './write';
 
 /** An ingredient of the draft; `entryId` links it to its diary entry, null for one added in the editor. */
 export type GroupDraftItem = MealItem & { entryId: string | null };
 
-export interface GroupDraft {
+export interface GroupDraft extends PhotoDraft {
   groupId: string;
   /** Day of the group (the entries are looked up by date). */
   date: string;
@@ -39,8 +39,6 @@ export interface GroupDraft {
   aiAnalysisId?: string;
   /** `groupVersion` of the entries the draft started from (see `MealDraft.baseUpdatedAt`). */
   baseUpdatedAt?: number;
-  /** Saved photos of the group removed in the editor (the photo itself stays until the server cleanup). */
-  removedPhotoIds?: string[];
 }
 
 /**
@@ -64,50 +62,8 @@ export function isGroupDraftStale(
 
 export const groupDraftKey = (groupId: string) => `groupDraft:${groupId}`;
 
-/**
- * A photo added in the group editor, waiting for "Änderungen übernehmen" (like `mealDraftPhoto`):
- * bytes under their own key, because the draft itself is rewritten on every keystroke, and only
- * saving puts them into `photos` (which queues the upload).
- */
-export interface GroupDraftPhoto {
-  bytes: ArrayBuffer;
-  type: string;
-  /** When it was added; its identity (removing, keys in the photo strip). */
-  at: number;
-}
-
+/** The photos added in the group editor, waiting for "Änderungen übernehmen" (`draftPhotos.ts`). */
 export const groupDraftPhotosKey = (groupId: string) => `groupDraftPhotos:${groupId}`;
-
-/** The photos added to a group's draft, in order. */
-export async function readGroupDraftPhotos(db: UserDb, groupId: string): Promise<GroupDraftPhoto[]> {
-  const row = await db.kv.get(groupDraftPhotosKey(groupId));
-  return (row?.value as GroupDraftPhoto[] | undefined) ?? [];
-}
-
-/** Adds photos (already compressed) to the group's draft; saved with the draft. */
-export async function addGroupDraftPhotos(
-  db: UserDb,
-  groupId: string,
-  images: readonly Blob[],
-): Promise<void> {
-  // Read before the transaction: it would close while waiting for `arrayBuffer()`.
-  const at = Date.now();
-  const added = await Promise.all(
-    images.map(async (b, i) => ({ bytes: await b.arrayBuffer(), type: b.type || 'image/jpeg', at: at + i })),
-  );
-  await db.transaction('rw', db.kv, async () => {
-    const now = await readGroupDraftPhotos(db, groupId);
-    await db.kv.put({ key: groupDraftPhotosKey(groupId), value: [...now, ...added] });
-  });
-}
-
-export async function removeGroupDraftPhoto(db: UserDb, groupId: string, at: number): Promise<void> {
-  await db.transaction('rw', db.kv, async () => {
-    const left = (await readGroupDraftPhotos(db, groupId)).filter((p) => p.at !== at);
-    if (left.length) await db.kv.put({ key: groupDraftPhotosKey(groupId), value: left });
-    else await db.kv.delete(groupDraftPhotosKey(groupId));
-  });
-}
 
 /** Live entries of a group on its day, in diary order. */
 export async function groupEntries(db: UserDb, groupId: string, date: string): Promise<FoodEntry[]> {
@@ -237,11 +193,10 @@ export function isGroupDirty(
   meal?: GroupSavedMeal,
 ): boolean {
   const saved = draftFromEntries(entries, name);
-  const shown = groupPicture(entries[0], meal).ids;
   return (
     (draft.name.trim() || name) !== name ||
     JSON.stringify(comparable(draft)) !== JSON.stringify(comparable(saved)) ||
-    (draft.removedPhotoIds ?? []).some((id) => shown.includes(id))
+    photosEdited(groupPicture(entries[0], meal).ids, draft)
   );
 }
 
@@ -364,7 +319,7 @@ export async function saveGroupAsMeal(
 /** `saveGroupDraft` and `saveGroupAsMeal` in one transaction; returns the group's meal id ('' without). */
 async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | null): Promise<string | null> {
   if (draft.items.length === 0) throw new Error('A group needs at least one ingredient');
-  const added = await readGroupDraftPhotos(db, draft.groupId);
+  const added = await readDraftPhotos(db, groupDraftPhotosKey(draft.groupId));
   return db.transaction('rw', [db.foodEntries, db.meals, db.outbox, db.kv, db.photos], async () => {
     const entries = await groupEntries(db, draft.groupId, draft.date);
     const first = entries[0];
@@ -380,15 +335,13 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
       photoIds: first.photoIds ?? null,
     };
     const shown = groupPicture(first, meal).ids;
-    const removed = new Set((draft.removedPhotoIds ?? []).filter((id) => shown.includes(id)));
     // A group of a saved meal logged before it got a list of its own takes what it shows as its own
     // (`adoptGroupPhotos`), and so does a group that becomes one ("Als Meal speichern"). While its meal is
     // not on this device yet, what it shows is not known: it stays without a list.
     const photosChanged =
-      added.length > 0 || removed.size > 0 || (ownPhotoIds(first) === null && (!!meal || !!asMeal));
+      photosEdited(shown, draft, added) || (ownPhotoIds(first) === null && (!!meal || !!asMeal));
     if (photosChanged) {
-      const ids = shown.filter((id) => !removed.has(id));
-      for (const p of added) ids.push(await storePhotoBytes(db, p.bytes, p.type));
+      const ids = await storeDraftedPhotos(db, shown, draft, added);
       photos = { photoId: ids[0] ?? null, photoIds: ids };
     }
 

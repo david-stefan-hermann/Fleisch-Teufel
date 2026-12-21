@@ -156,9 +156,9 @@ meal, except through its save item.
   pins by saving an own food and attaching its entry (`useRowSwipe().item(item, entryId)`; an open draft follows).
 - Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same
   group. The draft carries `baseUpdatedAt` like every editor draft (`ConflictBanner`).
-- Photos: the editor shows what `groupPicture` gives (`PhotoStrip`; a saved meal's photo standing in looks like any
+- Photos (`GroupPhotos`, shared with the training package page): the editor shows what `groupPicture` gives (`PhotoStrip`; a saved meal's photo standing in looks like any
   other photo, no mark) and takes new ones ("Foto aufnehmen oder wählen", `PhotoCaptureSheet`). They wait as bytes in
-  `kv` (`groupDraftPhotos:<id>`, count as a change) and `saveGroupDraft` appends them to every entry (a photo
+  `kv` (`groupDraftPhotos:<id>`, `db/draftPhotos.ts`, count as a change) and `saveGroupDraft` appends them to every entry (a photo
   standing in becomes the first own one then). Every shown photo has the X, the standing in one too
   (`removedPhotoIds` in the draft, dropped from every entry on saving); with none left the entries keep
   `photoIds: []`, so the saved meal's photo never comes back, and the editor shows the dashed "Foto aufnehmen oder
@@ -174,8 +174,8 @@ meal, except through its save item.
 - `DiscardDialog apply` says "Übernehmen".
 - A logged training package has the same editor for its activities: `/diary-training/$groupId?date=`
   (`features/diary/DiaryTrainingPage.tsx`, [`trainings.md`](trainings.md)); the same loading, draft, conflict, head
-  (one ⋯: save, pin, red delete; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, with `TrainingRow`s instead of ingredient cards and
-  without photos and nutrients. Its head reads "Eintrag bearbeiten" and its name is `NameTitle` on the page ground too: the package's own name (`exerciseEntries.groupName`)
+  (one ⋯: save, pin, red delete; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, the same photo area, with `TrainingRow`s instead of ingredient cards and
+  without the analysis and nutrients. Its head reads "Eintrag bearbeiten" and its name is `NameTitle` on the page ground too: the package's own name (`exerciseEntries.groupName`)
   goes into the draft and onto every entry with "Änderungen übernehmen"; null (also when the typed name equals the
   default) shows the saved training's name, without one the sports (`packageName` in `db/trainingGroupDraft.ts`).
 

@@ -78,7 +78,9 @@ the error toast
 
 ### The photos of an analysis or a group (one big, all small with X and "+")
 
-`PhotoStrip` (`badge` "Neu" on a thumbnail, `max`, `onAdd`, `onRemove`); a meal photo or its placeholder
+`PhotoStrip` (`badge` "Neu" on a thumbnail, `max`, `onAdd`, `onRemove`); on the page of a logged meal group and of a
+logged training package through the one `GroupPhotos` (`features/diary/GroupPhotos.tsx`: strip, or the dashed "Foto
+aufnehmen oder wählen", and the photo sheet), never wired by the page; a meal photo or its placeholder
 `MealPhoto`; blobs only through `useObjectUrl`
 
 ### The app logo; the app icon
