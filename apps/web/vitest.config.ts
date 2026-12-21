@@ -8,5 +8,7 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['test/**/*.test.{ts,tsx}'],
     setupFiles: ['test/setup.ts'],
+    // Room for the 5 s waits of `test/setup.ts` under the load of the full suite.
+    testTimeout: 20_000,
   },
 });

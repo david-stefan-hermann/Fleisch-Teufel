@@ -667,3 +667,149 @@ export function findSliderValueViolations(root: string | null): string[] {
   }
   return out;
 }
+
+/** A box on the screen (left, top, right, bottom in CSS px). */
+export interface HeadBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The parts of one card head (`Section`): its title text, its meta, every control of its action. */
+export interface HeadParts {
+  /** The card's title text, for the report. */
+  label: string;
+  /** The card's box: every part stays inside it. */
+  card: HeadBox;
+  /** What is drawn in the head, each with a name for the report. */
+  parts: { name: string; box: HeadBox }[];
+  /** Words of a plain title broken over two lines ("Trainin" / "g"): the title got too little room. */
+  brokenWords?: string[];
+}
+
+const overlap = (a: HeadBox, b: HeadBox, by = 0.5) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > by &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
+
+/**
+ * The one card head (plan 2026-12-tagebuch-koepfe, point 1): title text, meta and the controls of the
+ * action never lie on each other, none reaches out of its card, and no word of a plain title is broken
+ * over two lines (a title may wrap between words; a name runs in `MarqueeText` and never wraps). One line per finding. Pure, tested
+ * in `test/head-overlap.test.ts`.
+ */
+export function headOverlaps(heads: readonly HeadParts[]): string[] {
+  const out: string[] = [];
+  for (const head of heads) {
+    const { card, parts } = head;
+    for (const p of parts) {
+      const b = p.box;
+      if (b.left < card.left - 0.5 || b.right > card.right + 0.5 || b.top < card.top - 0.5)
+        out.push(`card head "${head.label}": ${p.name} reaches out of its card`);
+    }
+    for (const word of head.brokenWords ?? [])
+      out.push(`card head "${head.label}": the title breaks inside "${word}"`);
+    for (let i = 0; i < parts.length; i++)
+      for (let j = i + 1; j < parts.length; j++)
+        if (overlap(parts[i]!.box, parts[j]!.box))
+          out.push(`card head "${head.label}": ${parts[i]!.name} lies on ${parts[j]!.name}`);
+  }
+  return out;
+}
+
+/**
+ * Collects every visible card head (`[data-section-head]` of `Section`) inside the page or `within`
+ * (self-contained: Playwright sends only its source). The title is the box of its visible text (text
+ * clipped by the title or a name that runs counts only where it shows); meta is its box (it keeps its
+ * width, so a meta pushed out of its column lies on the icons); each control
+ * of the action (`[data-section-action]`) its visible box (not its hit area).
+ */
+export function collectHeads([root]: readonly [string | null]): HeadParts[] {
+  const scope: ParentNode = (root && document.querySelector(root)) || document;
+  const shown = (e: Element) =>
+    e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('[hidden], [inert]');
+  const box = (r: DOMRect | HeadBox) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+  /** The visible part of the text under `el`: its text rects, clipped by every box up to `head` that clips. */
+  const textBox = (el: Element, head: Element): HeadBox | null => {
+    let out: HeadBox | null = null;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const parent = n.parentElement;
+      if (!n.textContent?.trim() || !parent || parent.closest('.sr-only') || !shown(parent)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const rect of range.getClientRects()) {
+        let r: HeadBox = box(rect);
+        for (let a: Element | null = parent; a && a !== head.parentElement; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+          const c = a.getBoundingClientRect();
+          r = {
+            left: Math.max(r.left, c.left),
+            top: Math.max(r.top, c.top),
+            right: Math.min(r.right, c.right),
+            bottom: Math.min(r.bottom, c.bottom),
+          };
+        }
+        if (r.right - r.left <= 0 || r.bottom - r.top <= 0) continue;
+        out = out
+          ? {
+              left: Math.min(out.left, r.left),
+              top: Math.min(out.top, r.top),
+              right: Math.max(out.right, r.right),
+              bottom: Math.max(out.bottom, r.bottom),
+            }
+          : r;
+      }
+    }
+    return out;
+  };
+  const heads: HeadParts[] = [];
+  for (const head of scope.querySelectorAll('[data-section-head]')) {
+    const card = head.closest('section');
+    if (!card || !shown(head)) continue;
+    const parts: HeadParts['parts'] = [];
+    const title = head.querySelector('h2');
+    const titleBox = title && textBox(title, head);
+    if (titleBox) parts.push({ name: 'the title', box: titleBox });
+    const brokenWords: string[] = [];
+    if (title) {
+      const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const text = n.textContent ?? '';
+        for (const m of text.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(n, m.index);
+          range.setEnd(n, m.index + m[0].length);
+          const tops = new Set(
+            [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)),
+          );
+          if (tops.size > 1) brokenWords.push(m[0]);
+        }
+      }
+    }
+    const meta = head.querySelector('[data-section-meta]');
+    if (meta && shown(meta)) {
+      parts.push({ name: 'the meta', box: box(meta.getBoundingClientRect()) });
+    }
+    const action = head.querySelector('[data-section-action]');
+    for (const c of action?.querySelectorAll('button, a, [role=button], [role=link]') ?? []) {
+      if (!shown(c) || c.parentElement?.closest('button, a, [role=button], [role=link]')) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      parts.push({ name: `"${c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''}"`, box: box(r) });
+    }
+    heads.push({
+      label: (title?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      card: box(card.getBoundingClientRect()),
+      parts,
+      brokenWords,
+    });
+  }
+  return heads;
+}
+
+/** The findings of the card head check on the page or inside `within`. */
+export async function headOverlapViolations(page: Page, within?: string): Promise<string[]> {
+  return headOverlaps(await page.evaluate(collectHeads, [within ?? null] as const));
+}

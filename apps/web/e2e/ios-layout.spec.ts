@@ -1,4 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { seedRoutes } from './routeSeed';
+import { mealHeadLink, openMealNameMenu } from './mealName';
+import { headOverlapViolations } from './tapTargets';
 
 /**
  * Runs in the WebKit/iPhone project: date inputs (birth date in the onboarding) must not overflow
@@ -94,25 +97,28 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await page.goto('/');
 
     const long = 'Kuchen bei Oma nach dem langen Spazierga'; // 40 characters
-    await page.getByRole('button', { name: 'Mittagessen, Name ändern' }).click();
+    await openMealNameMenu(page, 'Mittagessen');
     await page.getByRole('menuitem', { name: 'Eigener Name' }).click();
     await page.getByLabel('Name', { exact: true }).fill(long);
     await page.getByRole('button', { name: 'Speichern' }).click();
 
     const slot = page.locator('[data-meal]').first();
-    const marquee = slot.locator('.marquee');
+    // The head's name (the rows below have their own `RowTitle` marquees).
+    const marquee = slot.getByRole('link', { name: /, [\d.]+ kcal$/ }).locator('.marquee');
     await expect(marquee).toHaveAttribute('data-running', '');
-    await expect(marquee.locator('[aria-hidden="true"]')).toHaveText(long);
+    // The copy that follows is CSS text: the name is in the DOM once.
+    await expect(marquee.locator('.marquee-track')).toHaveAttribute('data-text', long);
+    await expect(marquee.locator('.marquee-track')).toHaveText(long);
     const animations = () =>
       marquee.locator('.marquee-track').evaluate((el) => el.getAnimations().map((a) => a.playState));
-    expect(await animations()).toEqual(['running']);
+    // Two rounds, each its own animation after a pause of 1 s.
+    expect(await animations()).toEqual(['running', 'running']);
 
     // The page does not scroll sideways, the buttons stay in the card.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const card = (await slot.locator('section').boundingBox())!;
     const header = [
-      slot.getByRole('button', { name: /, Name ändern$/ }),
-      slot.getByRole('link', { name: /kcal$/ }),
+      slot.getByRole('link', { name: /, [\d.]+ kcal$/ }),
       slot.getByRole('button', { name: /^Aktionen für / }),
       slot.getByRole('link', { name: /^Essen zu / }),
     ];
@@ -124,7 +130,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(marquee).not.toHaveAttribute('data-running', '');
-    await expect(marquee.locator('[aria-hidden="true"]')).toHaveCount(0);
+    await expect(marquee.locator('.marquee-track')).not.toHaveAttribute('data-text', long);
     expect(await animations()).toEqual([]);
   });
 
@@ -333,4 +339,80 @@ test('date and time fields keep their box', async ({ page }) => {
   });
   expect(column.right).toBeLessThanOrEqual(column.cell + 0.5);
   expect(column.right).toBeLessThanOrEqual(column.pair + 0.5);
+});
+
+/**
+ * The card heads of the diary at 390 px (plan 2026-12-tagebuch-koepfe, point 1): the training card with
+ * every icon (footprints of an iPhone with the steps access, paste, ⋯, +) and the day's kcal, and a meal
+ * card with a long name, the kcal link, paste, syringe, ⋯ and +. Title, meta and icons never lie on each
+ * other and stay in the card (`headOverlapViolations`). The steps access and the bolus account are
+ * answered by the test (the layout is the point, not the server's settings).
+ */
+test.describe('390 px (iPhone 12 to 16)', () => {
+  // The answers of the test reach the page only without the service worker in between (WebKit).
+  test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+
+  async function everyHeadIcon(page: Page) {
+    await page.route('**/api/auth/me', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { features?: object };
+      await route.fulfill({ response: res, json: { ...body, features: { ...body.features, bolus: true } } });
+    });
+    await page.route('**/api/steps/status', (route) =>
+      route.fulfill({ json: { configured: true, createdAt: 1, lastUsedAt: 1, log: [] } }),
+    );
+  }
+
+  test('the training and the meal card head: nothing overlaps with every icon shown', async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    await everyHeadIcon(page);
+    await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
+    await page
+      .getByLabel('E-Mail')
+      .fill(`heads-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
+    await page.getByLabel('Passwort').fill('e2e-password-123');
+    await page.getByRole('button', { name: 'Konto erstellen' }).click();
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await seedRoutes(page);
+    await expect(async () => {
+      await page.goto('/');
+      await expect(page.getByText('Quark-Bowl').first()).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
+
+    const long = 'Kuchen bei Oma nach dem langen Spazierga'; // 40 characters
+    await openMealNameMenu(page, 'Frühstück');
+    await page.getByRole('menuitem', { name: 'Eigener Name' }).click();
+    await page.getByLabel('Name', { exact: true }).fill(long);
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(mealHeadLink(page, long)).toBeVisible();
+
+    // The training card with its clipboard: footprints, paste, ⋯, +.
+    await page.getByRole('button', { name: 'Aktionen für Training' }).click();
+    await page.getByRole('menuitem', { name: 'Kopieren' }).click();
+    const training = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { level: 2, name: 'Training' }) });
+    await expect(training.getByRole('button', { name: 'Schritte abrufen' })).toBeVisible();
+    await expect(training.getByRole('button', { name: /ins Training eintragen$/ })).toBeVisible();
+    await training.scrollIntoViewIfNeeded();
+    expect(await headOverlapViolations(page)).toEqual([]);
+    await training.screenshot({ path: info.outputPath('training-head-390.png') });
+
+    // The meal with the long name and food in the clipboard: paste, syringe, ⋯, +.
+    await page.getByRole('button', { name: `Aktionen für ${long}` }).click();
+    await page.getByRole('menuitem', { name: 'Kopieren' }).click();
+    const meal = page.locator('[data-meal]').filter({ has: mealHeadLink(page, long) });
+    await expect(meal.getByRole('button', { name: new RegExp(`^„${long}“ in `) })).toBeVisible();
+    await expect(meal.getByRole('button', { name: `Bolus-Empfehlung für ${long}` })).toBeVisible();
+    await meal.scrollIntoViewIfNeeded();
+    expect(await headOverlapViolations(page)).toEqual([]);
+    await meal
+      .locator('section')
+      .first()
+      .screenshot({ path: info.outputPath('meal-head-390.png') });
+  });
 });

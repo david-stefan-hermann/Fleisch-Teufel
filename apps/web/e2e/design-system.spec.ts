@@ -1,7 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectClosed, openGallery } from './gallery';
 import { rowEndViolations } from './rowEnds';
-import { animationsDone, contrastViolations, sliderValueViolations, smallTargets } from './tapTargets';
+import {
+  animationsDone,
+  contrastViolations,
+  headOverlapViolations,
+  sliderValueViolations,
+  smallTargets,
+} from './tapTargets';
 
 /**
  * The gallery `/design` holds every component of the library: on it every control is at least 44 px
@@ -34,6 +40,7 @@ test('the gallery: every control 44 px to hit, every text in contrast, light and
   await openGallery(page);
   expect(await smallTargets(page)).toEqual([]);
   expect(await rowEndViolations(page)).toEqual([]);
+  expect(await headOverlapViolations(page)).toEqual([]);
   expect(await sliderValueViolations(page)).toEqual([]);
   for (const [label, cls] of THEMES) {
     await theme(page, label, cls);
@@ -45,6 +52,8 @@ test('the gallery: every control 44 px to hit, every text in contrast, light and
 /** The gallery's layers: how to open each and the element it opens. */
 const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = [
   // Menus and select lists.
+  { name: 'Zwischenablage', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  // `DiaryCardMenu`.
   { name: 'Aktionen für Frühstück', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Frühstück, Name ändern', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Mahlzeit wählen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
@@ -54,6 +63,7 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
   ...[
     'Uhrzeit ändern',
     'Gewicht bearbeiten',
+    'Eigener Name',
     'Als Training speichern',
     'Als Meal speichern',
     'Neu analysieren',

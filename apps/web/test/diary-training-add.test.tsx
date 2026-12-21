@@ -248,9 +248,11 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     search = { date: DAY, into: `tgroup:${groupId}` };
     render(<TrainingSearchPage />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Zu „Push Day“ hinzufügen' })).toBeTruthy();
+    // The sports are listed once the search read the device (slow when the whole suite runs at once);
+    // then the saved training would have shown too.
+    expect((await screen.findAllByText('Radfahren', {}, { timeout: 5000 })).length).toBeGreaterThan(0);
     await settle();
     expect(screen.queryByText('Beine')).toBeNull();
-    expect(screen.getAllByText('Radfahren').length).toBeGreaterThan(0);
   });
 
   it('adds from the sport page, returns to the package with the new activity open; saving writes it', async () => {
