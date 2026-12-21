@@ -13,7 +13,12 @@ import { LOCAL_FULL_KEEP_MS, loadProgressThumb, pruneProgressMedia } from '../..
 import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
-import { logItems, logQuickEntry } from '../../web/src/db/entries';
+import { logItems, logQuickEntry, logTrainings } from '../../web/src/db/entries';
+import {
+  draftFromTrainingEntries,
+  saveTrainingGroupDraft,
+  trainingGroupEntries,
+} from '../../web/src/db/trainingGroupDraft';
 import { entryPin, pinCreating, readPinIndex, setPinned, type PinSource } from '../../web/src/db/pins';
 import { deleteRecord, patchRecord, saveRecord } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
@@ -77,6 +82,7 @@ const strayStepsCopy = (): ExerciseEntry => ({
   note: null,
   templateId: null,
   groupId: null,
+  groupName: null,
   steps: 8432,
   distanceM: 6100,
   purgedAt: null,
@@ -354,6 +360,36 @@ describe('device ↔ server sync', () => {
     await updated.engine.sync();
     expect(await db.diaryMeals.get(meal.id)).toMatchObject({ name: 'Kuchen bei Oma', slot: 1 });
     expect(updated.engine.getState().needsUpdate).toBe(false);
+  });
+
+  it('renames a logged package on one device and the other shows its own name (exerciseEntries.groupName)', async () => {
+    const phone = device('package-phone');
+    const laptop = device('package-laptop');
+    const part = (typeKey: string, name: string, minutes: number) => ({
+      typeKey,
+      name,
+      minutes,
+      intensity: 'moderate' as const,
+      met: 5,
+      weightKg: 80,
+      kcal: 200,
+      note: null,
+      group: 'p',
+    });
+    const ids = await logTrainings(phone.db, '2026-10-07', [
+      part('running', 'Laufen', 30),
+      part('stretching', 'Dehnen', 10),
+    ]);
+    const groupId = (await phone.db.exerciseEntries.get(ids[0]!))!.groupId!;
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    expect((await laptop.db.exerciseEntries.get(ids[0]!))!.groupName).toBeNull();
+
+    const entries = await trainingGroupEntries(phone.db, groupId, '2026-10-07');
+    await saveTrainingGroupDraft(phone.db, { ...draftFromTrainingEntries(entries), name: 'Morgenrunde' });
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    for (const id of ids) expect((await laptop.db.exerciseEntries.get(id))!.groupName).toBe('Morgenrunde');
   });
 
   it('keeps a field of a newer app version when a meal is patched', async () => {

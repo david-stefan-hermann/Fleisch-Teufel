@@ -232,6 +232,7 @@ export const exerciseEntries = pgTable(
     note: text(),
     templateId: text(),
     groupId: text(),
+    groupName: text(),
     steps: integer(),
     distanceM: doublePrecision(),
     purgedAt: bigint({ mode: 'number' }),

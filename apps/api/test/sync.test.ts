@@ -200,6 +200,8 @@ describe('sync', () => {
           templateId: uuidv7(),
           // One activity of a saved training with several, logged together.
           groupId: uuidv7(),
+          // The package's own name (renamed on its page).
+          groupName: 'Beintag am Montag',
           steps: null,
           distanceM: null,
           purgedAt: null,
@@ -224,6 +226,7 @@ describe('sync', () => {
           note: null,
           templateId: null,
           groupId: null,
+          groupName: null,
           steps: 8432,
           distanceM: 6100,
           purgedAt: null,
@@ -395,6 +398,7 @@ describe('sync', () => {
       note: null,
       templateId: null,
       groupId: null,
+      groupName: null,
       steps: null,
       distanceM: null,
       purgedAt: null,

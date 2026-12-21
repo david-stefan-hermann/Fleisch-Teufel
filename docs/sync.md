@@ -81,7 +81,9 @@ Neue Felder kommen immer mit Standardwert (`null`), damit noch nicht aktualisier
 hochladen können, z. B. `foodEntries.groupId` (Einträge, die zusammen aus einem gespeicherten Meal
 eingetragen wurden; das Tagebuch zeigt sie als eine Zeile), `foodEntries.groupName` (Name einer Gruppe
 ohne gespeichertes Meal, z. B. eine Foto-Analyse, die ohne Speichern mit „Meal eintragen“ eingetragen wurde; bei Meal-Gruppen bleibt es `null`,
-der Name kommt vom Meal), `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
+der Name kommt vom Meal), `exerciseEntries.groupName` (der eigene Name eines eingetragenen Trainingspakets,
+der Zwilling von `foodEntries.groupName`, an jedem Eintrag des Pakets gleich; `null` heißt: der Name des
+gespeicherten Trainings, ohne Training die Sportarten), `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
 analysierte Foto oder das Meal-Foto beim Eintragen; die Tagebuchzeile zeigt es vor dem aktuellen Foto des Meals),
 `foodEntries.photoIds` (alle Fotos der Gruppe in Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer
 Analyse; `photoId` ist immer das erste, ältere Datensätze haben nur `photoId`), `foodEntries.note` (der volle

@@ -151,6 +151,7 @@ export function stepsRecord(p: {
       note: null,
       templateId: null,
       groupId: null,
+      groupName: null,
       steps: day.steps,
       distanceM: v.distanceM,
       purgedAt: null,

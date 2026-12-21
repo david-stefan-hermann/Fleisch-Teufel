@@ -367,6 +367,13 @@ export const exerciseEntrySchema = z.object({
    */
   groupId: idSchema.nullable().default(null),
   /**
+   * Own name of a logged package (the entries of one `groupId`), the twin of `foodEntries.groupName`:
+   * renamed by a tap on the package page's title, the same on every entry of the package. Null = the
+   * diary shows the saved training's current name, else the sports; null for single trainings and for
+   * records from older app versions.
+   */
+  groupName: z.string().trim().max(80).nullable().default(null),
+  /**
    * Steps of the day from Apple Health (`typeKey: 'steps'`, id `s:<date>`, written by the server's
    * import): the count and the walking distance in meters. Null for every other training and for
    * records from older app versions.

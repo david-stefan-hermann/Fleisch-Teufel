@@ -57,6 +57,7 @@ const training = (kcal: number): ExerciseEntry => ({
   note: null,
   templateId: null,
   groupId: null,
+  groupName: null,
   steps: null,
   distanceM: null,
 });

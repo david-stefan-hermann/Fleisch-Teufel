@@ -60,6 +60,7 @@ const exercise = (date: string, kcal: number): ExerciseEntry => ({
   note: null,
   templateId: null,
   groupId: null,
+  groupName: null,
   steps: null,
   distanceM: null,
 });
