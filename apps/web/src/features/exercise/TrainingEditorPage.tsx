@@ -26,13 +26,16 @@ import { ComputedValueField } from '@/components/ComputedValueField';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/Field';
 import {
   clearTrainingDraft,
   draftFromTraining,
+  isNewTrainingDirty,
   isTrainingDirty,
   isTrainingDraftStale,
+  trainingFormVersion,
   newTrainingPlaceholder,
   patchTrainingDraft,
   readTrainingDraft,
@@ -43,9 +46,10 @@ import {
   type TrainingDraft,
   type TrainingDraftPhoto,
 } from '@/db/trainingDraft';
+import { trainingPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useToday, useTrainingWeight } from '@/hooks/data';
-import { usePinIndex } from '@/hooks/usePins';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -69,12 +73,14 @@ export function TrainingEditorPage() {
     async () => (await db.exerciseTemplates.get(templateId)) ?? null,
     [db, templateId],
   );
-  const isNew = useLiveQuery(
-    async () => (await readTrainingDraft(db, templateId))?.isNew === true,
-    [db, templateId],
-  );
-  if (template === undefined || isNew === undefined) return null;
-  if (!template && isNew) return <TrainingEditor template={newTrainingPlaceholder(templateId)} />;
+  // "Neues Training": no record yet, only the draft (a pasted one with what it started with).
+  const fresh = useLiveQuery(async () => {
+    const draft = await readTrainingDraft(db, templateId);
+    return { isNew: draft?.isNew === true, pasted: draft?.pasted ?? null };
+  }, [db, templateId]);
+  if (template === undefined || fresh === undefined) return null;
+  if (!template && fresh.isNew)
+    return <TrainingEditor template={newTrainingPlaceholder(templateId, fresh.pasted)} />;
   if (!template || template.deleted) return <NotFoundPage title="Training" what="Training nicht gefunden" />;
   if (search.date !== undefined)
     // A new key after an edit (pencil and back, or saved from here) starts again from the saved values.
@@ -82,22 +88,55 @@ export function TrainingEditorPage() {
   return <TrainingEditor template={template} fromLog={search.from === 'log'} />;
 }
 
-/** Waits for the draft, drops one that is only old, and mounts the form with it (see `MealEditor`). */
-function TrainingEditor({ template, fromLog = false }: { template: ExerciseTemplate; fromLog?: boolean }) {
+/**
+ * Waits for the draft, drops one that is only old, and mounts the form with it (see `MealEditor`). The
+ * training, its draft and the draft photo are read in one transaction: a pin in the head writes the
+ * record and moves the draft's base in one transaction (`followTrainingDraft`), and two separate live
+ * queries could show the new record with the old draft for a moment (a conflict that is none).
+ */
+function TrainingEditor({
+  template: shown,
+  fromLog = false,
+}: {
+  template: ExerciseTemplate;
+  fromLog?: boolean;
+}) {
   const db = useDb();
-  const draft = useLiveQuery(() => readTrainingDraft(db, template.id), [db, template.id]);
-  const photo = useLiveQuery(() => readTrainingDraftPhoto(db, template.id), [db, template.id]);
+  const read = useLiveQuery(
+    () =>
+      db.transaction('r', [db.exerciseTemplates, db.kv], async () => ({
+        stored: await db.exerciseTemplates.get(shown.id),
+        draft: await readTrainingDraft(db, shown.id),
+        photo: await readTrainingDraftPhoto(db, shown.id),
+      })),
+    [db, shown.id],
+  );
+  // A new training has no record yet: the page's placeholder stands in.
+  const template = read?.stored && !read.stored.deleted ? read.stored : shown;
+  const draft = read?.draft;
+  const photo = read?.photo;
   const stale = !!draft && !draft.isNew && isTrainingDraftStale(draft, template);
   const conflict = stale && (isTrainingDirty(draft, template) || photo !== null);
   useEffect(() => {
     if (stale && !conflict) void clearTrainingDraft(db, template.id);
   }, [stale, conflict, db, template.id]);
+  // The version a form without a draft was mounted on. A pin changes only `updatedAt` (not what the form
+  // shows, `trainingFormVersion`), so the form stays mounted (open activity, focus); its first change
+  // starts the draft with that base as `formBase` (see `commit`), so the key holds. A change from
+  // elsewhere, or a draft that went (reloaded, dropped), mounts the form again on the current version.
+  const version = trainingFormVersion(template);
+  const [mounted, setMounted] = useState({ version, base: template.updatedAt, hadDraft: !!draft });
+  if (read && draft === null && (mounted.hadDraft || mounted.version !== version))
+    setMounted({ version, base: template.updatedAt, hadDraft: false });
+  if (read && draft && !mounted.hadDraft) setMounted({ ...mounted, hadDraft: true });
   // Mount only once both answered, or the form would start from the saved training and miss the draft.
-  if (draft === undefined || photo === undefined) return null;
+  if (!read || draft === undefined || photo === undefined) return null;
   if (stale && !conflict) return null;
   return (
     <TrainingEditorForm
-      key={`${template.id}:${draft ? (draft.baseUpdatedAt ?? 'draft') : template.updatedAt}`}
+      // A pin moved the draft's base along (`formBase` keeps the old one), or changed only `updatedAt` of a
+      // training without a draft (`mounted`): the form stays mounted (open activity, focus).
+      key={`${template.id}:${draft ? (draft.formBase ?? draft.baseUpdatedAt ?? 'draft') : mounted.base}`}
       template={template}
       initial={draft ?? draftFromTraining(template)}
       photo={photo}
@@ -136,9 +175,12 @@ function TrainingEditorForm({
   const today = useToday();
   const options = useTypeOptions();
   const weight = useTrainingWeight(today)?.kg ?? DEFAULT_WEIGHT_KG;
-  // Each activity copies (with today's weight) and pins its sport; the editor itself has no pin (D10, D11).
-  const swipe = useRowSwipe(usePinIndex(), { weightKg: weight });
+  // Each activity copies (with today's weight) and pins its sport; the head pin pins the saved training
+  // at once (never through the draft, so "Verwerfen" keeps it), only once it is stored (plan G).
+  const pinIndex = usePinIndex();
+  const swipe = useRowSwipe(pinIndex, { weightKg: weight });
   const [draft, setDraft] = useState(initial);
+  const headPin = usePinAction(pinIndex)(draft.isNew ? null : trainingPin(template));
   // Back from "Aktivität hinzufügen" the new activity is open, else the first.
   const [open, setOpen] = useState<number | null>(fromDraft ? initial.items.length - 1 : 0);
   // The open row's duration field holds no valid duration: saving waits (like the sport page). A
@@ -155,7 +197,17 @@ function TrainingEditorForm({
    */
   const commit = (patch: Partial<Omit<TrainingDraft, 'templateId'>>) => {
     setDraft((d) => ({ ...d, ...patch }));
-    void patchTrainingDraft(db, draft, patch);
+    // Without a stored draft the first change starts one on the training as it is now: a pin since the
+    // form mounted moved its `updatedAt` (the form stayed mounted), and the older base would be a
+    // conflict. The form's own base goes into `formBase`, the key it is mounted with.
+    const base = draft.baseUpdatedAt;
+    void patchTrainingDraft(
+      db,
+      draft.isNew || base === template.updatedAt
+        ? draft
+        : { ...draft, baseUpdatedAt: template.updatedAt, formBase: draft.formBase ?? base },
+      patch,
+    );
   };
   const commitItems = (items: TrainingItem[]) => commit({ items });
   // The trash of an activity: gone at once, "Rückgängig" puts it back at its place.
@@ -167,13 +219,12 @@ function TrainingEditorForm({
   };
 
   const isNew = draft.isNew === true;
-  const dirty = isNew
-    ? draft.name.trim().length > 0 || draft.items.length > 0 || draft.photo !== 'keep'
-    : isTrainingDirty(draft, template);
+  const dirty = isNew ? isNewTrainingDirty(draft) : isTrainingDirty(draft, template);
   // A saved training needs a name and an activity. The last activity can be removed (a photo may wait in
-  // the draft while the person goes on); saving waits for a new one.
+  // the draft while the person goes on); saving waits for a new one. A new training saves without a
+  // change too: a pasted copy is stored as it came (as `MealEditor`).
   const hasItems = draft.items.length > 0;
-  const canSave = dirty && draft.name.trim().length > 0 && hasItems && !badMinutes;
+  const canSave = (isNew || dirty) && draft.name.trim().length > 0 && hasItems && !badMinutes;
   const into = formatInto({ kind: 'training', templateId: template.id });
   // Set right before leaving after a save or delete: the template prop still shows the old state then.
   const leaving = useRef(false);
@@ -245,16 +296,19 @@ function TrainingEditorForm({
       withTabBar={false}
       actions={
         !isNew && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Training löschen"
-            disabled={saving}
-            busy={active === 'delete'}
-            onClick={() => void run(remove, 'delete')}
-          >
-            <IconDelete className="text-destructive" aria-hidden />
-          </Button>
+          <>
+            {headPin && <PinToggleButton pin={headPin} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Training löschen"
+              disabled={saving}
+              busy={active === 'delete'}
+              onClick={() => void run(remove, 'delete')}
+            >
+              <IconDelete className="text-destructive" aria-hidden />
+            </Button>
+          </>
         )
       }
       footer={

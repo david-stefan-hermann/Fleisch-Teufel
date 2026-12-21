@@ -258,7 +258,7 @@ describe('AI review', () => {
     const view = render(<ResultEditor item={{ ...base, localId }} busy={false} onClose={() => {}} />);
     const trash = (await screen.findByRole('button', { name: 'Nudeln entfernen' })) as HTMLButtonElement;
     expect(trash.disabled).toBe(false);
-    const logButton = () => screen.getByRole('button', { name: 'Meal eintragen' }) as HTMLButtonElement;
+    const logButton = () => screen.getByRole('button', { name: 'Eintragen' }) as HTMLButtonElement;
     expect(logButton().disabled).toBe(false);
     expect(screen.getByText('Summe')).toBeTruthy();
 

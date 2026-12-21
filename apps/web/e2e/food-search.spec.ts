@@ -32,7 +32,7 @@ async function saveDiaryMeal(page: Page, mealName: string, name: string) {
  */
 async function resultNames(page: Page): Promise<string[]> {
   const list = page.locator('main ul').first();
-  const names = list.locator('a .line-clamp-2');
+  const names = list.locator('a [data-row-title] .marquee-track > span');
   await expect(names.first()).toBeVisible();
   await expect(list).not.toHaveAttribute('data-online', 'loading', { timeout: 15_000 });
   return names.allTextContents();
@@ -64,7 +64,7 @@ test('food search: tabs as filters, used foods first, own foods with collapsible
   // Log the fourth hit; searching again puts it first.
   const picked = plain[3]!;
   await page.locator('main ul').first().getByRole('link').nth(3).click();
-  await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText(`„${picked}“ eingetragen`)).toBeVisible();
   await page.goto('/add?meal=0');
   await page.getByLabel('Lebensmittel suchen').fill('brötchen');
@@ -304,7 +304,7 @@ test('own food: kcal from the macros, ten values saved, sticky save, barcode hin
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('2');
   await expect(amount).toHaveAttribute('aria-valuenow', '2');
   await expect(page.getByRole('button', { name: /^8 kcal, Anteil/ })).toBeVisible();
-  await page.getByRole('button', { name: /eintragen$/ }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('„Proteinriegel“ eingetragen')).toBeVisible();
   await expect(page.getByRole('link', { name: /Proteinriegel/ })).toContainText('2 g');
 });
@@ -430,7 +430,7 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
 }) => {
   await register(page);
   const main = page.locator('main');
-  const rowTitles = () => main.locator('li a .font-medium').allTextContents();
+  const rowTitles = () => main.locator('li a [data-row-title] .marquee-track > span').allTextContents();
 
   // Two own foods; the second gets pinned on its food page (the header pin).
   for (const name of ['Apfelmus selbst', 'Zwetschgenkuchen']) {
@@ -453,8 +453,10 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   await page.goto('/add?meal=0');
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   // The typed results replace the tab's list after the debounce (the pinned own food stood first before).
-  await expect(main.locator('li a .line-clamp-2').first()).toContainText(/haferflocken/i);
-  const bls = (await main.locator('li a .line-clamp-2').first().textContent())!;
+  await expect(main.locator('li a [data-row-title] .marquee-track > span').first()).toContainText(
+    /haferflocken/i,
+  );
+  const bls = (await main.locator('li a [data-row-title] .marquee-track > span').first().textContent())!;
   await main.locator('li a').first().click();
   await page.getByRole('button', { name: 'Anpinnen', exact: true }).click();
   await expect(page.getByText(`„${bls}“ angepinnt`)).toBeVisible();
@@ -462,17 +464,19 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   // "Häufig": both pinned (never logged, so by name), each with its mark.
   await page.goto('/add?meal=0');
   await expect.poll(rowTitles).toEqual([bls, 'Zwetschgenkuchen'].sort((a, b) => a.localeCompare(b, 'de')));
-  await expect(main.getByRole('img', { name: 'angepinnt' })).toHaveCount(2);
+  await expect(main.locator('[data-pin-mark]')).toHaveCount(2);
 
   // "Eigene": the pinned own food first, the database food does not join.
   await page.getByRole('tab', { name: 'Eigene' }).click();
-  const own = main.getByRole('list', { name: 'Eigene Lebensmittel' }).locator('li a .line-clamp-2');
+  const own = main
+    .getByRole('list', { name: 'Eigene Lebensmittel' })
+    .locator('li a [data-row-title] .marquee-track > span');
   await expect(own).toHaveText(['Zwetschgenkuchen', 'Apfelmus selbst']);
   await expect(main.getByText(bls)).toHaveCount(0);
 
   // "Kürzlich": purely by the last logging; log the unpinned food, it stands alone there.
   await page.getByRole('link', { name: /Apfelmus selbst/ }).click();
-  await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await page.goto('/add?meal=0&tab=recent');
   await expect.poll(rowTitles).toEqual(['Apfelmus selbst']);
 });

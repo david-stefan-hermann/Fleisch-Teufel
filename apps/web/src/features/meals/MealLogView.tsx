@@ -11,23 +11,21 @@ import {
   type MealItem,
 } from '@ft/shared';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
-import { IconEdit, IconRemove } from '@/components/icons';
+import { IconEdit, IconRemove, IconRestore } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
-import { Footnote } from '@/components/Footnote';
 import { SavedPicture } from '@/components/SavedPicture';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { PinToggleButton } from '@/components/PinToggleButton';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
-import { mealIdOf, type MealPick } from '@/db/diaryMeals';
+import { mealIdOf } from '@/db/diaryMeals';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -51,8 +49,10 @@ import { logItems } from './logMeal';
  * one out of this entry only (an open row goes with it; the last one too, then logging waits), a tap
  * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The pencil ("Meal bearbeiten") opens the
  * editor; saving there comes back here with the new ingredients (`MealPage` keys this view by `updatedAt`).
- * With `into` (food search for a meal, an AI review or a diary group) the kept ingredients are added
- * there one by one instead ("N Zutaten hinzufügen"; no pencil, no diary meal to pick).
+ * It logs into the diary meal of its URL, chosen on the food search (`HeaderMealPicker` on `/add`); the
+ * footer reads "Eintragen", like every footer that logs. With `into` (food search for a meal, an AI
+ * review or a diary group) the kept ingredients are added there one by one instead ("Hinzufügen"; no
+ * pencil).
  */
 export function MealLogView({
   meal,
@@ -74,7 +74,6 @@ export function MealLogView({
   const goals = useGoals();
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
-  const [target, setTarget] = useState<MealPick>({ meal: mealIndex, dm });
   // One ingredient row at a time shows its nutrients.
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const targets = targetsForDate(goals ?? [], date);
@@ -101,11 +100,9 @@ export function MealLogView({
   }
 
   const kept = meal.items.filter((_, i) => !excluded.has(i));
-  // Same rounding as `logItems`, so the button shows what gets logged.
+  // Same rounding as `logItems`, so the sums show what gets logged.
   const scaled = kept.map((it) => scaledItem(it, factor));
   const totals = sumNutrients(scaled.map((i) => i.nutrients));
-  const kcal = get(totals, N.kcal);
-  const left = meal.items.filter((_, i) => excluded.has(i));
   // The grams the factor applies to: a recipe's cooked weight (the whole pot), else what is kept here,
   // so a left-out ingredient does not shrink the others when grams are typed.
   const baseGrams = meal.cookedGrams ?? mealRawGrams(kept);
@@ -120,12 +117,19 @@ export function MealLogView({
     if (openIndex === index) setOpenIndex(null);
     leaveOut.remove(keptIndexes.indexOf(index), meal.items[index]!.name);
   }
+  /** The restore icon: every left out ingredient back at its place; the total amount stays. */
+  function restoreAll() {
+    leaveOut.restore(
+      meal.items.map((_, i) => i),
+      'Zutaten wiederhergestellt',
+    );
+  }
 
   const { busy, run } = useSubmitting();
   // Logging and adding need an ingredient; the list may be empty after leaving out the last one.
   const empty = kept.length === 0;
   async function log() {
-    const place = await prepareFlowTarget(db, { date, ...target });
+    const place = await prepareFlowTarget(db, { date, meal: mealIndex, dm });
     const ids = await logItems(db, kept, place, {
       factor,
       mealId: meal.id,
@@ -179,11 +183,11 @@ export function MealLogView({
       footer={
         into ? (
           <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(() => add(into))}>
-            {fmtIngredients(scaled.length)} hinzufügen
+            Hinzufügen
           </Button>
         ) : (
           <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(log)}>
-            {fmt0(kcal)} kcal eintragen
+            Eintragen
           </Button>
         )
       }
@@ -199,7 +203,18 @@ export function MealLogView({
           <SavedPicture kind="meal" size="hero" photoId={meal.photoId} alt={`Foto von ${meal.name}`} />
         </Section>
       )}
-      <Section title="Zutaten">
+      <Section
+        title="Zutaten"
+        action={
+          excluded.size > 0 && (
+            <>
+              <Button variant="ghost" size="icon" aria-label="Zutaten wiederherstellen" onClick={restoreAll}>
+                <IconRestore className="size-5" aria-hidden />
+              </Button>
+            </>
+          )
+        }
+      >
         <ItemList label="Zutaten" className="border-t border-border/70">
           {meal.items.map((it, i) =>
             excluded.has(i) ? null : (
@@ -207,7 +222,6 @@ export function MealLogView({
                 key={i}
                 title={it.name}
                 // The X at the end leaves less room: a long name takes a second line instead of being cut.
-                wrapTitle
                 subtitle={entryAmountLabel(it)}
                 value={{ value: fmt0(get(it.nutrients, N.kcal)), unit: 'kcal' }}
                 // SwipeRow swallows the click after a horizontal move, so a started swipe never opens.
@@ -244,11 +258,6 @@ export function MealLogView({
             ),
           )}
         </ItemList>
-        {left.length > 0 && (
-          <Footnote className="border-t border-border/70 px-4 py-3">
-            Ohne {left.map((it) => it.name).join(', ')}. Das gespeicherte Meal bleibt unverändert
-          </Footnote>
-        )}
       </Section>
       {/* Sums and amount go with the last ingredient (as in the editors); "Rückgängig" brings them back. */}
       {!empty && (
@@ -268,15 +277,6 @@ export function MealLogView({
                 hint={meal.cookedGrams ? `Ganzes Rezept ${fmtGrams(meal.cookedGrams)} gekocht` : undefined}
                 onCommit={setFactor}
               />
-              {!into && (
-                <MealTargetSelect
-                  id="meal-target"
-                  date={date}
-                  meal={target.meal}
-                  dm={target.dm}
-                  onChange={setTarget}
-                />
-              )}
             </SectionBody>
           </Section>
         </>

@@ -29,9 +29,9 @@ test('"Zuletzt" logs yesterday\'s food again with one tap; "Wie gestern" copies 
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   const first = page.locator('main ul').first().getByRole('link').first();
   await expect(first).toBeVisible();
-  const picked = (await first.locator('.line-clamp-2').textContent())!.trim();
+  const picked = (await first.locator('[data-row-title] .marquee-track > span').textContent())!.trim();
   await first.click();
-  await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText(`„${picked}“ eingetragen`)).toBeVisible();
   await page.goto(`/photo?form=1&date=${y}&meal=1`);
   // The form names the day it logs for when that is not today.
@@ -73,19 +73,19 @@ test('chips of the next meal under "Mahlzeit hinzufügen" log into a new meal of
   const y = await yesterday(page);
 
   // Yesterday: one database food in breakfast, another in lunch.
-  const logFood = async (meal: number, query: string, mealName: string) => {
+  const logFood = async (meal: number, query: string) => {
     await page.goto(`/add?date=${y}&meal=${meal}`);
     await page.getByLabel('Lebensmittel suchen').fill(query);
     const first = page.locator('main ul').first().getByRole('link').first();
     await expect(first).toBeVisible();
-    const name = (await first.locator('.line-clamp-2').textContent())!.trim();
+    const name = (await first.locator('[data-row-title] .marquee-track > span').textContent())!.trim();
     await first.click();
-    await page.getByRole('button', { name: `Zu ${mealName} eintragen` }).click();
+    await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
     await expect(page.getByText(`„${name}“ eingetragen`)).toBeVisible();
     return name;
   };
-  const oats = await logFood(0, 'haferflocken', 'Frühstück');
-  const apple = await logFood(1, 'apfel', 'Mittagessen');
+  const oats = await logFood(0, 'haferflocken');
+  const apple = await logFood(1, 'apfel');
 
   // Today: breakfast through its chip, then the chips of lunch stand under "Mahlzeit hinzufügen".
   await page.goto('/');
@@ -190,7 +190,7 @@ test('"Eingeben" with a text: analysed without a photo, typed values go along as
   await expect(page.getByText('Döner Kebab · 215 kcal/100 g')).toBeVisible();
   // No fat among the ingredients: oil and butter are one tap away.
   await expect(page.getByText('Kein Bratfett dabei?')).toBeVisible();
-  await page.getByRole('button', { name: 'Meal eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('„Döner“ eingetragen')).toBeVisible();
   await expect(mealCard(page, 'Mittagessen').getByRole('link', { name: 'Döner' })).toBeVisible();
 });

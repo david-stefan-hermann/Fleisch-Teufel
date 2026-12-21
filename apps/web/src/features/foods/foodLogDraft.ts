@@ -1,16 +1,13 @@
 import type { Portion } from '@ft/shared';
 
 /**
- * Unsaved form state of the food page (portion, amount, meal) while the pencil opens the
+ * Unsaved form state of the food page (portion and amount) while the pencil opens the
  * custom food editor. The page is mounted anew on return; the state only comes back for the same
  * history entry (`__TSR_key`), so a later visit of the same food starts fresh.
  */
 export interface FoodLogDraft {
   portion: Portion;
   quantity: number | null;
-  meal: number;
-  /** The meal of the day; drafts stashed by an older app version have only `meal`. */
-  dm?: string;
 }
 
 interface Stored extends FoodLogDraft {
@@ -39,16 +36,11 @@ export function peekFoodLogDraft(pathname: string, entryKey: string | undefined)
       s.entryKey === entryKey &&
       typeof s.portion?.label === 'string' &&
       typeof s.portion.grams === 'number' &&
-      (s.quantity === null || typeof s.quantity === 'number') &&
-      typeof s.meal === 'number';
+      (s.quantity === null || typeof s.quantity === 'number');
     if (!valid) return null;
-    // Older drafts may carry `extraDays` (multi-day logging, removed in round 7); it is ignored.
-    return {
-      portion: s.portion!,
-      quantity: s.quantity!,
-      meal: s.meal!,
-      ...(typeof s.dm === 'string' && { dm: s.dm }),
-    };
+    // Older drafts may carry `extraDays` (multi-day logging, removed in round 7) and the meal (the page
+    // logs into the meal of its URL since the target is chosen before it); both are ignored.
+    return { portion: s.portion!, quantity: s.quantity! };
   } catch {
     return null;
   }

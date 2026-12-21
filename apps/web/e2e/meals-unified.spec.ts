@@ -49,7 +49,7 @@ async function lunch(page: Page) {
   await quickAdd(page, 1, 'Brot', '250');
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
-  await page.getByRole('button', { name: /kcal eintragen$/ }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
 }
 
@@ -140,7 +140,7 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
 
   // "Neues Meal": nothing to save until it has a name and an ingredient.
   await page.goto('/meals');
-  await page.getByRole('button', { name: 'Neues Meal' }).click();
+  await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Neues Meal' })).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
@@ -156,7 +156,7 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   await page.getByRole('link', { name: /Bowl/ }).click();
   await expect(page.getByLabel('Mahlzeit')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Meal bearbeiten' })).toHaveCount(0);
-  await page.getByRole('button', { name: /^2\sZutaten hinzufügen$/ }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page).toHaveURL(editorUrl);
   await expect(page.getByText('Joghurt', { exact: true })).toBeVisible();
   await expect(page.getByText('Beeren', { exact: true })).toBeVisible();
@@ -175,7 +175,7 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
 
   // A new meal left without any input leaves nothing behind.
   await page.goto('/meals');
-  await page.getByRole('button', { name: 'Neues Meal' }).click();
+  await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
   await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(page).toHaveURL(/\/meals$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -246,7 +246,7 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await expect(page.getByRole('heading', { name: 'Ergebnis prüfen' })).toBeVisible();
   expect(hint.length).toBeGreaterThan(150);
   await expect(page.getByLabel('Hinweis für die Analyse', { exact: true })).toHaveValue(/Kantine/);
-  await page.getByRole('button', { name: 'Meal eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('„Reis mit Hähnchen“ eingetragen')).toBeVisible();
 
   // Tap the group, save it as a new meal (no meal yet: no choice).
@@ -263,7 +263,8 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   // Now the group belongs to that meal: change an amount and update the meal.
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await page.getByLabel('Menge', { exact: true }).first().fill('100');
-  await page.getByRole('button', { name: 'Als Meal speichern' }).click();
+  // Attached to a live saved meal: the head icon says it updates that meal (plan D3).
+  await page.getByRole('button', { name: '„Reis mit Hähnchen“ aktualisieren' }).click();
   await expect(dialog).toContainText('Übernimmt auch deine Änderungen');
   await dialog.getByRole('radio', { name: '„Reis mit Hähnchen“ aktualisieren' }).click();
   await expect(dialog).toContainText('Bereits eingetragene Tage bleiben');

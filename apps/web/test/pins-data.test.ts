@@ -19,7 +19,10 @@ import { readTrainingDraft, saveTrainingDraft, trainingDraftKey } from '@/db/tra
 import { deleteRecord, patchRecord } from '@/db/write';
 
 const db = () => new UserDb(`pd-${uuidv7()}`);
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const hafer: Food = {
   id: 'bls:C1',
@@ -69,7 +72,9 @@ describe('copying from lists', () => {
       items: [{ nutrients: { PROT625: 13 } }],
     });
 
-    // Something else copied meanwhile: the late values never overwrite it.
+    // Something else copied meanwhile, even in the same millisecond (CI once): the late values never
+    // overwrite it.
+    vi.spyOn(Date, 'now').mockReturnValue(clip.copiedAt + 1);
     let release!: (f: Food) => void;
     const late = await copyFoodToClipboard(
       d,

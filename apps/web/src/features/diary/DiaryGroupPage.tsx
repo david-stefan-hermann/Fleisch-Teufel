@@ -16,7 +16,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconCamera, IconDelete, IconReanalyze, IconSaveForReuse } from '@/components/icons';
+import { IconCamera, IconDelete, IconReanalyze, IconSaved, IconSaveForReuse } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
@@ -250,6 +250,8 @@ function DiaryGroupForm({
   }
 
   const [saveMealOpen, setSaveMealOpen] = useState(false);
+  /** The live saved meal the group is attached to (its save icon updates it), else null. */
+  const savedMeal = first.mealId && meal && !meal.deleted ? { name: meal.name } : null;
   /** "Als Meal speichern": the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMeal(mealName: string, mode: SaveMealMode) {
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
@@ -361,14 +363,15 @@ function DiaryGroupForm({
             </Button>
           )}
           {pin && <PinToggleButton pin={pin} />}
+          {/* Attached to a live saved meal: "„…“ aktualisieren", else "Als Meal speichern" (as the AI review). */}
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Als Meal speichern"
+            aria-label={savedMeal ? `„${savedMeal.name}“ aktualisieren` : 'Als Meal speichern'}
             disabled={!hasItems || busy || saving}
             onClick={() => setSaveMealOpen(true)}
           >
-            <IconSaveForReuse aria-hidden />
+            {savedMeal ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
           </Button>
           <Button
             variant="ghost"
@@ -508,7 +511,7 @@ function DiaryGroupForm({
         onOpenChange={setSaveMealOpen}
         count={draft.items.length}
         defaultName={name}
-        existing={first.mealId && meal && !meal.deleted ? { name: meal.name } : null}
+        existing={savedMeal}
         dirty={dirty}
         onConfirm={saveAsMeal}
       />

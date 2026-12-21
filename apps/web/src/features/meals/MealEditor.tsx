@@ -12,13 +12,15 @@ import {
 } from '@ft/shared';
 import { useBlocker, useNavigate, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconDelete, IconSaveAsFood } from '@/components/icons';
+import { IconDelete } from '@/components/icons';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
+import { CardActions } from '@/components/CardActions';
 import { NameDialog } from '@/components/NameDialog';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { NumberField } from '@/components/NumberField';
 import { Footnote } from '@/components/Footnote';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
@@ -42,9 +44,10 @@ import {
   type MealDraftPhoto,
 } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
+import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useToday } from '@/hooks/data';
-import { usePinIndex } from '@/hooks/usePins';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -138,15 +141,18 @@ function MealEditorForm({
   };
   // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
   const ingredients = useRemoveWithUndo<MealItem>(draft.items, commitItems);
-  // Each ingredient's head copies it and pins its food (no header pin in an editor of a saved thing).
-  const swipe = useRowSwipe(usePinIndex());
-  // While the slider is dragged only the screen follows; the draft is written when it is let go.
+  // Each ingredient's head copies it and pins its food. The head pin pins the saved meal at once (a
+  // record of `pins`, never the draft, so "Verwerfen" keeps it), only once it is stored (plan G).
+  const pinIndex = usePinIndex();
+  const swipe = useRowSwipe(pinIndex);
   const isNew = draft.isNew === true;
+  const headPin = usePinAction(pinIndex)(isNew ? null : mealPin(meal));
   const dirty = isDirty(draft, meal);
   // A meal needs an ingredient (the schema wants at least one), a new one also a name. The last ingredient
   // can be removed (a photo may wait in the draft while the person goes on); saving waits for a new one.
+  // A new meal saves without a change too: a pasted copy is stored as it came.
   const hasItems = draft.items.length > 0;
-  const canSave = dirty && hasItems && (!isNew || draft.name.trim().length > 0);
+  const canSave = (isNew || dirty) && hasItems && (!isNew || draft.name.trim().length > 0);
   const into = `meal:${meal.id}`;
   // Set right before leaving after a save or delete: the meal prop still shows the old state then.
   const leaving = useRef(false);
@@ -224,17 +230,9 @@ function MealEditorForm({
       back="/meals"
       withTabBar={false}
       actions={
-        <>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Als Lebensmittel speichern"
-            disabled={saving || !per100}
-            onClick={() => setFoodOpen(true)}
-          >
-            <IconSaveAsFood aria-hidden />
-          </Button>
-          {!isNew && (
+        !isNew && (
+          <>
+            {headPin && <PinToggleButton pin={headPin} />}
             <Button
               variant="ghost"
               size="icon"
@@ -245,8 +243,8 @@ function MealEditorForm({
             >
               <IconDelete className="text-destructive" aria-hidden />
             </Button>
-          )}
-        </>
+          </>
+        )
       }
       footer={
         <Button
@@ -337,6 +335,12 @@ function MealEditorForm({
             </Footnote>
           )}
         </SectionBody>
+        {/* A meal as an own food per 100 g: a worded action of this card, waits for an ingredient. */}
+        <CardActions>
+          <Button variant="outline" disabled={saving || !per100} onClick={() => setFoodOpen(true)}>
+            Als Lebensmittel speichern
+          </Button>
+        </CardActions>
       </Section>
       <NameDialog
         open={foodOpen}

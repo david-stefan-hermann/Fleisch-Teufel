@@ -12,7 +12,7 @@
  */
 import { trainingItemsOf, uuidv7, type ExerciseTemplate, type TrainingItem } from '@ft/shared';
 import type { UserDb } from './dexie';
-import { saveTraining, updateTraining } from './entries';
+import { MAX_TRAINING_ITEMS, saveTraining, trainingFields, updateTraining } from './entries';
 import { storePhotoBytes } from './photos';
 
 export interface TrainingDraft {
@@ -25,6 +25,24 @@ export interface TrainingDraft {
   baseUpdatedAt?: number;
   /** "Neues Training": there is no record yet; saving creates it under `templateId`. */
   isNew?: true;
+  /**
+   * The base the open editor form was mounted with, kept when a pin moves `baseUpdatedAt` along
+   * (`followTrainingDraft`): the form is keyed by it and stays mounted (open row, focus).
+   */
+  formBase?: number;
+  /**
+   * A new training pasted on Mehr → Trainings: what it started with (the twin of `MealDraft.pasted`).
+   * The editor compares against it, so an untouched paste leaves without a question and stores
+   * nothing; `photo: 'keep'` keeps its photo on saving.
+   */
+  pasted?: TrainingPaste;
+}
+
+/** The start of a training pasted from the clipboard (`trainingPaste` in `db/clipboard.ts`). */
+export interface TrainingPaste {
+  name: string;
+  items: TrainingItem[];
+  photoId: string | null;
 }
 
 /** A photo picked in the editor and not saved yet (bytes, never a Blob: see `db/photos.ts`). */
@@ -46,6 +64,15 @@ export function draftFromTraining(t: ExerciseTemplate): TrainingDraft {
     photo: 'keep',
     baseUpdatedAt: t.updatedAt,
   };
+}
+
+/**
+ * What the editor shows of a saved training (name, activities, photo), without `updatedAt` and the pin:
+ * the key of an editor form without a draft, so a pin (which changes `updatedAt` only) keeps the form
+ * mounted (open activity, focus) while a real change from elsewhere mounts it again.
+ */
+export function trainingFormVersion(t: ExerciseTemplate): string {
+  return JSON.stringify([t.name, trainingItemsOf(t).map(itemKey), t.photoId ?? null]);
 }
 
 /** Whether the training changed since the draft was started (another device, or a pull). */
@@ -81,6 +108,24 @@ export async function readTrainingDraft(db: UserDb, templateId: string): Promise
 
 export async function writeTrainingDraft(db: UserDb, draft: TrainingDraft): Promise<void> {
   await db.kv.put({ key: trainingDraftKey(draft.templateId), value: draft });
+}
+
+/**
+ * The pin of a saved training is its own field (`exerciseTemplates.pinned`, written only in
+ * `db/pins.ts`): pinning changes the record's `updatedAt` but nothing its editor shows. An open draft
+ * based on the version before (`before`) moves its base to the pinned one (`after`), so the editor shows
+ * no `ConflictBanner` because of a pin (the model: `followGroupDraft`). A draft based on another version
+ * stays as it is: that change came from elsewhere.
+ */
+export async function followTrainingDraft(
+  db: UserDb,
+  templateId: string,
+  before: number,
+  after: number,
+): Promise<void> {
+  const draft = await readTrainingDraft(db, templateId);
+  if (!draft || draft.isNew || draft.baseUpdatedAt !== before) return;
+  await writeTrainingDraft(db, { ...draft, baseUpdatedAt: after, formBase: draft.formBase ?? before });
 }
 
 /**
@@ -120,30 +165,62 @@ export async function clearTrainingDraft(db: UserDb, templateId: string): Promis
   await db.kv.bulkDelete([trainingDraftKey(templateId), trainingDraftPhotoKey(templateId)]);
 }
 
-/** "Neues Training": an empty draft under a new id, the record follows on "Speichern". Returns the id. */
-export async function startNewTraining(db: UserDb): Promise<string> {
+/**
+ * "Neues Training": an empty draft under a new id, the record follows on "Speichern". With `pasted`
+ * (the paste icon of the list) the draft starts as a copy of it (as `startNewMeal`). Returns the id.
+ */
+export async function startNewTraining(db: UserDb, pasted?: TrainingPaste): Promise<string> {
   const templateId = uuidv7();
-  await writeTrainingDraft(db, { templateId, name: '', items: [], photo: 'keep', isNew: true });
+  const start = pasted && {
+    name: pasted.name.trim().slice(0, 80),
+    items: pasted.items.slice(0, MAX_TRAINING_ITEMS),
+    photoId: pasted.photoId,
+  };
+  await writeTrainingDraft(db, {
+    templateId,
+    name: start?.name ?? '',
+    items: start?.items ?? [],
+    photo: 'keep',
+    isNew: true,
+    ...(start && { pasted: start }),
+  });
   return templateId;
 }
 
-/** Stand-in for the record of a new training while only its draft exists (the editor needs one). */
-export function newTrainingPlaceholder(templateId: string): ExerciseTemplate {
+/**
+ * Stand-in for the record of a new training while only its draft exists (the editor needs one): empty,
+ * or what a pasted draft started with, so the editor shows its photo (as `newMealPlaceholder`).
+ */
+export function newTrainingPlaceholder(templateId: string, pasted?: TrainingPaste | null): ExerciseTemplate {
   return {
     id: templateId,
-    name: '',
+    name: pasted?.name ?? '',
     typeKey: '-',
     typeName: '-',
     minutes: 30,
     intensity: 'moderate',
     note: null,
     extraItems: null,
+    ...(pasted?.items.length && trainingFields(pasted.items)),
     pinned: null,
-    photoId: null,
+    photoId: pasted?.photoId ?? null,
     purgedAt: null,
     updatedAt: 0,
     deleted: false,
   };
+}
+
+/**
+ * Whether a new training's draft holds anything of the person's own: any input on an empty one, a
+ * change against what a pasted one started with.
+ */
+export function isNewTrainingDirty(draft: TrainingDraft): boolean {
+  const start = draft.pasted ?? { name: '', items: [] };
+  return (
+    draft.photo !== 'keep' ||
+    draft.name.trim() !== start.name.trim() ||
+    draft.items.map(itemKey).join('|') !== start.items.map(itemKey).join('|')
+  );
 }
 
 /**
@@ -158,7 +235,12 @@ export async function saveTrainingDraft(db: UserDb, draft: TrainingDraft): Promi
     if (!t && draft.isNew) {
       if (!draft.name.trim()) throw new Error('A saved training needs a name');
       const photo = draft.photo === 'pending' ? await readTrainingDraftPhoto(db, draft.templateId) : null;
-      const photoId = photo ? await storePhotoBytes(db, photo.bytes, photo.type) : null;
+      // `keep` on a pasted training keeps its photo (shared by id), `remove` drops it.
+      const photoId = photo
+        ? await storePhotoBytes(db, photo.bytes, photo.type)
+        : draft.photo === 'keep'
+          ? (draft.pasted?.photoId ?? null)
+          : null;
       await saveTraining(db, { name: draft.name, items: draft.items, photoId }, draft.templateId);
     } else {
       if (!t || t.deleted) return false;

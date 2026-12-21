@@ -42,6 +42,7 @@ import { currentDraft } from './aiDraft';
 import type { AiDraftRow, UserDb } from './dexie';
 import { entriesToMealItems } from './entries';
 import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
+import { followTrainingDraft } from './trainingDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
 import { deleteRecord, patchRecord, restoreRecord, saveRecord } from './write';
 
@@ -142,7 +143,7 @@ export async function readPinIndex(db: UserDb): Promise<PinIndex> {
  */
 export async function setPinned(db: UserDb, target: PinTarget, on: boolean, food?: Food): Promise<void> {
   if (target.kind === 'training') {
-    await patchRecord(db, 'exerciseTemplates', target.ref, { pinned: on ? true : null });
+    await patchTemplatePin(db, target.ref, { pinned: on ? true : null });
     return;
   }
   const kind: PinKind = target.kind;
@@ -162,6 +163,23 @@ export async function setPinned(db: UserDb, target: PinTarget, on: boolean, food
 }
 
 const pinName = (name: string) => name.trim().slice(0, 200) || '?';
+
+/**
+ * Every pin write on a saved training (pin, unpin, restore and pin, and their undo): patches the record
+ * and lets an open editor draft of it follow in the same transaction (`followTrainingDraft`), so pinning
+ * in the training editor or on a list while a draft waits never turns that draft stale.
+ */
+async function patchTemplatePin(
+  db: UserDb,
+  id: string,
+  patch: Partial<Pick<ExerciseTemplate, 'pinned' | 'deleted'>>,
+): Promise<void> {
+  await db.transaction('rw', [db.exerciseTemplates, db.outbox, db.kv], async () => {
+    const before = (await db.exerciseTemplates.get(id))?.updatedAt;
+    const next = await patchRecord(db, 'exerciseTemplates', id, patch);
+    if (next && before !== undefined) await followTrainingDraft(db, id, before, next.updatedAt);
+  });
+}
 
 export interface PinCreated {
   /** What got pinned; its `name` is the pinned thing's name (for the toast). */
@@ -468,19 +486,19 @@ async function pinTraining(
   const old = source.templateId ? await db.exerciseTemplates.get(source.templateId) : undefined;
   const pinTemplate = async (t: ExerciseTemplate) => {
     const before = t.pinned ?? null;
-    await patchRecord(db, 'exerciseTemplates', t.id, { pinned: true });
+    await patchTemplatePin(db, t.id, { pinned: true });
     return before;
   };
   if (old && !old.deleted) {
     const before = await pinTemplate(old);
-    undo.push(() => patchRecord(db, 'exerciseTemplates', old.id, { pinned: before }));
+    undo.push(() => patchTemplatePin(db, old.id, { pinned: before }));
     return { target: { kind: 'training', ref: old.id, name: old.name }, outcome: 'reused' };
   }
   if (old && !old.purgedAt) {
     // Restore rather than recreate: the entries already name it.
     const before = old.pinned ?? null;
-    await patchRecord(db, 'exerciseTemplates', old.id, { deleted: false, pinned: true });
-    undo.push(() => patchRecord(db, 'exerciseTemplates', old.id, { deleted: true, pinned: before }));
+    await patchTemplatePin(db, old.id, { deleted: false, pinned: true });
+    undo.push(() => patchTemplatePin(db, old.id, { deleted: true, pinned: before }));
     return { target: { kind: 'training', ref: old.id, name: old.name }, outcome: 'restored' };
   }
   const entries = (await db.exerciseEntries.bulkGet(source.entryIds))

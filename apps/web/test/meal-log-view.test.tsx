@@ -24,7 +24,6 @@ vi.mock('@/lib/logFlow', () => ({
   useReturnToDiary: () => vi.fn(async () => {}),
   prepareFlowTarget: vi.fn(async () => ({ date: '2026-12-19', meal: 1, diaryMealId: null })),
 }));
-vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
 vi.mock('@/features/meals/logMeal', () => ({ logItems: (...args: unknown[]) => logItems(...(args as [])) }));
 vi.mock('@/lib/notify', () => ({
@@ -83,7 +82,7 @@ describe('MealLogView', () => {
     expect((field as HTMLInputElement).value).toBe('200');
     fireEvent.change(field, { target: { value: '100' } });
     fireEvent.blur(field);
-    fireEvent.click(screen.getByRole('button', { name: /kcal eintragen/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
     await vi.waitFor(() => expect(logItems).toHaveBeenCalled());
     const [, items, , options] = logItems.mock.calls[0] as unknown as [
       unknown,
@@ -99,9 +98,13 @@ describe('MealLogView', () => {
   it('pins the meal in the header; an ingredient row copies the amount the view would log', async () => {
     view();
     fireEvent.click(await screen.findByRole('button', { name: 'Anpinnen' }));
-    await vi.waitFor(async () => expect((await testDb.pins.get('p:meal:m1'))?.deleted).toBe(false));
-    expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt');
-    expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true');
+    // The toast follows the write and the pressed state the live query: neither is there the moment the
+    // pin can be read from the table (under load that gap flaked this test), so each is waited for.
+    await vi.waitFor(() => expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt'));
+    expect((await testDb.pins.get('p:meal:m1'))?.deleted).toBe(false);
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true'),
+    );
     // Half the amount: the copy takes the scaled ingredient.
     const field = screen.getByLabelText('Gegessen gesamt');
     fireEvent.change(field, { target: { value: '150' } });

@@ -30,6 +30,7 @@ import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { DayNote } from '@/components/DayNote';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Footnote } from '@/components/Footnote';
 import { HintField } from '@/components/HintField';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
@@ -62,7 +63,6 @@ import { aiMealItems, createAiMeal } from '@/db/entries';
 import { patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { useGoals, useToday } from '@/hooks/data';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -235,7 +235,7 @@ export function ResultEditor({
   }
 
   /**
-   * "Meal eintragen": attached to the saved meal (which takes over the current ingredients) when
+   * "Eintragen": attached to the saved meal (which takes over the current ingredients) when
    * the review was saved, otherwise as one named group without a meal. Both keep the photo.
    */
   async function log() {
@@ -280,7 +280,7 @@ export function ResultEditor({
           busy={logging}
           onClick={() => void run(log)}
         >
-          Meal eintragen
+          Eintragen
         </Button>
       }
       actions={
@@ -294,27 +294,24 @@ export function ResultEditor({
           >
             <IconReanalyze aria-hidden />
           </Button>
-          {savedMealId ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={busy || resolved.length === 0}
-              onClick={() => setSaveOpen(true)}
-              aria-label={`Als Meal „${name}“ gespeichert, aktualisieren`}
-            >
-              <IconSaved className="text-good-text" aria-hidden />
-            </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Als Meal speichern"
-              disabled={busy || resolved.length === 0}
-              onClick={() => setSaveOpen(true)}
-            >
-              <IconSaveForReuse aria-hidden />
-            </Button>
-          )}
+          {/* Attached to a live saved meal: "„…“ aktualisieren", else "Als Meal speichern" (as the group page). */}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={savedMealId ? `„${name}“ aktualisieren` : 'Als Meal speichern'}
+            disabled={busy || resolved.length === 0}
+            onClick={() => setSaveOpen(true)}
+          >
+            {savedMealId ? <IconSaved aria-hidden /> : <IconSaveForReuse aria-hidden />}
+          </Button>
+          {/* The diary meal it logs into, last in the head as on the camera page ([↻] [save] [picker]). */}
+          <HeaderMealPicker
+            date={item.date}
+            meal={meal}
+            dm={dm}
+            disabled={busy}
+            onChange={(pick) => commit({ ...draft, meal: pick.meal, diaryMealId: pick.dm ?? null })}
+          />
         </>
       }
     >
@@ -459,13 +456,6 @@ export function ResultEditor({
             )}
             {/* The sums go with the last ingredient (as in the editors). */}
             {rows.length > 0 && <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />}
-            <MealTargetSelect
-              id="result-meal"
-              date={item.date}
-              meal={meal}
-              dm={dm}
-              onChange={(pick) => commit({ ...draft, meal: pick.meal, diaryMealId: pick.dm ?? null })}
-            />
             <Footnote>
               Modell {result.model} · {result.usage.inputTokens + result.usage.outputTokens} Tokens · ≈{' '}
               {result.usage.costUsd.toLocaleString('de-DE', {

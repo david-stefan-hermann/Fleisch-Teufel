@@ -1,7 +1,6 @@
 import {
   computeItem,
   defaultPortion,
-  entryMealKey,
   type Food,
   type FoodEntry,
   type Portion,
@@ -38,14 +37,13 @@ import { TextField } from '@/components/Field';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
-import { mealIdOf, type MealPick } from '@/db/diaryMeals';
+import { mealIdOf } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { addItemToGroupDraft, groupEntries, groupName, readGroupDraft } from '@/db/groupDraft';
 import { entryPin, foodPin } from '@/db/pins';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
-import { MealTargetSelect } from '@/features/diary/MealTargetSelect';
 import { findFood, rememberFood, userPortions, type FoodMiss } from '@/foods/foodService';
-import { useGoals, useMealChoice, useToday } from '@/hooks/data';
+import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
@@ -156,8 +154,6 @@ interface FormProps {
 interface Initial {
   portion: Portion;
   quantity: number | null;
-  meal?: number;
-  dm?: string;
 }
 
 /** Loads the data the form needs for its initial values, then mounts the editor. */
@@ -236,14 +232,10 @@ function FoodLogEditor({
   const portions = useMemo(() => portionsFor(food, customPortions), [food, customPortions]);
   const date = entry?.date ?? defaultDate ?? todayNow;
   const targets = targetsForDate(goals ?? [], date);
-  // Null until the person picks a meal: an edited entry stays where it is, wherever it moves meanwhile.
-  const [picked, setPicked] = useState<MealPick | null>(
-    initial.meal === undefined ? null : { meal: initial.meal, dm: initial.dm },
-  );
-  const { meal, dm } =
-    picked ??
-    (entry ? { meal: entry.meal, dm: entryMealKey(entry) } : { meal: defaultMeal ?? 0, dm: defaultDm });
-  const mealName = useMealChoice(date, meal, dm)?.current.name ?? 'Mahlzeit';
+  // A new entry goes into the diary meal of the URL, chosen before (`/photo`, `/add`, `/scan`); an edited
+  // entry stays in its meal (moving it is the diary's drag).
+  const meal = defaultMeal ?? 0;
+  const dm = defaultDm;
   const [amount, setAmount] = useState<Amount>({ portion: initial.portion, quantity: initial.quantity });
   const [portionDialog, setPortionDialog] = useState(false);
 
@@ -316,10 +308,7 @@ function FoodLogEditor({
       nutrients,
     };
     if (entry) {
-      const moved =
-        picked !== null &&
-        (picked.dm === undefined ? picked.meal !== entry.meal : picked.dm !== entryMealKey(entry));
-      await updateFoodEntry(db, entry, fields, moved ? { date: entry.date, meal, dm } : null);
+      await updateFoodEntry(db, entry, fields, null);
       notify.success('Änderungen übernommen');
       if (food.id) await rememberFood(db, food);
       // Back to where the entry was opened (diary, meal page, expanded group).
@@ -365,15 +354,7 @@ function FoodLogEditor({
           busy={active === 'save'}
           onClick={() => void run(save, 'save')}
         >
-          {entry
-            ? 'Änderungen übernehmen'
-            : into
-              ? into.kind === 'meal'
-                ? 'Zum Meal hinzufügen'
-                : into.kind === 'group'
-                  ? 'Zum Eintrag hinzufügen'
-                  : 'Zur Analyse hinzufügen'
-              : `Zu ${mealName} eintragen`}
+          {entry ? 'Änderungen übernehmen' : into ? 'Hinzufügen' : 'Eintragen'}
         </Button>
       }
       actions={
@@ -403,12 +384,7 @@ function FoodLogEditor({
                   aria-label="Lebensmittel bearbeiten"
                   onClick={() => {
                     const { pathname, state } = router.state.location;
-                    stashFoodLogDraft(pathname, state.__TSR_key, {
-                      portion: effectivePortion,
-                      quantity,
-                      meal,
-                      dm,
-                    });
+                    stashFoodLogDraft(pathname, state.__TSR_key, { portion: effectivePortion, quantity });
                   }}
                 >
                   <IconEdit aria-hidden />
@@ -455,7 +431,6 @@ function FoodLogEditor({
             onCommit={setAmount}
             onNewPortion={food.id ? () => setPortionDialog(true) : undefined}
           />
-          {!into && <MealTargetSelect id="meal" date={date} meal={meal} dm={dm} onChange={setPicked} />}
         </SectionBody>
       </Section>
 

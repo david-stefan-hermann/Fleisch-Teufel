@@ -11,7 +11,7 @@ import {
   saveGroupDraft,
   writeGroupDraft,
 } from '@/db/groupDraft';
-import { entryPin, pinCreating, trainingGroupPin, type PinSource } from '@/db/pins';
+import { entryPin, groupPin, pinCreating, trainingGroupPin, type PinSource } from '@/db/pins';
 import {
   draftFromTrainingEntries,
   isTrainingGroupDraftStale,
@@ -149,7 +149,7 @@ async function headActions() {
 const kind = (b: HTMLElement) => {
   const label = b.getAttribute('aria-label') ?? '';
   if (label === 'Anpinnen') return 'pin';
-  if (label.startsWith('Als ')) return 'save';
+  if (label.startsWith('Als ') || label.endsWith(' aktualisieren')) return 'save';
   if (label.endsWith('löschen')) return 'trash';
   return label;
 };
@@ -205,6 +205,51 @@ describe('the header pins of the two group pages are twins', () => {
       expect(screen.getByRole('button', { name: 'Anpinnen' }).getAttribute('aria-pressed')).toBe('true'),
     );
   });
+});
+
+/** The save icon of a group page's head: its name, its picture (lucide class) and its classes. */
+async function saveIcon() {
+  const button = (await headActions()).find((b) => kind(b) === 'save')!;
+  const svg = button.querySelector('svg')!.getAttribute('class') ?? '';
+  return {
+    label: button.getAttribute('aria-label'),
+    icon: svg.includes('bookmark-check') ? 'saved' : svg.includes('bookmark-plus') ? 'saveForReuse' : svg,
+    // No colour of its own (the AI review's green went, plan D).
+    tinted: /\btext-/.test(svg),
+    className: button.className,
+  };
+}
+
+describe('the save icon of the two group pages: one rule (plan D3)', () => {
+  it('"Als …" while nothing live is attached, IconSaved "„…“ aktualisieren" when attached, one look', async () => {
+    await seedGroup();
+    let r = render(<DiaryGroupPage />);
+    const mealFree = await saveIcon();
+    r.unmount();
+    await pinCreating(db, groupPin(await groupEntries(db, 'g1', DAY), undefined, 'Rührei') as PinSource);
+    render(<DiaryGroupPage />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '„Rührei“ aktualisieren' })).toBeTruthy());
+    const mealSaved = await saveIcon();
+    cleanup();
+
+    const { templateId } = await seedPackage();
+    r = render(<DiaryTrainingPage />);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '„Push Day“ aktualisieren' })).toBeTruthy(),
+    );
+    const pkgSaved = await saveIcon();
+    r.unmount();
+    await deleteRecord(db, 'exerciseTemplates', templateId);
+    render(<DiaryTrainingPage />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Als Training speichern' })).toBeTruthy());
+    const pkgFree = await saveIcon();
+
+    expect(mealFree).toMatchObject({ label: 'Als Meal speichern', icon: 'saveForReuse', tinted: false });
+    expect(pkgFree).toMatchObject({ label: 'Als Training speichern', icon: 'saveForReuse', tinted: false });
+    expect(mealSaved).toMatchObject({ label: '„Rührei“ aktualisieren', icon: 'saved', tinted: false });
+    expect(pkgSaved).toMatchObject({ label: '„Push Day“ aktualisieren', icon: 'saved', tinted: false });
+    expect(new Set([mealFree, pkgFree, mealSaved, pkgSaved].map((x) => x.className)).size).toBe(1);
+  }, 20_000);
 });
 
 /** The visible remove buttons of the parts (ingredient cards, activity rows), not the photos'. */
@@ -270,7 +315,7 @@ describe('removing the last part: the two group pages are twins', () => {
       ).queryByText(/kcal$/);
     const pkg = await emptyGroupPage({
       add: 'Aktivität hinzufügen',
-      save: 'Als Training speichern',
+      save: '„Push Day“ aktualisieren',
       trash: 'Training löschen',
       sums: kcalInHead,
     });
@@ -320,7 +365,7 @@ describe('removing the last part: the two group pages are twins', () => {
     render(<DiaryTrainingPage />);
     await emptyGroupPage({
       add: 'Aktivität hinzufügen',
-      save: 'Als Training speichern',
+      save: '„Push Day“ aktualisieren',
       trash: 'Training löschen',
       sums: () => true,
     });

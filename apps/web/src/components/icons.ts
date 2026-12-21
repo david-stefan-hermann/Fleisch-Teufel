@@ -29,6 +29,8 @@ export {
   Upload as IconUpload,
   RefreshCw as IconRefresh,
   RotateCcw as IconReanalyze,
+  // Bringing back the parts left out of this one logging ("Zutaten wiederherstellen" in a card head).
+  Undo2 as IconRestore,
   Search as IconSearch,
   ArrowUp as IconSend,
   ListChecks as IconSelect,
@@ -86,7 +88,6 @@ export {
   Utensils as IconFood,
   UtensilsCrossed as IconMeals,
   Salad as IconOwnFood,
-  Salad as IconSaveAsFood,
   ListPlus as IconMealGroup,
   Dumbbell as IconTraining,
   Footprints as IconSteps,

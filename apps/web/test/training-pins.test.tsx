@@ -1,5 +1,6 @@
 import { dayId, metFor, pinId, trainingKcal, uuidv7, type ExerciseTemplate, type ISODate } from '@ft/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { getPinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIPBOARD_KEY, type TrainingClipboard } from '@/db/clipboard';
@@ -205,7 +206,7 @@ describe('training search tabs (D12)', () => {
 const titles = (list: HTMLElement) =>
   within(list)
     .getAllByRole('listitem')
-    .map((li) => li.querySelector('a .font-medium')?.textContent);
+    .map((li) => rowName(li.querySelector('a')!));
 
 describe('training search: copy, pin, the order settles on the next opening (D5)', () => {
   it('pins a sport from its row: the mark at once, the row stays, first in "Häufig" next time', async () => {
@@ -216,7 +217,7 @@ describe('training search: copy, pin, the order settles on the next opening (D5)
     expect((await sessionDb.pins.get(pinId('sport', 'yoga')))?.deleted).toBe(false);
     const all = screen.getByRole('list', { name: 'Alle Sportarten' });
     const yoga = within(all).getByText('Yoga').closest('a')!;
-    await waitFor(() => expect(within(yoga).getByRole('img', { name: 'angepinnt' })).toBeTruthy());
+    await waitFor(() => expect(getPinMark(yoga)).toBeTruthy());
     // Still in "Alle Sportarten" while the list shows.
     expect(titles(all)).toContain('Yoga');
     first.unmount();
@@ -255,7 +256,7 @@ describe('training search: copy, pin, the order settles on the next opening (D5)
     fireEvent.click(screen.getByRole('button', { name: '„Zirkel“ anpinnen' }));
     await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(id))?.pinned).toBe(true));
     const row = screen.getByText('Zirkel').closest('a')!;
-    await waitFor(() => expect(within(row).getByRole('img', { name: 'angepinnt' })).toBeTruthy());
+    await waitFor(() => expect(getPinMark(row)).toBeTruthy());
   });
 });
 
@@ -292,11 +293,8 @@ describe('"Training eintragen": header pin first, activity rows copy and pin', (
     const header = await screen.findByRole('banner');
     const pin = await within(header).findByRole('button', { name: 'Anpinnen' });
     const order = [...header.querySelectorAll('button, a')].map((b) => b.getAttribute('aria-label'));
-    expect(order.filter((l) => l !== 'Zurück')).toEqual([
-      'Anpinnen',
-      'Als Training speichern',
-      'Training bearbeiten',
-    ]);
+    // Plan D1: no save icon, the training is saved already (the pencil changes it).
+    expect(order.filter((l) => l !== 'Zurück')).toEqual(['Anpinnen', 'Training bearbeiten']);
     expect(pin.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(pin);
     await waitFor(async () => expect((await sessionDb.exerciseTemplates.get(id))?.pinned).toBe(true));
@@ -315,8 +313,8 @@ describe('"Training eintragen": header pin first, activity rows copy and pin', (
   });
 });
 
-describe('training editor: activity rows copy and pin, no header pin', () => {
-  it('copies an activity and pins its sport; the head has no pin', async () => {
+describe('training editor: activity rows copy and pin, the head pin pins the training', () => {
+  it('copies an activity and pins its sport; the head pin pins the saved training', async () => {
     route.params = { templateId: await saveTraining(sessionDb, { name: 'Zirkel', items: [strength] }) };
     render(<TrainingEditorPage />);
     fireEvent.click(await screen.findByRole('button', { name: '„Krafttraining“ kopieren' }));
@@ -327,8 +325,21 @@ describe('training editor: activity rows copy and pin, no header pin', () => {
       expect((await sessionDb.pins.get(pinId('sport', 'strength')))?.deleted).toBe(false),
     );
     const row = screen.getByRole('button', { name: /^Krafttraining/, expanded: true });
-    await waitFor(() => expect(within(row).getByRole('img', { name: 'angepinnt' })).toBeTruthy());
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Anpinnen' })).toBeNull();
+    await waitFor(() => expect(getPinMark(row)).toBeTruthy());
+    // Plan G: the head pin is the saved training's, the editor's row and the list agree.
+    const headPin = within(screen.getByRole('banner')).getByRole('button', { name: 'Anpinnen' });
+    expect(headPin.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(headPin);
+    await waitFor(async () =>
+      expect((await sessionDb.exerciseTemplates.get(route.params.templateId!))?.pinned).toBe(true),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('banner'))
+          .getByRole('button', { name: 'Anpinnen' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true'),
+    );
   });
 });
 

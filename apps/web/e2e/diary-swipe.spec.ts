@@ -81,13 +81,13 @@ test.describe('diary rows copy and pin by swiping', () => {
     expect(await outcome(page, cdp, rowOf(breakfast, 'Kaffee to go'), PIN)).toEqual([
       '„Kaffee to go“ als eigenes Lebensmittel gespeichert und angepinnt',
     ]);
-    await expect(rowOf(breakfast, 'Kaffee to go').getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(rowOf(breakfast, 'Kaffee to go').locator('[data-pin-mark]')).toBeVisible();
     // Now a food entry: its row opens the food page.
     await expect(breakfast.getByRole('link', { name: /Kaffee to go/ })).toHaveAttribute('href', /\/entry\//);
     expect(await outcome(page, cdp, rowOf(breakfast, 'Kaffee to go'), PIN)).toEqual([
       '„Kaffee to go“ nicht mehr angepinnt',
     ]);
-    await expect(rowOf(breakfast, 'Kaffee to go').getByRole('img', { name: 'angepinnt' })).toHaveCount(0);
+    await expect(rowOf(breakfast, 'Kaffee to go').locator('[data-pin-mark]')).toHaveCount(0);
     await page.goto('/custom-foods');
     await expect(page.getByText('Kaffee to go', { exact: true })).toBeVisible();
   });
@@ -109,13 +109,15 @@ test.describe('diary rows copy and pin by swiping', () => {
     await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
     await page.goto('/add?meal=1&tab=mine');
     await page.getByRole('link', { name: /Bowl/ }).click();
-    await page.getByRole('button', { name: '200 kcal eintragen' }).click();
+    await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+    // The logging toast first: one that shows late would count as an outcome of the swipe below.
+    await expect(page.getByText('„Bowl“: 2 Zutaten eingetragen')).toBeVisible();
 
     const cdp = await page.context().newCDPSession(page);
     const lunch = mealCard(page, 'Mittagessen');
     const head = rowOf(lunch, '2 Zutaten');
     expect(await outcome(page, cdp, head, PIN)).toEqual(['„Bowl“ angepinnt']);
-    await expect(head.getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(head.locator('[data-pin-mark]')).toBeVisible();
     // The pinned meal is first in the food search's "Häufig".
     await page.goto('/add?meal=2');
     await expect(page.locator('main [data-slot=swipe-row]').first()).toContainText('Bowl');
@@ -156,7 +158,7 @@ test.describe('diary rows copy and pin by swiping', () => {
   test('a package pins its saved training, a part its sport; the steps row has neither', async ({ page }) => {
     await register(page);
     await page.goto('/trainings');
-    await page.getByRole('button', { name: 'Neues Training' }).click();
+    await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
     await page.getByLabel('Name').fill('Gym-Besuch');
     for (const [query, sport] of [
       ['kraft', /^Krafttraining/],
@@ -165,6 +167,8 @@ test.describe('diary rows copy and pin by swiping', () => {
       await page.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
       await page.getByLabel('Sportart suchen').fill(query);
       await expect(page).toHaveURL(new RegExp(`[?&]q=${query}(&|$)`));
+      // The results first: a click on a row of the list before the query replaced it hits nothing.
+      await expect(page.getByRole('button', { name: `Eigene Sportart „${query}“ anlegen` })).toBeVisible();
       await page.getByRole('link', { name: sport }).click();
       await page.getByRole('button', { name: 'Hinzufügen' }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Gym-Besuch' })).toBeVisible();
@@ -184,7 +188,7 @@ test.describe('diary rows copy and pin by swiping', () => {
     // The saved training's picture (its dumbbell placeholder) stands before the name, as a meal's photo.
     await expect(head.locator('svg.lucide-dumbbell')).toBeVisible();
     expect(await outcome(page, cdp, head, PIN)).toEqual(['„Gym-Besuch“ angepinnt']);
-    await expect(head.getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(head.locator('[data-pin-mark]')).toBeVisible();
 
     await card.getByRole('button', { name: /von Gym-Besuch$/ }).click();
     const parts = page.getByRole('list', { name: 'Aktivitäten von Gym-Besuch' });
@@ -196,7 +200,12 @@ test.describe('diary rows copy and pin by swiping', () => {
     ]);
     // The copied part pastes as a single training of its sport, not as a package.
     await page.getByRole('button', { name: /^„Dehnen.*“ ins Training eintragen$/ }).click();
-    await expect(card.getByRole('link', { name: /^Dehnen/ })).toBeVisible();
+    // A row of its own outside the package's parts list (that list may still be open and show its Dehnen).
+    const single = card
+      .locator('a:not(ul[aria-label^="Aktivitäten von"] a)')
+      .filter({ has: page.getByText(/^Dehnen/) });
+    await expect(single).toHaveCount(1);
+    await expect(single).toBeVisible();
   });
 
   test('the header pins of the group page, the package page and the quick entry editor', async ({ page }) => {

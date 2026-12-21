@@ -74,7 +74,6 @@ vi.mock('@/components/DraftPhoto', async (orig) => {
     },
   };
 });
-vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
 // jsdom has no canvas: the "compressed" image is three bytes of JPEG.
 vi.mock('@/features/ai/image', async (orig) => ({
   ...(await orig<typeof import('@/features/ai/image')>()),
@@ -153,6 +152,15 @@ const isBytes = (x: unknown) => Object.prototype.toString.call(x) === '[object A
 
 const saveButton = () => screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
 
+/**
+ * Waits until the photo itself is drawn. The placeholder carries the same name ("Foto von <Name>") until
+ * the object URL exists (it is created in an effect), so a role query alone can return the placeholder
+ * `div` on a busy machine.
+ */
+async function photoShown(name: string) {
+  await waitFor(() => expect(photoBlock(name).photo).toBe('IMG'));
+}
+
 async function pick() {
   const gallery = cards()[0]!.querySelectorAll<HTMLInputElement>('input[type=file]')[1]!;
   fireEvent.change(gallery, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
@@ -174,7 +182,7 @@ async function editorFlow(opts: {
   const cleanAtStart = saveButton().disabled;
 
   await pick();
-  await screen.findByRole('img', { name: `Foto von ${opts.name}` });
+  await photoShown(opts.name);
   const picked = photoBlock(opts.name);
   const stored = (await sessionDb.kv.get(opts.kvKey))?.value as { bytes: unknown; type: string } | undefined;
   const pending = {
@@ -192,9 +200,13 @@ async function editorFlow(opts: {
   };
 
   await pick();
-  await screen.findByRole('img', { name: `Foto von ${opts.name}` });
+  await photoShown(opts.name);
   fireEvent.click(saveButton());
-  await settle();
+  // Wait for the save to land (the record names the photo, the draft photo left kv), not a fixed time.
+  await waitFor(async () => {
+    expect(await opts.savedPhotoId()).toBeTruthy();
+    expect(await sessionDb.kv.get(opts.kvKey)).toBeUndefined();
+  });
   const photoId = await opts.savedPhotoId();
   const photo = photoId ? await sessionDb.photos.get(photoId) : undefined;
   const saved = {
@@ -256,7 +268,7 @@ describe('the meal editor and the training editor: one photo block', () => {
     await saveTraining(sessionDb, { name: 'Beintag', items: [activity], photoId: 'tp' }, ids.training);
 
     const result = async (name: string, photoId: () => Promise<string | null | undefined>) => {
-      await screen.findByRole('img', { name: `Foto von ${name}` });
+      await photoShown(name);
       const shown = photoBlock(name);
       fireEvent.click(screen.getByRole('button', { name: 'Foto entfernen' }));
       await screen.findByRole('button', { name: 'Foto aufnehmen' });
@@ -283,7 +295,7 @@ describe('the meal editor and the training editor: one photo block', () => {
     };
     expect(meal).toEqual(expected);
     expect(training).toEqual(expected);
-  });
+  }, 20_000);
 });
 
 describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {

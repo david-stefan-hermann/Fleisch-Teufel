@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
+import { mealHeadLink, openMealNameMenu } from './mealName';
 
 const MINUTE = 60_000;
 
@@ -337,7 +338,7 @@ test('a group dropped below the last meal moves whole', async ({ page }) => {
   await page.clock.setFixedTime(noon + 10 * MINUTE);
   await page.goto('/add?meal=0&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
-  await page.getByRole('button', { name: /kcal eintragen$/ }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Frühstück').getByRole('link', { name: 'Bowl', exact: true })).toBeVisible();
 
@@ -500,14 +501,15 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await fillQuickForm(page, 'Suppe', 300);
   await page.goto('/');
 
-  // kcal and arrow still open the page of the meal.
+  // Name, kcal and arrow are one link: a tap opens the page of the meal.
   await page.getByRole('link', { name: 'Mittagessen, 300 kcal' }).click();
   await expect(page).toHaveURL(/\/diary-meal\?/);
   await page.goBack();
 
-  // The four names and "Eigener Name"; the current one is marked, the automatic one is not offered.
-  const nameButton = (name: string) => page.getByRole('button', { name: `${name}, Name ändern` });
-  await nameButton('Mittagessen').click();
+  // A long press (here its mouse way, the right click) opens the picker: the four names and "Eigener
+  // Name"; the current one is marked, the automatic one is not offered.
+  const nameButton = (name: string) => mealHeadLink(page, name);
+  await openMealNameMenu(page, 'Mittagessen');
   const options = page.getByRole('menuitemcheckbox');
   await expect(options).toHaveText(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks']);
   await expect(page.getByRole('menuitemcheckbox', { name: 'Mittagessen' })).toBeChecked();
@@ -515,7 +517,7 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await page.getByRole('menuitemcheckbox', { name: 'Abendessen' }).click();
   await expect(nameButton('Abendessen')).toBeVisible();
 
-  await nameButton('Abendessen').click();
+  await openMealNameMenu(page, 'Abendessen');
   await page.getByRole('menuitem', { name: 'Eigener Name' }).click();
   const dialog = page.getByRole('dialog', { name: 'Eigener Name' });
   await dialog.getByLabel('Name').fill('Kuchen bei Oma');
@@ -545,7 +547,7 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await phone2.getByLabel('E-Mail').fill(email);
   await phone2.getByLabel('Passwort').fill(password);
   await phone2.getByRole('button', { name: 'Anmelden' }).click();
-  await phone2.getByRole('button', { name: 'Kuchen bei Oma, Name ändern' }).click();
+  await openMealNameMenu(phone2, 'Kuchen bei Oma');
   await expect(phone2.getByRole('menuitemcheckbox', { name: 'Kuchen bei Oma' })).toBeChecked();
   await other.close();
 
@@ -560,7 +562,7 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await expect(page.getByRole('list', { name: 'Name' }).getByText('Kuchen bei Oma')).toHaveCount(0);
 
   await page.goto('/');
-  await nameButton('Kuchen bei Oma').click();
+  await openMealNameMenu(page, 'Kuchen bei Oma');
   await expect(options).toHaveText(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks']);
 });
 
@@ -578,7 +580,7 @@ test('renaming a standard name leaves the meals already logged as they are', asy
 
   await page.goto('/');
   await expect(mealCard(page, 'Frühstück')).toBeVisible();
-  await page.getByRole('button', { name: 'Frühstück, Name ändern' }).click();
+  await openMealNameMenu(page, 'Frühstück');
   await expect(page.getByRole('menuitemcheckbox').first()).toHaveText('Morgens');
 });
 

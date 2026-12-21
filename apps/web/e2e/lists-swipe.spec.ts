@@ -62,12 +62,12 @@ test.describe('food lists copy and pin by swiping', () => {
     // Food search, typed result (a BLS food).
     await page.goto('/add?meal=0');
     await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
-    const hit = main.locator('li a .line-clamp-2').first();
+    const hit = main.locator('li a [data-row-title] .marquee-track > span').first();
     await expect(hit).toBeVisible();
     const name = (await hit.textContent())!;
     expect(await outcome(page, cdp, rowOf(main, name), COPY)).toEqual([`„${name}“ kopiert`]);
     expect(await outcome(page, cdp, rowOf(main, name), PIN)).toEqual([`„${name}“ angepinnt`]);
-    await expect(rowOf(main, name).getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(rowOf(main, name).locator('[data-pin-mark]')).toBeVisible();
 
     // "Häufig" shows the pinned food first, though it was never logged; it copies and unpins there too.
     await page.goto('/add?meal=0');
@@ -90,16 +90,16 @@ test.describe('food lists copy and pin by swiping', () => {
     const cake = rowOf(main, 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, cake, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);
     expect(await outcome(page, cdp, cake, PIN)).toEqual(['„Omas Apfelkuchen“ angepinnt']);
-    await expect(cake.getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(cake.locator('[data-pin-mark]')).toBeVisible();
 
     // A saved meal with one ingredient: /meals, the editor's ingredient card, "Meal eintragen".
     await page.goto('/meals');
-    await page.getByRole('button', { name: 'Neues Meal' }).click();
+    await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('Kuchenteller');
     await page.getByRole('button', { name: 'Zutat hinzufügen' }).click();
     await page.getByRole('tab', { name: 'Eigene' }).click();
     await page.getByRole('link', { name: /Omas Apfelkuchen/ }).click();
-    await page.getByRole('button', { name: 'Zum Meal hinzufügen' }).click();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Kuchenteller' })).toBeVisible();
     const card = rowOf(main, 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, card, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);
@@ -110,7 +110,7 @@ test.describe('food lists copy and pin by swiping', () => {
     const plate = rowOf(main, 'Kuchenteller');
     expect(await outcome(page, cdp, plate, COPY)).toEqual(['„Kuchenteller“ kopiert']);
     expect(await outcome(page, cdp, plate, PIN)).toEqual(['„Kuchenteller“ angepinnt']);
-    await expect(plate.getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(plate.locator('[data-pin-mark]')).toBeVisible();
 
     // "Meal eintragen": the header pin shows the meal pinned; an ingredient row copies and pins.
     await page.goto('/add?meal=0&tab=mine');
@@ -139,7 +139,7 @@ test.describe('training lists copy and pin by swiping', () => {
     await expect(rowOf(main, 'Yoga')).toBeVisible();
     expect(await outcome(page, cdp, rowOf(main, 'Yoga'), COPY)).toEqual(['„Yoga“ kopiert']);
     expect(await outcome(page, cdp, rowOf(main, 'Yoga'), PIN)).toEqual(['„Yoga“ angepinnt']);
-    await expect(rowOf(main, 'Yoga').getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(rowOf(main, 'Yoga').locator('[data-pin-mark]')).toBeVisible();
 
     // "Häufig" shows the pinned sport first, though it was never logged; it unpins there too.
     await page.goto('/exercise');
@@ -150,10 +150,12 @@ test.describe('training lists copy and pin by swiping', () => {
 
     // A saved training with one activity: the editor's activity row, /trainings, "Training eintragen".
     await page.goto('/trainings');
-    await page.getByRole('button', { name: 'Neues Training' }).click();
+    await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
     await page.getByLabel('Name').fill('Abendruhe');
     await page.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
     await page.getByLabel('Sportart suchen').fill('yoga');
+    // The results first: a click on the "Yoga" row of the list before the query replaced it hit nothing.
+    await expect(page.getByRole('button', { name: 'Eigene Sportart „yoga“ anlegen' })).toBeVisible();
     await page.getByRole('link', { name: /^Yoga/ }).click();
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Abendruhe' })).toBeVisible();
@@ -166,7 +168,7 @@ test.describe('training lists copy and pin by swiping', () => {
     const saved = rowOf(main, 'Abendruhe');
     expect(await outcome(page, cdp, saved, COPY)).toEqual(['„Abendruhe“ kopiert']);
     expect(await outcome(page, cdp, saved, PIN)).toEqual(['„Abendruhe“ angepinnt']);
-    await expect(saved.getByRole('img', { name: 'angepinnt' })).toBeVisible();
+    await expect(saved.locator('[data-pin-mark]')).toBeVisible();
 
     // "Training eintragen": the header pin shows the training pinned; an activity row copies and unpins.
     await page.goto('/exercise?tab=mine');

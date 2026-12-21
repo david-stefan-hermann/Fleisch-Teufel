@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { notify } from '@/lib/notify';
 import { DashedAddButton, DisclosureRow, TextLink } from '@/components/tappable';
 import { Footnote } from '@/components/Footnote';
+import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { SavedPicture } from '@/components/SavedPicture';
@@ -17,7 +18,7 @@ import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
 import { foodItem } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
-import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
+import { applyLogTarget, mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
 import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft, mealItem } from '@/db/mealDraft';
@@ -47,7 +48,7 @@ import {
   type SearchRow,
 } from '@/foods/foodService';
 import { useDebounced } from '@/hooks/useDebounced';
-import { useMealChoice, useToday } from '@/hooks/data';
+import { useToday } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -263,7 +264,6 @@ export function AddFoodPage() {
           : null,
     [filter, recent, frequent, q],
   );
-  const mealName = useMealChoice(date, meal, dm)?.current.name ?? 'Mahlzeit';
 
   const [mealsOpen, setMealsOpen] = useState(readMealsOpen);
   const toggleMeals = (open: boolean) => {
@@ -282,6 +282,13 @@ export function AddFoodPage() {
       resetScroll: false,
     });
   };
+  /** The diary meal picked in the header: into the URL (replace), so every row links on with it. */
+  const pickMeal = (pick: MealPick) =>
+    void navigate({
+      search: (s) => ({ ...s, meal: pick.meal, dm: pick.dm }),
+      replace: true,
+      resetScroll: false,
+    });
   const searchEverywhere = () =>
     void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
 
@@ -405,9 +412,12 @@ export function AddFoodPage() {
 
   return (
     <Page
-      title={into ? 'Zutat hinzufügen' : `Zu ${mealName}`}
+      title={into ? 'Zutat hinzufügen' : 'Suchen'}
       back
       withTabBar={false}
+      // The diary meal every row logs into, as on the camera page; adding to a meal, a review or a
+      // group (`into`) involves no diary meal.
+      actions={!into && <HeaderMealPicker date={date} meal={meal} dm={dm} onChange={pickMeal} />}
       headerExtra={
         <div className="grid gap-3">
           <SearchField
@@ -630,7 +640,6 @@ export function MealRow({
       to={{ to: '/meals/$mealId', params: { mealId: m.id }, search }}
       leading={<SavedPicture kind="meal" photoId={m.photoId} alt="Meal" />}
       title={m.name}
-      wrapTitle
       subtitle={m.items.map((i) => i.name).join(', ')}
       value={{ value: fmt0(mealRowKcal(m)), unit: 'kcal' }}
       trailing={onQuick && <QuickAddButton label={`${m.name} eintragen`} onClick={onQuick} />}
@@ -689,7 +698,6 @@ function FoodRow({
     <ItemRow
       to={{ to: '/food/$foodId', params: { foodId: food.id }, search }}
       title={food.name}
-      wrapTitle
       subtitle={<UsageSubtitle count={count} parts={[origin, amount?.label]} />}
       value={{
         value: fmt0(amount ? amount.kcal : get(food.nutrients, N.kcal)),
@@ -786,7 +794,6 @@ function TabList({
               key={row.id}
               to={{ to: '/food/$foodId', params: { foodId: row.foodId }, search }}
               title={row.name}
-              wrapTitle
               pinned={actions.pins?.isPinned({ kind: 'food', ref: row.foodId }) ?? false}
               value={{ value: fetching.has(row.foodId) ? <Spinner size={5} /> : NO_VALUE }}
               onPage
@@ -798,7 +805,6 @@ function TabList({
             key={row.id}
             to={{ to: '/food/$foodId', params: { foodId: r.foodId }, search }}
             title={r.name}
-            wrapTitle
             subtitle={
               <UsageSubtitle count={showCount ? r.count : 0} parts={[r.brand, entryAmountLabel(r.last)]} />
             }

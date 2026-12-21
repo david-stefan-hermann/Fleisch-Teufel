@@ -26,6 +26,7 @@ import { LabelCaptureSheet } from '@/components/LabelCaptureSheet';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { NumberField } from '@/components/NumberField';
 import { NotFoundPage } from '@/components/NotFoundPage';
+import { PinToggleButton } from '@/components/PinToggleButton';
 import { NutrientEditor } from '@/components/NutrientEditor';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
@@ -33,9 +34,11 @@ import { ActionTile } from '@/components/ActionTile';
 import { Button } from '@/components/ui/button';
 import { Field, TextField } from '@/components/Field';
 import { RangeSwitch } from '@/components/RangeSwitch';
+import { foodPin } from '@/db/pins';
 import { deleteRecord, restoreRecord, upsertRecord } from '@/db/write';
 import { getFood } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
+import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { goBackOr } from '@/lib/history';
@@ -67,7 +70,8 @@ export function CustomFoodPage() {
     async () => (isNew ? null : ((await db.customFoods.get(id)) ?? null)),
     [db, id, isNew],
   );
-  // "Werte korrigieren" of a database product: its values prefill the new own food.
+  // "Werte korrigieren" of a database product, or a food pasted on Mehr → Eigene Lebensmittel (any source,
+  // own foods too): its values prefill the new own food. Only an Open Food Facts product brings its barcode.
   const template = useLiveQuery(
     async () => (isNew && copy ? await getFood(db, copy, { enrich: false }) : null),
     [db, isNew, copy],
@@ -87,6 +91,9 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
   const goals = useGoals();
   const today = useToday();
   const isNew = existing === null;
+  // The head pin pins the stored food at once (a record of `pins`, never the form, so leaving without
+  // saving keeps it); a new food has none, as it has no trash (plan G).
+  const headPin = usePinAction(usePinIndex())(existing ? foodPin(existing) : null);
   const toList = () => void navigate({ to: '/custom-foods', replace: true });
   const [name, setName] = useState(existing?.name ?? template?.name ?? search.name ?? '');
   const [brand, setBrand] = useState(existing?.brand ?? template?.brand ?? '');
@@ -270,27 +277,30 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
       }
       actions={
         existing ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Lebensmittel löschen"
-            disabled={saving}
-            busy={active === 'delete'}
-            onClick={() =>
-              void run(async () => {
-                await deleteRecord(db, 'customFoods', existing.id);
-                notify.undo(
-                  `„${existing.name}“ gelöscht`,
-                  () => void restoreRecord(db, 'customFoods', existing.id),
-                );
-                leaving.current = true;
-                // From the food page back past it (it would show the deleted food), else to the list.
-                goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);
-              }, 'delete')
-            }
-          >
-            <IconDelete className="text-destructive" aria-hidden />
-          </Button>
+          <>
+            {headPin && <PinToggleButton pin={headPin} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Lebensmittel löschen"
+              disabled={saving}
+              busy={active === 'delete'}
+              onClick={() =>
+                void run(async () => {
+                  await deleteRecord(db, 'customFoods', existing.id);
+                  notify.undo(
+                    `„${existing.name}“ gelöscht`,
+                    () => void restoreRecord(db, 'customFoods', existing.id),
+                  );
+                  leaving.current = true;
+                  // From the food page back past it (it would show the deleted food), else to the list.
+                  goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);
+                }, 'delete')
+              }
+            >
+              <IconDelete className="text-destructive" aria-hidden />
+            </Button>
+          </>
         ) : undefined
       }
     >
@@ -302,7 +312,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           void run(save, 'save');
         }}
       >
-        {template && <PageMeta badges={<Badge variant="secondary">Kopie von Open Food Facts</Badge>} />}
+        {template && <PageMeta badges={<Badge variant="secondary">Kopie von „{template.name}“</Badge>} />}
         {ai !== 'loading' && ai !== 'off' && (
           <LabelEntry
             compact={!isNew || filledFromLabel || template !== null}

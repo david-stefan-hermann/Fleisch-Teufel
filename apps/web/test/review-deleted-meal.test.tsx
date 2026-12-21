@@ -136,7 +136,7 @@ describe('AI review with a saved meal deleted on another device', () => {
   it('"Meal eintragen" logs a named group and does not revive the meal', async () => {
     await deleteMeal();
     render(<ResultEditor item={item} busy={false} onClose={() => {}} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Meal eintragen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }));
     await waitFor(async () => expect(await sessionDb.foodEntries.count()).toBe(1));
     const [entry] = await sessionDb.foodEntries.toArray();
     expect(entry).toMatchObject({ mealId: null, groupName: 'Nudeln' });

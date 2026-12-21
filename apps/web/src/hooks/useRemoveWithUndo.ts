@@ -57,11 +57,38 @@ export function useRemoveWithUndo<T>(items: readonly T[], put: (items: T[]) => v
     toasts.current.add(id);
   }, []);
 
+  /**
+   * Brings back every part removed so far ("Meal eintragen", "Training eintragen": the restore icon in
+   * the card head): `all` is the full list as the page holds it again (the left out parts at their places,
+   * the kept ones as they are now). The removal toasts close; one undo toast (`message`) leaves the
+   * restored parts out again, edits made meanwhile stay. `keyOf` tells the parts apart (default: the
+   * part itself).
+   */
+  const restore = useCallback((all: T[], message: string, keyOf: (item: T) => unknown = (item) => item) => {
+    const { items: now, put: write } = latest.current;
+    const keptKeys = new Set(now.map(keyOf));
+    const restored = new Set(all.map(keyOf).filter((k) => !keptKeys.has(k)));
+    if (restored.size === 0) return;
+    for (const t of toasts.current) notify.dismiss(t);
+    toasts.current.clear();
+    latest.current = { items: all, put: write };
+    write(all);
+    const id = notify.undo(message, () => {
+      toasts.current.delete(id);
+      if (!mounted.current) return;
+      const current = latest.current;
+      const rest = current.items.filter((item) => !restored.has(keyOf(item)));
+      latest.current = { items: rest, put: current.put };
+      current.put(rest);
+    });
+    toasts.current.add(id);
+  }, []);
+
   /** Closes the open undo toasts (before the page leaves after saving or deleting). */
   const dismiss = useCallback(() => {
     for (const t of toasts.current) notify.dismiss(t);
     toasts.current.clear();
   }, []);
 
-  return { remove, dismiss };
+  return { remove, restore, dismiss };
 }

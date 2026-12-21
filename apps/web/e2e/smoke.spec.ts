@@ -12,7 +12,7 @@ async function addOats(page: Page, grams: string) {
   // Logged before, the row says so: "1× eingetragen" opens the subline, before the source.
   await page.getByRole('link', { name: /^Hafer Flocken\s*(1× eingetragen\s*)?BLS/ }).click();
   await page.getByLabel('Menge', { exact: true }).fill(grams);
-  await page.getByRole('button', { name: 'Zu Frühstück eintragen' }).click();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page.getByText('„Hafer Flocken“ eingetragen')).toBeVisible();
 }
 

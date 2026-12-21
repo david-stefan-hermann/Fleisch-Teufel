@@ -1,5 +1,6 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { markBeforeTitle, pinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ItemList } from '@/components/ItemRow';
@@ -27,7 +28,7 @@ const LIVE = { timeout: 5_000 };
 /**
  * Twins (owner: "the same kind of thing looks and behaves the same"): a row of Mehr → Meals and a row of
  * Mehr → Trainings have one anatomy. Each is a link with the saved thing's picture first (named "Meal" /
- * "Training"), the pin mark right after the title, the left swipe that deletes, and the right swipe that
+ * "Training"), the pin mark fixed before the title, the left swipe that deletes, and the right swipe that
  * copies and pins (its keyboard buttons). Both lists put the pinned first and settle that order only when
  * the page opens again (plan D5, `usePinSnapshot`).
  *
@@ -38,9 +39,9 @@ const LIVE = { timeout: 5_000 };
  *   is the food row's twin without a picture;
  * - "Meal eintragen" (`MealLogView`) and "Training eintragen" (`TrainingLogView`): the head starts with
  *   the pin and ends with the pencil; every ingredient / activity row copies, pins its food / sport, shows
- *   the mark after its title and leaves out to the left;
+ *   the mark before its title and leaves out to the left;
  * - an ingredient card of the meal editor (`MealItemCard`, as `MealEditor` renders it) and an activity row
- *   of the training editor: the head line copies and pins, the mark after the title, no left swipe (D16),
+ *   of the training editor: the head line copies and pins, the mark before the title, no left swipe (D16),
  *   the visible red trash.
  *
  * Removing the last part behaves the same in both pairs (owner, 2026-12-20): the trash or X and the swipe
@@ -52,13 +53,10 @@ const LIVE = { timeout: 5_000 };
  *
  * 1. The training search has no "+" at the end of a row: a sport or a saved training is logged on its
  *    page (duration, intensity), a food row's "+" logs the last amount at once. Older than the pins.
- * 2. "Training eintragen" has a save icon between the pin and the pencil ("Als Training speichern"
- *    keeps changed values of the activities); "Meal eintragen" changes only the amount and what is left
- *    out, which it does not save.
- * 3. An activity row is a button that opens its fields (`TrainingRow`, `RowButton`), an ingredient row of
+ * 2. An activity row is a button that opens its fields (`TrainingRow`, `RowButton`), an ingredient row of
  *    "Meal eintragen" an `ItemRow onOpen` that opens its nutrients: the same row anatomy (title, subline,
  *    kcal, arrow, X), built by two components.
- * 4. In the editors an ingredient is a card of its own (`IngredientCard`, with the amount editor always
+ * 3. In the editors an ingredient is a card of its own (`IngredientCard`, with the amount editor always
  *    open below), an activity a row in one card that opens its fields: the swipe, the mark and the trash
  *    are the same, the frame differs because an ingredient's amount editor needs a card.
  */
@@ -100,7 +98,6 @@ vi.mock('@/lib/notify', async (orig) => {
   });
   return { ...real, notify };
 });
-vi.mock('@/features/diary/MealTargetSelect', () => ({ MealTargetSelect: () => null }));
 const DAY = '2026-12-20';
 
 let sessionDb: UserDb;
@@ -159,7 +156,7 @@ function anatomy(title: string) {
   const link = titleEl.closest('a');
   const li = titleEl.closest('li')!;
   const pictures = link ? within(link).queryAllByRole('img') : [];
-  const mark = link ? within(link).queryByRole('img', { name: 'angepinnt' }) : null;
+  const mark = link ? pinMark(link) : null;
   return {
     link: !!link,
     /** The first picture of the link (the saved thing's), before the title. */
@@ -167,8 +164,8 @@ function anatomy(title: string) {
       pictures[0] && pictures[0] !== mark && pictures[0].compareDocumentPosition(titleEl) & 4
         ? pictures[0].getAttribute('aria-label')
         : null,
-    /** The pin mark is the title's next sibling (inside the text, no end sign). */
-    markAfterTitle: !!mark && titleEl.nextElementSibling === mark,
+    /** The pin mark stands fixed before the name in its `RowTitle`, spoken after it (no end sign). */
+    markBeforeTitle: markBeforeTitle(mark, titleEl),
     // Hidden while closed (it opens after a left swipe): found by its name, not by role.
     delete: !!li.querySelector(`button[aria-label="${title} löschen"]`),
     copy: !!within(li).queryByRole('button', { name: `„${title}“ kopieren` }),
@@ -179,30 +176,35 @@ function anatomy(title: string) {
 const listTitles = (name: string) =>
   within(screen.getByRole('list', { name }))
     .getAllByRole('listitem')
-    .map((li) => li.querySelector('a .font-medium')?.textContent);
+    .map((li) => rowName(li.querySelector('a')!));
 
 describe('/meals and /trainings rows are twins', () => {
-  it('a meal row: link, picture first, mark after the title, delete, copy, pin', async () => {
+  it('a meal row: link, picture first, mark before the title, delete, copy, pin', async () => {
     render(<MealsPage />);
     await screen.findByRole('button', { name: '„Beintag-Bowl“ nicht mehr anpinnen' });
     expect(anatomy('Beintag-Bowl')).toEqual({
       link: true,
       picture: 'Meal',
-      markAfterTitle: true,
+      markBeforeTitle: true,
       delete: true,
       copy: true,
       pin: true,
     });
   });
 
-  it('a training row today: link, picture first, mark after the title, delete', async () => {
+  it('a training row today: link, picture first, mark before the title, delete', async () => {
     render(<TrainingsPage />);
     await screen.findByText('Beintag');
     const a = anatomy('Beintag');
-    expect({ link: a.link, picture: a.picture, markAfterTitle: a.markAfterTitle, delete: a.delete }).toEqual({
+    expect({
+      link: a.link,
+      picture: a.picture,
+      markBeforeTitle: a.markBeforeTitle,
+      delete: a.delete,
+    }).toEqual({
       link: true,
       picture: 'Training',
-      markAfterTitle: true,
+      markBeforeTitle: true,
       delete: true,
     });
   });
@@ -226,7 +228,7 @@ describe('/meals and /trainings rows are twins', () => {
     render(<MealsPage />);
     await waitFor(() => expect(listTitles('Meals')).toEqual(['Beintag-Bowl', 'Apfelmus']));
     await act(() => setPinned(sessionDb, { kind: 'meal', ref: ids.meal, name: 'Beintag-Bowl' }, false));
-    await waitFor(() => expect(anatomy('Beintag-Bowl').markAfterTitle).toBe(false));
+    await waitFor(() => expect(anatomy('Beintag-Bowl').markBeforeTitle).toBe(false));
     expect(listTitles('Meals')).toEqual(['Beintag-Bowl', 'Apfelmus']);
   });
 
@@ -234,7 +236,7 @@ describe('/meals and /trainings rows are twins', () => {
     render(<TrainingsPage />);
     await waitFor(() => expect(listTitles('Trainings')).toEqual(['Beintag', 'Armtag']));
     await act(() => patchRecord(sessionDb, 'exerciseTemplates', ids.training, { pinned: null }));
-    await waitFor(() => expect(anatomy('Beintag').markAfterTitle).toBe(false));
+    await waitFor(() => expect(anatomy('Beintag').markBeforeTitle).toBe(false));
     expect(listTitles('Trainings')).toEqual(['Beintag', 'Armtag']);
   });
 });
@@ -244,7 +246,7 @@ function rowAnatomy(scope: HTMLElement, title: string) {
   const titleEl = within(scope).getByText(title, { selector: 'span, div' });
   const swipeRoot = titleEl.closest('[data-slot=swipe-row]') as HTMLElement | null;
   const target = titleEl.closest('a, button');
-  const mark = within(swipeRoot ?? scope).queryByRole('img', { name: 'angepinnt' });
+  const mark = pinMark(swipeRoot ?? scope);
   const pictures = target ? within(target as HTMLElement).queryAllByRole('img') : [];
   const left = swipeRoot?.querySelector('button[aria-hidden]');
   const hidden = (name: string) =>
@@ -257,9 +259,8 @@ function rowAnatomy(scope: HTMLElement, title: string) {
       pictures[0] && pictures[0] !== mark && pictures[0].compareDocumentPosition(titleEl) & 4
         ? pictures[0].getAttribute('aria-label')
         : null,
-    // Right after the title's text: its next sibling (`ItemRow`, `TrainingRow`), or the last child of a title
-    // that wraps (`IngredientCard`: the mark goes along to a second line of a long name).
-    markAfterTitle: !!mark && (titleEl.nextElementSibling === mark || titleEl.lastElementChild === mark),
+    // Fixed before the name in the one row title (`RowTitle`), spoken after it, in every row kind.
+    markBeforeTitle: markBeforeTitle(mark, titleEl),
     swipes: !!swipeRoot,
     /** The kind of the left side by its icon: the trash deletes, the X leaves out. */
     left: left ? (left.getAttribute('aria-label') ?? '') : null,
@@ -315,7 +316,7 @@ describe('the food search and the training search: one row anatomy', () => {
 
     const expected = {
       target: 'link',
-      markAfterTitle: true,
+      markBeforeTitle: true,
       swipes: true,
       left: null,
       copy: true,
@@ -335,7 +336,7 @@ describe('the food search and the training search: one row anatomy', () => {
     expect(rowAnatomy(list, 'Krafttraining')).toEqual({
       target: 'link',
       picture: null,
-      markAfterTitle: false,
+      markBeforeTitle: false,
       swipes: true,
       left: null,
       copy: true,
@@ -370,9 +371,9 @@ describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy',
     await screen.findByRole('button', { name: 'Anpinnen', pressed: true });
     const trainingHead = headKinds();
 
+    // Plan D1: no save icon on either log page, the pencil changes the saved record.
     expect(mealHead).toEqual(['pin', 'edit']);
-    // Difference 2: the save icon of the changed activities.
-    expect(trainingHead).toEqual(['pin', 'save', 'edit']);
+    expect(trainingHead).toEqual(['pin', 'edit']);
   });
 
   it('an ingredient row and an activity row: copy, pin its food / sport, mark, leave out', async () => {
@@ -398,7 +399,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy',
 
     const same = {
       picture: null,
-      markAfterTitle: true,
+      markBeforeTitle: true,
       swipes: true,
       copy: true,
       pin: 'pinned',
@@ -412,7 +413,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy',
     });
     expect(trainingRow).toEqual({
       ...same,
-      // Difference 3: the same row, built by `TrainingRow`.
+      // Difference 2: the same row, built by `TrainingRow`.
       target: 'button',
       left: 'Krafttraining für diesen Eintrag entfernen',
       trailing: ['„Krafttraining“ weglassen'],
@@ -436,7 +437,7 @@ function MealEditorCard({ item }: { item: MealItem }) {
 }
 
 describe('the meal editor and the training editor: one head-line anatomy', () => {
-  it('an ingredient card and an activity row: copy, pin, mark after the title, no left side, red trash', async () => {
+  it('an ingredient card and an activity row: copy, pin, mark before the title, no left side, red trash', async () => {
     await setPinned(sessionDb, { kind: 'food', ref: 'bls:Ei', name: 'Ei' }, true);
     const card = render(<MealEditorCard item={ei('Ei')} />);
     await screen.findByRole('button', { name: '„Ei“ nicht mehr anpinnen' }, LIVE);
@@ -451,14 +452,14 @@ describe('the meal editor and the training editor: one head-line anatomy', () =>
 
     const same = {
       picture: null,
-      markAfterTitle: true,
+      markBeforeTitle: true,
       swipes: true,
       left: null,
       copy: true,
       pin: 'pinned',
       onPage: false,
     };
-    // Difference 4: the card's head is no button (its amount editor is always open), the row opens its fields.
+    // Difference 3: the card's head is no button (its amount editor is always open), the row opens its fields.
     expect(ingredient).toEqual({ ...same, target: null, trailing: ['Ei entfernen'] });
     expect(activityRow).toEqual({ ...same, target: 'button', trailing: ['Krafttraining entfernen'] });
   });
@@ -557,11 +558,11 @@ describe('removing the last part: the editors are twins', () => {
       after: { gone: true, errors: [], add: true, sums: false, footer: false, page: true },
       undone: { back: true },
     };
+    // Neither editor has a "save as" in its head (plan D2: "Als Lebensmittel speichern" is in "Rezept").
     expect(meal).toEqual({
       ...common,
-      after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [false] },
+      after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [] },
     });
-    // The training editor has no "save as" in its head (the meal editor's is "Als Lebensmittel speichern").
     expect(training).toEqual({
       ...common,
       after: { ...common.after, toasts: ['„Krafttraining“ entfernt'], headSaves: [] },
@@ -601,10 +602,10 @@ describe('removing the last part: "Meal eintragen" and "Training eintragen" are 
       undone: { back: true },
     };
     expect(meal).toEqual({ ...common, after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [] } });
-    // Difference 2: "Training eintragen" has the save icon, disabled with the list.
+    // Plan D1: neither log page has a save icon.
     expect(training).toEqual({
       ...common,
-      after: { ...common.after, toasts: ['„Krafttraining“ entfernt'], headSaves: [false] },
+      after: { ...common.after, toasts: ['„Krafttraining“ entfernt'], headSaves: [] },
     });
     expect([mealFooter, trainingFooter]).toEqual([true, true]);
   });
