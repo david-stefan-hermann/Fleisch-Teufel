@@ -476,6 +476,7 @@ const tappableHelpers = (allowed = []) => ({
   importNames: [
     'rowClass',
     'rowWithLinkClass',
+    'diaryRowClass',
     'inlineTargetClass',
     'choiceHoverClass',
     'dashedAddClass',
@@ -500,16 +501,16 @@ const featureImports = ({ textarea = false, helpers = [] } = {}) => [
 
 // Files of features/ and app/ under the full rules (H3: modules without JSX hold class strings too).
 const PAGE_FILES = ['apps/web/src/features/**/*.{ts,tsx}', 'apps/web/src/app/**/*.{ts,tsx}'];
-// The diary rows that draw their own row, each with the row class it may take: `rowClass` for a single
-// entry's link (`EntryRowBody`, `ExerciseRowBody`), the drag overlay and the day image; `rowWithLinkClass`
-// for a row with a stretched link and a second target (steps, a pending analysis). Group rows are GroupRow.
+// The diary rows that draw their own row take the one diary row class (`diaryRowClass`, 64 px, content
+// centred): a single entry's link (`EntryRowBody`, `ExerciseRowBody`), the drag overlay, the day image and
+// the rows with a stretched link and a second target (steps, a pending analysis). Group rows are GroupRow.
 const DIARY_ROWS = {
-  'apps/web/src/features/diary/MealCard.tsx': ['rowClass'],
-  'apps/web/src/features/diary/ExerciseCard.tsx': ['rowClass'],
-  'apps/web/src/features/diary/DiaryDnd.tsx': ['rowClass'],
-  'apps/web/src/features/diary/share/DayShareImage.tsx': ['rowClass'],
-  'apps/web/src/features/diary/PendingAnalysisRow.tsx': ['rowWithLinkClass'],
-  'apps/web/src/features/steps/StepsRow.tsx': ['rowWithLinkClass'],
+  'apps/web/src/features/diary/MealCard.tsx': ['diaryRowClass'],
+  'apps/web/src/features/diary/ExerciseCard.tsx': ['diaryRowClass'],
+  'apps/web/src/features/diary/DiaryDnd.tsx': ['diaryRowClass'],
+  'apps/web/src/features/diary/share/DayShareImage.tsx': ['diaryRowClass'],
+  'apps/web/src/features/diary/PendingAnalysisRow.tsx': ['diaryRowClass'],
+  'apps/web/src/features/steps/StepsRow.tsx': ['diaryRowClass'],
 };
 // The assistant's own figure is a control of its own: its buttons are the figure (drag, record, the
 // side buttons), drawn by its stylesheet; it gets only the rules every component file gets.
