@@ -36,10 +36,11 @@ export function MacroSummary({
   }
   const b = energyBreakdown(nutrients);
   return (
-    <div className={cn('tabular text-right', className)}>
+    // A column, not a block with an inline box: no line gap between the kcal and the macro line.
+    <div className={cn('tabular flex flex-col items-end text-right', className)}>
       {kcal}
       {/* Shrink-to-fit: the bar takes the width of the text line above it. */}
-      <div className="inline-flex flex-col items-stretch">
+      <div className="flex flex-col items-stretch">
         <div className="flex gap-1.5 text-micro whitespace-nowrap text-muted-foreground">
           {MACRO_KEYS.map((k) => (
             <span key={k} className="inline-flex items-center gap-0.5">

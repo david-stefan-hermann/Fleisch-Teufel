@@ -2,7 +2,7 @@ import { sumNutrients, targetsForDate } from '@ft/shared';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { IconAdd } from '@/components/icons';
 import { useState } from 'react';
-import { MarqueeText } from '@/components/MarqueeText';
+import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
@@ -71,16 +71,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
 
   return (
     <Page
-      title={
-        // The name opens the name picker (a tap: also the keyboard's and screen readers' way); the day grey
-        // behind it. Emptied or of waiting analyses only, the meal has no record to rename: the plain name.
-        <span className="flex min-w-0 items-center gap-2">
-          {entries.length > 0 ? <MealNameMenu meal={meal} /> : <MarqueeText text={name} />}
-          <span className="shrink-0 text-sm font-normal text-muted-foreground">
-            {fmtRelativeDay(date, today)}
-          </span>
-        </span>
-      }
+      title="Mahlzeit"
       docTitle={`${name}, ${fmtRelativeDay(date, today)}`}
       back="/"
       withTabBar={false}
@@ -102,6 +93,14 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
         </>
       }
     >
+      {/* The name opens the name picker (a tap: also the keyboard's and screen readers' way), the day
+          grey under it. Emptied or of waiting analyses only, the meal has no record to rename: the plain
+          name. */}
+      {entries.length > 0 ? (
+        <MealNameMenu meal={meal} place="page" detail={fmtRelativeDay(date, today)} />
+      ) : (
+        <RecordTitle name={name} detail={fmtRelativeDay(date, today)} />
+      )}
       {!goals ? null : (
         <>
           <Section>

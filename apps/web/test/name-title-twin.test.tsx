@@ -159,6 +159,8 @@ afterEach(() => cleanup());
 
 interface Place {
   name: string;
+  /** The title of the page head: the kind of page, never the name. */
+  head: string;
   open: () => Promise<unknown>;
   /** The footer that stores the page. */
   save: string;
@@ -171,6 +173,7 @@ interface Place {
 const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> = {
   meal: {
     name: 'Overnight Oats',
+    head: 'Meal',
     open: async () => render(<MealEditor meal={(await db.meals.get(ids.meal))!} />),
     save: 'Speichern',
     draft: async () => (await readMealDraft(db, ids.meal))?.name,
@@ -178,6 +181,7 @@ const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> 
   },
   training: {
     name: 'Beintag',
+    head: 'Training',
     open: async () => {
       route.params = { templateId: ids.training };
       return render(<TrainingEditorPage />);
@@ -188,6 +192,7 @@ const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> 
   },
   food: {
     name: 'Magerquark',
+    head: 'Eigenes Lebensmittel',
     open: async () => {
       route.params = { id: ids.food };
       return render(<CustomFoodPage />);
@@ -198,6 +203,7 @@ const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> 
   },
   group: {
     name: 'Rührei',
+    head: 'Eintrag bearbeiten',
     open: async () => {
       route.params = { groupId: ids.group };
       route.search = { date: DAY };
@@ -210,6 +216,7 @@ const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> 
   },
   package: {
     name: 'Push Day',
+    head: 'Eintrag bearbeiten',
     open: async () => {
       route.params = { groupId: ids.package };
       route.search = { date: DAY };
@@ -230,12 +237,24 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 60)));
 const leaving = () =>
   blocker.block!({ current: { pathname: '/x' }, next: { pathname: '/more', search: {} } });
 
-describe('the five places rename by a tap on the title', () => {
+describe('the five places rename by a tap on the title in the content', () => {
   it.each(KINDS)('%s: the title is the name, no name field in the page', async (kind) => {
     await places[kind].open();
     expect(await shownName()).toBe(places[kind].name);
     expect(screen.queryByRole('textbox', { name: /^Name/ })).toBeNull();
     expect(screen.queryByLabelText(/^Name/)).toBeNull();
+    // The name stands in the content (`RecordTitle`, above the first card, it wraps); the head names
+    // the kind of page and holds no name.
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('heading', { level: 1 }).textContent).toBe(places[kind].head);
+    expect(within(banner).queryByRole('button', { name: /, Name ändern$/ })).toBeNull();
+    const title = (await findNameTitle()).closest('[data-record-title]')!;
+    expect(title.querySelector('h2')).toBeTruthy();
+    expect(title.querySelector('.marquee')).toBeNull();
+    const main = screen.getByRole('main');
+    const firstCard = main.querySelector('section');
+    if (firstCard)
+      expect(title.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each(KINDS)(

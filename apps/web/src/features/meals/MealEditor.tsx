@@ -232,20 +232,7 @@ function MealEditorForm({
 
   return (
     <Page
-      title={
-        <NameTitle
-          name={draft.name.trim() || meal.name}
-          empty="Neues Meal"
-          maxLength={120}
-          placeholder="z. B. Overnight Oats"
-          {...nameAsk.title}
-          onRename={async (next) => {
-            commit({ name: next });
-            // "Speichern" asked for the name: it saves now, with the name just given.
-            if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
-          }}
-        />
-      }
+      title="Meal"
       docTitle={name}
       back="/meals"
       withTabBar={false}
@@ -275,6 +262,19 @@ function MealEditorForm({
         </Button>
       }
     >
+      <NameTitle
+        name={draft.name.trim() || meal.name}
+        empty="Neues Meal"
+        maxLength={120}
+        placeholder="z. B. Overnight Oats"
+        {...nameAsk.title}
+        onRename={async (next) => {
+          commit({ name: next });
+          // "Speichern" asked for the name: it saves now, with the name just given.
+          if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+        }}
+      />
+
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <DraftPhoto
         name={name}

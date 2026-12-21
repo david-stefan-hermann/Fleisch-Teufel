@@ -140,9 +140,9 @@ async function tapPin() {
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 }
 
-/** The name in the page head (`NameTitle`): the same element while the form stays mounted. */
-const nameField = () => within(screen.getByRole('banner')).getByRole('button', { name: /, Name ändern$/ });
-/** The name the head shows. */
+/** The page's title (`NameTitle`, in the content): the same element while the form stays mounted. */
+const nameField = () => within(screen.getByRole('main')).getByRole('button', { name: /, Name ändern$/ });
+/** The name the title shows. */
 const shownName = () =>
   nameField()
     .getAttribute('aria-label')!

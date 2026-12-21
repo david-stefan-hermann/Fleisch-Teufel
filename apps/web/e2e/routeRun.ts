@@ -1,7 +1,7 @@
 import { expect, test as base, type Browser, type Page, type WorkerInfo } from '@playwright/test';
 import type { DialogName, SeedRefs } from './routeList';
 import { seedRoutes } from './routeSeed';
-import { mealHeadLink } from './mealName';
+import { mealNameButton } from './mealName';
 import { animationsDone, networkQuiet } from './tapTargets';
 
 /**
@@ -257,8 +257,8 @@ export const DIALOG_CASES: DialogCase[] = [
     name: 'meal-name-menu',
     url: () => '/',
     open: async (page) => {
-      // The card's head is a link; a long press (its mouse way: a right click) opens the name picker.
-      await mealHeadLink(page, 'Frühstück').click({ button: 'right' });
+      // A tap on the meal's name in the card head opens the name picker.
+      await mealNameButton(page, 'Frühstück').click();
       return openMenu(page);
     },
   },

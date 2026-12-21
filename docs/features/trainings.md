@@ -71,7 +71,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   logged on its page.
 - Ways in: "Training eintragen" of the training card's ⋯, the dashed hint, the add sheet tile.
 - With `into` ("Aktivität hinzufügen" of the editor, `training:<id>`, or of a logged package, `tgroup:<id>`) only
-  sports are listed and the title is "Zu „<Name>“ hinzufügen" (a package's name as on its page).
+  sports are listed and the head is "Aktivität hinzufügen" (the twin of "Zutat hinzufügen" of the food search); without
+  `into` the head is "Eintragen", like the camera page.
 
 ## Sport page `/sport/$typeKey?date[&into]`, editing `/exercise-entry/$entryId` (`SportPage.tsx`)
 
@@ -211,7 +212,8 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   through to `kv` on every change.
 - Title: the saved training's current name (deleted ones included), else the sports (`trainingGroupTitle`); no name
   field. `back="/"`, no tab bar.
-- Title: the package's name as `NameTitle`, the twin of the meal group page: a tap opens "Umbenennen", the name goes
+- Head title "Eintrag bearbeiten"; the package's name stands on the page ground as `NameTitle`, the twin of the meal
+  group page: a tap opens "Umbenennen", the name goes
   into the draft (`TrainingGroupDraft.name`, so `isTrainingGroupDirty` and the `ConflictBanner` see it) and onto
   every entry as `exerciseEntries.groupName` with "Änderungen übernehmen". The saved training keeps its name. A name
   equal to the default (`packageDefaultName`: the saved training's name, else the sports) stores null, so the package

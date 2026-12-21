@@ -106,7 +106,7 @@ export function PhotoPage() {
   const analyzeLabel = shots.length > 1 ? `Analysieren (${shots.length} Fotos)` : 'Analysieren';
   return (
     <Page
-      title="Essen eintragen"
+      title="Eintragen"
       back
       // The meal everything on this page logs into (photo, form, search, barcode), changed right here.
       actions={<HeaderMealPicker date={date} meal={meal} dm={dm} onChange={setPicked} disabled={busy} />}
@@ -191,8 +191,9 @@ export function PhotoPage() {
             // A page of its own: back from the product returns to the camera.
             onBarcode={(code) => void navigate({ to: '/scan', search: { date, meal, dm, code } })}
           />
-          {/* The two other ways to log, where the thumb is: typing it in, or the food search. */}
-          <div data-ai-avoid className="mt-3 grid grid-cols-2 gap-2">
+          {/* The two other ways to log, where the thumb is: typing it in, or the food search. A block of
+              the page like the camera and "Offene Analysen": 16 px above and below (`mb-4` of `Section`). */}
+          <div data-ai-avoid data-log-ways="" className="my-4 grid grid-cols-2 gap-2">
             <Button variant="outline" size="lg" disabled={analyzing} onClick={openForm}>
               <IconKeyboard aria-hidden /> Eingeben
             </Button>

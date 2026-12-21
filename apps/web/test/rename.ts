@@ -3,19 +3,22 @@ import { expect } from 'vitest';
 
 /**
  * The one way the vitest files rename the thing of a page (plan 2026-12-koepfe-ein-menue, H4): a tap on
- * the title in the page head (`NameTitle`, „<Name>, Name ändern“) opens "Umbenennen", the name is typed and
- * "Übernehmen" confirms. The twin of the E2E helper `e2e/rename.ts`.
+ * the page's title in the content (`NameTitle`, „<Name>, Name ändern“; the head names only the kind of
+ * page) opens "Umbenennen", the name is typed and "Übernehmen" confirms. The twin of the E2E helper
+ * `e2e/rename.ts`.
  */
 
 type Wait = { timeout?: number };
 
-/** The title target of the page head („<Name>, Name ändern“). */
+/** The title target of the page („<Name>, Name ändern“), in the content, never in the head. */
 export async function findNameTitle(wait?: Wait): Promise<HTMLElement> {
-  const banner = await screen.findByRole('banner', {}, wait);
-  return within(banner).findByRole('button', { name: /, Name ändern$/ }, wait);
+  const main = await screen.findByRole('main', {}, wait);
+  const title = await within(main).findByRole('button', { name: /, Name ändern$/ }, wait);
+  expect(title.closest('[data-record-title]')).toBeTruthy();
+  return title;
 }
 
-/** The name the page head shows. */
+/** The name the page's title shows. */
 export async function shownName(wait?: Wait): Promise<string> {
   return (await findNameTitle(wait)).getAttribute('aria-label')!.replace(/, Name ändern$/, '');
 }

@@ -15,7 +15,7 @@ import { IconTraining } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
-import { DashedAddButton, rowClass } from '@/components/tappable';
+import { DashedAddButton, diaryRowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { Section } from '@/components/Page';
 import { RowTitle } from '@/components/RowTitle';
@@ -304,7 +304,7 @@ function EntryLink({ entry, children }: { entry: ExerciseEntry; children: ReactN
       to="/exercise-entry/$entryId"
       params={{ entryId: entry.id }}
       draggable={false}
-      className={cn(rowClass, 'select-none')}
+      className={cn(diaryRowClass, 'select-none')}
     >
       {children}
     </Link>

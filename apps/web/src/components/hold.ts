@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 
 /**
  * How long a finger rests on a target before the press counts as a long press (a hold). Not the swipe's
@@ -12,8 +7,6 @@ import {
 export const LONG_PRESS_MS = 400;
 /** Movement that turns a press into a scroll or swipe instead. */
 export const HOLD_SLOP_PX = 8;
-/** A `contextmenu` this soon after a hold belongs to that hold (Android sends one on a long press). */
-const MENU_AFTER_HOLD_MS = 800;
 
 export interface PressHoldOptions {
   /** After `LONG_PRESS_MS` of a resting press. */
@@ -27,8 +20,7 @@ export interface PressHoldOptions {
 }
 
 /**
- * The press and hold of the app (the model is the photo selection, plan 2026-12-tagebuch-koepfe, point
- * 5), started by a `pointerdown`: a press resting `LONG_PRESS_MS` calls `onHold` (and vibrates where the
+ * The press and hold of the app (the photo selection, `usePressSelect`), started by a `pointerdown`: a press resting `LONG_PRESS_MS` calls `onHold` (and vibrates where the
  * device can); `HOLD_SLOP_PX` of movement, `pointercancel` (iOS sends it once it scrolls) or an early
  * release end it as a normal press. During the press no context menu opens (Android, desktop); after a
  * hold the click of the release is swallowed, so a link or button under it does not act. Returns the
@@ -84,43 +76,6 @@ export function pressHold(
   return end;
 }
 
-/**
- * A long press on one target (`InlineTarget onHold`): spread the returned handlers on it. Besides the
- * press of `pressHold`, a `contextmenu` event (right click, Shift+F10, the menu key) calls `onHold` too,
- * the way in for a mouse and the keyboard; one that follows a touch hold is only prevented.
- */
-export function useHold({ onHold }: { onHold: () => void }) {
-  const latest = useRef(onHold);
-  useEffect(() => {
-    latest.current = onHold;
-  });
-  const stop = useRef<(() => void) | null>(null);
-  /** When the last touch hold began (`performance.now()`), 0 before any. */
-  const heldAt = useRef(0);
-  useEffect(() => () => stop.current?.(), []);
-
-  const onPointerDown = (e: ReactPointerEvent) => {
-    stop.current?.();
-    stop.current = pressHold(e, {
-      onHold: () => {
-        heldAt.current = performance.now();
-        latest.current();
-      },
-      onEnd: () => {
-        stop.current = null;
-      },
-    });
-  };
-  const onContextMenu = (e: ReactMouseEvent) => {
-    e.preventDefault();
-    // A press is running or just held: that press decides, no second `onHold`.
-    if (stop.current || (heldAt.current > 0 && performance.now() - heldAt.current < MENU_AFTER_HOLD_MS))
-      return;
-    latest.current();
-  };
-  return { onPointerDown, onContextMenu };
-}
-
 /** No context menu (Android, desktop) while a press runs. */
 function noMenu(e: Event) {
   e.preventDefault();
@@ -133,7 +88,7 @@ const CLICK_AFTER_HOLD_MS = 1000;
  * Drops the click that follows the release of a hold: the first click, until the next press begins or
  * `CLICK_AFTER_HOLD_MS` passed. WebKit can deliver that click well after the release (iOS holds it back
  * while it watches the page change; a loaded engine takes its time), and a fixed 100 ms let such a late
- * click open the meal's page behind the picker. A new press ends the swallowing, so the next tap acts.
+ * click act on what lies under the finger. A new press ends the swallowing, so the next tap acts.
  */
 function swallowClick() {
   const swallow = (e: Event) => {

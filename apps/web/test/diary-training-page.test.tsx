@@ -2,6 +2,7 @@ import { dayId, trainingKcal, uuidv7, type ExerciseEntry, type Intensity } from 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ShouldBlockFn } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { findNameTitle } from './rename';
 import { UserDb } from '@/db/dexie';
 import { logTrainings, saveTraining } from '@/db/entries';
 import { groupVersion } from '@/db/groupDraft';
@@ -146,7 +147,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     await seedPackage();
     render(<DiaryTrainingPage />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Push Day' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Push Day, Name ändern' })).toBeTruthy();
     expect(shownActivities()).toEqual(['Krafttraining entfernen', 'Laufen / Joggen entfernen']);
     // Only the open row has fields.
     expect(screen.getAllByLabelText('Dauer')).toHaveLength(1);
@@ -168,8 +169,10 @@ describe('DiaryTrainingPage', () => {
     ]);
     params.groupId = (await db.exerciseEntries.get(ids[0]!))!.groupId!;
     render(<DiaryTrainingPage />);
-    const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading.textContent).toContain('Krafttraining');
+    // The page's title in the content (`NameTitle`); the head names the kind of page.
+    const title = await findNameTitle();
+    expect(title.textContent).toContain('Krafttraining');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Eintrag bearbeiten');
   });
 
   it('drops an untouched draft when another device changed the package', async () => {
@@ -180,7 +183,7 @@ describe('DiaryTrainingPage', () => {
     // Sorted on another device: nothing the draft holds differs, but the version moved.
     await elsewhere(ids[1]!, { loggedAt: entries[1]!.loggedAt + 1000 });
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     await waitFor(async () => expect(await readTrainingGroupDraft(db, params.groupId)).toBeNull());
     expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
     expect(shownActivities()).toEqual(['Krafttraining entfernen', 'Laufen / Joggen entfernen']);
@@ -210,7 +213,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     typeMinutes('60');
     await settle();
     const kcal = trainingKcal(STRENGTH.moderate, 80, 60);
@@ -230,7 +233,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { ids } = await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     fireEvent.change(screen.getByLabelText('Notiz (optional)'), { target: { value: 'Bankdrücken' } });
     await settle();
     fireEvent.click(footer());
@@ -245,7 +248,7 @@ describe('DiaryTrainingPage', () => {
   it('marks "Standardgewicht" only at a changed activity and only without any weight', async () => {
     await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     expect(screen.queryByText('Standardgewicht')).toBeNull();
     typeMinutes('60');
     await settle();
@@ -256,7 +259,7 @@ describe('DiaryTrainingPage', () => {
     await weigh('2026-11-20', 82);
     await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     typeMinutes('60');
     await settle();
     expect(screen.queryByText('Standardgewicht')).toBeNull();
@@ -309,7 +312,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     const { templateId } = await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     typeMinutes('60');
     await settle();
     fireEvent.click(await headItem('„Push Day“ aktualisieren'));
@@ -326,7 +329,7 @@ describe('DiaryTrainingPage', () => {
     const { templateId, ids } = await seedPackage();
     render(<DiaryTrainingPage />);
     // Equal to its saved training: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     await settle();
     expect((await headItems()).map((i) => i.text)).toEqual(['Anpinnen', undefined, 'Eintrag löschen']);
     // A changed duration differs: the update and, as its own item, a new one with a name (B).
@@ -357,7 +360,7 @@ describe('DiaryTrainingPage', () => {
     await deleteRecord(db, 'exerciseTemplates', templateId);
     render(<DiaryTrainingPage />);
     // The title follows the deleted training's name.
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     fireEvent.click(await headItem('Als Training speichern'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('radio')).toBeNull();
@@ -372,7 +375,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     await seedPackage();
     const view = render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     const leave = () =>
       blocker.shouldBlockFn!({
         next: { pathname: '/', search: { date: DAY } },
@@ -391,7 +394,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     typeMinutes('60');
     await settle();
     let open!: () => void;
@@ -407,7 +410,7 @@ describe('DiaryTrainingPage', () => {
     await weigh(DAY, 80);
     await seedPackage();
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     typeMinutes('');
     await settle();
     expect(footer().disabled).toBe(true);

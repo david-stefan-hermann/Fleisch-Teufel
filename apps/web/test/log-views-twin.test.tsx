@@ -182,6 +182,31 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
     expect(menus[1]).toEqual(menus[0]);
   });
 
+  it('the head says "Eintragen", the name stands on the page ground above everything, no day line', async () => {
+    // The title is the first thing of the content: no day line (`DayNote`) above it any more.
+    const seen: { head: string; title: string; first: boolean }[] = [];
+    for (const [kind, v] of Object.entries(VIEWS)) {
+      const view = await v.render();
+      const header = await screen.findByRole('banner');
+      const name =
+        kind === 'meal'
+          ? (await sessionDb.meals.get(ids.meal))!.name
+          : (await sessionDb.exerciseTemplates.get(ids.training))!.name;
+      const title = await screen.findByRole('heading', { level: 2, name });
+      const main = screen.getByRole('main');
+      seen.push({
+        head: within(header).getByRole('heading', { level: 1 }).textContent!,
+        title: title.closest('[data-record-title]') ? 'RecordTitle' : 'other',
+        first: main.firstElementChild === title.closest('[data-record-title]'),
+      });
+      view.unmount();
+    }
+    expect(seen).toEqual([
+      { head: 'Eintragen', title: 'RecordTitle', first: true },
+      { head: 'Eintragen', title: 'RecordTitle', first: true },
+    ]);
+  });
+
   it('adding to a meal (`into`): no picker and no "Bearbeiten", the pin stays', async () => {
     render(
       <MealLogView

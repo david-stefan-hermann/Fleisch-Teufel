@@ -1,12 +1,11 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOLD_SLOP_PX, LONG_PRESS_MS } from '@/components/hold';
-import { InlineTarget } from '@/components/tappable';
+import { HOLD_SLOP_PX, LONG_PRESS_MS, pressHold } from '@/components/hold';
 
 /**
- * The app's long press (`components/hold.ts`, plan 2026-12-tagebuch-koepfe, point 5) through
- * `InlineTarget onHold`: 399 ms is a click, 400 ms a hold whose click is swallowed; 9 px of movement and
- * `pointercancel` end it; a `contextmenu` (right click, Shift+F10) calls `onHold`.
+ * The app's long press (`pressHold`, `components/hold.ts`; the photo selection runs on it): 399 ms is a
+ * click, 400 ms a hold whose click is swallowed; 9 px of movement and `pointercancel` end it; no context
+ * menu opens while it runs.
  */
 
 /** A pointer event jsdom can dispatch (it has no `PointerEvent` with these fields). */
@@ -27,9 +26,9 @@ function setup() {
   const onHold = vi.fn();
   const onClick = vi.fn();
   render(
-    <InlineTarget onHold={onHold} onClick={onClick}>
+    <button type="button" onPointerDown={(e) => void pressHold(e, { onHold })} onClick={onClick}>
       Frühstück
-    </InlineTarget>,
+    </button>,
   );
   const target = screen.getByRole('button', { name: 'Frühstück' });
   /** Press, wait `ms`, release with a click like a browser. */
@@ -55,7 +54,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('InlineTarget onHold', () => {
+describe('pressHold', () => {
   it('a press under LONG_PRESS_MS is a click', () => {
     const { onHold, onClick, press } = setup();
     press(LONG_PRESS_MS - 1);
@@ -111,28 +110,12 @@ describe('InlineTarget onHold', () => {
     expect(onHold).not.toHaveBeenCalled();
   });
 
-  it('a contextmenu calls onHold and opens no browser menu', () => {
-    const { onHold, target } = setup();
+  it('no context menu opens while a press runs', () => {
+    const { target } = setup();
+    act(() => void target.dispatchEvent(pointer('pointerdown')));
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     act(() => void target.dispatchEvent(menu));
-    expect(onHold).toHaveBeenCalledTimes(1);
     expect(menu.defaultPrevented).toBe(true);
-  });
-
-  it('the contextmenu of a touch hold gives no second onHold', () => {
-    const { onHold, target } = setup();
-    act(() => void target.dispatchEvent(pointer('pointerdown')));
-    act(() => void vi.advanceTimersByTime(LONG_PRESS_MS + 50));
-    act(() => void target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
     act(() => void target.dispatchEvent(pointer('pointerup')));
-    expect(onHold).toHaveBeenCalledTimes(1);
-  });
-
-  it('selects no text and shows no iOS callout; without onHold nothing changes', () => {
-    const { target } = setup();
-    expect(target.className).toContain('select-none');
-    expect(target.className).toContain('[-webkit-touch-callout:none]');
-    render(<InlineTarget>Mittagessen</InlineTarget>);
-    expect(screen.getByRole('button', { name: 'Mittagessen' }).className).not.toContain('select-none');
   });
 });

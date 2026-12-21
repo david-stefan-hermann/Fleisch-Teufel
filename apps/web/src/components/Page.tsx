@@ -1,5 +1,5 @@
-import { useRouter } from '@tanstack/react-router';
-import { IconBack } from '@/components/icons';
+import { Link, useRouter, type LinkProps } from '@tanstack/react-router';
+import { IconBack, IconForward } from '@/components/icons';
 import {
   createContext,
   useContext,
@@ -97,8 +97,9 @@ export function Page({
             className={cn(
               'min-w-0 flex-1 text-lg font-semibold tracking-tight',
               // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
-              // `MarqueeText` (a tap runs it once more); a title that is a control brings its own, and gets 2 px
-              // to the left for its press area, so its text starts where a plain title starts (`InlineTarget inTitle`).
+              // `MarqueeText` (a tap runs it once more); a title that is a control (the diary's date) brings
+              // its own and gets 2 px to the left for its press area. A record page names only its kind here
+              // ("Eintragen", "Meal"); the record's name stands in the content (`RecordTitle`).
               typeof title !== 'string' && '-ml-0.5 truncate pl-0.5',
             )}
           >
@@ -140,6 +141,8 @@ export function Page({
 
 const SectionTitled = createContext(false);
 
+const metaClass = 'tabular flex shrink-0 items-center gap-2 text-sm text-muted-foreground';
+
 /**
  * A card (plan K5): optional title row with `subtitle` (grey, after the title, wraps below it), `meta`
  * next to the title ("N kcal", badges, a link to the record's page) and `action` at its end. Content
@@ -151,6 +154,11 @@ const SectionTitled = createContext(false);
  * title, meta and icons never lie on each other. The action is the head cluster (`head-icons`, H6); pass
  * its icon buttons as a fragment. A head with an action is 44 px plus the top space, so
  * its icons keep their 44 px areas above the first row.
+ *
+ * `link`: the head row opens the card's page (a diary meal). `meta` and a forward arrow become the link,
+ * whose area (`after:`) covers the whole head row; the title's controls (the name's menu button) and the
+ * action stand above it, so a tap on them never reaches the link. The link carries `label` (what it
+ * opens, for screen readers and the keyboard); the rows below are no part of it.
  */
 export function Section({
   title,
@@ -160,6 +168,7 @@ export function Section({
   children,
   className,
   ref,
+  link,
   'aria-label': ariaLabel,
 }: {
   title?: ReactNode;
@@ -172,6 +181,8 @@ export function Section({
   children: ReactNode;
   className?: string;
   ref?: Ref<HTMLElement>;
+  /** The head row opens this page (`to`); `label` names the link ("Frühstück, 420 kcal"). */
+  link?: { to: LinkProps; label: string };
   /** Names a card without a title (a region for screen readers and tests). */
   'aria-label'?: string;
 }) {
@@ -192,7 +203,11 @@ export function Section({
         // centre lies 30 px from it like the end signs of the rows below. Its 44 px area keeps 8 px.
         <div
           data-section-head=""
-          className={cn('flex items-center gap-2 pt-2 pl-4', action ? 'min-h-13 pr-3' : 'min-h-12 pr-4')}
+          className={cn(
+            'flex items-center gap-2 pt-2 pl-4',
+            action ? 'min-h-13 pr-3' : 'min-h-12 pr-4',
+            link && 'relative',
+          )}
         >
           {title && (
             // 12 px between title and `meta` (`meta` holds figures and badges, never a control).
@@ -200,7 +215,13 @@ export function Section({
               {/* One line (H5): a plain title runs in `MarqueeText` when it does not fit, a title that is a
                   control (the meal card's head link, `min-w-0`) brings its own; the subtitle keeps its width
                   behind it. No `overflow-hidden` here: it would cut the hit area of a control. */}
-              <h2 className="flex min-w-0 items-baseline gap-x-1 text-base font-semibold">
+              <h2
+                className={cn(
+                  'flex min-w-0 items-baseline gap-x-1 text-base font-semibold',
+                  // Above the head link's area: a control in the title takes its own taps.
+                  link && 'relative z-10',
+                )}
+              >
                 {typeof title === 'string' ? <MarqueeText text={title} /> : title}
                 {subtitle && (
                   <>
@@ -211,20 +232,39 @@ export function Section({
                   </>
                 )}
               </h2>
-              {meta && (
-                <div
+              {link ? (
+                // Its area: the head row below the head's top space (that space stays with what stands
+                // above the card, the time of a diary meal, whose area reaches into it).
+                <Link
+                  {...link.to}
+                  aria-label={link.label}
+                  draggable={false}
                   data-section-meta=""
-                  className="tabular flex shrink-0 items-center gap-2 text-sm text-muted-foreground"
+                  className={cn(
+                    metaClass,
+                    'select-none after:absolute after:inset-x-0 after:top-2 after:bottom-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus-ring focus-visible:after:ring-inset',
+                  )}
                 >
                   {meta}
-                </div>
+                  <IconForward className="size-4 shrink-0" aria-hidden />
+                </Link>
+              ) : (
+                meta && (
+                  <div data-section-meta="" className={metaClass}>
+                    {meta}
+                  </div>
+                )
               )}
             </div>
           )}
           {/* Marks the action for the end line check (`e2e/rowEnds.ts`) and the head checks (`tapTargets.ts`);
               `head-icons` is the one head cluster (H6). */}
           {action && (
-            <div className="head-icons ml-auto" data-section-action="" data-head-cluster="">
+            <div
+              className={cn('head-icons ml-auto', link && 'relative z-10')}
+              data-section-action=""
+              data-head-cluster=""
+            >
               {action}
             </div>
           )}

@@ -11,8 +11,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 ## Saved meals
 
-- The name of a meal, a training and an own food is the page title (`NameTitle`, plan 2026-12-koepfe-ein-menue, H4):
-  a tap opens "Umbenennen" and writes the name into the draft (the form for an own food); there is no name field in
+- The name of a meal, a training and an own food is the page's title on the page ground (`NameTitle` in
+  `RecordTitle`, above the first card, it wraps); the head names the kind ("Meal", "Training", "Eigenes
+  Lebensmittel"). A tap on the name opens "Umbenennen" and writes the name into the draft (the form for an own food); there is no name field in
   the content. "Speichern" of a record without a name opens the same dialog worded "Meal speichern" / "Training
   speichern" / "Lebensmittel speichern" (`useNameAsk`, `hooks/useNameAsk.ts`); its confirm takes the name and saves,
   "Abbrechen" stores nothing. A pasted copy keeps its name and saves at once. The save of `DiscardDialog` is off for

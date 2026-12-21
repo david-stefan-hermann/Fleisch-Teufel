@@ -78,16 +78,16 @@ Where entries go is settled before the write transaction:
     sorts to its end and carries a moon.
 - **Head**: the one card head of `Section` (no box of the card's own; the training card is its twin): the name gives
   way to kcal and icons, the icons stand 4 px apart.
-- **Name, kcal and chevron** are one link to `/diary-meal?dm=` (`MealNameMenu` with `kcal`: `InlineTarget asChild`
-  around the `Link`, named „<Name>, <N> kcal“); the head has no `meta`. A press and hold anywhere on it
-  (`InlineTarget onHold`, 400 ms, 8 px of movement or a scroll end it; also a right click, Shift+F10 or the menu key)
-  opens the name picker under the link and swallows the click of the release, so the page does not open behind it;
-  the link selects no text and shows no iOS callout. The picker is anchored on a mark inside the link, named by the
-  link, and hands the focus back to it. A name too long for the header runs as `MarqueeText` (twice, each round
-  after 1 s, then cut off; inside the link without `replay`: a tap opens the page).
+- **Name and head row**: a tap on the name opens the name picker (`MealNameMenu place="card"`: the name is the
+  picker's button, an `InlineTarget` at least 44 px wide, „<Name>, Name ändern“). The rest of the head row (the room
+  beside the name, the kcal and the chevron) is the link to `/diary-meal?dm=` (`Section link`: `meta` "N kcal" and
+  the chevron are the link, named „<Name>, <N> kcal“, its area covers the head row; name and icons stand above it).
+  Only the head row: the rows below open their own pages. Holding the name does nothing special (no long press).
+  A name too long for the head runs as `MarqueeText` (twice, each round after 1 s, then cut off; no `replay`: a tap
+  opens the picker). `e2e/meal-head-tap.spec.ts` taps all three places by touch in both engines.
 - **Name picker** (`MealNameMenu`): the four standard names, own names from the synced `settings.customMealNames`, and
-  "Eigener Name". On `/diary-meal` the name in the page title is the picker's button: a plain tap opens it (the way
-  for the keyboard and screen readers, which have no long press); the relative day stands grey behind it. An empty
+  "Eigener Name". On `/diary-meal` (head title "Mahlzeit") the name stands on the page ground (`RecordTitle`, it
+  wraps) and is the picker's button as well; the relative day stands grey under it. An empty
   meal card, a meal of waiting analyses only and an emptied meal page keep the plain name (nothing to open or
   rename).
 - **Header actions** (also on `/diary-meal`): [syringe, only for bolus accounts and a meal with entries, see

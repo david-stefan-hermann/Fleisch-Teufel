@@ -3,7 +3,8 @@ import { Link } from '@tanstack/react-router';
 import { IconSteps } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { RowIcon } from '@/components/RowIcon';
-import { rowWithLinkClass } from '@/components/tappable';
+import { RowTitle } from '@/components/RowTitle';
+import { diaryRowClass } from '@/components/tappable';
 import { fmt0, fmt1 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -16,17 +17,17 @@ export const fmtKm = (m: number) => `${fmt1(m / 1000)} km`;
  */
 export function StepsRowBody({
   entry,
-  title,
+  wrap,
 }: {
   entry: ExerciseEntry;
-  /** The title, a stretched link in the diary; plain text in the day image. */
-  title?: ReactNode;
+  /** Puts the title into the row's stretched link in the diary (`RowTitle wrap`); plain in the day image. */
+  wrap?: (title: ReactNode) => ReactNode;
 }) {
   return (
     <>
       <RowIcon tone="exercise" icon={<IconSteps aria-hidden />} />
       <div className="min-w-0 flex-1">
-        <div className="tabular truncate font-medium">{title ?? stepsTitle(entry)}</div>
+        <RowTitle text={stepsTitle(entry)} still={!wrap} wrap={wrap} className="tabular font-medium" />
         <div className="tabular truncate text-xs text-muted-foreground">
           {entry.distanceM !== null ? fmtKm(entry.distanceM) : 'ohne Strecke'}
         </div>
@@ -41,19 +42,19 @@ export const stepsTitle = (entry: Pick<ExerciseEntry, 'steps'>) => `${fmt0(entry
 /** The diary's steps row: a stretched link to the steps page (fetching sits in the card header). */
 export function StepsRow({ entry }: { entry: ExerciseEntry }) {
   return (
-    <div className={cn(rowWithLinkClass, 'relative w-full select-none')}>
+    <div className={cn(diaryRowClass, 'relative w-full select-none')}>
       <StepsRowBody
         entry={entry}
-        title={
+        wrap={(title) => (
           <Link
             to="/steps/$date"
             params={{ date: entry.date }}
             draggable={false}
-            className="after:absolute after:inset-0 focus-visible:outline-none"
+            className="block min-w-0 after:absolute after:inset-0 focus-visible:outline-none"
           >
-            {stepsTitle(entry)}
+            {title}
           </Link>
-        }
+        )}
       />
     </div>
   );

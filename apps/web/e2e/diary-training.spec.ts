@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
-import { press, rename, shownName } from './rename';
+import { pageTitle, rename, shownName } from './rename';
 
 /** Registers a fresh account and leaves the onboarding (lands on the diary). */
 async function register(page: Page) {
@@ -143,7 +143,7 @@ test('a sport: search, duration wheel with an exact value, own kcal, edit, save 
   await expect(page.getByRole('button', { name: 'Eigene Sportart „lauf“ anlegen' })).toBeVisible();
   await page.getByRole('link', { name: /^Laufen \/ Joggen/ }).click();
   await expect(page).toHaveURL(/\/sport\/running\?/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Laufen / Joggen' })).toBeVisible();
+  await expect(pageTitle(page, 'Laufen / Joggen')).toBeVisible();
   const duration = page.getByLabel('Dauer', { exact: true });
   const chips = page.getByRole('group', { name: 'Dauer Laufen / Joggen schnell wählen' });
   await expect(duration).toHaveValue('30');
@@ -214,7 +214,7 @@ test('a sport: search, duration wheel with an exact value, own kcal, edit, save 
   const custom = page.getByRole('dialog', { name: 'Eigene Sportart' });
   await expect(custom.getByLabel('Name')).toHaveValue('Paddeln');
   await custom.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Paddeln' })).toBeVisible();
+  await expect(pageTitle(page, 'Paddeln')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Mittel' })).toBeDisabled();
 });
 
@@ -225,7 +225,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await page.goto('/trainings');
   await expect(page.getByText('Noch keine Trainings')).toBeVisible();
   await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Neues Training' })).toBeVisible();
+  await expect(pageTitle(page, 'Neues Training')).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
   await rename(page, 'Gym-Besuch');
@@ -235,11 +235,11 @@ test('saved trainings with several activities: editor via the search, pin, log, 
     ['dehn', /^Dehnen/],
   ] as const) {
     await page.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Zu „Gym-Besuch“ hinzufügen' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Aktivität hinzufügen' })).toBeVisible();
     await searchTraining(page, query, 'Sportart suchen');
     await page.getByRole('link', { name: sport }).click();
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Gym-Besuch' })).toBeVisible();
+    await expect(pageTitle(page, 'Gym-Besuch')).toBeVisible();
   }
   await expect(page.getByRole('button', { name: /^Krafttraining\s*30 Min/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Krafttraining entfernen' })).toBeEnabled();
@@ -270,7 +270,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await expect(page).not.toHaveURL(/diary-training/);
   const parts = page.getByRole('list', { name: 'Aktivitäten von Gym-Besuch' });
   await parts.getByRole('link', { name: /^Krafttraining/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Krafttraining' })).toBeVisible();
+  await expect(pageTitle(page, 'Krafttraining')).toBeVisible();
   // A part of a package is no saved training of its own.
   await expect.poll(() => pageMenuItems(page)).not.toContain('Als Training speichern');
   await page.getByRole('button', { name: 'Zurück' }).click();
@@ -280,7 +280,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   // A tap on the name opens the package page: a changed duration is taken over.
   await pkgTitle.click();
   await expect(page).toHaveURL(/\/diary-training\/[^/?]+\?date=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Gym-Besuch' })).toBeVisible();
+  await expect(pageTitle(page, 'Gym-Besuch')).toBeVisible();
   const apply = page.getByRole('button', { name: 'Änderungen übernehmen' });
   await expect(apply).toBeDisabled();
   await page.getByRole('textbox', { name: 'Dauer' }).fill('45');
@@ -397,7 +397,7 @@ test('the photo of a saved training: pick in the editor, save, then search, /tra
   await searchTraining(page, 'kraft', 'Sportart suchen');
   await page.getByRole('link', { name: /^Krafttraining/ }).click();
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Beintag' })).toBeVisible();
+  await expect(pageTitle(page, 'Beintag')).toBeVisible();
   await expect(editorPhoto).toBeVisible();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.getByText('„Beintag“ gespeichert', { exact: true })).toBeVisible();
@@ -469,7 +469,7 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
     await searchTraining(page, query, 'Sportart suchen');
     await page.getByRole('link', { name: sport }).click();
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Zirkel' })).toBeVisible();
+    await expect(pageTitle(page, 'Zirkel')).toBeVisible();
   }
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page).toHaveURL(/\/trainings$/);
@@ -477,7 +477,7 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await page.goto('/exercise');
   await searchTraining(page, 'zirkel');
   await page.getByRole('link', { name: /^(Angepinntes )?Training Zirkel\b/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Zirkel' })).toBeVisible();
+  await expect(pageTitle(page, 'Zirkel')).toBeVisible();
   const strength = page.getByRole('button', { name: /^Krafttraining/ });
   const stretch = page.getByRole('button', { name: /^Dehnen/ });
   await expect(stretch).toBeVisible();
@@ -490,7 +490,7 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await page.getByRole('button', { name: /^„Krafttraining.*“ weglassen$/ }).click();
   await expect(strength).toHaveCount(0);
   await expect(page.getByText(/^„Krafttraining.*“ entfernt$/)).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Zirkel' })).toBeVisible();
+  await expect(pageTitle(page, 'Zirkel')).toBeVisible();
   await expect(logTraining).toHaveText('Eintragen');
   await expect(logTraining).toBeDisabled();
   for (const sport of ['Krafttraining', 'Dehnen'])
@@ -510,12 +510,12 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await page.getByRole('link', { name: 'Zirkel', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-training\/[^/?]+\?date=/);
   await page.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Zu „Zirkel“ hinzufügen' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Aktivität hinzufügen' })).toBeVisible();
   await searchTraining(page, 'lauf', 'Sportart suchen');
   await page.getByRole('link', { name: /^Laufen/ }).click();
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
   await expect(page).toHaveURL(/\/diary-training\/[^/?]+\?date=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Zirkel' })).toBeVisible();
+  await expect(pageTitle(page, 'Zirkel')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Laufen.*Min./ })).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await expect(page.getByText('Änderungen übernommen', { exact: true })).toBeVisible();
@@ -569,13 +569,13 @@ test('add menu: weight, food (highlighted, middle), training; the food page lead
   expect(await bg(food)).not.toBe(await bg(training));
   await training.click();
   await expect(page).toHaveURL(/\/exercise/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Training eintragen' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Eintragen' })).toBeVisible();
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await sheet.getByRole('button', { name: 'Essen eintragen' }).click();
   await expect(page).toHaveURL(/\/photo\?/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Essen eintragen');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Eintragen');
   // No header icons; under the camera "Eingeben" (left) and "Suchen" (right).
   await expect(page.getByRole('banner').getByRole('link')).toHaveCount(0);
   const type = page.getByRole('button', { name: 'Eingeben' });
@@ -818,7 +818,7 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   // The row opens the editor of this entry.
   await lunch.getByRole('link', { name: 'Bowl', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-group\/.+date=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
   const apply = page.getByRole('button', { name: 'Änderungen übernehmen' });
   await expect(apply).toBeDisabled();
   await rename(page, 'Große Bowl');
@@ -830,7 +830,7 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   await expect(page).toHaveURL(/\/add\?.*into=group/);
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Zu „Große Bowl“' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hinzufügen' })).toBeVisible();
   await page.getByLabel('Menge', { exact: true }).fill('50');
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page).toHaveURL(/\/diary-group\//);
@@ -925,7 +925,9 @@ test('a diary group without a photo: "Analysieren" in its ⋯ takes a photo, the
   await pickFromPage(page, 'Analysieren', { how: 'tap' });
   const sheet = page.getByRole('dialog', { name: 'Foto aufnehmen oder wählen' });
   await sheet.locator('input[type=file]').setInputFiles('public/pwa-192x192.png');
-  await press(page, sheet.getByRole('button', { name: 'Analysieren (1 Foto)' }));
+  // A click, not a tap: the footer button has no touch behaviour of its own, and a synthetic tap on a
+  // busy machine can arrive as a long press (focus, no click), which left the sheet open in CI.
+  await sheet.getByRole('button', { name: 'Analysieren (1 Foto)' }).click();
   await expect(sheet).toHaveCount(0);
 
   // The result replaces the ingredients in the draft; the name stays; nothing is stored yet.
@@ -1357,7 +1359,7 @@ test('logged from a saved meal or training, one part is still a group: a tap ope
   await expect(lunch.getByRole('button', { name: '1 Zutat von Joghurtschale' })).toBeVisible();
   await lunch.getByRole('link', { name: 'Joghurtschale', exact: true }).tap();
   await expect(page).toHaveURL(/\/diary-group\/[^/?]+\?date=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Joghurtschale' })).toBeVisible();
+  await expect(pageTitle(page, 'Joghurtschale')).toBeVisible();
 
   // A saved training of one activity, logged.
   await page.goto('/exercise');
@@ -1367,6 +1369,8 @@ test('logged from a saved meal or training, one part is still a group: a tap ope
   const dialog = page.getByRole('dialog', { name: 'Training speichern' });
   await dialog.getByLabel('Name').fill('Abenddehnen');
   await dialog.getByRole('button', { name: 'Training speichern' }).tap();
+  // Saved before the page is left (a navigation right after the tap can drop the write).
+  await expect(page.getByText('Gespeichert als „Abenddehnen“')).toBeVisible();
   await page.goto('/exercise?tab=mine');
   // The row's name starts with its picture's "Training".
   await page.getByRole('link', { name: /Abenddehnen/ }).tap();
@@ -1376,5 +1380,5 @@ test('logged from a saved meal or training, one part is still a group: a tap ope
   await expect(page.getByRole('button', { name: '1 Aktivität · 30 Min. von Abenddehnen' })).toBeVisible();
   await page.getByRole('link', { name: 'Abenddehnen', exact: true }).tap();
   await expect(page).toHaveURL(/\/diary-training\/[^/?]+\?date=/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Abenddehnen' })).toBeVisible();
+  await expect(pageTitle(page, 'Abenddehnen')).toBeVisible();
 });

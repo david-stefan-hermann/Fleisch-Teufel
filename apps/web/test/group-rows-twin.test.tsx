@@ -1,4 +1,4 @@
-import { uuidv7, type ExerciseEntry, type FoodEntry, type ISODate } from '@ft/shared';
+import { dayId, uuidv7, type ExerciseEntry, type FoodEntry, type ISODate } from '@ft/shared';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,13 +15,14 @@ import { deleteRecord, saveRecord } from '@/db/write';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { DiaryRows } from '@/features/diary/MealCard';
 import { SortableDndContext } from '@/features/diary/DiarySortable';
+import { diaryRowClass } from '@/components/tappable';
 
 /**
  * The twin test of the two diary group rows (the owner's rule: the same kind of thing looks and behaves
  * the same). The meal group row (`MealCard`) and the training package row (`ExerciseCard`) render side
  * by side and must show the same anatomy: one link on the title to the group's page, one toggle with
  * `aria-expanded` and `aria-controls` that opens the parts list "<Noun> von <Titel>", no deleting button
- * in the opened list, the same row, toggle and part classes (76 px head, 48 px parts). Logged from a
+ * in the opened list, the same row, toggle and part classes (the one diary row `diaryRowClass`, 48 px parts). Logged from a
  * saved meal or training that exists, both show its picture in the same place (`SavedPicture`, 48 px
  * before the title; which photo comes from the one rule `groupPicture`: own photos, else the live saved
  * thing's, an empty list none), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
@@ -244,7 +245,7 @@ const TRAINING: Twin = {
   partPage: /^\/exercise-entry\//,
 };
 
-/** The group row's `li`, its title link, its toggle and its head (the 76 px row). */
+/** The group row's `li`, its title link, its toggle and its head (the one diary row, 64 px). */
 function anatomy(side: 'meal' | 'training', twin: Twin) {
   const box = screen.getByTestId(side);
   // The name is spoken first (", angepinnt" may follow).
@@ -253,7 +254,7 @@ function anatomy(side: 'meal' | 'training', twin: Twin) {
   const toggles = within(li)
     .getAllByRole('button')
     .filter((b) => b.hasAttribute('aria-expanded'));
-  const head = link.closest('.min-h-19') as HTMLElement;
+  const head = link.closest('.min-h-16') as HTMLElement;
   return { li, link, toggles, head };
 }
 
@@ -323,13 +324,15 @@ describe('the twin group rows (meal group and training package)', () => {
     expect(link.getAttribute('href')).toBe(`/diary-training/x?date=${DATE}`);
   });
 
-  it('both rows have the same head, toggle and part classes (76 px head, 48 px parts)', async () => {
+  it('both rows have the same head, toggle and part classes (the diary row, 48 px parts)', async () => {
     await renderBoth();
     const meal = anatomy('meal', MEAL);
     const pkg = anatomy('training', TRAINING);
     expect(meal.head).toBeTruthy();
     expect(classes(pkg.head)).toEqual(classes(meal.head));
-    expect(classes(pkg.head)).toContain('min-h-19');
+    // The one diary row (`diaryRowClass`): content centred, never at the top.
+    for (const c of diaryRowClass.split(' ')) expect(classes(pkg.head)).toContain(c);
+    expect(classes(pkg.head)).not.toContain('items-start');
     expect(classes(pkg.link)).toEqual(classes(meal.link));
     expect(classes(pkg.toggles[0]!)).toEqual(classes(meal.toggles[0]!));
 
@@ -458,6 +461,91 @@ describe('the twin group rows (meal group and training package)', () => {
       const list = screen.getByRole('list', { name: `${twin.noun} von ${twin.title}` });
       for (const item of within(list).getAllByRole('listitem'))
         expect(within(item).getByRole('button', { name: /^„.+“ anpinnen$/ })).toBeTruthy();
+    }
+  });
+});
+
+/**
+ * The five row kinds of the diary cards (food entry, meal group, single training, training package,
+ * steps) are one box: each row carries `diaryRowClass` (64 px, content centred, 8 px above and below)
+ * and none puts its content at the top.
+ */
+describe('the five diary row kinds carry the one diary row class', () => {
+  it('food entry, meal group, single training, package and steps', async () => {
+    const single = { ...food('s', 'Apfel'), groupId: null, groupName: null };
+    const solo = { ...training('z', 'Laufen', 'running', 30, 3), groupId: null };
+    const steps = {
+      ...training(dayId.steps(DATE), 'Schritte', 'steps', 0, 0),
+      groupId: null,
+      steps: 8000,
+      distanceM: 6000,
+    };
+    const root = createRootRoute();
+    const leaf = (path: string) => createRoute({ getParentRoute: () => root, path, component: () => path });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: '/',
+      component: () => (
+        <>
+          <div data-testid="meal">
+            <SortableDndContext>
+              <DiaryRows
+                entries={[single, food('a', 'Reis'), food('b', 'Huhn')]}
+                date={DATE}
+                meal={1}
+                mealId="m1"
+              />
+            </SortableDndContext>
+          </div>
+          <div data-testid="training">
+            <ExerciseCard
+              date={DATE}
+              exercises={[
+                steps as ExerciseEntry,
+                solo,
+                training('x', 'Krafttraining', 'strength', 45, 1),
+                training('y', 'Dehnen', 'stretching', 15, 2),
+              ]}
+              clipboard={null}
+            />
+          </div>
+        </>
+      ),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        page,
+        leaf('/diary-group/$groupId'),
+        leaf('/diary-training/$groupId'),
+        leaf('/entry/$entryId'),
+        leaf('/exercise-entry/$entryId'),
+        leaf('/steps/$date'),
+        leaf('/quick-add'),
+        leaf('/exercise'),
+      ]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(<RouterProvider router={router} />);
+    await router.load();
+    const meal = screen.getByTestId('meal');
+    const train = screen.getByTestId('training');
+    const rowOf = (link: HTMLElement) => {
+      // The row is the link itself (a single entry) or the box around its stretched link.
+      const row = link.classList.contains('min-h-16') ? link : (link.closest('.min-h-16') as HTMLElement);
+      expect(row).toBeTruthy();
+      return row;
+    };
+    const rows = {
+      entry: rowOf(await within(meal).findByRole('link', { name: /^Apfel/ })),
+      group: rowOf(within(meal).getByRole('link', { name: /^Bowl/ })),
+      training: rowOf(await within(train).findByRole('link', { name: /^Laufen/ })),
+      package: rowOf(within(train).getByRole('link', { name: /^Krafttraining · Dehnen/ })),
+      steps: rowOf(within(train).getByRole('link', { name: /Schritte$/ })),
+    };
+    for (const [kind, row] of Object.entries(rows)) {
+      for (const c of diaryRowClass.split(' ')) expect(classes(row), `${kind}: ${c}`).toContain(c);
+      expect(classes(row), kind).not.toContain('items-start');
+      expect(row.className, kind).not.toMatch(/\bmin-h-(14|19)\b/);
     }
   });
 });

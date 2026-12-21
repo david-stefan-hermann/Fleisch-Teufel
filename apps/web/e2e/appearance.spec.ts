@@ -137,7 +137,7 @@ test('devil pattern: behind every page, strong on the login, none while the came
   expect(mask).toContain('muster-kachel');
 
   await page.goto('/photo');
-  await expect(page.getByRole('heading', { level: 1, name: 'Essen eintragen' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Eintragen' })).toBeVisible();
   await expect(page.locator('.page-pattern')).toHaveCount(0);
 });
 

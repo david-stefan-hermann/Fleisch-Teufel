@@ -65,8 +65,13 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   its name; its own `groupName` stands before the meal name. A package has no photos of its own, so its live saved
   training's photo always stands in (`SavedPicture kind="training"` in the same place, the dumbbell without one); a
   single training logged from a saved training that still exists shows it the same way.
-- The group row is a stretched link to the group editor; only "N Zutaten ⌄" (its own button above the link, its tap
-  area from that line to the row's bottom, at least 72 px wide) expands the items. The open state lasts for the session
+- Every row of the meal card and the training card (food entry, meal group, single training, package, steps, a
+  waiting analysis) is the one diary row (`diaryRowClass`, `components/tappable.tsx`): 64 px, content centred, 8 px
+  above and below the tallest content (a 48 px picture, the kcal column with macros and bar). `e2e/row-boxes.spec.ts`
+  measures it on the seeded diary, `test/group-rows-twin.test.tsx` holds the class on all five kinds.
+- The group row is a stretched link to the group editor; only "N Zutaten ⌄" (its own button above the link, its box 4
+  px above its words, its tap area 12 px beyond the box down to the row's bottom, at least 72 px wide) expands the
+  items. The open state lasts for the session
   (`lib/expandedGroups.ts`, `sessionStorage`): it survives a visit to an entry, a fresh start begins closed.
 - How rows show protein, carbs and fat follows the appearance setting `ft.diaryMacros`
   ([`appearance.md`](appearance.md)).
@@ -121,8 +126,9 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 `/diary-group/$groupId?date=` (`features/diary/DiaryGroupPage.tsx`) changes only these entries, never the saved
 meal, except through its save item.
 
-- Title: the group's name as `NameTitle` (a tap opens "Umbenennen"; the name goes into the draft, stored with
-  "Änderungen übernehmen"; no name field in the content).
+- Head title "Eintrag bearbeiten" (the kind of page, as on an entry's page). The group's name stands on the page
+  ground above the first card as `NameTitle` (a tap opens "Umbenennen"; the name goes into the draft, stored with
+  "Änderungen übernehmen"; no name field).
 - Head: one ⋯ (`HeadMenu`) [Wiederherstellen, Analysieren or Neu analysieren, save, Anpinnen, separator, "Eintrag
   löschen"], the
   order of the package page; no meal picker (the group stays in its diary meal; moving is the diary's drag). The
@@ -167,7 +173,7 @@ meal, except through its save item.
 - A logged training package has the same editor for its activities: `/diary-training/$groupId?date=`
   (`features/diary/DiaryTrainingPage.tsx`, [`trainings.md`](trainings.md)); the same loading, draft, conflict, head
   (one ⋯: save, pin, red delete; `test/group-pages-pins.test.tsx` holds the order), footer, toasts and discard dialog, with `TrainingRow`s instead of ingredient cards and
-  without photos and nutrients. Its title is `NameTitle` too: the package's own name (`exerciseEntries.groupName`)
+  without photos and nutrients. Its head reads "Eintrag bearbeiten" and its name is `NameTitle` on the page ground too: the package's own name (`exerciseEntries.groupName`)
   goes into the draft and onto every entry with "Änderungen übernehmen"; null (also when the typed name equals the
   default) shows the saved training's name, without one the sports (`packageName` in `db/trainingGroupDraft.ts`).
 

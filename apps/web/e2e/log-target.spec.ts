@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addFoodTo } from './headMenu';
-import { nameTitle } from './rename';
+import { nameTitle, pageTitle } from './rename';
 
 /*
  * The target diary meal stands in the head of every page that logs food (plans
@@ -116,7 +116,7 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await pick(page, 'Frühstück');
   await page.getByRole('tab', { name: 'Eigene' }).tap();
   await page.getByRole('link', { name: /Bowl/ }).tap();
-  await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
   await expect(picker(page)).toContainText('Frühstück');
   await expectPickerBeforeMenu(page);
   await expect(page.getByRole('combobox')).toHaveCount(0);

@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { DayNote } from '@/components/DayNote';
+import { RecordTitle } from '@/components/RecordTitle';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { Page, Section } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
@@ -198,7 +198,8 @@ function TrainingLogForm({
 
   return (
     <Page
-      title={template.name}
+      title="Eintragen"
+      docTitle={template.name}
       back
       withTabBar={false}
       actions={
@@ -227,7 +228,7 @@ function TrainingLogForm({
         </Button>
       }
     >
-      <DayNote date={date} />
+      <RecordTitle name={template.name} />
       <UsageMeta stats={stats} today={today} />
       {conflict && <ConflictBanner logging onReload={reload} onKeep={keepChoices} />}
       {template.photoId && (

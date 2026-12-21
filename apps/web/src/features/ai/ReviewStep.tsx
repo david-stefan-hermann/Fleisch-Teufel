@@ -22,7 +22,6 @@ import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
-import { DayNote } from '@/components/DayNote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
@@ -276,15 +275,7 @@ export function ResultEditor({
 
   return (
     <Page
-      title={
-        // The dish name (H4-c): a tap renames the review's draft, as the group page renames its draft.
-        <NameTitle
-          name={mealName}
-          empty="Foto-Meal"
-          maxLength={120}
-          onRename={(next) => commit({ ...draft, mealName: next })}
-        />
-      }
+      title="Eintragen"
       docTitle={name}
       back
       onBack={onClose}
@@ -338,7 +329,13 @@ export function ResultEditor({
         </>
       }
     >
-      <DayNote date={item.date} />
+      {/* The dish name (H4-c): a tap renames the review's draft, as the group page renames its draft. */}
+      <NameTitle
+        name={mealName}
+        empty="Foto-Meal"
+        maxLength={120}
+        onRename={(next) => commit({ ...draft, mealName: next })}
+      />
       <div className="mb-4 grid gap-1.5">
         <PhotoStrip
           photos={(photos ?? []).map((p) => ({

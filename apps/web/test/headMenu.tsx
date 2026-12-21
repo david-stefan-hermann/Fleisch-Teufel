@@ -67,7 +67,7 @@ export function headControls(): string[] {
   return (
     within(screen.getByRole('banner'))
       .queryAllByRole('button')
-      // The back button and the title (a `NameTitle` is a target inside the h1) are no head controls.
+      // The back button and a title that is a target (the diary's date inside the h1) are no head controls.
       .filter((b) => b.getAttribute('aria-label') !== 'Zurück' && !b.closest('h1'))
       .map((b) => {
         const label = b.getAttribute('aria-label') ?? b.textContent ?? '';

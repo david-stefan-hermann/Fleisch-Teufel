@@ -19,9 +19,7 @@ import { useDb } from '@/app/session';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { pinKey, type PinIndex } from '@/db/pins';
-import { readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
-import { trainingGroupEntries } from '@/db/trainingGroupDraft';
-import { trainingGroupTitle } from '@/features/diary/ExerciseCard';
+import { startNewTraining } from '@/db/trainingDraft';
 import {
   compareSuggestions,
   trainingHistory,
@@ -63,11 +61,12 @@ type Row =
 type TrainingValuesLike = Pick<TrainingValues, 'minutes' | 'intensity'>;
 
 /**
- * "Training eintragen" (`/exercise`): one search for sports and saved trainings, like the food
+ * The training search (`/exercise`, head "Eintragen", with `into` "Aktivität hinzufügen" like "Zutat
+ * hinzufügen" of the food search): one search for sports and saved trainings, like the food
  * search (`/add`): tabs "Häufig · Kürzlich · Eigene" with the same mechanics (from two characters the
  * text searches everything and no tab is active; a tap on a tab filters the text there and shows an
  * x; a tap on the active tab searches everything again). "Häufig" ends with every sport A to Z. A tap
- * on a row opens the sport page or "Training eintragen" of the saved training. With
+ * on a row opens the sport page or the log view ("Eintragen") of the saved training. With
  * `into=training:<id>` (the editor's "Aktivität hinzufügen") or `into=tgroup:<id>` (the same on the
  * page of a logged package) only sports are listed.
  *
@@ -82,30 +81,7 @@ export function TrainingSearchPage() {
   const db = useDb();
   const { date } = search;
   const into = trainingTarget(search.into);
-  const intoId = into?.kind === 'training' ? into.templateId : null;
-  const intoGroup = into?.kind === 'trainingGroup' ? into.groupId : null;
   const sportsOnly = into !== null;
-  const target = useLiveQuery(
-    async () => (intoId ? ((await db.exerciseTemplates.get(intoId)) ?? null) : null),
-    [db, intoId],
-  );
-  // A new training has only its draft (and maybe already a name there).
-  const targetDraftName = useLiveQuery(
-    async () => (intoId ? (await readTrainingDraft(db, intoId))?.name : null),
-    [db, intoId],
-  );
-  // A logged package is called like its page: its own name, else its saved training's current name, else its sports.
-  const targetGroupTitle = useLiveQuery(async () => {
-    if (!intoGroup) return null;
-    const entries = await trainingGroupEntries(db, intoGroup, date);
-    const templateId = entries[0]?.templateId ?? null;
-    const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
-    return trainingGroupTitle(
-      templateId,
-      entries,
-      template ? new Map([[template.id, template.name]]) : undefined,
-    );
-  }, [db, intoGroup, date]);
   const tab = TABS.find((t) => t.id === search.tab)?.id ?? DEFAULT_TAB;
   const [query, setQuery] = useState(search.q ?? '');
   const q = useDebounced(query.trim(), 150);
@@ -171,7 +147,6 @@ export function TrainingSearchPage() {
       : normalize(r.type.name).includes(normalize(q));
   const shown = (list: Row[]) => (typing ? list.filter(matches) : list);
 
-  const targetName = (intoGroup ? targetGroupTitle : target?.name || targetDraftName) || 'Training';
   const custom = rows?.own ?? [];
   const createRow = typing && (
     <DashedAddButton className="mb-4" onClick={() => setCustomName(q)}>
@@ -229,7 +204,7 @@ export function TrainingSearchPage() {
 
   return (
     <Page
-      title={into ? `Zu „${targetName}“ hinzufügen` : 'Training eintragen'}
+      title={into ? 'Aktivität hinzufügen' : 'Eintragen'}
       back
       withTabBar={false}
       headerExtra={

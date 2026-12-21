@@ -45,7 +45,7 @@ import {
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Section } from '@/components/Page';
-import { liftedRowClass, rowClass } from '@/components/tappable';
+import { liftedRowClass, diaryRowClass } from '@/components/tappable';
 import { DiaryRowBody } from './MealCard';
 import { sortAnnouncements } from './DiarySortable';
 
@@ -197,7 +197,7 @@ function DragPreview({ row }: { row: DragRowData }) {
       <Section
         className={cn(liftedRowClass, 'mb-0 cursor-grabbing border-primary/40 ring-1 ring-primary/20')}
       >
-        <div className={rowClass}>
+        <div className={diaryRowClass}>
           <DiaryRowBody name={row.name} still detail={row.detail} nutrients={row.nutrients} />
         </div>
       </Section>

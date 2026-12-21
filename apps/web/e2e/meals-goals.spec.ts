@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pasteInto, pickFromHead, pickFromPage } from './headMenu';
-import { nameTitle, rename, shownName } from './rename';
+import { nameTitle, pageTitle, rename, shownName } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -146,7 +146,8 @@ test('day overview: "Nährstoffe" swaps the target bars for the nutrient overvie
   // The meal header opens the meal's own page: overview with "Summe" and its entries.
   await page.getByRole('link', { name: /^Frühstück/ }).click();
   await expect(page).toHaveURL(/\/diary-meal\?.*meal=0/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Frühstück');
+  await expect(page.getByRole('heading', { level: 1, name: 'Mahlzeit' })).toBeVisible();
+  await expect(pageTitle(page, 'Frühstück')).toBeVisible();
   await expect(page.getByText('Summe')).toBeVisible();
   const kcal = page.getByRole('button', { name: /Anteil am Tagesziel/ });
   await kcal.click();
@@ -168,7 +169,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
 
   await page.goto('/meals');
   await page.getByRole('link', { name: /Mein Frühstück/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Mein Frühstück' })).toBeVisible();
+  await expect(pageTitle(page, 'Mein Frühstück')).toBeVisible();
   const mealUrl = page.url();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   // Nothing changed yet: nothing to save, and leaving does not ask.
@@ -237,7 +238,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
   await page.locator('input[type=file]').nth(1).setInputFiles('public/pwa-192x192.png');
   await expect(page.getByRole('img', { name: 'Foto von Mein Frühstück' })).toBeVisible();
   await rename(page, 'Porridge');
-  await expect(page.getByRole('heading', { level: 1, name: 'Porridge' })).toBeVisible();
+  await expect(pageTitle(page, 'Porridge')).toBeVisible();
 
   // Nothing reached the server so far.
   const serverMeal = () =>
@@ -300,7 +301,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
 
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
   // Read-only ingredients: the head has the meal picker and a ⋯ with "Bearbeiten" and the pin, no delete.
   await expect(page.getByRole('banner').getByRole('button', { name: /^Mahlzeit: / })).toBeVisible();
   await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Anpinnen']);
@@ -424,7 +425,7 @@ test('X lässt eine Zutat weg, Rückgängig holt sie zurück', async ({ page }) 
   await page.getByRole('button', { name: '„Joghurt“ weglassen' }).click();
   await expect(page.getByText('„Joghurt“ entfernt')).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Joghurt|Honig)/ })).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Bowl' })).toBeVisible();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
   await expect(logButton).toHaveText('Eintragen');
   await expect(logButton).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Nährwerte' })).toHaveCount(0);
@@ -488,7 +489,7 @@ test('AI result shows the photo, takes extra ingredients and becomes a meal with
           .match(/name="text"\r\n\r\n([^\r]*)/)?.[1] ?? '';
   });
   await page.goto('/photo?meal=1');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Essen eintragen');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Eintragen');
   await expect(page.getByRole('button', { name: 'Mahlzeit: Mittagessen' })).toBeVisible();
   // A picked gallery photo (no barcode in it) shows a preview first; nothing goes to the AI yet.
   await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
@@ -634,6 +635,16 @@ test('AI result logged without saving becomes a named group without a saved meal
   // "Offene Analysen" is closed by default, with the number in its title; the state is kept per device.
   const open = page.getByRole('button', { name: 'Offene Analysen (1)' });
   await expect(open).toHaveAttribute('aria-expanded', 'false');
+  // The camera, "Eingeben · Suchen" and "Offene Analysen" are blocks of the page with one gap between them.
+  const gaps = await page.locator('[data-log-ways]').evaluate((ways) => {
+    const box = ways.getBoundingClientRect();
+    return {
+      above: box.top - ways.previousElementSibling!.getBoundingClientRect().bottom,
+      below: ways.nextElementSibling!.getBoundingClientRect().top - box.bottom,
+    };
+  });
+  expect(gaps.above).toBeGreaterThan(8);
+  expect(Math.abs(gaps.above - gaps.below)).toBeLessThanOrEqual(1);
   await expect(page.getByRole('button', { name: /Lebensmittel erkannt/ })).toHaveCount(0);
   await open.click();
   await expect(open).toHaveAttribute('aria-expanded', 'true');

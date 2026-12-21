@@ -9,14 +9,13 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Clipboard, TrainingClipboard } from '@/db/clipboard';
 import { readDay } from '@/db/diaryMeals';
 import { UserDb } from '@/db/dexie';
 import { saveRecord } from '@/db/write';
-import { LONG_PRESS_MS } from '@/components/hold';
 import { DiaryDnd } from '@/features/diary/DiaryDnd';
 import { DiaryMealPage } from '@/features/diary/DiaryMealPage';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
@@ -232,14 +231,6 @@ describe('diary card heads', () => {
   });
 });
 
-/** A pointer event jsdom can dispatch (as in `hold.test.tsx`). */
-function pointer(type: string) {
-  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 0 });
-  Object.defineProperty(e, 'pointerId', { value: 1 });
-  Object.defineProperty(e, 'isPrimary', { value: true });
-  return e;
-}
-
 /** The meal card on `/` and the meal's page on `/diary-meal` in one router. */
 async function renderWithPage(path = '/') {
   await saveRecord(sessionDb, 'foodEntries', {
@@ -301,7 +292,7 @@ async function renderWithPage(path = '/') {
 }
 
 describe('the meal name (plan point 5)', () => {
-  it('card: name, kcal and chevron are one link to the meal page; the head has no meta of its own', async () => {
+  it('card: the name is the picker button, the rest of the head row is the link to the meal page', async () => {
     const { meal } = await renderWithPage();
     const link = await screen.findByRole('link', { name: `${meal.name}, 320 kcal` });
     const href = new URL(link.getAttribute('href')!, 'http://x');
@@ -311,26 +302,28 @@ describe('the meal name (plan point 5)', () => {
       meal: String(meal.slot),
       dm: meal.id,
     });
-    expect(link.textContent).toContain(meal.name);
+    // The link shows kcal and the chevron and covers the head row (`after:` below the head's top space); the name is no part of it.
     expect(link.textContent).toContain('320 kcal');
+    expect(link.textContent).not.toContain(meal.name);
     expect(link.querySelector('svg')).toBeTruthy();
+    expect(link.className).toContain('after:bottom-0');
     const head = link.closest('[data-section-head]')!;
-    expect(head.querySelector('h2')?.contains(link)).toBe(true);
-    expect(head.querySelector('[data-section-meta]')).toBeNull();
-    // Selects no text and shows no iOS callout while pressed.
-    expect(link.className).toContain('select-none');
-    expect(link.className).toContain('[-webkit-touch-callout:none]');
+    expect(head.className).toContain('relative');
+    const name = within(head as HTMLElement).getByRole('button', { name: `${meal.name}, Name ändern` });
+    // No control inside another: the name button is not in the link, the link not in the button.
+    expect(link.contains(name)).toBe(false);
+    expect(name.contains(link)).toBe(false);
+    // The name and the action stand above the link's area.
+    expect(name.closest('h2')!.className).toContain('z-10');
+    expect(head.querySelector('[data-section-action]')!.className).toContain('z-10');
+    // Only the head row: no row below is inside the link.
+    expect(link.closest('section')!.querySelectorAll('a[href^="/diary-meal"]')).toHaveLength(1);
   });
 
-  it('card: a tap opens the page, a hold opens the name picker and the page stays', async () => {
+  it('card: a tap on the name opens the name picker and the page stays; a tap on the link opens the page', async () => {
     const { router, meal } = await renderWithPage();
-    const link = await screen.findByRole('link', { name: `${meal.name}, 320 kcal` });
-    act(() => void link.dispatchEvent(pointer('pointerdown')));
-    await act(() => new Promise((r) => setTimeout(r, LONG_PRESS_MS + 50)));
-    act(() => {
-      link.dispatchEvent(pointer('pointerup'));
-      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
-    });
+    const name = await screen.findByRole('button', { name: `${meal.name}, Name ändern` });
+    fireEvent.pointerDown(name, { button: 0, ctrlKey: false });
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitemcheckbox', { name: 'Frühstück' })).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: 'Eigener Name' })).toBeTruthy();
@@ -339,21 +332,25 @@ describe('the meal name (plan point 5)', () => {
     fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Mittagessen' }));
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]?.name).toBe('Mittagessen'));
 
-    // A short tap is a plain link.
     fireEvent.click(screen.getByRole('link', { name: /, 320 kcal$/ }), { button: 0 });
     await waitFor(() => expect(router.state.location.pathname).toBe('/diary-meal'));
   });
 
-  it('card: a right click or the menu key (contextmenu) opens the picker too', async () => {
+  it('card: no long press any more (the name holds nothing special)', async () => {
     const { meal } = await renderWithPage();
-    const link = await screen.findByRole('link', { name: `${meal.name}, 320 kcal` });
-    fireEvent.contextMenu(link);
-    expect(await screen.findByRole('menu')).toBeTruthy();
+    const name = await screen.findByRole('button', { name: `${meal.name}, Name ändern` });
+    expect(name.hasAttribute('data-hold')).toBe(false);
+    const link = screen.getByRole('link', { name: `${meal.name}, 320 kcal` });
+    expect(link.hasAttribute('data-hold')).toBe(false);
   });
 
-  it('page: a plain tap on the name opens the same picker', async () => {
+  it('page: a plain tap on the name in the content opens the same picker; the head names the kind', async () => {
     const { meal } = await renderWithPage('page');
     const name = await screen.findByRole('button', { name: `${meal.name}, Name ändern` });
+    expect(name.closest('[data-record-title]')).toBeTruthy();
+    expect(within(screen.getByRole('banner')).getByRole('heading', { level: 1 }).textContent).toBe(
+      'Mahlzeit',
+    );
     fireEvent.pointerDown(name, { button: 0, ctrlKey: false });
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByRole('menuitemcheckbox', { name: 'Frühstück' })).toBeTruthy();

@@ -221,7 +221,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     params = { groupId };
     search = { date: DAY };
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     // A change first, so the blocker would stop any other way.
     fireEvent.change(screen.getByLabelText('Dauer'), { target: { value: '60' } });
     await settle();
@@ -237,7 +237,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     expect(navigate).toHaveBeenCalledWith({ to: '/exercise', search: { date: DAY, into } });
   });
 
-  it('titles the search after the package and lists only sports', async () => {
+  it('titles the search "Aktivität hinzufügen" and lists only sports', async () => {
     const { groupId } = await seedPackage();
     await saveTraining(db, {
       name: 'Beine',
@@ -247,7 +247,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     });
     search = { date: DAY, into: `tgroup:${groupId}` };
     render(<TrainingSearchPage />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Zu „Push Day“ hinzufügen' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Aktivität hinzufügen' })).toBeTruthy();
     // The sports are listed once the search read the device (slow when the whole suite runs at once);
     // then the saved training would have shown too.
     expect((await screen.findAllByText('Radfahren', {}, { timeout: 5000 })).length).toBeGreaterThan(0);
@@ -278,7 +278,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     params = { groupId };
     search = { date: DAY };
     render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     expect(openRow()).toContain('Radfahren');
     expect(footer('Änderungen übernehmen').disabled).toBe(false);
     expect(blocker.shouldBlockFn!({ next: { pathname: '/', search: {} } } as never)).toBe(true);
@@ -301,7 +301,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
     params = { groupId };
     search = { date: DAY };
     const view = render(<DiaryTrainingPage />);
-    await screen.findByRole('heading', { level: 1, name: 'Push Day' });
+    await screen.findByRole('button', { name: 'Push Day, Name ändern' });
     blocker.status = 'blocked';
     view.rerender(<DiaryTrainingPage />);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Verwerfen' }));

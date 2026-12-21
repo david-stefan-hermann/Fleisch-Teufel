@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { pageMenuItems, pasteInto, pickFromPage } from './headMenu';
-import { nameTitle, saveNamed } from './rename';
+import { nameTitle, pageTitle, saveNamed } from './rename';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -144,7 +144,7 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   // "Neues Meal": nothing to save until it has an ingredient; "Speichern" then asks for the name.
   await page.goto('/meals');
   await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Neues Meal' })).toBeVisible();
+  await expect(pageTitle(page, 'Neues Meal')).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
   // A new meal has nothing to pin or delete: no ⋯.

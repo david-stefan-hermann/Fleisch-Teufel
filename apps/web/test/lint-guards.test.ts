@@ -182,17 +182,25 @@ describe('one group row', () => {
     expect(await errors(code, LIBRARY)).toEqual([]);
   });
 
-  it('each diary row takes only the row class it needs', async () => {
+  it('each diary row takes only the one diary row class', async () => {
     const helper = (name: string) =>
       `import { ${name} } from '@/components/tappable';\nexport const c = ${name};\n`;
     const TAPPABLE_HELPERS = /Use the component: ItemRow/;
     const refused = async (name: string, file: string) =>
       (await errors(helper(name), `apps/web/src/features/${file}`)).some((m) => TAPPABLE_HELPERS.test(m));
-    expect(await refused('rowClass', 'diary/ExerciseCard.tsx')).toBe(false);
-    expect(await refused('rowWithLinkClass', 'diary/ExerciseCard.tsx')).toBe(true);
-    expect(await refused('rowWithLinkClass', 'diary/MealCard.tsx')).toBe(true);
-    expect(await refused('rowWithLinkClass', 'steps/StepsRow.tsx')).toBe(false);
-    expect(await refused('rowClass', 'steps/StepsRow.tsx')).toBe(true);
+    for (const file of [
+      'diary/ExerciseCard.tsx',
+      'diary/MealCard.tsx',
+      'diary/DiaryDnd.tsx',
+      'diary/share/DayShareImage.tsx',
+      'diary/PendingAnalysisRow.tsx',
+      'steps/StepsRow.tsx',
+    ]) {
+      expect(await refused('diaryRowClass', file), file).toBe(false);
+      expect(await refused('rowClass', file), file).toBe(true);
+      expect(await refused('rowWithLinkClass', file), file).toBe(true);
+    }
+    expect(await refused('diaryRowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
     expect(await refused('rowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
   });
 });
@@ -265,7 +273,7 @@ describe('the head cluster (plan 2026-12-koepfe-ein-menue, H6)', () => {
   const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
   it('Page, Section and DialogHeader draw their action box as the one head cluster', () => {
     const page = read('apps/web/src/components/Page.tsx');
-    expect(page.match(/className="head-icons[^"]*"/g)).toHaveLength(2);
+    expect(page.match(/className="head-icons[^"]*"|cn\('head-icons[^']*'/g)).toHaveLength(2);
     expect(page.match(/data-head-cluster=""/g)).toHaveLength(2);
     const dialog = read('apps/web/src/components/ui/dialog.tsx');
     expect(dialog).toMatch(/className="head-icons[^"]*" data-head-action="" data-head-cluster=""/);

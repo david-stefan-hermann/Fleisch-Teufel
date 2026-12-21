@@ -16,7 +16,7 @@ import { Link, type LinkProps } from '@tanstack/react-router';
 import { IconBolus, IconCamera, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
-import { DashedAddButton, rowClass } from '@/components/tappable';
+import { DashedAddButton, diaryRowClass } from '@/components/tappable';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
@@ -43,7 +43,7 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAppearance } from '@/lib/appearance';
 import { useRememberLogStart } from '@/lib/logFlow';
-import { fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
+import { fmt0, fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MacroSummary } from './MacroSummary';
@@ -80,8 +80,9 @@ export function useStartLogging(date: ISODate) {
 }
 
 /**
- * A meal of the day: its time above the card, then the head (name, kcal and chevron as one link to the
- * meal's page, a press and hold on it opens the name picker; actions), entries and waiting analyses.
+ * A meal of the day: its time above the card, then the head (a tap on the name opens the name picker,
+ * the rest of the head row, with kcal and chevron, opens the meal's page; actions), entries and waiting
+ * analyses.
  */
 export function MealCard({
   meal,
@@ -108,9 +109,19 @@ export function MealCard({
           'mb-0 transition-[box-shadow,background-color] motion-reduce:transition-none',
           dropOver && 'bg-primary/5 ring-2 ring-primary/60',
         )}
-        // One link to the meal's page (name, kcal, chevron); a press and hold opens the name picker. A meal
-        // of waiting analyses only has no record yet that could be opened or take a name.
-        title={entries.length > 0 ? <MealNameMenu meal={meal} kcal={kcal} /> : <MarqueeText text={name} />}
+        // A tap on the name opens the name picker; the rest of the head row (kcal and chevron, the room
+        // between) is the link to the meal's page. A meal of waiting analyses only has no record yet that
+        // could be opened or take a name.
+        title={entries.length > 0 ? <MealNameMenu meal={meal} place="card" /> : <MarqueeText text={name} />}
+        meta={entries.length > 0 && `${fmt0(kcal)} kcal`}
+        link={
+          entries.length > 0
+            ? {
+                to: { to: '/diary-meal', search: { date, meal: slot, dm: id } },
+                label: `${name}, ${fmt0(kcal)} kcal`,
+              }
+            : undefined
+        }
         // [syringe] [⋯]: the bolus is a sign beside the one menu, whose first item is "Essen eintragen".
         action={
           <>
@@ -582,7 +593,7 @@ function EntryRow({
   const { dragging } = useDiaryDrag();
   return (
     <SwipeRow {...entrySwipe(db, e, dragging, pin)}>
-      <Link {...entryLink(e, date, meal)} className={cn(rowClass, 'select-none')} draggable={false}>
+      <Link {...entryLink(e, date, meal)} className={cn(diaryRowClass, 'select-none')} draggable={false}>
         <EntryRowBody entry={e} pinned={pin?.pinned} />
       </Link>
     </SwipeRow>

@@ -279,20 +279,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
 
   return (
     <Page
-      title={
-        <NameTitle
-          name={name}
-          empty="Neues Lebensmittel"
-          maxLength={200}
-          placeholder="z. B. Omas Apfelkuchen…"
-          {...nameAsk.title}
-          onRename={async (next) => {
-            setName(next);
-            // "Speichern" asked for the name: it saves now, with the name just given.
-            if (nameAsk.asking) await run(() => save(next), 'save');
-          }}
-        />
-      }
+      title="Eigenes Lebensmittel"
       docTitle={title}
       back="/custom-foods"
       withTabBar={false}
@@ -334,6 +321,19 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         )
       }
     >
+      <NameTitle
+        name={name}
+        empty="Neues Lebensmittel"
+        maxLength={200}
+        placeholder="z. B. Omas Apfelkuchen…"
+        {...nameAsk.title}
+        onRename={async (next) => {
+          setName(next);
+          // "Speichern" asked for the name: it saves now, with the name just given.
+          if (nameAsk.asking) await run(() => save(next), 'save');
+        }}
+      />
+
       <form
         id="custom-food"
         noValidate

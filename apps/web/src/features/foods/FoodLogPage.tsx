@@ -14,7 +14,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
-import { DayNote } from '@/components/DayNote';
 import { Footnote } from '@/components/Footnote';
 import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
@@ -39,7 +38,7 @@ import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
-import { addItemToGroupDraft, groupEntries, groupName, readGroupDraft } from '@/db/groupDraft';
+import { addItemToGroupDraft } from '@/db/groupDraft';
 import { entryPin, foodPin } from '@/db/pins';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { findFood, rememberFood, userPortions, type FoodMiss } from '@/foods/foodService';
@@ -47,7 +46,6 @@ import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
-import { today } from '@/lib/day';
 import { goBackOr } from '@/lib/history';
 import { formatInto, openTarget, parseFoodInto, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
@@ -217,17 +215,6 @@ function FoodLogEditor({
   const navigate = useNavigate();
   const router = useRouter();
   const returnToDiary = useReturnToDiary();
-  // Name of the target in the title: the saved meal, or the diary group being edited.
-  const targetName = useLiveQuery(async () => {
-    if (into?.kind === 'meal') return (await db.meals.get(into.mealId))?.name ?? null;
-    if (into?.kind === 'group') {
-      const draft = await readGroupDraft(db, into.groupId);
-      if (draft) return draft.name.trim() || null;
-      const entries = await groupEntries(db, into.groupId, defaultDate ?? today());
-      return entries.length ? groupName(db, entries) : null;
-    }
-    return null;
-  }, [db, into?.kind, into?.kind === 'meal' ? into.mealId : into?.kind === 'group' ? into.groupId : null]);
   const goals = useGoals();
   const portions = useMemo(() => portionsFor(food, customPortions), [food, customPortions]);
   const date = entry?.date ?? defaultDate ?? todayNow;
@@ -342,15 +329,9 @@ function FoodLogEditor({
 
   return (
     <Page
-      title={
-        entry
-          ? 'Eintrag bearbeiten'
-          : into
-            ? into.kind === 'ai'
-              ? 'Zur Foto-Analyse'
-              : `Zu „${targetName ?? 'Meal'}“`
-            : 'Eintragen'
-      }
+      // The kind of page, as its footer words it; the name stands in the content (`RecordTitle`).
+      title={entry ? 'Eintrag bearbeiten' : into ? 'Hinzufügen' : 'Eintragen'}
+      docTitle={food.name}
       back
       withTabBar={false}
       footer={
@@ -411,11 +392,9 @@ function FoodLogEditor({
         </>
       }
     >
-      {/* The day this goes to (or the entry is on) when it is not today; an ingredient has no day. */}
-      {!into && <DayNote date={entry?.date ?? date} />}
       <RecordTitle
         name={food.name}
-        brand={food.brand}
+        detail={food.brand}
         source={
           <Badge variant="secondary">
             {food.source === 'bls' ? 'BLS 4.0' : food.source === 'off' ? 'Open Food Facts' : 'Eigenes'}

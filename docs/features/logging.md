@@ -1,6 +1,6 @@
 # Logging food: the add menu, the food page, quick entry, the camera and search targets
 
-Food is logged from one page, "Essen eintragen" (`/photo`): a camera for plate photos and barcodes, with buttons to
+Food is logged from one page, the camera page (`/photo`, head "Eintragen" like every logging page): a camera for plate photos and barcodes, with buttons to
 type values ("Eingeben") or search ("Suchen"). The tab bar's "+" opens a sheet that decides day and meal; "Essen
 eintragen" in a meal's ⋯ goes straight to the food page for that meal. The same search and editors can also add to a saved meal, an
 AI review or a diary group instead of the diary ("into" targets).
@@ -16,8 +16,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `readNextMeal`) for day and meal:
   - the meal of the youngest entry while it is at most `NEW_MEAL_GAP_MS` (30 minutes) old (its current meal, also
     after a drag to another one);
-  - over the start of the day (`dayStartHour`) the entry made before it for that day (then the forms say the day with
-    `DayNote`, and the diary of yesterday opens afterwards);
+  - over the start of the day (`dayStartHour`) the entry made before it for that day (the diary of yesterday opens
+    afterwards);
   - else `dm: 'new'`, a new meal with the next name.
   - Waiting analyses count like entries. On another day than today the youngest entry made for that day counts.
 - "Essen eintragen" of a meal (its ⋯) always wins.

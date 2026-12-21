@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { Spinner } from '@/components/Spinner';
 import { notify } from '@/lib/notify';
-import { rowWithLinkClass, TextLink } from '@/components/tappable';
+import { diaryRowClass, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
 import { RowTitle } from '@/components/RowTitle';
@@ -55,7 +55,7 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
 
   return (
     <SwipeRow deleteLabel={`${name} löschen`} onDelete={() => void discard()} disabled={dragging}>
-      <div className={cn(rowWithLinkClass, 'relative w-full select-none')}>
+      <div className={cn(diaryRowClass, 'relative w-full select-none')}>
         <div className="relative size-12 shrink-0">
           <MealPhoto
             blob={first?.blob ?? null}

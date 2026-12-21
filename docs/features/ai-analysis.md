@@ -65,7 +65,7 @@ Every image is compressed before it is stored or sent:
   estimate with its values, without food id), a rest and a pull pins the chosen food. An estimated candidate
   (`est:…`) pins by saving an own food (brand "KI-Schätzung", `pinCreating`), which replaces the candidate in the
   stored draft; the form takes that change over from the live item (`takeCandidates`), amounts stay.
-- The title is the dish name as `NameTitle` ("Foto-Meal" while empty): a tap renames it in the draft (`mealName`),
+- The head title is "Eintragen"; the dish name stands on the page ground as `NameTitle` ("Foto-Meal" while empty): a tap renames it in the draft (`mealName`),
   the name of the group or the saved meal it logs. Logging with an attached saved meal still renames that meal to it.
 - The head is [`HeaderMealPicker`] [⋯ "Aktionen für <Name>"]; the ⋯ holds "Neu analysieren" (after a change to
   the ingredients it asks first, `ReanalyzeDialog` with the one line „Das Ergebnis ersetzt die Zutaten“) and the save item: `IconSaveForReuse` "Als Meal speichern", for

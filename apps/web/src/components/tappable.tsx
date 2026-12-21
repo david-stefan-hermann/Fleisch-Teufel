@@ -4,7 +4,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/Spinner';
-import { useHold } from '@/components/hold';
 import { cn } from '@/lib/utils';
 
 /*
@@ -23,6 +22,17 @@ export const rowClass =
 /** `rowClass` for a row whose stretched link is the focus target. */
 export const rowWithLinkClass =
   'flex min-h-14 items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/60 has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus-ring has-[a:focus-visible]:ring-inset';
+
+/**
+ * The one row of the diary cards: a food entry, a meal group, a single training, a training package, the
+ * steps (also a waiting analysis, the drag preview and the day image). Content centred, 8 px above and
+ * below it, 64 px high: the tallest kinds (a 48 px picture, a food entry with kcal, macro line and bar)
+ * fit with those 8 px, so every row of a card is one height. The focus mark works both for a row that is
+ * the link itself and for a row with a stretched link inside. Rows of the lists under "Mehr" keep
+ * `rowClass` (56 px).
+ */
+export const diaryRowClass =
+  'flex min-h-16 items-center gap-3 px-4 py-2 transition-colors hover:bg-accent/60 focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset has-[a:focus-visible]:bg-accent has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-focus-ring has-[a:focus-visible]:ring-inset';
 
 /** A row lifted by a long press while it is dragged into another order (training card): over the others. */
 export const liftedRowClass = 'relative z-10 bg-card shadow-lg select-none [-webkit-touch-callout:none]';
@@ -244,54 +254,14 @@ export const inlineTargetClass =
   'relative inline-flex h-8 items-center gap-1 rounded-md px-2 -mx-2 transition-colors hover:bg-accent/60 active:bg-accent aria-expanded:bg-accent data-[state=open]:bg-accent focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 after:absolute after:-inset-y-1.5 after:inset-x-0';
 
 /**
- * `inlineTargetClass` as a button (`asChild` for a link or a menu trigger). `twoLine`: a value with a second line under it (the meal a page logs into:
- * name, time), a 44 px box that keeps its place in a header row (no negative margin); with `inTitle` it is
- * the page title (`NameTitle`, the name of `/diary-meal`): its text starts where a plain title starts. `onPhoto` on the
- * dark big photo view (the photo's day and time). `onHold`: a second action by a long press
- * (`useHold`, `components/hold.ts`: `LONG_PRESS_MS`, the click after the hold swallowed), by a right
- * click, Shift+F10 or the menu key (`contextmenu`); the target selects no text and shows no iOS callout
- * or link preview while pressed.
+ * `inlineTargetClass` as a button (`asChild` for a link or a menu trigger). `twoLine`: a value with a second
+ * line under it (the meal a page logs into: name, time), a 44 px box that keeps its place in a header row
+ * (no negative margin). `inTitle`: the name of a record as the title in the page's content (`RecordTitle`,
+ * through `NameTitle` and the name of `/diary-meal`): a block as wide as its words that wraps, its press
+ * mark 8 px around the words on every side (negative margins), so the words start where a plain title
+ * starts. `onPhoto` on the dark big photo view (the photo's day and time).
  */
 export function InlineTarget({
-  onHold,
-  ...props
-}: ComponentProps<'button'> & {
-  asChild?: boolean;
-  twoLine?: boolean;
-  inTitle?: boolean;
-  onPhoto?: boolean;
-  onHold?: () => void;
-}) {
-  return onHold ? <HoldInlineTarget onHold={onHold} {...props} /> : <InlineTargetBox {...props} />;
-}
-
-/** The long press of `InlineTarget onHold`: its handlers before the caller's own. */
-function HoldInlineTarget({
-  onHold,
-  onPointerDown,
-  onContextMenu,
-  className,
-  ...props
-}: ComponentProps<typeof InlineTargetBox> & { onHold: () => void }) {
-  const hold = useHold({ onHold });
-  return (
-    <InlineTargetBox
-      {...props}
-      data-hold=""
-      className={cn('select-none [-webkit-touch-callout:none]', className)}
-      onPointerDown={(e) => {
-        onPointerDown?.(e);
-        hold.onPointerDown(e);
-      }}
-      onContextMenu={(e) => {
-        onContextMenu?.(e);
-        hold.onContextMenu(e);
-      }}
-    />
-  );
-}
-
-function InlineTargetBox({
   className,
   asChild,
   twoLine,
@@ -312,9 +282,10 @@ function InlineTargetBox({
       className={cn(
         inlineTargetClass,
         twoLine && 'mx-0 h-11 leading-tight after:inset-y-0',
-        // The page title (plan 2026-12-angleichung, E): the text starts where a plain title starts; the box
-        // reaches 2 px to the left (`Page` gives the title that room), up to the back button's area.
-        inTitle && '-ml-0.5 pl-0.5',
+        // A record's title in the content: wraps (plain, not balanced, so the box ends close to its longest
+        // line), 8 px of press mark on each side and above and below the words (`-m-2 p-2`: the words keep
+        // the place of a plain title), at least 44 px high.
+        inTitle && '-my-2 flex h-auto min-h-11 w-fit py-2 text-left text-wrap after:inset-y-0',
         // On the dark big photo view: the hover of its surfaces, a light focus ring.
         onPhoto &&
           'hover:bg-photo-surface-2 active:bg-photo-surface-2 focus-visible:ring-focus-ring-on-photo',

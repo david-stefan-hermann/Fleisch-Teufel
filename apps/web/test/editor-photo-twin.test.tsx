@@ -180,9 +180,10 @@ async function editorFlow(opts: {
 }) {
   await screen.findByRole('button', { name: 'Foto aufnehmen' });
   const empty = photoBlock(opts.name);
-  // The name is the page title (`NameTitle`), no field in the page: the photo is the first card.
+  // The name is the page title (`NameTitle`, above the first card), no field in the page: the photo is the
+  // first card.
   const nameInHead =
-    !!within(screen.getByRole('banner')).queryByRole('button', { name: /, Name ändern$/ }) &&
+    !!within(screen.getByRole('main')).queryByRole('button', { name: /, Name ändern$/ }) &&
     !screen.queryByLabelText('Name');
   const cleanAtStart = saveButton().disabled;
 

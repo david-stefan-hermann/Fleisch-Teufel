@@ -514,13 +514,13 @@ test('the name of a meal: picker, own names on a second device, settings', async
   await fillQuickForm(page, 'Suppe', 300);
   await page.goto('/');
 
-  // Name, kcal and arrow are one link: a tap opens the page of the meal.
+  // The head row beside the name (kcal and arrow) is the link: a tap opens the page of the meal.
   await page.getByRole('link', { name: 'Mittagessen, 300 kcal' }).click();
   await expect(page).toHaveURL(/\/diary-meal\?/);
   await page.goBack();
 
-  // A long press (here its mouse way, the right click) opens the picker: the four names and "Eigener
-  // Name"; the current one is marked, the automatic one is not offered.
+  // A tap on the name opens the picker: the four names and "Eigener Name"; the current one is marked,
+  // the automatic one is not offered.
   const nameButton = (name: string) => mealHeadLink(page, name);
   await openMealNameMenu(page, 'Mittagessen');
   const options = page.getByRole('menuitemcheckbox');

@@ -103,8 +103,8 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await page.getByRole('button', { name: 'Speichern' }).click();
 
     const slot = page.locator('[data-meal]').first();
-    // The head's name (the rows below have their own `RowTitle` marquees).
-    const marquee = slot.getByRole('link', { name: /, [\d.]+ kcal$/ }).locator('.marquee');
+    // The head's name, the target of the name menu (the rows below have their own `RowTitle` marquees).
+    const marquee = slot.getByRole('button', { name: `${long}, Name ändern` }).locator('.marquee');
     await expect(marquee).toHaveAttribute('data-running', '');
     // The copy that follows is CSS text: the name is in the DOM once.
     await expect(marquee.locator('.marquee-track')).toHaveAttribute('data-text', long);
@@ -118,6 +118,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const card = (await slot.locator('section').boundingBox())!;
     const header = [
+      slot.getByRole('button', { name: `${long}, Name ändern` }),
       slot.getByRole('link', { name: /, [\d.]+ kcal$/ }),
       slot.getByRole('button', { name: /^Aktionen für / }),
     ];

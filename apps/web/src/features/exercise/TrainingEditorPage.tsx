@@ -296,20 +296,7 @@ function TrainingEditorForm({
 
   return (
     <Page
-      title={
-        <NameTitle
-          name={draft.name.trim() || template.name}
-          empty="Neues Training"
-          maxLength={80}
-          placeholder="z. B. Gym-Besuch"
-          {...nameAsk.title}
-          onRename={async (next) => {
-            commit({ name: next });
-            // "Speichern" asked for the name: it saves now, with the name just given.
-            if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
-          }}
-        />
-      }
+      title="Training"
       docTitle={name}
       back="/trainings"
       withTabBar={false}
@@ -339,6 +326,19 @@ function TrainingEditorForm({
         </Button>
       }
     >
+      <NameTitle
+        name={draft.name.trim() || template.name}
+        empty="Neues Training"
+        maxLength={80}
+        placeholder="z. B. Gym-Besuch"
+        {...nameAsk.title}
+        onRename={async (next) => {
+          commit({ name: next });
+          // "Speichern" asked for the name: it saves now, with the name just given.
+          if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+        }}
+      />
+
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <DraftPhoto
         name={name}

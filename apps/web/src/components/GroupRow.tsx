@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { IconExpand } from '@/components/icons';
 import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipeRowProps } from '@/components/SwipeRow';
-import { rowClass, rowWithLinkClass } from '@/components/tappable';
+import { diaryRowClass, rowClass } from '@/components/tappable';
 import { readExpanded, setGroupExpanded } from '@/lib/expandedGroups';
 import { cn } from '@/lib/utils';
 
@@ -15,9 +15,10 @@ type Swipe = Omit<SwipeRowProps, 'children'>;
  * parts line ("3 Zutaten ⌄") expands and collapses the parts below (`children`, each a `GroupPart`).
  * The open state is remembered per session (`lib/expandedGroups`), so it survives a visit to a part.
  *
- * The row is 76 px high with its content at the top: the toggle's tap area runs from the title's baseline
- * to the row's bottom (54 px, 21 px around the middle of its words), as wide as its words and at least 72 px, above the stretched link (a button
- * cannot sit inside a link). The rest of the row, the picture included, is the link. The head swipes
+ * The row is the one diary row (`diaryRowClass`: 64 px, content centred, 8 px above and below). The
+ * toggle's box reaches 4 px above its words and its tap area 12 px beyond the box, so it ends on the row's
+ * bottom and takes 21 px around the box's middle; as wide as its words and at least 72 px, above the
+ * stretched link (a button cannot sit inside a link). The rest of the row, the picture included, is the link. The head swipes
  * (`swipe`, `SwipeRow`). A drag that sorts the row takes the whole row with its opened parts (the
  * diary's `SortableRow` around it).
  */
@@ -64,7 +65,7 @@ export function GroupRow({
   const listId = `group-items-${id}`;
   const head = (
     <SwipeRow {...swipe}>
-      <div className={cn(rowWithLinkClass, 'relative min-h-19 w-full items-start select-none')}>
+      <div className={cn(diaryRowClass, 'relative w-full select-none')}>
         <GroupRowBody
           leading={leading}
           titleIcon={titleIcon}
@@ -82,9 +83,9 @@ export function GroupRow({
             </Link>
           )}
           parts={
-            // The line lets taps through to the link; only the toggle and its `before:` area take them. 4 px
-            // under the title, so the toggle's 44 px around its words end on the title's baseline.
-            <span className="pointer-events-none relative mt-1 block">
+            // The line lets taps through to the link; only the toggle and its `before:` area take them. 24 px
+            // high under the 24 px title, so title and line fill the row between its 8 px paddings.
+            <span className="pointer-events-none relative flex h-6 items-start">
               <PartsToggle
                 expanded={expanded}
                 onToggle={toggle}
@@ -171,10 +172,11 @@ export function GroupRowBody({
 }
 
 /**
- * "N Zutaten ⌄": grey 12 px with a turning arrow. Its tap area (`before:`) reaches 14 px above its words
- * (to the title's baseline) and down to the row's bottom, so 21 px around the middle of the words hit it
- * in both states; as wide as its words and at least 72 px, above the stretched title link; the click
- * never reaches that link.
+ * "N Zutaten ⌄": grey 12 px with a turning arrow, its box the upper 20 px of the 24 px parts line. Its tap
+ * area (`before:`) reaches 11 px above the box (it ends 1 px under the middle of the title, so a tap on the
+ * name still opens the row) and 12 px below it, to the row's bottom: 21 px around the words' middle hit it
+ * in both states. As wide as its words and at least 72 px, above the stretched title link; the click never reaches
+ * that link.
  */
 function PartsToggle({
   expanded,
@@ -202,7 +204,7 @@ function PartsToggle({
         e.stopPropagation();
         onToggle();
       }}
-      className="pointer-events-auto relative flex items-center gap-1 rounded-md text-xs text-muted-foreground before:absolute before:-top-3.5 before:right-0 before:-bottom-6 before:left-0 before:z-10 before:min-w-18 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none"
+      className="pointer-events-auto relative flex h-5 w-fit items-center gap-1 rounded-md text-xs text-muted-foreground before:absolute before:-top-2.75 before:right-0 before:-bottom-3 before:left-0 before:z-10 before:min-w-18 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none"
     >
       {children}
       <IconExpand

@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
-import { saveNamed } from './rename';
+import { pageTitle, saveNamed } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
 
 /**
@@ -172,7 +172,7 @@ test.describe('diary rows copy and pin by swiping', () => {
       await expect(page.getByRole('button', { name: `Eigene Sportart „${query}“ anlegen` })).toBeVisible();
       await page.getByRole('link', { name: sport }).click();
       await page.getByRole('button', { name: 'Hinzufügen' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Neues Training' })).toBeVisible();
+      await expect(pageTitle(page, 'Neues Training')).toBeVisible();
     }
     // Without a name "Speichern" asks for it.
     await saveNamed(page, 'Gym-Besuch', 'Training speichern');

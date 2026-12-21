@@ -276,16 +276,7 @@ function DiaryTrainingForm({
 
   return (
     <Page
-      title={
-        // The package's own name (H4-b): a tap renames the draft, written with "Änderungen übernehmen", as
-        // the group page.
-        <NameTitle
-          name={name}
-          empty={title}
-          maxLength={80}
-          onRename={(next) => commit({ ...draft, name: next })}
-        />
-      }
+      title="Eintrag bearbeiten"
       docTitle={name}
       back="/"
       withTabBar={false}
@@ -330,6 +321,14 @@ function DiaryTrainingForm({
         </Button>
       }
     >
+      {/* The package's own name (H4-b): a tap renames the draft, written with "Änderungen übernehmen",
+          as the group page. */}
+      <NameTitle
+        name={name}
+        empty={title}
+        maxLength={80}
+        onRename={(next) => commit({ ...draft, name: next })}
+      />
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <Section
         title="Aktivitäten"

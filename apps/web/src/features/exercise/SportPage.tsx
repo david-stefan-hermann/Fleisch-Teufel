@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { DayNote } from '@/components/DayNote';
+import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
@@ -245,7 +245,8 @@ function SportForm({
   ];
   return (
     <Page
-      title={type.name}
+      title={into ? 'Hinzufügen' : entry ? 'Eintrag bearbeiten' : 'Eintragen'}
+      docTitle={type.name}
       back
       withTabBar={false}
       actions={
@@ -292,7 +293,7 @@ function SportForm({
         </Button>
       }
     >
-      {!into && <DayNote date={date} />}
+      <RecordTitle name={type.name} />
       {(last || saved) && (
         <PageMeta
           badges={

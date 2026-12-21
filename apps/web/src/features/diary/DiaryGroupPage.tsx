@@ -378,15 +378,7 @@ function DiaryGroupForm({
 
   return (
     <Page
-      title={
-        // The group's name: a tap renames the draft (written with "Änderungen übernehmen"), as the package page.
-        <NameTitle
-          name={name}
-          empty={data.name}
-          maxLength={120}
-          onRename={(next) => commit({ ...draft, name: next })}
-        />
-      }
+      title="Eintrag bearbeiten"
       docTitle={name}
       back="/"
       withTabBar={false}
@@ -457,6 +449,14 @@ function DiaryGroupForm({
         </Button>
       }
     >
+      {/* The group's name: a tap renames the draft (written with "Änderungen übernehmen"), as the
+          package page. */}
+      <NameTitle
+        name={name}
+        empty={data.name}
+        maxLength={120}
+        onRename={(next) => commit({ ...draft, name: next })}
+      />
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       {photoCount > 0 ? (
         <div className="mb-4">

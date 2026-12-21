@@ -45,7 +45,7 @@ import { getFood } from '@/foods/foodService';
 import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
-import { DayNote } from '@/components/DayNote';
+import { RecordTitle } from '@/components/RecordTitle';
 import { logItems } from './logMeal';
 
 /**
@@ -171,7 +171,8 @@ export function MealLogView({
 
   return (
     <Page
-      title={meal.name}
+      title={into ? 'Hinzufügen' : 'Eintragen'}
+      docTitle={meal.name}
       back
       withTabBar={false}
       actions={
@@ -208,7 +209,7 @@ export function MealLogView({
         )
       }
     >
-      {!into && <DayNote date={date} />}
+      <RecordTitle name={meal.name} />
       <UsageMeta stats={stats} today={today} />
       {conflict && <ConflictBanner logging onReload={reload} onKeep={keepChoices} />}
       {meal.photoId && (

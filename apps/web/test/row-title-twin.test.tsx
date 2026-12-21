@@ -274,7 +274,6 @@ describe('no row draws its name or its pin mark by hand', () => {
     'components/HeaderMealPicker.tsx': 'the meal of the header picker',
     'components/SuggestionTile.tsx': 'a tile of a suggestion row, not a list row',
     'components/AmountEditor.tsx': 'the unit of the amount wheel',
-    'features/steps/StepsRow.tsx': 'the step count, a figure and no name',
     'components/MacroBars.tsx': 'the label of a macro bar',
     'app/AppBanners.tsx': 'the app name in the install banner',
   };

@@ -1102,9 +1102,9 @@ export function DesignPage() {
         </Piece>
         <Piece
           name="NameTitle"
-          use="der Name eines eigenen Dings als Seitentitel: eine Zeile, ein Tipp öffnet „Umbenennen“; ohne Namen „Neues Meal“"
+          use="der Name eines eigenen Dings als Seitentitel auf dem Seitengrund: bricht um, ein Tipp öffnet „Umbenennen“; ohne Namen „Neues Meal“"
         >
-          <div className="flex w-56 min-w-0 items-center">
+          <div className="w-56">
             <NameTitle name={ownName} empty="Neues Meal" onRename={setOwnName} maxLength={60} />
           </div>
         </Piece>
@@ -1238,21 +1238,20 @@ export function DesignPage() {
       </Section>
       {/* "Kartenkopf, voll": the fullest card head of the diary (a long name, kcal, the syringe and the one menu).
           `Section` alone draws title column and the head cluster (`head-icons`); the head checks measure it.
-          Name, kcal and chevron are one target, as in the meal card (a tap opens, a hold picks the name). */}
+          As in the meal card: a tap on the name picks the name, the rest of the head row (kcal, chevron)
+          is the link to the meal's page (`Section link`). */}
       <Section
         title={
           <InlineTarget
-            className="min-w-0 gap-2 text-left font-semibold"
-            onClick={() => notify.success('Mahlzeit öffnen')}
-            onHold={() => notify.success('Name wählen')}
+            aria-label="Kuchen bei Oma nach dem langen Spaziergang, Name ändern"
+            className="min-w-11 text-left font-semibold"
+            onClick={() => notify.success('Name wählen')}
           >
-            <MarqueeText text="Kuchen bei Oma nach dem langen Spaziergang" />
-            <span className="tabular ml-1 shrink-0 text-sm font-normal text-muted-foreground">
-              1.250 kcal
-            </span>
-            <IconForward className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <MarqueeText text="Kuchen bei Oma nach dem langen Spaziergang" replay={false} />
           </InlineTarget>
         }
+        meta="1.250 kcal"
+        link={{ to: { to: '/design' }, label: 'Kuchen bei Oma nach dem langen Spaziergang, 1.250 kcal' }}
         action={
           <>
             <Button
@@ -2440,10 +2439,13 @@ export function DesignPage() {
         <Piece name="Stepper" use="Schritt eines Ablaufs (Onboarding)">
           <Stepper steps={['Profil', 'Alltag', 'Ziel', 'Makros']} current={1} />
         </Piece>
-        <Piece name="RecordTitle" use="Titelblock eines Datensatzes (Lebensmittelseite)">
+        <Piece
+          name="RecordTitle"
+          use="Titel jeder Datensatzseite auf dem Seitengrund: Name 20 px, bricht um, graue Zeile darunter"
+        >
           <RecordTitle
-            name="Haferflocken, Vollkorn"
-            brand="Kölln"
+            name="Haferflocken, Vollkorn, kernig mit extra Ballaststoffen"
+            detail="Kölln"
             source={<Badge variant="secondary">Open Food Facts</Badge>}
           />
         </Piece>
@@ -2566,18 +2568,6 @@ export function DesignPage() {
               ]}
             />
           </div>
-        </Piece>
-        <Piece
-          name="InlineTarget onHold"
-          use="ein Kopf-Ziel mit einer zweiten Aktion durch langes Drücken (auch Rechtsklick, Shift+F10)"
-        >
-          <InlineTarget
-            className="mx-0 font-semibold"
-            onClick={() => notify.success('Seite öffnen')}
-            onHold={() => notify.success('Gedrückt gehalten')}
-          >
-            Abendessen
-          </InlineTarget>
         </Piece>
         <Piece
           name="DropdownMenu"

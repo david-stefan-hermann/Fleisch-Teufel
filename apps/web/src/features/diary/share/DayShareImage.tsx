@@ -16,7 +16,7 @@ import { AppLogo } from '@/components/AppLogo';
 import { GroupRowBody } from '@/components/GroupRow';
 import { Section, SectionBody } from '@/components/Page';
 import { SavedPicture } from '@/components/SavedPicture';
-import { rowClass } from '@/components/tappable';
+import { diaryRowClass } from '@/components/tappable';
 import { fmt0, fmtDayLongYear, fmtIngredients } from '@/lib/format';
 import { CalorieOverview } from '../CalorieCard';
 import { trainingTitle } from '@/features/exercise/training';
@@ -51,7 +51,7 @@ export interface DayShareData {
 }
 
 /** A diary row as the diary draws it (the image has no pointer, so its hover never shows). */
-const ROW = rowClass;
+const ROW = diaryRowClass;
 
 /**
  * The shared day as one long picture, like a screenshot of the diary without what only matters in

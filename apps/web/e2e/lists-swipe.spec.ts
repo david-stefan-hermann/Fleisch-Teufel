@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { pageMenuItems } from './headMenu';
-import { rename } from './rename';
+import { pageTitle, rename } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
 
 /**
@@ -102,7 +102,7 @@ test.describe('food lists copy and pin by swiping', () => {
     await page.getByRole('tab', { name: 'Eigene' }).click();
     await page.getByRole('link', { name: /Omas Apfelkuchen/ }).click();
     await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Kuchenteller' })).toBeVisible();
+    await expect(pageTitle(page, 'Kuchenteller')).toBeVisible();
     const card = rowOf(main, 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, card, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);
     expect(await outcome(page, cdp, card, PIN)).toEqual(['„Omas Apfelkuchen“ nicht mehr angepinnt']);
@@ -157,7 +157,7 @@ test.describe('training lists copy and pin by swiping', () => {
     await expect(page.getByRole('button', { name: 'Eigene Sportart „yoga“ anlegen' })).toBeVisible();
     await page.getByRole('link', { name: /^Yoga/ }).click();
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Abendruhe' })).toBeVisible();
+    await expect(pageTitle(page, 'Abendruhe')).toBeVisible();
     const activity = rowOf(main, 'Yoga');
     expect(await outcome(page, cdp, activity, COPY)).toEqual(['„Yoga“ kopiert']);
     expect(await outcome(page, cdp, activity, PIN)).toEqual(['„Yoga“ angepinnt']);
