@@ -24,6 +24,7 @@ import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { PinToggleButton } from '@/components/PinToggleButton';
 import { RecordPhoto, type PendingPhoto } from '@/components/RecordPhoto';
 import { DraftPhoto, type DraftPhotoBytes, type DraftPhotoState } from '@/components/DraftPhoto';
@@ -37,6 +38,8 @@ import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { SaveMealDialog } from '@/components/SaveMealDialog';
+import { SaveTrainingDialog } from '@/components/SaveTrainingDialog';
+import { DiaryCardMenu } from '@/components/DiaryCardMenu';
 import { Stepper } from '@/components/Stepper';
 import { DateField, DateTrigger, TimeField, TimeTrigger } from '@/components/DateField';
 import { DurationField } from '@/components/DurationField';
@@ -165,9 +168,10 @@ const {
   IconLibrary,
   IconMore,
   IconOnline,
+  IconPaste,
   IconRefresh,
   IconRemove,
-  IconSaveAsFood,
+  IconRestore,
   IconSaveForReuse,
   IconSaved,
   IconSteps,
@@ -390,7 +394,16 @@ export function DesignPage() {
     notify.undo(`„${r}“ entfernt`, () => setRows(before));
   };
   const [dialog, setDialog] = useState<
-    'form' | 'confirm' | 'record' | 'name' | 'saveMeal' | 'reanalyze' | 'discard' | 'discardInvalid' | null
+    | 'form'
+    | 'confirm'
+    | 'record'
+    | 'name'
+    | 'saveMeal'
+    | 'saveTraining'
+    | 'reanalyze'
+    | 'discard'
+    | 'discardInvalid'
+    | null
   >(null);
   const [redoHint, setRedoHint] = useState('');
   const [compact, setCompact] = useState<number | null>(12.5);
@@ -1038,7 +1051,7 @@ export function DesignPage() {
                 onDelete={() => notify.undo('„Schritte“ gelöscht', () => {})}
               >
                 <RowButton onClick={() => notify.success('Schritte')}>
-                  <span className="min-w-0 flex-1 truncate font-medium">Schritte</span>
+                  <RowTitle text="Schritte" className="flex-1 font-medium" />
                   <span className="tabular text-sm text-muted-foreground">8 412</span>
                 </RowButton>
               </SwipeRow>
@@ -1077,10 +1090,18 @@ export function DesignPage() {
             />
           </div>
         </Piece>
-        <Piece name="PinMark" use="angepinnt: das Zeichen direkt hinter dem Titel (über ItemRow pinned)">
-          <p className="flex items-center gap-1.5 font-medium">
-            Haferflocken <PinMark />
-          </p>
+        <Piece name="PinMark" use="angepinnt: das Zeichen fest vor dem Namen, in Zeilen nur über RowTitle">
+          <PinMark />
+        </Piece>
+        <Piece
+          name="RowTitle"
+          use="der Name jeder Listenzeile: die Nadel fest davor, ein zu langer Name läuft beim ersten Erscheinen zweimal durch, dann abgeschnitten; still im Tagesbild"
+        >
+          <div className="grid w-48 gap-2">
+            <RowTitle text="Haferflocken" pinned className="font-medium" />
+            <RowTitle text="Skyr Natur mit extra viel Eiweiß" pinned className="font-medium" />
+            <RowTitle text="Zweites Frühstück nach dem Training" still className="font-medium" />
+          </div>
         </Piece>
         <Piece
           name="PinToggleButton"
@@ -1099,7 +1120,7 @@ export function DesignPage() {
         </Piece>
         <Piece
           name="MarqueeText"
-          use="eine Zeile, die nicht passt, läuft zweimal durch, dann abgeschnitten; Tippen lässt sie noch einmal laufen (Name einer Mahlzeit)"
+          use="eine Zeile, die nicht passt, läuft beim ersten Erscheinen zweimal durch, dann abgeschnitten; Tippen lässt sie noch einmal laufen (Name einer Mahlzeit; Zeilen über RowTitle)"
         >
           <div className="w-40 font-semibold">
             <MarqueeText text="Zweites Frühstück nach dem Training" />
@@ -1155,7 +1176,6 @@ export function DesignPage() {
         <Piece name="Badge" use="kleine Marke an einer Zeile">
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary">geändert</Badge>
-            <Badge variant="secondary">nicht angerechnet</Badge>
             <Badge variant="outline">Neu</Badge>
           </div>
         </Piece>
@@ -1234,6 +1254,108 @@ export function DesignPage() {
           <p className="text-sm">SectionBody divided: zweiter Teil mit Linie</p>
         </SectionBody>
       </Section>
+      {/* "Kartenkopf, voll": the fullest card head of the diary (a long name, kcal, four icons). `Section`
+          alone draws title column and action box; the head check (`headOverlapViolations`) measures it.
+          Name, kcal and chevron are one target, as in the meal card (a tap opens, a hold picks the name). */}
+      <Section
+        title={
+          <InlineTarget
+            className="min-w-0 gap-2 text-left font-semibold"
+            onClick={() => notify.success('Mahlzeit öffnen')}
+            onHold={() => notify.success('Name wählen')}
+          >
+            <MarqueeText text="Kuchen bei Oma nach dem langen Spaziergang" />
+            <span className="tabular ml-1 shrink-0 text-sm font-normal text-muted-foreground">
+              1.250 kcal
+            </span>
+            <IconForward className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </InlineTarget>
+        }
+        action={
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Kartenkopf einfügen"
+              onClick={() => notify.success('Eingefügt')}
+            >
+              <IconPaste className="size-5 text-primary" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Kartenkopf Bolus"
+              onClick={() => notify.success('Bolus')}
+            >
+              <IconBolus className="size-5 text-bolus" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Kartenkopf Aktionen"
+              onClick={() => notify.success('Aktionen')}
+            >
+              <IconMore className="size-5 text-muted-foreground" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Kartenkopf eintragen"
+              onClick={() => notify.success('Eintragen')}
+            >
+              <IconAdd className="size-5 text-primary" aria-hidden />
+            </Button>
+          </>
+        }
+      >
+        <SectionBody>
+          <p className="text-sm">Kartenkopf, voll: langer Name, kcal, vier Symbole</p>
+        </SectionBody>
+      </Section>
+      <Section
+        title="Training"
+        meta={<span>1.050 kcal</span>}
+        action={
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Training Schritte abrufen"
+              onClick={() => notify.success('Schritte')}
+            >
+              <IconSteps className="size-5 text-exercise" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Training einfügen"
+              onClick={() => notify.success('Eingefügt')}
+            >
+              <IconPaste className="size-5 text-primary" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Training Aktionen"
+              onClick={() => notify.success('Aktionen')}
+            >
+              <IconMore className="size-5 text-muted-foreground" aria-hidden />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Training im Kopf eintragen"
+              onClick={() => notify.success('Eintragen')}
+            >
+              <IconAdd className="size-5 text-primary" aria-hidden />
+            </Button>
+          </>
+        }
+      >
+        <SectionBody>
+          <p className="text-sm">Kartenkopf, voll: Titel, kcal, vier Symbole</p>
+        </SectionBody>
+      </Section>
       <Section>
         <SectionBody>
           <p className="text-sm">SectionBody ohne Titel: beginnt mit pt-4</p>
@@ -1260,6 +1382,24 @@ export function DesignPage() {
               </RowAction>
             }
           />
+        </ItemList>
+      </Section>
+
+      <Section
+        title="Zutaten"
+        action={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Zutaten wiederherstellen"
+            onClick={() => notify.undo('Zutaten wiederhergestellt', () => undefined)}
+          >
+            <IconRestore className="size-5" aria-hidden />
+          </Button>
+        }
+      >
+        <ItemList label="Beispiel Wiederherstellen">
+          <ItemRow title="Haferflocken" subtitle="IconRestore: weggelassene Teile zurückholen" />
         </ItemList>
       </Section>
 
@@ -1614,7 +1754,6 @@ export function DesignPage() {
             <ItemRow
               onOpen={() => notify.success('Skyr Natur')}
               title="Skyr Natur mit extra viel Eiweiß und ohne Zuckerzusatz"
-              wrapTitle
               subtitle={<UsageSubtitle count={14} parts={['Arla Foods Deutschland', '1 × Becher (450 g)']} />}
               value={{ value: '279', unit: 'kcal' }}
             />
@@ -1832,7 +1971,7 @@ export function DesignPage() {
                         copyLabel: `„${n}“ kopieren`,
                       }}
                     >
-                      <span className="min-w-0 flex-1 truncate font-medium">{n}</span>
+                      <RowTitle text={n} className="flex-1 font-medium" />
                       <span className="tabular">120</span>
                     </GroupPart>
                   ))}
@@ -1870,8 +2009,9 @@ export function DesignPage() {
                         copyLabel: `„${n}“ kopieren`,
                       }}
                     >
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {n} <span className="text-muted-foreground">{minutes}</span>
+                      <span className="min-w-0 flex-1">
+                        <RowTitle text={n} className="font-medium" />
+                        <span className="block text-xs text-muted-foreground">{minutes}</span>
                       </span>
                       <span className="tabular font-semibold text-exercise">{kcal}</span>
                     </GroupPart>
@@ -1882,7 +2022,8 @@ export function DesignPage() {
                 <div className="flex items-start gap-3 px-4 py-2">
                   <GroupRowBody
                     titleIcon={<MealGroupIcon fromPhoto={false} />}
-                    title={<span className="truncate">Bowl</span>}
+                    title="Bowl"
+                    still
                     parts={<div className="text-xs text-muted-foreground">3 Zutaten</div>}
                     value={<NutrientSummary nutrients={DEMO_NUTRIENTS} />}
                   />
@@ -1913,7 +2054,7 @@ export function DesignPage() {
         <Piece name="liftedRowClass" use="eine Zeile, die gerade in eine andere Reihenfolge gezogen wird">
           <div className="-mx-4">
             <RowButton className={liftedRowClass}>
-              <span className="min-w-0 flex-1 truncate font-medium">Kniebeugen</span>
+              <RowTitle text="Kniebeugen" className="flex-1 font-medium" />
               <span className="tabular text-sm text-exercise-text">+240</span>
             </RowButton>
           </div>
@@ -2224,15 +2365,7 @@ export function DesignPage() {
           <KeyValueList dense>
             <KeyValueRow label="Ziel" value={fmt0(2100)} />
             <KeyValueRow label="Essen" value={`− ${fmt0(1240)}`} />
-            <KeyValueRow
-              label={
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  Training <Badge variant="muted">nicht angerechnet</Badge>
-                </span>
-              }
-              value="+ 0"
-              tone="muted"
-            />
+            <KeyValueRow label="Training" value="+ 0" tone="muted" />
             <KeyValueRow label="Übrig" value={fmt0(860)} strong />
           </KeyValueList>
         </Piece>
@@ -2373,13 +2506,48 @@ export function DesignPage() {
 
       <Section title="Menüs">
         <Piece
+          name="DiaryCardMenu"
+          use="das ⋯ einer Tagebuch-Karte (Mahlzeit, Training): Kopieren, als Meal oder Training speichern, Wie gestern, löschen"
+        >
+          <DiaryCardMenu
+            label="Aktionen für Frühstück"
+            onCopy={() => notifyCopied('Frühstück 20.12.')}
+            save={{
+              label: 'Als Meal speichern',
+              dialog: (state) => (
+                <SaveMealDialog
+                  {...state}
+                  count={3}
+                  defaultName="Frühstück 20.12."
+                  onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
+                />
+              ),
+            }}
+            yesterday={() => notify.undo('„Frühstück“ von gestern eingetragen', () => {})}
+            deleteLabel="Mahlzeit löschen"
+            onDelete={() => notify.undo('„Frühstück“ gelöscht', () => {})}
+          />
+        </Piece>
+        <Piece
+          name="InlineTarget onHold"
+          use="ein Kopf-Ziel mit einer zweiten Aktion durch langes Drücken (auch Rechtsklick, Shift+F10)"
+        >
+          <InlineTarget
+            className="mx-0 font-semibold"
+            onClick={() => notify.success('Seite öffnen')}
+            onHold={() => notify.success('Gedrückt gehalten')}
+          >
+            Abendessen
+          </InlineTarget>
+        </Piece>
+        <Piece
           name="DropdownMenu"
           use="Aktionen hinter ⋯ und Wahl aus einer Liste; eine Breite, Zeilen 44 px, Kopf mit overline und subtitle"
         >
           <div className="flex flex-wrap items-center gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Aktionen für Frühstück">
+                <Button variant="ghost" size="icon" aria-label="Zwischenablage">
                   <IconMore aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
@@ -2517,11 +2685,8 @@ export function DesignPage() {
             <Button variant="ghost" size="icon" aria-label="Zur Wiederverwendung speichern">
               <IconSaveForReuse />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Gespeichert">
+            <Button variant="ghost" size="icon" aria-label="„Overnight Oats“ aktualisieren">
               <IconSaved />
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Als Lebensmittel speichern">
-              <IconSaveAsFood />
             </Button>
             <Button variant="ghost-destructive" size="icon" aria-label="Löschen">
               <IconDelete />
@@ -2587,12 +2752,20 @@ export function DesignPage() {
         </Piece>
         <Piece name="NameDialog / NameField" use="ein Name vor dem Speichern zur Wiederverwendung">
           <Button variant="outline" onClick={() => setDialog('name')}>
-            Als Training speichern
+            Eigener Name
           </Button>
         </Piece>
         <Piece name="SaveMealDialog" use="Als Meal speichern: neu oder aktualisieren (ChoiceList), Name">
           <Button variant="outline" onClick={() => setDialog('saveMeal')}>
             Als Meal speichern
+          </Button>
+        </Piece>
+        <Piece
+          name="SaveTrainingDialog"
+          use="Als Training speichern, der Zwilling von SaveMealDialog: aktualisieren oder neu, Name"
+        >
+          <Button variant="outline" onClick={() => setDialog('saveTraining')}>
+            Als Training speichern
           </Button>
         </Piece>
         <Piece name="ReanalyzeDialog" use="Neu analysieren? mit Folge und optionalem Hinweis">
@@ -2766,10 +2939,18 @@ export function DesignPage() {
       <NameDialog
         open={dialog === 'name'}
         onOpenChange={(o) => !o && setDialog(null)}
-        title="Als Training speichern"
-        confirmLabel="Training speichern"
-        defaultName="Beintag"
-        onConfirm={() => void notify.success('„Beintag“ gespeichert')}
+        title="Eigener Name"
+        confirmLabel="Speichern"
+        defaultName="Spätstück"
+        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
+      />
+      <SaveTrainingDialog
+        open={dialog === 'saveTraining'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        count={2}
+        defaultName="Training 20.12."
+        existing={{ name: 'Beintag' }}
+        onConfirm={(name) => void notify.success(`„${name}“ gespeichert`)}
       />
       <SaveMealDialog
         open={dialog === 'saveMeal'}
