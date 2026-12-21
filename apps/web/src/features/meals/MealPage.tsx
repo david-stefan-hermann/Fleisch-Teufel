@@ -17,12 +17,16 @@ export function MealPage() {
   const search = useSearch({ from: '/authed/meals/$mealId' });
   const db = useDb();
   const meal = useLiveQuery(async () => (await db.meals.get(mealId)) ?? null, [db, mealId]);
-  // "Neues Meal": no record yet, only the editor's draft.
-  const isNew = useLiveQuery(async () => (await readMealDraft(db, mealId))?.isNew === true, [db, mealId]);
+  // "Neues Meal": no record yet, only the editor's draft (a pasted one with what it started with).
+  const fresh = useLiveQuery(async () => {
+    const draft = await readMealDraft(db, mealId);
+    return { isNew: draft?.isNew === true, pasted: draft?.pasted ?? null };
+  }, [db, mealId]);
+  const isNew = fresh?.isNew;
 
   // Read from the device: nothing while it reads.
   if (meal === undefined || isNew === undefined) return null;
-  if (!meal && isNew) return <MealEditor meal={newMealPlaceholder(mealId)} />;
+  if (!meal && isNew) return <MealEditor meal={newMealPlaceholder(mealId, fresh?.pasted)} />;
   if (!meal || meal.deleted) return <NotFoundPage title="Meal" what="Meal nicht gefunden" />;
   if (search.date !== undefined && search.meal !== undefined)
     // A change of the meal (sync) is taken over while nothing was changed here, else the view asks.

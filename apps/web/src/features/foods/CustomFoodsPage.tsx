@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconOwnFood } from '@/components/icons';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
+import { ListPasteButton } from '@/features/more/ListPasteButton';
 import { EmptyState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { pinKey } from '@/db/pins';
@@ -33,6 +34,7 @@ export function CustomFoodsPage() {
       title="Eigene Lebensmittel"
       back="/more"
       withTabBar={false}
+      actions={<ListPasteButton list="foods" />}
       footer={
         <Button size="lg" asChild>
           <Link to="/custom-food/$id" params={{ id: 'new' }}>

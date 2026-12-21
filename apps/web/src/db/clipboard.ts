@@ -36,6 +36,8 @@ import {
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 import type { LogTarget } from './diaryMeals';
+import type { MealPaste } from './mealDraft';
+import type { TrainingPaste } from './trainingDraft';
 import {
   diaryParts,
   entriesToMealItems,
@@ -126,6 +128,70 @@ export const foodClipboard = (clip: AnyClipboard | null | undefined): Clipboard 
 /** The clipboard when it holds trainings (what the training card pastes), else null. */
 export const trainingClipboard = (clip: AnyClipboard | null | undefined): TrainingClipboard | null =>
   clip?.kind === 'training' ? clip : null;
+
+// ---------------------------------------------------------------- pasting on the lists under "Mehr"
+// One function per list decides what it takes (type safety): a training never reaches Meals or own
+// foods, food never Trainings, a single ingredient never becomes a meal.
+
+/** What Mehr → Meals pastes as a new meal: a copied group or diary meal (the rule of "Als Meal speichern"). */
+export function mealSource(clip: AnyClipboard | null | undefined): Clipboard | null {
+  const food = foodClipboard(clip);
+  return food && (food.kind === 'group' || food.kind === 'meal') && food.items.length > 0 ? food : null;
+}
+
+/** Sources an own food can be copied from (`/custom-food/new?copy=<id>`, the way of "Werte korrigieren"). */
+const COPYABLE_SOURCES: ReadonlySet<string> = new Set(['bls', 'off', 'custom']);
+
+/**
+ * What Mehr → Eigene Lebensmittel pastes as a new own food: one copied entry of a food with an id (BLS,
+ * Open Food Facts or own), never a quick entry or an analysed item without a food behind it.
+ */
+export function ownFoodSource(
+  clip: AnyClipboard | null | undefined,
+): { name: string; foodId: string } | null {
+  const food = foodClipboard(clip);
+  const item = food?.kind === 'entry' ? food.items[0] : undefined;
+  return item?.foodId && COPYABLE_SOURCES.has(item.source) ? { name: item.name, foodId: item.foodId } : null;
+}
+
+/**
+ * Whether the own food an `ownFoodSource` names is gone (deleted, or not on this device): the new own
+ * food copies its values from it (`/custom-food/new?copy=`), so the list offers no paste then. Database
+ * foods (BLS, Open Food Facts) never go.
+ */
+export async function ownFoodSourceGone(db: UserDb, foodId: string): Promise<boolean> {
+  if (foodId.startsWith('bls:') || foodId.startsWith('off:')) return false;
+  const food = await db.customFoods.get(foodId);
+  return !food || food.deleted;
+}
+
+/** What a meal pasted from the clipboard starts with: name, ingredients, the first photo (shared). */
+export function mealPaste(clip: Clipboard): MealPaste {
+  return { name: clip.name, items: entriesToMealItems(clip.items), photoId: clip.photoIds[0] ?? null };
+}
+
+/**
+ * What a training pasted from the clipboard starts with: its activities (sport, minutes, intensity,
+ * note; kcal follow the day it is logged), and the saved training's photo when every part came from the
+ * same one that still exists.
+ */
+export async function trainingPaste(db: UserDb, clip: TrainingClipboard): Promise<TrainingPaste> {
+  const parts = clip.parts.filter((p) => !isStepsEntry(p));
+  const ids = new Set(parts.map((p) => p.templateId));
+  const [only] = ids;
+  const template = ids.size === 1 && only ? await db.exerciseTemplates.get(only) : undefined;
+  return {
+    name: clip.name,
+    items: parts.map((p) => ({
+      typeKey: p.typeKey,
+      typeName: p.name,
+      minutes: p.minutes,
+      intensity: p.intensity,
+      note: p.note,
+    })),
+    photoId: template && !template.deleted ? (template.photoId ?? null) : null,
+  };
+}
 
 /** Training entries as parts to log again (diary order, a package keeps its mark). */
 export function trainingParts(entries: readonly ExerciseEntry[]): TrainingPart[] {
@@ -329,7 +395,7 @@ export const ENRICH_TIMEOUT_MS = 2500;
 /**
  * Copies a food at an amount (a search row, an own food). With `enrich` (the full nutrients of a BLS food
  * from the server, `getFood(db, id, { enrich: true })`) the item is replaced once they arrive within
- * `ENRICH_TIMEOUT_MS`, while the clipboard still holds this copy (same `copiedAt`). Returns at once;
+ * `ENRICH_TIMEOUT_MS`, while the clipboard still holds exactly this copy. Returns at once;
  * `enriched` settles when that step is over (tests).
  */
 export async function copyFoodToClipboard(
@@ -350,7 +416,9 @@ export async function copyFoodToClipboard(
     if (!full) return;
     await db.transaction('rw', db.kv, async () => {
       const current = (await db.kv.get(CLIPBOARD_KEY))?.value as AnyClipboard | undefined;
-      if (current?.kind !== 'entry' || current.copiedAt !== clip.copiedAt) return;
+      // Exactly this copy, not only the same `copiedAt`: a second copy in the same millisecond (a test, a
+      // double write) would share the stamp and lose its content to the late values.
+      if (JSON.stringify(current) !== JSON.stringify(clip)) return;
       await db.kv.put({ key: CLIPBOARD_KEY, value: entryClip(foodItem(full, amount), clip.copiedAt) });
     });
   })();

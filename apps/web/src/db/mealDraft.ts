@@ -28,6 +28,19 @@ export interface MealDraft {
   baseUpdatedAt?: number;
   /** "Neues Meal": there is no record yet; saving creates it under `mealId`. */
   isNew?: true;
+  /**
+   * A new meal pasted on Mehr → Meals: what it started with (name, ingredients and the copied photo,
+   * shared by id as photos are immutable). The editor compares against it, so an untouched paste
+   * leaves without a question and stores nothing; `photo: 'keep'` keeps this photo on saving.
+   */
+  pasted?: MealPaste;
+}
+
+/** The start of a meal pasted from the clipboard (`mealPaste` in `db/clipboard.ts`). */
+export interface MealPaste {
+  name: string;
+  items: MealItem[];
+  photoId: string | null;
 }
 
 export interface MealDraftPhoto {
@@ -122,21 +135,39 @@ export function isDirty(
 
 /**
  * "Neues Meal" (Mehr → Meals): an empty draft under a new id, the record follows on "Speichern".
- * Returns the id for the editor.
+ * With `pasted` (the paste icon of the list) the draft starts as a copy of it. Returns the id for the
+ * editor.
  */
-export async function startNewMeal(db: UserDb): Promise<string> {
+export async function startNewMeal(db: UserDb, pasted?: MealPaste): Promise<string> {
   const mealId = uuidv7();
-  await writeMealDraft(db, { mealId, name: '', items: [], photo: 'keep', cookedGrams: null, isNew: true });
+  const start = pasted && {
+    name: pasted.name.trim().slice(0, 120),
+    items: pasted.items.slice(0, 100).map(mealItem),
+    photoId: pasted.photoId,
+  };
+  await writeMealDraft(db, {
+    mealId,
+    name: start?.name ?? '',
+    items: start?.items ?? [],
+    photo: 'keep',
+    cookedGrams: null,
+    isNew: true,
+    ...(start && { pasted: start }),
+  });
   return mealId;
 }
 
-/** Stand-in for the record of a new meal while only its draft exists (the editor needs a `Meal`). */
-export function newMealPlaceholder(mealId: string): Meal {
+/**
+ * Stand-in for the record of a new meal while only its draft exists (the editor needs a `Meal`): empty,
+ * or what a pasted draft started with (`MealDraft.pasted`), so the editor shows its photo and counts
+ * only changes against it.
+ */
+export function newMealPlaceholder(mealId: string, pasted?: MealPaste | null): Meal {
   return {
     id: mealId,
-    name: '',
-    items: [],
-    photoId: null,
+    name: pasted?.name ?? '',
+    items: pasted?.items ?? [],
+    photoId: pasted?.photoId ?? null,
     cookedGrams: null,
     purgedAt: null,
     updatedAt: 0,
@@ -162,7 +193,12 @@ export async function saveMealDraft(db: UserDb, draft: MealDraft): Promise<boole
         id: draft.mealId,
         name,
         items: draft.items.map(mealItem),
-        photoId: photo ? await storePhotoBytes(db, photo.bytes, photo.type) : null,
+        // `keep` on a pasted meal keeps the copied photo (shared by id), `remove` drops it.
+        photoId: photo
+          ? await storePhotoBytes(db, photo.bytes, photo.type)
+          : draft.photo === 'keep'
+            ? (draft.pasted?.photoId ?? null)
+            : null,
         cookedGrams: draft.cookedGrams ?? null,
       });
       await clearMealDraft(db, draft.mealId);
