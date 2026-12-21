@@ -99,7 +99,7 @@ the limit. Used in the photo preview, the review and the group editor's „Neu a
   as a normal group with all photos (first candidate, the model's grams) and removes it from the queue; changes go
   through the diary group editor.
 - The diary group editor analyses too, aligned with the review, not merged with it (H3): "Analysieren" (no photo:
-  the photo sheet first) or "Neu analysieren" (the photos the page shows, a saved meal's standing in too) in its ⋯ replace the ingredients of its draft, stored only with
+  the photo sheet first) or "Neu analysieren" (the photos the page shows, a saved meal's standing in only on an older group without a list of its own) in its ⋯ replace the ingredients of its draft, stored only with
   "Änderungen übernehmen"; no cost line there and no analysis in the meal editor ([`diary.md`](diary.md)).
 - An analysis the person waited for still opens the review, and one without any usable item stays a normal review
   (toast: under "Analysen"; the list on the food page is "Offene Analysen").

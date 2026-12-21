@@ -385,7 +385,6 @@ export function AddFoodPage() {
     const ids = await logItems(db, saved.items, target, {
       factor: 1,
       mealId: saved.id,
-      photoIds: saved.photoId ? [saved.photoId] : null,
     });
     notify.undo(
       `„${saved.name}“ eingetragen`,

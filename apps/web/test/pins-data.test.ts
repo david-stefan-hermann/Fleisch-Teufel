@@ -112,7 +112,7 @@ describe('copying from lists', () => {
     });
     expect(
       (await copySavedMealToClipboard(d, { id: 'm2', name: 'B', items: [item], photoId: null })).photoIds,
-      // No photo list: logged like the meal itself, its later photo may stand in (`groupPicture`).
+      // No photo list: logged like the meal itself (its photo of that moment, an empty list without one).
     ).toBeNull();
   });
 

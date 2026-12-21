@@ -35,11 +35,13 @@ import { TrashPage } from '@/features/more/TrashPage';
  * 1. A logged meal group can carry several photos (an analysis: plate, dessert, label), a saved meal and a
  *    saved training one; so the editors of saved things are twins, and the diary group editor's photo
  *    strip has no training counterpart: a logged training package has no photo field (adding one is a
- *    schema change nothing asks for), so its page has no photo area. Both rows follow the one picture rule
- *    `groupPicture` (own photos, else the live saved thing's photo standing in, an empty list none for good).
- * 2. Logging a saved meal copies its photo onto the diary entries (`photoIds`), so a later change of the
- *    meal's photo leaves the logged day as it was; logged trainings carry no photo field, so for a package
- *    the saved training's current photo always stands in while that training exists.
+ *    schema change the owner has not decided yet), so its page has no photo area. Both rows follow the one
+ *    picture rule `groupPicture` (own photos, an empty list none; only without a list of its own the live
+ *    saved thing's photo stands in).
+ * 2. What is logged is logged: logging a saved meal copies its photo of that moment into the group's own
+ *    list (`photoIds`, an empty list without one), so a later change of the meal's photo or its deletion
+ *    leaves the logged day as it was; logged trainings carry no photo field, so for a package the saved
+ *    training's current photo always stands in while that training exists (open).
  * 3. "Training eintragen" can save its changed activities as a new training (difference 2 of
  *    `saved-lists-twin.test.tsx`); that new training takes the photo along, as "Als neues Meal speichern"
  *    of a logged group takes the group's photo. "Meal eintragen" has no such action.

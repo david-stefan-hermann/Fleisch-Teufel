@@ -32,10 +32,15 @@ export interface GroupPicture {
 }
 
 /**
- * The one picture rule of a logged group (meal group, training package): its own photos; while it never had
- * a list of its own, the current photo of its live saved meal or training stands in (a photo like any
- * other: the group page removes it with the same X); an empty own list shows nothing for good. A deleted
- * saved thing never stands in. Group page, the editor's save, the diary rows and the day image all read it.
+ * The one picture rule of a logged group (meal group, training package). What is logged is logged: a group
+ * shows its own photos, an empty own list nothing; a change or deletion of its saved meal never reaches it.
+ * Logging from a saved meal, and binding a group to one, write what this returns as the group's own list
+ * (`logItems`, `writeGroup`, the pin of a group), so `ids` is also "the photos the group takes on".
+ * Only a group without a list of its own looks at the saved thing: its live saved meal or training's current
+ * photo stands in (a photo like any other: the group page removes it with the same X), a deleted one never.
+ * Those are a training package (logged trainings have no photo field) and a meal group logged before the
+ * rule, until its device writes the picture as its own (`adoptGroupPhotos`). Group page, the editor's save,
+ * the diary rows and the day image all read it.
  */
 export function groupPicture(
   first: GroupPhotoFields | null | undefined,

@@ -46,12 +46,20 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   saved meal with one ingredient, an analysis with one, a group with one entry left ("1 Zutat ⌄", group editor). Only
   an entry without `groupId` (a single food, a quick entry) is a plain row that opens `/entry`. The training card
   follows the same rule for packages ([`trainings.md`](trainings.md)).
-- A group carries its photos on every entry (`photoIds`: the analysed photos, or the meal photo at logging time;
-  `photoId` is always the first; an older record has only `photoId`). Which photos a logged group shows is one rule,
-  `groupPicture` (`packages/shared/src/diary.ts`), read by the row, the group editor, its save and the day image:
-  its own photos (`ownPhotoIds`: a list, also an empty one, or the `photoId` of an older record); while it never had
-  a list of its own (`photoIds: null`), the current photo of its live saved meal or training stands in; an empty
-  list (every photo removed) shows none for good. A deleted saved meal or training never stands in. The row shows
+- What is logged is logged: a logged group keeps its photos, ingredients and amounts for good, and everything about
+  it is edited on the group in the diary, never through the saved meal. A group carries its photos on every entry
+  (`photoIds`: the analysed photos, or the saved meal's photo at logging time; `photoId` is always the first; an
+  older record has only `photoId`). Every way of logging a saved meal (log page, food search, pins, suggestions,
+  "Wie gestern", paste, assistant, AI review) goes through `logItems`, which writes the meal's photo of that moment
+  into the group's own list (an empty list when the meal has none); a group that becomes a saved meal's (its pin,
+  "Als Meal speichern") keeps its photos as its own the same way. A later photo change, photo removal or deletion of
+  the saved meal never reaches a logged group. Which photos a logged group shows is one rule, `groupPicture`
+  (`packages/shared/src/diary.ts`), read by the row, the group editor, its save, the day image and `logItems`:
+  its own photos (`ownPhotoIds`: a list, also an empty one, or the `photoId` of an older record), an empty list
+  none. Only a group without a list of its own (`photoIds: null`) lets the current photo of its live saved meal or
+  training stand in (a deleted one never): a training package, and a meal group logged before the rule until its
+  device writes that picture as its own list once after a sync (`adoptGroupPhotos` in `db/groupPhotos.ts`, through
+  `patchRecord`; a group whose meal is not on the device yet waits; an open draft follows). The row shows
   the first of them as `SavedPicture kind="meal"` (`count`: `PhotoCount` when there are several); without one a
   group of a live saved meal shows the cutlery placeholder, a group without either the camera or meal sign before
   its name; its own `groupName` stands before the meal name. A package has no photos of its own, so its live saved
@@ -89,8 +97,8 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   `pruneClipboard` from `useClipboard` deletes an expired one: on mount, by a timer, and when the app is visible
   again.
 - A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not copied; the list as stored,
-  so a group whose photos were removed pastes without a photo and one that never had a list lets its saved meal's
-  photo stand in again). The same holds for "Wie gestern" and the suggestions (`DiaryPart.photoIds`). A single entry
+  so a group whose photos were removed pastes without a photo, and one that never had a list takes its saved meal's
+  photo of the moment of pasting, `logItems`). The same holds for "Wie gestern" and the suggestions (`DiaryPart.photoIds`). A single entry
   or one ingredient of an expanded group pastes as a plain entry.
 - A whole diary meal is copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s,
   pasted with the same structure); the training card's ⋯ copies all trainings of the day the same way. Both menus
@@ -146,7 +154,8 @@ meal, except through its save item.
   standing in becomes the first own one then). Every shown photo has the X, the standing in one too
   (`removedPhotoIds` in the draft, dropped from every entry on saving); with none left the entries keep
   `photoIds: []`, so the saved meal's photo never comes back, and the editor shows the dashed "Foto aufnehmen oder
-  wählen". The saved meal keeps its photo. "Als Meal speichern" gives a new meal the first photo the group shows.
+  wählen". The saved meal keeps its photo. Saving a group of a saved meal that has no list of its own writes what it
+  shows as its own. "Als Meal speichern" gives a new meal the first photo the group shows.
 - The analysis is always the first item of the ⋯ (`test/group-analyse.test.tsx`): a group with photos (its own or one standing in: what the page shows is what is sent) has "Neu
   analysieren" with all of them (dialog with an optional hint, one more Claude call, online only); a group without
   photos has "Analysieren", which opens `PhotoCaptureSheet` (its footer "Analysieren (N Fotos)") and analyses the

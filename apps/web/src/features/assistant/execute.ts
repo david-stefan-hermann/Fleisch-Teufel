@@ -339,7 +339,6 @@ export async function applyOps(
             const to = resolve(op);
             const ids = await logItems(db, meal.items, to.target, {
               mealId: meal.id,
-              photoIds: meal.photoId ? [meal.photoId] : null,
             });
             result.undo.push({ kind: 'delete', table: 'foodEntries', ids });
             result.applied.push({

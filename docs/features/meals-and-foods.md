@@ -1,7 +1,9 @@
 # Saved meals, recipes and own foods
 
 A saved meal ("Meal" in the UI) is a reusable list of ingredients with amounts and an optional photo; logging it
-puts its ingredients into the diary as one group. A meal with a cooked weight is a recipe and can become a food of
+puts its ingredients into the diary as one group. What is logged is logged: the group takes the meal's ingredients,
+amounts and photo of that moment as its own, and editing or deleting the meal later never changes a logged group
+([`diary.md`](diary.md), `groupPicture`). A meal with a cooked weight is a recipe and can become a food of
 its own. Own foods are edited in a form laid out like the nutrient overview, and can be filled from a barcode or a
 photo of the nutrition label.
 

@@ -411,7 +411,7 @@ describe('the twin group rows (meal group and training package)', () => {
     }
   });
 
-  it("both take their picture from the one rule: the live saved thing's photo stands in", async () => {
+  it("without a list of their own both take the live saved thing's photo (a package, a group before the rule)", async () => {
     await renderBoth({ saved: true, photos: true });
     for (const [side, twin] of [
       ['meal', MEAL],
@@ -420,7 +420,7 @@ describe('the twin group rows (meal group and training package)', () => {
       await waitFor(() => expect(anatomy(side, twin).head.querySelector('img')).toBeTruthy());
   });
 
-  it('a deleted saved meal or training gives neither row its photo', async () => {
+  it('a deleted saved meal or training gives neither row its photo while the row has no list of its own', async () => {
     await renderBoth({ saved: true, photos: true, gone: true });
     for (const [side, twin] of [
       ['meal', MEAL],
@@ -429,6 +429,13 @@ describe('the twin group rows (meal group and training package)', () => {
       const { head } = anatomy(side, twin);
       expect(head.querySelector('img, [class*="size-12"]')).toBeNull();
     }
+  });
+
+  it('a meal group keeps the photo it was logged with after its saved meal is deleted (a package cannot yet)', async () => {
+    await renderBoth({ saved: true, photos: true, gone: true, groupPhotos: ['mp'] });
+    await waitFor(() => expect(anatomy('meal', MEAL).head.querySelector('img')).toBeTruthy());
+    // Open difference: logged trainings have no photo field, the package follows its live saved training.
+    expect(anatomy('training', TRAINING).head.querySelector('img')).toBeNull();
   });
 
   it("a meal group whose photos were all removed shows the saved meal's placeholder, not its photo", async () => {

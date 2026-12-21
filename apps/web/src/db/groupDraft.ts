@@ -11,6 +11,7 @@
  */
 import {
   groupPicture,
+  ownPhotoIds,
   uuidv7,
   type AiAnalysisResult,
   type Food,
@@ -310,7 +311,8 @@ export async function groupName(db: UserDb, entries: readonly FoodEntry[]): Prom
  *   after "Neu analysieren", else the group's), after the last one,
  * - photos added in the editor are stored (and uploaded) and appended to the photos of every entry;
  *   saved photos removed in the editor leave every entry (`removedPhotoIds`, the saved meal's photo
- *   standing in too); with none left the entries keep an empty list (`groupPicture`).
+ *   standing in too); with none left the entries keep an empty list (`groupPicture`); a group of a saved
+ *   meal without a list of its own writes what it shows as its own.
  * The saved meal is never touched. A name equal to the saved meal's name stays unset (`groupName`
  * null), so the row keeps following the meal. Returns false when the group is gone.
  */
@@ -362,7 +364,10 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
     };
     const shown = groupPicture(first, meal).ids;
     const removed = new Set((draft.removedPhotoIds ?? []).filter((id) => shown.includes(id)));
-    const photosChanged = added.length > 0 || removed.size > 0;
+    // A group of a saved meal logged before it got a list of its own takes what it shows as its own
+    // (`adoptGroupPhotos`), and so does a group that becomes one ("Als Meal speichern").
+    const photosChanged =
+      added.length > 0 || removed.size > 0 || (ownPhotoIds(first) === null && (!!first.mealId || !!asMeal));
     if (photosChanged) {
       const ids = shown.filter((id) => !removed.has(id));
       for (const p of added) ids.push(await storePhotoBytes(db, p.bytes, p.type));

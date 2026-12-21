@@ -1,0 +1,351 @@
+import {
+  buildDayMeals,
+  groupPicture,
+  summarizeDay,
+  uuidv7,
+  type FoodEntry,
+  type Meal,
+  type MealItem,
+} from '@ft/shared';
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { copySavedMealToClipboard, foodClipboard, pasteClipboard, readClipboard } from '@/db/clipboard';
+import { UserDb } from '@/db/dexie';
+import { logAiMeal, logItems } from '@/db/entries';
+import {
+  draftFromEntries,
+  groupEntries,
+  readGroupDraft,
+  saveGroupAsMeal,
+  saveGroupDraft,
+  writeGroupDraft,
+} from '@/db/groupDraft';
+import { adoptGroupPhotos } from '@/db/groupPhotos';
+import { pinCreating } from '@/db/pins';
+import { copyMealFromDay, logSuggestion } from '@/db/suggestions';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
+import { DayShareImage } from '@/features/diary/share/DayShareImage';
+import { collectShareData } from '@/features/diary/share/shareDay';
+
+/*
+ * The owner's rule of 2026-12-21: what is logged is logged. A group logged from a saved meal takes the
+ * meal's photo into its own list at that moment (every path goes through `logItems`); a later change of
+ * the meal's photo, its removal or the meal's deletion never reaches the group. Groups logged before the
+ * rule take what they show as their own once (`adoptGroupPhotos`).
+ */
+
+const DAY = '2026-12-01';
+let n = 0;
+const db = () => new UserDb(`own-${uuidv7()}`);
+afterEach(cleanup);
+
+const item = (name: string, kcal = 100): MealItem => ({
+  foodId: null,
+  source: 'quick',
+  name,
+  brand: null,
+  grams: null,
+  portionLabel: null,
+  portionGrams: null,
+  quantity: 1,
+  per100: null,
+  nutrients: { ENERCC: kcal },
+});
+
+async function photo(d: UserDb, id: string) {
+  await d.photos.put({ id, bytes: new ArrayBuffer(3), type: 'image/jpeg', uploaded: 1, createdAt: ++n });
+}
+
+async function meal(d: UserDb, photoId: string | null, id = 'm1'): Promise<Meal> {
+  if (photoId) await photo(d, photoId);
+  await saveRecord(d, 'meals', {
+    id,
+    name: 'Bowl',
+    items: [item('Reis'), item('Huhn')],
+    photoId,
+    cookedGrams: null,
+  });
+  return (await d.meals.get(id))!;
+}
+
+const live = (d: UserDb, date = DAY) =>
+  d.foodEntries
+    .where('date')
+    .equals(date)
+    .filter((e) => !e.deleted)
+    .sortBy('loggedAt');
+
+/** What the group of `entries` shows now, with its saved meal as stored. */
+async function shown(d: UserDb, entries: readonly FoodEntry[]) {
+  const first = entries[0]!;
+  return groupPicture(first, first.mealId ? await d.meals.get(first.mealId) : null).ids;
+}
+
+/** Every later change of the saved meal: another photo, none, deleted. */
+async function changeMealEveryWay(d: UserDb, check: () => Promise<void>) {
+  await photo(d, 'mp2');
+  await patchRecord(d, 'meals', 'm1', { photoId: 'mp2' });
+  await check();
+  await patchRecord(d, 'meals', 'm1', { photoId: null });
+  await check();
+  await deleteRecord(d, 'meals', 'm1');
+  await check();
+}
+
+describe('logging a saved meal: the group owns the photo of that moment', () => {
+  it('takes the meal photo into its own list; a meal without one gives an empty list', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    await logItems(d, m.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    expect((await live(d)).map((e) => [e.photoId, e.photoIds])).toEqual([
+      ['mp', ['mp']],
+      ['mp', ['mp']],
+    ]);
+    const d2 = db();
+    const m2 = await meal(d2, null);
+    await logItems(d2, m2.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    expect((await live(d2)).map((e) => [e.photoId, e.photoIds])).toEqual([
+      [null, []],
+      [null, []],
+    ]);
+    // The meal gets a photo later: the group stays without.
+    await photo(d2, 'mp');
+    await patchRecord(d2, 'meals', 'm1', { photoId: 'mp' });
+    expect(await shown(d2, await live(d2))).toEqual([]);
+  });
+
+  it('a later photo change, photo removal or deletion of the meal leaves the group as it was', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    await logItems(d, m.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    await changeMealEveryWay(d, async () => expect(await shown(d, await live(d))).toEqual(['mp']));
+  });
+
+  it('every path that logs from a saved meal: paste, suggestion, "wie gestern", the AI review', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    // A copied saved meal pasted.
+    await copySavedMealToClipboard(d, m);
+    await pasteClipboard(d, foodClipboard(await readClipboard(d))!, { date: DAY, meal: 0 });
+    // A suggestion ("Zuletzt") of a group logged before the rule (no list of its own).
+    await logSuggestion(
+      d,
+      {
+        kind: 'group',
+        name: 'Bowl',
+        items: m.items as never,
+        mealId: 'm1',
+        groupName: null,
+        aiAnalysisId: null,
+        photoIds: null,
+        count: 1,
+        score: 1,
+      } as never,
+      { date: DAY, meal: 1 },
+    );
+    // "Wie gestern" of a day with such a group.
+    const old = uuidv7();
+    for (const [i, it] of m.items.entries())
+      await saveRecord(d, 'foodEntries', {
+        ...it,
+        id: uuidv7(),
+        date: '2026-11-30',
+        meal: 2,
+        loggedAt: i + 1,
+        mealId: 'm1',
+        aiAnalysisId: null,
+        groupId: old,
+        groupName: null,
+        photoId: null,
+        photoIds: null,
+        note: null,
+        diaryMealId: null,
+      });
+    await copyMealFromDay(d, { date: '2026-11-30', id: 'dm:2026-11-30:2' }, { date: DAY, meal: 2 });
+    // The AI review saved as this meal, without analysed photos.
+    const food = {
+      id: 'bls:x',
+      source: 'bls',
+      name: 'Reis',
+      brand: null,
+      unit: 'g',
+      nutrients: { ENERCC: 120 },
+      portions: [],
+    };
+    await logAiMeal(
+      d,
+      'm1',
+      'Bowl',
+      [{ food: food as never, grams: 100 }],
+      { date: DAY, meal: 3 },
+      { analysisId: 'a1' },
+    );
+    const entries = await live(d);
+    expect(new Set(entries.map((e) => e.meal))).toEqual(new Set([0, 1, 2, 3]));
+    for (const e of entries) expect(e).toMatchObject({ photoId: 'mp', photoIds: ['mp'] });
+  });
+
+  it('a group of no saved meal pinned (a meal created from it) keeps its photos as its own', async () => {
+    const d = db();
+    await logItems(d, [item('Reis'), item('Huhn')], { date: DAY, meal: 0 }, { groupName: 'Teller' });
+    const groupId = (await live(d))[0]!.groupId!;
+    await pinCreating(d, { create: 'meal', from: 'group', name: 'Teller', groupId, date: DAY });
+    const entries = await live(d);
+    expect(entries.map((e) => [e.photoId, e.photoIds])).toEqual([
+      [null, []],
+      [null, []],
+    ]);
+    // The new meal gets a photo later: the group stays without.
+    await photo(d, 'mp');
+    await patchRecord(d, 'meals', entries[0]!.mealId!, { photoId: 'mp' });
+    expect(await shown(d, await live(d))).toEqual([]);
+  });
+});
+
+describe('the photo is edited on the group only', () => {
+  it('removing it on the group sticks; the saved meal keeps its own', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    await logItems(d, m.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    const entries = await live(d);
+    const groupId = entries[0]!.groupId!;
+    await saveGroupDraft(d, { ...draftFromEntries(entries, 'Bowl'), removedPhotoIds: ['mp'] });
+    expect((await groupEntries(d, groupId, DAY)).map((e) => e.photoIds)).toEqual([[], []]);
+    expect((await d.meals.get('m1'))!.photoId).toBe('mp');
+    await changeMealEveryWay(d, async () => expect(await shown(d, await live(d))).toEqual([]));
+  });
+
+  it('"Als Meal speichern" passes the group photo to the new meal, also after the old meal changed', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    await logItems(d, m.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    await photo(d, 'mp2');
+    await patchRecord(d, 'meals', 'm1', { photoId: 'mp2' });
+    const entries = await live(d);
+    const id = (await saveGroupAsMeal(d, draftFromEntries(entries, 'Bowl'), {
+      mode: 'new',
+      name: 'Bowl 2',
+    }))!;
+    expect((await d.meals.get(id))!.photoId).toBe('mp');
+    expect((await d.meals.get('m1'))!.photoId).toBe('mp2');
+    for (const e of await live(d)) expect(e).toMatchObject({ mealId: id, photoIds: ['mp'] });
+  });
+
+  it('a group of no saved meal and no photos saved as a meal keeps no photo when the meal gets one', async () => {
+    const d = db();
+    await logItems(d, [item('Reis')], { date: DAY, meal: 0 }, { groupName: 'Teller' });
+    const entries = await live(d);
+    const id = (await saveGroupAsMeal(d, draftFromEntries(entries, 'Teller'), {
+      mode: 'new',
+      name: 'Teller',
+    }))!;
+    await photo(d, 'mp');
+    await patchRecord(d, 'meals', id, { photoId: 'mp' });
+    const after = await live(d);
+    expect(after.map((e) => e.photoIds)).toEqual([[]]);
+    expect(await shown(d, after)).toEqual([]);
+  });
+});
+
+describe('the day image', () => {
+  it('draws the group photo after the saved meal changed its photo or was deleted', async () => {
+    const d = db();
+    const m = await meal(d, 'mp');
+    await logItems(d, m.items, { date: DAY, meal: 0 }, { mealId: 'm1' });
+    await photo(d, 'mp2');
+    await patchRecord(d, 'meals', 'm1', { photoId: 'mp2' });
+    await deleteRecord(d, 'meals', 'm1');
+    const entries = await live(d);
+    const data = await collectShareData(d, {
+      date: DAY,
+      summary: summarizeDay({ date: DAY, entries, exercises: [], goals: [], settings: undefined }),
+      exerciseCredited: true,
+      meals: buildDayMeals({
+        date: DAY,
+        entries,
+        records: [],
+        names: ['Frühstück', 'Mittag', 'Abend', 'Snacks'],
+      }),
+      exercises: [],
+      note: null,
+      parts: { food: true, training: false, note: false },
+    } as never);
+    expect([...data.photos.keys()]).toEqual(['mp']);
+    const { container } = render(<DayShareImage data={data} />);
+    expect(container.querySelector(`img[src="${data.photos.get('mp')}"]`)).toBeTruthy();
+  });
+});
+
+describe('groups logged before the rule (adoptGroupPhotos)', () => {
+  /** A group of `m1` as an older app logged it: no photo list of its own. */
+  async function legacyGroup(d: UserDb, date = DAY, mealId = 'm1') {
+    const groupId = uuidv7();
+    for (const [i, it] of [item('Reis'), item('Huhn')].entries())
+      await saveRecord(d, 'foodEntries', {
+        ...it,
+        id: uuidv7(),
+        date,
+        meal: 0,
+        loggedAt: i + 1,
+        mealId,
+        aiAnalysisId: null,
+        groupId,
+        groupName: null,
+        photoId: null,
+        photoIds: null,
+        note: null,
+        diaryMealId: null,
+      });
+    return groupId;
+  }
+
+  it('takes the photo it shows as its own once, through the outbox, and keeps it afterwards', async () => {
+    const d = db();
+    await meal(d, 'mp');
+    await legacyGroup(d);
+    const outbox = await d.outbox.count();
+    expect(await adoptGroupPhotos(d)).toBe(2);
+    expect((await live(d)).map((e) => [e.photoId, e.photoIds])).toEqual([
+      ['mp', ['mp']],
+      ['mp', ['mp']],
+    ]);
+    expect(await d.outbox.count()).toBeGreaterThanOrEqual(outbox);
+    // Idempotent: nothing more to write.
+    const versions = (await live(d)).map((e) => e.updatedAt);
+    expect(await adoptGroupPhotos(d)).toBe(0);
+    expect((await live(d)).map((e) => e.updatedAt)).toEqual(versions);
+    await changeMealEveryWay(d, async () => expect(await shown(d, await live(d))).toEqual(['mp']));
+  });
+
+  it('a meal without photo gives an empty list, a deleted meal too; a meal not on the device waits', async () => {
+    const d = db();
+    await meal(d, null);
+    await meal(d, 'gone-photo', 'm2');
+    await deleteRecord(d, 'meals', 'm2');
+    await legacyGroup(d, '2026-12-01', 'm1');
+    await legacyGroup(d, '2026-12-02', 'm2');
+    await legacyGroup(d, '2026-12-03', 'm-missing');
+    expect(await adoptGroupPhotos(d)).toBe(4);
+    expect((await live(d, '2026-12-01')).map((e) => e.photoIds)).toEqual([[], []]);
+    expect((await live(d, '2026-12-02')).map((e) => e.photoIds)).toEqual([[], []]);
+    expect((await live(d, '2026-12-03')).map((e) => e.photoIds)).toEqual([null, null]);
+    // The meal arrives with a later pull: the next run gives the group its photo.
+    await meal(d, 'late', 'm-missing');
+    expect(await adoptGroupPhotos(d)).toBe(2);
+    expect((await live(d, '2026-12-03')).map((e) => e.photoIds)).toEqual([['late'], ['late']]);
+  });
+
+  it('never touches a tombstone, and an open draft of the group follows without a conflict', async () => {
+    const d = db();
+    await meal(d, 'mp');
+    const groupId = await legacyGroup(d);
+    const [a, b] = await live(d);
+    await deleteRecord(d, 'foodEntries', b!.id);
+    const entries = await groupEntries(d, groupId, DAY);
+    await writeGroupDraft(d, { ...draftFromEntries(entries, 'Bowl'), baseUpdatedAt: a!.updatedAt });
+    expect(await adoptGroupPhotos(d)).toBe(1);
+    expect((await d.foodEntries.get(b!.id))!.photoIds).toBeNull();
+    const after = await groupEntries(d, groupId, DAY);
+    expect((await readGroupDraft(d, groupId))!.baseUpdatedAt).toBe(after[0]!.updatedAt);
+  });
+});

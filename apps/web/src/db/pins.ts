@@ -20,6 +20,7 @@ import {
   get,
   isStepsEntry,
   N,
+  ownPhotoIds,
   photoIdsOf,
   pinId,
   QUICK_ENTRY_DEFAULT_NAMES,
@@ -347,14 +348,23 @@ async function pinGroup(db: UserDb, source: GroupPinSource, undo: Step[]): Promi
     cookedGrams: null,
   });
   undo.push(unCreate(db, 'meals', id));
+  // The group keeps its photos as its own (none stays none): the new meal's later photo never reaches it.
+  const photoIds = ownPhotoIds(first) ?? [];
   // The draft's items hold no meal fields: it only keeps its base.
   await attachInGroup(db, source, undo, new Map(), new Map(), async () => {
     for (const e of entries) {
-      const before = { mealId: e.mealId, groupName: e.groupName };
+      const before = {
+        mealId: e.mealId,
+        groupName: e.groupName,
+        photoId: e.photoId,
+        photoIds: e.photoIds ?? null,
+      };
       // A name equal to the meal's is no own name: the row follows the meal (as "Als Meal speichern").
       await patchRecord(db, 'foodEntries', e.id, {
         mealId: id,
         groupName: e.groupName && e.groupName.trim() !== name ? e.groupName : null,
+        photoId: photoIds[0] ?? null,
+        photoIds,
       });
       undo.push(() => patchRecord(db, 'foodEntries', e.id, before));
     }

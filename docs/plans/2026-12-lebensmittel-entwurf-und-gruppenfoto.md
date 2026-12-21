@@ -217,9 +217,16 @@ food part is the new code.
 
 ## P2. The photo of a logged group
 
-**Status (2026-12-21).** Implemented as proposed (Q1 to Q6 as recommended): `groupPicture` and `ownPhotoIds` in
-`packages/shared/src/diary.ts`, read by the group page, `writeGroup`, `MealCard`, the day image and the package row;
-clipboard, parts and suggestions keep the raw list. Not committed.
+**Status (2026-12-21).** The owner's rule replaces the stand-in below: what is logged is logged. A logged group keeps
+its photos, ingredients and amounts for good; a later change or deletion of the saved meal never reaches it; its photo
+is edited on the group only. Implemented: `logItems` (every way of logging a saved meal) writes the meal's photo of
+that moment into the group's own list (`[]` without one), the pin of a group and "Als Meal speichern" keep the
+group's photos as its own, and `adoptGroupPhotos` (`db/groupPhotos.ts`, after a sync) writes the picture of an older
+group without a list as its own once. `groupPicture` stays the one rule; its stand-in now only covers a training
+package (no photo field on `exerciseEntries`: owning it needs a new synced field, open) and an older meal group until
+its device adopted the photo. Photos stay loadable: server and device cleanup keep every photo a diary entry names.
+Q4 and Q6 below are superseded (a group's picture never follows its meal); Q1, Q2, Q3 and Q5 stand. Rules in
+`docs/features/diary.md`.
 
 ### Where it is decided today
 

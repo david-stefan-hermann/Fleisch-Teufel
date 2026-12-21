@@ -3,10 +3,11 @@
  * SyncEngine and write helpers) talk to the real API backed by PostgreSQL.
  */
 import 'fake-indexeddb/auto';
-import { dayId, SYNC_TABLES, uuidv7, type ExerciseEntry, type FoodEntry } from '@ft/shared';
+import { dayId, groupPicture, SYNC_TABLES, uuidv7, type ExerciseEntry, type FoodEntry } from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { photos as photoRows, syncTables } from '../src/db/schema.js';
+import { cleanupPhotos, PHOTO_GRACE_MS } from '../src/maintenance.js';
 import { UserDb } from '../../web/src/db/dexie';
 import { loadPhoto, pruneLocalPhotos, storePhoto } from '../../web/src/db/photos';
 import { LOCAL_FULL_KEEP_MS, loadProgressThumb, pruneProgressMedia } from '../../web/src/db/progressMedia';
@@ -775,6 +776,77 @@ describe('device ↔ server sync', () => {
       headers.set('cookie', cookie);
       return Promise.resolve(ctx.app.request(path, { ...init, headers }));
     });
+    expect(new Uint8Array(await new Response(blob).arrayBuffer())).toEqual(bytes);
+  });
+
+  it('a group keeps its photo: two devices adopt an old group once, a later meal change never reaches it', async () => {
+    const phone = device('own-phone');
+    const laptop = device('own-laptop');
+    const fetchFn = (path: string, init?: RequestInit) => server(path, init);
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7]);
+    const p1 = await storePhoto(phone.db, new Blob([bytes], { type: 'image/jpeg' }));
+    const mealId = uuidv7();
+    const groupId = uuidv7();
+    await saveRecord(phone.db, 'meals', {
+      id: mealId,
+      name: 'Bowl',
+      photoId: p1,
+      cookedGrams: null,
+      items: [
+        {
+          foodId: null,
+          source: 'quick',
+          name: 'Bowl',
+          brand: null,
+          grams: null,
+          portionLabel: null,
+          portionGrams: null,
+          quantity: 1,
+          per100: null,
+          nutrients: { ENERCC: 600 },
+        },
+      ],
+    });
+    // As an app version before the rule logged it: no photo list of its own.
+    const ids = [uuidv7(), uuidv7()];
+    for (const [i, id] of ids.entries())
+      await saveRecord(
+        phone.db,
+        'foodEntries',
+        entry({ id, date: '2026-10-01', loggedAt: i + 1, mealId, groupId }),
+      );
+    // Both devices see the old group before either adopted it, then both adopt it.
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    await phone.engine.sync();
+    for (const d of [phone.db, laptop.db]) {
+      const rows = (await d.foodEntries.bulkGet(ids)).map((e) => [e?.photoId, e?.photoIds]);
+      expect(rows).toEqual([
+        [p1, [p1]],
+        [p1, [p1]],
+      ]);
+      expect(await d.outbox.count()).toBe(0);
+    }
+    const versions = (await laptop.db.foodEntries.bulkGet(ids)).map((e) => e!.updatedAt);
+    await laptop.engine.sync();
+    expect((await laptop.db.foodEntries.bulkGet(ids)).map((e) => e!.updatedAt)).toEqual(versions);
+
+    // The meal gets another photo and is deleted on the phone: the laptop's group keeps the first one.
+    const p2 = await storePhoto(phone.db, new Blob([bytes], { type: 'image/jpeg' }));
+    await patchRecord(phone.db, 'meals', mealId, { photoId: p2 });
+    await deleteRecord(phone.db, 'meals', mealId);
+    await phone.engine.sync();
+    await laptop.engine.sync();
+    const first = (await laptop.db.foodEntries.get(ids[0]!))!;
+    expect(groupPicture(first, await laptop.db.meals.get(mealId)).ids).toEqual([p1]);
+    // The server's housekeeping keeps the photo the group names (the meal no longer does), so a new
+    // device still loads it.
+    await cleanupPhotos(ctx.db, Date.now() + PHOTO_GRACE_MS + 60_000);
+    const fresh = device('own-fresh');
+    await fresh.engine.sync();
+    const blob = await loadPhoto(fresh.db, p1, fetchFn);
     expect(new Uint8Array(await new Response(blob).arrayBuffer())).toEqual(bytes);
   });
 

@@ -302,7 +302,10 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   training was deleted restores it first. A pinned row shows `PinMark` before its title (`ExerciseRowBody pinned`,
   `GroupRow pinned`). A row logged from a saved training that still exists shows its `SavedPicture
 kind="training"` before the title (photo or dumbbell), in the place of a meal group's photo; the steps row has no
-  copy, no pin and no picture.
+  copy, no pin and no picture. Logged trainings have no photo field, so unlike a meal group (which owns the photo it
+  was logged with, [`diary.md`](diary.md)) this picture is the saved training's current one (`groupPicture` without
+  a list of its own) and follows its change or deletion; the package page has no photo area. Owning it needs a new
+  synced field (open).
 - Pasting and "Wie gestern" (the first chip of an empty card while the day before has trainings, and the ⋯ menu) log
   `copiesOf(parts, weight of the day)` (`logCopiesWithUndo`): computed kcal again, typed kcal kept, a package as a new
   group.

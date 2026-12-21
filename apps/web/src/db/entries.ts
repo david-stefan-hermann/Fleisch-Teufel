@@ -21,6 +21,7 @@ import {
   type Meal,
   type MealItem,
   type TrainingRow,
+  groupPicture,
   ownPhotoIds,
   photoIdsOf,
 } from '@ft/shared';
@@ -450,9 +451,11 @@ export async function updateTraining(
  * Logs items into a diary meal. With `mealId` (a saved meal) or `groupName` (a group without a
  * saved meal, e.g. an AI analysis logged with "Meal eintragen") all entries share one `groupId`,
  * so the diary shows them as one expandable row; `factor` scales every item (0.5 = half).
- * `photoIds` go on every entry of the group, the first also as `photoId` (the diary row shows it before
- * the meal's photo). A plain entry (no group) keeps the note of the quick entry it was copied from.
- * Returns the ids of the new entries, in order.
+ * `photoIds` go on every entry of the group, the first also as `photoId` (the diary row shows it).
+ * What is logged is logged: a group of a saved meal always gets a list of its own, without `photoIds`
+ * the meal's photo of this moment (`groupPicture`, an empty list when it has none), so a later change
+ * or deletion of the meal never reaches it. A plain entry (no group) keeps the note of the quick entry
+ * it was copied from. Returns the ids of the new entries, in order.
  */
 export async function logItems(
   db: UserDb,
@@ -465,7 +468,8 @@ export async function logItems(
     groupName?: string | null;
     /**
      * Photos of the group in order; the first becomes `photoId` (thumbnail). An empty list stays one (a
-     * copied group whose photos were removed stays without, `groupPicture`); null: no list of its own.
+     * copied group whose photos were removed stays without, `groupPicture`). Null: the saved meal's photo
+     * of this moment with `mealId`, else no list.
      */
     photoIds?: readonly string[] | null;
   } = {},
@@ -473,11 +477,11 @@ export async function logItems(
   const factor = opts.factor ?? 1;
   const groupName = opts.groupName?.trim().slice(0, 120) || null;
   const groupId = opts.mealId || groupName ? uuidv7() : null;
-  const photoIds = groupId && opts.photoIds ? [...opts.photoIds] : null;
   const now = Date.now();
   const ids: string[] = [];
   // One transaction: the app being killed or one invalid item never leaves half a group behind.
-  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox], async () => {
+  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
+    const photoIds = groupId ? await loggedPhotoIds(db, opts.mealId ?? null, opts.photoIds ?? null) : null;
     const placed = await applyLogTarget(db, target);
     for (const [i, item] of items.entries()) {
       const id = uuidv7();
@@ -513,6 +517,21 @@ export async function logItems(
     }
   });
   return ids;
+}
+
+/**
+ * The photo list a group is logged with: the given one; with neither a list nor a saved meal on this
+ * device none; else the photo the group would show (`groupPicture`: the meal's photo of this moment, an
+ * empty list without one), its own from now on.
+ */
+async function loggedPhotoIds(
+  db: UserDb,
+  mealId: string | null,
+  photoIds: readonly string[] | null,
+): Promise<string[] | null> {
+  if (photoIds) return [...photoIds];
+  const meal = mealId ? await db.meals.get(mealId) : undefined;
+  return meal ? groupPicture(null, meal).ids : null;
 }
 
 /**
@@ -613,7 +632,8 @@ export async function logAiMeal(
     return logItems(db, mealItems, target, {
       mealId,
       aiAnalysisId: analysis.analysisId,
-      photoIds: photoIds.length ? photoIds : existing?.photoId ? [existing.photoId] : null,
+      // Without analysed photos the meal's photo of this moment (`logItems`).
+      photoIds: photoIds.length ? photoIds : null,
     });
   });
 }
@@ -649,7 +669,7 @@ export async function logAiItemsRows(
   analysis: Pick<AiAnalysisResult, 'analysisId'>,
   photos: readonly PhotoBytes[] = [],
 ): Promise<string[]> {
-  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox, db.photos], async () => {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox, db.photos], async () => {
     const photoIds = await storePhotoRows(db, photos);
     return logItems(db, aiMealItems(items), target, {
       groupName: name.trim() || 'Meal vom Foto',
@@ -755,7 +775,7 @@ export async function logParts(
   target: LogTarget,
 ): Promise<string[]> {
   const ids: string[] = [];
-  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.outbox], async () => {
+  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
     for (const p of parts) {
       if (p.kind === 'entry') ids.push(...(await logItems(db, p.items, target)));
       else

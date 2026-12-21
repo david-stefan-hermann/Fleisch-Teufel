@@ -239,12 +239,52 @@ describe('"Analysieren" on every logged group', () => {
 });
 
 /*
- * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: the one picture rule (`groupPicture`). A group that
- * never had photos of its own shows its live saved meal's photo as a photo like any other, with the X;
- * removing the last photo leaves the group without one for good.
+ * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: the one picture rule (`groupPicture`). What is
+ * logged is logged: a group logged from a saved meal owns the meal's photo of that moment, a later change
+ * or deletion of the meal never reaches it, the X on the group removes it for good. A group logged before
+ * the rule (no list of its own, until `adoptGroupPhotos` ran) shows its live saved meal's photo as a photo
+ * like any other, with the X.
  */
 describe('the photo of a logged group', () => {
-  /** "Bowl" with a photo; the group logged before it had one (no list of its own). */
+  it('a group logged with the meal photo keeps it on its page when the meal changes or goes', async () => {
+    await seedMealGroup();
+    await db.photos.put({
+      id: 'mp',
+      bytes: new ArrayBuffer(3),
+      type: 'image/jpeg',
+      uploaded: 1,
+      createdAt: 1,
+    });
+    await db.photos.put({
+      id: 'mp2',
+      bytes: new ArrayBuffer(3),
+      type: 'image/jpeg',
+      uploaded: 1,
+      createdAt: 2,
+    });
+    for (const e of await groupEntries(db, 'g1', DAY))
+      await patchRecord(db, 'foodEntries', e.id, { photoId: 'mp', photoIds: ['mp'] });
+    await patchRecord(db, 'meals', mealId, { photoId: 'mp2' });
+    const view = render(<DiaryGroupPage />);
+    expect(await screen.findByRole('button', { name: 'Foto 1 entfernen' })).toBeTruthy();
+    await deleteRecord(db, 'meals', mealId);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Foto 1 entfernen' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Foto 2 entfernen' })).toBeNull();
+    // Removed on the group: gone for good, the saved meal's photo never comes back.
+    fireEvent.click(screen.getByRole('button', { name: 'Foto 1 entfernen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Änderungen übernehmen' }));
+    await waitFor(async () =>
+      expect((await groupEntries(db, 'g1', DAY)).map((e) => e.photoIds)).toEqual([[], []]),
+    );
+    view.unmount();
+    await patchRecord(db, 'meals', mealId, { deleted: false } as never);
+    render(<DiaryGroupPage />);
+    await screen.findByRole('button', { name: 'Foto aufnehmen oder wählen' });
+    expect(screen.queryByRole('button', { name: /^Foto \d+ entfernen$/ })).toBeNull();
+  });
+
+  /** "Bowl" with a photo; the group logged before the rule (no list of its own). */
   async function seedStandIn() {
     await seedMealGroup();
     await db.photos.put({

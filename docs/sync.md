@@ -86,8 +86,15 @@ der Zwilling von `foodEntries.groupName`, an jedem Eintrag des Pakets gleich; `n
 gespeicherten Trainings, ohne Training die Sportarten), `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
 analysierte Foto oder das Meal-Foto beim Eintragen), `foodEntries.photoIds` (alle Fotos der Gruppe in
 Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer Analyse; `photoId` ist immer das erste, ältere
-Datensätze haben nur `photoId`; `[]` heißt: alle Fotos entfernt, die Gruppe zeigt keins mehr; `null` ohne
-`photoId` heißt: nie eine eigene Liste, das Foto des noch vorhandenen Meals springt ein, `groupPicture`), `foodEntries.note` (der volle
+Datensätze haben nur `photoId`; `[]` heißt: keine Fotos, die Gruppe zeigt keins. Was eingetragen ist, bleibt:
+eine Gruppe aus einem gespeicherten Meal bekommt beim Eintragen dessen Foto dieses Moments als eigene Liste,
+`[]` ohne Foto, und eine spätere Änderung oder Löschung des Meals erreicht sie nie. `null` ohne `photoId` heißt:
+nie eine eigene Liste, das Foto des noch vorhandenen Meals springt ein, `groupPicture`; das betrifft nur Gruppen
+von vor dieser Regel oder einer älteren App-Version. Nach jedem Sync, der etwas geholt hat (und einmal je Start),
+schreibt das Gerät solchen Gruppen das gezeigte Bild als eigene Liste (`adoptGroupPhotos`, `patchRecord`,
+idempotent; zwei Geräte schreiben denselben Wert, LWW behält einen; fehlt das Meal noch, wartet die Gruppe. Grenze:
+eine noch nicht hochgeladene Offline-Änderung eines anderen Geräts an genau so einem alten Eintrag verliert gegen
+diese neuere Version), `foodEntries.note` (der volle
 Text eines Schnelleintrags, „Was hast du gegessen?“; `name` ist sein gekürzter Anfang, `quickEntryTitle`; bei
 allen anderen Einträgen `null`), `exerciseEntries.note`, `exerciseEntries.templateId` (das gespeicherte
 Training, aus dem der Eintrag stammt; das Tagebuch zeigt dessen aktuellen Namen, auch wenn es umbenannt oder
@@ -250,7 +257,11 @@ kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
 `photos`, nur für den Besitzer). Ein Meal und ein gespeichertes Training verweisen per `photoId` darauf,
-Tagebuch-Gruppen per `photoIds`. Fotos sind unveränderlich (ein
+Tagebuch-Gruppen per `photoIds`; eine Gruppe teilt die Id mit dem Meal, aus dem sie eingetragen wurde. Ein Foto
+bleibt, solange ein Meal, ein gespeichertes Training oder ein Tagebucheintrag (Grabsteine eingeschlossen) es nennt:
+die Hauswartung des Servers (`cleanupPhotos`) und das Gerät (`pruneLocalPhotos`) löschen nur ungenannte, so behält
+eine Gruppe ihr Foto, wenn das Meal ein anderes bekommt oder gelöscht wird. Trainingseinträge nennen keine Fotos.
+Fotos sind unveränderlich (ein
 neues Foto bekommt eine neue ID), deshalb gibt es keine Konflikte und der Abruf ist dauerhaft cachebar.
 Auf dem Gerät liegen sie in der Dexie-Tabelle `photos` (`uploaded` 0 wartend / 1 hochgeladen / 2 vom
 Server endgültig abgelehnt, Bild als `bytes`/`type`, ältere Datensätze noch als `blob`); die `SyncEngine`
@@ -300,6 +311,7 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   Tabellen, ungültige Datensätze, deterministische IDs, Epoche und `reset`
 - `apps/api/test/device-sync.test.ts`: **Ende-zu-Ende**: zwei Dexie-„Geräte“ mit der echten
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
-  App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore)
+  App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
+  zwei Geräte übernehmen das Foto einer alten Gruppe)
 - `apps/web/e2e/smoke.spec.ts`: Browser: Offline-Neuladen über den Service Worker, Offline-Eintrag,
   Sync, zweites Gerät

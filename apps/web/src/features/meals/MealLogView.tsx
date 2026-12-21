@@ -144,7 +144,6 @@ export function MealLogView({
     const ids = await logItems(db, kept, place, {
       factor,
       mealId: meal.id,
-      photoIds: meal.photoId ? [meal.photoId] : null,
     });
     // The toast of "Training eintragen" (D3): the thing and its kcal.
     notify.success(`„${meal.name}“: ${fmt0(get(totals, N.kcal))} kcal`);

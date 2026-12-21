@@ -189,7 +189,7 @@ describe('diary parts (shared by "Wie gestern", clipboard and suggestions)', () 
       parts.map((p) => [p.kind, p.items.length, p.mealId, p.groupName, p.aiAnalysisId, p.photoIds]),
     ).toEqual([
       ['entry', 1, null, null, null, null],
-      // A group that never had a photo list keeps none (its saved meal's photo may stand in).
+      // A group that never had a photo list keeps none here; logging it takes its saved meal's photo of that moment.
       ['group', 2, 'm1', null, null, null],
       ['group', 1, null, 'Curry', 'a1', ['p1']],
     ]);
