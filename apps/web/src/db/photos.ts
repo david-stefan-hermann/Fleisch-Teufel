@@ -114,11 +114,12 @@ export const LOCAL_PHOTO_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Removes photos that are on the server (or refused for good), older than the grace period and
- * referenced by no meal, no saved training and no diary entry on this device (tombstones count, for the trash).
+ * referenced by no meal, no saved training, no diary entry and no training entry on this device (tombstones count, for the trash).
  * Photos still waiting for upload are never touched. Returns the number removed.
  */
 export async function pruneLocalPhotos(db: UserDb, now = Date.now()): Promise<number> {
-  return db.transaction('rw', [db.photos, db.meals, db.exerciseTemplates, db.foodEntries], async () => {
+  const tables = [db.photos, db.meals, db.exerciseTemplates, db.foodEntries, db.exerciseEntries];
+  return db.transaction('rw', tables, async () => {
     const candidates = (await db.photos.where('uploaded').above(0).toArray()).filter(
       (p) => p.createdAt < now - LOCAL_PHOTO_GRACE_MS,
     );
@@ -128,6 +129,9 @@ export async function pruneLocalPhotos(db: UserDb, now = Date.now()): Promise<nu
     await db.exerciseTemplates.each((t) => t.photoId && used.add(t.photoId));
     await db.foodEntries.each((e) => {
       if (e.photoId) used.add(e.photoId);
+      for (const id of e.photoIds ?? []) used.add(id);
+    });
+    await db.exerciseEntries.each((e) => {
       for (const id of e.photoIds ?? []) used.add(id);
     });
     const gone = candidates.filter((p) => !used.has(p.id)).map((p) => p.id);

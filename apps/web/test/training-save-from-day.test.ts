@@ -54,6 +54,7 @@ async function addSteps() {
     templateId: null,
     groupId: null,
     groupName: null,
+    photoIds: null,
     steps: 8000,
     distanceM: 6000,
   });

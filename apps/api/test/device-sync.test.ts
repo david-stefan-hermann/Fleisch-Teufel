@@ -86,6 +86,7 @@ const strayStepsCopy = (): ExerciseEntry => ({
   templateId: null,
   groupId: null,
   groupName: null,
+  photoIds: null,
   steps: 8432,
   distanceM: 6100,
   purgedAt: null,

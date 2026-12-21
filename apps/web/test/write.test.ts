@@ -150,6 +150,7 @@ describe('local writes', () => {
       templateId: null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: 8432,
       distanceM: 6100,
     };
@@ -1122,6 +1123,7 @@ describe('local writes', () => {
           templateId: null,
           groupId: null,
           groupName: null,
+          photoIds: null,
           steps: 8432,
           distanceM: 6100,
           purgedAt: null,
@@ -1153,6 +1155,7 @@ describe('local writes', () => {
       templateId: null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: 11204,
       distanceM: 8340,
     };
@@ -2250,6 +2253,7 @@ describe('training order (drag in the training card)', () => {
       templateId: null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: 8432,
       distanceM: null,
     });

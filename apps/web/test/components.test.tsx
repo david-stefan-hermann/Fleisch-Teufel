@@ -1976,6 +1976,7 @@ describe('DayShareImage', () => {
       templateId: null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: null,
       distanceM: null,
       purgedAt: null,
@@ -1998,6 +1999,7 @@ describe('DayShareImage', () => {
       templateId: 't1',
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: null,
       distanceM: null,
       purgedAt: null,
@@ -2138,6 +2140,7 @@ describe('DayShareImage', () => {
       templateId: 't-gym',
       groupId: 'g-gym',
       groupName: null,
+      photoIds: null,
       steps: null,
       distanceM: null,
     });

@@ -211,6 +211,7 @@ export async function saveExercise(
       ...data,
       groupId: existing.groupId ?? null,
       groupName: existing.groupName ?? null,
+      photoIds: existing.photoIds ?? null,
       templateId: data.templateId === undefined ? (existing.templateId ?? null) : data.templateId,
       date: existing.date,
     });
@@ -220,6 +221,7 @@ export async function saveExercise(
       templateId: data.templateId ?? null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: null,
       distanceM: null,
       id: uuidv7(),
@@ -254,6 +256,7 @@ export type TrainingToLog = Omit<
   | 'templateId'
   | 'groupId'
   | 'groupName'
+  | 'photoIds'
   | 'steps'
   | 'distanceM'
 > & {
@@ -290,6 +293,7 @@ export async function logTrainings(
         templateId: row.templateId ?? null,
         groupId,
         groupName: groupId ? groupName?.trim().slice(0, 80) || null : null,
+        photoIds: null,
         steps: null,
         distanceM: null,
         id,

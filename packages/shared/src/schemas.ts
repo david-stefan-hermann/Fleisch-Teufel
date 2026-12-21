@@ -374,6 +374,13 @@ export const exerciseEntrySchema = z.object({
    */
   groupName: z.string().trim().max(80).nullable().default(null),
   /**
+   * The photo of a logged package (`packageIdOf`), the twin of `foodEntries.photoIds`: the saved training's
+   * photo of the moment of logging, the same list on every entry of the package. An empty list is its own "no
+   * picture". Null: never had a list (a free sport, the steps, a record from older app versions; read it with
+   * `ownPhotoIds`). There is no `photoId` beside it.
+   */
+  photoIds: z.array(idSchema).max(10).nullable().default(null),
+  /**
    * Steps of the day from Apple Health (`typeKey: 'steps'`, id `s:<date>`, written by the server's
    * import): the count and the walking distance in meters. Null for every other training and for
    * records from older app versions.

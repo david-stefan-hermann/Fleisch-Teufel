@@ -16,8 +16,8 @@ export const PHOTO_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Deletes photos older than the grace period that no meal, no saved training and no diary entry (tombstones included,
- * so the trash can still show them) points to. Returns the number removed.
+ * Deletes photos older than the grace period that no meal, no saved training, no diary entry and no training entry
+ * (tombstones included, so the trash can still show them) points to. Returns the number removed.
  */
 export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
   const cutoff = new Date(now - PHOTO_GRACE_MS).toISOString();
@@ -30,6 +30,10 @@ export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
         select 1 from food_entries e
         where e.user_id = p.user_id
           and (e.photo_id = p.id or (e.photo_ids is not null and e.photo_ids @> to_jsonb(array[p.id])))
+      )
+      and not exists (
+        select 1 from exercise_entries x
+        where x.user_id = p.user_id and x.photo_ids is not null and x.photo_ids @> to_jsonb(array[p.id])
       )
   `);
   return Number((result as unknown as { count?: number }).count ?? 0);

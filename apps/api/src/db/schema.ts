@@ -233,6 +233,7 @@ export const exerciseEntries = pgTable(
     templateId: text(),
     groupId: text(),
     groupName: text(),
+    photoIds: jsonb().$type<string[]>(),
     steps: integer(),
     distanceM: doublePrecision(),
     purgedAt: bigint({ mode: 'number' }),

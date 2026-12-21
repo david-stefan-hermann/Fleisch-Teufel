@@ -13,7 +13,7 @@ import {
   readClipboard,
 } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
-import { saveTraining } from '@/db/entries';
+import { logTrainings, saveTraining } from '@/db/entries';
 import { LOCAL_PHOTO_GRACE_MS, pruneLocalPhotos } from '@/db/photos';
 import { readTrainingDraft, saveTrainingDraft, trainingDraftKey } from '@/db/trainingDraft';
 import { deleteRecord, patchRecord } from '@/db/write';
@@ -198,5 +198,32 @@ describe('pruneLocalPhotos', () => {
     expect(await pruneLocalPhotos(d)).toBe(1);
     expect(await d.photos.get('tp')).toBeTruthy();
     expect(await d.photos.get('gone')).toBeUndefined();
+  });
+
+  it('keeps photos only a training entry names, also a deleted one', async () => {
+    const d = db();
+    const old = Date.now() - LOCAL_PHOTO_GRACE_MS - 1000;
+    for (const id of ['live', 'dead', 'gone'])
+      await d.photos.put({ id, bytes: new ArrayBuffer(1), type: 'image/jpeg', uploaded: 1, createdAt: old });
+    const ids = await logTrainings(
+      d,
+      '2026-12-01',
+      ['live', 'dead'].map((group) => ({
+        typeKey: 'running',
+        name: 'Laufen',
+        minutes: 30,
+        intensity: 'moderate' as const,
+        met: 8,
+        weightKg: 80,
+        kcal: 280,
+        note: null,
+        templateId: 't',
+        group,
+      })),
+    );
+    await patchRecord(d, 'exerciseEntries', ids[0]!, { photoIds: ['live'] });
+    await patchRecord(d, 'exerciseEntries', ids[1]!, { photoIds: ['dead'], deleted: true });
+    expect(await pruneLocalPhotos(d)).toBe(1);
+    expect((await d.photos.toCollection().primaryKeys()).sort()).toEqual(['dead', 'live']);
   });
 });

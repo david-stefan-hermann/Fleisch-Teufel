@@ -455,6 +455,7 @@ async function writeTrainingGroup(
           templateId,
           groupId: draft.groupId,
           groupName: groupNameValue,
+          photoIds: null,
           steps: null,
           distanceM: null,
         });

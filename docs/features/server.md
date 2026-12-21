@@ -16,7 +16,7 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 
 ## Housekeeping (`maintenance.ts`, at start and daily)
 
-- Deletes photos older than 30 days that no meal, saved training or entry (tombstones included) references, expired
+- Deletes photos older than 30 days that no meal, saved training, food entry or training entry (tombstones included) references, expired
   sessions, and cached OFF products fetched more than 90 days ago that no entry, meal, own portion, own barcode, AI
   choice or live pin (`pins`, kind `food`) refers to (`catalog.dropOff`).
 - Runs the weekly OFF catalog import ([`food-search.md`](food-search.md)).

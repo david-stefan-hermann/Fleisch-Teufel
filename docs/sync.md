@@ -83,7 +83,10 @@ eingetragen wurden; das Tagebuch zeigt sie als eine Zeile), `foodEntries.groupNa
 ohne gespeichertes Meal, z. B. eine Foto-Analyse, die ohne Speichern mit „Meal eintragen“ eingetragen wurde; bei Meal-Gruppen bleibt es `null`,
 der Name kommt vom Meal), `exerciseEntries.groupName` (der eigene Name eines eingetragenen Trainingspakets,
 der Zwilling von `foodEntries.groupName`, an jedem Eintrag des Pakets gleich; `null` heißt: der Name des
-gespeicherten Trainings, ohne Training die Sportarten), `foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
+gespeicherten Trainings, ohne Training die Sportarten), `exerciseEntries.photoIds` (das Bild eines eingetragenen
+Trainingspakets, der Zwilling von `foodEntries.photoIds` ohne `photoId`, an jedem Eintrag des Pakets gleich; `[]` heißt:
+kein Bild, `null`: nie eine Liste, etwa ein freies Training, die Schritte oder ein Eintrag einer älteren App-Version),
+`foodEntries.photoId` (Foto der Gruppe, an jedem Eintrag der Gruppe gleich: das
 analysierte Foto oder das Meal-Foto beim Eintragen), `foodEntries.photoIds` (alle Fotos der Gruppe in
 Reihenfolge, z. B. Teller, Dessert und Nährwerttabelle einer Analyse; `photoId` ist immer das erste, ältere
 Datensätze haben nur `photoId`; `[]` heißt: keine Fotos, die Gruppe zeigt keins. Was eingetragen ist, bleibt:
@@ -260,10 +263,10 @@ kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
 `photos`, nur für den Besitzer). Ein Meal und ein gespeichertes Training verweisen per `photoId` darauf,
-Tagebuch-Gruppen per `photoIds`; eine Gruppe teilt die Id mit dem Meal, aus dem sie eingetragen wurde. Ein Foto
-bleibt, solange ein Meal, ein gespeichertes Training oder ein Tagebucheintrag (Grabsteine eingeschlossen) es nennt:
+Tagebuch-Gruppen und Trainingspakete per `photoIds`; eine Gruppe teilt die Id mit dem Meal, aus dem sie eingetragen wurde. Ein Foto
+bleibt, solange ein Meal, ein gespeichertes Training, ein Tagebucheintrag oder ein Trainingseintrag (Grabsteine eingeschlossen) es nennt:
 die Hauswartung des Servers (`cleanupPhotos`) und das Gerät (`pruneLocalPhotos`) löschen nur ungenannte, so behält
-eine Gruppe ihr Foto, wenn das Meal ein anderes bekommt oder gelöscht wird. Trainingseinträge nennen keine Fotos.
+eine Gruppe ihr Foto, wenn das Meal ein anderes bekommt oder gelöscht wird.
 Fotos sind unveränderlich (ein
 neues Foto bekommt eine neue ID), deshalb gibt es keine Konflikte und der Abruf ist dauerhaft cachebar.
 Auf dem Gerät liegen sie in der Dexie-Tabelle `photos` (`uploaded` 0 wartend / 1 hochgeladen / 2 vom

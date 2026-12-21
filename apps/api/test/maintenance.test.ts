@@ -138,6 +138,52 @@ describe('maintenance', () => {
     expect(ids).not.toContain(orphan);
   });
 
+  it('keeps photos only a training entry names, also a deleted one', async () => {
+    const [onEntry, onDeleted, orphan] = ['ontrain', 'ontraindel', 'orph2'].map(
+      (n) => `${n}${uuidv7().slice(-6)}`,
+    ) as [string, string, string];
+    for (const id of [onEntry, onDeleted, orphan]) expect((await put(id)).status).toBe(200);
+    const training = (photoIds: string[] | null, deleted: boolean) => ({
+      table: 'exerciseEntries',
+      data: {
+        id: uuidv7(),
+        updatedAt: 1000,
+        deleted,
+        date: '2026-10-07',
+        typeKey: 'running',
+        name: 'Laufen',
+        minutes: 30,
+        intensity: 'moderate',
+        met: 8,
+        weightKg: 80,
+        kcal: 280,
+        loggedAt: 1000,
+        note: null,
+        templateId: 'gone-training',
+        groupId: 'package-1',
+        photoIds,
+      },
+    });
+    const r = await alice.post('/api/sync/push', {
+      records: [
+        training([onEntry], false),
+        training([onDeleted], true),
+        training([], false),
+        training(null, false),
+      ],
+    });
+    expect(r.json.rejected).toEqual([]);
+    await ctx.db.execute(
+      sql`update photos set created_at = now() - interval '40 days' where id in (${onEntry}, ${onDeleted}, ${orphan})`,
+    );
+    await cleanupPhotos(ctx.db);
+    const left = (await ctx.db.execute(sql`select id from photos`)) as unknown as { id: string }[];
+    const ids = left.map((p) => p.id);
+    expect(ids).toContain(onEntry);
+    expect(ids).toContain(onDeleted);
+    expect(ids).not.toContain(orphan);
+  });
+
   it('removes expired sessions', async () => {
     const other = await registeredClient(ctx, 'maint2@example.com').catch(() => null);
     void other;

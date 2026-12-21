@@ -60,6 +60,7 @@ describe('training clipboard (copy by swiping right, paste into the training car
       templateId: null,
       groupId: null,
       groupName: null,
+      photoIds: null,
       steps: 8432,
       distanceM: null,
     });
