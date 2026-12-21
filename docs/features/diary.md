@@ -16,7 +16,8 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 
 ## Calorie card
 
-- `CalorieCard` (`features/diary/CalorieCard.tsx`): ring and the rows Ziel, Essen, Training, Übrig (`CalorieOverview`),
+- `CalorieCard` (`features/diary/CalorieCard.tsx`): ring and the rows Ziel, Essen, Training, Übrig (`CalorieOverview`;
+  "Training" adds exactly the credited kcal, "+ 0" in grey while nothing counts, no badge),
   closed with the three macro target bars under them. The whole overview and the `DisclosureRow` "Nährstoffe" under
   it (the same row as "Weitere Nährstoffe") open and close the details; the row keeps its place above what it opens,
   there is no "Weniger" button. Open, the target bars give way to `NutrientBreakdown variant="day"`. The open state
@@ -60,8 +61,10 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   row's resolver from `db/pins.ts`): a food entry its food (`entryPin`); a quick entry and an AI estimate are saved
   as an own food first and attached (a quick entry then opens the food page); a group its saved meal (`groupPin`),
   a group without one, or with a deleted one, saves or restores the meal first (no dialog), and unpinning never
-  deletes it again; an opened part its food. A pinned row shows `PinMark` after its name (`EntryRowBody pinned`,
-  `GroupRow pinned`), also when pinned in a search; the day image never shows it. The steps row, a pending
+  deletes it again; an opened part its food. A pinned row shows `PinMark` fixed before its name (`RowTitle`, through `EntryRowBody pinned`,
+  `GroupRow pinned`), also when pinned in a search; the day image never shows it. Every row name is a `RowTitle`: a
+  name too long for its row runs on its first appearance (two rounds, then cut off); the day image and a dragged row
+  keep it still. The steps row, a pending
   analysis and the bolus row neither copy nor pin. Rows wait for their meal or saved training to be read before
   they offer a pin (a pin of a record still loading would save a second one).
 - An open draft of a group follows a pin that attaches its entries (`followGroupDraft`, called by `pinCreating`
@@ -74,9 +77,13 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 - A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not copied). A single entry or
   one ingredient of an expanded group pastes as a plain entry.
 - A whole diary meal is copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s,
-  pasted with the same structure).
+  pasted with the same structure); the training card's ⋯ copies all trainings of the day the same way. Both menus
+  are the library's `DiaryCardMenu` ([`diary-meals.md`](diary-meals.md), [`trainings.md`](trainings.md)).
 - Trainings share the same `kv` key (`TrainingClipboard`); `foodClipboard`/`trainingClipboard` narrow it: meals
   paste only food, the training card shows its paste icon only for trainings.
+- The lists under "Mehr" take the clipboard too, each only its kind (`mealSource`, `ownFoodSource`,
+  `trainingClipboard`): the paste icon in their page head opens the "new" editor prefilled with the copy
+  ([`meals-and-foods.md`](meals-and-foods.md), [`trainings.md`](trainings.md)). The `ClipboardMenu` stays the diary's.
 - "Wie gestern", the clipboard and the suggestions log through `diaryParts`/`logParts` (`db/entries.ts`).
 - A meal saved from diary rows takes every ingredient on its own and the first photo of any group (`firstPhotoId`).
   Every "Als Meal speichern" uses `SaveMealDialog`.
@@ -89,7 +96,9 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
 meal, except through its save icon.
 
 - Head: [↻ with photos] [pin] [save] [trash], the same order as the package page. The pin (`PinToggleButton`,
-  `groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe).
+  `groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The save icon is
+  `IconSaved` „„<Name>“ aktualisieren“ while the group is attached to a live saved meal, else `IconSaveForReuse` "Als
+  Meal speichern" (the rule of the package page, the AI review and the sport page; no colour of its own).
 - "Als Meal speichern" (`saveGroupAsMeal`, `SaveMealDialog`): what the editor shows becomes a new meal or, for a group
   logged from a meal, updates that meal (keeping its photo and cooked weight). The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.

@@ -59,7 +59,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   logs it at 1× as one group (into a target: its ingredients). "Eigene" puts the pinned own foods and pinned meals
   first in their sections (`pinnedFirst`); nothing else pinned joins. "Kürzlich" shows a food exactly when it
   would without a pin, at the same place: the pin gives no priority there and removes nothing, the row still shows
-  `PinMark` (`recentRows`). Typed text gives a pinned match `PIN_BOOST` (45) in `searchLocal` and `mergeOnline`; typed text
+  `PinMark` before the name (`recentRows`). Row names are one line (`RowTitle`): a long food name runs on its first
+  appearance instead of wrapping. Typed text gives a pinned match `PIN_BOOST` (45) in `searchLocal` and `mergeOnline`; typed text
   filtered to a tab follows the tab (`filterTabRows`). A pinned catalog product not on the device yet shows the
   pin's name with the `Spinner` while `ensurePinnedFoods` fetches it, else `NO_VALUE`; pinning one from a row
   puts it into `foodCache`.
@@ -72,8 +73,13 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   (`PinToggleButton`); an entry without food (an AI estimate) saves an own food first.
 - The tabs run on `onClick` alone (no `onValueChange`: Radix changes on mouse down, and the click after it would
   switch the filter twice).
-- The search has no header icons. Without `into` it is reached from the food page (pushed; back returns to the
-  camera).
+- Without `into` the title is "Suchen" and the right end of the head is `HeaderMealPicker` (as on the camera page,
+  `/photo`): it shows the diary meal of the URL (from the "+" of a diary meal that meal) and a pick goes into the
+  URL with `replace`, so every row (food page, "Meal eintragen", the scanner, "Eigenes Lebensmittel anlegen") and
+  every "+" logs into it. The pages behind it (`/food`, `/entry`, "Meal eintragen") have no picker and no
+  "Mahlzeit" field; an entry moves to another meal by the diary's drag. With `into` the title is "Zutat hinzufügen"
+  and there is no picker (no diary meal involved). Reached from the camera page (pushed; back returns to the
+  camera); `test/log-target-twin.test.tsx`, `e2e/log-target.spec.ts`.
 - Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in
   `foods/foodService.ts`); the barcode lookup prefers own foods anyway.
 

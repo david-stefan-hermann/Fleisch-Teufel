@@ -76,13 +76,26 @@ Where entries go is settled before the write transaction:
     next calendar day, `isNightOf`). A picker opened by a tap and closed unchanged on such a time asks too (the way
     to switch sides); the answer the meal already has saves nothing (`nightChoice`). A night meal stays on its day,
     sorts to its end and carries a moon.
-- **Name** (`MealNameMenu`): the four standard names, own names from the synced `settings.customMealNames`, and
-  "Eigener Name". A name too long for the header runs as `MarqueeText` (twice after a pause, then cut off; a tap
-  runs it once more).
-- **kcal and chevron** link to `/diary-meal?dm=`.
+- **Head**: the one card head of `Section` (no box of the card's own; the training card is its twin): the name gives
+  way to kcal and icons, the icons stand 4 px apart.
+- **Name, kcal and chevron** are one link to `/diary-meal?dm=` (`MealNameMenu` with `kcal`: `InlineTarget asChild`
+  around the `Link`, named „<Name>, <N> kcal“); the head has no `meta`. A press and hold anywhere on it
+  (`InlineTarget onHold`, 400 ms, 8 px of movement or a scroll end it; also a right click, Shift+F10 or the menu key)
+  opens the name picker under the link and swallows the click of the release, so the page does not open behind it;
+  the link selects no text and shows no iOS callout. The picker is anchored on a mark inside the link, named by the
+  link, and hands the focus back to it. A name too long for the header runs as `MarqueeText` (twice, each round
+  after 1 s, then cut off; inside the link without `replay`: a tap opens the page).
+- **Name picker** (`MealNameMenu`): the four standard names, own names from the synced `settings.customMealNames`, and
+  "Eigener Name". On `/diary-meal` the name in the page title is the picker's button: a plain tap opens it (the way
+  for the keyboard and screen readers, which have no long press); the relative day stands grey behind it. An empty
+  meal card, a meal of waiting analyses only and an emptied meal page keep the plain name (nothing to open or
+  rename).
 - **Header actions** (also on `/diary-meal`): [`PasteButton` while something is copied] [syringe, only for bolus
-  accounts and a meal with entries, see [`bolus.md`](bolus.md)] [⋯ `DiaryMealMenu`: Kopieren, Als Meal speichern,
-  Wie gestern eintragen, Mahlzeit löschen] [+]. The "+" links straight to `/photo` for that meal.
+  accounts and a meal with entries, see [`bolus.md`](bolus.md)] [⋯ `DiaryMealMenu` on the library's `DiaryCardMenu`,
+  the twin of the training card's: Kopieren, Als Meal speichern, Wie gestern eintragen (only while yesterday has a
+  fitting meal), separator, Mahlzeit löschen; in the card only while the meal has entries, on the page always (an
+  emptied page disables copy, save and delete)] [+]. The "+" links straight to `/photo` for that meal. The menus of
+  card, page and training card are held equal by `test/diary-card-menu-twin.test.tsx`.
 - An empty day shows one card for the next meal (`nextMealName`: the first standard name the day lacks, then
   "Weitere Mahlzeit").
 - "Mahlzeit hinzufügen" below the meals (`AddMealLink`) opens `/photo?dm=new` and writes nothing by itself. Next to
@@ -112,7 +125,12 @@ Where entries go is settled before the write transaction:
 ## Drag and drop
 
 - `features/diary/DiaryDnd.tsx` (dnd-kit, mouse and touch sensors, 300 ms long press). Rows are wrapped in
-  `DraggableRow`; `SwipeRow` gets `disabled` while a drag runs (`useDiaryDrag`).
+  `DraggableRow`; `SwipeRow` gets `disabled` while a drag runs (`useDiaryDrag`). dnd-kit drops a drag on every
+  window `resize`, so nothing on the diary may make the page wider than the screen (a sideways row running out
+  over its card can do that on the iPhone; `e2e/diary-drag-touch.spec.ts` drags single entries and the training card's
+  rows by touch in both engines, on a day with running names and "Zuletzt" rows). The lifted row (the overlay, a
+  sorted training row) is opaque and selects no text (iOS showed its magnifier over the overlay's name), and the
+  names of the dragged row stand still and rest after the drop (`namesHeld`), so no running copy shows.
 - Moves go through `moveEntriesToDiaryMeal` (`db/diaryMeals.ts`): it writes the record of a virtual source or target
   first, so both keep name and time; undo via `restoreEntryMeals`. Editing an entry into another meal uses
   `placeMovedEntry`.

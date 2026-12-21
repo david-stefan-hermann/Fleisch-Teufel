@@ -27,7 +27,12 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 - No header icons. The right end of its header names the meal (`components/HeaderMealPicker.tsx`: name and time, or
   "Neu"). A tap opens a dropdown with the meals of the day and "Neue Mahlzeit" with the name it would get; it applies
   to everything the page does (photo, form, search, barcode), and the choice is written into the URL of the step that
-  shows (`replace`).
+  shows (`replace`). The same picker stands at the right end of the head of the food search (`/add`) and the AI
+  review; the pages behind them (`/food`, `/entry`, "Meal eintragen") show none and log into the meal of their URL.
+- Every footer button that logs reads exactly "Eintragen" (camera form, food page, "Meal eintragen", the review,
+  "Training eintragen", the sport page): no kcal, no meal name. Every footer that adds to a meal, a diary group, an
+  analysis or a training (`into`) reads exactly "Hinzufügen". "Speichern und eintragen" (a new own food) and the edit
+  footers ("Änderungen übernehmen") stay as they are. `test/log-target-twin.test.tsx` holds them.
 - Under the camera sit two buttons, "Eingeben" and "Suchen" (`/add`, pushed).
 - "Offene Analysen (N)" below the buttons is collapsible (closed by default, `ft:photo:queueOpen`,
   `features/ai/QueueList.tsx`). Rows are discarded by swipe or their trash icon, with undo; a failed one has the text

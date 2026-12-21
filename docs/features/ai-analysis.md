@@ -59,13 +59,16 @@ Every image is compressed before it is stored or sent:
 - The red trash of an ingredient removes its row with undo (`useRemoveWithUndo`, as in the meal editor): toast
   „„…“ entfernt“, undo puts the row back at its place in the current draft; logging and a finished ↻ (the review
   remounts) close the toast. The last row can go too: the list is empty, "Zutat hinzufügen" stays, "Summe" goes, and
-  "Meal eintragen" and the save icon are disabled. The empty state "Kein Essen erkannt" (with "Neues Foto" and
+  "Eintragen" and the save icon are disabled. The empty state "Kein Essen erkannt" (with "Neues Foto" and
   "Hinweis ergänzen") belongs to an analysis that found nothing (`result.items` empty), never to an emptied list.
 - An ingredient's head swipes like every row (`useRowSwipe().reviewRow`): right copies the row at its grams (an
   estimate with its values, without food id), a rest and a pull pins the chosen food. An estimated candidate
   (`est:…`) pins by saving an own food (brand "KI-Schätzung", `pinCreating`), which replaces the candidate in the
   stored draft; the form takes that change over from the live item (`takeCandidates`), amounts stay.
-- "Meal eintragen" is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
+- The head is [↻] [save] [`HeaderMealPicker`]: the save icon is `IconSaveForReuse` "Als Meal speichern", once saved
+  as a live meal `IconSaved` „„<Name>“ aktualisieren“ (no colour of its own; the rule of the group pages); the picker
+  is the diary meal it logs into, last in the head as on the camera page (no "Mahlzeit" field in the content); a pick is written into the draft (`meal`, `diaryMealId`). The footer
+  "Eintragen" (exactly the word of every footer that logs) is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
   item in one transaction (also used by `logDeferred`); it returns null when the item is gone. When the analysis was
   started to correct entries already logged (`AiQueueItem.replaces`, from the assistant), `logReview` deletes those
   entries in the same transaction, never earlier.

@@ -35,7 +35,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through
   `usePinAction(usePinIndex())` (or a maker of `useRowSwipe`), one live index per page or card, never per row. A pin
   that changes entries an open device draft is based on lets that draft follow (`followGroupDraft`,
-  `followTrainingGroupDraft`), now and on undo.
+  `followTrainingGroupDraft`), now and on undo; a pin of a saved training (its own field) moves the base of an open
+  editor draft along (`followTrainingDraft`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
   `exerciseEntries` for steps, `progressPhotos`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a

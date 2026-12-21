@@ -49,6 +49,8 @@ Syncs the app starts itself spin only while they run. A warning on the cloud poi
   `gesturestart` cancelled in `main.tsx`.
 - Every input needs at least 16 px text (`Input` and `NumberField` have it), or iOS zooms in on focus.
 - Toasts sit at the bottom (iOS tints the status bar from top elements).
+- No scrollbars: one rule in the base layer of `index.css` hides the bar of every scrolling box, the page included
+  (`test/scrollbars.test.ts`, `e2e/desktop-scrollbars.spec.ts`); touch, wheel and keys scroll as before.
 - `overscroll-behavior: none` on `html` (the viewport reads it from the root only) and `body`: the page never
   rubber-bands; scrolling layers inside take `overscroll-contain` (`DialogBody`, `FullscreenOverlay`, the side panel
   of the big photo view), sideways strips `overscroll-x-contain` (`SuggestionRow`, `PhotoStrip`, the photo strips of

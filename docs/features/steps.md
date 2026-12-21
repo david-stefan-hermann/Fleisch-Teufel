@@ -42,7 +42,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   `creditedTrainingKcal`, `DaySummary.creditedKcal`, `dayBudget(r, exercise, steps)`). The expenditure estimate
   subtracts steps only while they are credited.
 - Diary: `StepsRow` first in the training card (blue like the trainings, `--exercise`; swipe left deletes, no copy;
-  `StepsRowBody` also in the day image).
+  `StepsRowBody` also in the day image): steps, distance and the kcal burned, no mark whether they count (the calorie
+  card's row "Training" adds only what is credited).
 - Page `/steps/$date` (`features/steps/StepsPage.tsx`): data, kcal via `TrainingKcal`; the trash deletes at once with
   undo. `/exercise-entry` of a steps entry redirects there. Trash section "Schritte" (`trashedSteps`). Daily CSV
   columns "Schritte" and "Distanz (m)".
