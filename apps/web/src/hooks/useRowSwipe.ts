@@ -156,7 +156,7 @@ export function useRowSwipe(pins: PinIndex | undefined, { weightKg }: { weightKg
       training: (
         t: Pick<
           ExerciseTemplate,
-          'id' | 'name' | 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note'
+          'id' | 'name' | 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note' | 'photoId'
         > & {
           extraItems?: TrainingItem[] | null;
         },

@@ -55,7 +55,7 @@ const food = (kind: Clipboard['kind'], items: MealItem[], over: Partial<Clipboar
   ...over,
 });
 
-const part = (templateId: string | null, typeKey = 'strength') => ({
+const part = (templateId: string | null, typeKey = 'strength'): TrainingClipboard['parts'][number] => ({
   typeKey,
   name: typeKey === 'strength' ? 'Krafttraining' : 'Laufen',
   minutes: 30,
@@ -177,7 +177,7 @@ describe('prefilled new meal (Mehr → Meals)', () => {
 });
 
 describe('prefilled new training (Mehr → Trainings)', () => {
-  it('takes the activities and the photo of the one saved training they came from', async () => {
+  it('takes the activities and the photo of the saved training they came from', async () => {
     const d = db();
     const tid = uuidv7();
     await saveRecord(d, 'exerciseTemplates', template(tid, 'tp'));
@@ -202,12 +202,19 @@ describe('prefilled new training (Mehr → Trainings)', () => {
     expect(saved?.extraItems).toHaveLength(1);
   });
 
-  it('no photo when the parts came from several trainings, none, or a deleted one', async () => {
+  it('takes the first photo of any package, its own before its training, also of a deleted one', async () => {
     const d = db();
-    const gone = uuidv7();
+    const [gone, bare] = [uuidv7(), uuidv7()];
     await saveRecord(d, 'exerciseTemplates', { ...template(gone, 'tp'), deleted: true });
-    expect((await trainingPaste(d, training([part(null)]))).photoId).toBeNull();
-    expect((await trainingPaste(d, training([part(uuidv7()), part(uuidv7())]))).photoId).toBeNull();
-    expect((await trainingPaste(d, training([part(gone)]))).photoId).toBeNull();
+    await saveRecord(d, 'exerciseTemplates', template(bare, null));
+    const photoOf = async (...parts: ReturnType<typeof part>[]) =>
+      (await trainingPaste(d, training(parts))).photoId;
+    expect(await photoOf(part(null))).toBeNull();
+    expect(await photoOf(part(uuidv7()), part(uuidv7()))).toBeNull();
+    expect(await photoOf(part(gone))).toBe('tp');
+    expect(await photoOf(part(null), part(bare), part(gone))).toBe('tp');
+    // The package's own list wins, also an empty one.
+    expect(await photoOf({ ...part(gone), photoIds: ['own'] })).toBe('own');
+    expect(await photoOf({ ...part(gone), photoIds: [] })).toBeNull();
   });
 });

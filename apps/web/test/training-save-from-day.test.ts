@@ -9,12 +9,12 @@ import {
   trainingItemsFromEntries,
   type TrainingToLog,
 } from '@/db/entries';
-import { deleteRecord, saveRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 
 /**
  * "Als Training speichern" of the diary's training card (plan 2026-12-tagebuch-koepfe, point 2): every
  * training of the day in diary order as the activities of one new saved training, packages taken apart,
- * steps never, no kcal kept, the entries left as they are, the photo of the first live saved training.
+ * steps never, no kcal kept, the entries left as they are, the first photo of any package.
  */
 
 const DAY = '2026-12-10' as ISODate;
@@ -114,13 +114,16 @@ describe('saving the day as a training', () => {
     expect((await day()).every((e) => e.templateId !== id)).toBe(true);
   });
 
-  it('shares the photo of the first live saved training a row was logged from', async () => {
+  it('shares the first photo of any package: what it was logged with, also when its training is deleted', async () => {
     const gone = await saveTraining(db, {
       name: 'Alt',
       items: [{ typeKey: 'yoga', typeName: 'Yoga', minutes: 20, intensity: 'light', note: null }],
       photoId: 'photo-gone',
     });
-    await deleteRecord(db, 'exerciseTemplates', gone);
+    const bare = await saveTraining(db, {
+      name: 'Ohne',
+      items: [{ typeKey: 'yoga', typeName: 'Yoga', minutes: 20, intensity: 'light', note: null }],
+    });
     const live = await saveTraining(db, {
       name: 'Gym',
       items: [
@@ -130,11 +133,21 @@ describe('saving the day as a training', () => {
     });
     await logTrainings(db, DAY, [
       row('running'),
+      row('strength', { templateId: bare }),
       row('stretching', { templateId: gone }),
       row('strength', { templateId: live }),
     ]);
-    const id = await saveTrainingFromEntries(db, 'Tag', await day());
-    expect((await db.exerciseTemplates.get(id))?.photoId).toBe('photo-gym');
+    await deleteRecord(db, 'exerciseTemplates', gone);
+    const photo = async () =>
+      (await db.exerciseTemplates.get(await saveTrainingFromEntries(db, 'Tag', await day())))?.photoId;
+    expect(await photo()).toBe('photo-gone');
+    // A package without a list of its own (logged by an older app): its deleted training's photo.
+    const [, , old] = await day();
+    await patchRecord(db, 'exerciseEntries', old!.id, { photoIds: null });
+    expect(await photo()).toBe('photo-gone');
+    // An own empty list shows nothing: the next package's photo.
+    await patchRecord(db, 'exerciseEntries', old!.id, { photoIds: [] });
+    expect(await photo()).toBe('photo-gym');
   });
 
   it(`more than ${MAX_TRAINING_ITEMS} activities cannot be saved`, async () => {

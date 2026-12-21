@@ -19,6 +19,10 @@ in [`steps.md`](steps.md).
   records of `pins`. `photoId` is the saved training's photo (like `meals.photoId`: one photo, in
   `photos`, uploaded by the sync engine before the record; deleting keeps it on the tombstone for the trash).
 - Entries logged in one go from a saved training share `exerciseEntries.groupId` and carry its `templateId`.
+- What is logged is logged, as on a meal group ([`diary.md`](diary.md)): every entry of a package carries the same
+  `exerciseEntries.photoIds`, the saved training's photo of the moment of logging, `[]` when it had none. `logTrainings`
+  writes it, so every way of logging does (log page, "Zuletzt", paste, "Wie gestern", assistant); a free sport and the
+  steps have `null`. Editing an entry keeps the list, activities added on the package page carry it.
 - Packages (`packageIdOf`, `packages/shared/src/exercise.ts`): a thing logged from a saved training is a package
   however many activities it has, the twin of a meal group. An entry's package is its `groupId`; an entry with a
   `templateId` and no `groupId` (logged from a one-activity saved training by an older version, or a free entry
@@ -27,8 +31,8 @@ in [`steps.md`](steps.md).
   either is a free single row that opens `/exercise-entry`.
 - Write saved trainings only with `saveTraining`/`updateTraining` (`db/entries.ts`; a new one starts unpinned,
   `updateTraining` never touches the pin), trainings with `logTrainings`
-  (rows with the same `group` mark get one fresh `groupId`), `saveExercise` (editing keeps day, group and saved
-  training) and, for a logged package, `saveTrainingGroupDraft` / `saveTrainingGroupAsTraining`.
+  (rows with the same `group` mark get one fresh `groupId`), `saveExercise` (editing keeps day, group, picture and saved
+  training), `saveEntryAsTraining` (saves a training of one logged entry and attaches it) and, for a logged package, `saveTrainingGroupDraft` / `saveTrainingGroupAsTraining`.
 - A logged package is edited through a device draft, `db/trainingGroupDraft.ts` (the counterpart of
   `db/groupDraft.ts`): `kv` `trainingGroupDraft:<groupId>`, `baseUpdatedAt` = `groupVersion` of its live entries
   (`trainingGroupEntries(db, groupId, date)`), `isTrainingGroupDraftStale` / `isTrainingGroupDirty` for the
@@ -41,8 +45,10 @@ in [`steps.md`](steps.md).
   only change that field alone), removed ones deleted, added ones new entries of the package after its last
   activity (the day renumbered with `renumberTrainingDay`, the helper of `reorderTrainings`); an activity deleted
   elsewhere is never revived; false when no live entry is left. `saveTrainingGroupAsTraining` does the same and
-  updates the package's saved training (name, pin and photo stay), or, for a new one or one deleted meanwhile, saves a
-  new training whose id every entry of the package takes as `templateId`. Deleting a package is
+  updates the package's saved training (name, pin and photo stay; without a photo it takes the package's), or, for a
+  new one or one deleted meanwhile, saves a new training with the package's photo, whose id every entry of the package
+  takes as `templateId`. A package without a list of its own writes what it shows as its own on saving, while its saved
+  training is on this device (as `writeGroup`). Deleting a package is
   `removeTrainingsWithUndo` (one transaction, undo restores exactly these). A package reduced to one activity stays a
   package row ("1 Aktivität ⌄") and opens the package page.
 
@@ -93,7 +99,7 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   part of a package its sport, `trainingPartPin`).
 - Save item (the one save rule `saveItems`): `IconSaveForReuse` "Als Training speichern" asks the name
   (`NameDialog`) and saves a training of the one activity, chip "Gespeichert als „…“"; a logged entry then carries it
-  (and is a package from then on), a new log after it is logged as its package. The page reads the saved training of
+  (`saveEntryAsTraining`, one transaction; it is a package from then on, with an empty photo list), a new log after it is logged as its package. The page reads the saved training of
   its entry (`templateId`) or the one saved here: while the form's values equal it (`activitiesMatchSaved`) no save
   item shows; when they differ `IconSaved` „„<Name>“ aktualisieren“ updates it at once (toast „„<Name>“
   gespeichert“) and "Als neues Training speichern" asks a name. No save item for a part of a package (its package
@@ -199,8 +205,8 @@ Duplicating, the twin of `/meals` (`ListPasteMenu`, `test/saved-lists-paste-twin
 holds trainings (`trainingClipboard`: a saved training, a sport, an activity or a diary row; never food), the page
 head shows a ⋯ "Aktionen für Trainings" with one item „„<Name>“ als neues Training einfügen“. A tap opens a new training draft
 (`startNewTraining(db, await trainingPaste(db, clip))`) under the same name with the copied activities (sport,
-minutes, intensity, note; at most 20) and the saved training's photo when every part came from the same one that
-still exists. The draft's `pasted` is what it started with (`isNewTrainingDirty`): "Speichern" is ready at once, the
+minutes, intensity, note; at most 20) and the first photo any copied package
+shows (`firstTrainingPhoto`: its own, else its saved training's). The draft's `pasted` is what it started with (`isNewTrainingDirty`): "Speichern" is ready at once, the
 untouched copy leaves without a question and leaves no draft; nothing is stored until "Speichern".
 
 ## Logged package `/diary-training/$groupId?date` (`features/diary/DiaryTrainingPage.tsx`, like `DiaryGroupPage`)
@@ -227,7 +233,8 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   neues Training speichern" (asks the name) while it is attached to one and differs, else
   `IconSaveForReuse` "Als Training speichern" (the rule of the group page, the AI review and the sport page; no
   colour of its own; `test/group-pages-pins.test.tsx`). The pin item (`trainingGroupPin`) pins the package's saved training (its field
-  `pinned`); a deleted one is restored first (a purged one saved anew from the activities). "Eintrag löschen" deletes all
+  `pinned`); a deleted one is restored first (a purged one saved anew from the activities, with the photo
+  the package shows, which the package keeps as its own). "Eintrag löschen" deletes all
   activities with `removeTrainingsWithUndo` („„<Titel>“ gelöscht“) and leaves to the diary of the day.
 - `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
   (`removeKind="delete"`; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it back at its place; the
@@ -274,7 +281,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
     „„…“ gespeichert“. The activities are every training of the day in diary order, packages taken apart
     (`trainingItemsFromEntries`), each with sport, minutes, intensity and note; steps never; no kcal (a saved training
     computes them with the weight of the day it is logged); the entries stay as they are (not attached), the new
-    training is not pinned; it shares the photo of the first live saved training a row was logged from. More than
+    training is not pinned; it takes the first photo any package of the day shows (`firstTrainingPhoto`). More than
     `MAX_TRAINING_ITEMS` (20, the schema's limit) disable the item.
   - "Wie gestern eintragen" (second, while yesterday has trainings): `logCopiesWithUndo`, computed kcal again with the weight
     of this day, typed kcal kept, toast "Trainings von gestern eingetragen" with undo.
@@ -310,7 +317,8 @@ kind="training"` before the title (photo or dumbbell), in the place of a meal gr
   synced field (open).
 - Pasting and "Wie gestern" (the first chip of an empty card while the day before has trainings, and the ⋯ menu) log
   `copiesOf(parts, weight of the day)` (`logCopiesWithUndo`): computed kcal again, typed kcal kept, a package as a new
-  group.
+  group with its own name and photo list (`TrainingPart.photoIds`; without one the saved training's photo of the moment
+  of pasting). A copied saved training carries its photo of the moment of copying.
 - `TrainingSuggestions` ("Zuletzt", `TrainingChip`) below: pinned first (pinned saved trainings, also never logged
   ones, and pinned sports that were logged in the window: a sport needs its last values). A sport logs the values of its last entry, a
   saved training its saved activities (all as one group; undo deletes all).

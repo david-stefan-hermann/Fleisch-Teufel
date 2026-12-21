@@ -44,6 +44,7 @@ import {
   type TrainingToLog,
   entryToItem,
   firstPhotoId,
+  firstTrainingPhoto,
   logParts,
   partsItems,
   type DiaryItem,
@@ -89,6 +90,11 @@ export interface TrainingPart {
   group: string | null;
   /** The package's own name (`exerciseEntries.groupName`), kept on pasting; missing in older copies. */
   groupName?: string | null;
+  /**
+   * The package's own photo list as stored (`ownPhotoIds`), the same on all its parts; null: none (a single
+   * training, a package without a list: pasting takes its saved training's photo). Missing in older copies.
+   */
+  photoIds?: string[] | null;
 }
 
 /** Copied trainings: a single one, or the activities of a saved training logged together. */
@@ -178,14 +184,11 @@ export function mealPaste(clip: Clipboard): MealPaste {
 
 /**
  * What a training pasted from the clipboard starts with: its activities (sport, minutes, intensity,
- * note; kcal follow the day it is logged), and the saved training's photo when every part came from the
- * same one that still exists.
+ * note; kcal follow the day it is logged), and the first photo of any copied package
+ * (`firstTrainingPhoto`, as "Als Training speichern" of the training card).
  */
 export async function trainingPaste(db: UserDb, clip: TrainingClipboard): Promise<TrainingPaste> {
   const parts = clip.parts.filter((p) => !isStepsEntry(p));
-  const ids = new Set(parts.map((p) => p.templateId));
-  const [only] = ids;
-  const template = ids.size === 1 && only ? await db.exerciseTemplates.get(only) : undefined;
   return {
     name: clip.name,
     items: parts.map((p) => ({
@@ -195,7 +198,7 @@ export async function trainingPaste(db: UserDb, clip: TrainingClipboard): Promis
       intensity: p.intensity,
       note: p.note,
     })),
-    photoId: template && !template.deleted ? (template.photoId ?? null) : null,
+    photoId: await firstTrainingPhoto(db, parts),
   };
 }
 
@@ -215,6 +218,7 @@ export function trainingParts(entries: readonly ExerciseEntry[]): TrainingPart[]
       templateId: e.templateId ?? null,
       group: row.kind === 'group' ? row.groupId : null,
       groupName: row.kind === 'group' ? (row.entries.find((g) => g.groupName)?.groupName ?? null) : null,
+      photoIds: row.kind === 'group' ? ownPhotoIds(row.entries[0]!) : null,
     })),
   );
 }
@@ -238,7 +242,7 @@ export async function copyTrainingToClipboard(
 /**
  * Parts as trainings to log on another day: computed kcal again with that day's weight (the stored
  * MET and minutes), typed kcal as they are; a package gets a new group (`logTrainings` gives each
- * mark a fresh `groupId`).
+ * mark a fresh `groupId`) and keeps its name and picture.
  */
 export function copiesOf(parts: readonly TrainingPart[], weightKg: number): TrainingToLog[] {
   return parts
@@ -253,6 +257,7 @@ export function copiesOf(parts: readonly TrainingPart[], weightKg: number): Trai
       kcal: p.auto ? trainingKcal(p.met, weightKg, p.minutes) : p.kcal,
       note: p.note,
       templateId: p.templateId,
+      photoIds: p.photoIds ?? null,
       ...(p.group && { group: p.group, groupName: p.groupName ?? null }),
     }));
 }
@@ -480,6 +485,7 @@ function activityPart(a: ActivityToCopy, weightKg: number, templateId: string | 
     auto: true,
     templateId,
     group,
+    photoIds: null,
   } satisfies TrainingPart;
 }
 
@@ -507,7 +513,7 @@ export async function copyActivityToClipboard(
 }
 
 /**
- * Copies a saved training with all its activities (attached to it by `templateId`, all under one mark, so
+ * Copies a saved training with all its activities and its photo (attached to it by `templateId`, all under one mark, so
  * they paste as one package, also a single activity: a thing of a saved training is a package). `typeOf` resolves a sport by its key; an activity whose
  * sport is unknown on this device is left out. Null when none is left.
  */
@@ -515,7 +521,7 @@ export async function copySavedTrainingToClipboard(
   db: UserDb,
   training: Pick<
     ExerciseTemplate,
-    'id' | 'name' | 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note'
+    'id' | 'name' | 'typeKey' | 'typeName' | 'minutes' | 'intensity' | 'note' | 'photoId'
   > & {
     extraItems?: TrainingItem[] | null;
   },
@@ -528,10 +534,12 @@ export async function copySavedTrainingToClipboard(
   });
   if (items.length === 0) return null;
   const group = training.id;
+  // Its photo of this moment, as `copySavedMealToClipboard`.
+  const photoIds = training.photoId ? [training.photoId] : null;
   return putClipboard(db, {
     kind: 'training',
     name: training.name.trim().slice(0, 120),
-    parts: items.map((i) => activityPart(i, weightKg, training.id, group)),
+    parts: items.map((i) => ({ ...activityPart(i, weightKg, training.id, group), photoIds })),
     copiedAt: Date.now(),
   });
 }

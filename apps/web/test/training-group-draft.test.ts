@@ -453,6 +453,52 @@ describe('saveTrainingGroupAsTraining', () => {
     expect((await get(ids[1]!)).templateId).toBe(id);
   });
 
+  it('a new training takes the photo of the package; an update keeps its own, else takes it too', async () => {
+    const { ids, entries, templateId } = await logPackage(80);
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: ['pack'] });
+    const draft = async () =>
+      draftFromTrainingEntries(await trainingGroupEntries(db, entries[0]!.groupId!, DAY));
+    const photoOf = async (id: string | null) => (await db.exerciseTemplates.get(id!))!.photoId;
+    await saveTrainingGroupAsTraining(db, await draft(), { mode: 'update', name: '' });
+    expect(await photoOf(templateId)).toBe('pack');
+    await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'own' });
+    await saveTrainingGroupAsTraining(db, await draft(), { mode: 'update', name: '' });
+    expect(await photoOf(templateId)).toBe('own');
+    const id = await saveTrainingGroupAsTraining(db, await draft(), { mode: 'new', name: 'Neu' });
+    expect(await photoOf(id)).toBe('pack');
+    for (const e of ids) expect((await get(e)).photoIds).toEqual(['pack']);
+  });
+
+  it('a package without a list takes what it shows as its own on saving; added activities carry the list', async () => {
+    const { ids, entries, templateId, groupId } = await logPackage(80);
+    await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'tp' });
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: null });
+    const draft = draftFromTrainingEntries(await trainingGroupEntries(db, groupId, DAY));
+    const added: TrainingGroupDraftItem = {
+      ...draft.items[1]!,
+      entryId: null,
+      stored: null,
+    };
+    await saveTrainingGroupDraft(db, { ...draft, items: [...draft.items, added] });
+    const lists = async () => (await trainingGroupEntries(db, groupId, DAY)).map((e) => e.photoIds);
+    expect(entries).toHaveLength(2);
+    expect(await lists()).toEqual([['tp'], ['tp'], ['tp']]);
+    // Another photo of the training later: an activity added now still takes the package's.
+    await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'later' });
+    const again = draftFromTrainingEntries(await trainingGroupEntries(db, groupId, DAY));
+    await saveTrainingGroupDraft(db, { ...again, items: [...again.items, added] });
+    expect(await lists()).toEqual([['tp'], ['tp'], ['tp'], ['tp']]);
+  });
+
+  it('while its saved training is not on this device a package without a list stays without one', async () => {
+    const { ids, templateId, groupId } = await logPackage(80);
+    for (const id of ids) await patchRecord(db, 'exerciseEntries', id, { photoIds: null });
+    await db.exerciseTemplates.delete(templateId);
+    const draft = draftFromTrainingEntries(await trainingGroupEntries(db, groupId, DAY));
+    await saveTrainingGroupDraft(db, withItem(draft, 0, { note: 'Hügel' }));
+    expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.photoIds)).toEqual([null, null]);
+  });
+
   it('null when the package is gone (no training saved)', async () => {
     const { ids, entries } = await logPackage();
     for (const id of ids) await deleteRecord(db, 'exerciseEntries', id);

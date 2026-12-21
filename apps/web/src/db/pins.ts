@@ -525,22 +525,29 @@ async function pinTraining(
   if (!first) throw new Error('The training is gone');
   const id = uuidv7();
   const name = source.name.trim().slice(0, 80) || first.typeName;
+  // As `pinGroup`: the package keeps the picture it shows as its own, the new training takes the first.
+  const photoIds = groupPicture(entries[0], old).ids;
   await saveRecord(db, 'exerciseTemplates', {
     id,
     name,
     ...first,
     extraItems: rest.length ? rest.slice(0, 19) : null,
     pinned: true,
-    photoId: null,
+    photoId: photoIds[0] ?? null,
   });
   undo.push(unCreate(db, 'exerciseTemplates', id));
   const attach = async () => {
     for (const e of entries) {
-      const before = { templateId: e.templateId ?? null, groupName: e.groupName ?? null };
+      const before = {
+        templateId: e.templateId ?? null,
+        groupName: e.groupName ?? null,
+        photoIds: e.photoIds ?? null,
+      };
       // A name equal to the training's is no own name: the row follows the training (as `pinGroup`).
       await patchRecord(db, 'exerciseEntries', e.id, {
         templateId: id,
         groupName: e.groupName && e.groupName.trim() !== name ? e.groupName : null,
+        photoIds,
       });
       undo.push(() => patchRecord(db, 'exerciseEntries', e.id, before));
     }

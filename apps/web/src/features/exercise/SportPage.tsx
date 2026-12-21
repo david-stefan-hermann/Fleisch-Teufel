@@ -22,12 +22,12 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { logTrainings, saveExercise, saveTraining, updateTraining } from '@/db/entries';
+import { logTrainings, saveEntryAsTraining, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
 import { activitiesMatchSaved, addActivityToTrainingGroup } from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
-import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
+import { deleteRecord, restoreRecord } from '@/db/write';
 import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -269,9 +269,11 @@ function SportForm({
                   notify.success(`„${live.name}“ gespeichert`);
                 },
                 onSaveNew: async (name) => {
-                  const id = await saveTraining(db, { name, items: activityItems() });
+                  const training = { name, items: activityItems() };
                   // A logged entry now belongs to it, as the group and package pages attach their entries.
-                  if (entry) await patchRecord(db, 'exerciseEntries', entry.id, { templateId: id });
+                  const id = entry
+                    ? await saveEntryAsTraining(db, entry.id, training)
+                    : await saveTraining(db, training);
                   // The page says it with the chip "Gespeichert als …" (a toast would cover "Eintragen").
                   setSaved({ id, name });
                 },

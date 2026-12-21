@@ -136,6 +136,7 @@ describe('copying from lists', () => {
         auto: true,
         templateId: null,
         group: null,
+        photoIds: null,
       },
     ]);
     const act = await copyActivityToClipboard(
@@ -145,17 +146,26 @@ describe('copying from lists', () => {
     );
     expect(act.parts[0]).toMatchObject({ minutes: 20, met: 6, note: 'Bahn' });
 
-    const t = { id: 't1', name: 'Push', ...run, extraItems: [{ ...run, typeKey: 'yoga', typeName: 'Yoga' }] };
+    const t = {
+      id: 't1',
+      name: 'Push',
+      ...run,
+      extraItems: [{ ...run, typeKey: 'yoga', typeName: 'Yoga' }],
+      photoId: 'tp' as string | null,
+    };
     const two = (await copySavedTrainingToClipboard(
       d,
       t,
       (k) => (k === 'running' || k === 'yoga' ? running : undefined),
       80,
     ))!;
-    expect(two.parts.map((p) => [p.typeKey, p.templateId, p.group])).toEqual([
-      ['running', 't1', 't1'],
-      ['yoga', 't1', 't1'],
+    // Its photo goes along on every part, as with a saved meal; without one no list.
+    expect(two.parts.map((p) => [p.typeKey, p.templateId, p.group, p.photoIds])).toEqual([
+      ['running', 't1', 't1', ['tp']],
+      ['yoga', 't1', 't1', ['tp']],
     ]);
+    const bare = await copySavedTrainingToClipboard(d, { ...t, photoId: null }, () => running, 80);
+    expect(bare!.parts.map((p) => p.photoIds)).toEqual([null, null]);
     const one = (await copySavedTrainingToClipboard(
       d,
       t,

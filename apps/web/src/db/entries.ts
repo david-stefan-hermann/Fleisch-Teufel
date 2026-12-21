@@ -199,10 +199,10 @@ export function quickEntryText(entry: Pick<FoodEntry, 'name' | 'note'>): string 
   return entry.note ?? (QUICK_ENTRY_DEFAULT_NAMES.includes(entry.name) ? '' : entry.name);
 }
 
-/** Saves a training entry; editing keeps its day, time, group and saved training. */
+/** Saves a training entry; editing keeps its day, time, group, picture and saved training. */
 export async function saveExercise(
   db: UserDb,
-  { group: _group, groupName: _name, ...data }: TrainingToLog & { date: ISODate },
+  { group: _group, groupName: _name, photoIds: _photos, ...data }: TrainingToLog & { date: ISODate },
   existing: ExerciseEntry | null,
 ): Promise<void> {
   if (existing)
@@ -265,12 +265,16 @@ export type TrainingToLog = Omit<
   group?: string;
   /** Own name of the package a marked row goes into (a pasted package keeps its name); null without. */
   groupName?: string | null;
+  /** The package's own photo list (a pasted package keeps its picture); null: the saved training's photo now. */
+  photoIds?: string[] | null;
 };
 
 /**
  * Logs several trainings of one day at once (the activities of a saved training), each as its own
  * entry, in one transaction, in the given order (`loggedAt` ascending). Rows with the same `group`
- * mark share a fresh `groupId`. Returns the new ids (undo deletes them).
+ * mark share a fresh `groupId`. What is logged is logged: every row of a package gets the package's own
+ * photo list (`photoIds`, else `loggedPhotoIds`: the saved training's photo of this moment), so a later
+ * change or deletion of the training never reaches it. Returns the new ids (undo deletes them).
  */
 export async function logTrainings(
   db: UserDb,
@@ -278,22 +282,35 @@ export async function logTrainings(
   rows: readonly TrainingToLog[],
 ): Promise<string[]> {
   const now = Date.now();
-  return db.transaction('rw', [db.exerciseEntries, db.outbox], async () => {
+  return db.transaction('rw', [db.exerciseEntries, db.exerciseTemplates, db.outbox], async () => {
     const ids: string[] = [];
     const groups = new Map<string, string>();
-    for (const [i, { group, groupName, ...row }] of rows.entries()) {
+    const groupPhotos = new Map<string, string[] | null>();
+    /** The list of a package's rows; a row without a mark but with a saved training is a package of its own. */
+    const photosOf = async (mates: readonly TrainingToLog[]): Promise<string[] | null> => {
+      const given = mates.find((r) => r.photoIds)?.photoIds ?? null;
+      const templateId = mates.find((r) => r.templateId)?.templateId;
+      // A package without a saved training has nothing a photo could come from.
+      if (!templateId) return given ?? [];
+      return loggedPhotoIds(given, await db.exerciseTemplates.get(templateId));
+    };
+    for (const [i, source] of rows.entries()) {
+      const { group, groupName, photoIds: _given, ...row } = source;
       const id = uuidv7();
       let groupId: string | null = null;
       if (group !== undefined) {
         groupId = groups.get(group) ?? uuidv7();
         groups.set(group, groupId);
+        if (!groupPhotos.has(group))
+          groupPhotos.set(group, await photosOf(rows.filter((r) => r.group === group)));
       }
       await saveRecord(db, 'exerciseEntries', {
         ...row,
         templateId: row.templateId ?? null,
         groupId,
         groupName: groupId ? groupName?.trim().slice(0, 80) || null : null,
-        photoIds: null,
+        photoIds:
+          group !== undefined ? groupPhotos.get(group)! : row.templateId ? await photosOf([source]) : null,
         steps: null,
         distanceM: null,
         id,
@@ -410,8 +427,7 @@ export function trainingItemsFromEntries(entries: readonly ExerciseEntry[]): Tra
 /**
  * Saves the day's trainings as one new saved training ("Als Training speichern" of the training card);
  * returns its id. The entries stay as they are (not attached), the new training is not pinned; it
- * shares the photo of the first live saved training a row was logged from (as a meal shares the first
- * group photo).
+ * shares the first photo of any package (`firstTrainingPhoto`, as a meal shares the first group photo).
  */
 export async function saveTrainingFromEntries(
   db: UserDb,
@@ -420,16 +436,46 @@ export async function saveTrainingFromEntries(
 ): Promise<string> {
   const items = trainingItemsFromEntries(entries);
   if (items.length > MAX_TRAINING_ITEMS) throw new Error('Too many activities for a saved training');
-  let photoId: string | null = null;
-  for (const row of groupTrainingEntries(entries.filter((e) => !isStepsEntry(e)))) {
-    const templateId = row.kind === 'entry' ? row.entry.templateId : row.templateId;
-    const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
-    if (template && !template.deleted && template.photoId) {
-      photoId = template.photoId;
-      break;
-    }
+  const packages = groupTrainingEntries(entries.filter((e) => !isStepsEntry(e))).flatMap((row) =>
+    row.kind === 'group' ? [{ templateId: row.templateId, photoIds: row.entries[0]!.photoIds }] : [],
+  );
+  return saveTraining(db, { name, items, photoId: await firstTrainingPhoto(db, packages) });
+}
+
+/**
+ * The first photo any of these packages shows, in order (`groupPicture`: its own, else its saved
+ * training's), or null: the twin of `firstPhotoId` for a training made from the day or from a copy.
+ */
+export async function firstTrainingPhoto(
+  db: UserDb,
+  packages: readonly { templateId?: string | null; photoIds?: string[] | null }[],
+): Promise<string | null> {
+  for (const p of packages) {
+    const saved = p.templateId ? await db.exerciseTemplates.get(p.templateId) : undefined;
+    const id = groupPicture(p, saved).ids[0];
+    if (id) return id;
   }
-  return saveTraining(db, { name, items, photoId });
+  return null;
+}
+
+/**
+ * "Als Training speichern" on the page of a logged single training: saves the training and attaches the
+ * entry to it in one transaction. The entry is a package from then on, with what it shows as its own
+ * picture; the training takes the first of it. Returns the training's id.
+ */
+export async function saveEntryAsTraining(
+  db: UserDb,
+  entryId: string,
+  data: { name: string; items: readonly TrainingItem[] },
+): Promise<string> {
+  return db.transaction('rw', [db.exerciseEntries, db.exerciseTemplates, db.outbox], async () => {
+    const entry = await db.exerciseEntries.get(entryId);
+    const saved = entry?.templateId ? await db.exerciseTemplates.get(entry.templateId) : undefined;
+    const photoIds = groupPicture(entry, saved).ids;
+    const templateId = await saveTraining(db, { ...data, photoId: photoIds[0] ?? null });
+    await patchRecord(db, 'exerciseEntries', entryId, { templateId, photoIds });
+    return templateId;
+  });
 }
 
 /**
@@ -485,7 +531,8 @@ export async function logItems(
   const ids: string[] = [];
   // One transaction: the app being killed or one invalid item never leaves half a group behind.
   await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
-    const photoIds = groupId ? await loggedPhotoIds(db, opts.mealId ?? null, opts.photoIds ?? null) : null;
+    const meal = opts.mealId ? await db.meals.get(opts.mealId) : undefined;
+    const photoIds = groupId ? loggedPhotoIds(opts.photoIds ?? null, meal) : null;
     const placed = await applyLogTarget(db, target);
     for (const [i, item] of items.entries()) {
       const id = uuidv7();
@@ -524,18 +571,16 @@ export async function logItems(
 }
 
 /**
- * The photo list a group is logged with: the given one; with neither a list nor a saved meal on this
- * device none; else the photo the group would show (`groupPicture`: the meal's photo of this moment, an
- * empty list without one), its own from now on.
+ * The photo list a meal group or training package is logged with: the given one; with neither a list nor a
+ * saved meal or training on this device none; else the photo it would show (`groupPicture`: the saved
+ * thing's photo of this moment, an empty list without one), its own from now on.
  */
-async function loggedPhotoIds(
-  db: UserDb,
-  mealId: string | null,
+function loggedPhotoIds(
   photoIds: readonly string[] | null,
-): Promise<string[] | null> {
+  saved: { photoId?: string | null } | undefined,
+): string[] | null {
   if (photoIds) return [...photoIds];
-  const meal = mealId ? await db.meals.get(mealId) : undefined;
-  return meal ? groupPicture(null, meal).ids : null;
+  return saved ? groupPicture(null, saved).ids : null;
 }
 
 /**

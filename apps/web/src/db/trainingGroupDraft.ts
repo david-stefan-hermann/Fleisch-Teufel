@@ -14,8 +14,10 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
+  groupPicture,
   groupTrainingEntries,
   isAutoTrainingKcal,
+  ownPhotoIds,
   packageIdOf,
   shortSportName,
   trainingItemsOf,
@@ -309,7 +311,9 @@ export function itemKcal(
  * - removed ones are deleted (soft),
  * - added ones become new entries of the package (its saved training, the day's weight) after its last
  *   activity, and the day's order is renumbered like `reorderTrainings`,
- * - an activity whose entry was deleted meanwhile is skipped (a deletion is never undone from a draft).
+ * - an activity whose entry was deleted meanwhile is skipped (a deletion is never undone from a draft),
+ * - a package without a photo list of its own writes what it shows as its own (`groupPicture`, while its
+ *   saved training is on this device), added activities carry the package's list.
  * The saved training is never touched. Returns false when the package is gone. Throws for an empty
  * draft or an activity without a duration.
  */
@@ -328,9 +332,9 @@ export interface TrainingGroupAsTraining {
 /**
  * "Als Training speichern" on the package page: the activities the page shows (the draft) become a
  * saved training and the entries take over the draft like `saveTrainingGroupDraft`. `update` replaces
- * the activities of the package's saved training (name, pin and photo stay); `new`, and `update` of one
- * deleted meanwhile (a deletion is never undone from a draft), saves a new training (unpinned, no photo)
- * and every entry of the package gets its `templateId`. Days logged before stay as they are. Returns the
+ * the activities of the package's saved training (name and pin stay, and its photo; without one it takes
+ * the package's first); `new`, and `update` of one deleted meanwhile (a deletion is never undone from a
+ * draft), saves a new training (unpinned, with the package's first photo) and every entry of the package gets its `templateId`. Days logged before stay as they are. Returns the
  * saved training's id, or null when the package is gone.
  */
 export async function saveTrainingGroupAsTraining(
@@ -382,6 +386,11 @@ async function writeTrainingGroup(
       const ownName = entries.find((e) => e.groupName)?.groupName ?? null;
       const template = templateId ? await db.exerciseTemplates.get(templateId) : undefined;
       const typed = (draft.name ?? '').trim().slice(0, 80);
+      // The picture, as on a meal group (`writeGroup`): the package's own list, else what it shows becomes
+      // its own; without its saved training on this device that is not known yet.
+      const own = entries.map(ownPhotoIds).find((ids) => ids !== null) ?? null;
+      const shown = own ?? groupPicture(first, template).ids;
+      const photoIds = own ?? (template || asTraining ? shown : null);
       // The own name, as on a meal group (`writeGroup`): a name equal to the one the package shows without
       // it is none, so the row keeps following its saved training (or its sports).
       let groupNameValue = !typed
@@ -396,12 +405,20 @@ async function writeTrainingGroup(
         if (
           asTraining.mode === 'update' &&
           template &&
-          (await updateTraining(db, template.id, { items: saved }))
+          (await updateTraining(db, template.id, {
+            items: saved,
+            ...(!template.photoId && shown[0] && { photoId: shown[0] }),
+          }))
         )
           trainingName = template.name;
-        else templateId = await saveTraining(db, { name: asTraining.name, items: saved });
-        const own = typed || ownName;
-        groupNameValue = !own || own === trainingName ? null : own;
+        else
+          templateId = await saveTraining(db, {
+            name: asTraining.name,
+            items: saved,
+            photoId: shown[0] ?? null,
+          });
+        const name = typed || ownName;
+        groupNameValue = !name || name === trainingName ? null : name;
       }
 
       const byId = new Map(entries.map((e) => [e.id, e]));
@@ -431,6 +448,7 @@ async function writeTrainingGroup(
               };
           if (asTraining && templateId !== (prev.templateId ?? null)) patch.templateId = templateId;
           if (groupNameValue !== (prev.groupName ?? null)) patch.groupName = groupNameValue;
+          if (photoIds && ownPhotoIds(prev) === null) patch.photoIds = photoIds;
           // A package of an entry without `groupId` (`packageIdOf`) takes its id now, so what joins it stays in it.
           if (!prev.groupId) patch.groupId = draft.groupId;
           if (Object.keys(patch).length) await patchRecord(db, 'exerciseEntries', prev.id, patch);
@@ -455,7 +473,7 @@ async function writeTrainingGroup(
           templateId,
           groupId: draft.groupId,
           groupName: groupNameValue,
-          photoIds: null,
+          photoIds,
           steps: null,
           distanceM: null,
         });
