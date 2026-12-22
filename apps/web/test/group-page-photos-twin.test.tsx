@@ -351,6 +351,8 @@ describe('the photo area of a logged meal group and a logged training package', 
       // The form is mounted again on the new base and reads the waiting photo anew.
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull());
       await screen.findByText('Neu');
+      // The stored photo is read from the device on its own, so it may show after the waiting one.
+      await screen.findByRole('img', { name: 'Foto von Montag' });
       const kept = area(side);
       await act(() => new Promise((r) => setTimeout(r, 5)));
       await act(async () => void (await side.elsewhere()));
