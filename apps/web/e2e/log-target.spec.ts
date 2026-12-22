@@ -196,67 +196,73 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
 });
 
-test('the AI review picks the diary meal in its head', async ({ page }) => {
-  await register(page);
-  await page.route('**/api/ai/status', (r) =>
-    r.fulfill({ json: { enabled: true, model: 'claude-opus-5-5' } }),
-  );
-  await page.route('**/api/ai/analyze', (r) =>
-    r.fulfill({
-      json: {
-        analysisId: '00000000-0000-7000-8000-0000000000a1',
-        dishName: 'Reis mit Hähnchen',
-        items: [
-          {
-            name: 'Reis gekocht',
-            grams: 200,
-            confidence: 'high',
-            preparation: null,
-            packaged: false,
-            searchTerms: [],
-            candidates: [
-              {
-                food: {
-                  id: 'bls:R',
-                  source: 'bls',
-                  sourceId: 'bls:R',
-                  name: 'Reis gekocht',
-                  nameEn: null,
-                  brand: null,
-                  group: null,
-                  unit: 'g',
-                  nutrients: { ENERCC: 130 },
-                  portions: [],
-                },
-                score: 1,
-              },
-            ],
-          },
-        ],
-        notes: null,
-        model: 'claude-opus-5-5',
-        usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 },
-      },
-    }),
-  );
-  await quickAdd(page, 0, 'Joghurt', '150');
-  await quickAdd(page, 2, 'Suppe', '200');
+test.describe('with a mocked analysis', () => {
+  // In WebKit a request of a page the service worker controls goes past `page.route`, so the mock would hold only
+  // until the worker takes over.
+  test.use({ serviceWorkers: 'block' });
 
-  await page.goto('/');
-  await addFoodTo(page, 'Abendessen', { how: 'tap' });
-  await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
-  await page.getByRole('button', { name: 'Analysieren' }).tap();
-  await expect(nameTitle(page)).toBeVisible();
-  // [picker] [⋯]: the picker left of the menu, with the meal it came from.
-  await expect(picker(page)).toContainText('Abendessen');
-  await expectPickerBeforeMenu(page);
-  await expect(page.getByRole('combobox')).toHaveCount(0);
-  await pick(page, 'Frühstück');
-  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
-  await expect(page.getByText('„Reis mit Hähnchen“ eingetragen')).toBeVisible();
-  await expect(page).toHaveURL(/\/(\?.*)?$/);
-  await expect(mealCard(page, 'Frühstück').getByText('Reis mit Hähnchen', { exact: true })).toBeVisible();
-  await expect(mealCard(page, 'Abendessen').getByText('Reis mit Hähnchen', { exact: true })).toHaveCount(0);
+  test('the AI review picks the diary meal in its head', async ({ page }) => {
+    await register(page);
+    await page.route('**/api/ai/status', (r) =>
+      r.fulfill({ json: { enabled: true, model: 'claude-opus-5-5' } }),
+    );
+    await page.route('**/api/ai/analyze', (r) =>
+      r.fulfill({
+        json: {
+          analysisId: '00000000-0000-7000-8000-0000000000a1',
+          dishName: 'Reis mit Hähnchen',
+          items: [
+            {
+              name: 'Reis gekocht',
+              grams: 200,
+              confidence: 'high',
+              preparation: null,
+              packaged: false,
+              searchTerms: [],
+              candidates: [
+                {
+                  food: {
+                    id: 'bls:R',
+                    source: 'bls',
+                    sourceId: 'bls:R',
+                    name: 'Reis gekocht',
+                    nameEn: null,
+                    brand: null,
+                    group: null,
+                    unit: 'g',
+                    nutrients: { ENERCC: 130 },
+                    portions: [],
+                  },
+                  score: 1,
+                },
+              ],
+            },
+          ],
+          notes: null,
+          model: 'claude-opus-5-5',
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 },
+        },
+      }),
+    );
+    await quickAdd(page, 0, 'Joghurt', '150');
+    await quickAdd(page, 2, 'Suppe', '200');
+
+    await page.goto('/');
+    await addFoodTo(page, 'Abendessen', { how: 'tap' });
+    await page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
+    await page.getByRole('button', { name: 'Analysieren' }).tap();
+    await expect(nameTitle(page)).toBeVisible();
+    // [picker] [⋯]: the picker left of the menu, with the meal it came from.
+    await expect(picker(page)).toContainText('Abendessen');
+    await expectPickerBeforeMenu(page);
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await pick(page, 'Frühstück');
+    await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+    await expect(page.getByText('„Reis mit Hähnchen“ eingetragen')).toBeVisible();
+    await expect(page).toHaveURL(/\/(\?.*)?$/);
+    await expect(mealCard(page, 'Frühstück').getByText('Reis mit Hähnchen', { exact: true })).toBeVisible();
+    await expect(mealCard(page, 'Abendessen').getByText('Reis mit Hähnchen', { exact: true })).toHaveCount(0);
+  });
 });
 
 test('the food page begins a new meal with an own name picked in its head', async ({ page }) => {
