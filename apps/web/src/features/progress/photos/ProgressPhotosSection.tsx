@@ -45,7 +45,8 @@ export function ProgressPhotosSection() {
       {days && days.length > 0 && (
         <>
           <ul
-            className="flex gap-1 overflow-x-auto overscroll-x-contain px-4 pb-4"
+            // -mt-1 pt-1: room above for the tiles' 3 px focus mark, the strip keeps its place.
+            className="-mt-1 flex gap-1 overflow-x-auto overscroll-x-contain px-4 pt-1 pb-4"
             aria-label="Fotos nach Tagen"
           >
             {days.map((day) => {

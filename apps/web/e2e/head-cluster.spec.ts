@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { appDay } from './days';
+import { focusRingCuts, focusRingSweep, focusRingViolations } from './focusRing';
 import { expectClosed, openGallery } from './gallery';
 
 /**
@@ -85,4 +87,60 @@ test('neighbouring head icons take their own taps, also 1 px beside their border
       await expectClosed(content);
     }
   }
+});
+
+/**
+ * The keyboard focus mark of the diary's date (a control over a native date field; iOS also shows it after a
+ * tap): whole on all four sides inside every clipping ancestor (the title's box clips only sideways and keeps
+ * room for the 3 px mark), the title stays where it was (its text starts 20 px from the edge: 8 px of the head,
+ * the 8 px spacer of a head without a back button, 4 px gap), a title too long for its line is cut with an ellipsis,
+ * and the mark never reaches the head icons. The widest, a phone, and a width far under the narrowest phone.
+ */
+test('the focus mark of the diary date is whole and the title stays put, also long and narrow', async ({
+  page,
+}) => {
+  await openGallery(page);
+  const today = await appDay(page, 0);
+  for (const width of [390, 320, 220]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const url of [`/?date=${today}`, '/?date=2026-09-30']) {
+      await page.goto(url);
+      const date = page.getByLabel('Datum wählen');
+      await expect(date).toBeAttached();
+      const name = `${width} px, ${url}`;
+      expect(await focusRingViolations(page, date, name)).toEqual([]);
+      const { text, cluster } = await page.evaluate(() => {
+        const span = document.querySelector('h1 label > span')!;
+        const icons = document.querySelector('header [data-head-cluster]')!;
+        return {
+          text: { left: span.getBoundingClientRect().left, cut: span.scrollWidth > span.clientWidth },
+          cluster: icons.getBoundingClientRect().left,
+        };
+      });
+      expect(text.left, `${name}: the title text keeps its place`).toBeCloseTo(20, 0);
+      const report = (await focusRingCuts(page, date))!;
+      expect(report.ring.right, `${name}: the mark stays clear of the head icons`).toBeLessThan(cluster);
+      expect(report.ring.top, `${name}: the mark's top`).toBeGreaterThanOrEqual(0);
+      if (width === 220 && url.endsWith('09-30'))
+        expect(text.cut, `${name}: a title too long for its line is cut`).toBe(true);
+    }
+  }
+});
+
+/**
+ * Every control of the gallery (card heads, text actions, meal picker, targets in titles, strips) and the meal
+ * picker of the add page with a long name: its focus mark lies inside every ancestor that clips (a card's
+ * `overflow-hidden`, a scroller's edge).
+ */
+test('no focus mark of a head control or a gallery control is cut by a clipping ancestor', async ({
+  page,
+}) => {
+  await openGallery(page);
+  expect(await focusRingSweep(page)).toEqual([]);
+  const long = 'Nachmittagsimbiss im Garten mit allen Nachbarn und Freunden';
+  await page.goto(`/add?date=${await appDay(page, 0)}&meal=0&dm=new&mn=${encodeURIComponent(long)}`);
+  const picker = page.getByRole('button', { name: /^Mahlzeit: / });
+  await expect(picker).toBeVisible();
+  expect(await focusRingViolations(page, picker, 'meal picker')).toEqual([]);
+  expect(await focusRingSweep(page, 'header')).toEqual([]);
 });

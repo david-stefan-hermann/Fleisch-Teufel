@@ -90,7 +90,7 @@ only when the card is the page's main thing, deleting ones `Button variant="dest
 
 `Button variant="ghost-destructive"` (never `text-destructive` on a `Button`); a word in a card head is
 `SectionTextAction` (`components/Page.tsx`, `variant` ghost or ghost-destructive): its word ends on the edge of the
-`RowAction` boxes below, no margin class on the page
+`RowAction` boxes below, no margin class on the page; its focus ring is inset (the card clips an outer one)
 
 ### Actions behind ⋯, a pick from a short list in a header
 

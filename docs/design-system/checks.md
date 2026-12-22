@@ -121,5 +121,10 @@ cluster every icon is the pitch wide, its area at least 44 px high, neighbouring
 apart, not overlapping). The tap target check probes an icon of a cluster at its centre and toward a neighbour only
 up to half the pitch. `apps/web/e2e/head-cluster.spec.ts` (both engines) taps with touch at the glyph centres, on the
 border between two icons and at the area's top and bottom and checks which control took each tap.
+The same spec measures the focus mark (`apps/web/e2e/focusRing.ts`): the diary's date title at 390, 320 and 220 px
+(today and a long date) and every control of the gallery must show the whole mark inside every ancestor that clips
+(`overflow` other than visible; a scroller's far side excepted). A page head's control title clips only sideways
+(`overflow-x-clip` in `Page`, room for the 3 px mark); a control at a card's edge takes an inset ring
+(`SectionTextAction`).
 `apps/web/e2e/routes.spec.ts` does the same on every route and the listed dialogs with a seeded account, plus no
 console errors, no scrollbar on `html`, no big `EmptyState` with an icon in a card, nothing wider than the screen; it has no list of known findings: a finding is a failure. A new component goes into the gallery, so both runs see it.

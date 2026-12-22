@@ -69,7 +69,8 @@ export function DiaryPage() {
             The transparent date input lies on top of the label: a tap hits the input itself, which is
             the only way iOS Safari opens its picker (showPicker() on a hidden input does nothing there).
           */}
-          <DateTrigger label="Datum wählen" value={date} onChange={go}>
+          {/* mr-0: the control ends at the title's edge, so its focus mark stays inside the title's clip box. */}
+          <DateTrigger label="Datum wählen" value={date} onChange={go} className="mr-0">
             <span ref={dateText} className="block truncate">
               {fitsLong ? longDate : fmtRelativeDay(date, today, true)}
             </span>

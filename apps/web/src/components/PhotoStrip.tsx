@@ -78,11 +78,11 @@ function AnalysisStrip({
       {(photos.length > 1 || canAdd) && (
         // The X of a thumbnail reaches 18 px past its corner to be 44 px to hit: the strip keeps that much room
         // above and at the end (it scrolls, so it clips), and between thumbnails, so it never covers the next one.
-        // The chosen thumbnail's ring (2 px offset plus 2 px ring) reaches 4 px past it: 4 px at the start and
-        // below keep it whole on the first photo.
+        // The chosen thumbnail's focus mark (2 px offset plus the 3 px ring) reaches 5 px past it: 5 px at the
+        // start and below keep it whole on the first photo (the negative margins keep the strip's place).
         <ul
           ref={list}
-          className="flex gap-5 overflow-x-auto overscroll-x-contain pt-5 pr-5 pb-1 pl-1"
+          className="flex gap-5 overflow-x-auto overscroll-x-contain -mb-px -ml-px pt-5 pr-5 pb-1.25 pl-1.25"
           aria-label="Fotos"
         >
           {photos.map((p, i) => {

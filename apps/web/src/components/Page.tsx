@@ -98,9 +98,14 @@ export function Page({
               'min-w-0 flex-1 text-lg font-semibold tracking-tight',
               // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
               // `MarqueeText` (a tap runs it once more); a title that is a control (the diary's date) brings
-              // its own and gets 2 px to the left for its press area. A record page names only its kind here
-              // ("Eintragen", "Meal"); the record's name stands in the content (`RecordTitle`).
-              typeof title !== 'string' && '-ml-0.5 truncate pl-0.5',
+              // its own cut (`truncate` inside) and its focus mark. The h1 clips only sideways
+              // (`overflow-x-clip`; `overflow-hidden` would also cut the mark above and below the control) and
+              // keeps room for the 3 px mark: 11 px to the left (the control's 8 px overhang plus the mark),
+              // 3 px to the right (the control ends at the title's edge). The negative margins keep the
+              // title's own box where it was. A record page names only its kind here ("Eintragen", "Meal");
+              // the record's name stands in the content (`RecordTitle`).
+              typeof title !== 'string' &&
+                '-mr-0.75 -ml-2.75 overflow-x-clip pr-0.75 pl-2.75 whitespace-nowrap',
             )}
           >
             {typeof title === 'string' ? <MarqueeText text={title} /> : title}
@@ -283,7 +288,8 @@ export function Section({
  * A word as the action of a card head ("Alle löschen"): a ghost `Button` whose word, not its invisible
  * box, ends 8 px from the card edge, on the edge of the `RowAction` boxes below. The head keeps 12 px
  * for icon buttons (`Section`); this button cancels that with its margin, so its box (hover, hit
- * area) reaches exactly to the card edge and is never cut. Next to icon buttons put it last. A word
+ * area) reaches exactly to the card edge and is never cut; its focus ring is an inset one (`ring-inset`),
+ * since an outer ring would end under the card's `overflow-hidden`. Next to icon buttons put it last. A word
  * has no glyph: the end line check leaves it out.
  */
 export function SectionTextAction({
@@ -291,7 +297,14 @@ export function SectionTextAction({
   className,
   ...props
 }: Omit<ComponentProps<typeof Button>, 'size' | 'variant'> & { variant?: 'ghost' | 'ghost-destructive' }) {
-  return <Button variant={variant} size="sm" className={cn('-mr-3 px-2', className)} {...props} />;
+  return (
+    <Button
+      variant={variant}
+      size="sm"
+      className={cn('-mr-3 px-2 focus-visible:ring-inset', className)}
+      {...props}
+    />
+  );
 }
 
 /**
