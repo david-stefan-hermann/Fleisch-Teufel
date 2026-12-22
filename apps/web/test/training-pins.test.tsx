@@ -105,7 +105,17 @@ const template = (id: string, name: string): ExerciseTemplate =>
 const TEMPLATES = [template('t1', 'Push Day'), template('t2', 'Armtag')];
 
 const suggestion = (key: string, score: number, count: number, lastDate: ISODate, pinned = false) =>
-  ({ key, title: key, templateId: null, pinned, items: [], count, score, lastDate }) as TrainingSuggestion;
+  ({
+    key,
+    title: key,
+    templateId: null,
+    pinned,
+    items: [],
+    photoId: null,
+    count,
+    score,
+    lastDate,
+  }) as TrainingSuggestion;
 
 /** Laufen most used, then Schwimmen; Push Day once, long ago; Rudern and Yoga never logged. */
 function history(suggestions: TrainingSuggestion[]): TrainingHistory {

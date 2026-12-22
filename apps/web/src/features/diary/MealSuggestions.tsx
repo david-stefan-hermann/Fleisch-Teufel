@@ -2,6 +2,7 @@ import { get, N, sameMealName } from '@ft/shared';
 import { IconHistory } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify } from '@/lib/notify';
+import { SavedPicture } from '@/components/SavedPicture';
 import { SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
@@ -99,6 +100,7 @@ export function MealSuggestions({
               <Chip
                 title={s.name}
                 detail={`${amount} · ${fmt0(kcal)} kcal`}
+                photoId={s.photoId}
                 disabled={busy}
                 onClick={() => void logOne(s)}
               />
@@ -114,12 +116,15 @@ function Chip({
   title,
   detail,
   icon,
+  photoId = null,
   disabled,
   onClick,
 }: {
   title: string;
   detail: string;
   icon?: ReactNode;
+  /** The photo a tap would log; null: the tile has no picture. */
+  photoId?: string | null;
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -128,6 +133,7 @@ function Chip({
       title={title}
       detail={detail}
       icon={icon}
+      picture={photoId ? <SavedPicture kind="meal" size="tile" photoId={photoId} alt="" /> : null}
       disabled={disabled}
       onClick={onClick}
       ariaLabel={`${title}, ${detail}, eintragen`}

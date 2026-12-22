@@ -21,6 +21,7 @@ import {
   type ISODate,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
+import { loggedPhotoIds } from './entries';
 import { SUGGESTION_DAYS } from './suggestions';
 
 /** Weight halves every 14 days: last week's run counts about twice as much as the one 3 weeks ago. */
@@ -54,6 +55,11 @@ export interface TrainingSuggestion {
   pinned: boolean;
   /** A sport: one item with the values of its last entry. A saved training: its saved activities. */
   items: TrainingValues[];
+  /**
+   * The photo the tile shows: the one a tap would log now (`loggedPhotoIds`, the rule of `logTrainings`).
+   * Null without one, and always for a sport (a free training carries no photo).
+   */
+  photoId: string | null;
   /** Times it was logged within `SUGGESTION_DAYS` (a saved training once per logging, not per activity). */
   count: number;
   score: number;
@@ -83,6 +89,9 @@ export const templateValues = (t: ExerciseTemplate): TrainingValues[] =>
     intensity: i.intensity,
     note: i.note,
   }));
+
+/** The photo a package logged from this saved training would get. */
+const photoOf = (t: ExerciseTemplate): string | null => loggedPhotoIds(null, t)?.[0] ?? null;
 
 /**
  * Suggestions for `date`, the last values per sport and the stats per key, from one read of the
@@ -154,6 +163,7 @@ export async function trainingHistory(
       templateId: t?.id ?? null,
       pinned: t ? t.pinned === true : pinnedSports.has(key),
       items: t ? templateValues(t) : [s.values],
+      photoId: t ? photoOf(t) : null,
       count: s.count,
       score: s.score,
       lastDate: s.lastDate,
@@ -168,6 +178,7 @@ export async function trainingHistory(
         templateId: t.id,
         pinned: true,
         items: templateValues(t),
+        photoId: photoOf(t),
         count: 0,
         score: 0,
         lastDate: null,

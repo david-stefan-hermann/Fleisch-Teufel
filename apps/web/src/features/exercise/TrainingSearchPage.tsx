@@ -225,7 +225,7 @@ export function TrainingSearchPage() {
         </div>
       }
     >
-      <div id="training-search-results" role="tabpanel" aria-label="Ergebnisse">
+      <div id="training-search-results" data-flush-host="" role="tabpanel" aria-label="Ergebnisse">
         {body}
         <CustomTypeDialog
           key={customName ?? ''}

@@ -6,12 +6,15 @@ import { cn } from '@/lib/utils';
 /**
  * A suggestion one tap logs (the "Zuletzt" rows of the diary meals and the training card): a small
  * framed tile, name on top, amount and kcal below, in a row that scrolls sideways. `pressed` makes it a
- * toggle that selects (the training page), tinted in the training colour.
+ * toggle that selects (the training page), tinted in the training colour. A `picture` stands at the start,
+ * centred over both lines; the icon keeps its place before the title. The tile is then wider by what the
+ * picture takes, so the title keeps its room, and as high as without one.
  */
 export function SuggestionTile({
   title,
   detail,
   icon,
+  picture,
   onClick,
   ariaLabel,
   disabled,
@@ -21,12 +24,23 @@ export function SuggestionTile({
   detail: string;
   /** A 14 px icon before the title (history, bookmark, pin, check). */
   icon?: ReactNode;
+  /** `SavedPicture size="tile" alt=""`, only for a thing with a photo (no placeholder in a tile). */
+  picture?: ReactNode;
   onClick: () => void;
   ariaLabel?: string;
   disabled?: boolean;
   /** Only for a tile that selects: whether it is selected. */
   pressed?: boolean;
 }) {
+  const lines = (
+    <>
+      <span className="flex items-center gap-1 truncate text-sm font-medium">
+        {icon}
+        <span className="truncate">{title}</span>
+      </span>
+      <span className="tabular truncate text-micro text-muted-foreground">{detail}</span>
+    </>
+  );
   return (
     <button
       type="button"
@@ -35,15 +49,19 @@ export function SuggestionTile({
       aria-label={ariaLabel}
       {...(pressed !== undefined && { 'aria-pressed': pressed })}
       className={cn(
-        'grid h-11 max-w-48 min-w-0 content-center rounded-md border px-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-50',
+        'h-11 min-w-0 rounded-md border text-left transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-50',
+        picture ? 'flex max-w-56 items-center gap-1.5 pr-3 pl-1.5' : 'grid max-w-48 content-center px-3',
         pressed ? 'border-exercise/60 bg-exercise/15' : cn('border-border bg-background', choiceHoverClass),
       )}
     >
-      <span className="flex items-center gap-1 truncate text-sm font-medium">
-        {icon}
-        <span className="truncate">{title}</span>
-      </span>
-      <span className="tabular truncate text-micro text-muted-foreground">{detail}</span>
+      {picture ? (
+        <>
+          {picture}
+          <span className="grid min-w-0">{lines}</span>
+        </>
+      ) : (
+        lines
+      )}
     </button>
   );
 }

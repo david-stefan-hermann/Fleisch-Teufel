@@ -197,6 +197,12 @@ meal, except through its save item.
 - Suggestions are computed again only when the database changes, so the fallback uses the time of the last change
   while the page stays open.
 - One tap logs the last amount (`logSuggestion`) with undo.
+- A tile shows a small picture when a tap would log one: `MealSuggestion.photoId`, the first of `loggedPhotoIds`
+  (`db/entries.ts`), the same function `logItems` writes the group's list with. So it is the photo of the last logging,
+  the saved meal's only for a group that never had a list, and nothing after an empty list. A food has none (a single
+  entry carries no photo), "Wie gestern" keeps its icon. The id comes with the day's one live query; only tiles with a
+  photo read it (`MealPhoto`, as the rows do). Training twin: [`trainings.md`](trainings.md);
+  `test/suggestion-photos.test.tsx`.
 - "Wie gestern" (`copyMealFromDay`) takes yesterday's meal of the same name, else the one nearest in time
   (`closestMeal`; the chip names it). It is a chip only while the meal is empty, else an item of the ⋯ menu.
 

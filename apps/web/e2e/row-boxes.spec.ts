@@ -37,6 +37,59 @@ test('rows of own foods, meals and trainings are one box', async ({ account }) =
   expect(trainings).toEqual(foods);
 });
 
+/**
+ * A flush list that is the first thing of a page starts at the head's line (the first row brings its own space,
+ * `Page` adds none); a heading or an empty state in front keeps the page's top space.
+ */
+test('the first row of a flush list starts at the line of the sticky head', async ({ account }) => {
+  const { page, refs } = account;
+  const gap = async (url: string) => {
+    await page.goto(url);
+    const row = page.locator('main ul[role=list] > li').first();
+    await expect(row).toBeVisible();
+    return page.evaluate(() => {
+      const head = document.querySelector('header')!.getBoundingClientRect().bottom;
+      const li = document.querySelector('main ul[role=list] > li')!;
+      return Math.round(li.getBoundingClientRect().top - head);
+    });
+  };
+  for (const url of [
+    '/meals',
+    '/trainings',
+    '/custom-foods',
+    `/add?date=${refs.today}&meal=1`,
+    `/add?date=${refs.today}&meal=1&tab=recent`,
+    `/add?date=${refs.today}&meal=1&q=Apfel`,
+    `/exercise?date=${refs.today}`,
+  ])
+    expect(await gap(url), url).toBe(0);
+  // "Eigene": a disclosure and a heading come first, the page's space stays.
+  expect(await gap(`/add?date=${refs.today}&meal=1&tab=mine`)).toBeGreaterThan(16);
+});
+
+/** The gallery holds both kinds side by side: a suggestion with a photo is as high as one without. */
+test('suggestion tiles with and without a picture are one height', async ({ account }) => {
+  const { page } = account;
+  await page.goto('/design');
+  const tiles = page.locator('ul.suggestion-row button');
+  await expect(tiles.first()).toBeAttached();
+  const boxes = await tiles.evaluateAll((list) =>
+    list.map((el) => {
+      const r = el.getBoundingClientRect();
+      const p = el.querySelector('img')?.getBoundingClientRect();
+      return {
+        height: r.height,
+        picture: p ? [p.width, p.height, Math.round(p.top - r.top), Math.round(r.bottom - p.bottom)] : null,
+      };
+    }),
+  );
+  expect(boxes.map((b) => b.height)).toEqual(boxes.map(() => 44));
+  expect(boxes.some((b) => !b.picture)).toBe(true);
+  const pictures = boxes.flatMap((b) => (b.picture ? [b.picture] : []));
+  expect(pictures.length).toBeGreaterThan(1);
+  for (const p of pictures) expect(p).toEqual([32, 32, 6, 6]);
+});
+
 /** Whether the toggle takes a finger at its words' middle and 21 px above, below, left and right of it. */
 async function takesAround(toggle: Locator) {
   return toggle.evaluate((el) => {

@@ -123,6 +123,10 @@ export function Page({
         id="main"
         className={cn(
           'mx-auto w-full flex-1 px-4 pt-4',
+          // A flush list (`ItemList onPage` with rows) as the first thing starts at the head's line: its first
+          // row brings the same inner space as every other row, so the page's top space would double it.
+          // `data-flush-host`: the one wrapper of a page with tab panels around the list.
+          'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
           width,
           footer
             ? 'pb-4'

@@ -440,7 +440,7 @@ export function AddFoodPage() {
         </div>
       }
     >
-      <div id="food-search-results" role="tabpanel" aria-label="Ergebnisse">
+      <div id="food-search-results" data-flush-host="" role="tabpanel" aria-label="Ergebnisse">
         {searching && (
           <>
             {local?.suggestion && (

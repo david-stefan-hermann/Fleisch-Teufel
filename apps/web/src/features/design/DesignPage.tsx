@@ -157,6 +157,7 @@ const {
   IconBolus,
   IconCamera,
   IconCheck,
+  IconPinned,
   IconFood,
   IconForward,
   IconHistory,
@@ -174,6 +175,8 @@ const {
   IconWeight,
 } = icons;
 
+/** Stands in for a photo (`SavedPicture src`): the gallery has none of its own. */
+const DEMO_PHOTO = '/pwa-192x192.png';
 const DEMO_KG = (v: number) => `${v.toLocaleString('de-DE')} kg`;
 /** A small uPlot chart for the gallery (module scope: the same data on every render). */
 const DEMO_CHART = {
@@ -2022,7 +2025,10 @@ export function DesignPage() {
             </ul>
           </div>
         </Piece>
-        <Piece name="SuggestionRow, SuggestionTile" use="Vorschläge, die ein Tipp einträgt (Zuletzt)">
+        <Piece
+          name="SuggestionRow, SuggestionTile"
+          use="Vorschläge, die ein Tipp einträgt (Zuletzt); mit Foto: SavedPicture tile vorne, ohne Foto kein Platzhalter"
+        >
           <SuggestionRow caption="Zuletzt" label="Zuletzt in Frühstück">
             <li className="shrink-0">
               <SuggestionTile
@@ -2036,6 +2042,35 @@ export function DesignPage() {
               <SuggestionTile
                 title="Banane"
                 detail="1 Stück · 105 kcal"
+                onClick={() => notify.success('Eingetragen')}
+              />
+            </li>
+            <li className="shrink-0">
+              <SuggestionTile
+                title="Quark-Bowl mit Beeren und Honig"
+                detail="4 Zutaten · 430 kcal"
+                picture={<SavedPicture kind="meal" size="tile" photoId={null} src={DEMO_PHOTO} alt="" />}
+                onClick={() => notify.success('Eingetragen')}
+              />
+            </li>
+          </SuggestionRow>
+          <SuggestionRow caption="Zuletzt" label="Zuletzt und häufig eingetragene Trainings">
+            <li className="shrink-0">
+              <SuggestionTile
+                title="Beintag"
+                detail="2 Aktivitäten · 60 min"
+                icon={<IconPinned className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                picture={<SavedPicture kind="training" size="tile" photoId={null} src={DEMO_PHOTO} alt="" />}
+                onClick={() => notify.success('Eingetragen')}
+              />
+            </li>
+            <li className="shrink-0">
+              <SuggestionTile
+                title="Laufen"
+                detail="30 min · mittel"
+                pressed
+                icon={<IconCheck className="size-4 shrink-0 text-exercise" aria-hidden />}
+                picture={<SavedPicture kind="training" size="tile" photoId={null} src={DEMO_PHOTO} alt="" />}
                 onClick={() => notify.success('Eingetragen')}
               />
             </li>

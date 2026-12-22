@@ -358,7 +358,8 @@ export function ItemRow({
 
 /**
  * The list around `ItemRow`s: borderless, a hairline between rows. `onPage` for a list on the page
- * ground (edge to edge), `empty` the grey line while there are no rows, `more` a footer row that
+ * ground (edge to edge; as the first thing of the page it starts at the head's line, `Page` drops its top
+ * space for it), `empty` the grey line while there are no rows, `more` a footer row that
  * loads or shows more ("Ältere laden").
  */
 export function ItemList({
@@ -385,7 +386,7 @@ export function ItemList({
   const hasRows = Children.toArray(children).length > 0;
   if (!hasRows && !empty && !more) return null;
   return (
-    <div className={cn(onPage && '-mx-4', className)}>
+    <div className={cn(onPage && '-mx-4', className)} data-flush-list={onPage && hasRows ? '' : undefined}>
       {hasRows ? (
         <ul ref={listRef} role="list" className="divide-y divide-border/70" aria-label={label} {...data}>
           {children}

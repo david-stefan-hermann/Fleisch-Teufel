@@ -45,7 +45,9 @@ the edge), a `value` on the 16 px padding; a glyph of its own at a row's end goe
 `DialogBody -mx-4` stands) are on the line too; both carry `data-head-action`, which the end line check
 (`e2e/rowEnds.ts`) reads like `data-section-action`. `ItemList` (a `ul` with `role="list"`, as the parts list of
 `GroupRow`, `EditableNameList` and `SuggestionRow`: Safari drops the list role of a `ul` without bullets; a new
-list of the library does the same): `onPage` edge to edge on the page ground, `empty` the grey line, `more` "Ältere
+list of the library does the same): `onPage` edge to edge on the page ground (as the first thing of a page it starts at the head's line: `Page` drops its
+top space for a list with rows, so the first row's own space is the only one, as in every other row; a page with tab
+panels marks the one wrapper `data-flush-host`; cards, headings and empty states keep the space), `empty` the grey line, `more` "Ältere
 laden" / "N ältere", `listRef` the `ul` for a page that measures its rows, `data-*` passed to the `ul`
 
 ### A word as the action at the end of a row ("Wiederherstellen", "Abmelden")
@@ -126,7 +128,13 @@ image draws `GroupRowBody` (same file, `still`) for both. Never a `RowButton` th
 `SuggestionTile` (`components/SuggestionTile.tsx`) in a `SuggestionRow` (same file: caption as `ListHeading inset`;
 keeps the side margin of its card or of the page, also outside a card, and scrolls sideways inside it; an end where
 more follows fades out over 24 px, a mask, nothing over the tiles; children are `li`). Caption "Zuletzt" (meal
-card, training card), "Zuletzt · <Mahlzeit>" below "Mahlzeit hinzufügen"
+card, training card), "Zuletzt · <Mahlzeit>" below "Mahlzeit hinzufügen". `picture` (`SavedPicture size="tile"`,
+`alt=""`: the title names the tile) only for a thing with a photo, at the start over both lines; the tile stays 44 px
+high and grows from at most 192 to 224 px wide, so the title keeps its room. `icon` (history, check, pin, bookmark)
+stays before the title beside the picture, never on the photo
+
+**Never:** a placeholder or a free space in a tile without a photo, a mark on the picture, a second photo or
+`PhotoCount` in a tile
 
 ### The round mark before a row that is not a food (steps, bolus), the check of a marked glucose row
 

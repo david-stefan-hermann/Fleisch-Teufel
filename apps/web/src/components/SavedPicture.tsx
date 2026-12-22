@@ -7,6 +7,8 @@ const SIZE = {
   row: 'size-12 shrink-0 rounded-md',
   /** On top of the page that logs it ("Meal eintragen", "Training eintragen"): 4:3 over the card's width. */
   hero: 'aspect-[4/3] w-full',
+  /** `SuggestionTile picture`: 32 px, only for a thing with a photo. */
+  tile: 'size-8 shrink-0 rounded-md',
 } as const;
 
 /**
@@ -18,6 +20,9 @@ const SIZE = {
  * `count` (a diary group with several photos) puts `PhotoCount` on its corner. `src` is a data URL that
  * stands in for the stored photo where nothing may load (the shared day image, rasterized off screen);
  * without one there the placeholder shows.
+ *
+ * `size="tile"` has no placeholder icon: the caller leaves the picture out without a photo, and a photo still
+ * loading or unreadable is a quiet `bg-muted` square of the same size, so the row of tiles never moves.
  */
 export function SavedPicture({
   kind,
@@ -38,6 +43,16 @@ export function SavedPicture({
   src?: string | null;
   className?: string;
 }) {
+  if (size === 'tile')
+    return (
+      <span className={cn('block overflow-hidden bg-muted', SIZE.tile, className)}>
+        {src !== undefined ? (
+          src && <img src={src} alt={alt} draggable={false} className="size-full object-cover" />
+        ) : (
+          <MealPhoto photoId={photoId ?? null} alt={alt} placeholder={false} className="size-full" />
+        )}
+      </span>
+    );
   const picture =
     src !== undefined ? (
       src ? (

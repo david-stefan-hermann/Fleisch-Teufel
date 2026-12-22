@@ -1,11 +1,13 @@
 import { IconCheck, IconPinned, IconSavedItem } from '@/components/icons';
 import type { ReactNode } from 'react';
+import { SavedPicture } from '@/components/SavedPicture';
 import { SuggestionTile } from '@/components/SuggestionTile';
 
 /**
  * A badge for a training suggestion or a saved training: name on top, duration and intensity below.
  * On the page "Training eintragen" it toggles a selection (`pressed`), under the diary's training
- * card a tap logs it. Looks like the chips of a diary meal's "Zuletzt".
+ * card a tap logs it. Looks like the chips of a diary meal's "Zuletzt": the picture in front, the check,
+ * pin or bookmark before the name beside it, never on the photo.
  */
 export function TrainingChip({
   title,
@@ -13,6 +15,7 @@ export function TrainingChip({
   saved,
   pinned,
   pressed,
+  photoId = null,
   disabled,
   ariaLabel,
   onClick,
@@ -25,6 +28,8 @@ export function TrainingChip({
   pinned?: boolean;
   /** Toggle chips: whether the training is selected (shows a check). */
   pressed?: boolean;
+  /** The photo a tap would log; null: the tile has no picture. */
+  photoId?: string | null;
   disabled?: boolean;
   ariaLabel?: string;
   onClick: () => void;
@@ -41,6 +46,7 @@ export function TrainingChip({
       title={title}
       detail={detail}
       icon={icon}
+      picture={photoId ? <SavedPicture kind="training" size="tile" photoId={photoId} alt="" /> : null}
       disabled={disabled}
       onClick={onClick}
       ariaLabel={ariaLabel}

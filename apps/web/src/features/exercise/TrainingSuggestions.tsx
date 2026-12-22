@@ -70,6 +70,7 @@ export function TrainingSuggestions({
                 detail={detail}
                 saved={!!s.templateId}
                 pinned={s.pinned}
+                photoId={s.photoId}
                 disabled={busy}
                 ariaLabel={`${s.title}, ${detail}, eintragen`}
                 onClick={() => void logOne(s)}

@@ -573,9 +573,10 @@ export async function logItems(
 /**
  * The photo list a meal group or training package is logged with: the given one; with neither a list nor a
  * saved meal or training on this device none; else the photo it would show (`groupPicture`: the saved
- * thing's photo of this moment, an empty list without one), its own from now on.
+ * thing's photo of this moment, an empty list without one), its own from now on. The suggestion tiles show
+ * the first of it (`MealSuggestion.photoId`, `TrainingSuggestion.photoId`).
  */
-function loggedPhotoIds(
+export function loggedPhotoIds(
   photoIds: readonly string[] | null,
   saved: { photoId?: string | null } | undefined,
 ): string[] | null {

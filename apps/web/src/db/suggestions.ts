@@ -29,7 +29,7 @@ import {
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { readDay, readNextMeal, type LogTarget } from './diaryMeals';
-import { diaryParts, entriesToMealItems, entryToItem, logParts } from './entries';
+import { diaryParts, entriesToMealItems, entryToItem, loggedPhotoIds, logParts } from './entries';
 
 /** How far back the diary is read. */
 export const SUGGESTION_DAYS = 60;
@@ -51,6 +51,11 @@ export interface MealSuggestion {
   aiAnalysisId: string | null;
   /** A group's own photo list as stored (`ownPhotoIds`). */
   photoIds: string[] | null;
+  /**
+   * The photo the tile shows: the first one a tap would log now (`loggedPhotoIds`, the rule of `logItems`).
+   * Null without one, and always for a food (a single entry carries no photo).
+   */
+  photoId: string | null;
   /** Times it was logged in this meal within `SUGGESTION_DAYS`. */
   count: number;
   score: number;
@@ -267,6 +272,7 @@ async function rank(
           groupName: null,
           aiAnalysisId: null,
           photoIds: null,
+          photoId: null,
         }));
         continue;
       }
@@ -280,6 +286,7 @@ async function rank(
         groupName: row.groupName,
         aiAnalysisId: first.aiAnalysisId,
         photoIds: ownPhotoIds(first),
+        photoId: null, // set below for the ones shown
       }));
     }
   }
@@ -293,11 +300,21 @@ async function rank(
   for (const s of list) {
     if (s.kind === 'group' && !s.name && s.mealId) s.name = (await db.meals.get(s.mealId))?.name ?? 'Meal';
   }
-  return list.filter((s) => s.name).slice(0, limit);
+  const shown = list.filter((s) => s.name).slice(0, limit);
+  for (const s of shown) {
+    if (s.kind !== 'group') continue;
+    const meal = s.mealId ? await db.meals.get(s.mealId) : undefined;
+    s.photoId = loggedPhotoIds(s.photoIds, meal)?.[0] ?? null;
+  }
+  return shown;
 }
 
 /** Logs a suggestion into a diary meal (a group as a new group, a food as a plain entry); returns the ids. */
-export async function logSuggestion(db: UserDb, s: MealSuggestion, target: LogTarget): Promise<string[]> {
+export async function logSuggestion(
+  db: UserDb,
+  s: Omit<MealSuggestion, 'photoId'>,
+  target: LogTarget,
+): Promise<string[]> {
   return logParts(
     db,
     [
