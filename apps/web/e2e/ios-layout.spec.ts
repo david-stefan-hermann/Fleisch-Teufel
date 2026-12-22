@@ -287,7 +287,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     // Diary: without day arrows the long date fits; it is never cut off.
     await page.goto('/?date=2026-09-30');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Mittwoch, 30. September');
-    const date = page.getByRole('heading', { level: 1 }).locator('label > span').first();
+    const date = page.getByRole('heading', { level: 1 }).locator('a > span').first();
     expect(await date.evaluate((s) => s.scrollWidth <= s.clientWidth)).toBe(true);
   });
 });
