@@ -330,6 +330,8 @@ describe('the lists under "Mehr" delete alike', () => {
       toasts.undo.length = 0;
       const view = render(l.page);
       const li = (await screen.findByText(l.title)).closest('li')!;
+      // The row binds its swipe listeners in an effect that may not have run when the text first shows.
+      await act(async () => {});
       // A left swipe (pointer) opens the red button, a tap on it deletes.
       const content = li.querySelector<HTMLElement>('[data-slot=swipe-content]')!;
       const m = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number) =>

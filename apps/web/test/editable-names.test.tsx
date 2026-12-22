@@ -70,6 +70,8 @@ async function deleteByTrash(name: string) {
 /** Swipes the row of `name` to the left (touch) and taps the delete button the swipe uncovers. */
 async function deleteBySwipe(name: string) {
   const row = await screen.findByRole('button', { name: new RegExp(`^${name}$`) });
+  // The row binds its swipe listeners in an effect that may not have run when the row first shows.
+  await act(async () => {});
   // Fingers swipe through touch events (`SwipeRow`).
   const at = (x: number) => {
     const t = [{ identifier: 1, clientX: x, clientY: 100, target: row }];
