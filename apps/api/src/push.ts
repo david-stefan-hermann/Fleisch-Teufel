@@ -8,7 +8,7 @@
  */
 import { addDays, dayStartOf } from '@ft/shared';
 import { and, eq, sql } from 'drizzle-orm';
-import webPush from 'web-push';
+import { sendNotification, setVapidDetails } from 'web-push';
 import type { Db } from './db/client.js';
 import { foodEntries, pushSubscriptions, userSettings } from './db/schema.js';
 import { log } from './log.js';
@@ -35,12 +35,12 @@ export function createWebPushSender(keys: {
   privateKey: string;
   subject: string;
 }): PushSender {
-  webPush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
+  setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
   return {
     publicKey: keys.publicKey,
     async send(target, payload) {
       try {
-        await webPush.sendNotification(
+        await sendNotification(
           { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
           payload,
           { TTL: 6 * 60 * 60, urgency: 'normal', timeout: SEND_TIMEOUT_MS },
