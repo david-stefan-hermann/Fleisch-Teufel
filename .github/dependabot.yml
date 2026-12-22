@@ -11,6 +11,10 @@ updates:
     groups:
       minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # The types follow the Node major the app runs on (Dockerfile, CI: 22); raise all of them together.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
