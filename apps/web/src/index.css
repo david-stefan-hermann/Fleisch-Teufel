@@ -329,11 +329,17 @@
 }
 
 /* The devil pattern behind a page (components/Page.tsx, the login page): one masked layer, the band at the top
-   and the whole page as two backgrounds under one mask. The drawings by Annabell Kästner are all rights reserved
+   and the whole page as two backgrounds under one mask. It stands still while the content scrolls (owner,
+   2026-12-22): `fixed` to the viewport, of the largest height (`lvh`, so it does not jump when Safari hides its
+   bars; `100vh` as fallback), so the band always shows under the head. No `background-attachment: fixed` (iOS
+   does not support it), no `will-change` (a fixed layer is composited by the engine and its pixels never
+   change while scrolling, so nothing repaints per frame). The drawings by Annabell Kästner are all rights reserved
    (assets/teufel/LICENSE). */
 .page-pattern {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 100vh;
+  height: 100lvh;
   z-index: -1;
   pointer-events: none;
   --band-from: calc(var(--safe-top) + 3.5rem); /* below the title bar; `Page` sets its header's height */

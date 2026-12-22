@@ -268,7 +268,7 @@ the area file named above each group.
 - **Loading**: nothing (`null`) while reading from the device database; `PageSkeleton`/`Skeleton` only for server
   requests, and only after 300 ms: `useDelayed(loading)` (`hooks/useDelayed.ts`).
 - **Devil drawings**: all 59 drawings are in `assets/teufel/`; they appear only on `/more` and in the pattern (no
-  drawings in empty states); show them only through `TeufelIcon` (never edited, never optimised; `docs/logo/README.md`).
+  drawings in empty states; the pattern stands still behind the scrolling content, `docs/features/appearance.md`); show them only through `TeufelIcon` (never edited, never optimised; `docs/logo/README.md`).
 - **Icons without a word**: plus, trash, search, close (X) and back are understood everywhere. Released besides them,
   each only in its place: ⋯ actions (card and page heads, `HeadMenu`: from two actions on, and always on a record page), share (photo page, big photo view; in the diary head an item of its ⋯),
   paste beside "Mahlzeit hinzufügen", syringe bolus (head of a diary meal), cloud sync (diary head), footprints steps

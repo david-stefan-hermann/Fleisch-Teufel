@@ -52,7 +52,13 @@ Plan: [`../plans/2026-12-teufel-icons.md`](../plans/2026-12-teufel-icons.md).
 
 - `.page-pattern` (`index.css`), the first child of the root `div` of `Page` (`pattern={false}` while a camera picture
   shows: scanner, camera step of `/photo`).
-- One masked layer at `z-index: -1` (hence `isolation: isolate` on `body`). Never put a stacking context on `Page`, or
+- One masked layer, `position: fixed` to the viewport (top/left/right 0, height `100lvh` with a `100vh` fallback),
+  so it stands still while the content scrolls and the band always shows under the head. No
+  `background-attachment: fixed` (iOS does not support it) and no `will-change`/transform: a fixed layer is
+  composited by the engine and its pixels never change, so scrolling repaints nothing. No ancestor may carry
+  `transform`, `filter`, `contain` or `will-change` (it would turn `fixed` into `absolute`); the e2e check in
+  `overscroll.spec.ts` keeps the layer at `top: 0` after scrolling.
+- At `z-index: -1` (hence `isolation: isolate` on `body`). Never put a stacking context on `Page`, or
   the diary's `DragOverlay` slips under the tab bar.
 - Tokens `--pattern` / `--pattern-top`; a band that starts below the sticky header (`Page` writes its height into
   `--band-from`). The login page has `data-strength="strong"`.

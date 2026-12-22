@@ -69,3 +69,41 @@ test('short pages do not scroll, the root never rubber-bands, dialogs have no tr
       .evaluate((el) => getComputedStyle(el).overscrollBehaviorY),
   ).toBe('contain');
 });
+
+test('the page pattern stands still: it covers the viewport after scrolling, on a diary and a list page', async ({
+  page,
+}) => {
+  await register(page);
+  const viewport = page.viewportSize()!;
+  for (const url of ['/', '/custom-foods']) {
+    await page.goto(url);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const layer = page.locator('.page-pattern');
+    await expect(layer).toHaveCount(1);
+    // A page of a fresh account is short: stretch it so that it scrolls by more than the layer's tile.
+    await page.evaluate(() => {
+      const spacer = document.createElement('div');
+      spacer.style.height = '3000px';
+      document.querySelector('main')!.append(spacer);
+    });
+    for (const y of [0, 650, 1500]) {
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await expect.poll(() => page.evaluate(() => window.scrollY), { message: `${url} scrolls` }).toBe(y);
+      const box = await layer.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          top: r.top,
+          left: r.left,
+          width: r.width,
+          height: r.height,
+          position: getComputedStyle(el).position,
+        };
+      });
+      expect(box.position, url).toBe('fixed');
+      expect(box.top, `${url} at ${y}`).toBe(0);
+      expect(box.left, `${url} at ${y}`).toBe(0);
+      expect(box.width, `${url} at ${y}`).toBeGreaterThanOrEqual(viewport.width);
+      expect(box.height, `${url} at ${y}`).toBeGreaterThanOrEqual(viewport.height);
+    }
+  }
+});
