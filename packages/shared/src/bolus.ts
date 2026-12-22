@@ -542,7 +542,7 @@ export function bolusGlucoseRows(
         glucose: null,
         condition: `vergessen, ${late.allMaxMin} bis ${late.halfMaxMin} Min.`,
         arrows: null,
-        action: 'halbe KH',
+        action: `halbe KH: ${Math.round(b.carbsG / 2)}\u00a0g`,
       },
       {
         glucose: null,
@@ -557,7 +557,7 @@ export function bolusGlucoseRows(
       glucose: null,
       condition: `Sport bis ${bolusDuration(sport.withinMin)} danach`,
       arrows: null,
-      action: `${sport.reducePct} % kleiner: ${Math.round((b.carbsG * (100 - sport.reducePct)) / 100)} g KH`,
+      action: `${sport.reducePct} % kleiner: ${Math.round((b.carbsG * (100 - sport.reducePct)) / 100)}\u00a0g KH`,
     });
   return rows;
 }

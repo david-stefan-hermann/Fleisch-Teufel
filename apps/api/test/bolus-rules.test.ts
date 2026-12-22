@@ -181,7 +181,7 @@ describe('rules version 2', () => {
       ['low', 'unter 3,9', 'erst essen, bolen ab 5,6 oder steigend'],
       [null, 'fällt während der Verzögerung', 'Verzögerung abbrechen'],
       [null, 'vergessen, bis 30 Min.', 'alle KH'],
-      [null, 'vergessen, 30 bis 60 Min.', 'halbe KH'],
+      [null, 'vergessen, 30 bis 60 Min.', 'halbe KH: 25\u00a0g'],
       [null, 'vergessen, über 60 Min.', 'nur Korrektur'],
     ]);
   });
@@ -276,7 +276,7 @@ describe('rules version 5', () => {
       glucose: null,
       condition: 'Sport bis 2 Std. danach',
       arrows: null,
-      action: '25 % kleiner: 38 g KH',
+      action: '25 % kleiner: 38\u00a0g KH',
     });
     expect(conditions(v4).some((c) => c.startsWith('Sport'))).toBe(false);
     expect(conditions(v5)).not.toContain('fällt während der Verzögerung');
@@ -355,22 +355,22 @@ describe('rules version 6', () => {
       rowsOf('normal', rules)
         .filter((r) => r.condition.startsWith('Sport'))
         .map((r) => [r.condition, r.action]);
-    expect(sport(v6)).toEqual([['Sport bis 2 Std. danach', '33 % kleiner: 34 g KH']]);
+    expect(sport(v6)).toEqual([['Sport bis 2 Std. danach', '33 % kleiner: 34\u00a0g KH']]);
     expect(rowsOf('normal', v6).at(-1)).toMatchObject({
       condition: 'Sport bis 2 Std. danach',
-      action: '33 % kleiner: 34 g KH',
+      action: '33 % kleiner: 34\u00a0g KH',
     });
     expect(rowsOf('normal', v6).map((r) => r.condition)).not.toContain('Sport später');
-    expect(sport(v5)).toEqual([['Sport bis 2 Std. danach', '25 % kleiner: 38 g KH']]);
+    expect(sport(v5)).toEqual([['Sport bis 2 Std. danach', '25 % kleiner: 38\u00a0g KH']]);
   });
 
   it('the sport note names the reduced carbs of the meal in whole grams', () => {
     const action = (carbsG: number, rules: BolusRules) =>
       bolusGlucoseRows({ ...rules.classes.normal, carbsG, drink: false }, rules).at(-1)!.action;
-    expect(action(50, v6)).toBe('33 % kleiner: 34 g KH');
-    expect(action(95, v6)).toBe('33 % kleiner: 64 g KH');
-    expect(action(10, v6)).toBe('33 % kleiner: 7 g KH');
-    expect(action(50, v5)).toBe('25 % kleiner: 38 g KH');
+    expect(action(50, v6)).toBe('33 % kleiner: 34\u00a0g KH');
+    expect(action(95, v6)).toBe('33 % kleiner: 64\u00a0g KH');
+    expect(action(10, v6)).toBe('33 % kleiner: 7\u00a0g KH');
+    expect(action(50, v5)).toBe('25 % kleiner: 38\u00a0g KH');
     const v4 = BOLUS_RULES.find((r) => r.version === 4)!;
     expect(
       bolusGlucoseRows({ ...v4.classes.normal, carbsG: 50, drink: false }, v4).map((r) => r.action),
@@ -379,8 +379,8 @@ describe('rules version 6', () => {
 
   it('a frozen bolus names the reduced carbs of its own carbs', () => {
     const frozen = freezeBolus(bolusAdvice([meal(10, 41)], v6)!, 1_000, 'steady');
-    expect(bolusGlucoseRows({ ...frozen, carbsG: 95 }, v6).at(-1)!.action).toBe('33 % kleiner: 64 g KH');
-    expect(bolusGlucoseRows(frozen, v6).at(-1)!.action).toBe('33 % kleiner: 34 g KH');
+    expect(bolusGlucoseRows({ ...frozen, carbsG: 95 }, v6).at(-1)!.action).toBe('33 % kleiner: 64\u00a0g KH');
+    expect(bolusGlucoseRows(frozen, v6).at(-1)!.action).toBe('33 % kleiner: 34\u00a0g KH');
   });
 
   it('a bolus frozen with the high row says its lead', () => {
@@ -430,7 +430,7 @@ describe('rules version 7', () => {
   it('has the three forgotten bolus rows with 15 and 40 minutes', () => {
     expect(lateRows(v7)).toEqual([
       ['vergessen, bis 15 Min.', 'alle KH'],
-      ['vergessen, 15 bis 40 Min.', 'halbe KH'],
+      ['vergessen, 15 bis 40 Min.', 'halbe KH: 25\u00a0g'],
       ['vergessen, über 40 Min.', 'nur Korrektur'],
     ]);
   });
@@ -442,6 +442,18 @@ describe('rules version 7', () => {
     }
   });
 
+  it('the half names whole grams of the carbs shown, a frozen bolus its own', () => {
+    const half = (carbsG: number) =>
+      bolusGlucoseRows({ ...v7.classes.normal, carbsG, drink: false }, v7).find((r) =>
+        r.action.startsWith('halbe'),
+      )!.action;
+    expect([half(50), half(95), half(10)]).toEqual([
+      'halbe KH: 25\u00a0g',
+      'halbe KH: 48\u00a0g',
+      'halbe KH: 5\u00a0g',
+    ]);
+  });
+
   it('a bolus frozen under version 6 keeps the version 6 rows', () => {
     const frozen = freezeBolus(
       bolusAdvice([other('Gericht', { carbs: 50, fat: 10, protein: 10 }, 100)], v6)!,
@@ -449,7 +461,10 @@ describe('rules version 7', () => {
       'steady',
     );
     expect(frozen.rules).toBe(6);
-    expect(lateRows(bolusRulesVersion(frozen.rules)!)[1]).toEqual(['vergessen, 30 bis 60 Min.', 'halbe KH']);
+    expect(lateRows(bolusRulesVersion(frozen.rules)!)[1]).toEqual([
+      'vergessen, 30 bis 60 Min.',
+      'halbe KH: 25\u00a0g',
+    ]);
   });
 });
 

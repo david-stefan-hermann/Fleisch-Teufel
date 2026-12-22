@@ -115,7 +115,7 @@ describe('bolus advice of a diary meal', () => {
     expect(within(panel).getByText('70 / 30')).toBeTruthy();
     expect(within(panel).getByText('30 % über 3 Std.')).toBeTruthy();
     expect(within(panel).getByText('Verzögerung abbrechen')).toBeTruthy();
-    expect(within(panel).getByText('halbe KH')).toBeTruthy();
+    expect(within(panel).getByText(/^halbe KH: \d+ g$/)).toBeTruthy();
 
     // The four glucose rows mark the start, the highest glucose first; the notes below them do not.
     const marks = within(panel).getAllByRole('button', { name: /^Essbeginn bei / });
