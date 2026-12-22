@@ -39,7 +39,7 @@ Serve the production web build through the API (same origin, service worker acti
 `WEB_DIST=$PWD/apps/web/dist pnpm --filter @ft/api dev` after `pnpm --filter @ft/web build`.
 
 E2E projects (`apps/web/playwright.config.ts`): `chromium-iphone` (every spec but `ios-layout` and `desktop-*`),
-`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`; needs
+`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`; needs
 `playwright install webkit`; its tests run fully parallel), `chromium-desktop` (`desktop-*.spec.ts`). One project:
 `pnpm e2e --project=<name>`; `E2E_PART=gallery` (only `design-system`) or `E2E_PART=rest` (all other specs) splits
 an iPhone project.

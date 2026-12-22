@@ -75,6 +75,19 @@ slider. The component holds no draft: `onCommit` is for the page's write.
   (`editorPortions`).
 - AI review rows keep grams plus an optional `portion` that `aiMealItems` logs with its count.
 
+### One portion per name
+
+- A portion is its name and its weight (`samePortion`), compared as stored, never as shown. A food offers one portion
+  per name (`ownPortions`): the latest the person gave it (`latestPortions`, also over doubles older versions
+  stored), the person's before the food's. Adding a name again changes its weight (`saveUserPortion`, `putPortion`).
+- What is logged keeps its portion: an entry or ingredient whose "Bonbon" had 100 g stays so when the food's
+  "Bonbon" is 2,35 g by now. Both stand on the wheel, one behind the other; switching between them keeps the count.
+- A new entry starts with the last used portion at its weight of today (`currentPortion`: food page, search rows).
+- "Eigene Portion" writes `foodPortions`, for own foods too. While such a portion is chosen, the ⋯ of the food page
+  and the entry has „„<Name>“ bearbeiten“ (`PortionDialog`, the red trash in its head with undo). The own food editor
+  lists them together with the food's and takes them over on "Speichern" (`saveCustomFood`).
+- Weights of foods and portions show with up to two decimals below 100 g (`fmtWeight`: "2,35 g", "7,05 g").
+
 ## Body weight entry
 
 - `TapeMeasure` (`role=slider`): raster and visible range are personal settings (`settings.weightStepKg` 0,01 / 0,05

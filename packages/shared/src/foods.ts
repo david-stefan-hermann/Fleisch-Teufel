@@ -137,6 +137,39 @@ export function householdPortionsFor(
   return group ?? [];
 }
 
+/** What makes a portion's name unique: "Bonbon" and "bonbon " are one portion. */
+export const portionKey = (p: Pick<Portion, 'label'>) => p.label.trim().toLowerCase();
+
+/** The same portion: name and weight. A name alone is not enough, its weight may have been changed since. */
+export const samePortion = (a: Portion, b: Portion) => portionKey(a) === portionKey(b) && a.grams === b.grams;
+
+/**
+ * One portion per name, at the place of its first: the latest one counts (by `updatedAt` for records, else
+ * the later in the list). A name added a second time is the person's correction of the first.
+ */
+export function latestPortions<T extends Portion & { updatedAt?: number }>(list: readonly T[]): T[] {
+  const out = new Map<string, T>();
+  for (const p of list) {
+    const prev = out.get(portionKey(p));
+    if (!prev || (p.updatedAt ?? 0) >= (prev.updatedAt ?? 0)) out.set(portionKey(p), p);
+  }
+  return [...out.values()];
+}
+
+/** The portions a food has of its own, one per name: the person's ("Eigene Portion") before the food's. */
+export function ownPortions(food: Pick<Food, 'portions'>, userPortions: readonly Portion[] = []): Portion[] {
+  const user = latestPortions(userPortions);
+  const names = new Set(user.map(portionKey));
+  return [...user, ...latestPortions(food.portions).filter((p) => !names.has(portionKey(p)))];
+}
+
+/**
+ * The portion a new entry starts with when `logged` was used last: the one of that name as it is offered
+ * now (its weight may have been changed), else `logged` itself.
+ */
+export const currentPortion = (portions: readonly Portion[], logged: Portion): Portion =>
+  portions.find((p) => portionKey(p) === portionKey(logged)) ?? logged;
+
 /**
  * Portions to offer for a food, de-duplicated by label, most specific first: user portions, the
  * food's own (OFF serving size), the pieces a BLS food is counted in (`piecePortionsFor`), the base
@@ -155,12 +188,12 @@ export function portionsFor(
         ]
       : [...STANDARD_PORTIONS];
   // A piece the person or the product already has (an own "Scheibe" of 25 g) is not offered twice.
-  const own = [...userPortions, ...food.portions];
+  const own = ownPortions(food, userPortions);
   const pieces = piecePortionsFor(food).filter((p) => !own.some((o) => o.grams === p.grams));
   const all = [...own, ...pieces, ...base, ...householdPortionsFor(food)];
   const seen = new Set<string>();
   return all.filter((p) => {
-    const key = p.label.toLowerCase();
+    const key = portionKey(p);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

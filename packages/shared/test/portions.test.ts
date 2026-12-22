@@ -118,6 +118,7 @@ describe('servingLabel (Open Food Facts)', () => {
     expect(servingLabel('1 Stück (6,5 g)', 6.5, 'g')).toBe('Stück (6,5 g)');
     expect(servingLabel('2 Scheiben (50 g)', 50, 'g')).toBe('2 Scheiben (50 g)');
     expect(servingLabel('2 slices (50 g)', 50, 'g')).toBe('2 Scheiben (50 g)');
+    expect(servingLabel('1 Bonbon (2,35 g)', 2.35, 'g')).toBe('Bonbon (2,35 g)');
     expect(servingLabel('1 slice', 25, 'g')).toBe('Scheibe (25 g)');
     expect(servingLabel('1 portion (125g)', 125, 'g')).toBe('Portion (125 g)');
     expect(servingLabel('250 ml (1 Glas)', 250, 'ml')).toBe('Glas (250 ml)');

@@ -1,12 +1,13 @@
 import {
   computeItem,
+  currentPortion,
   defaultPortion,
   type Food,
   type FoodEntry,
   type Portion,
   portionsFor,
+  samePortion,
   targetsForDate,
-  uuidv7,
 } from '@ft/shared';
 import { useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -18,21 +19,11 @@ import { Footnote } from '@/components/Footnote';
 import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
-import { NumberField } from '@/components/NumberField';
 import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { TextField } from '@/components/Field';
 import { PageSkeleton } from '@/components/PageSkeleton';
 import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
@@ -40,16 +31,19 @@ import { mealIdOf, type MealPick } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { addItemToGroupDraft } from '@/db/groupDraft';
 import { entryPin, foodPin } from '@/db/pins';
-import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
+import { deleteUserPortion, saveUserPortion } from '@/db/portions';
+import { deleteRecord, restoreRecord } from '@/db/write';
 import { findFood, rememberFood, userPortions, type FoodMiss } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
+import { basePortion, editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
 import { goBackOr } from '@/lib/history';
 import { formatInto, openTarget, parseFoodInto, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
 import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft } from './foodLogDraft';
+import { renamedForWeight } from './customFoodForm';
+import { PortionDialog } from './PortionDialog';
 
 /** Handles both `/food/$foodId` (new entry) and `/entry/$entryId` (edit). */
 export function FoodLogPage() {
@@ -185,14 +179,18 @@ function FoodLogForm(props: FormProps) {
   if (custom === undefined || lastUsed === undefined) return null;
   const portions = portionsFor(food, custom);
   // Initial portion: the stashed one, the entry's, else the last one used for this food, else the
-  // food's own serving / 100 g.
+  // food's own serving / 100 g. An entry keeps the weight its portion had; a new one starts with the
+  // portion as it is now (its weight may have been changed since, also just now in the food's editor).
   const initial: Initial = draft
-    ? draft
+    ? { ...draft, portion: entry ? draft.portion : currentPortion(portions, draft.portion) }
     : entry?.portionLabel && entry.portionGrams
       ? { portion: { label: entry.portionLabel, grams: entry.portionGrams }, quantity: entry.quantity }
       : lastUsed?.portionLabel && lastUsed.portionGrams
         ? {
-            portion: { label: lastUsed.portionLabel, grams: lastUsed.portionGrams },
+            portion: currentPortion(portions, {
+              label: lastUsed.portionLabel,
+              grams: lastUsed.portionGrams,
+            }),
             quantity: lastUsed.quantity,
           }
         : {
@@ -214,7 +212,7 @@ function FoodLogEditor({
   into,
   customPortions,
   initial,
-}: FormProps & { customPortions: Portion[]; initial: Initial }) {
+}: FormProps & { customPortions: (Portion & { id: string })[]; initial: Initial }) {
   const db = useDb();
   const todayNow = useToday();
   const navigate = useNavigate();
@@ -237,11 +235,15 @@ function FoodLogEditor({
     setMove(entryMeal && pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   const [amount, setAmount] = useState<Amount>({ portion: initial.portion, quantity: initial.quantity });
   const [portionDialog, setPortionDialog] = useState(false);
+  // The chosen portion when it is one the person added here: the menu changes or deletes it.
+  const chosenOwn = customPortions.find((p) => samePortion(p, amount.portion));
 
   const { portion: effectivePortion, quantity } = amount;
   const q = quantity ?? 0;
+  // A logged entry keeps the values it was logged with, whatever its food says by now.
+  const per100 = entry?.per100 ?? food.nutrients;
   const { grams, nutrients } = computeItem({
-    per100: food.nutrients,
+    per100,
     portionLabel: effectivePortion.label,
     portionGrams: effectivePortion.grams,
     quantity: q,
@@ -259,7 +261,7 @@ function FoodLogEditor({
       portionLabel: effectivePortion.label,
       portionGrams: effectivePortion.grams,
       quantity: q,
-      per100: food.nutrients,
+      per100,
       nutrients,
     };
     if (target.kind === 'meal') {
@@ -303,7 +305,7 @@ function FoodLogEditor({
       portionLabel: effectivePortion.label,
       portionGrams: effectivePortion.grams,
       quantity: q,
-      per100: food.nutrients,
+      per100,
       nutrients,
     };
     if (entry) {
@@ -399,6 +401,35 @@ function FoodLogEditor({
                     stashFoodLogDraft(pathname, state.__TSR_key, { portion: effectivePortion, quantity });
                   },
                 },
+              chosenOwn && {
+                kind: 'edit',
+                label: `„${chosenOwn.label}“ bearbeiten`,
+                dialog: (state) => (
+                  <PortionDialog
+                    {...state}
+                    unit={unit}
+                    portion={chosenOwn}
+                    confirm="Portion speichern"
+                    onSave={async (next) => {
+                      const portion = renamedForWeight(chosenOwn, next);
+                      await saveUserPortion(db, food.id, portion, chosenOwn.id);
+                      setAmount({ portion, quantity });
+                    }}
+                    onDelete={async () => {
+                      await deleteUserPortion(db, chosenOwn.id);
+                      notify.undo(
+                        `„${chosenOwn.label}“ gelöscht`,
+                        () => void restoreRecord(db, 'foodPortions', chosenOwn.id),
+                      );
+                      // The amount stays, in grams.
+                      setAmount({
+                        portion: basePortion(unit),
+                        quantity: quantity && Math.max(1, Math.round(grams)),
+                      });
+                    }}
+                  />
+                ),
+              },
               headPin && { kind: 'pin', pin: headPin },
               entry && { kind: 'destructive', label: 'Eintrag löschen', disabled: saving, onSelect: remove },
             ]}
@@ -448,75 +479,16 @@ function FoodLogEditor({
         </Footnote>
       )}
 
-      <NewPortionDialog
+      <PortionDialog
         open={portionDialog}
         onOpenChange={setPortionDialog}
         unit={unit}
-        onSave={async (label, gramsPerPortion) => {
-          await saveRecord(db, 'foodPortions', {
-            id: uuidv7(),
-            foodId: food.id,
-            label,
-            grams: gramsPerPortion,
-          });
-          setAmount({ portion: { label, grams: gramsPerPortion }, quantity: 1 });
+        confirm="Portion speichern"
+        onSave={async (portion) => {
+          await saveUserPortion(db, food.id, portion);
+          setAmount({ portion, quantity: 1 });
         }}
       />
     </Page>
-  );
-}
-
-function NewPortionDialog({
-  open,
-  onOpenChange,
-  unit,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  unit: 'g' | 'ml';
-  onSave: (label: string, grams: number) => Promise<void>;
-}) {
-  const [label, setLabel] = useState('');
-  const [grams, setGrams] = useState<number | null>(null);
-  const valid = label.trim().length > 0 && grams !== null && grams > 0;
-  const { busy, run } = useSubmitting();
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>Eigene Portion</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <TextField
-            label="Bezeichnung"
-            value={label}
-            onChange={setLabel}
-            maxLength={80}
-            placeholder="z. B. Scheibe…"
-          />
-          <NumberField label="Menge" value={grams} onValueChange={setGrams} unit={unit} />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Abbrechen
-          </Button>
-          <Button
-            disabled={!valid}
-            busy={busy}
-            onClick={() =>
-              void run(async () => {
-                await onSave(label.trim(), grams!);
-                setLabel('');
-                setGrams(null);
-                onOpenChange(false);
-              })
-            }
-          >
-            Portion speichern
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

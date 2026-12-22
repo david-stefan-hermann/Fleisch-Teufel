@@ -117,6 +117,26 @@ describe('AmountEditor with an amount above the maximum after a unit switch', ()
     expect(onCommit).toHaveBeenLastCalledWith({ portion: gram, quantity: null });
   });
 
+  it("a portion whose weight changed: both on the wheel, the entry's chosen, the count stays on a switch", () => {
+    const onCommit = vi.fn();
+    const now = { label: 'Bonbon', grams: 2.35 };
+    const logged = { label: 'Bonbon', grams: 100 };
+    render(
+      <FoodPage
+        onCommit={onCommit}
+        portions={[gram, now, logged]}
+        start={{ portion: logged, quantity: 3 }}
+      />,
+    );
+    const option = (name: string) => screen.getByRole('option', { name: name.replace(' g', '\u00a0g') });
+    expect(option('Bonbon (100 g)').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('= 300 g')).toBeTruthy();
+    fireEvent.click(option('Bonbon (2,35 g)'));
+    expect(onCommit).toHaveBeenLastCalledWith({ portion: now, quantity: 3 });
+    expect(option('Bonbon (2,35 g)').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('= 7,05 g')).toBeTruthy();
+  });
+
   describe('unit switch (round 14 D1): a number set by hand stays, any other amount keeps its grams', () => {
     const spoon: Portion = { label: 'EL', grams: 15 };
     const piece: Portion = { label: 'Stück', grams: 120 };

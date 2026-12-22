@@ -495,7 +495,7 @@ export async function createTurnHost(
           guessed: input.guessed === true,
         },
       });
-      return `ok, replaced with ${food.name}, ${Math.round(grams)} g`;
+      return `ok, replaced with ${food.name}, ${Math.round(grams * 100) / 100} g`;
     },
     async move_entries(input) {
       const ids = entryIds(input.entryIds);

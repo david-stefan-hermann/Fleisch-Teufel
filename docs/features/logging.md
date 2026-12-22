@@ -62,6 +62,9 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   (shots, form entry, waiting for an analysis), `CameraStep.tsx`, `PreviewStep.tsx`, `QueueList.tsx`,
   `ReviewStep.tsx` (`ResultEditor`, `ReviewRow`), `types.ts` (`CapturedShot`, hint chips).
 
+- `/entry` computes with the values the entry was logged with (`per100` of the entry), never with those its food has by
+  now: a changed amount or meal does not bring in a changed food.
+
 ## Quick entry ("Eingeben")
 
 - "Eingeben" opens one form (search param `form`, a history step of its own; `features/foods/QuickEntryFields.tsx`:

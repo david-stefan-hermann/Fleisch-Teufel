@@ -10,7 +10,9 @@ import {
   type AiLabelResult,
   type NutrientMap,
   type Portion,
+  portionKey,
 } from '@ft/shared';
+import { fmt2, parseDecimal } from '@/lib/format';
 
 /**
  * Nutrient form of a custom food (pure functions, the page holds the state). Ten values: energy in
@@ -175,6 +177,75 @@ export function toNutrients(state: NutrientFormState, factor: number): NutrientM
   return out;
 }
 
+/** The values and what they are for: 100 g, or one portion of `servingGrams`. */
+export interface BasisState {
+  mode: 'per100' | 'perPortion';
+  servingGrams: number | null;
+  nutrients: NutrientFormState;
+  /**
+   * Per portion only: the same values per 100 g, when the form had values as "pro Portion" was chosen. They
+   * are what is saved, and what the fields show for the portion follows from them. Null when the values were
+   * typed (or read from a label) per portion: then they count for whatever size is given.
+   */
+  base: NutrientFormState | null;
+}
+
+const scaleState = (s: NutrientFormState, factor: number): NutrientFormState => {
+  const values = emptyValues();
+  for (const c of FORM_CODES) values[c] = s.values[c] === null ? null : s.values[c] * factor;
+  return { ...s, values };
+};
+
+/**
+ * "pro 100 g" / "pro Portion": the food stays the same, its values are converted. Only relabelling them
+ * saved the values per 100 g as those of a portion of 2,35 g: 364 kcal became 15 494 kcal, again with
+ * every save.
+ */
+export function switchBasis(s: BasisState, mode: BasisState['mode']): BasisState {
+  if (mode === s.mode) return s;
+  const size = s.servingGrams !== null && s.servingGrams > 0 ? s.servingGrams : null;
+  if (mode === 'per100')
+    return {
+      ...s,
+      mode,
+      nutrients: s.base ?? (size ? scaleState(s.nutrients, 100 / size) : s.nutrients),
+      base: null,
+    };
+  const base = Object.values(s.nutrients.values).some((v) => v !== null) ? s.nutrients : null;
+  return { ...s, mode, base, nutrients: base && size ? scaleState(base, size / 100) : s.nutrients };
+}
+
+/** Another portion size: converted values follow it, typed ones stay. */
+export function setServing(s: BasisState, servingGrams: number | null): BasisState {
+  const follows = s.base && servingGrams !== null && servingGrams > 0;
+  return {
+    ...s,
+    servingGrams,
+    nutrients: follows ? scaleState(s.base!, servingGrams / 100) : s.nutrients,
+  };
+}
+
+/** A change of the fields, in the basis they show. */
+export function editNutrients(
+  s: BasisState,
+  change: (n: NutrientFormState) => NutrientFormState,
+): BasisState {
+  const nutrients = change(s.nutrients);
+  const base = s.base && s.servingGrams ? scaleState(nutrients, 100 / s.servingGrams) : s.base;
+  return { ...s, nutrients, base };
+}
+
+/** Values per 100 g wait for the size of the portion: until it is there no fields show (nothing to mix up). */
+export const waitsForServing = (s: BasisState) =>
+  s.mode === 'perPortion' && s.base !== null && !(s.servingGrams !== null && s.servingGrams > 0);
+
+/** What is saved, per 100 g; null while a portion has no size. */
+export function per100Of(s: BasisState): NutrientMap | null {
+  if (s.mode === 'per100') return toNutrients(s.nutrients, 1);
+  if (s.servingGrams === null || !(s.servingGrams > 0)) return null;
+  return s.base ? toNutrients(s.base, 1) : toNutrients(s.nutrients, 100 / s.servingGrams);
+}
+
 /** Error of the nutrient part, or null. */
 export function nutrientError(state: NutrientFormState): string | null {
   return state.values.kcal === null ? 'Kalorien oder Makros angeben' : null;
@@ -239,4 +310,24 @@ export function applyLabel(
     ...LABEL_NUTRIENT_KEYS.filter((k) => label.nutrients[k] !== null),
   ];
   return { next, changed };
+}
+
+/**
+ * The list with `portion` at place `index`, or without one added at its end. One portion per name: a name the
+ * list already has gets the new weight at its place (a second one of it was never offered on the wheel).
+ */
+export function putPortion(list: readonly Portion[], portion: Portion, index?: number): Portion[] {
+  const at = index ?? list.findIndex((p) => portionKey(p) === portionKey(portion));
+  if (at < 0) return [...list, portion];
+  return list.flatMap((p, i) => (i === at ? [portion] : portionKey(p) === portionKey(portion) ? [] : [p]));
+}
+
+/**
+ * A changed portion whose name still states the old weight ("Portion (100 g)", now 2,35 g) states the new
+ * one. A name without a weight, or with another one typed over it, stays.
+ */
+export function renamedForWeight(before: Portion, after: Portion): Portion {
+  const m = /\(([\d.,]+)(\s*(?:g|ml))\)$/.exec(after.label);
+  if (!m || before.grams === after.grams || Math.abs(parseDecimal(m[1]!) - before.grams) > 0.05) return after;
+  return { ...after, label: `${after.label.slice(0, m.index)}(${fmt2(after.grams)}${m[2]})` };
 }

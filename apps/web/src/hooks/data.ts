@@ -1,4 +1,5 @@
 import {
+  latestPortions,
   isStepsEntry,
   isStraySteps,
   dateRange,
@@ -10,14 +11,16 @@ import {
   type DaySummary,
   type ExerciseEntry,
   type FoodEntry,
+  type FoodPortion,
   type Goal,
   type ISODate,
+  type Portion,
   type Settings,
   type StripMark,
   type WeightEntry,
 } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
 import { CLIPBOARD_TTL_MS, pruneClipboard, readClipboard, type AnyClipboard } from '@/db/clipboard';
 import { readDay, readMealChoice, type DiaryDayMeal, type MealChoice } from '@/db/diaryMeals';
@@ -29,6 +32,17 @@ import { daySuggestions, type MealSuggestions } from '@/db/suggestions';
 import { trainingHistory, type TrainingHistory } from '@/db/trainingSuggestions';
 
 export { DEFAULT_SETTINGS };
+
+/** The person's own portions of every food (`foodPortions`), one per name, for the rows of a list. */
+export function useUserPortions(): Map<string, Portion[]> {
+  const db = useDb();
+  const list = useLiveQuery(() => db.foodPortions.filter((p) => !p.deleted).toArray(), [db]);
+  return useMemo(() => {
+    const byFood = new Map<string, FoodPortion[]>();
+    for (const p of list ?? []) byFood.set(p.foodId, [...(byFood.get(p.foodId) ?? []), p]);
+    return new Map([...byFood].map(([foodId, own]) => [foodId, latestPortions(own)]));
+  }, [list]);
+}
 
 /**
  * The app's current day (`lib/day.ts`): it changes at the start of the day the account chose, when

@@ -1,5 +1,7 @@
 import { Callout } from '@/components/Callout';
 import {
+  ownPortions,
+  portionKey,
   targetsForDate,
   uuidv7,
   type AiLabelResult,
@@ -16,7 +18,7 @@ import {
   type ShouldBlockFn,
 } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconAi, IconBarcode, IconDelete, IconLabel } from '@/components/icons';
+import { IconAdd, IconAi, IconBarcode, IconDelete, IconEdit, IconLabel } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -36,8 +38,9 @@ import { Field, TextField } from '@/components/Field';
 import { NameTitle } from '@/components/NameTitle';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { foodPin } from '@/db/pins';
-import { deleteRecord, restoreRecord, upsertRecord } from '@/db/write';
-import { getFood } from '@/foods/foodService';
+import { saveCustomFood } from '@/db/portions';
+import { deleteRecord, restoreRecord } from '@/db/write';
+import { getFood, userPortions } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useNameAsk } from '@/hooks/useNameAsk';
@@ -48,13 +51,21 @@ import { fmt2 } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   applyLabel,
+  editNutrients,
   initFromFood,
   nutrientError,
+  per100Of,
+  putPortion,
+  renamedForWeight,
   resetKcal,
   setField,
-  toNutrients,
+  setServing,
+  switchBasis,
+  waitsForServing,
+  type BasisState,
   type FormCode,
 } from './customFoodForm';
+import { PortionDialog } from './PortionDialog';
 
 /** How long a field filled from outside stays marked (matches `.field-flash`). */
 const FLASH_MS = 1200;
@@ -78,14 +89,26 @@ export function CustomFoodPage() {
     async () => (isNew && copy ? await getFood(db, copy, { enrich: false }) : null),
     [db, isNew, copy],
   );
-  if (existing === undefined || template === undefined) return null;
+  // Portions added on the food page ("Eigene Portion") belong to the list, so they can be changed here too.
+  const portionsOf = isNew ? copy : id;
+  const added = useLiveQuery(async () => (portionsOf ? userPortions(db, portionsOf) : []), [db, portionsOf]);
+  if (existing === undefined || template === undefined || added === undefined) return null;
   // An unknown or deleted own food is not found (never an empty "Anlegen" form, never revived by saving).
   if (!isNew && (!existing || existing.deleted))
     return <NotFoundPage title="Eigenes Lebensmittel" what="Lebensmittel nicht gefunden" />;
-  return <CustomFoodForm key={existing?.id ?? 'new'} existing={existing} template={template} />;
+  return <CustomFoodForm key={existing?.id ?? 'new'} existing={existing} template={template} added={added} />;
 }
 
-function CustomFoodForm({ existing, template }: { existing: CustomFood | null; template: Food | null }) {
+function CustomFoodForm({
+  existing,
+  template,
+  added,
+}: {
+  existing: CustomFood | null;
+  template: Food | null;
+  /** The person's own portions of the food (`foodPortions`). */
+  added: (Portion & { id: string })[];
+}) {
   const search = useSearch({ from: '/authed/custom-food/$id' });
   const db = useDb();
   const navigate = useNavigate();
@@ -103,12 +126,20 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     existing?.barcode ?? (template?.source === 'off' ? template.sourceId : null) ?? search.barcode ?? '',
   );
   const [unit, setUnit] = useState<'g' | 'ml'>(existing?.unit ?? template?.unit ?? 'g');
-  const [mode, setMode] = useState<'per100' | 'perPortion'>('per100');
-  const [servingGrams, setServingGrams] = useState<number | null>(null);
-  const [nutrients, setNutrients] = useState(() =>
-    initFromFood(existing?.nutrients ?? template?.nutrients ?? null),
-  );
-  const [portions, setPortions] = useState<Portion[]>(existing?.portions ?? template?.portions ?? []);
+  const [basis, setBasis] = useState<BasisState>(() => ({
+    mode: 'per100',
+    servingGrams: null,
+    nutrients: initFromFood(existing?.nutrients ?? template?.nutrients ?? null),
+    base: null,
+  }));
+  const { mode, servingGrams, nutrients } = basis;
+  const [portions, setPortions] = useState<Portion[]>(() => {
+    const food = existing ?? template;
+    return food ? ownPortions(food, added).map(({ label, grams }) => ({ label, grams })) : [];
+  });
+  // The records in the list as it opened: saving takes them over into the food.
+  const [takenOver] = useState(() => (existing ? added.map((p) => p.id) : []));
+  const [editing, setEditing] = useState<number | null>(null);
   const [newPortion, setNewPortion] = useState<{ label: string; grams: number | null }>({
     label: '',
     grams: null,
@@ -133,7 +164,11 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     setPortions((list) => list.filter((_, j) => j !== index));
     const toastId = notify.undo(`„${removed.label}“ gelöscht`, () => {
       portionToasts.current.delete(toastId);
-      setPortions((list) => [...list.slice(0, index), removed, ...list.slice(index)]);
+      setPortions((list) => {
+        // One added under its name meanwhile gives way.
+        const rest = list.filter((p) => portionKey(p) !== portionKey(removed));
+        return [...rest.slice(0, index), removed, ...rest.slice(index)];
+      });
     });
     portionToasts.current.add(toastId);
   }
@@ -156,10 +191,20 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
   };
 
   // Editing: "Speichern" is active once something differs from what the form opened with.
-  const formKey = JSON.stringify({ name, brand, barcode, unit, mode, servingGrams, nutrients, portions });
+  const formKey = JSON.stringify({
+    name,
+    brand,
+    barcode,
+    unit,
+    mode,
+    servingGrams,
+    nutrients,
+    portions,
+    newPortion,
+  });
   const [openedKey] = useState(formKey);
   const changed = formKey !== openedKey;
-  const factor = mode === 'perPortion' ? (servingGrams && servingGrams > 0 ? 100 / servingGrams : null) : 1;
+  const per100 = per100Of(basis);
   const barcodeClean = barcode.replace(/\D/g, '');
   // Another (not deleted) own food with this code: a hint only, saving stays allowed.
   const duplicate = useLiveQuery(
@@ -177,9 +222,15 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
   // meal and training editors), so it has no error line of its own.
   const named = name.trim().length > 0;
   const nameAsk = useNameAsk('Lebensmittel speichern');
+  // A portion still in the fields is part of the form: saving takes it like the plus, half of one is refused.
+  const newLabel = newPortion.label.trim();
+  const newGrams = newPortion.grams !== null && newPortion.grams > 0 ? newPortion.grams : null;
+  const typedPortion = newLabel && newGrams !== null ? { label: newLabel, grams: newGrams } : null;
   const errors = {
+    portionLabel: !newLabel && newPortion.grams !== null ? 'Bezeichnung angeben' : null,
+    portionGrams: newLabel && newGrams === null ? 'Menge angeben' : null,
     nutrients: nutrientError(nutrients),
-    serving: mode === 'perPortion' && !factor ? 'Portionsgröße angeben' : null,
+    serving: mode === 'perPortion' && !per100 ? 'Portionsgröße angeben' : null,
     barcode:
       barcodeClean && (barcodeClean.length < 6 || barcodeClean.length > 14) ? '6 bis 14 Ziffern' : null,
   };
@@ -206,10 +257,8 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
     setBrand(next.brand);
     setBarcode(next.barcode);
     setUnit(next.unit);
-    setMode(next.mode);
-    setServingGrams(next.servingGrams);
     setPortions(next.portions);
-    setNutrients(next.nutrients);
+    setBasis({ mode: next.mode, servingGrams: next.servingGrams, nutrients: next.nutrients, base: null });
     setLabelNote(label.notes);
     setLabelOpen(false);
     setFilledFromLabel(true);
@@ -224,23 +273,22 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
    */
   async function persist(foodName: string = name): Promise<CustomFood | null> {
     setTouched(true);
-    if (!valid || !factor || !foodName.trim()) return null;
-    const allPortions = [...portions];
+    if (!valid || !per100 || !foodName.trim()) return null;
+    const allPortions = typedPortion ? putPortion(portions, typedPortion) : [...portions];
     if (mode === 'perPortion' && servingGrams && !allPortions.some((p) => p.grams === servingGrams)) {
-      allPortions.unshift({ label: `Portion (${servingGrams} ${unit})`, grams: servingGrams });
+      allPortions.unshift({ label: `Portion (${fmt2(servingGrams)} ${unit})`, grams: servingGrams });
     }
     const id = existing?.id ?? uuidv7();
-    // Over the stored record: fields this form does not know (newer app version) stay.
-    const record = await upsertRecord(db, 'customFoods', id, () => ({
-      id,
+    const fields = {
       name: foodName.trim(),
       brand: brand.trim() || null,
       barcode: barcodeClean || null,
       unit,
       // All ten values; kJ and sodium are already derived where they were not typed.
-      nutrients: toNutrients(nutrients, factor),
+      nutrients: per100,
       portions: allPortions,
-    }));
+    };
+    const record = await saveCustomFood(db, id, fields, takenOver);
     notify.success(`„${record.name}“ gespeichert`);
     leaving.current = true;
     return record;
@@ -273,7 +321,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
    * saves.
    */
   const submit = () => {
-    if (!valid || !factor) setTouched(true);
+    if (!valid || !per100) setTouched(true);
     else if (!named) nameAsk.ask();
     else void run(() => save(), 'save');
   };
@@ -416,7 +464,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                     { value: 'perPortion', label: 'pro Portion' },
                   ]}
                   value={mode}
-                  onChange={setMode}
+                  onChange={(m) => setBasis((s) => switchBasis(s, m))}
                   className={cn(flash.has('mode') && 'field-flash')}
                 />
               )}
@@ -426,21 +474,23 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 label="Portionsgröße"
                 unit={unit}
                 value={servingGrams}
-                onValueChange={setServingGrams}
+                onValueChange={(g) => setBasis((s) => setServing(s, g))}
                 error={touched ? errors.serving : null}
                 highlight={flash.has('servingGrams')}
               />
             )}
-            <NutrientEditor
-              idPrefix="cf"
-              state={nutrients}
-              onChange={(code, v) => setNutrients((s) => setField(s, code, v))}
-              onResetKcal={() => setNutrients(resetKcal)}
-              targets={targetsForDate(goals ?? [], today)}
-              error={touched ? errors.nutrients : null}
-              defaultMicrosOpen={!isNew}
-              highlighted={flash as ReadonlySet<FormCode>}
-            />
+            {!waitsForServing(basis) && (
+              <NutrientEditor
+                idPrefix="cf"
+                state={nutrients}
+                onChange={(code, v) => setBasis((s) => editNutrients(s, (n) => setField(n, code, v)))}
+                onResetKcal={() => setBasis((s) => editNutrients(s, resetKcal))}
+                targets={targetsForDate(goals ?? [], today)}
+                error={touched ? errors.nutrients : null}
+                defaultMicrosOpen={!isNew}
+                highlighted={flash as ReadonlySet<FormCode>}
+              />
+            )}
           </SectionBody>
         </Section>
 
@@ -451,6 +501,8 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 key={`${p.label}-${i}`}
                 title={p.label}
                 value={{ value: fmt2(p.grams), unit }}
+                onOpen={() => setEditing(i)}
+                openIcon={<IconEdit className="size-5 text-muted-foreground" aria-hidden />}
                 trailing={
                   <Button
                     type="button"
@@ -466,7 +518,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
             ))}
           </ItemList>
           <SectionBody className="gap-3">
-            <div className="flex items-end gap-2">
+            <div className="flex items-start gap-2">
               <TextField
                 id="cf-portion"
                 label="Bezeichnung"
@@ -475,6 +527,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 placeholder="z. B. Scheibe…"
                 value={newPortion.label}
                 onChange={(label) => setNewPortion({ ...newPortion, label })}
+                error={touched ? errors.portionLabel : null}
               />
               <NumberField
                 className="w-28"
@@ -482,15 +535,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
                 unit={unit}
                 value={newPortion.grams}
                 onValueChange={(g) => setNewPortion({ ...newPortion, grams: g })}
+                error={touched ? errors.portionGrams : null}
               />
               <Button
                 type="button"
                 variant="outline"
                 size="icon-lg"
                 aria-label="Portion speichern"
-                disabled={!newPortion.label.trim() || !newPortion.grams}
+                className="mt-5"
+                disabled={!typedPortion}
                 onClick={() => {
-                  setPortions([...portions, { label: newPortion.label.trim(), grams: newPortion.grams! }]);
+                  if (typedPortion) setPortions(putPortion(portions, typedPortion));
                   setNewPortion({ label: '', grams: null });
                 }}
               >
@@ -500,6 +555,17 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
           </SectionBody>
         </Section>
       </form>
+      <PortionDialog
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        unit={unit}
+        portion={editing === null ? null : portions[editing]}
+        confirm="Übernehmen"
+        onSave={(portion) => {
+          const before = editing === null ? undefined : portions[editing];
+          if (before) setPortions(putPortion(portions, renamedForWeight(before, portion), editing!));
+        }}
+      />
       {labelOpen && <LabelCaptureSheet onResult={fillFromLabel} onClose={() => setLabelOpen(false)} />}
       {scanning && (
         <BarcodeScanSheet
@@ -516,7 +582,7 @@ function CustomFoodForm({ existing, template }: { existing: CustomFood | null; t
         open={blocker.status === 'blocked'}
         name={title}
         onKeepEditing={() => blocker.reset?.()}
-        canSave={valid && named && factor !== null}
+        canSave={valid && named && per100 !== null}
         onDiscard={() => blocker.proceed?.()}
         onSave={async () => {
           if (await persist()) blocker.proceed?.();

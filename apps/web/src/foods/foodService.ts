@@ -9,6 +9,7 @@ import {
   addDays,
   comparePinned,
   type CustomFood,
+  currentPortion,
   defaultPortion,
   type Food,
   type FoodEntry,
@@ -17,6 +18,8 @@ import {
   get,
   type IndexedItem,
   indexItem,
+  isBaseUnit,
+  latestPortions,
   type Meal,
   N,
   type Pin,
@@ -31,7 +34,7 @@ import { per100Amount, type FoodAmount } from '@/db/clipboard';
 import type { CachedFood, UserDb } from '@/db/dexie';
 import { pinKey } from '@/db/pins';
 import { endpoints, OfflineError, ApiError, TimeoutError } from '@/lib/api';
-import { fmt2, fmtGrams } from '@/lib/format';
+import { fmt2, fmtWeight } from '@/lib/format';
 import { loadBls } from './bls';
 
 export function customToFood(c: CustomFood): Food {
@@ -270,28 +273,48 @@ export interface RowAmount {
 }
 
 /**
+ * The amount a food was logged with last, its portion as it is offered now: one whose weight was changed since
+ * counts with the new weight, as on the food page (`currentPortion`).
+ */
+function lastAmount(food: Food, usage?: FoodUsage, userPortions?: readonly Portion[]): FoodAmount | null {
+  const last = usage?.get(food.id)?.last;
+  if (!last || last.source === 'quick' || last.grams === null || !(last.grams > 0)) return null;
+  if (!last.portionLabel || last.portionGrams === null || !(last.portionGrams > 0))
+    return { portionLabel: food.unit === 'ml' ? '1 ml' : '1 g', portionGrams: 1, quantity: last.grams };
+  const portion = currentPortion(portionsFor(food, userPortions), {
+    label: last.portionLabel,
+    grams: last.portionGrams,
+  });
+  return { portionLabel: portion.label, portionGrams: portion.grams, quantity: last.quantity };
+}
+
+/**
  * The amount a search row shows: the last logged amount, else the person's own portion, else the
  * food's first portion that is not the whole package (OFF serving, own food portion); null shows the
  * values per 100 g.
  */
-export function rowAmount(food: Food, usage?: FoodUsage, userPortion?: Portion): RowAmount | null {
+export function rowAmount(
+  food: Food,
+  usage?: FoodUsage,
+  userPortions?: readonly Portion[],
+): RowAmount | null {
   const kcalPer100 = get(food.nutrients, N.kcal);
   const unit = food.unit === 'ml' ? 'ml' : 'g';
-  const last = usage?.get(food.id)?.last;
-  if (last && last.source !== 'quick' && last.grams !== null && last.grams > 0) {
-    const label =
-      last.portionLabel && last.portionGrams !== null && !/^(100|1)\s?(g|ml)$/.test(last.portionLabel)
-        ? `${fmt2(last.quantity)} × ${last.portionLabel}`
-        : fmtGrams(last.grams, unit);
-    return { label, kcal: (kcalPer100 * last.grams) / 100 };
+  const last = lastAmount(food, usage, userPortions);
+  if (last) {
+    const grams = last.portionGrams * last.quantity;
+    const label = isBaseUnit({ label: last.portionLabel })
+      ? fmtWeight(grams, unit)
+      : `${fmt2(last.quantity)} × ${last.portionLabel}`;
+    return { label, kcal: (kcalPer100 * grams) / 100 };
   }
   // The person's own portion, the product's serving or the piece it is counted in; never a whole
   // package (2.480 kcal for a cheese says nothing) and never a household measure.
-  const portion = defaultPortion(portionsFor(food, userPortion ? [userPortion] : []));
+  const portion = defaultPortion(portionsFor(food, userPortions));
   if (portion && portion.grams > 0) {
     const label = /\d\s*(k?g|m?l)\b/i.test(portion.label)
       ? portion.label
-      : `${portion.label} (${fmtGrams(portion.grams, unit)})`;
+      : `${portion.label} (${fmtWeight(portion.grams, unit)})`;
     return { label, kcal: (kcalPer100 * portion.grams) / 100 };
   }
   return null;
@@ -301,14 +324,10 @@ export function rowAmount(food: Food, usage?: FoodUsage, userPortion?: Portion):
  * The amount a search row copies and its "+" logs (the one `rowAmount` shows): the last logged amount,
  * else the person's own portion or the food's serving, else 100 g (or 100 ml).
  */
-export function rowFoodAmount(food: Food, usage?: FoodUsage, userPortion?: Portion): FoodAmount {
-  const last = usage?.get(food.id)?.last;
-  if (last && last.source !== 'quick' && last.grams !== null && last.grams > 0) {
-    if (last.portionLabel && last.portionGrams !== null && last.portionGrams > 0)
-      return { portionLabel: last.portionLabel, portionGrams: last.portionGrams, quantity: last.quantity };
-    return { portionLabel: food.unit === 'ml' ? '1 ml' : '1 g', portionGrams: 1, quantity: last.grams };
-  }
-  const portion = defaultPortion(portionsFor(food, userPortion ? [userPortion] : []));
+export function rowFoodAmount(food: Food, usage?: FoodUsage, userPortions?: readonly Portion[]): FoodAmount {
+  const last = lastAmount(food, usage, userPortions);
+  if (last) return last;
+  const portion = defaultPortion(portionsFor(food, userPortions));
   if (portion && portion.grams > 0)
     return { portionLabel: portion.label, portionGrams: portion.grams, quantity: 1 };
   return per100Amount(food);
@@ -401,14 +420,14 @@ export async function lookupBarcode(db: UserDb, raw: string): Promise<BarcodeRes
   }
 }
 
-/** User-defined portions for a food. */
+/** User-defined portions for a food, one per name (`latestPortions`). */
 export async function userPortions(db: UserDb, foodId: string): Promise<(Portion & { id: string })[]> {
   const list: FoodPortion[] = await db.foodPortions
     .where('foodId')
     .equals(foodId)
     .filter((p) => !p.deleted)
     .toArray();
-  return list.map((p) => ({ id: p.id, label: p.label, grams: p.grams }));
+  return latestPortions(list).map((p) => ({ id: p.id, label: p.label, grams: p.grams }));
 }
 
 export interface RecentFood {

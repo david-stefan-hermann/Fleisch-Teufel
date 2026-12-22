@@ -11,6 +11,7 @@ import { pinKey } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { notify } from '@/lib/notify';
 import { customToFood, rowFoodAmount } from '@/foods/foodService';
+import { useUserPortions } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { fmt0 } from '@/lib/format';
@@ -23,6 +24,7 @@ import { fmt0 } from '@/lib/format';
 export function CustomFoodsPage() {
   const db = useDb();
   const pinIndex = usePinIndex();
+  const userPortions = useUserPortions();
   const swipe = useRowSwipe(pinIndex);
   const atShow = usePinSnapshot(pinIndex, 'mount');
   const byName = useLiveQuery(() => db.customFoods.filter((f) => !f.deleted).sortBy('name'), [db]);
@@ -56,7 +58,10 @@ export function CustomFoodsPage() {
             subtitle={[f.brand, f.barcode].filter(Boolean).join(' · ') || 'Eigenes Lebensmittel'}
             value={{ value: fmt0(get(f.nutrients, N.kcal)), unit: `kcal/100\u00a0${f.unit}` }}
             onPage
-            {...swipe.food(customToFood(f), rowFoodAmount(customToFood(f)))}
+            {...swipe.food(
+              customToFood(f),
+              rowFoodAmount(customToFood(f), undefined, userPortions.get(f.id)),
+            )}
             deleteLabel={`${f.name} löschen`}
             onDelete={async () => {
               await deleteRecord(db, 'customFoods', f.id);

@@ -8,6 +8,7 @@ import {
   get,
   indexItem,
   isBaseUnit,
+  latestPortions,
   N,
   normalize,
   portionsFor,
@@ -84,7 +85,7 @@ function termMatches(term: string, query: string): boolean {
 /** Portions shown per hit with `detail` (the assistant picks the one the person's word names). */
 const DETAIL_PORTIONS = 5;
 
-const fmtGrams = (g: number) => `${Math.round(g * 10) / 10} g`;
+const fmtGrams = (g: number) => `${Math.round(g * 100) / 100} g`;
 
 export async function createFoodSearch(
   { db, catalog }: Pick<Deps, 'db' | 'catalog'>,
@@ -114,7 +115,12 @@ export async function createFoodSearch(
   if (opts.detail) {
     const [portions, last] = await Promise.all([
       db
-        .select({ foodId: foodPortions.foodId, label: foodPortions.label, grams: foodPortions.grams })
+        .select({
+          foodId: foodPortions.foodId,
+          label: foodPortions.label,
+          grams: foodPortions.grams,
+          updatedAt: foodPortions.updatedAt,
+        })
         .from(foodPortions)
         .where(and(eq(foodPortions.userId, userId), eq(foodPortions.deleted, false))),
       db.execute(sql`
@@ -123,8 +129,8 @@ export async function createFoodSearch(
         order by food_id, logged_at desc
       `) as unknown as Promise<{ food_id: string; grams: number }[]>,
     ]);
-    for (const p of portions)
-      userPortions.set(p.foodId, [...(userPortions.get(p.foodId) ?? []), { label: p.label, grams: p.grams }]);
+    for (const p of portions) userPortions.set(p.foodId, [...(userPortions.get(p.foodId) ?? []), p]);
+    for (const [id, list] of userPortions) userPortions.set(id, latestPortions(list));
     for (const r of last) lastGrams.set(r.food_id, Number(r.grams));
   }
   const own = ownRows.map(customToFood);

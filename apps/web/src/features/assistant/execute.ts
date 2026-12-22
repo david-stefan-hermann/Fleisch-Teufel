@@ -44,7 +44,7 @@ import { setWeight } from '@/db/weights';
 import { deleteRecord, patchRecord } from '@/db/write';
 import { rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 import { rememberFood } from '@/foods/foodService';
-import { fmt0, fmt2, fmtGrams, fmtRelativeDay } from '@/lib/format';
+import { fmt0, fmt2, fmtWeight, fmtRelativeDay } from '@/lib/format';
 import { logTargetFor } from '@/lib/meals';
 
 export interface ApplyEnv {
@@ -227,7 +227,7 @@ const entryNames = (entries: readonly Pick<FoodEntry, 'name'>[]) => entries.map(
 function amountOf(e: Pick<FoodEntry, 'grams' | 'portionLabel' | 'portionGrams' | 'quantity'>): string {
   if (e.grams === null) return '';
   const portion = e.portionLabel && e.portionGrams && e.portionGrams !== 1 && e.portionGrams !== 100;
-  return portion ? `${fmt2(e.quantity)} ${e.portionLabel}` : fmtGrams(e.grams);
+  return portion ? `${fmt2(e.quantity)} ${e.portionLabel}` : fmtWeight(e.grams);
 }
 
 const kcalOf = (e: Pick<FoodEntry, 'nutrients'>) => e.nutrients.ENERCC ?? 0;
@@ -303,7 +303,7 @@ export async function applyOps(
             const to = resolve(op);
             const { target } = to;
             const text =
-              op.kind === 'logEstimate' ? `${op.name} (${fmtGrams(op.grams)}, geschätzt)` : op.text;
+              op.kind === 'logEstimate' ? `${op.name} (${fmtWeight(op.grams)}, geschätzt)` : op.text;
             const id = await logQuickEntry(
               db,
               target.date,

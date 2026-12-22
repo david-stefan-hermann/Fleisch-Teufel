@@ -118,7 +118,7 @@ export function normalizeOffProduct(p: OffProduct): Food | null {
   const serving = num(p.serving_quantity) ?? parseServingGrams(p.serving_size);
   if (serving && serving > 0 && serving < 5000) {
     // "1 Riegel (45g)" → "Riegel (45 g)"; a bare weight stays "Portion (30 g)".
-    portions.push({ label: servingLabel(p.serving_size, round(serving, 1), unit), grams: round(serving, 2) });
+    portions.push({ label: servingLabel(p.serving_size, round(serving, 2), unit), grams: round(serving, 2) });
   }
   const pkg = num(p.product_quantity) ?? parseServingGrams(p.quantity);
   if (pkg && pkg > 0 && pkg < 20_000 && pkg !== serving) {

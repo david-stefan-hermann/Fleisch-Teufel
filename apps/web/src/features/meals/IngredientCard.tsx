@@ -5,6 +5,7 @@ import {
   N,
   portionsFor,
   rescaleItem,
+  samePortion,
   type Food,
   type MealItem,
   type Portion,
@@ -83,7 +84,7 @@ export function itemPortion(item: Pick<MealItem, 'portionLabel' | 'portionGrams'
 export function itemWithAmount(item: MealItem, amount: { portion: Portion; quantity: number }): MealItem {
   const { portion, quantity } = amount;
   // Same unit (also a quick entry without portion): the count changes, everything else scales.
-  if (portion.label === itemPortion(item).label) return rescaleItem(item, quantity);
+  if (samePortion(portion, itemPortion(item))) return rescaleItem(item, quantity);
   if (item.per100) {
     const { grams, nutrients } = computeItem({
       per100: item.per100,

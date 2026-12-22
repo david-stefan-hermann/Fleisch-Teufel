@@ -409,7 +409,7 @@ describe('food service', () => {
       portions: [{ label: 'Portion (25 g)', grams: 25 }],
     };
     expect(rowAmount(food)).toEqual({ label: 'Portion (25 g)', kcal: 100 });
-    expect(rowAmount(food, undefined, { label: 'Riegel', grams: 30 })).toEqual({
+    expect(rowAmount(food, undefined, [{ label: 'Riegel', grams: 30 }])).toEqual({
       label: 'Riegel (30\u00a0g)',
       kcal: 120,
     });

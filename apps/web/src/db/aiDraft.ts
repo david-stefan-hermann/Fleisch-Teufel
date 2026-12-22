@@ -70,6 +70,10 @@ export function patchRow(d: AiDraft, key: string, patch: Partial<AiDraftRow>): A
   return { ...d, rows: d.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) };
 }
 
+/** Whole grams; below 10 g and in a portion with two decimals (a sweet of 2,35 g is not 2 g). */
+const exactGrams = (g: number, portion: Portion | null) =>
+  portion || g < 10 ? Math.round(g * 100) / 100 : Math.round(g);
+
 /** One confirmed ingredient of the review: the chosen food, its grams and the unit they were set in. */
 export interface AiItem {
   food: Food;
@@ -82,7 +86,7 @@ export function userRow(name: string, food: Food, grams: number, portion: Portio
   return {
     key: `user-${Date.now().toString(36)}`,
     name,
-    grams: Math.round(grams),
+    grams: exactGrams(grams, portion),
     confidence: null,
     candidates: [food],
     foodId: food.id,
@@ -112,7 +116,7 @@ export async function addFoodToDraft(
           r.key === searchRowKey
             ? {
                 ...r,
-                grams: Math.round(grams),
+                grams: exactGrams(grams, portion),
                 candidates: [food, ...r.candidates.filter((c) => c.id !== food.id)],
                 foodId: food.id,
                 portion,

@@ -1,4 +1,4 @@
-import { isPackagePortion, type Portion } from '@ft/shared';
+import { isPackagePortion, portionKey, samePortion, type Portion } from '@ft/shared';
 
 /**
  * Amount math of the amount editor: a wheel on a coarse raster plus a field for any value.
@@ -66,14 +66,15 @@ export const amountKind = (p: Pick<Portion, 'label'>): AmountKind => (isBasePort
 /**
  * Units of the amount editor: the base unit first, then the portions. "100 g" is left out (grams
  * cover it), unless it is the current portion of an older entry.
- * The current portion is always offered, duplicates (same label) only once. Packages come last, after
+ * The current portion is always offered as it is, also when the food has one of its name with another
+ * weight by now (then right behind that one); other duplicates (same label) only once. Packages come last, after
  * the household measures: a wheel turned too far would otherwise land on "Packung (1000 g)".
  */
 export function editorPortions(unit: 'g' | 'ml', portions: readonly Portion[], current?: Portion): Portion[] {
   const out: Portion[] = [];
   const seen = new Set<string>();
   const add = (p: Portion) => {
-    const key = p.label.toLowerCase();
+    const key = portionKey(p);
     if (seen.has(key)) return;
     seen.add(key);
     out.push(p);
@@ -88,7 +89,10 @@ export function editorPortions(unit: 'g' | 'ml', portions: readonly Portion[], c
     else add(p);
   }
   packages.forEach(add);
-  if (current) add(current);
+  if (current && !out.some((p) => samePortion(p, current))) {
+    const namesake = out.findIndex((p) => portionKey(p) === portionKey(current));
+    out.splice(namesake < 0 ? out.length : namesake + 1, 0, current);
+  }
   return out;
 }
 

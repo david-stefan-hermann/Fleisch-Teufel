@@ -7,6 +7,7 @@ import {
   fmtActivities,
   fmtIngredients,
   fmtPercent,
+  fmtWeight,
   fmtRelativeDay,
   NO_VALUE,
   parseDecimal,
@@ -73,6 +74,9 @@ describe('format', () => {
     expect(fmtGrams(230.4)).toBe('230 g');
     expect(fmtGrams(12.34)).toBe('12,3 g');
     expect(fmtGrams(0.456)).toBe('0,46 g');
+    expect(fmtWeight(2.35)).toBe('2,35\u00a0g');
+    expect(fmtWeight(3 * 2.35)).toBe('7,05\u00a0g');
+    expect(fmtWeight(12.35)).toBe('12,35\u00a0g');
   });
 
   it('formats percentages and the missing-value placeholder', () => {

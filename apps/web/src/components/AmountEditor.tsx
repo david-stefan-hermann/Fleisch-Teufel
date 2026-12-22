@@ -1,4 +1,4 @@
-import type { Portion } from '@ft/shared';
+import { portionKey, samePortion, type Portion } from '@ft/shared';
 import { IconAdd } from '@/components/icons';
 import { useId, useState } from 'react';
 import { NumberField } from '@/components/NumberField';
@@ -15,7 +15,7 @@ import {
   positiveAmount,
   wheelValues,
 } from '@/lib/amounts';
-import { fmt0, fmt2, fmtGrams } from '@/lib/format';
+import { fmt0, fmt2, fmtWeight } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /** An amount: `quantity` pieces of `portion` (the base portion "1 g" / "1 ml" counts grams). */
@@ -83,13 +83,14 @@ export function AmountEditor({
   // come from the wheel itself (typed, unit switched, changed from outside such as "Gesamtmenge"),
   // and stays while the wheel turns: removing its row mid-turn would shift all rows below it.
   const [extra, setExtra] = useState<number | null>(value.quantity);
-  const [seen, setSeen] = useState({ quantity: value.quantity, label: value.portion.label });
+  const [seen, setSeen] = useState(value);
   const [own, setOwn] = useState<number | null | undefined>(undefined);
-  if (value.quantity !== seen.quantity || value.portion.label !== seen.label) {
-    setSeen({ quantity: value.quantity, label: value.portion.label });
-    if (value.quantity !== own || value.portion.label !== seen.label) setExtra(value.quantity);
+  const sameUnit = samePortion(value.portion, seen.portion);
+  if (value.quantity !== seen.quantity || !sameUnit) {
+    setSeen(value);
+    if (value.quantity !== own || !sameUnit) setExtra(value.quantity);
     // The parent taking the empty amount of the pending unit keeps it; any other amount replaces it.
-    if (pending && !(value.quantity === null && value.portion.label === pending.portion.label))
+    if (pending && !(value.quantity === null && samePortion(value.portion, pending.portion)))
       setPending(null);
   }
   const { portion, quantity } = pending ?? value;
@@ -116,15 +117,15 @@ export function AmountEditor({
         ? 'Milliliter'
         : 'Gramm'
       : p.grams > 0 && !/\d\s*(g|ml)\b/i.test(p.label)
-        ? `${p.label} (${fmtGrams(p.grams, unit)})`
+        ? `${p.label} (${fmtWeight(p.grams, unit)})`
         : p.label;
   const unitIndex = Math.max(
     0,
-    portions.findIndex((p) => p.label === portion.label),
+    portions.findIndex((p) => samePortion(p, portion)),
   );
   const switchUnit = (i: number) => {
     const next = portions[i];
-    if (!next || next.label === portion.label) return;
+    if (!next || samePortion(next, portion)) return;
     const nextKind = amountKind(next);
     if (pending?.typed) {
       // An amount that was too much stays no amount: converting it would only move the error.
@@ -135,9 +136,9 @@ export function AmountEditor({
     }
     if (
       converted &&
-      converted.to.portion.label === portion.label &&
+      samePortion(converted.to.portion, portion) &&
       converted.to.quantity === quantity &&
-      next.label === converted.from.portion.label
+      samePortion(next, converted.from.portion)
     ) {
       // Straight back after a conversion: the old amount, not its rounding (37 g → 0,25 × 350 g → 37 g).
       setPending(null);
@@ -145,8 +146,9 @@ export function AmountEditor({
       setConverted(null);
       return onCommit({ portion: next, quantity: converted.from.quantity });
     }
-    if (quantity !== null && setBy?.portion.label === portion.label && setBy.quantity === quantity) {
-      // Set by hand: the number stays, in the new unit.
+    const byHand = setBy !== null && samePortion(setBy.portion, portion) && setBy.quantity === quantity;
+    if (quantity !== null && (byHand || portionKey(next) === portionKey(portion))) {
+      // Set by hand, or the same piece with its changed weight: the number stays, in the new unit.
       setConverted(null);
       const q = positiveAmount(quantity, nextKind);
       if (q > maxAmount(nextKind)) {
@@ -247,7 +249,7 @@ export function AmountEditor({
             aria-live="off"
             className="tabular flex h-11 min-w-[4.5rem] shrink-0 items-center justify-end text-sm whitespace-nowrap text-muted-foreground"
           >
-            = {fmtGrams((quantity ?? 0) * portion.grams, unit)}
+            = {fmtWeight((quantity ?? 0) * portion.grams, unit)}
           </output>
         )}
       </div>

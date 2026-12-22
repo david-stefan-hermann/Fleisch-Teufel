@@ -22,9 +22,13 @@ const params = { id: 'f1' };
 
 vi.mock('dexie-react-hooks', () => ({
   // existing food: deps [db, id, isNew]; the copied template and the barcode twin are null.
-  useLiveQuery: (_fn: unknown, deps: unknown[]) => (deps[1] === 'f1' ? food : null),
+  useLiveQuery: (_fn: unknown, deps: unknown[]) =>
+    // `added` (the portions of the food page): deps [db, id].
+    deps.length === 2 ? [] : deps[1] === 'f1' ? food : null,
 }));
-vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
+vi.mock('@/app/session', () => ({
+  useDb: () => ({ transaction: (_mode: string, _tables: unknown, fn: () => unknown) => fn() }),
+}));
 vi.mock('@/hooks/data', () => ({ useGoals: () => [], useToday: () => '2026-12-19' }));
 vi.mock('@/hooks/useAiStatus', () => ({ useAiStatus: () => 'off' }));
 type Block = (a: { current: { pathname: string }; next: { pathname: string } }) => boolean;

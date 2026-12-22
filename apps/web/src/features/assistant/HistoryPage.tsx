@@ -20,7 +20,7 @@ import type { AssistantTurn } from '@/db/dexie';
 import { useSettings } from '@/hooks/data';
 import { api } from '@/lib/api';
 import { today as todayOf } from '@/lib/day';
-import { fmtRelativeDay, fmtTime } from '@/lib/format';
+import { fmtRelativeDay, fmtTime, fmtWeight } from '@/lib/format';
 import { discardTurn, retryTurn, undoTurn } from './queue';
 
 /** One line of the history, from this device or from the server. */
@@ -54,7 +54,7 @@ export function describeOps(ops: readonly AssistantOp[], mealNames: readonly str
     switch (op.kind) {
       case 'logFood':
         return [
-          `${meal(op.meal, op.mealName)}${op.items.map((i) => `${i.food.name}, ${Math.round(i.grams)} g`).join(' · ')}`,
+          `${meal(op.meal, op.mealName)}${op.items.map((i) => `${i.food.name}, ${fmtWeight(i.grams)}`).join(' · ')}`,
         ];
       case 'logEstimate':
         return [`${meal(op.meal, op.mealName)}${op.name} (geschätzt)`];
@@ -69,11 +69,11 @@ export function describeOps(ops: readonly AssistantOp[], mealNames: readonly str
       case 'moveEntries':
         return [`Verschoben nach ${nameOf(op.toMeal, op.toMealName) ?? ''}`];
       case 'replaceEntry':
-        return [`Ersetzt durch ${op.item.food.name}, ${Math.round(op.item.grams)} g`];
+        return [`Ersetzt durch ${op.item.food.name}, ${fmtWeight(op.item.grams)}`];
       case 'deleteTrainings':
         return ['Training gelöscht'];
       case 'updateEntry':
-        return [`Menge geändert: ${Math.round(op.grams)} g`];
+        return [`Menge geändert: ${fmtWeight(op.grams)}`];
       case 'copyEntries':
         return [`${meal(op.toMeal, op.mealName)}kopiert`];
       case 'logSavedMeal':

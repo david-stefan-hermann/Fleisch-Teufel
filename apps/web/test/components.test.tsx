@@ -1417,7 +1417,7 @@ describe('ingredient amount wheel', () => {
     // 80 g / 15 g = 5,33 → quarter spoons (round 14 D1).
     expect(onCommit).toHaveBeenLastCalledWith(5.25);
     expect((screen.getByLabelText('Menge') as HTMLInputElement).value).toBe('5,25');
-    expect(screen.getByText('= 78,8 g')).toBeTruthy();
+    expect(screen.getByText('= 78,75 g')).toBeTruthy();
     // Portions turn in halves.
     fireEvent.keyDown(wheel(), { key: 'ArrowUp' });
     expect(onCommit).toHaveBeenLastCalledWith(5.5);

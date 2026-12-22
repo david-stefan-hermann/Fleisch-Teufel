@@ -10,9 +10,9 @@ import type { Food, Portion } from './schemas.js';
 
 const piece = (label: string, grams: number): Portion => ({ label: `${label} (${fmtG(grams)} g)`, grams });
 
-/** "6", "6,5", "2,5": whole grams without decimals, else one decimal with a comma. */
+/** "6", "2,35", "12,5": up to two decimals with a comma, as the weight is stored. */
 function fmtG(grams: number): string {
-  return Number.isInteger(grams) ? String(grams) : String(Math.round(grams * 10) / 10).replace('.', ',');
+  return String(Math.round(grams * 100) / 100).replace('.', ',');
 }
 
 /**

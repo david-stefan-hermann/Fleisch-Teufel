@@ -43,7 +43,7 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useAppearance } from '@/lib/appearance';
 import { useRememberLogStart } from '@/lib/logFlow';
-import { fmt0, fmt2, fmtGrams, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
+import { fmt0, fmt2, fmtWeight, fmtIngredients, fmtTime, fmtWeekdayShort } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MacroSummary } from './MacroSummary';
@@ -63,11 +63,11 @@ export function entryAmountLabel(
   e: Pick<FoodEntry, 'source' | 'quantity' | 'portionLabel' | 'portionGrams' | 'grams'>,
 ): string {
   if (e.source === 'quick') return 'Schnell eingetragen';
-  if (!e.portionLabel || e.portionGrams === null) return e.grams !== null ? fmtGrams(e.grams) : '';
+  if (!e.portionLabel || e.portionGrams === null) return e.grams !== null ? fmtWeight(e.grams) : '';
   const isUnit = /^(100|1)\s?(g|ml)$/.test(e.portionLabel);
   if (isUnit)
-    return fmtGrams(e.grams ?? e.portionGrams * e.quantity, e.portionLabel.endsWith('ml') ? 'ml' : 'g');
-  return `${fmt2(e.quantity)} × ${e.portionLabel}${e.grams !== null ? ` · ${fmtGrams(e.grams)}` : ''}`;
+    return fmtWeight(e.grams ?? e.portionGrams * e.quantity, e.portionLabel.endsWith('ml') ? 'ml' : 'g');
+  return `${fmt2(e.quantity)} × ${e.portionLabel}${e.grams !== null ? ` · ${fmtWeight(e.grams)}` : ''}`;
 }
 
 /** The taps that open the food page: the camera starts, and logging returns to this diary. */

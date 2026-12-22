@@ -26,6 +26,10 @@ export function fmtGrams(n: number, unit = 'g'): string {
   return `${v}\u00a0${unit}`;
 }
 
+/** The weight of a food or portion: below 100 g with its decimals (2,35 g, 12,35 g), else whole grams. */
+export const fmtWeight = (n: number, unit = 'g') =>
+  Math.abs(n) < 100 ? `${fmt2(n)}\u00a0${unit}` : fmtGrams(n, unit);
+
 export const fmtKcal = (n: number) => `${fmt0(n)}\u00a0kcal`;
 
 /** Parses German or English decimal input ("1,5" / "1.5"); NaN for empty/invalid. */

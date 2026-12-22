@@ -95,6 +95,12 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   split everywhere stays 4/4/9) until typed over. kJ follow kcal, sodium follows salt; each is editable and computes
   back. No mode is stored: on opening, kcal count as automatic when they match the formula to 0.5 kcal
   (`isAutoKcal`). All ten values are saved.
+- "pro 100 g" / "pro Portion" never relabels values, it converts them (`switchBasis`): the food stays the same. The
+  values per 100 g are kept beside the fields (`BasisState.base`) and saved; until "Portionsgröße" is given no value
+  fields show. Values typed or read per portion into an empty form count for the size given.
+- "Portionen": a tap on a row changes it (`PortionDialog`), the red trash deletes it. A portion typed below and not added
+  with the plus is saved with the food; half of one is refused at its field. A name the list has gets the new weight
+  ([`amounts.md`](amounts.md), "One portion per name").
 - Barcode scan via `BarcodeScanSheet`, label photos via `LabelCaptureSheet` (barcode detection and the label call on
   top of the generic `PhotoCaptureSheet`; both on `FullscreenOverlay`). A field filled from outside flashes with
   `.field-flash`. The barcode duplicate hint is informational only.

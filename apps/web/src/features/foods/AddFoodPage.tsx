@@ -1,4 +1,14 @@
-import { get, N, pinnedFirst, uuidv7, type Food, type Meal, type Portion } from '@ft/shared';
+import {
+  get,
+  isBaseUnit,
+  N,
+  pinnedFirst,
+  uuidv7,
+  type Food,
+  type Meal,
+  type MealItem,
+  type Portion,
+} from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconOffline, IconOnline } from '@/components/icons';
@@ -48,7 +58,7 @@ import {
   type SearchRow,
 } from '@/foods/foodService';
 import { useDebounced } from '@/hooks/useDebounced';
-import { useToday } from '@/hooks/data';
+import { useToday, useUserPortions } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -144,12 +154,7 @@ export function AddFoodPage() {
         : null,
     [db, q, searching, history, atShow],
   );
-  const portionList = useLiveQuery(() => db.foodPortions.filter((p) => !p.deleted).toArray(), [db]);
-  const userPortions = useMemo(() => {
-    const first = new Map<string, Portion>();
-    for (const p of portionList ?? []) if (!first.has(p.foodId)) first.set(p.foodId, p);
-    return first;
-  }, [portionList]);
+  const userPortions = useUserPortions();
   const [result, setResult] = useState<{
     q: string;
     foods: Food[];
@@ -352,7 +357,7 @@ export function AddFoodPage() {
           ? await addItemToMeal(db, into.mealId, item)
           : into.kind === 'group'
             ? await addItemToGroupDraft(db, into.groupId, date, item)
-            : await addFoodToDraft(db, into.localId, full, item.grams ?? 100);
+            : await addFoodToDraft(db, into.localId, full, item.grams ?? 100, itemUnit(item));
       if (!ok) return targetGone();
       await rememberFood(db, full);
       notify.success(`„${full.name}“ hinzugefügt`);
@@ -570,6 +575,12 @@ function rowsOnScreen(list: HTMLUListElement | null, q: string): number {
   return n;
 }
 
+/** The portion an item counts in, for a row of the AI review; null for grams. */
+const itemUnit = (i: MealItem): Portion | null =>
+  i.portionLabel && i.portionGrams && !isBaseUnit({ label: i.portionLabel })
+    ? { label: i.portionLabel, grams: i.portionGrams }
+    : null;
+
 /**
  * "+" on a recent food in `into` mode: same amount as last time, into the meal / analysis / diary
  * group (`date` is the group's day). Returns false when the target is gone.
@@ -579,7 +590,7 @@ async function addRecentToTarget(db: UserDb, into: FoodInto, r: RecentFood, date
   if (into.kind === 'meal') return addItemToMeal(db, into.mealId, item);
   if (into.kind === 'group') return addItemToGroupDraft(db, into.groupId, date, item);
   const food = await getFood(db, r.foodId);
-  if (food) await addFoodToDraft(db, into.localId, food, item.grams ?? 100);
+  if (food) await addFoodToDraft(db, into.localId, food, item.grams ?? 100, itemUnit(item));
   return true;
 }
 
@@ -658,7 +669,7 @@ function SearchResultRow({
 }: {
   row: SearchRow;
   usage: FoodUsage | undefined;
-  userPortions: Map<string, Portion>;
+  userPortions: Map<string, Portion[]>;
   search: FoodLinkSearch;
   swipe: Swipe;
 }) {
@@ -668,7 +679,7 @@ function SearchResultRow({
       food={row.food}
       search={search}
       usage={usage}
-      userPortion={userPortions.get(row.food.id)}
+      userPortions={userPortions.get(row.food.id)}
       swipe={swipe}
     />
   );
@@ -679,20 +690,20 @@ function FoodRow({
   food,
   search,
   usage,
-  userPortion,
+  userPortions,
   swipe,
   onQuick,
 }: {
   food: Food;
   search: FoodLinkSearch;
   usage?: FoodUsage;
-  userPortion?: Portion;
+  userPortions?: Portion[];
   swipe: Swipe;
   onQuick?: () => void;
 }) {
   const unit = food.unit === 'ml' ? 'ml' : 'g';
   const count = usage?.get(food.id)?.count ?? 0;
-  const amount = rowAmount(food, usage, userPortion);
+  const amount = rowAmount(food, usage, userPortions);
   const origin = food.brand ?? (food.source === 'bls' ? 'BLS' : food.source === 'custom' ? 'Eigenes' : null);
   return (
     <ItemRow
@@ -707,7 +718,7 @@ function FoodRow({
       }}
       trailing={onQuick && <QuickAddButton label={`${food.name} eintragen`} onClick={onQuick} />}
       onPage
-      {...swipe.food(food, rowFoodAmount(food, usage, userPortion))}
+      {...swipe.food(food, rowFoodAmount(food, usage, userPortions))}
     />
   );
 }
@@ -737,7 +748,7 @@ interface TabActions {
   swipe: Swipe;
   pins: PinIndex | undefined;
   usage: FoodUsage | undefined;
-  userPortions: Map<string, Portion>;
+  userPortions: Map<string, Portion[]>;
   onRecent: (r: RecentFood) => void;
   onFood: (food: Food) => void;
   onMeal: (meal: Meal) => void;
@@ -783,7 +794,7 @@ function TabList({
               food={row.food}
               search={search}
               usage={actions.usage}
-              userPortion={actions.userPortions.get(row.food.id)}
+              userPortions={actions.userPortions.get(row.food.id)}
               swipe={swipe}
               onQuick={() => actions.onFood(row.food)}
             />
