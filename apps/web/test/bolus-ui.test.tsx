@@ -20,7 +20,7 @@ const features = { bolus: true };
 let sessionDb: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb, useFeatures: () => features }));
 vi.mock('@/features/diary/PendingAnalysisRow', () => ({ PendingAnalysisRow: () => null }));
-/** The app's today in these tests (rules version 6), whatever the calendar says; only `Date` is faked. */
+/** The app's today in these tests (rules version 7), whatever the calendar says; only `Date` is faked. */
 let DATE = '';
 function setToday(date: string) {
   DATE = date;
@@ -171,7 +171,7 @@ describe('bolus advice of a diary meal', () => {
     );
     await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
     expect((await readDay(sessionDb, DATE))[0]!.bolus).toMatchObject({
-      rules: 6,
+      rules: 7,
       kind: 'normal',
       glucose: 'high',
       leadMin: 10,

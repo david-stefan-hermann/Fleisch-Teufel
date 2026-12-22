@@ -28,7 +28,8 @@ visible.
   `activity` adds the last note row (sport within 2 hours after the meal: bolus 25 % smaller). The studies behind that
   row looked at 45 to 60 minutes of moderate exercise; the row names no duration on purpose. Version 6 (also from
   2026-12-22, so 5 never applies to a day): `protein` gets 10 minutes of lead; `glucose.highFromMmol` 8.0 adds the row
-  `high` (`highLeadMin` 15; fatty and pizza stay direct); sport within 2 hours 33 %.
+  `high` (`highLeadMin` 15; fatty and pizza stay direct); sport within 2 hours 33 %. Version 7 (also from 2026-12-22,
+  so 6 never applies to a day) is version 6 with a shorter forgotten bolus: `lateBolus` 15 and 40 minutes, an own stricter setting (versions 2 to 6 follow CUH with 30 and 60).
 - `bolusAdvice` reads the whole diary meal (sums rounded to whole grams; no advice below `minCarbsG`, 10). Classes:
   pizza, fatty, protein, fast, slow, normal (the first match; fast and slow by BLS group and folded names, never by sugar).
   Lead at most `MAX_BOLUS_LEAD_MIN` (15), carbs always 100 %, never insulin units.

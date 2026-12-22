@@ -306,3 +306,17 @@ alle Werte, die hier nicht stehen, wie in v5. Der Vorlauf bleibt höchstens 15 M
 
 `diaryMeals.bolus.glucose` kennt dafür den Wert `high`. Keine Migration (die Spalte ist JSON); ältere App-Versionen
 überspringen eine solche Mahlzeit und holen sie nach dem Update nach (`docs/sync.md`).
+
+## Regeln v7 (ab 2026-12-22)
+
+Gilt ab demselben Tag wie v5 und v6 und löst v6 damit ab, bevor es für einen Tag galt. Alles wie in v6, nur das vergessene
+Bolus ist kürzer (Festlegung des Nutzers am 2026-12-22).
+
+| Wert                     | v2 bis v6      | v7             |
+| ------------------------ | -------------- | -------------- |
+| Vergessen, alle KH       | bis 30 Min.    | bis 15 Min.    |
+| Vergessen, halbe KH      | 30 bis 60 Min. | 15 bis 40 Min. |
+| Vergessen, nur Korrektur | über 60 Min.   | über 40 Min.   |
+
+Grund: eine eigene Einstellung, strenger als die CUH-Quelle der Versionen 2 bis 6 (30 und 60 Min.), damit vorsichtiger
+bei Unterzuckerung. Keine Quelle für die neuen Werte. Kein Spaziergang in der Sportzeile, keine Zeile zu späterem Sport.

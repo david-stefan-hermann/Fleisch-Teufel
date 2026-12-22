@@ -64,7 +64,8 @@ export interface BolusRules {
   };
   /**
    * Forgotten bolus (from version 2), minutes after the first bite: up to `allMaxMin` all carbs, up to
-   * `halfMaxMin` half of them, later a correction only (CUH Control-IQ+ supplement, section 3.1).
+   * `halfMaxMin` half of them, later a correction only. Versions 2 to 6 follow CUH (Control-IQ+ supplement,
+   * section 3.1: 30 and 60 min); version 7 is an own, stricter setting.
    */
   lateBolus?: { allMaxMin: number; halfMaxMin: number };
   /**
@@ -119,6 +120,16 @@ const RULES_V5: BolusRules = {
   activity: { withinMin: 120, reducePct: 25 },
 };
 
+const RULES_V6: BolusRules = {
+  // Version 6: protein rich meals get the normal lead; a row of its own for a high start (ÖDG 4.20, Scheiner
+  // 2010); sport within two hours 33 % (Moser 2025).
+  ...RULES_V5,
+  version: 6,
+  classes: { ...RULES_V5.classes, protein: { leadMin: 10, nowPct: 100, extendedMin: 0 } },
+  glucose: { ...RULES_V5.glucose, highFromMmol: 8, highLeadMin: 15 },
+  activity: { withinMin: 120, reducePct: 33 },
+};
+
 export const BOLUS_RULES: readonly BolusRules[] = [
   {
     version: 1,
@@ -159,15 +170,10 @@ export const BOLUS_RULES: readonly BolusRules[] = [
     glucose: { ...RULES_V2.glucose, lowMmol: 4.3 },
   },
   RULES_V5,
-  // Version 6: protein rich meals get the normal lead; a row of its own for a high start (ÖDG 4.20, Scheiner
-  // 2010); sport within two hours 33 % (Moser 2025).
-  {
-    ...RULES_V5,
-    version: 6,
-    classes: { ...RULES_V5.classes, protein: { leadMin: 10, nowPct: 100, extendedMin: 0 } },
-    glucose: { ...RULES_V5.glucose, highFromMmol: 8, highLeadMin: 15 },
-    activity: { withinMin: 120, reducePct: 33 },
-  },
+  RULES_V6,
+  // Version 7: forgotten bolus with shorter windows (all carbs up to 15 min, half up to 40 min), an own setting
+  // stricter than the CUH source of versions 2 to 6 (30 and 60 min), so more cautious about lows.
+  { ...RULES_V6, version: 7, validFrom: '2026-12-22', lateBolus: { allMaxMin: 15, halfMaxMin: 40 } },
 ];
 
 /** The version that applies on `date` (the oldest for days before it). */

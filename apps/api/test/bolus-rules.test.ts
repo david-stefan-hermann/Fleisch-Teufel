@@ -282,8 +282,8 @@ describe('rules version 5', () => {
     expect(conditions(v5)).not.toContain('fällt während der Verzögerung');
   });
 
-  it('the forgotten bolus reads the same in every version that has it', () => {
-    for (const rules of BOLUS_RULES.filter((r) => r.lateBolus))
+  it('the forgotten bolus reads the same in versions 2 to 6', () => {
+    for (const rules of BOLUS_RULES.filter((r) => r.lateBolus && r.version < 7))
       expect(
         bolusGlucoseRows({ leadMin: 0, extendedMin: 0, drink: false }, rules).map((r) => r.condition),
       ).toContain('vergessen, bis 30 Min.');
@@ -309,7 +309,6 @@ describe('rules version 6', () => {
   it('applies from 2026-12-22, version 4 until the day before', () => {
     expect(v5.validFrom).toBe('2026-12-22');
     expect(v6.validFrom).toBe('2026-12-22');
-    expect(currentBolusRules('2026-12-22').version).toBe(6);
     expect(currentBolusRules('2026-12-21').version).toBe(4);
   });
 
@@ -385,6 +384,51 @@ describe('rules version 6', () => {
       expect(bolusShort(frozen)).toBe('50 g KH · 10 Min. vorher · sofort');
       expect(bolusGlucoseRows(frozen, rules).some((r) => r.glucose === 'high')).toBe(false);
     }
+  });
+});
+
+describe('rules version 7', () => {
+  const v6 = BOLUS_RULES.find((r) => r.version === 6)!;
+  const v7 = BOLUS_RULES.find((r) => r.version === 7)!;
+  const lateRows = (rules: BolusRules) =>
+    bolusGlucoseRows({ leadMin: 10, extendedMin: 0, drink: false }, rules)
+      .filter((r) => r.condition.startsWith('vergessen'))
+      .map((r) => [r.condition, r.action]);
+
+  it('applies from 2026-12-22, version 4 until the day before', () => {
+    expect(v7.validFrom).toBe('2026-12-22');
+    expect(currentBolusRules('2026-12-22').version).toBe(7);
+    expect(currentBolusRules('2026-12-21').version).toBe(4);
+  });
+
+  it('equals version 6 apart from the version and the forgotten bolus', () => {
+    expect(v7.lateBolus).toEqual({ allMaxMin: 15, halfMaxMin: 40 });
+    expect({ ...v7, version: 6, lateBolus: v6.lateBolus }).toEqual(v6);
+  });
+
+  it('has the three forgotten bolus rows with 15 and 40 minutes', () => {
+    expect(lateRows(v7)).toEqual([
+      ['vergessen, bis 15 Min.', 'alle KH'],
+      ['vergessen, 15 bis 40 Min.', 'halbe KH'],
+      ['vergessen, über 40 Min.', 'nur Korrektur'],
+    ]);
+  });
+
+  it('versions 2 to 6 keep 30 and 60 minutes', () => {
+    for (const rules of BOLUS_RULES.filter((r) => r.version >= 2 && r.version <= 6)) {
+      expect(rules.lateBolus).toEqual({ allMaxMin: 30, halfMaxMin: 60 });
+      expect(lateRows(rules)[0]).toEqual(['vergessen, bis 30 Min.', 'alle KH']);
+    }
+  });
+
+  it('a bolus frozen under version 6 keeps the version 6 rows', () => {
+    const frozen = freezeBolus(
+      bolusAdvice([other('Gericht', { carbs: 50, fat: 10, protein: 10 }, 100)], v6)!,
+      1_000,
+      'steady',
+    );
+    expect(frozen.rules).toBe(6);
+    expect(lateRows(bolusRulesVersion(frozen.rules)!)[1]).toEqual(['vergessen, 30 bis 60 Min.', 'halbe KH']);
   });
 });
 
