@@ -105,7 +105,8 @@ arrows (days change in the week strip); E2E specs move days with `shiftDay` (`ap
   again.
 - A group keeps `mealId`/`groupName`/`aiAnalysisId`/`photoIds` (photo ids are shared, not copied; the list as stored,
   so a group whose photos were removed pastes without a photo, and one that never had a list takes its saved meal's
-  photo of the moment of pasting, `logItems`). The same holds for "Wie gestern" and the suggestions (`DiaryPart.photoIds`). A single entry
+  photo of the moment of pasting, `logItems`). The same holds for "Wie gestern" (`DiaryPart.photoIds`); a suggestion of a live saved
+  meal takes the meal's photo of the moment instead ("Suggestions" below). A single entry
   or one ingredient of an expanded group pastes as a plain entry.
 - A whole diary meal is copied with "Kopieren" in its ⋯ menu (kind `meal`, `parts`: its rows as `DiaryPart`s,
   pasted with the same structure); the training card's ⋯ copies all trainings of the day the same way. Both menus
@@ -196,10 +197,13 @@ meal, except through its save item.
   (`minuteOfDay`, shared, the night counted behind 23:59), ranked the same way.
 - Suggestions are computed again only when the database changes, so the fallback uses the time of the last change
   while the page stays open.
-- One tap logs the last amount (`logSuggestion`) with undo.
+- One tap logs the last amount (`logSuggestion`) with undo. Its photo is not the last logging's: a group whose saved
+  meal is live takes the meal's photo of this moment, none (an empty own list) when the meal has none, as a saved
+  training's tile does. A group without a saved meal (an analysis, a named group), or whose meal is deleted or not on
+  the device, repeats the photo list of its last logging. `suggestedPhotoIds` (`db/suggestions.ts`) decides it for
+  tile and tap; `logSuggestion` reads the meal in the transaction that logs. Entries already logged stay as they are.
 - A tile shows a small picture when a tap would log one: `MealSuggestion.photoId`, the first of `loggedPhotoIds`
-  (`db/entries.ts`), the same function `logItems` writes the group's list with. So it is the photo of the last logging,
-  the saved meal's only for a group that never had a list, and nothing after an empty list. A food has none (a single
+  (`db/entries.ts`), the same function `logItems` writes the group's list with. A food has none (a single
   entry carries no photo), "Wie gestern" keeps its icon. The id comes with the day's one live query; only tiles with a
   photo read it (`MealPhoto`, as the rows do). Training twin: [`trainings.md`](trainings.md);
   `test/suggestion-photos.test.tsx`.

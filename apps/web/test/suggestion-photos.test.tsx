@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SuggestionTile } from '@/components/SuggestionTile';
 import { UserDb } from '@/db/dexie';
 import { logItems, logTrainings, saveTraining } from '@/db/entries';
-import { daySuggestions, NEXT_MEAL_KEY, type MealSuggestion } from '@/db/suggestions';
+import { daySuggestions, logSuggestion, NEXT_MEAL_KEY, type MealSuggestion } from '@/db/suggestions';
 import { trainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { MealSuggestions } from '@/features/diary/MealSuggestions';
@@ -14,7 +14,8 @@ import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
 /*
  * The small picture of a "Zuletzt" tile, for a diary meal and its twin under the training card: it is the
  * first photo a tap would log at this moment (`loggedPhotoIds`, the one rule of `logItems` and
- * `logTrainings`), and there is none without a photo. Every case taps the tile and compares.
+ * `logTrainings`), and there is none without a photo. A live saved meal or training gives its photo of
+ * now, whatever the last logging had; any other meal group repeats the list of its last logging. Every case taps the tile and compares.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => d }));
@@ -93,9 +94,16 @@ async function mealTile(name: string): Promise<string | null> {
   for (const e of await logged()) {
     expect(e.photoIds?.[0] ?? null).toBe(s.photoId);
     expect(e.photoId).toBe(s.photoId);
+    // A group of a saved meal always gets a list of its own, an empty one without a photo.
+    if (s.mealId) expect(e.photoIds).toEqual(s.photoId ? [s.photoId] : []);
   }
   return s.photoId;
 }
+const setMealPhoto = async (photoId: string | null) => {
+  if (photoId) await photo(photoId);
+  await patchRecord(d, 'meals', 'bowl', { photoId });
+};
+const nextSuggestion = async () => (await daySuggestions(d, TODAY)).get(NEXT_MEAL_KEY)!.suggestions[0]!;
 
 describe('the photo of a meal tile is the one a tap logs', () => {
   it('a saved meal with a photo', async () => {
@@ -110,35 +118,67 @@ describe('the photo of a meal tile is the one a tap logs', () => {
     expect(await mealTile('Bowl')).toBeNull();
   });
 
-  it('a photo removed from the logged group stays away, though the meal still has one', async () => {
+  it('the meal’s photo of now, also when the last logging had none or others', async () => {
     await bowl('mp');
     await logBowl([]);
-    expect(await mealTile('Bowl')).toBeNull();
+    expect((await nextSuggestion()).photoId).toBe('mp');
+    await logBowl(['own1', 'own2']);
+    expect(await mealTile('Bowl')).toBe('mp');
   });
 
-  it('a photo removed from or changed on the meal after logging: the photo of the last logging', async () => {
+  it.each([
+    ['changed', 'mp', 'mp2'],
+    ['removed', 'mp', null],
+    ['added', null, 'mp2'],
+  ])('a photo %s on the meal after logging counts; the logged entries stay', async (_, before, after) => {
+    await bowl(before);
+    const ids = await logBowl();
+    const old = await d.foodEntries.bulkGet(ids);
+    expect(old[0]!.photoIds).toEqual(before ? [before] : []);
+    await setMealPhoto(after);
+    expect(await mealTile('Bowl')).toBe(after);
+    expect(await d.foodEntries.bulkGet(ids)).toEqual(old);
+  });
+
+  it('a photo changed between showing and tapping: the tap logs the new one', async () => {
     await bowl('mp');
     await logBowl();
-    await patchRecord(d, 'meals', 'bowl', { photoId: null });
-    expect(await mealTile('Bowl')).toBe('mp');
+    const s = await nextSuggestion();
+    expect(s.photoId).toBe('mp');
+    await setMealPhoto('mp2');
+    const [first] = await logSuggestion(d, s, { date: TODAY, meal: 0 });
+    expect(await d.foodEntries.get(first!)).toMatchObject({ photoId: 'mp2', photoIds: ['mp2'] });
   });
 
   it('a group without a list of its own: the meal’s photo of now, none once it was removed', async () => {
     await bowl('mp');
     await forgetLists(await logBowl());
-    await photo('mp2');
-    await patchRecord(d, 'meals', 'bowl', { photoId: 'mp2' });
-    expect((await daySuggestions(d, TODAY)).get(NEXT_MEAL_KEY)!.suggestions[0]!.photoId).toBe('mp2');
-    await patchRecord(d, 'meals', 'bowl', { photoId: null });
+    await setMealPhoto('mp2');
+    expect((await nextSuggestion()).photoId).toBe('mp2');
+    await setMealPhoto(null);
     expect(await mealTile('Bowl')).toBeNull();
   });
 
-  it('a deleted meal: the group’s own photo, or the one its tombstone keeps', async () => {
+  it('a deleted meal: the photo of the last logging, not the meal’s last one', async () => {
+    await bowl('mp');
+    await logBowl();
+    await setMealPhoto('mp2');
+    await deleteRecord(d, 'meals', 'bowl');
+    expect(await mealTile('Bowl')).toBe('mp');
+  });
+
+  it('a deleted meal and a group without a list: the photo the tombstone keeps', async () => {
+    await bowl('mp');
+    await forgetLists(await logBowl());
+    await deleteRecord(d, 'meals', 'bowl');
+    expect(await mealTile('Bowl')).toBe('mp');
+  });
+
+  it('a meal not on this device: the photo of the last logging', async () => {
     await bowl('mp');
     const ids = await logBowl();
-    await deleteRecord(d, 'meals', 'bowl');
-    expect((await daySuggestions(d, TODAY)).get(NEXT_MEAL_KEY)!.suggestions[0]!.photoId).toBe('mp');
-    await forgetLists(ids);
+    for (const id of ids) await patchRecord(d, 'foodEntries', id, { groupName: 'Bowl' });
+    await d.meals.delete('bowl');
     expect(await mealTile('Bowl')).toBe('mp');
   });
 

@@ -25,6 +25,7 @@ import {
   type DiaryRow,
   type FoodEntry,
   type ISODate,
+  type Meal,
   type MealItem,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
@@ -49,10 +50,14 @@ export interface MealSuggestion {
   mealId: string | null;
   groupName: string | null;
   aiAnalysisId: string | null;
-  /** A group's own photo list as stored (`ownPhotoIds`). */
+  /**
+   * The own photo list of the last logging as stored (`ownPhotoIds`). Tile and tap read it only through
+   * `suggestedPhotoIds`: a live saved meal's photo of now goes before it.
+   */
   photoIds: string[] | null;
   /**
-   * The photo the tile shows: the first one a tap would log now (`loggedPhotoIds`, the rule of `logItems`).
+   * The photo the tile shows: the first one a tap would log now (`suggestedPhotoIds`, then `loggedPhotoIds`, the rule of
+   * `logItems`).
    * Null without one, and always for a food (a single entry carries no photo).
    */
   photoId: string | null;
@@ -250,7 +255,7 @@ async function rank(
     else {
       have.count++;
       have.score += w;
-      // The latest occurrence decides what gets logged (amounts, ingredients, photos).
+      // The latest occurrence decides what gets logged (amounts, ingredients; photos only without a live saved meal).
       if (e.date >= have.lastDate) Object.assign(have, build(), { lastDate: e.date });
     }
   };
@@ -304,31 +309,50 @@ async function rank(
   for (const s of shown) {
     if (s.kind !== 'group') continue;
     const meal = s.mealId ? await db.meals.get(s.mealId) : undefined;
-    s.photoId = loggedPhotoIds(s.photoIds, meal)?.[0] ?? null;
+    s.photoId = loggedPhotoIds(suggestedPhotoIds(s, meal), meal)?.[0] ?? null;
   }
   return shown;
 }
 
-/** Logs a suggestion into a diary meal (a group as a new group, a food as a plain entry); returns the ids. */
+/**
+ * The photo list a suggested group hands to `logItems` (and the tile to `loggedPhotoIds`), the one place that
+ * decides it: null for a live saved meal, so its photo of this moment is logged (none without one), whatever
+ * the last logging had, as a saved training's tile does. A group without a saved meal, or whose meal is
+ * deleted or not on this device, repeats the list of its last logging.
+ */
+function suggestedPhotoIds(
+  s: Pick<MealSuggestion, 'photoIds'>,
+  meal: Pick<Meal, 'deleted'> | undefined,
+): string[] | null {
+  return meal && !meal.deleted ? null : s.photoIds;
+}
+
+/**
+ * Logs a suggestion into a diary meal (a group as a new group, a food as a plain entry); returns the ids.
+ * The saved meal is read here, in the transaction that logs, so a photo changed a moment before counts.
+ */
 export async function logSuggestion(
   db: UserDb,
   s: Omit<MealSuggestion, 'photoId'>,
   target: LogTarget,
 ): Promise<string[]> {
-  return logParts(
-    db,
-    [
-      {
-        kind: s.kind === 'food' ? 'entry' : 'group',
-        items: s.items,
-        mealId: s.mealId,
-        groupName: s.groupName ?? (s.mealId ? null : s.name),
-        aiAnalysisId: s.aiAnalysisId,
-        photoIds: s.photoIds,
-      },
-    ],
-    target,
-  );
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
+    const meal = s.mealId ? await db.meals.get(s.mealId) : undefined;
+    return logParts(
+      db,
+      [
+        {
+          kind: s.kind === 'food' ? 'entry' : 'group',
+          items: s.items,
+          mealId: s.mealId,
+          groupName: s.groupName ?? (s.mealId ? null : s.name),
+          aiAnalysisId: s.aiAnalysisId,
+          photoIds: suggestedPhotoIds(s, meal),
+        },
+      ],
+      target,
+    );
+  });
 }
 
 /**

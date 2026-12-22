@@ -337,7 +337,8 @@ kind="training"` before the title, in the place of a meal group's photo; the ste
 - `TrainingSuggestions` ("Zuletzt", `TrainingChip`) below: pinned first (pinned saved trainings, also never logged
   ones, and pinned sports that were logged in the window: a sport needs its last values). A sport logs the values of its last entry, a
   saved training its saved activities (all as one group; undo deletes all). A saved training with a photo shows it
-  small in its tile (`TrainingSuggestion.photoId` through `loggedPhotoIds`, what `logTrainings` would write now), a
+  small in its tile (`TrainingSuggestion.photoId` through `loggedPhotoIds`, what `logTrainings` would write now; a saved meal's tile
+  follows the same rule, [`diary.md`](diary.md)), a
   sport none; the pin or bookmark (the check of a selecting tile) stays before the name.
 - `trainingHistory` (`db/trainingSuggestions.ts`, 60 days, frequency and recency, same weekday higher) counts a saved
   training once per logging (`groupId`); entries of a deleted one count for their sport. `last` per sport (parts
