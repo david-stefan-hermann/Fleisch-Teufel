@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { seedRoutes } from './routeSeed';
 import { mealHeadLink, openMealNameMenu } from './mealName';
 import { headOverlapViolations } from './tapTargets';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /**
  * Runs in the WebKit/iPhone project: date inputs (birth date in the onboarding) must not overflow
@@ -93,6 +94,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await page.getByLabel('Was hast du gegessen?').fill('Suppe');
     await page.getByLabel('Kalorien').fill('1385');
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+    await expectQuickEntrySaved(page);
     await expect(page.getByText('Suppe', { exact: true })).toBeVisible();
     await page.goto('/');
 
@@ -149,6 +151,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await page.getByLabel('Was hast du gegessen?').fill('Suppe');
     await page.getByLabel('Kalorien').fill('400');
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+    await expectQuickEntrySaved(page);
     await expect(page.getByText('Suppe', { exact: true })).toBeVisible();
     await page.goto('/');
 
@@ -208,6 +211,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     await page.getByLabel('Kohlenh.').fill('138');
     await page.getByLabel('Fett').fill('47');
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+    await expectQuickEntrySaved(page);
     await expect(page.getByText('Großes Frühstück', { exact: true })).toBeVisible();
 
     // A meal: the time stands above the card, header and all its buttons stay inside the card.

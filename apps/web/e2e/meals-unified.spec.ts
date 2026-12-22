@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { pageMenuItems, pasteInto, pickFromPage } from './headMenu';
 import { nameTitle, pageTitle, saveNamed } from './rename';
+import { expectQuickEntrySaved } from './quickEntry';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -21,6 +22,7 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill(kcal);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 
@@ -89,6 +91,7 @@ test('diary meal ⋯: copy a whole meal to another day, save it as a meal, delet
   await page.getByLabel('Was hast du gegessen?').fill('Tee');
   await page.getByLabel('Kalorien').fill('5');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await pasteInto(page, 'Abendessen', 'Mittagessen', { how: 'tap' });
   await expect(page.getByText('„Mittagessen“ in Abendessen eingetragen')).toBeVisible();
   const dinner = mealCard(page, 'Abendessen');

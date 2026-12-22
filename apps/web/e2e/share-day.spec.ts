@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appDay, shiftDay } from './days';
 import { pickFromHead } from './headMenu';
+import { expectQuickEntrySaved } from './quickEntry';
 
 test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet', async ({ page }) => {
   await page.context().addInitScript(() => {
@@ -27,6 +28,7 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
   await page.getByLabel('Was hast du gegessen?').fill('Croissant');
   await page.getByLabel('Kalorien').fill('230');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText('Croissant', { exact: true })).toBeVisible();
 
   // Head: the cloud first, the one ⋯ last; "Tag teilen" is its item (the clipboard group sits above it while

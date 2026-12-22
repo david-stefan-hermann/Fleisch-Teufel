@@ -481,6 +481,8 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   // "Kürzlich": purely by the last logging; log the unpinned food, it stands alone there.
   await page.getByRole('link', { name: /Apfelmus selbst/ }).click();
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  // Stored before the full page load.
+  await expect(page.getByText('„Apfelmus selbst“ eingetragen')).toBeVisible();
   await page.goto('/add?meal=0&tab=recent');
   await expect.poll(rowTitles).toEqual(['Apfelmus selbst']);
 });

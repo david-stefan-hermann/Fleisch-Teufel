@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mealHeadLink, mealNameButton } from './mealName';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /**
  * The meal card's head: a tap on the name opens the name picker, a tap on the rest of the head row (the
@@ -30,6 +31,7 @@ async function registerWithMeals(page: Page) {
     await page.getByLabel('Was hast du gegessen?').fill(name);
     await page.getByLabel('Kalorien').fill('300');
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+    await expectQuickEntrySaved(page);
     await expect(page.getByText(name, { exact: true })).toBeVisible();
   }
   await page.goto('/');

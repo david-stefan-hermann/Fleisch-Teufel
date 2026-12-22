@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
 import { pageTitle, rename, shownName } from './rename';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /** Registers a fresh account and leaves the onboarding (lands on the diary). */
 async function register(page: Page) {
@@ -636,6 +637,7 @@ test('swipe to delete a diary entry with undo, date picker on the title', async 
   await page.getByLabel('Was hast du gegessen?').fill('Croissant');
   await page.getByLabel('Kalorien').fill('230');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText('Croissant')).toBeVisible();
 
   // A plain tap still opens the entry; a swipe reveals the delete button instead.
@@ -751,6 +753,7 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill(kcal);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 

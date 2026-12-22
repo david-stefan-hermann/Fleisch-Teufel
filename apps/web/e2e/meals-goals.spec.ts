@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pasteInto, pickFromHead, pickFromPage } from './headMenu';
 import { nameTitle, pageTitle, rename, shownName } from './rename';
+import { expectQuickEntrySaved } from './quickEntry';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -21,6 +22,7 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill(kcal);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 

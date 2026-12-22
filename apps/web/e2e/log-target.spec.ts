@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addFoodTo } from './headMenu';
 import { nameTitle, pageTitle } from './rename';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /*
  * The target diary meal stands in the head of every page that logs food (plans
@@ -32,6 +33,7 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill(kcal);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 

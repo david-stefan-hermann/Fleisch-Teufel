@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { addFoodTo } from './headMenu';
 import { nameTitle } from './rename';
+import { expectQuickEntrySaved } from './quickEntry';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -41,6 +42,7 @@ test('"Zuletzt" logs yesterday\'s food again with one tap; "Wie gestern" copies 
   await page.getByLabel('Was hast du gegessen?').fill('Kantine');
   await page.getByLabel('Kalorien').fill('650');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText('Kantine', { exact: true })).toBeVisible();
 
   // Today: the card of the next meal offers the food (last amount) and yesterday's breakfast.
@@ -205,6 +207,7 @@ test('"Eingeben" with values: a quick entry titled with the beginning of the tex
   await page.getByLabel('Was hast du gegessen?').fill('Suppe');
   await page.getByLabel('Kalorien').fill('100');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText('Suppe', { exact: true })).toBeVisible();
   await page.goto('/');
   await addFoodTo(page, 'Mittagessen');

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /**
  * The diary's drags with a finger (bug of 2026-12-20: on the iPhone a row could no longer be moved).
@@ -36,6 +37,7 @@ async function quick(page: Page, meal: number, name: string, date?: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill('300');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
 }
 

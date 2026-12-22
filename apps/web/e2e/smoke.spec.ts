@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { addFoodTo } from './headMenu';
+import { expectQuickEntrySaved } from './quickEntry';
 
 const email = `e2e-${Date.now()}@example.com`;
 const password = 'e2e-password-123';
@@ -96,6 +97,7 @@ test('accessibility: the diary has no critical or serious axe findings (light an
   await page.getByLabel('Was hast du gegessen?').fill('Croissant');
   await page.getByLabel('Kalorien').fill('230');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText('Croissant', { exact: true })).toBeVisible();
 
   for (const theme of ['light', 'dark']) {

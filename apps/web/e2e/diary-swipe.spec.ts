@@ -3,6 +3,7 @@ import { appDay } from './days';
 import { pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
 import { pageTitle, saveNamed } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /**
  * The diary rows of the pin plan (`docs/plans/2026-12-anpinnen-wischen-suche.md`, block 2) with real touch
@@ -61,6 +62,7 @@ async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
   await page.getByLabel('Was hast du gegessen?').fill(name);
   await page.getByLabel('Kalorien').fill(kcal);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
+  await expectQuickEntrySaved(page);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 

@@ -10,6 +10,7 @@ import {
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { menuItems } from './headMenu';
+import { expectQuickEntrySaved } from './quickEntry';
 
 /**
  * The diary heads' one ⋯ (plan 2026-12-koepfe-ein-menue, H1) in the built app, by touch: the meal card,
@@ -301,6 +302,7 @@ test('by touch: every diary head opens its ⋯ with the add item first, under th
   await page.getByLabel('Was hast du gegessen?').fill('Joghurt');
   await page.getByLabel('Kalorien').fill('150');
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expectQuickEntrySaved(page);
   await openDiary(page, sportName('cycling'));
 
   // Meal card: two taps to the camera page of that meal.
