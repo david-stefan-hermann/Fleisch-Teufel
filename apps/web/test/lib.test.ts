@@ -40,7 +40,7 @@ import {
   setWeekStripPref,
   startAppearance,
 } from '@/lib/appearance';
-import { excessShare, ringShare, trainingShare } from '@/features/diary/StripDay';
+import { excessShare, ringShare, trainingShare } from '@/components/StripDay';
 import { stripDays } from '@/features/diary/stripDays';
 import { buildChart } from '@/features/reports/chartData';
 import { matchesTraining, trainingTitle } from '@/features/exercise/training';

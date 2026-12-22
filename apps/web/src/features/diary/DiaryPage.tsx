@@ -1,9 +1,9 @@
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { IconGoal } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
-import { DateTrigger } from '@/components/DateField';
 import { Page } from '@/components/Page';
 import { SyncIndicator } from '@/components/SyncIndicator';
+import { InlineTarget } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/Callout';
 import {
@@ -49,7 +49,6 @@ export function DiaryPage() {
   const note = useDayNote(date);
   const [sharing, setSharing] = useState(false);
   const canShare = !!summary && !!meals && !!exercises && !!settings && note !== undefined;
-  const navigate = useNavigate();
   // The diary is reached: a logging flow remembered earlier must not trigger anything later.
   useEffect(clearLogStart, []);
   // Position and new rows are set once nothing changes the height of the meal cards any more.
@@ -57,7 +56,6 @@ export function DiaryPage() {
     date,
     !!summary && !!exercises && !!settings && !!meals && !!next && suggestions !== undefined,
   );
-  const go = (d: string) => void navigate({ to: '/', search: { date: d === today ? undefined : d } });
   const longDate = fmtRelativeDay(date, today);
   const { titleBox, dateText, dateProbe, fitsLong } = useFittingDate(longDate);
 
@@ -65,24 +63,23 @@ export function DiaryPage() {
     <Page
       title={
         <span ref={titleBox} className="flex items-center gap-1">
-          {/*
-            The transparent date input lies on top of the label: a tap hits the input itself, which is
-            the only way iOS Safari opens its picker (showPicker() on a hidden input does nothing there).
-          */}
           {/* mr-0: the control ends at the title's edge, so its focus mark stays inside the title's clip box. */}
-          <DateTrigger label="Datum wählen" value={date} onChange={go} className="mr-0">
-            <span ref={dateText} className="block truncate">
-              {fitsLong ? longDate : fmtRelativeDay(date, today, true)}
-            </span>
-            {/* Measures the long date: the short one ("Do., 15. Okt.") shows when it would be cut off. */}
-            <span
-              ref={dateProbe}
-              aria-hidden
-              data-text={longDate}
-              // Generated content: the probe's text is no text of the page (searches, screen readers).
-              className="invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-text)]"
-            />
-          </DateTrigger>
+          <InlineTarget asChild className="mr-0 min-w-0">
+            <Link to="/calendar" search={{ date: search.date }}>
+              <span ref={dateText} className="block truncate">
+                {fitsLong ? longDate : fmtRelativeDay(date, today, true)}
+                <span className="sr-only">, Kalender</span>
+              </span>
+              {/* Measures the long date: the short one ("Do., 15. Okt.") shows when it would be cut off. */}
+              <span
+                ref={dateProbe}
+                aria-hidden
+                data-text={longDate}
+                // Generated content: the probe's text is no text of the page (searches, screen readers).
+                className="invisible absolute top-0 left-0 whitespace-nowrap before:content-[attr(data-text)]"
+              />
+            </Link>
+          </InlineTarget>
         </span>
       }
       docTitle={`Tagebuch, ${longDate}`}

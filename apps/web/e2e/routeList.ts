@@ -53,6 +53,12 @@ export const SKIPPED_ROUTES: Record<string, string> = {
 export const ROUTES: RouteCase[] = [
   { name: 'diary', pattern: '/', url: () => '/' },
   { name: 'diary-yesterday', pattern: '/', url: (s) => `/?date=${s.yesterday}` },
+  { name: 'calendar', pattern: '/calendar', url: (s) => `/calendar?date=${s.yesterday}` },
+  {
+    name: 'calendar-years',
+    pattern: '/calendar/years',
+    url: (s) => `/calendar/years?month=${s.yesterday.slice(0, 7)}`,
+  },
   { name: 'add', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1` },
   { name: 'add-search', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1&q=Apfel` },
   { name: 'food-own', pattern: '/food/$foodId', url: (s) => `/food/${s.ownFoodId}?date=${s.today}&meal=1` },

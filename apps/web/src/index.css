@@ -105,6 +105,8 @@
   --strip-over-3: color-mix(in oklch, var(--over) 56%, transparent);
   --strip-over-num: oklch(0.45 0.18 27);
 
+  /* The side space of the calendar page: 16 px like every page, less under 342 px, so seven days keep 44 px each. */
+  --calendar-side: max(4px, min(1rem, calc((100vw - 310px) / 2)));
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tabbar-h: 3.75rem;

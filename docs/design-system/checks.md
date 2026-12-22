@@ -14,7 +14,7 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
   `notify(…, { action })` (also `.success`/`.error` with an action) outside `lib/notify.ts`: "Use notify.undo."
 - Every `.tsx` outside `components/ui`, `components/tappable.tsx`, `components/DateField.tsx` (the last two keep the
   rules that do not concern them): `type="date" | "time" | "datetime-local" | "month" | "week"` (use `DateField`,
-  `TimeField`, `DateTrigger`); `hover:bg-accent` and `underline` (use `ItemRow`, `InlineTarget`, `FooterRow`,
+  `TimeField`); `hover:bg-accent` and `underline` (use `ItemRow`, `InlineTarget`, `FooterRow`,
   `TextLink`); free text sizes (`text-[13px]`, `text-xl` and larger, also with `!` or `/7`); palette colours
   (`bg-black`, `text-white`, `neutral-800`, …) and free colour values (`bg-[#…]`, `text-[color:…]`); radii other than
   `md`, `lg`, `full` (also a bare `rounded` and any free value); `text-destructive` in the `className` of a `<Button`.
@@ -95,7 +95,8 @@ these points may land on the invisible area of another control. Exemptions, no o
 link; `data-tap-exempt="grid"` (the seven days of the week strip) still needs 44 px height, 24 px width and cells
 that touch (at most 1 px apart). The end line of rows (`apps/web/e2e/rowEnds.ts`, pure part tested in `test/row-ends.test.ts`): a row is an `li`, a `KeyValueRow` or a `ChoiceList` option as wide as its list, or a `FooterRow`/`DisclosureRow`/`SectionToggle` (`data-row-foot`); its end sign is its rightmost visible svg ending at most 60 px before the row's edge (none for a row ending in a value or a word; a badge's icon and a picture inside a row, `data-row-picture` like the example week of a `ChoiceList` option, are no end signs); within one card (`section`) or dialog (else the page) the end signs share one x within 1 px, every row off the line is a finding. A row that reserves its end place (`data-row-end-reserved`) may hold a passive sign there whose centre lies on the end line: that sign (or the empty place's centre) is its end sign, and a glyph reaching into the place off its centre is a finding; in a card with such a row the sign right before the end (`innerSignX`) of every row shares one x within 1 px, and a reserved row must have such a sign. The last control of a card head's `action` (`data-section-action`), the trash of an `IngredientCard` head and a `DialogHeader action` (`data-head-action`) join their card or dialog like a row; a control with words of its own (`SectionTextAction`, `TextLink`, icon plus word) or a head without a control (a badge) has no end sign. Contrast is axe `color-contrast`, and what axe leaves undecided counts as a finding
 unless the reason is only geometry (off screen, covered, no text);
-the page pattern is hidden while axe measures. A text whose ground axe cannot read is measured on the pixels with the
+the page pattern is hidden while axe measures. The days of a `MonthGrid` and the weekday names over them are
+measured once per look (same classes from the cell down), not hundreds of times. A text whose ground axe cannot read is measured on the pixels with the
 pattern shown, after `placeForMeasure` brought it into view (never scrolling a `data-keep-scroll` wheel) and hid what
 lies over it (tab bar, footer, sticky header, floating button); only a text hidden or clipped away for the person too
 passes unmeasured.

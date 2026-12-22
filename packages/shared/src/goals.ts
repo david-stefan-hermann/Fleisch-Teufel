@@ -62,6 +62,15 @@ export function microTarget(key: MicroKey, kcal: number, custom?: number | null)
   return Math.round(gramsForEnergyShare(kcal, d.energyPct ?? 0, kcalPerGram));
 }
 
+/** The kcal goal of a day alone (`targetsForDate` without the micronutrients: for many days at once). */
+export function kcalGoalForDate(
+  goals: readonly Goal[],
+  date: ISODate,
+): { kcal: number; goalId: string | null } {
+  const goal = goalForDate(goals, date);
+  return { kcal: (goal?.days[weekdayIndex(date)] ?? FALLBACK_TARGET).kcal, goalId: goal?.id ?? null };
+}
+
 /** Targets for a date: weekday-specific macro grams plus micronutrient targets. */
 export function targetsForDate(goals: readonly Goal[], date: ISODate): ResolvedTargets {
   const goal = goalForDate(goals, date);

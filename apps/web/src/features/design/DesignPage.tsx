@@ -1,5 +1,16 @@
 import { UsageMeta, UsageSubtitle } from '@/components/UsageSubtitle';
-import { N, planFromPreset, targetsForDate, type MacroPlan } from '@ft/shared';
+import {
+  dateRange,
+  N,
+  overLevel,
+  parseISODate,
+  planFromPreset,
+  targetsForDate,
+  WEEKDAYS_SHORT_DE,
+  weekdayIndex,
+  type MacroPlan,
+  type StripMark,
+} from '@ft/shared';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
@@ -39,7 +50,7 @@ import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
 import { Stepper } from '@/components/Stepper';
-import { DateField, DateTrigger, TimeField, TimeTrigger } from '@/components/DateField';
+import { DateField, TimeField, TimeTrigger } from '@/components/DateField';
 import { DurationField } from '@/components/DurationField';
 import { EditableNameList } from '@/components/EditableNameList';
 import { FileInput } from '@/components/FileInput';
@@ -65,6 +76,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { Chart, xOf, type ChartSeries } from '@/components/Chart';
 import { ChartFrame } from '@/components/ChartFrame';
 import { ChartLegend } from '@/components/ChartLegend';
+import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
 import { Scrubber } from '@/components/Scrubber';
 import { PhotoTile } from '@/components/PhotoTile';
@@ -111,6 +123,8 @@ import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { initFromFood, resetKcal, setField } from '@/features/foods/customFoodForm';
 import { TotalAmount } from '@/components/TotalAmount';
 import { WeekdayPicker } from '@/components/WeekdayPicker';
+import { StripDay, stripDayClass } from '@/components/StripDay';
+import { YearGrid } from '@/components/YearGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CheckboxRow } from '@/components/ChoiceRows';
@@ -140,7 +154,7 @@ import {
   TEUFEL_ICON_NAMES,
   type TeufelIconName,
 } from '@/lib/teufelIcons';
-import { setThemePref, useAppearance, type ThemePref } from '@/lib/appearance';
+import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /**
@@ -199,6 +213,40 @@ const DEMO_CHART = {
 const LONG_HINT = 'Nudeln mit Tomatensoße, Parmesan und Basilikum, dazu ein kleiner Salat. '
   .repeat(12)
   .trim();
+
+/** Invented marks of three weeks for the calendar pieces: within, over in three steps, training, both, nothing. */
+const CALENDAR_MARKS = new Map<string, StripMark>(
+  dateRange('2026-11-30', '2026-12-24').flatMap((d, i) => {
+    if (i % 9 === 8 || d === '2026-12-23') return [];
+    const food = i % 9 !== 5;
+    const training = i % 3 === 0 || !food;
+    const budgetKcal = 2200 + (training ? 300 : 0);
+    const eatenKcal = food ? Math.round(budgetKcal * [0.97, 0.82, 1.06, 0.9, 1.2, 0, 0.99, 1.45][i % 9]!) : 0;
+    const over = eatenKcal > budgetKcal;
+    return [
+      [
+        d,
+        {
+          food,
+          training,
+          verdict: food ? (over ? 'over' : 'ok') : null,
+          level: over ? overLevel(eatenKcal, budgetKcal) : null,
+          eatenKcal,
+          budgetKcal,
+          trainingKcal: training ? 300 : 0,
+        },
+      ],
+    ] as [string, StripMark][];
+  }),
+);
+const CALENDAR_YEAR = new Map(
+  ['2026-11', '2026-12'].map((m) => [m, new Map([...CALENDAR_MARKS].filter(([d]) => d.startsWith(m)))]),
+);
+const CALENDAR_WEEK = dateRange('2026-12-10', '2026-12-13').map((d) => ({
+  date: d,
+  weekday: WEEKDAYS_SHORT_DE[weekdayIndex(d)]!,
+  mark: CALENDAR_MARKS.get(d),
+}));
 
 function Piece({ name, use, children }: { name: string; use: string; children: ReactNode }) {
   return (
@@ -405,6 +453,9 @@ export function DesignPage() {
   const [tile, setTile] = useState<'teufel' | 'flamme' | 'blitz'>('teufel');
   const [plan, setPlan] = useState<MacroPlan>(() => planFromPreset('high_protein'));
   const [weekday, setWeekday] = useState(0);
+  const [calendarLook, setCalendarLook] = useState<WeekMarksPref>('dots');
+  const [calendarDay, setCalendarDay] = useState('2026-12-17');
+  const [calendarMonth, setCalendarMonth] = useState('2026-11');
   const [search, setSearch] = useState('');
   const [photo, setPhoto] = useState(0);
   const [scope, setScope] = useState<Scope>('frequent');
@@ -507,16 +558,6 @@ export function DesignPage() {
         </Piece>
         <Piece name="TimeField step" use="eine Uhrzeit; step in Sekunden (hier 5 Min.)">
           <TimeField label="Uhrzeit" step={300} value={time} onChange={(v) => v && setTime(v)} />
-        </Piece>
-        <Piece name="DateTrigger" use="ein Datum hinter einem Titel (nur die Kopfzeile des Tagebuchs)">
-          <DateTrigger
-            label="Datum wählen"
-            value={date}
-            onChange={setDate}
-            className="relative inline-flex h-8 cursor-pointer items-center font-semibold"
-          >
-            {fmtDayLong(date)}
-          </DateTrigger>
         </Piece>
         <Piece
           name="TimeTrigger"
@@ -809,6 +850,68 @@ export function DesignPage() {
             onChange={setWeekday}
             sub={(i) => fmt0(i < 5 ? 2300 : 2600)}
           />
+        </Piece>
+      </Section>
+
+      <Section title="Kalender">
+        <Piece name="StripDay" use="ein Tag der Wochenleiste und des Kalenders, die eine Zeichnung">
+          <div className="grid grid-cols-7">
+            {CALENDAR_WEEK.map(({ weekday, date: d, mark }) => (
+              <span
+                key={d}
+                className={stripDayClass({ mark, selected: false, today: false, variant: calendarLook })}
+              >
+                <StripDay
+                  weekday={weekday}
+                  day={parseISODate(d).getDate()}
+                  mark={mark}
+                  selected={false}
+                  variant={calendarLook}
+                />
+              </span>
+            ))}
+          </div>
+        </Piece>
+        <Piece
+          name="MonthGrid"
+          use="die Tage eines Monats (nur im Kalender des Tagebuchs), MonthWeekdays darüber"
+        >
+          <RangeSwitch
+            label="Darstellung der Tage"
+            value={calendarLook}
+            onChange={setCalendarLook}
+            options={[
+              { value: 'dots', label: 'Punkte' },
+              { value: 'ringArc', label: 'Ring' },
+              { value: 'field', label: 'Feld' },
+              { value: 'fieldFrame', label: 'Rahmen' },
+            ]}
+            className="mb-4"
+          />
+          <div className="-mx-4">
+            <MonthWeekdays />
+            <MonthGrid
+              month="2026-12"
+              marks={CALENDAR_MARKS}
+              selected={calendarDay}
+              today="2026-12-22"
+              variant={calendarLook}
+              onPick={setCalendarDay}
+            />
+          </div>
+        </Piece>
+        <Piece name="YearGrid" use="die Monate eines Jahres als kleine Bilder (nur unter „Jahre“)">
+          <div className="-mx-4">
+            <YearGrid
+              year={2026}
+              marks={CALENDAR_YEAR}
+              selected={calendarMonth}
+              today="2026-12-22"
+              first="2026-11-30"
+              variant={calendarLook}
+              onPick={setCalendarMonth}
+            />
+          </div>
         </Piece>
       </Section>
 

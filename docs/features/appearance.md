@@ -24,7 +24,7 @@ Paths are relative to `apps/web/src` unless they start with `apps/` or `docs/`.
   fat (`features/diary/MacroSummary.tsx`: a plain line, or a dot in the macro colour before each grey number and a 4 px
   energy split bar under the line).
 - Below it "Kalenderwoche" / "Letzte Tage" (`WeekStripPref`, with a preview of the seven days) and the six looks of the
-  week strip as a `ChoiceList` with an example week each (`preview`, `WeekMarksPref`). The looks are described in
+  week strip as a `ChoiceList` with an example week each (`preview`, `WeekMarksPref`); the calendar uses the same look. The looks are described in
   [`diary.md`](diary.md), "Week strip".
 - `/more` names each choice only when it is not the default.
 

@@ -1,10 +1,7 @@
 import {
   latestPortions,
-  isStepsEntry,
   isStraySteps,
-  dateRange,
   SETTINGS_ID,
-  stripMark,
   summarizeDay,
   trainingWeight,
   weightForDay,
@@ -22,9 +19,11 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
+import { marksOf } from '@/hooks/calendarData';
 import { CLIPBOARD_TTL_MS, pruneClipboard, readClipboard, type AnyClipboard } from '@/db/clipboard';
 import { readDay, readMealChoice, type DiaryDayMeal, type MealChoice } from '@/db/diaryMeals';
 import { resolveFlowMeal } from '@/lib/logFlow';
+import { readDaySums } from '@/db/calendar';
 import { openPastDays } from '@/db/notes';
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { nextDayStart, subscribeDayStart, today as todayOf } from '@/lib/day';
@@ -186,35 +185,18 @@ export function useDaySummary(date: ISODate): DaySummary | undefined {
 
 /**
  * What the week strip draws for each day in [from, to]: food, training (steps alone are none) and
- * whether the day kept its budget (`stripMark`). One live query for entries and trainings.
+ * whether the day kept its budget (`stripMark`); a day without anything has no mark. One live query for
+ * entries and trainings, the same reading and the same marks as the calendar (`calendarData.ts`).
  */
-export function useStripMarks(from: ISODate, to: ISODate): Map<ISODate, StripMark> | undefined {
+export function useStripMarks(from: ISODate, to: ISODate): ReadonlyMap<ISODate, StripMark> | undefined {
   const db = useDb();
   const goals = useGoals();
   const settings = useSettings();
-  const lists = useLiveQuery(async () => {
-    const [entries, exercises] = await Promise.all([
-      db.foodEntries
-        .where('date')
-        .between(from, to, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-      db.exerciseEntries
-        .where('date')
-        .between(from, to, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-    ]);
-    return { entries, exercises };
-  }, [db, from, to]);
-  if (!lists || !goals || !settings) return undefined;
-  const marks = new Map<ISODate, StripMark>();
-  for (const date of dateRange(from, to)) {
-    const summary = summarizeDay({ date, ...lists, goals, settings });
-    const training = lists.exercises.some((e) => e.date === date && !isStepsEntry(e));
-    marks.set(date, stripMark(summary, training));
-  }
-  return marks;
+  const sums = useLiveQuery(() => readDaySums(db, from, to), [db, from, to]);
+  return useMemo(
+    () => (sums && goals && settings ? marksOf(sums, goals, settings) : undefined),
+    [sums, goals, settings],
+  );
 }
 
 /**

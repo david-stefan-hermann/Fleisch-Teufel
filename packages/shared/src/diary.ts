@@ -1,6 +1,6 @@
 import type { ISODate } from './dates.js';
 import { isStepsEntry, isStraySteps } from './exercise.js';
-import { targetsForDate, type ResolvedTargets } from './goals.js';
+import { kcalGoalForDate, targetsForDate, type ResolvedTargets } from './goals.js';
 import { MICRO_NUTRIENTS, N, type NutrientMap } from './nutrients.js';
 import { get, multiplyNutrients, round, scaleNutrients, sumNutrients } from './nutrition.js';
 import type { ExerciseEntry, FoodEntry, Goal, MealItem, Settings } from './schemas.js';
@@ -230,11 +230,17 @@ export function summarizeDay(params: {
   };
 }
 
+/** The part of a `DaySummary` the mark of a day needs (`stripMark`). */
+export type StripSummary = Pick<
+  DaySummary,
+  'entryCount' | 'budgetKcal' | 'remainingKcal' | 'exerciseKcal' | 'stepsKcal'
+> & { targets: Pick<ResolvedTargets, 'goalId'> };
+
 /**
  * Whether a day kept its kcal budget, as the calorie card says it (over once `remainingKcal < 0`, no
  * tolerance). No verdict without a food entry or without a goal valid for the day.
  */
-export function dayVerdict(summary: DaySummary): 'ok' | 'over' | null {
+export function dayVerdict(summary: StripSummary): 'ok' | 'over' | null {
   if (summary.entryCount === 0 || summary.targets.goalId === null) return null;
   return summary.remainingKcal < 0 ? 'over' : 'ok';
 }
@@ -263,7 +269,7 @@ export interface StripMark {
 }
 
 /** `hasTraining`: a live training that is not steps. */
-export function stripMark(summary: DaySummary, hasTraining: boolean): StripMark {
+export function stripMark(summary: StripSummary, hasTraining: boolean): StripMark {
   const verdict = dayVerdict(summary);
   const eatenKcal = summary.budgetKcal - summary.remainingKcal;
   return {
@@ -275,6 +281,74 @@ export function stripMark(summary: DaySummary, hasTraining: boolean): StripMark 
     budgetKcal: summary.budgetKcal,
     trainingKcal: summary.exerciseKcal - summary.stepsKcal,
   };
+}
+
+/** What a day's food entries and trainings add up to, as far as its mark needs it (goals come later). */
+export interface DaySums {
+  entryCount: number;
+  eatenKcal: number;
+  /** All trainings, steps included. */
+  exerciseKcal: number;
+  stepsKcal: number;
+  /** A live training that is not steps. */
+  training: boolean;
+}
+
+/**
+ * The sums of every day that has a live entry or training, in one pass over the lists: the week strip and
+ * the calendar read many days at once, and a calendar keeps these few numbers instead of the entries.
+ */
+export function daySums(
+  entries: readonly FoodEntry[],
+  exercises: readonly ExerciseEntry[],
+): Map<ISODate, DaySums> {
+  const days = new Map<ISODate, DaySums>();
+  const of = (date: ISODate) => {
+    let day = days.get(date);
+    if (!day) {
+      day = { entryCount: 0, eatenKcal: 0, exerciseKcal: 0, stepsKcal: 0, training: false };
+      days.set(date, day);
+    }
+    return day;
+  };
+  for (const e of entries) {
+    if (e.deleted) continue;
+    const day = of(e.date);
+    day.entryCount++;
+    day.eatenKcal += get(e.nutrients, N.kcal);
+  }
+  for (const e of exercises) {
+    if (e.deleted || isStraySteps(e)) continue;
+    const day = of(e.date);
+    day.exerciseKcal += e.kcal;
+    if (isStepsEntry(e)) day.stepsKcal += e.kcal;
+    else day.training = true;
+  }
+  return days;
+}
+
+/** The mark of a day from its sums: the same numbers `summarizeDay` gives, without the micronutrients. */
+export function stripMarkOf(
+  date: ISODate,
+  sums: DaySums,
+  goals: readonly Goal[],
+  settings: Parameters<typeof summarizeDay>[0]['settings'],
+): StripMark {
+  const goal = kcalGoalForDate(goals, date);
+  const exerciseKcal = round(sums.exerciseKcal, 0);
+  const stepsKcal = round(sums.stepsKcal, 0);
+  const budgetKcal = goal.kcal + creditedTrainingKcal(exerciseKcal, stepsKcal, creditOf(settings));
+  return stripMark(
+    {
+      targets: { goalId: goal.goalId },
+      entryCount: sums.entryCount,
+      budgetKcal,
+      remainingKcal: round(budgetKcal - round(sums.eatenKcal, 4), 0),
+      exerciseKcal,
+      stepsKcal,
+    },
+    sums.training,
+  );
 }
 
 /** Status of a micronutrient against its target (for coloring). */

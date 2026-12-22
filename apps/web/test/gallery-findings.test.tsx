@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopyField } from '@/components/CopyField';
 import { PhotoStrip } from '@/components/PhotoStrip';
-import { DateTrigger, TimeTrigger } from '@/components/DateField';
+import { TimeTrigger } from '@/components/DateField';
 import { InlineTarget } from '@/components/tappable';
 import { copyText } from '@/lib/copyText';
 
@@ -101,15 +101,8 @@ describe('InlineTarget: the pressed state is its one sign', () => {
     expect(link.className).toContain('active:bg-accent');
   });
 
-  it('gives the diary date and the meal time no arrow either', () => {
-    const { container } = render(
-      <>
-        <DateTrigger label="Datum wählen" value="2026-12-19" onChange={() => {}}>
-          Heute
-        </DateTrigger>
-        <TimeTrigger label="Zeit" value="12:30" onCommit={() => {}} />
-      </>,
-    );
+  it('gives the meal time no arrow either', () => {
+    const { container } = render(<TimeTrigger label="Zeit" value="12:30" onCommit={() => {}} />);
     expect(container.querySelector('label svg')).toBeNull();
   });
 });

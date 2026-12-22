@@ -90,8 +90,7 @@ test('neighbouring head icons take their own taps, also 1 px beside their border
 });
 
 /**
- * The keyboard focus mark of the diary's date (a control over a native date field; iOS also shows it after a
- * tap): whole on all four sides inside every clipping ancestor (the title's box clips only sideways and keeps
+ * The keyboard focus mark of the diary's date (the link to the calendar): whole on all four sides inside every clipping ancestor (the title's box clips only sideways and keeps
  * room for the 3 px mark), the title stays where it was (its text starts 20 px from the edge: 8 px of the head,
  * the 8 px spacer of a head without a back button, 4 px gap), a title too long for its line is cut with an ellipsis,
  * and the mark never reaches the head icons. The widest, a phone, and a width far under the narrowest phone.
@@ -105,12 +104,12 @@ test('the focus mark of the diary date is whole and the title stays put, also lo
     await page.setViewportSize({ width, height: 700 });
     for (const url of [`/?date=${today}`, '/?date=2026-09-30']) {
       await page.goto(url);
-      const date = page.getByLabel('Datum wählen');
+      const date = page.getByRole('heading', { level: 1 }).getByRole('link', { name: /, Kalender$/ });
       await expect(date).toBeAttached();
       const name = `${width} px, ${url}`;
       expect(await focusRingViolations(page, date, name)).toEqual([]);
       const { text, cluster } = await page.evaluate(() => {
-        const span = document.querySelector('h1 label > span')!;
+        const span = document.querySelector('h1 a > span')!;
         const icons = document.querySelector('header [data-head-cluster]')!;
         return {
           text: { left: span.getBoundingClientRect().left, cut: span.scrollWidth > span.clientWidth },

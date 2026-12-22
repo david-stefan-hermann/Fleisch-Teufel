@@ -631,7 +631,7 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await expect(page.getByRole('button', { name: '3 Aktivitäten · 1 Std. 30 Min. von Zirkel' })).toBeVisible();
 });
 
-test('swipe to delete a diary entry with undo, date picker on the title', async ({ page }) => {
+test('swipe to delete a diary entry with undo, the date opens the calendar', async ({ page }) => {
   await register(page);
   await page.goto('/photo?form=1&meal=0');
   await page.getByLabel('Was hast du gegessen?').fill('Croissant');
@@ -648,16 +648,10 @@ test('swipe to delete a diary entry with undo, date picker on the title', async 
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByText('Croissant', { exact: true })).toBeVisible();
 
-  // No separate calendar button any more; the date input lies over the "Heute" label.
-  await expect(page.getByRole('button', { name: 'Datum wählen' })).toHaveCount(0);
-  const input = page.getByLabel('Datum wählen');
-  const label = (await page.getByRole('heading', { level: 1 }).getByText('Heute').boundingBox())!;
-  const box = (await input.boundingBox())!;
-  expect(box.x).toBeLessThanOrEqual(label.x);
-  expect(box.x + box.width).toBeGreaterThanOrEqual(label.x + label.width);
-  await input.fill('2026-01-15');
-  await expect(page).toHaveURL(/date=2026-01-15/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('15');
+  // No separate calendar button and no date field: the date itself opens the calendar (calendar.spec.ts).
+  await expect(page.locator('header input')).toHaveCount(0);
+  await page.getByRole('link', { name: /^Heute\b.*Kalender$/ }).click();
+  await expect(page).toHaveURL(/\/calendar(\?|$)/);
 });
 
 test('add menu: weight, food (highlighted, middle), training; the food page leads to form and search', async ({

@@ -75,7 +75,8 @@ the area file named above each group.
 ### Inputs and choices: [`design-system/inputs.md`](design-system/inputs.md)
 
 - A date: `DateField`
-- A date behind a title: `DateTrigger`
+- The days of a month and the months of a year (the diary's calendar only): `MonthGrid`, `MonthWeekdays`, `YearGrid`
+- One day with what it holds (week strip, calendar): `StripDay`
 - A time of day: `TimeField`, `TimeTrigger`
 - A duration in minutes: `DurationField`
 - A span in days: `NumberField`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uniformWeek } from '../src/goals.js';
-import { dayVerdict, overLevel, stripMark, summarizeDay } from '../src/diary.js';
+import { daySums, dayVerdict, overLevel, stripMark, stripMarkOf, summarizeDay } from '../src/diary.js';
 import type { ExerciseEntry, FoodEntry, Goal } from '../src/schemas.js';
 
 const DATE = '2026-10-07';
@@ -131,5 +131,41 @@ describe('strip mark', () => {
       true,
     );
     expect(m).toMatchObject({ verdict: 'over', level: 1, budgetKcal: 2000, trainingKcal: 300 });
+  });
+});
+
+describe('sums of many days', () => {
+  const settingsOf = (exercise: boolean, step: boolean) => ({
+    addExerciseCalories: exercise,
+    addStepsCalories: step,
+  });
+
+  it('gives every day the mark summarizeDay gives', () => {
+    const dates = ['2026-10-05', '2026-10-06', DATE, '2026-10-08'];
+    // Fractions, so a rounding in another order would show.
+    const entries = dates.flatMap((date, i) =>
+      [333.33333, 812.44446, 900.5 + i * 90].map((kcal) => ({ ...food(kcal), id: `${date}-${kcal}`, date })),
+    );
+    const exercises = [
+      { ...training(280.4), date: dates[0]! },
+      { ...training(99.6), date: dates[2]! },
+      steps(210.5),
+    ];
+    const deleted = [{ ...food(5000), deleted: true }];
+    for (const settings of [settingsOf(true, true), settingsOf(false, true), settingsOf(true, false)])
+      for (const goals of [[goal], []]) {
+        const sums = daySums([...entries, ...deleted], exercises);
+        for (const date of dates) {
+          const summary = summarizeDay({ date, entries, exercises, goals, settings });
+          const trained = exercises.some((e) => e.date === date && e.typeKey !== 'steps');
+          expect(stripMarkOf(date, sums.get(date)!, goals, settings)).toEqual(stripMark(summary, trained));
+        }
+      }
+  });
+
+  it('knows only days with a live record; steps alone are no training', () => {
+    const sums = daySums([{ ...food(100), deleted: true }], [steps(200)]);
+    expect([...sums.keys()]).toEqual([DATE]);
+    expect(sums.get(DATE)).toMatchObject({ entryCount: 0, training: false, stepsKcal: 200 });
   });
 });

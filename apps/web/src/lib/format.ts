@@ -69,6 +69,12 @@ export const fmtDate = (d: ISODate) => dateNumeric.format(parseISODate(d));
 /** Calendar date of a timestamp (e.g. when a record was deleted). */
 export const fmtDateOf = (ms: number) => dateNumeric.format(new Date(ms));
 export const fmtMonth = (d: ISODate) => monthYear.format(parseISODate(d));
+const monthLong = new Intl.DateTimeFormat('de-DE', { month: 'long' });
+/** "Dezember". */
+export const fmtMonthName = (d: ISODate) => monthLong.format(parseISODate(d));
+const monthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
+/** "Dez" (under a picture of the month). */
+export const fmtMonthShort = (d: ISODate) => monthShort.format(parseISODate(d));
 export const fmtTime = (ms: number) => timeShort.format(new Date(ms));
 
 /** "Heute", "Gestern", "Morgen" or the long date. */

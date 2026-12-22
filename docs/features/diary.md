@@ -15,7 +15,7 @@ The diary header reads: cloud (`SyncIndicator`, a sign, [`app-shell.md`](app-she
 is copied, the clipboard group behind a separator (overline "Kopiert", the name, kcal and parts; "Als Meal speichern"
 for groups and meals, `saveMealFromItems`; "Als Training speichern" for a copied package or several copied trainings,
 not for one free training; the red "Zwischenablage leeren" with undo, last). The diary header has no day
-arrows (days change in the week strip); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
+arrows (days change in the week strip, further ones in the calendar the date opens, see "Calendar"); E2E specs move days with `shiftDay` (`apps/web/e2e/days.ts`).
 
 ## Calorie card
 
@@ -223,7 +223,7 @@ Plan [`../plans/2026-11-feedback-runde-12-umsetzung.md`](../plans/2026-11-feedba
 - Each day shows food, training and whether it kept the budget. `useStripMarks` (one live query) builds a
   `StripMark` per day with shared `stripMark`/`dayVerdict` (over once `remainingKcal < 0`; no verdict without a food
   entry or without a goal for the day) and `overLevel` (`OVER_NEAR` 10 %, `OVER_FAR` 25 %).
-- `StripDay` (`features/diary/StripDay.tsx`) is the one place that draws a day, for the strip and for the example
+- `StripDay` (`components/StripDay.tsx`) is the one place that draws a day, for the strip, the calendar and the example
   weeks of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (no verdict), `ring`, `ringArc` (default:
   ring plus a blue outer arc ending at 12 o'clock, its length the day's training kcal against the budget), `field`,
   `fieldFrame`, `fieldFoot`.
@@ -238,6 +238,31 @@ Plan [`../plans/2026-11-feedback-runde-12-umsetzung.md`](../plans/2026-11-feedba
   Ziel" / "über dem Ziel". Day links match their search exactly (`activeOptions.exact`), so only the selected one is
   current.
 - `--exercise` (blue) is the training colour everywhere, lighter and more cyan than `--protein`.
+
+## Calendar
+
+Concept [`../plans/2026-12-kalenderansicht.md`](../plans/2026-12-kalenderansicht.md) (variant A), mockup beside it.
+Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearGrid.tsx`, `lib/calendar.ts`,
+`db/calendar.ts`, `hooks/calendarData.ts`.
+
+- The date in the diary head is a link to `/calendar?date=`: all months below each other, one card each, the weekdays in
+  the head. It opens at the month of the shown day, which ends at the lower edge. The year in the head opens
+  `/calendar/years?date=&month=` ("Jahre"), at the month the months stood on; a tap on a month goes back to it.
+- Range (`calendarYears`): whole years, two back and two ahead of the current one, also empty ones; further back to
+  the first food entry or training (`firstMarkedDay`; steps and weights draw nothing). An address outside extends it.
+- A day looks as in the strip: same `StripDay`, look, label, no mark for closed days, days ahead like empty ones. The
+  shown day is filled, today is red, on a tinted field circled. "Jahre" has one dot a day: green, red, blue for training
+  alone, grey for food without a goal; in `dots` red means food.
+- "Heute" in both heads goes to today and is pale while today is on the screen (on the months its row, under "Jahre"
+  its month). It leaves neither the page nor changes the shown day.
+- History: a day replaces the calendar, so back leads to the day shown before; the shown day only closes it. Escape
+  and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts`).
+- Data: `readDaySums` gives sums per day (`daySums`), `stripMarkOf` the mark, for strip and calendar alike.
+  `useMonthMarks` runs one live query per month, only for months near the view, and keeps the sums in memory while
+  the app runs. Never a query per day, never the whole range.
+- Every month has its card and final height from the start (rows times 48 px); only those within one screen of the view
+  hold days. Keep the heights a function of the dates: WebKit has no scroll anchoring. Each card is `isolate`: over the
+  fixed page pattern WebKit would give every positioned box a layer of its own (half a second per month mounted).
 
 ## Complete days and "Tag abschließen"
 

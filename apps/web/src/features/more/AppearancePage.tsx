@@ -21,7 +21,7 @@ import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { RowTitle } from '@/components/RowTitle';
 import { MacroSummary } from '@/features/diary/MacroSummary';
-import { StripDay, stripDayClass } from '@/features/diary/StripDay';
+import { StripDay, stripDayClass } from '@/components/StripDay';
 import { stripDays } from '@/features/diary/stripDays';
 import { useToday } from '@/hooks/data';
 import {

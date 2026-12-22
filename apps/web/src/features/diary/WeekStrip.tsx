@@ -7,7 +7,7 @@ import { useStripMarks } from '@/hooks/data';
 import { useAppearance } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 import { stripDays } from './stripDays';
-import { StripDay, stripDayClass, stripDayData, stripDayLabel, stripDayTinted } from './StripDay';
+import { StripDay, stripDayClass, stripDayData, stripDayLabel, stripDayTinted } from '@/components/StripDay';
 
 const DAY_NAME = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 

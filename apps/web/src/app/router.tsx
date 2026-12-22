@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { AddSheetProvider } from '@/components/AddSheet';
 import { TabBar } from '@/components/TabBar';
 import { ViewportVars } from '@/hooks/useVisualViewport';
+import { isMonth } from '@/lib/calendar';
 import { today } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { intoParam, trainingIntoParam } from '@/lib/into';
@@ -21,6 +22,8 @@ import { dmParam } from '@/lib/meals';
 import { useSessionContext } from './session';
 import { AppBanners } from './AppBanners';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { CalendarPage } from '@/features/diary/calendar/CalendarPage';
+import { YearsPage } from '@/features/diary/calendar/YearsPage';
 import { DiaryPage } from '@/features/diary/DiaryPage';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
@@ -134,6 +137,18 @@ const r = <P extends string>(path: P) => ({ getParentRoute: () => authed, path }
 
 export const routes = {
   diary: createRoute({ ...r('/'), validateSearch: validateDate, component: DiaryPage }),
+  // The diary's calendar, opened by the date in its head; `date`: the day the diary shows (missing = today).
+  calendar: createRoute({ ...r('/calendar'), validateSearch: validateDate, component: CalendarPage }),
+  // Its years as pictures; `month`: where the months stood.
+  calendarYears: createRoute({
+    ...r('/calendar/years'),
+    validateSearch: (s: Record<string, unknown>): DateSearch & { month?: string } =>
+      clean({
+        date: dateParam(s.date),
+        month: typeof s.month === 'string' && isMonth(s.month) ? s.month : undefined,
+      }),
+    component: YearsPage,
+  }),
   add: createRoute({
     ...r('/add'),
     validateSearch: (

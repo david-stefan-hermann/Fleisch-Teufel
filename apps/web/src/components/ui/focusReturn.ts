@@ -16,6 +16,8 @@ let pressed: HTMLElement | null = null;
 let blurred: HTMLElement | null = null;
 /** Whether the last input was a finger or the mouse (a pointer press) rather than a key. */
 let pointerLast = false;
+/** Whether it was a key (neither right after a page load). */
+let keyLast = false;
 let listening = false;
 
 function listen() {
@@ -27,6 +29,7 @@ function listen() {
       const target = event.target instanceof Element ? event.target.closest(TAPPABLE) : null;
       pressed = target instanceof HTMLElement ? menuTrigger(target) : null;
       pointerLast = true;
+      keyLast = false;
     },
     true,
   );
@@ -42,11 +45,15 @@ function listen() {
     () => {
       pressed = null;
       pointerLast = false;
+      keyLast = true;
     },
     true,
   );
 }
 listen();
+
+/** Whether a key led here, not a finger, the mouse or an address: a new page then puts the focus where the keyboard goes on. */
+export const ledByKey = () => keyLast;
 
 /** For an item of a menu it is the button of that menu: the item is gone later. */
 function menuTrigger(el: HTMLElement): HTMLElement {

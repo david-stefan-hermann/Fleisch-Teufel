@@ -11,13 +11,27 @@ its lookup table for this area: what to use, how, and what never to use instead.
 `DateField` (`components/DateField.tsx`): native field, visible, label above; `max` is today unless given (`null`
 for planned days); `clearable` for optional dates
 
-**Never:** wheels, a calendar of our own, a field hidden behind a button, three separate fields
+**Never:** wheels, a calendar of our own, a field hidden behind a button, three separate fields. One exception to the
+calendar, approved by the owner on 2026-12-22 for the diary's calendar (`/calendar`, `/calendar/years`) alone: it
+shows what the days hold, a form only asks for a date. Date fields in forms stay the platform's own.
 
-### A date behind a title
+### The days of a month and the months of a year (the diary's calendar only)
 
-`DateTrigger` (same file; the diary header only; carries its own look)
+`MonthGrid` (`components/MonthGrid.tsx`): the days of one month, Monday first, 48 px rows, each day a `StripDay` in the
+look chosen under Mehr → Aussehen; edge to edge in a `Section`, `MonthWeekdays` (same file) once above all months.
+`YearGrid` (`components/YearGrid.tsx`): the twelve months of a year as pictures, one dot a day, the chosen month with
+area and ring like every choice. Both are one tab stop with arrow keys and hand a step over their end to `onLeave`. The
+page takes `--calendar-side` as its side space: 16 px, less under 342 px, so a day is 44 px wide from 320 px on
 
-**Never:** a raw `<input type="date">`
+**Never:** in a form or a dialog, as a date field, with another drawing of a day
+
+### One day with what it holds (week strip, calendar)
+
+`StripDay` (`components/StripDay.tsx`) with `stripDayClass`, `stripDayData`, `stripDayLabel`: the one drawing of a day
+in all six looks. The week strip gives it the `weekday`; in the calendar it lies inside the cell (`inCell`) and marks
+`today` on a tinted field with a circle
+
+**Never:** a second drawing of a day, a mark the strip does not have
 
 ### A time of day
 

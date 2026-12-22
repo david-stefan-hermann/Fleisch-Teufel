@@ -595,6 +595,8 @@ async function measureRendered(
  * (`MEASURED`) is measured on the screen and counts only when the rendered text misses its ratio. The
  * page pattern (`.page-pattern`, a masked layer under the page) is hidden while axe measures (axe cannot
  * read a ground through it) and shows again for the pixel measurement, which sees the page as drawn.
+ * The days of a calendar (`MonthGrid`) and the weekday names over them are measured once per look: hundreds of
+ * cells of the same classes would give the same pixels again and take minutes.
  * The label of a disabled control (`SwitchRow disabled`, `CheckboxRow disabled`: the whole row pales)
  * is an inactive component, which WCAG 1.4.3 leaves out; axe knows that only for native inputs.
  */
@@ -626,28 +628,47 @@ export async function contrastViolations(page: Page, within?: string): Promise<s
       if (!(await inactive(n.target)))
         violations.push(`${n.target.join(' ')}: ${n.failureSummary?.split('\n').slice(-1)[0] ?? ''}`);
   const undecided: string[] = [];
+  const incomplete = result.incomplete.filter((r) => r.id === 'color-contrast').flatMap((r) => r.nodes);
+  /** Per calendar day or weekday name (selector) the classes from its cell down: all its paint depends on. */
+  const looks = new Map(
+    await page.evaluate(
+      (selectors) =>
+        selectors.flatMap((sel): [string, string][] => {
+          const el = document.querySelector(sel);
+          const cell = el?.closest('[role=grid] [data-date], [data-weekdays] > *');
+          if (!el || !cell) return [];
+          const classes = [cell, ...cell.querySelectorAll('*')].map((e) => e.getAttribute('class') ?? '');
+          return [[sel, [el.className, ...classes].join('|')]];
+        }),
+      incomplete.flatMap((n) =>
+        n.target.length === 1 && typeof n.target[0] === 'string' ? [n.target[0]] : [],
+      ),
+    ),
+  );
+  const measuredLooks = new Set<string>();
   // Measuring scrolls a text into view; the checks after this one see the page as it was.
   const scroll = await page.evaluate(() => [window.scrollX, window.scrollY] as const);
-  for (const v of result.incomplete.filter((r) => r.id === 'color-contrast')) {
-    for (const n of v.nodes) {
-      const data = [...n.any, ...n.all, ...n.none].find((c) => c.id === 'color-contrast')?.data as
-        { messageKey?: string } | undefined;
-      const key = data?.messageKey ?? 'default';
-      if (GEOMETRY_ONLY.has(key) || (await inactive(n.target))) continue;
-      const target = n.target.join(' ');
-      const selector = n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null;
-      if (MEASURED.has(key) && selector) {
-        const m = await measureRendered(page, selector);
-        if (typeof m !== 'string' && m.ratio >= m.needed) continue;
-        const how =
-          typeof m === 'string'
-            ? `not measurable: ${m}`
-            : `rendered ${m.ratio.toFixed(2)}:1 (needs ${m.needed}:1)`;
-        undecided.push(`${target}: undecided (${key}), ${how}`);
-        continue;
-      }
-      undecided.push(`${target}: undecided (${key})`);
+  for (const n of incomplete) {
+    const look = looks.get(n.target.join(' '));
+    if (look && measuredLooks.has(look)) continue;
+    if (look) measuredLooks.add(look);
+    const data = [...n.any, ...n.all, ...n.none].find((c) => c.id === 'color-contrast')?.data as
+      { messageKey?: string } | undefined;
+    const key = data?.messageKey ?? 'default';
+    if (GEOMETRY_ONLY.has(key) || (await inactive(n.target))) continue;
+    const target = n.target.join(' ');
+    const selector = n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null;
+    if (MEASURED.has(key) && selector) {
+      const m = await measureRendered(page, selector);
+      if (typeof m !== 'string' && m.ratio >= m.needed) continue;
+      const how =
+        typeof m === 'string'
+          ? `not measurable: ${m}`
+          : `rendered ${m.ratio.toFixed(2)}:1 (needs ${m.needed}:1)`;
+      undecided.push(`${target}: undecided (${key}), ${how}`);
+      continue;
     }
+    undecided.push(`${target}: undecided (${key})`);
   }
   await page.evaluate(([x, y]) => window.scrollTo(x, y), scroll);
   return [...violations, ...undecided];

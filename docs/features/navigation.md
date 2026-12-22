@@ -19,6 +19,9 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
   position) and sets it once the day is loaded (the router restores too early, on the skeletons). The rows a flow
   just logged (`focus`: entry ids, `pending:<localId>`, else the meal) are scrolled into view only when they are not
   on the screen (`data-row`, `data-rows`, `data-meal` anchors).
+- The calendar (`/calendar`, opened by the diary's date) is replaced by the day picked in it, so back from that day
+  leads to the diary before, never into the calendar; "Jahre" goes back to the months ([`diary.md`](diary.md),
+  "Calendar").
 - Report choices navigate with `resetScroll: false`.
 
 ## Editing from where you log

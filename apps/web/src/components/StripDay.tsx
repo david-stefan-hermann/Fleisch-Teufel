@@ -3,9 +3,10 @@ import type { WeekMarksPref } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 
 /**
- * One day of the week strip as it is drawn (mockups `2026-11-wochenleiste-tagesurteil-mockup.html` v2 for
+ * One day of the week strip and of the calendar (`MonthGrid`) as it is drawn (mockups `2026-11-wochenleiste-tagesurteil-mockup.html` v2 for
  * the shapes, `2026-11-wochenleiste-farben-mockup.html` K5 for the colors): the diary's strip renders
- * its links with it, Mehr → Aussehen its example weeks. `dots` is the look before the verdict: a red
+ * its links with it, the calendar its days (without the weekday, which stands above the months), Mehr → Aussehen
+ * its example weeks. `dots` is the look before the verdict: a red
  * dot for food, a blue one for training. The others say whether the day kept its budget: a ring
  * around the number (`ring`, `ringArc`) or the tint of the cell (`field`, `fieldFrame`, `fieldFoot`),
  * green within. Over the budget the ring turns light red and carries an arc from 12 o'clock as long as
@@ -46,16 +47,20 @@ export function stripDayClass({
   selected,
   today,
   variant,
+  inCell = false,
 }: {
   mark: StripMark | undefined;
   selected: boolean;
   today: boolean;
   variant: WeekMarksPref;
+  /** A day of the calendar: the drawing lies inside its cell, which is the control, and leaves room for its focus ring. */
+  inCell?: boolean;
 }): string {
   const verdict = verdictOf(mark, variant);
   const field = isField(variant) && !selected && verdict;
   return cn(
-    'relative flex h-14 flex-col items-center justify-center overflow-hidden rounded-lg text-xs',
+    'flex flex-col items-center justify-center overflow-hidden rounded-lg text-xs',
+    inCell ? 'absolute inset-px group-focus-visible:inset-0.75' : 'relative h-14',
     selected && 'bg-primary text-primary-foreground',
     !selected && today && 'font-semibold',
     // Red today text reads on the ground only: on a tinted field today stays bold in the text colour.
@@ -92,21 +97,29 @@ export function stripDayLabel(dayName: string, mark: StripMark | undefined, vari
     .join(', ');
 }
 
-/** The content of a day cell: weekday, number, ring, dots, frame and foot. All of it is a picture. */
+/**
+ * The content of a day cell: weekday, number, ring, dots, frame and foot. All of it is a picture. Without
+ * `weekday` (the calendar) nothing but the number is left to mark `today` on a tinted field, where red text
+ * would not read: a circle around it does.
+ */
 export function StripDay({
   weekday,
   day,
   mark,
   selected,
+  today = false,
   variant,
 }: {
-  weekday: string;
+  weekday?: string;
   day: number;
   mark: StripMark | undefined;
   selected: boolean;
+  /** Only read without a `weekday`. */
+  today?: boolean;
   variant: WeekMarksPref;
 }) {
   const verdict = verdictOf(mark, variant);
+  const circled = !weekday && today && !selected && isField(variant) && !!verdict;
   const ringed = variant === 'ring' || variant === 'ringArc';
   const food = !!mark?.food;
   const training = !!mark?.training;
@@ -115,9 +128,11 @@ export function StripDay({
   const trainingDot = training && (variant === 'dots' || variant === 'ring' || variant === 'field');
   return (
     <>
-      <span aria-hidden className={cn(ringed && 'leading-4')}>
-        {weekday}
-      </span>
+      {weekday && (
+        <span aria-hidden className={cn(ringed && 'leading-4')}>
+          {weekday}
+        </span>
+      )}
       {ringed ? (
         <DayRing day={day} mark={mark} selected={selected} arc={variant === 'ringArc'} verdict={verdict} />
       ) : (
@@ -125,6 +140,7 @@ export function StripDay({
           aria-hidden
           className={cn(
             'tabular text-base font-semibold',
+            circled && 'grid size-7 place-items-center rounded-full border-2 border-current leading-none',
             // The darkest red field (`--strip-over-3`) keeps the text colour: the red number would not read.
             variant === 'field' &&
               verdict === 'over' &&

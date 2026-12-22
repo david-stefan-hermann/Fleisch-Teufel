@@ -21,7 +21,7 @@ const TAPPABLE = [
 const DATE_TIME = [
   {
     selector: 'JSXAttribute[name.name="type"][value.value=/^(date|time|datetime-local|month|week)$/]',
-    message: 'Use DateField, TimeField or DateTrigger from components/DateField.',
+    message: 'Use DateField or TimeField from components/DateField.',
   },
 ];
 

@@ -176,53 +176,8 @@ export function TimeField({
 }
 
 /**
- * A date picker behind a piece of text (the diary's title): the transparent field lies on top of
- * its children, because iOS Safari opens its picker only on a direct tap on the field itself.
- */
-export function DateTrigger({
-  label,
-  value,
-  onChange,
-  children,
-  className,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <label
-      className={cn(
-        inlineTargetClass,
-        // The input below is the tap area (iOS opens its picker only on a direct tap).
-        'min-w-0 cursor-pointer focus-within:ring-[3px] focus-within:ring-focus-ring after:hidden',
-        className,
-      )}
-    >
-      {children}
-      <input
-        type="date"
-        aria-label={label}
-        className="absolute -top-1.5 left-0 h-[calc(100%+0.75rem)] w-full cursor-pointer opacity-0"
-        value={value}
-        onClick={(e) => {
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {
-            // Not allowed in this browser/context: the native tap behaviour still applies.
-          }
-        }}
-        onChange={(e) => e.target.value && onChange(e.target.value)}
-      />
-    </label>
-  );
-}
-
-/**
- * A time behind a piece of text (the time above a diary meal), built like `DateTrigger`: the
- * transparent field lies on top of the text, so iOS opens its wheel on the tap. The time counts only
+ * A time behind a piece of text (the time above a diary meal): the transparent field
+ * lies on top of the text, because iOS Safari opens its wheel only on a direct tap on the field itself. The time counts only
  * when the field is left (the wheel confirmed, a tap elsewhere, Enter), never while it turns or a
  * digit is typed: `onCommit` gets it then, and only when it differs from `value`. Escape takes the
  * typed time back. The text shows the time being chosen. `onUnchanged`: the picker was opened by a
