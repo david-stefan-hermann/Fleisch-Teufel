@@ -44,6 +44,7 @@ visible.
   `db/bolus.ts`). It freezes the advice with the tapped row (`bolus.glucose`, its lead via `bolusGlucoseLead`) into the
   synced `diaryMeals.bolus` and sets `eatenAt` to that moment with `timeEdited` (a meal without a record is written
   under its `dm:` id). `MealStamp marked` shows that time in `--bolus` (indigo) with a syringe pill.
+- The note row on sport names the matching carbs of the meal as shown (frozen carbs for a frozen bolus), `Math.round(carbsG * (100 - reducePct) / 100)` in whole grams ("33 % kleiner: 34 g KH"), never insulin units; it is text from existing values, not a rule value.
 - The bolus row is not a diary entry: never dragged or copied; not in the day image, CSV or reports (the JSON backup
   carries the field). It shows `bolusShort` (the lead of the marked row) and "geändert" when `bolusChanged`. A swipe
   left or the panel's last row "Bolus entfernen" (`removeBolus`; the time stays) removes it, with undo.

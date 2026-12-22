@@ -127,7 +127,7 @@ describe('bolus advice v1', () => {
     for (const rules of BOLUS_RULES) {
       for (const c of Object.values(rules.classes)) {
         expect(c.leadMin).toBeLessThanOrEqual(MAX_BOLUS_LEAD_MIN);
-        for (const row of bolusGlucoseRows({ ...c, drink: true }, rules))
+        for (const row of bolusGlucoseRows({ ...c, carbsG: 50, drink: true }, rules))
           expect(row.action).not.toMatch(/(1[6-9]|[2-9]\d) Min/);
       }
     }
@@ -138,14 +138,14 @@ describe('glucose rows', () => {
   it('shows the highest glucose first (high only from version 6), then the notes', () => {
     for (const rules of BOLUS_RULES) {
       const bands = rules.version >= 6 ? ['high', 'steady', 'falling', 'low'] : ['steady', 'falling', 'low'];
-      const rows = bolusGlucoseRows({ leadMin: 10, extendedMin: 60, drink: true }, rules);
+      const rows = bolusGlucoseRows({ carbsG: 50, leadMin: 10, extendedMin: 60, drink: true }, rules);
       expect(rows.slice(0, bands.length).map((r) => r.glucose)).toEqual(bands);
       expect(rows.slice(bands.length).every((r) => r.glucose === null)).toBe(true);
     }
   });
 
   it('fatty: direct, plus the cancel row', () => {
-    const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v1);
+    const rows = bolusGlucoseRows({ carbsG: 50, leadMin: 0, extendedMin: 120, drink: false }, v1);
     expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
       ['steady', 'über 5,6 und', 'direkt'],
       ['falling', '3,9 bis 5,6 oder', 'direkt'],
@@ -155,7 +155,7 @@ describe('glucose rows', () => {
   });
 
   it('a drink: at most 5 minutes when low or falling, plus the drinking row', () => {
-    const rows = bolusGlucoseRows({ leadMin: 15, extendedMin: 0, drink: true }, v1);
+    const rows = bolusGlucoseRows({ carbsG: 50, leadMin: 15, extendedMin: 0, drink: true }, v1);
     expect(rows.map((r) => r.action)).toEqual([
       '15 Min.',
       'höchstens 5 Min.',
@@ -174,7 +174,7 @@ describe('rules version 2', () => {
   });
 
   it('says when to bolus after eating first, and what to do with a forgotten bolus', () => {
-    const rows = bolusGlucoseRows({ leadMin: 0, extendedMin: 120, drink: false }, v2);
+    const rows = bolusGlucoseRows({ carbsG: 50, leadMin: 0, extendedMin: 120, drink: false }, v2);
     expect(rows.map((r) => [r.glucose, r.condition, r.action])).toEqual([
       ['steady', 'über 5,6 und', 'direkt'],
       ['falling', '3,9 bis 5,6 oder', 'direkt'],
@@ -224,7 +224,7 @@ describe('rules version 4', () => {
   });
 
   it('the rows start at 4.3', () => {
-    const rows = bolusGlucoseRows({ leadMin: 10, extendedMin: 0, drink: false }, v4);
+    const rows = bolusGlucoseRows({ carbsG: 50, leadMin: 10, extendedMin: 0, drink: false }, v4);
     expect(rows.slice(1, 3).map((r) => [r.condition, r.action])).toEqual([
       ['4,3 bis 5,6 oder', 'höchstens 5 Min.'],
       ['unter 4,3', 'erst essen, bolen ab 5,6 oder steigend'],
@@ -271,12 +271,12 @@ describe('rules version 5', () => {
 
   it('the rows end with the note on sport; nothing to cancel without an extended part', () => {
     const conditions = (rules: typeof v5) =>
-      bolusGlucoseRows({ ...v5.classes.protein, drink: false }, rules).map((r) => r.condition);
-    expect(bolusGlucoseRows({ ...v5.classes.protein, drink: false }, v5).at(-1)).toEqual({
+      bolusGlucoseRows({ ...v5.classes.protein, carbsG: 50, drink: false }, rules).map((r) => r.condition);
+    expect(bolusGlucoseRows({ ...v5.classes.protein, carbsG: 50, drink: false }, v5).at(-1)).toEqual({
       glucose: null,
       condition: 'Sport bis 2 Std. danach',
       arrows: null,
-      action: 'Bolus 25 % kleiner',
+      action: '25 % kleiner: 38 g KH',
     });
     expect(conditions(v4).some((c) => c.startsWith('Sport'))).toBe(false);
     expect(conditions(v5)).not.toContain('fällt während der Verzögerung');
@@ -285,7 +285,9 @@ describe('rules version 5', () => {
   it('the forgotten bolus reads the same in versions 2 to 6', () => {
     for (const rules of BOLUS_RULES.filter((r) => r.lateBolus && r.version < 7))
       expect(
-        bolusGlucoseRows({ leadMin: 0, extendedMin: 0, drink: false }, rules).map((r) => r.condition),
+        bolusGlucoseRows({ carbsG: 50, leadMin: 0, extendedMin: 0, drink: false }, rules).map(
+          (r) => r.condition,
+        ),
       ).toContain('vergessen, bis 30 Min.');
   });
 
@@ -304,7 +306,7 @@ describe('rules version 6', () => {
   const v6 = BOLUS_RULES.find((r) => r.version === 6)!;
   const meal = (fat: number, protein: number) => other('Gericht', { carbs: 50, fat, protein }, 100);
   const rowsOf = (kind: BolusKind, rules: BolusRules) =>
-    bolusGlucoseRows({ ...rules.classes[kind], drink: false }, rules);
+    bolusGlucoseRows({ ...rules.classes[kind], carbsG: 50, drink: false }, rules);
 
   it('applies from 2026-12-22, version 4 until the day before', () => {
     expect(v5.validFrom).toBe('2026-12-22');
@@ -353,13 +355,32 @@ describe('rules version 6', () => {
       rowsOf('normal', rules)
         .filter((r) => r.condition.startsWith('Sport'))
         .map((r) => [r.condition, r.action]);
-    expect(sport(v6)).toEqual([['Sport bis 2 Std. danach', 'Bolus 33 % kleiner']]);
+    expect(sport(v6)).toEqual([['Sport bis 2 Std. danach', '33 % kleiner: 34 g KH']]);
     expect(rowsOf('normal', v6).at(-1)).toMatchObject({
       condition: 'Sport bis 2 Std. danach',
-      action: 'Bolus 33 % kleiner',
+      action: '33 % kleiner: 34 g KH',
     });
     expect(rowsOf('normal', v6).map((r) => r.condition)).not.toContain('Sport später');
-    expect(sport(v5)).toEqual([['Sport bis 2 Std. danach', 'Bolus 25 % kleiner']]);
+    expect(sport(v5)).toEqual([['Sport bis 2 Std. danach', '25 % kleiner: 38 g KH']]);
+  });
+
+  it('the sport note names the reduced carbs of the meal in whole grams', () => {
+    const action = (carbsG: number, rules: BolusRules) =>
+      bolusGlucoseRows({ ...rules.classes.normal, carbsG, drink: false }, rules).at(-1)!.action;
+    expect(action(50, v6)).toBe('33 % kleiner: 34 g KH');
+    expect(action(95, v6)).toBe('33 % kleiner: 64 g KH');
+    expect(action(10, v6)).toBe('33 % kleiner: 7 g KH');
+    expect(action(50, v5)).toBe('25 % kleiner: 38 g KH');
+    const v4 = BOLUS_RULES.find((r) => r.version === 4)!;
+    expect(
+      bolusGlucoseRows({ ...v4.classes.normal, carbsG: 50, drink: false }, v4).map((r) => r.action),
+    ).not.toContain(expect.stringContaining('KH'));
+  });
+
+  it('a frozen bolus names the reduced carbs of its own carbs', () => {
+    const frozen = freezeBolus(bolusAdvice([meal(10, 41)], v6)!, 1_000, 'steady');
+    expect(bolusGlucoseRows({ ...frozen, carbsG: 95 }, v6).at(-1)!.action).toBe('33 % kleiner: 64 g KH');
+    expect(bolusGlucoseRows(frozen, v6).at(-1)!.action).toBe('33 % kleiner: 34 g KH');
   });
 
   it('a bolus frozen with the high row says its lead', () => {
@@ -391,7 +412,7 @@ describe('rules version 7', () => {
   const v6 = BOLUS_RULES.find((r) => r.version === 6)!;
   const v7 = BOLUS_RULES.find((r) => r.version === 7)!;
   const lateRows = (rules: BolusRules) =>
-    bolusGlucoseRows({ leadMin: 10, extendedMin: 0, drink: false }, rules)
+    bolusGlucoseRows({ carbsG: 50, leadMin: 10, extendedMin: 0, drink: false }, rules)
       .filter((r) => r.condition.startsWith('vergessen'))
       .map((r) => [r.condition, r.action]);
 

@@ -476,7 +476,7 @@ export interface BolusGlucoseRow {
  * `glucose`, never by the position.
  */
 export function bolusGlucoseRows(
-  b: Pick<FrozenBolus, 'leadMin' | 'extendedMin' | 'drink'>,
+  b: Pick<FrozenBolus, 'leadMin' | 'extendedMin' | 'drink' | 'carbsG'>,
   rules: BolusRules,
 ): BolusGlucoseRow[] {
   const g = rules.glucose;
@@ -557,7 +557,7 @@ export function bolusGlucoseRows(
       glucose: null,
       condition: `Sport bis ${bolusDuration(sport.withinMin)} danach`,
       arrows: null,
-      action: `Bolus ${sport.reducePct} % kleiner`,
+      action: `${sport.reducePct} % kleiner: ${Math.round((b.carbsG * (100 - sport.reducePct)) / 100)} g KH`,
     });
   return rows;
 }

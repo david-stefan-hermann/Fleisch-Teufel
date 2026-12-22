@@ -183,7 +183,7 @@ describe('bolus advice of a diary meal', () => {
     const row = screen.getByRole('img', { name: 'Essbeginn' }).closest('dl > div')!;
     expect(row.textContent).toContain('über 8,0');
     expect(row.textContent).toContain('15 Min.');
-    expect(screen.getByText('Bolus 33 % kleiner')).toBeTruthy();
+    expect(screen.getByText('33 % kleiner: 34 g KH')).toBeTruthy();
     expect(screen.queryByText('Sport später')).toBeNull();
   });
 
