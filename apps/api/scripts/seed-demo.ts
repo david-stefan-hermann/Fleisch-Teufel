@@ -1,5 +1,5 @@
 /**
- * Creates a demo account with six weeks of plausible data through the real sync API
+ * Creates a demo account with six weeks of plausible data and two shopping lists through the real sync API
  * (for screenshots and manual testing). Needs a running dev server with registration open.
  *
  *   pnpm --filter @ft/api seed:demo [baseUrl]      (default http://localhost:3000)
@@ -18,6 +18,8 @@ import {
   stepsValues,
   trainingKcal,
   round,
+  SHOPPING_STEP,
+  shoppingCheckId,
   today,
   uniformWeek,
   uuidv7,
@@ -269,6 +271,42 @@ for (let d = 0; d <= 41; d++) {
     });
   }
 }
+
+// Shopping lists: entries without a group, groups, ticked entries (`!`).
+const shoppingLists: { name: string; entries: string[]; groups: Record<string, string[]> }[] = [
+  {
+    name: 'Wocheneinkauf',
+    entries: ['Backpapier', 'Kaffee, ganze Bohnen'],
+    groups: {
+      Kühlregal: ['Magerquark 500 g', 'Eiklar', '!Hüttenkäse'],
+      'Obst und Gemüse': ['Bananen', 'Brokkoli', '2 Paprika', '!Zwiebeln'],
+      Fleischtheke: ['1 kg Hähnchenbrust', 'Rinderhack 5 %'],
+    },
+  },
+  { name: 'Drogerie', entries: ['Zahnpasta', 'Spülmittel', '!Handseife'], groups: {} },
+];
+shoppingLists.forEach((l, n) => {
+  const listId = uuidv7();
+  const add = (table: string, data: Record<string, unknown>) =>
+    records.push({ table, data: { updatedAt: now, deleted: false, ...data } });
+  add('shoppingLists', { id: listId, name: l.name, position: (n + 1) * SHOPPING_STEP });
+  let position = 0;
+  const addItems = (entries: string[], groupId: string | null) => {
+    for (const entry of entries) {
+      const id = uuidv7();
+      const done = entry.startsWith('!');
+      const text = done ? entry.slice(1) : entry;
+      add('shoppingItems', { id, listId, groupId, text, position: (position += SHOPPING_STEP) });
+      if (done) add('shoppingChecks', { id: shoppingCheckId(id), itemId: id, doneAt: now });
+    }
+  };
+  addItems(l.entries, null);
+  Object.entries(l.groups).forEach(([name, entries], i) => {
+    const groupId = uuidv7();
+    add('shoppingGroups', { id: groupId, listId, name, position: (i + 1) * SHOPPING_STEP });
+    addItems(entries, groupId);
+  });
+});
 
 for (let i = 0; i < records.length; i += 500) {
   const r = await call('/api/sync/push', {
