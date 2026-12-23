@@ -242,6 +242,7 @@ describe('selecting', () => {
     const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Auswahl');
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => [i.textContent.trim(), i.getAttribute('aria-disabled')])).toEqual([
+      ['Mit KI gruppieren und sortierenOffline', 'true'],
       ['Gruppieren', 'true'],
       ['Alle auswählen', null],
       ['Einträge löschen', 'true'],

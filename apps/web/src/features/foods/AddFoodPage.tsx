@@ -11,7 +11,7 @@ import {
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconOffline, IconOnline } from '@/components/icons';
+import { IconAdd, IconCheck, IconOffline, IconOnline } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
 import { DashedAddButton, DisclosureRow, TextLink } from '@/components/tappable';
@@ -64,10 +64,12 @@ import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { ApiError, OfflineError } from '@/lib/api';
 import { fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
-import { parseFoodInto, type FoodInto } from '@/lib/into';
+import { parseFoodInto, parseShoppingInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { aiItemOf } from '@/features/meals/MealLogView';
+import { useLeaveShoppingList } from '@/features/shopping/useShoppingList';
+import { useShoppingPick, type ShoppingPick } from '@/features/shopping/useShoppingPick';
 import { SearchField } from '@/components/SearchField';
 import { UsageSubtitle } from '@/components/UsageSubtitle';
 
@@ -103,6 +105,11 @@ export function AddFoodPage() {
   const today = useToday();
   const { date, meal, dm, mn } = search;
   const into = parseFoodInto(search.into);
+  // A shopping list takes only names: no diary meal, no amounts, no saved meals, and no row leads to another page.
+  const shoppingListId = parseShoppingInto(search.into)?.listId ?? null;
+  const shopping = shoppingListId !== null;
+  const pick = useShoppingPick(shoppingListId);
+  useLeaveShoppingList(shoppingListId);
   /** Search params for links to the food page / scanner: keep the target (diary meal or `into`). */
   const linkSearch: FoodLinkSearch = {
     date,
@@ -150,9 +157,9 @@ export function AddFoodPage() {
   const local = useLiveQuery(
     async () =>
       searching && history && atShow
-        ? searchLocal(db, q, 40, history.usage, { meals: true, pins: atShow.keys })
+        ? searchLocal(db, q, 40, history.usage, { meals: !shopping, pins: atShow.keys })
         : null,
-    [db, q, searching, history, atShow],
+    [db, q, searching, history, atShow, shopping],
   );
   const userPortions = useUserPortions();
   const [result, setResult] = useState<{
@@ -201,8 +208,8 @@ export function AddFoodPage() {
 
   const custom = useLiveQuery(() => db.customFoods.filter((f) => !f.deleted).sortBy('name'), [db]);
   const meals = useLiveQuery(
-    () => db.meals.filter((m) => !m.deleted && m.id !== ownMealId).sortBy('name'),
-    [db, ownMealId],
+    async () => (shopping ? [] : db.meals.filter((m) => !m.deleted && m.id !== ownMealId).sortBy('name')),
+    [db, ownMealId, shopping],
   );
 
   // "Eigene": the own pinned foods and pinned meals first (`comparePinned`), then the rest by name;
@@ -405,6 +412,7 @@ export function AddFoodPage() {
   }
 
   const tabActions: TabActions = {
+    pick,
     search: linkSearch,
     swipe,
     pins: pinIndex,
@@ -417,19 +425,24 @@ export function AddFoodPage() {
 
   return (
     <Page
-      title={into ? 'Zutat hinzufügen' : 'Suchen'}
+      title={shopping ? 'Eintrag hinzufügen' : into ? 'Zutat hinzufügen' : 'Suchen'}
       back
       withTabBar={false}
       // The diary meal every row logs into, as on the camera page; adding to a meal, a review or a
-      // group (`into`) involves no diary meal.
-      actions={!into && <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={pickMeal} />}
+      // group (`into`) or to a shopping list involves no diary meal.
+      actions={
+        !into &&
+        !shopping && <HeaderMealPicker date={date} meal={meal} dm={dm} name={mn} onChange={pickMeal} />
+      }
       headerExtra={
         <div className="grid gap-3">
           <SearchField
             label="Lebensmittel suchen"
             placeholder={
               tab === 'mine'
-                ? 'Eigene Lebensmittel und Meals suchen…'
+                ? shopping
+                  ? 'Eigene Lebensmittel suchen…'
+                  : 'Eigene Lebensmittel und Meals suchen…'
                 : 'Lebensmittel suchen, z. B. Haferflocken…'
             }
             value={query}
@@ -467,17 +480,20 @@ export function AddFoodPage() {
                     userPortions={userPortions}
                     search={linkSearch}
                     swipe={swipe}
+                    pick={pick}
                   />
                 ))}
               </ItemList>
             )}
             {rows && rows.length === 0 && onlineState !== 'loading' && (
               <EmptyState compact title={`Nichts gefunden für „${q}“`}>
-                <TextLink asChild>
-                  <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
-                    Eigenes Lebensmittel anlegen
-                  </Link>
-                </TextLink>
+                {!shopping && (
+                  <TextLink asChild>
+                    <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
+                      Eigenes Lebensmittel anlegen
+                    </Link>
+                  </TextLink>
+                )}
               </EmptyState>
             )}
             <OnlineStatus state={onlineState} />
@@ -513,18 +529,26 @@ export function AddFoodPage() {
                 <ListHeading>Eigene Lebensmittel</ListHeading>
                 <ItemList onPage label="Eigene Lebensmittel">
                   {own.custom.map((c) => (
-                    <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} />
+                    <FoodRow
+                      key={c.id}
+                      food={customToFood(c)}
+                      search={linkSearch}
+                      swipe={swipe}
+                      pick={pick}
+                    />
                   ))}
                 </ItemList>
               </>
             )}
             {own.meals.length === 0 && own.custom.length === 0 && (
               <EmptyState compact title="Nichts Eigenes gefunden">
-                <TextLink asChild>
-                  <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
-                    Eigenes Lebensmittel anlegen
-                  </Link>
-                </TextLink>
+                {!shopping && (
+                  <TextLink asChild>
+                    <Link to="/custom-food/$id" params={{ id: 'new' }} search={{ name: q, ...linkSearch }}>
+                      Eigenes Lebensmittel anlegen
+                    </Link>
+                  </TextLink>
+                )}
               </EmptyState>
             )}
           </>
@@ -532,22 +556,26 @@ export function AddFoodPage() {
 
         {!typing && tab === 'mine' && (
           <>
-            <Collapsible open={mealsOpen} onOpenChange={toggleMeals} className="mb-4">
-              <DisclosureRow>Meals{meals ? ` (${meals.length})` : ''}</DisclosureRow>
-              <CollapsibleContent>
-                <MealList meals={own?.meals} search={linkSearch} swipe={swipe} />
-              </CollapsibleContent>
-            </Collapsible>
-            <ListHeading>Eigene Lebensmittel</ListHeading>
-            <DashedAddButton asChild className="mb-2">
-              <Link to="/custom-food/$id" params={{ id: 'new' }} search={linkSearch}>
-                Eigenes Lebensmittel anlegen
-              </Link>
-            </DashedAddButton>
+            {!shopping && (
+              <>
+                <Collapsible open={mealsOpen} onOpenChange={toggleMeals} className="mb-4">
+                  <DisclosureRow>Meals{meals ? ` (${meals.length})` : ''}</DisclosureRow>
+                  <CollapsibleContent>
+                    <MealList meals={own?.meals} search={linkSearch} swipe={swipe} />
+                  </CollapsibleContent>
+                </Collapsible>
+                <ListHeading>Eigene Lebensmittel</ListHeading>
+                <DashedAddButton asChild className="mb-2">
+                  <Link to="/custom-food/$id" params={{ id: 'new' }} search={linkSearch}>
+                    Eigenes Lebensmittel anlegen
+                  </Link>
+                </DashedAddButton>
+              </>
+            )}
             {custom && custom.length === 0 && <EmptyState compact title="Noch keine eigenen Lebensmittel" />}
             <ItemList onPage label="Eigene Lebensmittel">
               {own?.custom.map((c) => (
-                <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} />
+                <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} pick={pick} />
               ))}
             </ItemList>
           </>
@@ -666,12 +694,14 @@ function SearchResultRow({
   userPortions,
   search,
   swipe,
+  pick,
 }: {
   row: SearchRow;
   usage: FoodUsage | undefined;
   userPortions: Map<string, Portion[]>;
   search: FoodLinkSearch;
   swipe: Swipe;
+  pick: ShoppingPick | null;
 }) {
   if (row.kind === 'meal') return <MealRow meal={row.meal} search={search} swipe={swipe.meal(row.meal)} />;
   return (
@@ -681,6 +711,32 @@ function SearchResultRow({
       usage={usage}
       userPortions={userPortions.get(row.food.id)}
       swipe={swipe}
+      pick={pick}
+    />
+  );
+}
+
+/** A food as a name for a shopping list (`useShoppingPick`): a tap puts it there, the check says it is, a tap takes it back. */
+function PickRow({
+  id,
+  name,
+  origin,
+  pick,
+}: {
+  id: string;
+  name: string;
+  origin?: string | null;
+  pick: ShoppingPick;
+}) {
+  const on = pick.on.has(id);
+  return (
+    <ItemRow
+      onPage
+      title={name}
+      subtitle={origin}
+      onOpen={() => pick.toggle(id, name)}
+      openLabel={on ? `${name}, auf der Liste` : name}
+      openIcon={on && <IconCheck className="size-5 text-primary" aria-hidden />}
     />
   );
 }
@@ -693,6 +749,7 @@ function FoodRow({
   userPortions,
   swipe,
   onQuick,
+  pick,
 }: {
   food: Food;
   search: FoodLinkSearch;
@@ -700,11 +757,13 @@ function FoodRow({
   userPortions?: Portion[];
   swipe: Swipe;
   onQuick?: () => void;
+  pick: ShoppingPick | null;
 }) {
   const unit = food.unit === 'ml' ? 'ml' : 'g';
   const count = usage?.get(food.id)?.count ?? 0;
   const amount = rowAmount(food, usage, userPortions);
   const origin = food.brand ?? (food.source === 'bls' ? 'BLS' : food.source === 'custom' ? 'Eigenes' : null);
+  if (pick) return <PickRow id={food.id} name={food.name} origin={origin} pick={pick} />;
   return (
     <ItemRow
       to={{ to: '/food/$foodId', params: { foodId: food.id }, search }}
@@ -744,6 +803,8 @@ function MealList({
 
 /** What the rows of "Häufig" and "Kürzlich" need from the page. */
 interface TabActions {
+  /** A shopping list takes the rows' names: nothing else on them works. */
+  pick: ShoppingPick | null;
   search: FoodLinkSearch;
   swipe: Swipe;
   pins: PinIndex | undefined;
@@ -773,7 +834,7 @@ function TabList({
   const fetching = useSyncExternalStore(pinFetches.subscribe, pinFetches.snapshot);
   if (!rows) return null;
   if (rows.length === 0) return <EmptyState compact title={empty} />;
-  const { search, swipe } = actions;
+  const { search, swipe, pick } = actions;
   return (
     <ItemList onPage>
       {rows.map((row) => {
@@ -797,8 +858,16 @@ function TabList({
               userPortions={actions.userPortions.get(row.food.id)}
               swipe={swipe}
               onQuick={() => actions.onFood(row.food)}
+              pick={pick}
             />
           );
+        if (pick) {
+          const [id, name, brand] =
+            row.kind === 'missing'
+              ? [row.foodId, row.name, null]
+              : [row.recent.foodId, row.recent.name, row.recent.brand];
+          return <PickRow key={row.id} id={id} name={name} origin={brand} pick={pick} />;
+        }
         if (row.kind === 'missing')
           return (
             <ItemRow

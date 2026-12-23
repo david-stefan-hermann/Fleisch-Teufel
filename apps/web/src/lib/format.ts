@@ -148,6 +148,9 @@ export function fmtShoppingCounts(counts: { open: number; done: number } | undef
 export const fmtShoppingEntries = (texts: readonly string[]) =>
   texts.length === 1 ? `„${shorten(texts[0]!)}“` : `${fmt0(texts.length)} Einträge`;
 
+/** "1 Foto", "3 Fotos". */
+export const fmtPhotos = (n: number) => (n === 1 ? '1 Foto' : `${fmt0(n)} Fotos`);
+
 /** A free text as a name in a message: at most 60 characters. */
 export const shorten = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
 

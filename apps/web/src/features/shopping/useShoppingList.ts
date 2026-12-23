@@ -40,10 +40,14 @@ export function useShoppingList(listId: string): OpenShoppingList | null | undef
 
 const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** A new list left without an entry and a name goes (`leaveShoppingList`), once the page is really gone. */
-export function useLeaveShoppingList(listId: string): void {
+/**
+ * A new list left without an entry and a name goes (`leaveShoppingList`), once the page is really gone. The list and the
+ * food search opened from it both call this, from their first render on: the way between them is no leaving.
+ */
+export function useLeaveShoppingList(listId: string | null): void {
   const db = useDb();
   useEffect(() => {
+    if (listId === null) return;
     clearTimeout(leaving.get(listId));
     return () => {
       // A moment later: a page that mounts again at once (React's strict mode) keeps its draft.

@@ -11,6 +11,7 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 
 Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping/ShoppingListsPage.tsx`) and
 `/shopping/$listId` (`ShoppingListPage.tsx`, its entries in `ShoppingEntries.tsx`); both read only the device database.
+`/shopping/access` (`AccessPage.tsx`), "Zugänge" in the ⋯ of the overview, needs the server.
 
 - Lists and entries have the same rows (`lines="all"`) and gestures (`SortableList`): a swipe left deletes, a press drags,
   a press that lets go selects. Never `pressHold` here.
@@ -41,6 +42,27 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   a chosen entry has one.
 - "Neue Gruppe" brings the empty field inside the same tap (iOS). The group is written with its name only; the X leads
   back into the selection.
+
+### Photos of entries
+
+- The plus of the field: "Fotos", "Kamera", "Dateien" (images), "Suchen". `useWaitingPhotos` compresses and stores the
+  picked files strictly one after the other, a second pick behind the first (a decoded phone photo takes 50 MB and
+  more). Sending waits until all are read. What cannot be read is said, the others stay.
+- Waiting photos are hidden while the field changes something and come back with the draft.
+- The row shows the first photo; a tap unfolds all, for this visit. Big: `PhotoViewerOverlay`.
+- Choosing photos ("Fotos auswählen" or a press) and choosing entries exclude each other; the rows rest meanwhile. Only
+  open entries take photos, dragged or through "Verschieben". Photos of ticked entries go only through the dialog.
+
+### The food search
+
+"Suchen" opens `/add?into=shopping:<listId>`; only that page knows the target (`searchIntoParam`, `lib/into.ts`).
+`useShoppingPick`: a tap puts the food's name on the list, a second tap takes back the entry of this visit, never an older
+one. A new list survives the way there: list and search both hold `useLeaveShoppingList`.
+
+### Accesses
+
+One per program: name, last use, "Widerrufen" (asked, no way back). The token shows until the page is left. The list is read
+again after every attempt to make one, so an access whose answer got lost can still be ended.
 
 ## Data
 
@@ -84,7 +106,8 @@ record nor draft `readShoppingList` and `readShoppingDraft` both return null.
 
 ## Photos
 
-- Waiting photos are bytes in `kv` under `shoppingDraftPhotosKey(listId)`, through `db/draftPhotos.ts`. `sendShoppingDraft`
+- Waiting photos are bytes in `kv` under `shoppingDraftPhotosKey(listId)`, added one by one
+  with `addShoppingDraftPhoto` (a new list left meanwhile takes none). `sendShoppingDraft`
   stores them in `photos` in the same transaction as the entries: visible at once, uploaded before the records.
 - A picture stays on the server and the device while its record in `shoppingPhotos` lives, and for 30 days after its
   deletion (`cleanupPhotos`, `pruneLocalPhotos`).
@@ -97,6 +120,11 @@ record nor draft `readShoppingList` and `readShoppingDraft` both return null.
 
 ## Sorting with the AI
 
+"Mit KI gruppieren und sortieren" (`sortWithAi.ts`) for all open entries, or in a selection for the chosen ones; entries
+"Fotos" are never sent. It waits with "Offline" without a connection, is missing when the server has no AI, and at most
+`MAX_SORT_ITEMS` go at once. Meanwhile the list works on and the ⋯ is the spinner; when the page is left the answer is still
+applied. An error changes nothing and is never repeated by itself; its words are those of a list, not of a photo.
+
 `applyShoppingSort` applies an answer to the list as it is then. `sent` holds `updatedAt` of the entries as they were sent:
-what was changed, ticked or deleted since stays. Existing groups keep name and place, new ones come behind them in the order
+what was changed, ticked or deleted since stays, and so does everything when the list itself was deleted. Existing groups keep name and place, new ones come behind them in the order
 of the answer; the sorted entries of a group follow those that stay. Nothing in an answer can change a text.

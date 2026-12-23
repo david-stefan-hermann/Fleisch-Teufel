@@ -1,9 +1,9 @@
 import type { ShoppingEntry } from '@ft/shared';
 import type { UndoStep, UserDb } from '@/db/dexie';
-import { deleteShoppingEntries } from '@/db/shopping';
+import { deleteShoppingEntries, deleteShoppingPhotos, moveShoppingPhotos } from '@/db/shopping';
 import { runUndo } from '@/db/undo';
 import { errorMessage } from '@/lib/api';
-import { fmtShoppingEntries } from '@/lib/format';
+import { fmtPhotos, fmtShoppingEntries, shorten } from '@/lib/format';
 import { notify } from '@/lib/notify';
 
 /** Runs a write that nothing waits for; a failure (storage full) is a toast and gives undefined. */
@@ -31,6 +31,23 @@ export async function removeEntries(db: UserDb, entries: readonly ShoppingEntry[
     ),
   );
   notifyDone(db, `${fmtShoppingEntries(textsOf(entries))} gelöscht`, undo);
+}
+
+/** Deletes photos of entries (ids of `shoppingPhotos`). */
+export async function removePhotos(db: UserDb, ids: readonly string[]): Promise<void> {
+  const undo = await attempt(() => deleteShoppingPhotos(db, ids));
+  notifyDone(db, `${ids.length === 1 ? 'Foto' : fmtPhotos(ids.length)} gelöscht`, undo);
+}
+
+/** Moves photos behind those of another entry. */
+export async function movePhotos(
+  db: UserDb,
+  ids: readonly string[],
+  target: { id: string; text: string },
+): Promise<void> {
+  const undo = await attempt(() => moveShoppingPhotos(db, ids, target.id));
+  const what = ids.length === 1 ? 'Foto' : fmtPhotos(ids.length);
+  notifyDone(db, `${what} zu ${shorten(target.text)} verschoben`, undo);
 }
 
 /** Entries that went into a group (its name) or out of every group (null). */

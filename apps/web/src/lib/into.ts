@@ -7,32 +7,46 @@ import type { UseNavigateResult } from '@tanstack/react-router';
  * (and barcode scan), so the normal search UI can be reused. The training search has its own
  * targets: a saved training being edited (`?into=training:<id>`) or a logged training package being
  * edited (`?into=tgroup:<id>`, its day is the `date` search param), both on `/exercise` and `/sport/$typeKey`.
+ * A shopping list (`?into=shopping:<id>`) takes only the names of foods: the search page `/add` alone knows it.
  */
 export type Into =
   | { kind: 'meal'; mealId: string }
   | { kind: 'ai'; localId: number }
   | { kind: 'group'; groupId: string }
   | { kind: 'training'; templateId: string }
-  | { kind: 'trainingGroup'; groupId: string };
+  | { kind: 'trainingGroup'; groupId: string }
+  | { kind: 'shopping'; listId: string };
 
 const MEAL = /^meal:([A-Za-z0-9_-]{1,64})$/;
 const AI = /^ai:(\d{1,9})$/;
 const GROUP = /^group:([A-Za-z0-9_-]{1,64})$/;
 const TRAINING = /^training:([A-Za-z0-9_-]{1,64})$/;
 const TRAINING_GROUP = /^tgroup:([A-Za-z0-9_-]{1,64})$/;
+const SHOPPING = /^shopping:([A-Za-z0-9:_.-]{1,64})$/;
 
 /** A target of the training search: a saved training or a logged training package. */
 export type TrainingInto = Extract<Into, { kind: 'training' | 'trainingGroup' }>;
 
-/** A target of the food search (everything but the training targets). */
-export type FoodInto = Exclude<Into, TrainingInto>;
+/** A shopping list: no editor and no diary, so the pages behind the search never see it. */
+export type ShoppingInto = Extract<Into, { kind: 'shopping' }>;
+
+/** A target that takes a food with its amount (not the training targets, not a shopping list). */
+export type FoodInto = Exclude<Into, TrainingInto | ShoppingInto>;
 
 const isTrainingInto = (p: Into): p is TrainingInto => p.kind === 'training' || p.kind === 'trainingGroup';
 
-/** The target of the food search in a search param, or null (a training target is no food target). */
+const isFoodInto = (p: Into): p is FoodInto => !isTrainingInto(p) && p.kind !== 'shopping';
+
+/** The target of the food search in a search param, or null (a training target or a shopping list is none). */
 export function parseFoodInto(v: unknown): FoodInto | null {
   const p = parseInto(v);
-  return p && !isTrainingInto(p) ? p : null;
+  return p && isFoodInto(p) ? p : null;
+}
+
+/** The shopping list the search page writes on, or null. */
+export function parseShoppingInto(v: unknown): ShoppingInto | null {
+  const p = parseInto(v);
+  return p?.kind === 'shopping' ? p : null;
 }
 
 export function parseInto(v: unknown): Into | null {
@@ -47,6 +61,8 @@ export function parseInto(v: unknown): Into | null {
   if (t) return { kind: 'training', templateId: t[1]! };
   const tg = TRAINING_GROUP.exec(v);
   if (tg) return { kind: 'trainingGroup', groupId: tg[1]! };
+  const s = SHOPPING.exec(v);
+  if (s) return { kind: 'shopping', listId: s[1]! };
   return null;
 }
 
@@ -62,13 +78,21 @@ export function formatInto(into: Into): string {
       return `training:${into.templateId}`;
     case 'trainingGroup':
       return `tgroup:${into.groupId}`;
+    case 'shopping':
+      return `shopping:${into.listId}`;
   }
 }
 
-/** Router validator helper of the food search: keeps only well-formed food targets. */
+/** Router validator helper of the pages behind the food search: keeps only well-formed food targets. */
 export const intoParam = (v: unknown): string | undefined => {
-  const p = parseInto(v);
-  return p && !isTrainingInto(p) ? formatInto(p) : undefined;
+  const p = parseFoodInto(v);
+  return p ? formatInto(p) : undefined;
+};
+
+/** The same for the search page itself, which also writes on a shopping list. */
+export const searchIntoParam = (v: unknown): string | undefined => {
+  const p = parseShoppingInto(v);
+  return p ? formatInto(p) : intoParam(v);
 };
 
 /** Router validator helper of the training search: a saved training or a logged training package. */
@@ -119,7 +143,7 @@ export function returnFromInto(history: HistoryLike, fallback: () => void): void
 /** Opens the screen of a target directly: the fallback of `returnFromInto` (e.g. after a reload). */
 export function openTarget(
   navigate: UseNavigateResult<string>,
-  target: Into,
+  target: FoodInto | TrainingInto,
   date: string,
   meal: number,
   dm?: string,

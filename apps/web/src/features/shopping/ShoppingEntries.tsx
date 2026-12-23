@@ -5,6 +5,9 @@ import { CheckItemRow } from '@/components/CheckItemRow';
 import { HeadMenu } from '@/components/HeadMenu';
 import { IconUngroup } from '@/components/icons';
 import { ItemList } from '@/components/ItemRow';
+import type { StripPhoto } from '@/components/PhotoStrip';
+import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
+import { PhotoViewerOverlay } from '@/components/PhotoViewer';
 import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable';
 import type { SortSection } from '@/components/sortOrder';
 import { SectionToggle, TextLink } from '@/components/tappable';
@@ -12,10 +15,13 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { dissolveShoppingGroup, moveShoppingRows } from '@/db/shopping';
 import type { useSelection } from '@/hooks/useSelection';
 import { readExpanded, setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
-import { attempt, movedMessage, notifyDone, removeEntries } from './actions';
+import { attempt, movedMessage, movePhotos, notifyDone, removeEntries, removePhotos } from './actions';
 import type { useEntryField } from './useEntryField';
+import { entriesOf } from './useShoppingList';
 
 type Field = ReturnType<typeof useEntryField>;
+
+const stripOf = (e: ShoppingEntry) => e.photos.map((p): StripPhoto => ({ key: p.id, photoId: p.photoId }));
 
 /**
  * The entries of a list: those without a group, the groups with an open entry, then "Erledigt". Memoised, since the page
@@ -35,6 +41,13 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onSelect,
   onEndSelection,
   onToggle,
+  unfolded,
+  onUnfold,
+  picking,
+  picked,
+  onPick,
+  onStartPicking,
+  onEndPicking,
 }: {
   listId: string;
   view: ShoppingListView;
@@ -51,9 +64,20 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onSelect: () => void;
   onEndSelection: () => void;
   onToggle: ReturnType<typeof useSelection>['toggle'];
+  /** The entries whose photos are open. */
+  unfolded: ReadonlySet<string>;
+  onUnfold: (id: string) => void;
+  /** Photos are being chosen: `picked`, their ids. Never together with a selection of entries. */
+  picking: boolean;
+  picked: ReadonlySet<string>;
+  onPick: ReturnType<typeof useSelection>['toggle'];
+  onStartPicking: () => void;
+  onEndPicking: () => void;
 }) {
   const db = useDb();
   const [closed, setClosed] = useState(() => readExpanded(SHOPPING_CLOSED));
+  const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
+  const viewed = big && entriesOf(view).find((e) => e.item.id === big.entry);
   const doneKey = `done:${listId}`;
   const setOpen = (id: string, open: boolean) => {
     setGroupExpanded(id, !open, SHOPPING_CLOSED);
@@ -62,6 +86,10 @@ export const ShoppingEntries = memo(function ShoppingEntries({
 
   const entries = useMemo(
     () => new Map([...view.ungrouped, ...view.groups.flatMap((g) => g.entries)].map((e) => [e.item.id, e])),
+    [view],
+  );
+  const entryOfPhoto = useMemo(
+    () => new Map(entriesOf(view).flatMap((e) => e.photos.map((p) => [p.id, e.item.id] as const))),
     [view],
   );
   const groups = useMemo(
@@ -129,6 +157,35 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             onDone={(done) => onTick(e, done)}
             onOpen={() => onOpen({ for: 'entry', id }, text)}
             editing={editing === id}
+            resting={picking}
+            leading={
+              e.photos.length > 0 && (
+                <PhotoThumbsToggle
+                  photos={stripOf(e)}
+                  name={text}
+                  open={unfolded.has(id)}
+                  onToggle={() => onUnfold(id)}
+                  controls={`photos-${id}`}
+                />
+              )
+            }
+            details={
+              e.photos.length > 0 &&
+              unfolded.has(id) && (
+                <PhotoThumbs
+                  id={`photos-${id}`}
+                  photos={stripOf(e)}
+                  name={text}
+                  onOpen={(photo) => setBig({ entry: id, photo })}
+                  draggable={sortable && !selecting}
+                  select={{
+                    active: picking,
+                    chosen: picked,
+                    onCheck: (photo, on) => onPick([photo], on),
+                  }}
+                />
+              )
+            }
             onDelete={() => {
               onForget([id]);
               void removeEntries(db, [e]);
@@ -150,12 +207,26 @@ export const ShoppingEntries = memo(function ShoppingEntries({
       <SortableList
         sections={sections}
         chosen={selecting ? chosen : undefined}
-        disabled={naming}
+        disabled={naming || picking}
         onMove={move}
         onHold={(id) => {
           onFinish();
           onSelect();
           onToggle([id], !chosen.has(id));
+        }}
+        photos={{
+          chosen: picking ? picked : undefined,
+          entryOf: (photo) => entryOfPhoto.get(photo),
+          onDrop: async (photos, id) => {
+            onEndPicking();
+            const target = entries.get(id);
+            if (target) await movePhotos(db, photos, target.item);
+          },
+          onHold: (photo) => {
+            onFinish();
+            onStartPicking();
+            onPick([photo], !picked.has(photo));
+          },
         }}
       >
         {(shown) =>
@@ -173,12 +244,12 @@ export const ShoppingEntries = memo(function ShoppingEntries({
                     onPage
                     data-entry={id}
                     count={isClosed ? own.length : undefined}
-                    onName={selecting ? undefined : () => onOpen({ for: 'group', id }, name)}
+                    onName={selecting || picking ? undefined : () => onOpen({ for: 'group', id }, name)}
                     editing={editing === id}
                     action={
                       selecting ? (
                         chooseAll(name, own)
-                      ) : (
+                      ) : picking ? undefined : (
                         <HeadMenu
                           label={`Aktionen für ${name}`}
                           items={[
@@ -213,6 +284,16 @@ export const ShoppingEntries = memo(function ShoppingEntries({
           </SectionToggle>
           <CollapsibleContent>{rows(view.done, 'Erledigt', false)}</CollapsibleContent>
         </Collapsible>
+      )}
+      {big && viewed && (
+        <PhotoViewerOverlay
+          title={viewed.item.text}
+          photos={stripOf(viewed)}
+          shown={big.photo}
+          onShow={(photo) => setBig({ ...big, photo })}
+          onClose={() => setBig(null)}
+          onDelete={(photo) => removePhotos(db, [photo])}
+        />
       )}
     </>
   );

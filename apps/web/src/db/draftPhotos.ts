@@ -34,14 +34,27 @@ export async function readDraftPhotos(db: UserDb, key: string): Promise<DraftPho
 
 /** Adds photos (already compressed) to the draft; saved with it. */
 export async function addDraftPhotos(db: UserDb, key: string, images: readonly Blob[]): Promise<void> {
-  // Read before the transaction: it would close while waiting for `arrayBuffer()`.
-  const at = Date.now();
-  const added = await Promise.all(
-    images.map(async (b, i) => ({ bytes: await b.arrayBuffer(), type: b.type || 'image/jpeg', at: at + i })),
-  );
-  await db.transaction('rw', db.kv, async () => {
-    await db.kv.put({ key, value: [...(await readDraftPhotos(db, key)), ...added] });
-  });
+  const read = await Promise.all(images.map(readImage));
+  await db.transaction('rw', db.kv, () => appendDraftPhotos(db, key, read));
+}
+
+export type ImageBytes = Pick<DraftPhoto, 'bytes' | 'type'>;
+
+/** The bytes of an image, read before a transaction: that would close while waiting for `arrayBuffer()`. */
+export const readImage = async (image: Blob): Promise<ImageBytes> => ({
+  bytes: await image.arrayBuffer(),
+  type: image.type || 'image/jpeg',
+});
+
+/** Puts images behind those of the draft, each with an `at` of its own; runs in the caller's transaction on `kv`. */
+export async function appendDraftPhotos(
+  db: UserDb,
+  key: string,
+  images: readonly ImageBytes[],
+): Promise<void> {
+  const before = await readDraftPhotos(db, key);
+  const at = Math.max(Date.now(), (before.at(-1)?.at ?? 0) + 1);
+  await db.kv.put({ key, value: [...before, ...images.map((image, i) => ({ ...image, at: at + i }))] });
 }
 
 export async function removeDraftPhoto(db: UserDb, key: string, at: number): Promise<void> {

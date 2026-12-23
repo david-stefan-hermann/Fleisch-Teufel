@@ -9,7 +9,7 @@ Paths are relative to `apps/api/src`.
 ## Accesses
 
 - A person makes one access per program, with a name, and can end each one alone. The token (`ftsl_…`) is in the answer
-  that creates it and never again; the server keeps its SHA-256 (`api_tokens`, kind `shopping`).
+  that creates it (page "Zugänge", `/shopping/access`) and never again; the server keeps its SHA-256 (`api_tokens`, kind `shopping`).
 - `auth/apiToken.ts` serves every kind of token (`TOKEN_KINDS`: steps and shopping). A token opens the routes of its kind
   and nothing else, neither the sync nor the accesses themselves; a session is refused on those routes. Steps keep one
   token per account, which a new one replaces; shopping has up to 20.

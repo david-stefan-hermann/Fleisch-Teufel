@@ -35,7 +35,7 @@ import {
   type SyncTable,
 } from '@ft/shared';
 import type { UndoStep, UserDb } from './dexie';
-import { readDraftPhotos } from './draftPhotos';
+import { appendDraftPhotos, readDraftPhotos, readImage } from './draftPhotos';
 import { storePhotoBytes } from './photos';
 import { deleteRecord, patchRecord, saveRecord } from './write';
 
@@ -109,7 +109,7 @@ export interface ShoppingDraft {
 }
 
 const draftKey = (listId: string) => `shoppingDraft:${listId}`;
-/** `kv` key of the photos waiting to be sent, for `readDraftPhotos`, `addDraftPhotos`, `removeDraftPhoto`. */
+/** `kv` key of the photos waiting to be sent, for `readDraftPhotos` and `removeDraftPhoto`. */
 export const shoppingDraftPhotosKey = (listId: string) => `shoppingDraftPhotos:${listId}`;
 
 export async function readShoppingDraft(db: UserDb, listId: string): Promise<ShoppingDraft | null> {
@@ -129,6 +129,18 @@ export async function writeShoppingDraftText(db: UserDb, listId: string, text: s
     const isNew = (await readShoppingDraft(db, listId))?.isNew ?? false;
     if (text || isNew) await db.kv.put({ key: draftKey(listId), value: { text, isNew } });
     else await db.kv.delete(draftKey(listId));
+  });
+}
+
+/**
+ * One more photo (already compressed) waits to be sent. One by one, so a device never holds several big ones. A new
+ * list that was left meanwhile takes none.
+ */
+export async function addShoppingDraftPhoto(db: UserDb, listId: string, image: Blob): Promise<void> {
+  const read = await readImage(image);
+  await db.transaction('rw', [db.kv, db.shoppingLists], async () => {
+    if (!(await db.shoppingLists.get(listId)) && !(await readShoppingDraft(db, listId))?.isNew) return;
+    await appendDraftPhotos(db, shoppingDraftPhotosKey(listId), [read]);
   });
 }
 
@@ -476,7 +488,7 @@ export async function moveShoppingPhotos(
 
 /**
  * Applies the AI's answer to the list as it is now (`applySort`). `sent`: `updatedAt` of the entries as they
- * were sent; what changed since stays. `sorted` counts the entries the answer placed.
+ * were sent; what changed since stays. A list deleted meanwhile stays as it was. `sorted` counts the entries the answer placed.
  */
 export async function applyShoppingSort(
   db: UserDb,
@@ -485,6 +497,7 @@ export async function applyShoppingSort(
   sent: ReadonlyMap<string, number>,
 ): Promise<{ sorted: number; undo: UndoStep[] }> {
   return write(db, async () => {
+    if ((await db.shoppingLists.get(listId))?.deleted !== false) return { sorted: 0, undo: [] };
     const changes = applySort(listId, await recordsOf(db, listId), answer, sent, uuidv7);
     for (const g of changes.newGroups) await saveRecord(db, 'shoppingGroups', { ...g, listId });
     const moved = await patchWithUndo(db, 'shoppingItems', itemChanges(changes.items));

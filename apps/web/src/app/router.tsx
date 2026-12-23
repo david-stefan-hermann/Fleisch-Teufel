@@ -17,7 +17,7 @@ import { ViewportVars } from '@/hooks/useVisualViewport';
 import { isMonth } from '@/lib/calendar';
 import { today } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
-import { intoParam, trainingIntoParam } from '@/lib/into';
+import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
 import { useSessionContext } from './session';
 import { AppBanners } from './AppBanners';
@@ -159,7 +159,7 @@ export const routes = {
         tab: strParam(s.tab),
         q: strParam(s.q),
         scope: SEARCH_SCOPES.find((v) => v === s.scope),
-        into: intoParam(s.into),
+        into: searchIntoParam(s.into),
       }),
     }),
     component: AddFoodPage,
@@ -261,6 +261,11 @@ export const routes = {
   shoppingLists: createRoute({
     ...r('/shopping'),
     component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+  }),
+  // Before the lists by id: the accesses of other programs.
+  shoppingAccess: createRoute({
+    ...r('/shopping/access'),
+    component: lazyRouteComponent(() => import('@/features/shopping/AccessPage'), 'AccessPage'),
   }),
   shoppingList: createRoute({
     ...r('/shopping/$listId'),

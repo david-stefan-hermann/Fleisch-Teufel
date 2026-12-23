@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
-import { IconAdd, IconSelect, IconShopping } from '@/components/icons';
+import { IconAccess, IconAdd, IconSelect, IconShopping } from '@/components/icons';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { EmptyState, Page } from '@/components/Page';
 import { SelectionClose } from '@/components/SelectionClose';
@@ -92,13 +92,14 @@ export function ShoppingListsPage() {
             <SelectionClose onClose={end} />
           </>
         ) : (
-          lists.length > 0 && (
-            <HeadMenu
-              label="Aktionen für Einkaufslisten"
-              size="page"
-              items={[{ kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: start }]}
-            />
-          )
+          <HeadMenu
+            label="Aktionen für Einkaufslisten"
+            size="page"
+            items={[
+              lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: start },
+              { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
+            ]}
+          />
         )
       }
       footer={
