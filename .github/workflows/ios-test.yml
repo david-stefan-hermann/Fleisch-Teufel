@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, ios: '26.5', xcode: /Applications/Xcode_26.5.app }
+          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app }
           - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
@@ -77,7 +77,7 @@ jobs:
           path: web
       - name: Boot the iPhone
         run: |
-          udid=$(xcrun simctl create ft-test "$DEVICE" "iOS$IOS")
+          udid=$(xcrun simctl create ft-test "$DEVICE" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
           # For every app started from now on; a second boot takes minutes.

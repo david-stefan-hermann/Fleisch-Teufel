@@ -19,7 +19,7 @@ git commit -am "iOS test: test ekl/eingabe" && git push -u origin ekl/ios-eingab
 
 After new commits on the tested branch, run it again without a push: `gh run rerun <run id>`. It takes the
 branch as it is then. GitHub often has no free macOS runner: a job without one is cancelled after about 15
-minutes, `gh run rerun <run id> --failed` tries again. The two jobs (iOS 26.5 and 26.2) do the same, one of
+minutes, `gh run rerun <run id> --failed` tries again. The two jobs (iOS 27.2 and 26.2) do the same, one of
 them is enough. A manual start (`workflow_dispatch`) needs the workflow on `main`.
 
 ## Fetch the results
@@ -50,4 +50,4 @@ largest value of each measurement. Each folder `<safari or standalone>/<scenario
 `serve.mjs` stands in front of the app's server and puts `probe.js` into every page. The probe measures in
 every frame and evaluates what `run.mjs` asks for, so Safari and the home screen app are driven alike. Fingers
 and keys are real touches on the screen (`device.mjs`, Appium with XCUITest). A new scenario is a function in
-`SCENARIOS` of `run.mjs`; `ONLY=focus-field,hold-row` in the workflow's step runs only these.
+`SCENARIOS` of `run.mjs`; they run in the home screen app, with `SAFARI=1` in Safari as well; `ONLY=focus-field,hold-row` in the workflow's step runs only these.

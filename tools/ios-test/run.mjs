@@ -40,7 +40,8 @@ const until = async (code, timeout = 15_000) => {
 const step = (name) => steps.push({ t: Date.now(), name });
 const picture = async (name) => {
   step(`picture ${name}`);
-  await device.screenshot(join(folder, `${name}.png`));
+  // A picture the simulator does not give in time ends nothing.
+  await device.screenshot(join(folder, `${name}.png`)).catch(() => step(`no picture ${name}`));
 };
 async function where(code) {
   await until(`!!(${code})`);
@@ -56,23 +57,44 @@ const row = (text) => `probe.row(${JSON.stringify(text)})`;
 
 /** Where the keys lie; read once per keyboard layer, they never move. */
 let keys = null;
-async function type(text) {
-  if (!keys) {
+async function readKeys() {
+  for (let i = 0; i < 3; i++) {
     const { found, xml } = await device.elements();
     writeFileSync(join(folder, 'keyboard.xml'), xml);
-    keys = new Map(found.filter((e) => e.type === 'Key').map((e) => [(e.name || e.label).toLowerCase(), e]));
-    const send = found.findLast(
-      (e) => e.type === 'Button' && /^(senden|send|return|eingabe)$/i.test(e.name || e.label),
+    const read = new Map(
+      found.filter((e) => e.type === 'Key').map((e) => [(e.name || e.label).toLowerCase(), e]),
     );
-    if (send) keys.set('\n', send);
-    const space = keys.get('space') ?? keys.get('leerzeichen');
-    if (space) keys.set(' ', space);
+    const send = found.findLast(
+      (e) =>
+        /Button|Key/.test(e.type) &&
+        /^(senden|send|return|eingabe|zeilenschalter|enter)$/i.test(e.name || e.label),
+    );
+    const space = read.get('space') ?? read.get('leerzeichen');
+    if (read.get('a') && send && space) {
+      read.set('\n', send);
+      read.set(' ', space);
+      keys = read;
+      return;
+    }
+    await sleep(700);
   }
+  // iOS 27 often tells no keys of the installed app: the German keyboard of an iPhone 17 (402 x 874).
+  step('keys not told, places from the layout');
+  const line = (letters, x, y) => [...letters].map((c, i) => [c, { x: x + i * 35.9, y }]);
+  keys = new Map([
+    ...line('qwertzuiopü', 23, 617),
+    ...line('asdfghjklöä', 23, 671),
+    ...line('yxcvbnm', 95, 725),
+    [' ', { x: 202, y: 779 }],
+    ['\n', { x: 350, y: 779 }],
+  ]);
+}
+async function type(text) {
+  if (!keys) await readKeys();
   const points = [...text.toLowerCase()].map((c) => keys.get(c));
   const missing = points.indexOf(undefined);
   if (missing >= 0) {
     const has = [...keys.keys()].join(' ');
-    keys = null;
     throw new Error(`no key for "${text[missing]}" (keyboard: ${has || 'none on the screen'})`);
   }
   step(`type ${JSON.stringify(text)}`);
@@ -103,107 +125,266 @@ async function nativeWords(pattern) {
 const TEXT_MENU =
   /^(kopieren|copy|ausschneiden|cut|einsetzen|paste|nachschlagen|look up|übersetzen|translate|alles auswählen|select all)$/i;
 
+const FIELD = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value, selectionStart, scrollTop, clientHeight, top: Math.round(probe.at(probe.field()).y), focused: document.activeElement === probe.field() }))(probe.field())`;
+const middleOf = async (up = 0) =>
+  onScreen(await page(`({ x: innerWidth / 3, y: visualViewport.height / 2 - ${up} })`));
+const edge = async () => onScreen(await page('({ x: innerWidth / 3, y: visualViewport.height })'));
+const pencil = (name) => named(`„${name}“ ändern`);
+const toList = (y) => page(`probe.shell().scrollTo(0, ${y})`);
+
+/** Whether anything still moves by itself: the changes of the layout in four seconds without a finger. */
+async function rest(note, name) {
+  await sleep(1200);
+  step(`rest ${name}`);
+  const from = Date.now();
+  await sleep(4000);
+  note(`${name}: changes at rest`, await page(`probe.changes(${from})`));
+}
+const PLACE = `({ list: Math.round(probe.shell().scrollTop), scrollY: Math.round(scrollY), vvTop: Math.round(visualViewport.offsetTop), root: document.getElementById('root').offsetHeight, visible: Math.round(visualViewport.height), kb: document.documentElement.style.getPropertyValue('--kb-height') })`;
+
 const SCENARIOS = {
-  /** 1: the head while the keyboard opens and closes, at the top and in the middle of the list. */
+  /** The first keyboard on this device (no height known), the second, and one with the list scrolled. */
   async 'focus-field'(note) {
+    note(
+      'known height',
+      await page(`Object.entries(localStorage).filter(([k]) => k.startsWith('ft.keyboard'))`),
+    );
+    await page(
+      `Object.keys(localStorage).filter((k) => k.startsWith('ft.keyboard')).forEach((k) => localStorage.removeItem(k))`,
+    );
     await picture('before');
-    await openKeyboard();
-    await picture('open');
-    note('keyboard open', await keyboardOpen());
-    await page('document.activeElement.blur()');
-    await sleep(1500);
-    await page('scrollTo(0, 400)');
+    for (const round of ['first', 'second']) {
+      await openKeyboard();
+      await picture(round);
+      note(round, await page(PLACE));
+      await page('document.activeElement.blur()');
+      await sleep(1200);
+    }
+    note(
+      'height learnt',
+      await page(`Object.entries(localStorage).filter(([k]) => k.startsWith('ft.keyboard'))`),
+    );
+    await toList(400);
     await sleep(500);
     step('scrolled to 400');
     await openKeyboard();
-    await picture('open-scrolled');
+    await picture('scrolled');
+    note('scrolled', await page(PLACE));
   },
-  /** 2: a long text, the app in the background and back. */
-  async background(note) {
-    await openKeyboard();
-    await type('brot und butter und milch und eier und wurst');
-    await sleep(500);
-    await picture('typed');
-    const look = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value, selectionStart, scrollTop, clientHeight, scrollY: Math.round(scrollY), focused: document.activeElement === probe.field() }))(probe.field())`;
-    note('before', await page(look));
-    step('home');
-    await device.mobile('pressButton', { name: 'home' });
-    await sleep(4000);
+  /** The app ended and started anew: its first keyboard. */
+  async 'cold-start'(note) {
+    if (!state.standalone) return;
+    const { bundleId } = await device.mobile('activeAppInfo');
+    note('app', bundleId);
+    await device.mobile('terminateApp', { bundleId });
+    await sleep(1000);
     await reopen();
-    step('back');
-    await sleep(2500);
-    await picture('back');
-    note('after', await page(look));
+    await until(`document.readyState === 'complete'`, 60_000);
+    await openList();
+    await page('probe.flash()');
+    await sleep(500);
     await openKeyboard();
-    await picture('tapped-again');
-    note('after a tap', await page(look));
+    await picture('first-after-start');
+    note('first after start', await page(PLACE));
+    await type('ab');
+    await sleep(400);
+    await picture('typed');
+    note('typed', await page(FIELD));
     await page(`probe.fill('')`);
   },
-  /** 3: several entries one after the other, then the list scrolled under the open keyboard. */
-  async 'type-and-scroll'(note) {
+  /** The return key breaks the line, the arrow sends, the keyboard stays; the field grows and then scrolls. */
+  async lines(note) {
     await openKeyboard();
-    for (const text of ['brot', 'milch', 'eier']) {
-      await type(text);
+    await type('brot');
+    await type('\n');
+    await type('milch');
+    await type('\n');
+    await type('eier');
+    await sleep(500);
+    await picture('three-lines');
+    note('three lines', await page(FIELD));
+    await tap(named('Eintrag anlegen'));
+    await sleep(1500);
+    await picture('sent');
+    note(
+      'entries',
+      await page(`[...document.querySelectorAll('[data-entry]')].slice(-4).map((e) => e.innerText)`),
+    );
+    note('keyboard open after sending', await keyboardOpen());
+    note('after sending', await page(PLACE));
+    for (let i = 0; i < 9; i++) {
+      await type('ab');
       await type('\n');
-      await sleep(900);
     }
-    await picture('typed');
-    note('keyboard open', await keyboardOpen());
-    const middle = onScreen(await page('({ x: innerWidth / 2, y: visualViewport.height / 2 })'));
-    for (const by of [150, 150, -150, -150, -150]) {
-      step(`drag ${by}`);
-      await device.drag({ x: middle.x, y: middle.y - by / 2 }, { x: middle.x, y: middle.y + by / 2 }, 250);
-      await sleep(900);
-    }
-    await picture('scrolled');
-    note('keyboard still open', await keyboardOpen());
+    await sleep(500);
+    await picture('nine-lines');
+    note('nine lines', await page(FIELD));
+    await page(`probe.fill('')`);
   },
-  /** 4: an entry in the middle changed, cancelled, changed again and sent. */
+  /** The list, the head and the foot under a finger with the keyboard open; whether the page swings afterwards. */
+  async 'scroll-open'(note) {
+    await openKeyboard();
+    const m = await middleOf();
+    const go = async (name, from, by, ms) => {
+      step(name);
+      await device.drag(from, { x: from.x, y: from.y + by }, ms);
+      await sleep(700);
+      note(name, { open: await keyboardOpen(), ...(await page(PLACE)) });
+    };
+    for (let i = 1; i <= 3; i++) await go(`slow up ${i}`, { x: m.x, y: m.y + 60 }, -140, 500);
+    await picture('scrolled');
+    await rest(note, 'after slow drags');
+    await go('flick up', { x: m.x, y: m.y + 60 }, -160, 80);
+    await rest(note, 'after a flick');
+    await go('flick to the end', { x: m.x, y: m.y + 60 }, -200, 60);
+    await go('further than the end', { x: m.x, y: m.y + 60 }, -200, 60);
+    await rest(note, 'at the end');
+    await picture('end');
+    await go('flick down', { x: m.x, y: m.y - 60 }, 110, 80);
+    await rest(note, 'after a flick down');
+    await go('head down', await where(`document.querySelector('[data-page-head] h1')`), 90, 250);
+    await go('plus up', await where(`document.querySelector('[data-page-footer] button')`), -120, 250);
+    await go('field up', await where('probe.field()'), -120, 250);
+    await rest(note, 'after head and foot');
+    await picture('after');
+  },
+  /** What closes the keyboard. */
+  async 'swipe-away'(note) {
+    await toList(300);
+    await openKeyboard();
+    const go = async (name, from, to) => {
+      step(name);
+      await device.drag(from, to, 300);
+      await sleep(900);
+      note(name, { open: await keyboardOpen(), ...(await page(PLACE)) });
+    };
+    const m = await middleOf();
+    await go('down to the keyboard', m, { x: m.x, y: (await edge()).y + 40 });
+    await picture('closed');
+    await rest(note, 'closed');
+    await openKeyboard();
+    await go('down from the field', await where('probe.field()'), { x: 200, y: (await edge()).y + 40 });
+    await toList(0);
+    await openKeyboard();
+    const top = await where(row('Artikel 1'));
+    await go('down at the top', top, { x: top.x, y: top.y + 110 });
+    await picture('closed-at-the-top');
+  },
+  /** The app in the background and back, while typing in a scrolled list and without a keyboard. */
+  async background(note) {
+    await toList(300);
+    await openKeyboard();
+    await type('brot');
+    await type('\n');
+    await type('milch');
+    await sleep(500);
+    await picture('typed');
+    note('before', { ...(await page(FIELD)), ...(await page(PLACE)) });
+    const away = async (name) => {
+      step(`${name}: home`);
+      await device.mobile('pressButton', { name: 'home' });
+      await sleep(4000);
+      await reopen();
+      step(`${name}: back`);
+      await sleep(2500);
+      await picture(name);
+      note(name, { open: await keyboardOpen(), ...(await page(FIELD)), ...(await page(PLACE)) });
+    };
+    await away('back');
+    await rest(note, 'back');
+    // Right where the cursor should be.
+    if (!(await keyboardOpen())) await openKeyboard();
+    await type('x');
+    await sleep(500);
+    await picture('typed-on');
+    note('typed on', await page(FIELD));
+    await away('back-again');
+    await page(`probe.fill('')`);
+    await page('document.activeElement.blur()');
+    await sleep(1200);
+    await away('back-without-keyboard');
+  },
+  /** The field itself held while the keyboard is closed: the system's own focus. */
+  async 'hold-field'(note) {
+    await toList(300);
+    await sleep(300);
+    const p = await where('probe.field()');
+    step('hold the field');
+    await device.hold(p, 900);
+    await sleep(2000);
+    await picture('held');
+    note('held', { open: await keyboardOpen(), ...(await page(PLACE)) });
+  },
+  /** An entry changed, cancelled, changed again and sent. */
   async 'edit-entry'(note) {
-    await page('scrollTo(0, 300)');
+    await toList(300);
     await sleep(500);
     const at = async (when) =>
       note(
         when,
-        await page(`({ row: Math.round(probe.at(${row('Artikel 12')}).y), scrollY: Math.round(scrollY) })`),
+        await page(`({ row: Math.round(probe.at(${row('Artikel 12')}).y), list: probe.shell().scrollTop })`),
       );
-    await at('row at rest');
-    await tap(row('Artikel 12'));
+    await at('at rest');
+    await tap(pencil('Artikel 12'));
     await sleep(1500);
-    await at('row while changing');
+    await at('while changing');
     await picture('changing');
-    await tap(named('Bearbeiten abbrechen'));
-    await sleep(1500);
-    await at('row after cancel');
-    await picture('cancelled');
-    await tap(row('Artikel 12'));
-    await sleep(1200);
-    await at('row while changing again');
     await type('x');
     await type('\n');
+    await type('neu');
+    await sleep(500);
+    await at('typed');
+    await picture('typed');
+    await tap(named('Bearbeiten abbrechen'));
     await sleep(1500);
-    await at('row after sending');
+    await at('cancelled');
+    note('keyboard open', await keyboardOpen());
+    await tap(pencil('Artikel 12'));
+    await sleep(1200);
+    await type('\n');
+    await type('zeile');
+    await tap(named('Speichern'));
+    await sleep(1200);
+    await page(`document.querySelector('[data-page-shell]').scrollTop`);
+    note(
+      'sent',
+      await page(
+        `({ list: probe.shell().scrollTop, line: !!${row('eile')}, keyboard: innerHeight - visualViewport.height })`,
+      ),
+    );
     await picture('sent');
+    await tap(named('Rückgängig'));
+    await sleep(800);
   },
-  /** 5: a row held until the selection starts. */
+  /** Rows, the head and the title held. */
   async 'hold-row'(note) {
-    await page('scrollTo(0, 0)');
+    await toList(0);
     await sleep(300);
-    const p = await where(row('Artikel 4'));
-    for (const ms of [650, 1500]) {
-      step(`hold ${ms}`);
+    const look = async (what) => {
+      note(`${what}: text menu`, await nativeWords(TEXT_MENU));
+      note(`${what}: marked text`, await page('String(getSelection())'));
+      await picture(what);
+    };
+    for (const [what, code, ms] of [
+      ['title', `document.querySelector('[data-record-title] h2')`, 1500],
+      ['head', `document.querySelector('[data-page-head] h1')`, 1500],
+      ['row-short', row('Artikel 4'), 650],
+      ['row-long', row('Artikel 4'), 1600],
+    ]) {
+      const p = await where(code);
+      step(`hold ${what}`);
       await device.hold(p, ms);
-      await sleep(150);
-      await picture(`held-${ms}`);
-      await sleep(1000);
-      note(`text menu after ${ms} ms`, await nativeWords(TEXT_MENU));
-      note(`marked text after ${ms} ms`, await page('String(getSelection())'));
-      note(`selecting after ${ms} ms`, await page(`!!${named('Aktionen für die Auswahl')}`));
-      await picture(`held-${ms}-later`);
+      await sleep(900);
+      await look(what);
       await openList();
     }
+    const p = await where(row('Artikel 4'));
+    step('drag a row');
+    await device.dragHeld(p, { x: p.x, y: p.y + 120 });
+    await sleep(900);
+    await look('dragged');
   },
-  /** 6: from the dialog to the name of a new group. */
+  /** From the menu right into the field. */
   async 'new-group'(note) {
     await tap(named('Aktionen für die Liste'));
     await sleep(500);
@@ -214,19 +395,42 @@ const SCENARIOS = {
     await tap(named('Aktionen für die Auswahl'));
     await sleep(500);
     await tap(named('Gruppieren'));
-    await sleep(700);
-    await picture('dialog');
-    await tap(named('Neue Gruppe'));
-    await sleep(5000);
+    await sleep(2000);
     await picture('naming');
     note('keyboard open', await keyboardOpen());
     note('focus', await page('document.activeElement.tagName'));
+    await type('obst');
+    await tap(named('Speichern'));
+    await sleep(1500);
+    await picture('grouped');
+    note('keyboard open after sending', await keyboardOpen());
+    note('toast above the field', await page('probe.toastGap()'));
   },
-  /** 7: what the bar above the keyboard offers. */
-  async 'keyboard-bar'(note) {
+  /** The list renamed in both places, the toast with and without the keyboard. */
+  async rename(note) {
     await openKeyboard();
-    await picture('bar');
-    note('contacts or passwords', await nativeWords(/passw|kontakt|contact|autofill|automatisch ausf/i));
+    await tap(`document.querySelector('[data-record-title] button')`);
+    await sleep(800);
+    await type('eins');
+    await tap(named('Speichern'));
+    await sleep(1200);
+    await picture('toast-with-keyboard');
+    note('toast above the field, keyboard open', [await keyboardOpen(), await page('probe.toastGap()')]);
+    await page('document.activeElement.blur()');
+    await sleep(1200);
+    await picture('toast-without-keyboard');
+    note('toast above the field, closed', [await keyboardOpen(), await page('probe.toastGap()')]);
+    await tap(named('Zurück'));
+    await sleep(1500);
+    await tap(`document.querySelector('[data-entry] button[aria-label$="ändern"]')`);
+    await sleep(1800);
+    await picture('overview');
+    note('overview: keyboard open', await keyboardOpen());
+    await type('zwei');
+    await tap(named('Speichern'));
+    await sleep(1200);
+    await picture('overview-renamed');
+    note('overview: keyboard open after sending', await keyboardOpen());
   },
 };
 
@@ -275,7 +479,16 @@ async function runScenario(mode, name, scenario) {
   say(`\n### ${mode}: ${name}${failure ? ' (did not finish)' : ''}\n`);
   if (failure) say(`- stopped: ${failure}`);
   for (const [key, value] of Object.entries(notes)) say(`- ${key}: ${JSON.stringify(value)}`);
-  for (const key of ['headOnScreen', 'footOnScreen', 'vvTop', 'vvHeight', 'scrollY', 'fieldHeight'])
+  for (const key of [
+    'headOnScreen',
+    'footOnScreen',
+    'toastGap',
+    'list',
+    'vvTop',
+    'vvHeight',
+    'scrollY',
+    'fieldHeight',
+  ])
     say(`- ${key}: ${range(key)}`);
   return !failure;
 }
@@ -298,10 +511,13 @@ async function prepare() {
 }
 async function calibrate() {
   const p = { x: 200, y: 400 };
-  await page('probe.start()');
-  await device.tap(p);
-  await sleep(500);
-  const touch = await page('probe.lastTouch()');
+  let touch = null;
+  for (let i = 0; !touch && i < 5; i++) {
+    await page('probe.start()');
+    await device.tap(p);
+    await sleep(500 + i * 1000);
+    touch = await page('probe.lastTouch()');
+  }
   offset = { x: p.x - touch.x, y: p.y - (touch.y - touch.shift) };
   say(
     `- page starts at ${JSON.stringify(offset)} on the screen, ${JSON.stringify(await page('({ innerWidth, innerHeight, screen: screen.height, standalone: navigator.standalone })'))}`,
@@ -354,6 +570,7 @@ const ICON = /^Fleisch.Teufel$/;
 async function openFromHomeScreen() {
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
+  await device.mobile('activateApp', { bundleId: 'com.apple.springboard' });
   let icon = await device.find(ICON, { type: /Icon/, timeout: 3000 });
   for (let i = 0; !icon && i < 3; i++) {
     await device.drag({ x: 350, y: 400 }, { x: 40, y: 400 });
@@ -380,15 +597,16 @@ try {
   if (!registered.ok) throw new Error(`register: ${registered.status}`);
   const visit = () => simctl('openurl', UDID, `${ORIGIN}/login`);
   // Safari's first start may outlast `simctl` on a busy runner.
-  await visit().catch(() => sleep(10_000).then(visit));
+  for (let i = 0; i < 6; i++) {
+    await visit().catch((e) => console.log('openurl:', e.message));
+    if (await page('1', 40_000).catch(() => 0)) break;
+  }
   await prepare();
   await page(`${named('Neue Liste')}.click()`);
   await until('!!probe.field()');
   await page(`probe.fill(${JSON.stringify(ENTRIES.join('\n'))})`);
   await sleep(300);
-  await page(
-    `probe.field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`,
-  );
+  await page(`${named('Eintrag anlegen')}.click()`);
   await until(`!!${row('Artikel 24')}`);
   list = await page('location.pathname');
   await sleep(1000);
@@ -400,7 +618,10 @@ try {
   await calibrate();
   // The first keyboard after the boot is slow: not in a film.
   await openKeyboard();
-  for (const [name, scenario] of chosen) ok = (await runScenario('safari', name, scenario)) && ok;
+  await readKeys();
+  // The installed app is what counts (`SAFARI=1`: both).
+  if (process.env.SAFARI)
+    for (const [name, scenario] of chosen) ok = (await runScenario('safari', name, scenario)) && ok;
 
   try {
     await openList();
@@ -411,7 +632,6 @@ try {
     await prepare();
     await until(`!!document.querySelector('a[href="${list}"]')`, 30_000);
     await openList();
-    keys = null;
     await calibrate();
     reopen = openFromHomeScreen;
     for (const [name, scenario] of chosen) ok = (await runScenario('standalone', name, scenario)) && ok;

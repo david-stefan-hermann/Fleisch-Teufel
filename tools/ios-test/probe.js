@@ -20,11 +20,17 @@
 
   function sample() {
     const vv = window.visualViewport;
-    const field = document.querySelector('[data-composer-field], [data-page-footer] textarea');
+    const field = document.querySelector('[data-composer-field]');
     const head = box('[data-page-head]');
     const foot = box('[data-page-footer]');
     const now = {
       scrollY: round(window.scrollY),
+      list: round(document.querySelector('[data-page-shell]')?.scrollTop ?? 0),
+      toastGap:
+        foot && box('[data-sonner-toast][data-front=true]')
+          ? round(foot.top - box('[data-sonner-toast][data-front=true]').bottom)
+          : null,
+      assistant: !!document.querySelector('.ai-btn'),
       innerHeight: window.innerHeight,
       vvHeight: round(vv.height),
       vvTop: round(vv.offsetTop),
@@ -90,6 +96,8 @@
       red.remove();
     },
     stop: () => ({ samples, events }),
+    /** How often the layout has changed since then. */
+    changes: (since) => samples.filter((s) => s.t > since).length,
     lastTouch: () => events.findLast((e) => e.type === 'touchstart') ?? null,
     /** The first visible control with this name (label or text), else null. */
     named(name) {
@@ -102,7 +110,12 @@
     },
     row: (text) =>
       [...document.querySelectorAll('[data-entry]')].find((el) => el.textContent.includes(text)) ?? null,
-    field: () => document.querySelector('[data-composer-field], [data-page-footer] textarea'),
+    field: () => document.querySelector('[data-composer-field]'),
+    shell: () => document.querySelector('[data-page-shell]'),
+    toastGap() {
+      const toast = box('[data-sonner-toast][data-front=true]');
+      return toast && round(box('[data-page-footer]').top - toast.bottom);
+    },
     /** Centre of an element, from the top left corner of the visible part. */
     at(el) {
       if (!el) return null;

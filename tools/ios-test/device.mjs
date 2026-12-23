@@ -83,6 +83,8 @@ export async function openDevice({ udid, wda }) {
     /** Several taps in one gesture, as fast as a person types. */
     taps: (points) => finger(points.flatMap((p) => [move(p), down, pause(50), up, pause(90)])),
     hold: (p, ms) => finger([move(p), down, pause(ms), up]),
+    /** Rests until the row lifts, then moves. */
+    dragHeld: (from, to) => finger([move(from), down, pause(600), move(to, 600), pause(200), up]),
     drag: (from, to, ms = 350) => finger([move(from), down, pause(30), move(to, ms), up]),
     /** Waits for a native element whose name or label matches; of several the last one. */
     async find(pattern, { type, timeout = 10_000 } = {}) {
