@@ -513,7 +513,13 @@ async function runScenario(mode, name, scenario) {
 
 /** Signs in inside the page and measures where the page lies on the screen. */
 async function prepare() {
-  await until(`document.readyState === 'complete'`, 120_000);
+  // An address opened twice loads the page anew, and the call to the old one gets no answer.
+  for (let i = 0; ; i++) {
+    if (await page(`document.readyState === 'complete'`).catch(() => false)) break;
+    if (i > 60) throw new Error('the first page never came');
+    await sleep(500);
+  }
+  await sleep(3000);
   // What the login form does, without its fields: Safari would offer to save the password.
   const login = JSON.stringify({
     method: 'POST',
