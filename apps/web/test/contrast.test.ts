@@ -161,7 +161,7 @@ const PAIRS: Pair[] = [
   ]),
   // The head of a group (`SectionToggle onPage`) where its red is strongest, on the page ground and lifted (card).
   ...(['background', 'card'] as const).map((below): Pair => [
-    'muted-foreground',
+    'foreground',
     (t) => stripField('group-head', below, t),
     4.5,
   ]),

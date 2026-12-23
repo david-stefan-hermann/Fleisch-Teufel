@@ -97,8 +97,8 @@ one lies under the line of the footer (`Page followKeyboard`), so two lines neve
 
 ### The head of a group in a list on the page ground
 
-`SectionToggle onPage` (`components/tappable.tsx`) in a `Collapsible`, the group's name as text: grey, edge to edge, with
-its own line below, on a red that comes in from nothing at its top to `--group-head` at its line (`plain` without it, for
+`SectionToggle onPage` (`components/tappable.tsx`) in a `Collapsible`, the group's name as text: edge to edge, with
+its own line below, on a red that comes in from nothing at its top to `--group-head` at its line (`plain`, grey and without it, for
 what is no group of the person's: "Erledigt"). A press (`bg-accent`) covers the red; lifted, the head keeps it. The whole row is the switch, from the line above to its own line (a press darkens all of it); above
 it stand `count` behind the arrow, the `action` on the end line (a `HeadMenu`; "Alle" / "Keine" as
 a `TextLink` while selecting); `editing` while the name is changed in the field (grey, without the red)

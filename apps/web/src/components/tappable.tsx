@@ -240,8 +240,8 @@ export function DisclosureRow({ children, className }: { children: ReactNode; cl
  * Head of a collapsible section: the card title is the switch, the whole head row is tappable. The
  * heading holds the button (a heading inside a button is invalid and missing from the headings list).
  *
- * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), grey and edge to edge, on a red that
- * comes in towards its line (`--group-head`); `plain` without it, for what is no group of the person's ("Erledigt").
+ * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), edge to edge, on a red that
+ * comes in towards its line (`--group-head`); `plain` grey and without it, for what is no group of the person's ("Erledigt").
  * Its `action` (a `HeadMenu`, "Alle") stands on the end line; the switch is a stretched area under it, from the line above the head to its own line, so a
  * press darkens the whole row. The room above the name is part of the head, never a margin. `count` stands behind the
  * arrow.
@@ -298,7 +298,9 @@ function ListHead({
     <div
       data-row-foot=""
       className={cn(
-        'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm text-muted-foreground',
+        'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm',
+        // Grey is too weak on the red with the pattern behind it.
+        plain ? 'text-muted-foreground' : 'text-foreground',
         editing ? editingClass : !plain && 'bg-linear-to-b from-transparent to-group-head',
         className,
       )}
@@ -319,7 +321,10 @@ function ListHead({
       {action && (
         <div
           // A short word ("Alle") is 44 px wide to hit: beside it lies the switch.
-          className="head-icons relative ml-auto [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right"
+          className={cn(
+            'head-icons relative ml-auto [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right',
+            !plain && '[&>button:not([data-size])]:text-foreground',
+          )}
           data-head-cluster=""
         >
           {action}
