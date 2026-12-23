@@ -34,7 +34,7 @@ let steps = [];
 const onScreen = (p) => ({ x: p.x + offset.x, y: p.y + offset.y });
 const until = async (code, timeout = 15_000) => {
   const end = Date.now() + timeout;
-  while (!(await page(code))) {
+  while (!(await page(code, Math.max(timeout, 20_000)))) {
     if (Date.now() > end) throw new Error(`never true: ${code}`);
     await sleep(100);
   }
@@ -284,7 +284,7 @@ async function runScenario(mode, name, scenario) {
 
 /** Signs in inside the page and measures where the page lies on the screen. */
 async function prepare() {
-  await until(`document.readyState === 'complete'`, 60_000);
+  await until(`document.readyState === 'complete'`, 120_000);
   // What the login form does, without its fields: Safari would offer to save the password.
   const login = JSON.stringify({
     method: 'POST',
