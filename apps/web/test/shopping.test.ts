@@ -18,7 +18,6 @@ import {
   dissolveShoppingGroup,
   editShoppingEntry,
   leaveShoppingList,
-  moveShoppingEntriesToGroup,
   moveShoppingLists,
   moveShoppingPhotos,
   moveShoppingRows,
@@ -132,16 +131,39 @@ describe('entries', () => {
     expect(await shown(db, id)).toEqual(['Milch', 'Obst: Birne', '✓ Apfel']);
   });
 
-  it('edits a text into one line, a blank one changes nothing, a too long one is refused as a whole', async () => {
+  it('edits a text; a blank one and the same one change nothing', async () => {
     const db = open();
     const { id, ids } = await listWith(db, 'Milch');
-    expect(await editShoppingEntry(db, ids[0]!, ' \n')).toEqual([]);
-    expect(await editShoppingEntry(db, ids[0]!, 'Milch ')).toEqual([]);
-    await expect(editShoppingEntry(db, ids[0]!, 'x'.repeat(501))).rejects.toThrow();
-    const undo = await editShoppingEntry(db, ids[0]!, 'Milch\n3,5 %');
+    expect(await editShoppingEntry(db, ids[0]!, ' \n')).toEqual({ ids: [], undo: [] });
+    expect(await editShoppingEntry(db, ids[0]!, 'Milch \n')).toEqual({ ids: [], undo: [] });
+    const { undo } = await editShoppingEntry(db, ids[0]!, '\nMilch 3,5 %');
     expect(await shown(db, id)).toEqual(['Milch 3,5 %']);
     await runUndo(db, undo);
     expect(await shown(db, id)).toEqual(['Milch']);
+  });
+
+  it('every further line of a change is an entry right behind it, in its group, with one undo', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'a\nb\nc\nd');
+    const [a, b, c] = ids as [string, string, string];
+    const before = await db.shoppingItems.get(a);
+    const first = await editShoppingEntry(db, a, 'A\n\n a1 \na2');
+    expect(first.ids).toHaveLength(2);
+    expect(await shown(db, id)).toEqual(['A', 'a1', 'a2', 'b', 'c', 'd']);
+    expect((await db.shoppingItems.get(a))!.position).toBe(before!.position);
+    await runUndo(db, first.undo);
+    expect(await shown(db, id)).toEqual(['a', 'b', 'c', 'd']);
+
+    await createShoppingGroup(db, id, 'Obst', [b, c]);
+    // The text stays, only lines come: the entry itself is not written.
+    await db.outbox.clear();
+    const more = await editShoppingEntry(db, b, 'b\nb1');
+    expect((await db.outbox.toArray()).map((o) => o.id)).toEqual(more.ids);
+    expect(await shown(db, id)).toEqual(['a', 'd', 'Obst: b, b1, c']);
+    // A ticked one keeps its tick, its new neighbour is open.
+    await setShoppingDone(db, c, true);
+    await editShoppingEntry(db, c, 'c\nc1');
+    expect(await shown(db, id)).toEqual(['a', 'd', 'Obst: b, b1, c1', '✓ c']);
   });
 
   it('keeps fields of a newer app version when it is edited, moved and ticked', async () => {
@@ -181,7 +203,7 @@ describe('groups', () => {
 
     const three = await createShoppingGroup(db, id, 'Drei', [c]);
     await renameShoppingGroup(db, three.id!, 'III');
-    await moveShoppingEntriesToGroup(db, id, [d, c], three.id);
+    await moveShoppingRows(db, id, [shoppingGroupKey(three.id!), c, d], [d]);
     expect(await shown(db, id)).toEqual(['Eins: a', 'III: c, d', '✓ b']);
     const [k1, k3] = [shoppingGroupKey(one.id!), shoppingGroupKey(three.id!)];
     const heads = await moveShoppingRows(db, id, [k3, c, d, k1, a], [k3]);
@@ -194,10 +216,6 @@ describe('groups', () => {
     await runUndo(db, undo);
     expect(await shown(db, id)).toEqual(['Eins: a, b', 'III: c, d']);
     await dissolveShoppingGroup(db, one.id!);
-    // A group that is gone takes nothing.
-    expect(await moveShoppingEntriesToGroup(db, id, [c], one.id)).toEqual([]);
-    await moveShoppingEntriesToGroup(db, id, [c], null);
-    expect(await shown(db, id)).toEqual(['a', 'b', 'c', 'III: d']);
   });
 
   it('applies the answer of the AI in one step and takes it back in one', async () => {

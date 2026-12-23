@@ -152,7 +152,7 @@ export function splitEntries(text: string): string[] {
 
 const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
-/** The text of one entry or name while it is changed: line breaks become spaces. */
+/** A name (a group, a list): line breaks become spaces. */
 export const oneLine = (text: string): string =>
   text
     .split(LINE_BREAK)
@@ -318,6 +318,30 @@ export function placeRows(
   }
   const heads = (keys: readonly string[]) => keys.flatMap((k) => byKey.get(k) ?? []);
   return { items: changes, groups: placeInOrder(groups, heads(order), heads(moved)) };
+}
+
+/**
+ * Places for new entries right behind another one, in its group (lines added while it was changed). Besides `ids` it
+ * holds the neighbours that had to be numbered again.
+ */
+export function placeBehind(
+  records: Pick<ShoppingRecords, 'groups' | 'items'>,
+  listId: string,
+  itemId: string,
+  ids: readonly string[],
+): ItemPlacement[] {
+  const anchor = records.items.find((i) => i.id === itemId);
+  if (!anchor) return [];
+  const group = records.groups.find((g) => g.id === anchor.groupId && !g.deleted && g.listId === listId);
+  const groupId = group?.id ?? null;
+  // They begin before everything else, so putting them behind the entry is always a move.
+  const added = ids.map((id) => ({ ...anchor, id, groupId, position: -Infinity }));
+  return placeRows(
+    { groups: records.groups, items: [...records.items, ...added] },
+    listId,
+    [...(groupId === null ? [] : [shoppingGroupKey(groupId)]), itemId, ...ids],
+    ids,
+  ).items;
 }
 
 // ---------------------------------------------------------------- sorting with the AI

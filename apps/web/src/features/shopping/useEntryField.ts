@@ -1,128 +1,111 @@
-import { MAX_SHOPPING_GROUP_NAME, MAX_SHOPPING_TEXT, type ShoppingListView } from '@ft/shared';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { flushSync } from 'react-dom';
+import {
+  MAX_SHOPPING_GROUP_NAME,
+  MAX_SHOPPING_LIST_NAME,
+  type ShoppingListView,
+  UNNAMED_SHOPPING_LIST,
+} from '@ft/shared';
+import { useCallback, useState, type RefObject } from 'react';
 import { useDb } from '@/app/session';
 import type { EntryComposerHandle } from '@/components/EntryComposer';
 import {
   editShoppingEntry,
   renameShoppingGroup,
+  renameShoppingList,
   sendShoppingDraft,
   writeShoppingDraftText,
 } from '@/db/shopping';
+import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { fmt0 } from '@/lib/format';
 import { attempt, notifyDone } from './actions';
 import { entriesOf } from './useShoppingList';
 
-/** What the one field of the list writes. */
-export type FieldTarget =
-  { for: 'new' } | { for: 'entry'; id: string } | { for: 'group'; id: string } | { for: 'newGroup' };
+/** What the field of the shopping pages changes; without a change it writes new entries. */
+export type ShoppingChange = 'entry' | 'group' | 'list' | 'newGroup';
 
-interface Change {
-  target: FieldTarget;
-  text: string;
+const WORDS: Record<ShoppingChange, { label: string; maxLength?: number }> = {
+  // Every line is an entry, so a long text is never refused.
+  entry: { label: 'Eintrag ändern' },
+  group: { label: 'Gruppe ändern', maxLength: MAX_SHOPPING_GROUP_NAME },
+  list: { label: 'Liste ändern', maxLength: MAX_SHOPPING_LIST_NAME },
+  newGroup: { label: 'Neue Gruppe', maxLength: MAX_SHOPPING_GROUP_NAME },
+};
+
+/** The composer while something is changed: its words, one line for a name, the X. */
+export function changeProps(
+  change: ComposerChange<ShoppingChange>,
+  { setText, cancel }: Pick<ReturnType<typeof useShoppingChange>, 'setText' | 'cancel'>,
+) {
+  const { label, maxLength } = WORDS[change.kind];
+  return {
+    label,
+    // A list without a name is shown with this one.
+    placeholder: change.kind === 'list' ? UNNAMED_SHOPPING_LIST : label,
+    maxLength,
+    singleLine: change.kind !== 'entry',
+    submitLabel: 'Speichern',
+    value: change.text,
+    onChange: setText,
+    onCancel: cancel,
+  };
 }
 
-const NEW: Change = { target: { for: 'new' }, text: '' };
+/** Changing entries and the names of groups and lists in the page's field, each written with its undo. */
+export function useShoppingChange(composer: RefObject<EntryComposerHandle | null>) {
+  const db = useDb();
+  const save = useCallback(
+    ({ kind, id, text }: ComposerChange<ShoppingChange>) => {
+      if (id === null) return;
+      if (kind === 'entry')
+        void attempt(() => editShoppingEntry(db, id, text)).then(
+          (done) =>
+            done &&
+            notifyDone(
+              db,
+              done.ids.length > 0
+                ? `Eintrag geändert, ${fmt0(done.ids.length)} hinzugefügt`
+                : 'Eintrag geändert',
+              done.undo,
+            ),
+        );
+      else
+        void attempt(() =>
+          kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
+        ).then((undo) => notifyDone(db, 'Umbenannt', undo));
+    },
+    [db],
+  );
+  return useComposerChange<ShoppingChange>(composer, save);
+}
 
-const WORDS = {
-  new: 'Neuer Eintrag',
-  entry: 'Eintrag ändern',
-  group: 'Gruppe ändern',
-  newGroup: 'Neue Gruppe',
-} as const;
-
-const MAX_LENGTH = {
-  new: undefined,
-  entry: MAX_SHOPPING_TEXT,
-  group: MAX_SHOPPING_GROUP_NAME,
-  newGroup: MAX_SHOPPING_GROUP_NAME,
-} as const;
-
-const idOf = (target: FieldTarget) => ('id' in target ? target.id : null);
-
-function isThere(target: FieldTarget, view: ShoppingListView): boolean {
-  if (target.for === 'entry') return entriesOf(view).some((e) => e.item.id === target.id);
-  if (target.for === 'group') return view.allGroups.some((g) => g.id === target.id);
+function isThere({ kind, id }: ComposerChange<ShoppingChange>, view: ShoppingListView): boolean {
+  if (kind === 'entry') return entriesOf(view).some((e) => e.item.id === id);
+  if (kind === 'group') return view.allGroups.some((g) => g.id === id);
   return true;
 }
 
 /**
- * The state of the one field at the foot of a list: a new entry (its text is the draft kept in `kv`), or a change of
- * an entry, of a group's name, or the name of a new group. While something is changed the draft waits and comes back
- * with `cancel` and after sending. Opening another entry or group, starting a selection and leaving the page write the
- * change; only the X drops it. The functions are stable, except `submit`.
+ * The one field at the foot of a list: new entries (the text is the draft kept in `kv`) or a change
+ * (`useShoppingChange`). While something is changed the draft waits and comes back afterwards.
  */
 export function useEntryField({
   composer,
   listId,
   start,
   view,
-  onNewGroup,
 }: {
   composer: RefObject<EntryComposerHandle | null>;
   listId: string;
   /** The draft as the page opened. */
   start: string;
   view: ShoppingListView;
-  onNewGroup: (name: string) => void;
 }) {
   const db = useDb();
   const [draft, setDraft] = useState(start);
-  const [change, setChange] = useState(NEW);
-  /** The change for the stable functions, written with every `put`. */
-  const latest = useRef(NEW);
-  /** The entry added last: the page keeps it in sight. */
+  /** The entry or group added last: the page brings it into sight. */
   const [added, setAdded] = useState<string | null>(null);
-
-  const put = useCallback((next: Change) => {
-    latest.current = next;
-    setChange(next);
-  }, []);
-
-  const save = useCallback(() => {
-    const { target, text } = latest.current;
-    if (target.for === 'entry')
-      void attempt(() => editShoppingEntry(db, target.id, text)).then((undo) =>
-        notifyDone(db, 'Eintrag geändert', undo),
-      );
-    if (target.for === 'group')
-      void attempt(() => renameShoppingGroup(db, target.id, text)).then((undo) =>
-        notifyDone(db, 'Umbenannt', undo),
-      );
-  }, [db]);
-
-  // Leaving the page keeps what was typed into a change.
-  useEffect(() => save, [save]);
-
-  /** Brings a text into the field, inside the tap: iOS opens the keyboard only then. */
-  const open = useCallback(
-    (target: FieldTarget, text: string) => {
-      if (idOf(target) === null || idOf(target) !== idOf(latest.current.target)) {
-        save();
-        flushSync(() => put({ target, text }));
-      }
-      composer.current?.focus();
-    },
-    [composer, save, put],
-  );
-  const cancel = useCallback(() => put(NEW), [put]);
-  const finish = useCallback(() => {
-    save();
-    put(NEW);
-  }, [save, put]);
-  /** What the field changes is being deleted. */
-  const forget = useCallback(
-    (ids: readonly string[]) => {
-      const id = idOf(latest.current.target);
-      if (id !== null && ids.includes(id)) put(NEW);
-    },
-    [put],
-  );
-
+  const changing = useShoppingChange(composer);
   // Deleted on another device meanwhile: the field is for new entries again.
-  const live = isThere(change.target, view) ? change : NEW;
-  const { target } = live;
-  const writesNew = target.for === 'new';
+  const change = changing.change && isThere(changing.change, view) ? changing.change : null;
 
   async function send() {
     const text = draft;
@@ -134,30 +117,16 @@ export function useEntryField({
     if (sent.ids.length > 1) notifyDone(db, `${fmt0(sent.ids.length)} Einträge hinzugefügt`, sent.undo);
   }
 
-  function submit() {
-    if (writesNew) void send();
-    else if (target.for === 'newGroup') onNewGroup(live.text);
-    else finish();
-  }
-
   return {
-    target,
-    /** The id of the entry or group being changed. */
-    editing: idOf(target),
+    ...changing,
+    change,
     added,
     setAdded,
-    label: WORDS[target.for],
-    maxLength: MAX_LENGTH[target.for],
-    text: writesNew ? draft : live.text,
-    onChange: (text: string) => {
-      if (!writesNew) return put({ target, text });
+    draft,
+    onDraft: (text: string) => {
       setDraft(text);
       void attempt(() => writeShoppingDraftText(db, listId, text));
     },
-    open,
-    submit,
-    cancel,
-    finish,
-    forget,
+    send,
   };
 }

@@ -3,7 +3,15 @@
  * SyncEngine and write helpers) talk to the real API backed by PostgreSQL.
  */
 import 'fake-indexeddb/auto';
-import { dayId, groupPicture, SYNC_TABLES, uuidv7, type ExerciseEntry, type FoodEntry } from '@ft/shared';
+import {
+  dayId,
+  groupPicture,
+  shoppingGroupKey,
+  SYNC_TABLES,
+  uuidv7,
+  type ExerciseEntry,
+  type FoodEntry,
+} from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { photos as photoRows, syncTables } from '../src/db/schema.js';
@@ -31,7 +39,6 @@ import {
   deleteShoppingLists,
   dissolveShoppingGroup,
   editShoppingEntry,
-  moveShoppingEntriesToGroup,
   moveShoppingPhotos,
   moveShoppingRows,
   readShoppingList,
@@ -1240,7 +1247,7 @@ describe('device ↔ server sync', () => {
       expect(await converge(a, b, list)).toEqual(['Eier', 'Kühlregal: Milch']);
       await dissolveShoppingGroup(a.db, group!);
       await later();
-      await moveShoppingEntriesToGroup(b.db, list, [ids[1]!], group);
+      await moveShoppingRows(b.db, list, [shoppingGroupKey(group!), ids[0]!, ids[1]!], [ids[1]!]);
       const rows = await converge(a, b, list);
       expect([...rows].sort()).toEqual(['Eier', 'Milch']);
       expect(await a.db.shoppingItems.get(ids[1]!)).toMatchObject({ groupId: group });

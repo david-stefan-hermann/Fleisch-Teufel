@@ -1,8 +1,10 @@
 import { shoppingListName, type ShoppingList } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useDb } from '@/app/session';
+import { EditButton } from '@/components/EditButton';
+import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
 import { HeadMenu } from '@/components/HeadMenu';
 import { IconAccess, IconAdd, IconSelect, IconShopping } from '@/components/icons';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -17,14 +19,17 @@ import {
   readShoppingLists,
   startNewShoppingList,
 } from '@/db/shopping';
+import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtShoppingCounts } from '@/lib/format';
 import { attempt, notifyDone } from './actions';
+import { changeProps, useShoppingChange } from './useEntryField';
 
 /**
  * Mehr → Einkaufslisten: the lists in their own order; a tap opens, a swipe left deletes (undo, trash), a press drags,
- * and letting go without having moved selects, like the entries of a list (`ShoppingListPage`).
+ * and letting go without having moved selects, like the entries of a list (`ShoppingListPage`). The pencil of a list
+ * brings its name into the field at the foot, which stands there only meanwhile.
  */
 export function ShoppingListsPage() {
   const db = useDb();
@@ -32,6 +37,11 @@ export function ShoppingListsPage() {
   const { busy, run } = useSubmitting();
   const { active: selecting, chosen, start, end, toggle } = useSelection();
   const lists = useLiveQuery(() => readShoppingLists(db), [db]);
+  const composer = useRef<EntryComposerHandle>(null);
+  const field = useShoppingChange(composer);
+  // Deleted on another device meanwhile: there is nothing to name any more.
+  const change = lists?.some((l) => l.id === field.change?.id) ? field.change : null;
+  useKeepVisible({ editing: change?.id ?? null, added: null });
   const counts = useLiveQuery(() => readShoppingCounts(db), [db]);
   const sections = useMemo(() => [{ head: null, rows: lists?.map((l) => l.id) ?? [] }], [lists]);
   // Read from the device: nothing while it reads.
@@ -39,6 +49,7 @@ export function ShoppingListsPage() {
   const selected = lists.filter((l) => chosen.has(l.id));
 
   async function remove(gone: readonly ShoppingList[]) {
+    field.forget(gone.map((l) => l.id));
     const undo = await attempt(() =>
       deleteShoppingLists(
         db,
@@ -52,11 +63,17 @@ export function ShoppingListsPage() {
     );
   }
 
+  function select() {
+    field.finish();
+    start();
+  }
+
   return (
     <Page
       title="Einkaufslisten"
       back="/more"
       withTabBar={false}
+      followKeyboard
       actions={
         selecting ? (
           <>
@@ -96,14 +113,17 @@ export function ShoppingListsPage() {
             label="Aktionen für Einkaufslisten"
             size="page"
             items={[
-              lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: start },
+              lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
               { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
             ]}
           />
         )
       }
       footer={
-        !selecting && (
+        !selecting &&
+        (change ? (
+          <EntryComposer ref={composer} {...changeProps(change, field)} onSubmit={field.finish} canSubmit />
+        ) : (
           <Button
             size="lg"
             busy={busy}
@@ -116,7 +136,7 @@ export function ShoppingListsPage() {
           >
             <IconAdd aria-hidden /> Neue Liste
           </Button>
-        )
+        ))
       }
     >
       {lists.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einkaufslisten" />}
@@ -128,7 +148,7 @@ export function ShoppingListsPage() {
           if (moved.length > 1) end();
         }}
         onHold={(id) => {
-          start();
+          select();
           toggle([id], !chosen.has(id));
         }}
       >
@@ -147,6 +167,10 @@ export function ShoppingListsPage() {
                   to={{ to: '/shopping/$listId', params: { listId: id } }}
                   title={name}
                   subtitle={fmtShoppingCounts(counts.get(id))}
+                  editing={change?.id === id}
+                  trailing={
+                    !selecting && <EditButton name={name} onClick={() => field.open('list', id, list.name)} />
+                  }
                   onDelete={() => void remove([list])}
                   select={{
                     active: selecting,

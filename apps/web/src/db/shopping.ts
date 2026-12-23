@@ -18,6 +18,7 @@ import {
   countShoppingLists,
   nextPosition,
   oneLine,
+  placeBehind,
   placeInOrder,
   placeRows,
   SHOPPING_PHOTOS_TEXT,
@@ -334,16 +335,36 @@ export async function sendShoppingDraft(db: UserDb, listId: string, text: string
 }
 
 /**
- * Changes the text of an entry: line breaks become spaces, a blank text changes nothing, photos stay. From
- * then on an entry "Fotos" is an ordinary one.
+ * Changes an entry: the first line is its new text (photos, group, place and tick stay), every further line becomes an
+ * open entry of its own right behind it (`ids`). A blank text changes nothing. From then on an entry "Fotos" is an
+ * ordinary one. One undo for all of it.
  */
-export async function editShoppingEntry(db: UserDb, itemId: string, text: string): Promise<UndoStep[]> {
-  const next = oneLine(text);
-  if (!next) return [];
+export async function editShoppingEntry(db: UserDb, itemId: string, text: string): Promise<AddedEntries> {
+  const [first, ...more] = splitEntries(text);
+  if (first === undefined) return NOTHING_ADDED;
   return write(db, async () => {
     const item = await db.shoppingItems.get(itemId);
-    if (!item || item.text === next) return [];
-    return patchWithUndo(db, 'shoppingItems', [{ id: itemId, text: next, autoNamed: null }]);
+    if (!item || item.deleted) return NOTHING_ADDED;
+    const undo =
+      item.text === first
+        ? []
+        : await patchWithUndo(db, 'shoppingItems', [{ id: itemId, text: first, autoNamed: null }]);
+    if (more.length === 0) return { ids: [], undo };
+    const { listId } = item;
+    const texts = new Map(more.map((line) => [uuidv7(), line]));
+    const ids = [...texts.keys()];
+    const placed = placeBehind(await recordsOf(db, listId), listId, itemId, ids);
+    for (const { id, groupId, position } of placed) {
+      const line = texts.get(id);
+      if (line !== undefined)
+        await saveRecord(db, 'shoppingItems', { id, listId, groupId, text: line, autoNamed: null, position });
+    }
+    const pushed = await patchWithUndo(
+      db,
+      'shoppingItems',
+      itemChanges(placed.filter((p) => !texts.has(p.id))),
+    );
+    return { ids, undo: [{ kind: 'delete', table: 'shoppingItems', ids }, ...undo, ...pushed] };
   });
 }
 
@@ -421,20 +442,6 @@ async function appendToGroup(
     'shoppingItems',
     rows.map(({ id }, i) => ({ id, groupId, position: first + i * SHOPPING_STEP })),
   );
-}
-
-/** "Gruppieren" into an existing group, or "Ohne Gruppe" (null). A group deleted meanwhile takes nothing. */
-export async function moveShoppingEntriesToGroup(
-  db: UserDb,
-  listId: string,
-  itemIds: readonly string[],
-  groupId: string | null,
-): Promise<UndoStep[]> {
-  return write(db, async () => {
-    const group = groupId === null ? null : await db.shoppingGroups.get(groupId);
-    if (groupId !== null && (!group || group.deleted || group.listId !== listId)) return [];
-    return appendToGroup(db, listId, itemIds, groupId);
-  });
 }
 
 /** A new group behind the others with these entries. A blank name makes none (`id: null`). */

@@ -1,6 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { drag, lift, middle } from './finger';
-import { expectAtEdges, fakeKeyboard, play, slide, touch } from './keyboard';
+import {
+  expectHeadStill,
+  expectNoKeyboard,
+  expectOnKeyboard,
+  fakeKeyboard,
+  focusInTap,
+  touch,
+  watchFrames,
+} from './keyboard';
 import {
   checked,
   choose,
@@ -15,11 +23,12 @@ import {
   register,
   row,
   secondDevice,
+  send,
   shot,
   toast,
   toasts,
 } from './shoppingPage';
-import { animationsDone, smallTargets } from './tapTargets';
+import { smallTargets } from './tapTargets';
 
 /**
  * Shopping lists (`/shopping`, `/shopping/$listId`) with a finger, in both engines: the way through a purchase, the one
@@ -45,12 +54,11 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   await field(page).tap();
   for (const text of ['Brot', 'Milch 3,5 %']) {
     await field(page).pressSequentially(text);
-    await field(page).press('Enter');
+    await send(page);
     await expect(entry(page, text)).toBeVisible();
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveValue('');
   }
-  // The arrow: the focus stays in the field as well.
   await field(page).pressSequentially('Eier');
   await page.getByRole('button', { name: 'Eintrag anlegen' }).tap();
   await expect(field(page)).toBeFocused();
@@ -58,14 +66,16 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
     'Quark\n\nHähnchenbrust, die große Packung, wenn sie im Angebot ist, sonst zwei kleine\nReis',
   );
   await shot(page, 'field-lines');
-  await field(page).press('Enter');
+  await send(page);
   await expect(toast(page, '3 Einträge hinzugefügt')).toBeVisible();
   const chicken = 'Hähnchenbrust, die große Packung, wenn sie im Angebot ist, sonst zwei kleine';
   await expectOrder(page, ['Brot', 'Milch 3,5 %', 'Eier', 'Quark', chicken, 'Reis']);
 
-  await page.getByRole('button', { name: 'Neue Liste, Name ändern' }).tap();
-  await page.getByRole('dialog').getByRole('textbox').fill('Wocheneinkauf');
-  await page.getByRole('dialog').getByRole('button', { name: 'Übernehmen' }).tap();
+  await entry(page, 'Neue Liste').tap();
+  await expect(field(page)).toHaveValue('');
+  await field(page).fill('Wocheneinkauf');
+  await shot(page, 'list-renamed');
+  await send(page);
   await expect(page.getByRole('heading', { name: 'Wocheneinkauf' })).toBeVisible();
 
   await group(page, 'Kühlregal', ['Milch 3,5 %', 'Quark', chicken]);
@@ -93,7 +103,7 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   await circle(page, 'Quark').tap();
   await expectOrder(page, ['Eier', 'Reis', '[Kühlregal]', 'Milch 3,5 %', 'Quark', chicken, 'Brot']);
 
-  // Changing: one field, the draft waits, a tap on another one saves.
+  // Changing: one field, the draft waits, the pencil of another one saves.
   await field(page).fill('Kaff');
   await entry(page, 'Reis').tap();
   await expect(field(page)).toHaveValue('Reis');
@@ -173,9 +183,6 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await page.getByRole('button', { name: 'Aktionen für die Auswahl' }).tap();
   await shot(page, 'selection-menu');
   await page.getByRole('menuitem', { name: 'Gruppieren' }).tap();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await shot(page, 'group-dialog');
-  await page.getByRole('dialog').getByRole('button', { name: 'Neue Gruppe' }).tap();
   await expect(field(page)).toBeFocused();
   await expect(checked(page)).toHaveCount(2);
   await shot(page, 'new-group');
@@ -190,15 +197,26 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   // The same with lists.
   for (const name of ['Baumarkt', 'Drogerie']) {
     await newList(page, ['Nägel']);
-    await page.getByRole('button', { name: 'Neue Liste, Name ändern' }).tap();
-    await page.getByRole('dialog').getByRole('textbox').fill(name);
-    await page.getByRole('dialog').getByRole('button', { name: 'Übernehmen' }).tap();
+    await entry(page, 'Neue Liste').tap();
+    await field(page).fill(name);
+    await send(page);
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
   await page.goto('/shopping');
   const names = async () => (await orderOf(page)).map((n) => n.replace(/\d.*$/, ''));
   await expect.poll(names).toEqual(['Neue Liste', 'Baumarkt', 'Drogerie']);
   await shot(page, 'overview');
+  // Named in the field at the foot, which stands there only meanwhile.
+  await entry(page, 'Baumarkt').tap();
+  await expect(field(page)).toBeFocused();
+  await field(page).fill('Baumarkt Süd');
+  await shot(page, 'overview-renaming');
+  await send(page);
+  await expect(field(page)).toHaveCount(0);
+  await expect(toast(page, 'Umbenannt')).toBeVisible();
+  await expect.poll(names).toEqual(['Neue Liste', 'Baumarkt Süd', 'Drogerie']);
+  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await expect.poll(names).toEqual(['Neue Liste', 'Baumarkt', 'Drogerie']);
   expect(await doubleLines(page)).toEqual([]);
   await drag(page, row(page, 'Neue Liste'), async () => ({
     x: 100,
@@ -219,11 +237,15 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await expect.poll(names).toEqual(['Baumarkt', 'Drogerie', 'Neue Liste']);
 });
 
-test('the keyboard: head and field stand, the entry in work stays in sight', async ({ page }) => {
-  await fakeKeyboard(page);
+test('the keyboard: head and field stand, an entry is changed where it is', async ({ page }) => {
+  const covered = 335.67;
+  await fakeKeyboard(page, covered);
   await register(page);
-  const texts = Array.from({ length: 20 }, (_, i) => `Eintrag ${i + 1}`);
-  await newList(page, texts);
+  await newList(
+    page,
+    Array.from({ length: 20 }, (_, i) => `Eintrag ${i + 1}`),
+  );
+  await field(page).evaluate((el) => (el as HTMLElement).blur());
   const inSight = (target: Locator) =>
     expect
       .poll(() =>
@@ -235,69 +257,45 @@ test('the keyboard: head and field stand, the entry in work stays in sight', asy
         }),
       )
       .toBe(true);
-  const focusInTap = () => page.evaluate(() => (window as unknown as { __focusInTap: string }).__focusInTap);
-  const closed = { covered: 0, offsetTop: 0 };
-  const open = { covered: 335.67, offsetTop: 120 };
+  const scrollTop = () => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop);
 
+  await watchFrames(page);
   await touch(page, field(page));
-  expectAtEdges(await play(page, slide(closed, open)), 'opening');
+  await expectOnKeyboard(page, covered);
   for (let i = 21; i <= 24; i++) {
     await field(page).pressSequentially(`Eintrag ${i}`);
-    await field(page).press('Enter');
+    await send(page);
     await inSight(row(page, `Eintrag ${i}`));
     await expect(field(page)).toBeFocused();
   }
-  expectAtEdges(await play(page, [open]), 'typing');
+  await expectOnKeyboard(page, covered);
   await field(page).evaluate((el) => (el as HTMLElement).blur());
-  expectAtEdges(await play(page, slide(open, closed)), 'closing');
+  await expectNoKeyboard(page);
 
-  // A tap on an entry focuses inside the touch, or iOS leaves the keyboard closed.
+  const top = await scrollTop();
   await touch(page, entry(page, 'Eintrag 23'));
-  expect(await focusInTap()).toBe('TEXTAREA');
-  expectAtEdges(await play(page, slide(closed, open)), 'opening for an entry');
+  expect(await focusInTap(page)).toBe('TEXTAREA');
+  await expectOnKeyboard(page, covered);
   await inSight(row(page, 'Eintrag 23'));
-  // The toast about the entry before never lies on the one in the field.
-  await field(page).fill('Eintrag 23, geändert');
-  await touch(page, entry(page, 'Eintrag 22'));
-  expect(await focusInTap()).toBe('TEXTAREA');
-  await expect(field(page)).toHaveValue('Eintrag 22');
-  await expect(toast(page, 'Eintrag geändert')).toBeVisible();
-  await animationsDone(page);
-  await expect
-    .poll(async () => {
-      const front = await toasts(page).and(page.locator('[data-front="true"]')).boundingBox();
-      return front!.y - (await middle(row(page, 'Eintrag 22'))).bottom;
-    })
-    .toBeGreaterThan(0);
+  await field(page).fill('Eintrag 23, geändert\nund einer dahinter');
   await shot(page, 'keyboard');
-  await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
-  await expect(field(page)).toBeFocused();
-  await field(page).evaluate((el) => (el as HTMLElement).blur());
-  await play(page, slide(open, closed));
-
-  // The name of a new group: the field appears and has the focus in the same tap.
-  await choose(page, 'Aktionen für die Liste', 'Auswählen');
-  // In the middle of the screen: toasts lie on the last rows.
-  await row(page, 'Eintrag 12').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await touch(page, page.getByRole('checkbox', { name: '„Eintrag 12“ auswählen' }));
-  await choose(page, 'Aktionen für die Auswahl', 'Gruppieren');
-  await animationsDone(page);
-  await touch(page, page.getByRole('dialog').getByRole('button', { name: 'Neue Gruppe' }));
-  expect(await focusInTap()).toBe('TEXTAREA');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(field(page)).toBeFocused();
-  await field(page).pressSequentially('Obst');
-  await touch(page, page.getByRole('button', { name: 'Speichern' }));
-  await expect(entry(page, 'Obst')).toBeVisible();
-  await expect(field(page)).toBeFocused();
-  await inSight(row(page, 'Obst'));
+  await send(page);
+  await expectNoKeyboard(page);
+  expect(await scrollTop()).toBeCloseTo(top, 0);
+  await expect(toast(page, 'Eintrag geändert, 1 hinzugefügt')).toBeVisible();
+  const order = await orderOf(page);
+  expect(order.indexOf('und einer dahinter')).toBe(order.indexOf('Eintrag 23, geändert') + 1);
+  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await expect(entry(page, 'Eintrag 23')).toBeVisible();
+  await expect(entry(page, 'und einer dahinter')).toHaveCount(0);
+  await expectHeadStill(page);
 });
 
 test('the assistant never lies on a circle', async ({ page }) => {
   // The figure is off without a server that has it: only the marks it keeps free are checked.
   await register(page);
   await newList(page, ['Brot', 'Milch']);
-  await expect(page.locator('main [role="checkbox"][data-ai-avoid]')).toHaveCount(2);
+  await expect(page.locator('main li [data-ai-avoid]')).toHaveCount(4);
 });
 
 /** Everything written here is on the server. */
@@ -341,7 +339,7 @@ test('shopping without a network, then a second device', async ({ page, context,
   await expect(entry(page, 'Milch')).toBeVisible();
   await circle(page, 'Milch').tap();
   await field(page).fill('Kaffee');
-  await field(page).press('Enter');
+  await send(page);
   await group(page, 'Frühstück', ['Kaffee', 'Eier']);
   await field(page).fill('noch nicht gesen');
   await page.waitForTimeout(300);
@@ -367,7 +365,7 @@ test('shopping without a network, then a second device', async ({ page, context,
   await circle(second, 'Eier').tap();
   await entry(page, 'Eier').tap();
   await field(page).fill('Eier (10)');
-  await field(page).press('Enter');
+  await send(page);
   await pushed(page, ['Brot', 'Milch', 'Eier (10)', 'Kaffee']);
   const focus = (p: Page) =>
     p.evaluate(() => {
@@ -382,7 +380,7 @@ test('shopping without a network, then a second device', async ({ page, context,
   await second.context().close();
 });
 
-test('the head of a group: "Alle" has room for a finger, an open menu covers the name', async ({ page }) => {
+test('the head of a group: "Alle" has room for a finger, an open menu covers it', async ({ page }) => {
   await register(page);
   await newList(page, ['Brot', 'Milch']);
   await group(page, 'Kühlregal', ['Milch']);
@@ -390,7 +388,7 @@ test('the head of a group: "Alle" has room for a finger, an open menu covers the
   await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
   await expect(page.getByRole('menu')).toBeVisible();
   // A mouse: the click after a finger is swallowed anyway.
-  await page.mouse.click(name.x, name.y);
+  await page.mouse.click(60, name.y);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Bearbeiten abbrechen' })).toHaveCount(0);
   await entry(page, 'Kühlregal').tap();

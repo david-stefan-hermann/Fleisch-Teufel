@@ -16,7 +16,6 @@ import {
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { openMenu, pickItem } from './headMenu';
-import { renameTo } from './rename';
 
 /** The shopping pages: every action with its undo, the one field, the selection, a new list. */
 
@@ -54,8 +53,9 @@ afterEach(() => cleanup());
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
-const enter = () => fireEvent.keyDown(field(), { key: 'Enter' });
-const tapText = (text: string) => fireEvent.click(screen.getByRole('button', { name: `„${text}“ ändern` }));
+/** The arrow, the only way to send. */
+const send = () => fireEvent.click(screen.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }));
+const edit = (text: string) => fireEvent.click(screen.getByRole('button', { name: `„${text}“ ändern` }));
 const circle = (text: string) => screen.getByRole('checkbox', { name: `„${text}“ erledigt` });
 const LISTS = ['Ohne Gruppe', 'Kühlregal', 'Obst', 'Erledigt'];
 /** The entries on the screen by section. */
@@ -104,15 +104,15 @@ const swipeAway = async (text: string) => {
 const ALL: Record<string, string[]> = { 'Ohne Gruppe': ['Brot', 'Milch', 'Eier'] };
 
 describe('the field of a shopping list', () => {
-  it('Enter adds exactly what is typed and empties the field; every pasted line is an entry', async () => {
+  it('the arrow adds exactly what is typed and empties the field; every line is an entry', async () => {
     await open();
     type('2x  Hafer (fein)');
-    enter();
+    send();
     expect(field().value).toBe('');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Milch', 'Eier', '2x  Hafer (fein)'] });
     expect(toasts.undo).toEqual([]);
     type('Äpfel\n\n  Birnen \r\nKiwi');
-    enter();
+    send();
     await expectShown({
       'Ohne Gruppe': ['Brot', 'Milch', 'Eier', '2x  Hafer (fein)', 'Äpfel', 'Birnen', 'Kiwi'],
     });
@@ -120,10 +120,12 @@ describe('the field of a shopping list', () => {
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Milch', 'Eier', '2x  Hafer (fein)'] });
   });
 
-  it('a tap brings the text into the field; X drops the change and the draft comes back', async () => {
+  it('the pencil brings the text into the field, a tap on the text does nothing; X drops the change and the draft comes back', async () => {
     await open();
     type('Hal');
-    tapText('Milch');
+    fireEvent.click(screen.getByText('Milch'));
+    expect(field().value).toBe('Hal');
+    edit('Milch');
     expect(field().value).toBe('Milch');
     expect(document.activeElement).toBe(field());
     type('Sahne');
@@ -133,28 +135,28 @@ describe('the field of a shopping list', () => {
     await waitFor(async () => expect((await readShoppingDraft(db, listId))?.text).toBe('Hal'));
   });
 
-  it('a change is saved by Enter and by a tap on another entry or a group, each with undo', async () => {
+  it('a change is saved by the arrow and by the pencil of another entry or a group, each with undo', async () => {
     await group('Kühlregal', ['Eier']);
     await open();
-    tapText('Brot');
-    type('Brot\nmit Körnern');
-    enter();
-    await expectShown({ 'Ohne Gruppe': ['Brot mit Körnern', 'Milch'], Kühlregal: ['Eier'] });
+    edit('Brot');
+    type('Brot\nmit Körnern\n');
+    send();
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'mit Körnern', 'Milch'], Kühlregal: ['Eier'] });
     expect(field().value).toBe('');
-    await undo('Eintrag geändert');
+    await undo('Eintrag geändert, 1 hinzugefügt');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Milch'], Kühlregal: ['Eier'] });
 
-    tapText('Brot');
+    edit('Brot');
     type('Toast');
-    tapText('Milch');
+    edit('Milch');
     expect(field().value).toBe('Milch');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Milch'], Kühlregal: ['Eier'] });
     type('Sahne');
-    tapText('Kühlregal');
+    edit('Kühlregal');
     expect(field().value).toBe('Kühlregal');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Kühlregal: ['Eier'] });
     type('Obst');
-    enter();
+    send();
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Obst: ['Eier'] });
     await undo('Umbenannt');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Kühlregal: ['Eier'] });
@@ -162,12 +164,12 @@ describe('the field of a shopping list', () => {
 
   it('an emptied text changes nothing; leaving the page keeps a change', async () => {
     await open();
-    tapText('Milch');
+    edit('Milch');
     type('  ');
-    enter();
+    send();
     expect(field().value).toBe('');
     await expectShown(ALL);
-    tapText('Milch');
+    edit('Milch');
     type('Sahne');
     cleanup();
     await waitFor(async () => expect(await idOf('Sahne').catch(() => null)).toBeTruthy());
@@ -175,7 +177,7 @@ describe('the field of a shopping list', () => {
 
   it('the entry in the field is deleted: the field is for new entries again, also after undo', async () => {
     await open();
-    tapText('Milch');
+    edit('Milch');
     await swipeAway('Milch');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
     expect(field().value).toBe('');
@@ -259,19 +261,19 @@ describe('selecting', () => {
     await expectShown(ALL);
   });
 
-  it('a new group: X leads back and makes nothing, Enter makes it, undo takes it back', async () => {
+  it('a new group: the menu leads into the field, X back and makes nothing, the arrow makes it, undo takes it back', async () => {
     await open();
     type('Hal');
     await start('Brot', 'Eier');
     const newGroup = async () => {
       await pickItem('Aktionen für die Auswahl', 'Gruppieren');
-      fireEvent.click(await screen.findByRole('button', { name: 'Neue Gruppe' }));
+      expect(document.activeElement).toBe(field());
     };
     await newGroup();
     expect(field().placeholder).toBe('Neue Gruppe');
     expect(field().value).toBe('');
     expect(checked()).toBe(2);
-    enter();
+    send();
     expect(field().placeholder).toBe('Neue Gruppe');
     type('Obst');
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten abbrechen' }));
@@ -281,35 +283,16 @@ describe('selecting', () => {
     await newGroup();
     expect(field().value).toBe('');
     type('Obst');
-    enter();
+    send();
     await expectShown({ 'Ohne Gruppe': ['Milch'], Obst: ['Brot', 'Eier'] });
     expect(field().value).toBe('Hal');
     await undo('„Obst“ angelegt');
     await expectShown(ALL);
   });
 
-  it('an existing group and out of it', async () => {
-    await group('Kühlregal', ['Eier']);
-    await open();
-    await start('Brot', 'Milch');
-    await pickItem('Aktionen für die Auswahl', 'Gruppieren');
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: 'Ohne Gruppe' })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Kühlregal' }));
-    await expectShown({ Kühlregal: ['Eier', 'Brot', 'Milch'] });
-    await undo('2 Einträge zu Kühlregal verschoben');
-    await expectShown({ 'Ohne Gruppe': ['Brot', 'Milch'], Kühlregal: ['Eier'] });
-    await start();
-    fireEvent.click(screen.getByRole('button', { name: 'Kühlregal auswählen' }));
-    await pickItem('Aktionen für die Auswahl', 'Gruppieren');
-    fireEvent.click(await screen.findByRole('button', { name: 'Ohne Gruppe' }));
-    await expectShown(ALL);
-    expect(toasts.undo.at(-1)!.message).toBe('„Eier“ aus der Gruppe genommen');
-  });
-
   it('starting a selection saves a running change', async () => {
     await open();
-    tapText('Milch');
+    edit('Milch');
     type('Sahne');
     await start();
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Sahne', 'Eier'] });
@@ -325,7 +308,7 @@ describe('lists', () => {
       expect(screen.getByText('Noch keine Einträge')).toBeTruthy();
       if (keep) {
         type('Kaffee');
-        enter();
+        send();
         await expectShown({ 'Ohne Gruppe': ['Kaffee'] });
       }
       cleanup();
@@ -342,15 +325,39 @@ describe('lists', () => {
 
   it('renames and deletes from the list, with undo', async () => {
     await open();
-    await renameTo('Sonntag');
+    type('Hal');
+    edit('Samstag');
+    expect(field().value).toBe('Samstag');
+    type('Sonntag');
+    send();
+    await screen.findByRole('heading', { name: 'Sonntag' });
+    expect(field().value).toBe('Hal');
     await undo('Umbenannt');
     await waitFor(async () => expect((await readShoppingLists(db))[0]!.name).toBe('Samstag'));
-    await screen.findByRole('button', { name: 'Samstag, Name ändern' });
+    await screen.findByRole('heading', { name: 'Samstag' });
     await pickItem('Aktionen für die Liste', 'Liste löschen');
     await waitFor(() => expect(route.navigate).toHaveBeenCalled());
     expect(await readShoppingLists(db)).toEqual([]);
     await undo('„Samstag“ gelöscht');
     await waitFor(async () => expect(await readShoppingLists(db)).toHaveLength(1));
+  });
+
+  it('the overview renames in a field that stands there only meanwhile', async () => {
+    render(<ShoppingListsPage />);
+    await screen.findByRole('button', { name: 'Neue Liste' });
+    edit('Samstag');
+    expect(document.activeElement).toBe(field());
+    expect(screen.queryByRole('button', { name: 'Neue Liste' })).toBeNull();
+    type('Sonntag');
+    fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten abbrechen' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    edit('Samstag');
+    type('Sonntag');
+    send();
+    expect(screen.getByRole('button', { name: 'Neue Liste' })).toBeTruthy();
+    await screen.findByText('Sonntag');
+    await undo('Umbenannt');
+    await screen.findByText('Samstag');
   });
 
   it('the overview counts, selects and deletes several, and says when there is none', async () => {

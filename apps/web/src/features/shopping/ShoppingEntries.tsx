@@ -32,7 +32,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   view,
   editing,
   naming,
-  onOpen,
+  onEdit,
   onForget,
   onFinish,
   onTick,
@@ -55,7 +55,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   editing: string | null;
   /** The chosen entries wait for the name of their group: nothing is dragged. */
   naming: boolean;
-  onOpen: Field['open'];
+  onEdit: Field['open'];
   onForget: Field['forget'];
   onFinish: Field['finish'];
   onTick: (entry: ShoppingEntry, done: boolean) => void;
@@ -155,7 +155,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             text={text}
             done={e.doneAt !== null}
             onDone={(done) => onTick(e, done)}
-            onOpen={() => onOpen({ for: 'entry', id }, text)}
+            onEdit={() => onEdit('entry', id, text)}
             editing={editing === id}
             resting={picking}
             leading={
@@ -244,7 +244,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
                     onPage
                     data-entry={id}
                     count={isClosed ? own.length : undefined}
-                    onName={selecting || picking ? undefined : () => onOpen({ for: 'group', id }, name)}
+                    onEdit={selecting || picking ? undefined : () => onEdit('group', id, name)}
                     editing={editing === id}
                     action={
                       selecting ? (

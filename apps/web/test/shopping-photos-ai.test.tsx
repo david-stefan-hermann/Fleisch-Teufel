@@ -75,7 +75,7 @@ beforeEach(async () => {
 afterEach(() => cleanup());
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
-const enter = () => fireEvent.keyDown(field(), { key: 'Enter' });
+const send = () => fireEvent.click(screen.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }));
 const open = async () => {
   render(<ShoppingListPage />);
   await screen.findByRole('textbox');
@@ -86,7 +86,11 @@ const pickFiles = (...names: string[]) => {
   fireEvent.change(input, { target: { files } });
 };
 const waitingXs = () => screen.queryAllByRole('button', { name: /^Foto \d+ entfernen$/ });
-const texts = () => screen.queryAllByRole('button', { name: /“ ändern$/ }).map((b) => b.textContent);
+const texts = () =>
+  screen
+    .queryAllByRole('button', { name: /“ ändern$/ })
+    .filter((b) => b.closest('li'))
+    .map((b) => /„(.*)“/.exec(b.getAttribute('aria-label')!)![1]);
 const photosOf = (text: string) => screen.queryByRole('button', { name: new RegExp(`Fotos? von „${text}“`) });
 const undo = async (message: string) => {
   await waitFor(() => expect(toasts.undo.at(-1)?.message).toBe(message));
@@ -108,13 +112,13 @@ describe('waiting photos', () => {
     expect(screen.getAllByText('Foto wird gelesen')).toHaveLength(4);
     fireEvent.change(field(), { target: { value: 'Käse\nWurst' } });
     // Sending waits for the photos: nothing goes without them.
-    enter();
+    send();
     expect(field().value).toBe('Käse\nWurst');
     await waitFor(() => expect(waitingXs()).toHaveLength(3));
     await waitFor(() => expect(screen.queryByText('Foto wird gelesen')).toBeNull());
     expect(decoding.most).toBe(1);
     expect(toasts.errors).toEqual(['Ein Bild konnte nicht gelesen werden']);
-    enter();
+    send();
     await waitFor(() => expect(texts()).toEqual(['Brot', 'Milch', 'Eier', 'Käse', 'Wurst']));
     expect(photosOf('Käse')!.getAttribute('aria-label')).toBe('3 Fotos von „Käse“');
     expect(photosOf('Wurst')).toBeNull();
@@ -127,7 +131,7 @@ describe('waiting photos', () => {
     await waitFor(() => expect(waitingXs()).toHaveLength(2));
     fireEvent.click(screen.getByRole('button', { name: '„Milch“ ändern' }));
     expect(waitingXs()).toHaveLength(0);
-    enter();
+    send();
     expect(waitingXs()).toHaveLength(2);
     cleanup();
     await open();
@@ -170,7 +174,7 @@ describe('the photos of an entry', () => {
     await open();
     pickFiles('a.jpg');
     await waitFor(() => expect(waitingXs()).toHaveLength(1));
-    enter();
+    send();
     await waitFor(() => expect(photosOf('Fotos')).toBeTruthy());
     fireEvent.click(photosOf('Fotos')!);
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 groß anzeigen' }));
@@ -184,7 +188,7 @@ describe('the photos of an entry', () => {
     // Renamed it is an ordinary entry and stays without a photo.
     fireEvent.click(screen.getByRole('button', { name: '„Fotos“ ändern' }));
     fireEvent.change(field(), { target: { value: 'Tapete' } });
-    enter();
+    send();
     await waitFor(() => expect(photosOf('Tapete')).toBeTruthy());
     await pickItem('Aktionen für die Liste', 'Fotos auswählen');
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 auswählen' }));
@@ -200,8 +204,7 @@ describe('the photos of an entry', () => {
     await pickItem('Aktionen für die Liste', 'Fotos auswählen');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /erledigt/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '„Milch“ ändern' }));
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: '„Milch“ ändern' })).toBeNull();
     const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Fotos');
     expect(
       within(menu)
@@ -285,7 +288,7 @@ describe('sorting with the AI', () => {
     await editShoppingEntry(db, await idOf('Milch'), 'Hafermilch');
     await setShoppingDone(db, await idOf('Eier'), true);
     fireEvent.change(field(), { target: { value: 'Neu' } });
-    enter();
+    send();
     await waitFor(() => expect(texts()).toContain('Neu'));
     await ai.answer();
     await waitFor(() => expect(toasts.undo.at(-1)?.message).toBe('3 Einträge sortiert'));

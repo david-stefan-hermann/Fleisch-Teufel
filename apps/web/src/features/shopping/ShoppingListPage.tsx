@@ -1,13 +1,13 @@
-import { shoppingListName, type ShoppingGroup } from '@ft/shared';
+import { shoppingListName, UNNAMED_SHOPPING_LIST } from '@ft/shared';
 import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
+import { EditButton } from '@/components/EditButton';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
 import { FileInput } from '@/components/FileInput';
 import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
 import { IconCamera, IconFile, IconLibrary, IconSearch, IconSelect, IconShopping } from '@/components/icons';
-import { NameTitle } from '@/components/NameTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { EmptyState, Page } from '@/components/Page';
 import { RecordTitle } from '@/components/RecordTitle';
@@ -16,9 +16,7 @@ import {
   createShoppingGroup,
   deleteDoneShoppingEntries,
   deleteShoppingLists,
-  moveShoppingEntriesToGroup,
   readShoppingDraft,
-  renameShoppingList,
 } from '@/db/shopping';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
@@ -27,12 +25,11 @@ import { today } from '@/lib/day';
 import { fmtPhotos, fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto } from '@/lib/into';
-import { attempt, movedMessage, movePhotos, notifyDone, removeEntries, removePhotos } from './actions';
-import { GroupDialog } from './GroupDialog';
+import { attempt, movePhotos, notifyDone, removeEntries, removePhotos } from './actions';
 import { PhotoTargetDialog } from './PhotoTargetDialog';
 import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
-import { useEntryField } from './useEntryField';
+import { changeProps, useEntryField } from './useEntryField';
 import {
   entriesOf,
   useLeaveShoppingList,
@@ -60,8 +57,8 @@ export function ShoppingListPage() {
 
 /**
  * The open list: its name as the title, the entries (`ShoppingEntries`) and the one field at its foot
- * (`useEntryField`), which writes new entries, changes an entry or the name of a group and names a new group. While
- * selecting the field is gone and the ⋯ beside the X holds the actions; photos are chosen the same way, never together
+ * (`useEntryField`), which writes new entries, changes an entry, the name of a group or of the list and names a new
+ * group. While selecting the field is gone and the ⋯ beside the X holds the actions; photos are chosen the same way, never together
  * with entries.
  */
 function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: string; draft: string }) {
@@ -104,26 +101,24 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   /** The one entry that holds all picked photos: no target for them. */
   const source = holders.length === 1 ? holders[0]!.item.id : null;
   const composer = useRef<EntryComposerHandle>(null);
-  const field = useEntryField({
-    composer,
-    listId,
-    start: draft,
-    view,
-    onNewGroup: (text) => void newGroup(text),
-  });
-  const { cancel, finish, setAdded } = field;
-  const naming = field.target.for === 'newGroup';
-  const writesNew = field.target.for === 'new';
+  const field = useEntryField({ composer, listId, start: draft, view });
+  const { change, open, cancel, finish, setAdded } = field;
+  const naming = change?.kind === 'newGroup';
+  const editing = change?.id ?? null;
   const addedIsOpen = entries.some((e) => e.item.id === field.added && e.doneAt === null);
   const addedIsGroup = view.groups.some((g) => g.group.id === field.added);
-  useKeepVisible(field.editing ?? (addedIsOpen || addedIsGroup ? field.added : null));
+  // The title is an entry of the page as well, but it never moves the list.
+  useKeepVisible({
+    editing: change?.kind === 'list' ? null : editing,
+    added: addedIsOpen || addedIsGroup ? field.added : null,
+  });
 
-  /** Ends the selection, also while its new group waits for a name. */
+  /** Ends the selection, also while its new group waits for a name (the keyboard goes with the field). */
   const endSelection = useCallback(() => {
-    end();
     cancel();
+    end();
   }, [end, cancel]);
-  const name = list ? shoppingListName(list) : '';
+  const name = list ? shoppingListName(list) : UNNAMED_SHOPPING_LIST;
 
   async function newGroup(text: string) {
     endSelection();
@@ -131,12 +126,6 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     if (!made?.id) return;
     setAdded(made.id);
     notifyDone(db, `„${text.trim()}“ angelegt`, made.undo);
-  }
-
-  async function moveTo(group: ShoppingGroup | null) {
-    endSelection();
-    const undo = await attempt(() => moveShoppingEntriesToGroup(db, listId, selectedIds, group?.id ?? null));
-    notifyDone(db, movedMessage(selected, group?.name ?? null), undo);
   }
 
   async function removeDone() {
@@ -187,15 +176,8 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                     kind: 'arrange',
                     label: 'Gruppieren',
                     disabled: selected.length === 0,
-                    dialog: (state) => (
-                      <GroupDialog
-                        {...state}
-                        groups={view.allGroups}
-                        canLeave={selected.some((e) => view.allGroups.some((g) => g.id === e.item.groupId))}
-                        onPick={(group) => void moveTo(group)}
-                        onNew={() => field.open({ for: 'newGroup' }, '')}
-                      />
-                    ),
+                    toField: true,
+                    onSelect: () => open('newGroup', null, ''),
                   },
                   {
                     kind: 'view',
@@ -312,60 +294,59 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         ((!selecting && !picking) || naming) && (
           <EntryComposer
             ref={composer}
-            label={field.label}
-            placeholder={field.label}
-            value={field.text}
-            maxLength={field.maxLength}
-            onChange={field.onChange}
-            onSubmit={field.submit}
-            // A change that was emptied is sent as well: it changes nothing and closes.
-            canSubmit={
-              field.editing !== null ||
-              (writesNew
-                ? !waiting.reading && (field.text.trim() !== '' || waiting.photos.length > 0)
-                : field.text.trim() !== '' && selected.length > 0)
-            }
-            // Unsent photos wait aside while something is changed.
-            photos={writesNew ? waiting.photos : undefined}
-            onRemovePhoto={waiting.remove}
-            menu={[
-              { label: 'Fotos', icon: IconLibrary, onSelect: () => library.current?.click() },
-              { label: 'Kamera', icon: IconCamera, onSelect: () => camera.current?.click() },
-              { label: 'Dateien', icon: IconFile, onSelect: () => files.current?.click() },
-              {
-                label: 'Suchen',
-                icon: IconSearch,
-                onSelect: () =>
-                  void navigate({
-                    to: '/add',
-                    search: { date: today(), meal: 0, into: formatInto({ kind: 'shopping', listId }) },
-                  }),
-              },
-            ]}
-            onCancel={writesNew ? undefined : cancel}
+            {...(change
+              ? {
+                  ...changeProps(change, field),
+                  onSubmit: naming ? () => void newGroup(change.text) : finish,
+                  // A change that was emptied is sent as well: it changes nothing and closes.
+                  canSubmit: !naming || (change.text.trim() !== '' && selected.length > 0),
+                }
+              : {
+                  label: 'Neuer Eintrag',
+                  placeholder: 'Neuer Eintrag',
+                  submitLabel: 'Eintrag anlegen',
+                  value: field.draft,
+                  onChange: field.onDraft,
+                  onSubmit: () => void field.send(),
+                  canSubmit: !waiting.reading && (field.draft.trim() !== '' || waiting.photos.length > 0),
+                  // Unsent photos wait aside while something is changed.
+                  photos: waiting.photos,
+                  onRemovePhoto: waiting.remove,
+                  menu: [
+                    { label: 'Fotos', icon: IconLibrary, onSelect: () => library.current?.click() },
+                    { label: 'Kamera', icon: IconCamera, onSelect: () => camera.current?.click() },
+                    { label: 'Dateien', icon: IconFile, onSelect: () => files.current?.click() },
+                    {
+                      label: 'Suchen',
+                      icon: IconSearch,
+                      onSelect: () =>
+                        void navigate({
+                          to: '/add',
+                          search: { date: today(), meal: 0, into: formatInto({ kind: 'shopping', listId }) },
+                        }),
+                    },
+                  ],
+                })}
           />
         )
       }
     >
-      {selecting || picking ? (
-        <RecordTitle onList name={name} />
-      ) : (
-        <NameTitle
-          onList
-          name={list?.name ?? ''}
-          empty="Neue Liste"
-          onRename={async (next) => {
-            notifyDone(db, 'Umbenannt', await renameShoppingList(db, listId, next));
-          }}
-        />
-      )}
+      <RecordTitle
+        onList
+        name={name}
+        editing={change?.kind === 'list'}
+        action={
+          !selecting &&
+          !picking && <EditButton name={name} onClick={() => open('list', listId, list?.name ?? '')} />
+        }
+      />
       {entries.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einträge" />}
       <ShoppingEntries
         listId={listId}
         view={shown}
-        editing={field.editing}
+        editing={editing}
         naming={naming}
-        onOpen={field.open}
+        onEdit={open}
         onForget={field.forget}
         onFinish={finish}
         onTick={tick}

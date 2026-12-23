@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { finger, glide, lift, middle, preview } from './finger';
-import { expectAtEdges, fakeKeyboard, play, slide, touch } from './keyboard';
+import {
+  expectHeadStill,
+  expectNoKeyboard,
+  expectOnKeyboard,
+  fakeKeyboard,
+  touch,
+  watchFrames,
+} from './keyboard';
 import {
   checked,
   choose,
@@ -13,6 +20,7 @@ import {
   register,
   row,
   secondDevice,
+  send,
   shot,
   toast,
   toasts,
@@ -187,7 +195,7 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
 
   // Without a text: "Fotos", gone with its last photo and back with it.
   await pick(page, files.slice(0, 1), 'Kamera');
-  await field(page).press('Enter');
+  await send(page);
   await expect(entry(page, 'Fotos')).toBeVisible();
   await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
   await row(page, 'Fotos').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
@@ -219,17 +227,21 @@ test('eight large photos and a broken file: the page stays usable', async ({ pag
     ...files.slice(4),
   ]);
   await field(page).pressSequentially('Tapete');
-  await expect(reading(page).first()).toBeAttached();
-  await shot(page, 'reading');
   // Sending waits until every photo is there.
-  await field(page).press('Enter');
+  expect(
+    await page.evaluate(() => {
+      const arrow = document.querySelector<HTMLButtonElement>('button[aria-label="Eintrag anlegen"]')!;
+      return document.querySelector('[data-page-footer] [role=status]') === null || arrow.disabled;
+    }),
+  ).toBe(true);
+  await shot(page, 'reading');
   await expect(waiting(page)).toHaveCount(8, { timeout: 90_000 });
   await expect(toast(page, 'Ein Bild konnte nicht gelesen werden')).toBeVisible();
   const gap = await page.evaluate(() => (window as unknown as { __gap: number }).__gap);
   test.info().annotations.push({ type: 'longest frame', description: `${Math.round(gap)} ms` });
   console.log(`${test.info().project.name}: longest frame ${Math.round(gap)} ms`);
   await expect(reading(page)).toHaveCount(0);
-  await field(page).press('Enter');
+  await send(page);
   await expect(picture(page, 'Tapete')).toHaveText('8');
   // Compressed before they are kept.
   const sizes = await page.evaluate(async () => {
@@ -257,27 +269,24 @@ test('the keyboard with waiting photos: head and field stand', async ({ page }) 
     Array.from({ length: 20 }, (_, i) => `Eintrag ${i + 1}`),
   );
   await pick(page, await pictures(page, 6));
-  const closed = { covered: 0, offsetTop: 0 };
-  for (const open of [
-    { covered: 335.67, offsetTop: 0 },
-    { covered: 335.67, offsetTop: 120.33 },
-  ]) {
+  const covered = 335.67;
+  await watchFrames(page);
+  for (let round = 1; round <= 2; round++) {
     await touch(page, field(page));
-    expectAtEdges(await play(page, slide(closed, open)), 'opening');
     await field(page).fill('Eine Zeile\nnoch eine\nund eine dritte');
-    expectAtEdges(await play(page, [open]), 'three lines');
+    await expectOnKeyboard(page, covered);
     await expect(waiting(page).first()).toBeInViewport();
-    await shot(page, `keyboard-${Math.round(open.offsetTop)}`);
+    await shot(page, `keyboard-${round}`);
     await field(page).evaluate((el) => (el as HTMLElement).blur());
-    expectAtEdges(await play(page, slide(open, closed)), 'closing');
+    await expectNoKeyboard(page);
   }
   await touch(page, field(page));
-  const open = { covered: 335.67, offsetTop: 0 };
-  await play(page, slide(closed, open));
+  await expectOnKeyboard(page, covered);
   await touch(page, page.getByRole('button', { name: 'Eintrag anlegen' }));
   await expect(field(page)).toBeFocused();
   await expect(picture(page, 'Eine Zeile')).toHaveText('6');
-  expectAtEdges(await play(page, [open]), 'sent');
+  await expectOnKeyboard(page, covered);
+  await expectHeadStill(page);
 });
 
 test.describe('without a service worker, whose requests go past `page.route` in WebKit', () => {
@@ -293,7 +302,7 @@ test.describe('without a service worker, whose requests go past `page.route` in 
     else await page.route('**/api/**', (route) => route.abort());
     await pick(page, files);
     await field(page).fill('Käse');
-    await field(page).press('Enter');
+    await send(page);
     await expect(picture(page, 'Käse')).toHaveText('2');
     await picture(page, 'Käse').tap();
     // Drawn from the device.
@@ -414,7 +423,7 @@ test.describe('with a faked AI', () => {
     await shot(page, 'ai-working');
     await entry(page, 'Quark').tap();
     await field(page).fill('Magerquark');
-    await field(page).press('Enter');
+    await send(page);
     await expect(entry(page, 'Magerquark')).toBeVisible();
     release();
     await expect(toast(page, '3 Einträge sortiert')).toBeVisible();
@@ -484,7 +493,11 @@ test('a list that ends just above the field shows one line there', async ({ page
   const fits = await page.evaluate(() => {
     const box = (q: string) => document.querySelector(q)!.getBoundingClientRect();
     const rows = [...document.querySelectorAll('[data-entry]')].map((r) => r.getBoundingClientRect().bottom);
-    return Math.ceil(Math.max(...rows) + scrollY + box('[data-page-footer]').height);
+    return Math.ceil(
+      Math.max(...rows) +
+        document.querySelector('[data-page-shell]')!.scrollTop +
+        box('[data-page-footer]').height,
+    );
   });
   for (const more of [-30, -2, 0, 3, 7, 11, 40]) {
     await page.setViewportSize({ width, height: fits + more });
@@ -504,7 +517,7 @@ test('a long entry stays inside the dialog "Verschieben", the big photo cannot b
   ]);
   await pick(page, await pictures(page, 2));
   await field(page).fill('Käse');
-  await field(page).press('Enter');
+  await send(page);
   await picture(page, 'Käse').tap();
   await thumb(page, 'Käse', 1).tap();
   const viewer = page.locator('[data-slot="photo-viewer"]');

@@ -8,6 +8,7 @@ import {
   nextPosition,
   normalizeSort,
   oneLine,
+  placeBehind,
   placeInOrder,
   placeRows,
   positionBetween,
@@ -193,6 +194,32 @@ describe('positions', () => {
     expect(change!.id).toBe('c');
     expect(change!.position).toBeLessThan(1);
     expect(placeInOrder(rows, ['x', 'a', 'b', 'c'], ['x'])).toEqual([]);
+  });
+});
+
+describe('placeBehind', () => {
+  const list = {
+    groups: [group('g', 1)],
+    items: [item('a', 1024), item('b', 2048), item('c', 1024, 'g'), item('d', 1024 + 1e-7, 'g')],
+  };
+  it('puts new entries between the entry and the next one of its group', () => {
+    expect(placeBehind(list, 'L', 'a', ['x', 'y'])).toEqual([
+      { id: 'x', groupId: null, position: 1024 + 1024 / 3 },
+      { id: 'y', groupId: null, position: 1024 + 2048 / 3 },
+    ]);
+    expect(placeBehind(list, 'L', 'b', ['x'])).toEqual([{ id: 'x', groupId: null, position: 3072 }]);
+  });
+  it('without room the group is numbered again', () => {
+    const placed = placeBehind(list, 'L', 'c', ['x']);
+    expect(placed).toEqual([
+      { id: 'x', groupId: 'g', position: 2048 },
+      { id: 'd', groupId: 'g', position: 3072 },
+    ]);
+  });
+  it('an entry of a deleted group stands without one, so do its new neighbours', () => {
+    const gone = { groups: [group('g', 1, { deleted: true })], items: list.items };
+    expect(placeBehind(gone, 'L', 'c', ['x']).find((p) => p.id === 'x')?.groupId).toBeNull();
+    expect(placeBehind(list, 'L', 'missing', ['x'])).toEqual([]);
   });
 });
 

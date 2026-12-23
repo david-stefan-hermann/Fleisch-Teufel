@@ -503,6 +503,8 @@ export function pinId(kind: PinKind, ref: string): string {
 
 /** Longest text of one entry; a longer pasted line becomes several entries (`splitEntries`). */
 export const MAX_SHOPPING_TEXT = 500;
+/** Longest name of a shopping list. */
+export const MAX_SHOPPING_LIST_NAME = 120;
 /** Longest name of a group of a shopping list. */
 export const MAX_SHOPPING_GROUP_NAME = 60;
 /** `position` of a new row: the last one plus this; a row dragged between two takes a number in between. */
@@ -514,7 +516,7 @@ const shoppingItemIdSchema = idSchema.max(60);
 export const shoppingListSchema = z.object({
   ...base,
   /** Empty: never named, shown as "Neue Liste". */
-  name: z.string().trim().max(120),
+  name: z.string().trim().max(MAX_SHOPPING_LIST_NAME),
   position: shoppingPosition,
   /** Removed from the trash for good (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),

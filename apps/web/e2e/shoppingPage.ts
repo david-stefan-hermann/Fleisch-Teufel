@@ -19,6 +19,9 @@ export async function register(page: Page): Promise<string> {
 }
 
 export const field = (page: Page) => page.getByRole('textbox');
+/** The arrow beside the field, the only way to send. */
+export const send = (page: Page) => page.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }).tap();
+/** The pencil of an entry, a group or a list. */
 export const entry = (page: Page, text: string) =>
   page.getByRole('button', { name: `„${text}“ ändern`, exact: true });
 export const row = (page: Page, text: string) => page.locator('[data-entry]').filter({ hasText: text });
@@ -33,7 +36,12 @@ export const orderOf = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('[data-entry]')]
       .map((el) => {
-        const name = (el.querySelector('h2, a, button[aria-label$="ändern"]') ?? el).textContent.trim();
+        const pencil = el.querySelector('button[aria-label$="ändern"]')?.getAttribute('aria-label');
+        const name = (
+          el.querySelector('h2, a')?.textContent ??
+          pencil?.replace(/^„(.*)“ ändern$/s, '$1') ??
+          el.textContent
+        ).trim();
         return { name: el.querySelector('h2') ? `[${name}]` : name, top: el.getBoundingClientRect().top };
       })
       .sort((a, b) => a.top - b.top)
@@ -43,11 +51,11 @@ export const expectOrder = (page: Page, order: string[]) => expect.poll(() => or
 
 export async function newList(page: Page, texts: string[]) {
   await page.goto('/shopping');
-  await page.getByRole('button', { name: 'Neue Liste' }).tap();
+  await page.getByRole('button', { name: 'Neue Liste', exact: true }).tap();
   await expect(page.getByText('Noch keine Einträge')).toBeVisible();
   if (texts.length === 0) return;
   await field(page).fill(texts.join('\n'));
-  await field(page).press('Enter');
+  await send(page);
   await expect(entry(page, texts.at(-1)!)).toBeVisible();
 }
 
@@ -61,10 +69,9 @@ export async function group(page: Page, name: string, texts: string[]) {
   await choose(page, 'Aktionen für die Liste', 'Auswählen');
   for (const t of texts) await page.getByRole('checkbox', { name: `„${t}“ auswählen` }).tap();
   await choose(page, 'Aktionen für die Auswahl', 'Gruppieren');
-  await page.getByRole('dialog').getByRole('button', { name: 'Neue Gruppe' }).tap();
   await expect(field(page)).toBeFocused();
   await field(page).fill(name);
-  await field(page).press('Enter');
+  await send(page);
   await expect(entry(page, name)).toBeVisible();
 }
 
