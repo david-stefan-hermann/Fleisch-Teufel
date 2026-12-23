@@ -88,7 +88,11 @@ async function measure(mode, id) {
     await sleep(v.dialog ? 1000 : 2300);
     if (v.dialog) {
       await picture(`${id}-dialog`);
-      const field = await device.find(/.*/, { type: /TextField/, timeout: 3000 });
+      // Not the address field of Safari.
+      const { found } = await device.elements();
+      const field = found.find(
+        (e) => e.type === 'TextField' && e.visible && !/^(URL|Address)/.test(e.name + e.label),
+      );
       if (field) await device.tap(field);
       await sleep(1500);
     }
@@ -177,21 +181,38 @@ async function install() {
     await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(share, 'share');
   const add = /zum home-bildschirm|add to home screen/i;
-  for (let i = 0; i < 5 && !(await device.find(add, { timeout: 1500 })); i++) {
-    // The row of actions has its own "More" below the one of the apps and above Safari's bar behind the sheet.
-    const more = (await dump(`share-${i}`))
-      .filter((e) => e.visible && /^(view more|mehr anzeigen|weitere|mehr|more)$/i.test(e.label || e.name))
-      .filter((e) => e.y > 640 && e.y < 800 && !/^Other$/.test(e.type))
-      .sort((p, q) => q.y - p.y)[0];
-    console.log('share sheet', i, more?.label, more && Math.round(more.y));
-    if (i === 0 && more) await device.tap(more);
-    else await device.drag({ x: 200, y: 740 }, { x: 200, y: 300 });
-    await sleep(1500);
-    await picture(`share-${i}`);
+  // The sheet comes from another process: its elements appear late, and dragging it leaves their frames behind.
+  const cell = async (pattern, timeout) => {
+    for (const end = Date.now() + timeout; ;) {
+      const { found } = await device.elements();
+      const hits = found.filter(
+        (e) => pattern.test(e.label || e.name) && e.visible && /^(Cell|Button)$/.test(e.type),
+      );
+      if (hits.length) return hits.sort((p, q) => q.width - p.width)[0];
+      if (Date.now() > end) return null;
+      await sleep(700);
+    }
+  };
+  if (!(await cell(add, 3000))) {
+    const all = await cell(/^(view more|mehr anzeigen)$/i, 20_000);
+    if (all) await device.tap(all);
+    await sleep(4000);
   }
-  await press(add, 'add-to-home-screen');
-  await press(/^(hinzufügen|add)$/i, 'add');
-  await sleep(2000);
+  const confirm = /^(hinzufügen|add)$/i;
+  for (let i = 0; i < 3 && !(await cell(confirm, 2000)); i++) {
+    const row = await cell(add, 8000);
+    await dump(`share-${i}`);
+    await picture(`share-${i}`);
+    console.log('add to home screen', JSON.stringify(row));
+    if (!row) break;
+    await device.tap(row);
+    await sleep(4000);
+    await picture(`added-${i}`);
+  }
+  const last = await cell(confirm, 5000);
+  if (!last) throw new Error('no confirmation of the home screen');
+  await device.tap(last);
+  await sleep(3000);
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
   await device.mobile('activateApp', { bundleId: 'com.apple.springboard' });

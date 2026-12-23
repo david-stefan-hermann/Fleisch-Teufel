@@ -72,12 +72,13 @@ jobs:
           name: standalone-${{ matrix.ios }}
           path: ios-results
           retention-days: 14
-      # Safari was played through on iOS 26.2 and 26.5.
+      # Safari was played through on iOS 26.2, 26.5 and 27.2; what is left is the system dialog.
       - name: Safari
         if: always() && matrix.ios == '27.2'
         timeout-minutes: 25
         env:
           MODES: safari
+          ONLY: textarea,prompt,prompt-direct
           OUT: ${{ github.workspace }}/ios-safari
         run: node tools/ios-leiste/run.mjs
       - if: always() && matrix.ios == '27.2'
