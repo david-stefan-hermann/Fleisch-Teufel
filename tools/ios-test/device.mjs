@@ -59,24 +59,10 @@ export async function openDevice({ udid, wda }) {
   const up = { type: 'pointerUp', button: 0 };
   const pause = (duration) => ({ type: 'pause', duration });
 
-  /** Native elements now on the screen: type, name, label, frame. */
+  /** Native elements now on the screen. */
   async function elements() {
     const xml = await send('GET', `${session}/source`);
-    const found = [...xml.matchAll(/<XCUIElementType(\w+) ([^>]*?)\/?>/g)].map(([, type, text]) => {
-      const attr = Object.fromEntries([...text.matchAll(/(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
-      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(attr[k]));
-      return {
-        type,
-        name: attr.name ?? '',
-        label: attr.label ?? '',
-        visible: attr.visible === 'true',
-        x: x + width / 2,
-        y: y + height / 2,
-        width,
-        height,
-      };
-    });
-    return { xml, found };
+    return { xml, found: readElements(xml) };
   }
   /** Never the blocking kind: the page waits for `serve.mjs` meanwhile. */
   const simctl = (...args) => promisify(execFile)('xcrun', ['simctl', ...args], { timeout: 60_000 });
@@ -123,4 +109,46 @@ export async function openDevice({ udid, wda }) {
     },
     close: () => send('DELETE', session),
   };
+}
+
+/**
+ * The elements of a page source with the centre of each on the screen. What another process draws (the share sheet) is
+ * reported from its own corner: there an element as large as its parent starts at 0, 0 again.
+ */
+export function readElements(xml) {
+  const found = [];
+  const parents = [];
+  for (const [, closing, type, text = '', alone] of xml.matchAll(
+    /<(\/?)XCUIElementType(\w+)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g,
+  )) {
+    if (closing) {
+      parents.pop();
+      continue;
+    }
+    const attr = Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(attr[k]));
+    const parent = parents.at(-1);
+    let from = parent?.from ?? { x: 0, y: 0 };
+    if (
+      parent &&
+      x === 0 &&
+      y === 0 &&
+      (parent.x || parent.y) &&
+      width === parent.width &&
+      height === parent.height
+    )
+      from = { x: from.x + parent.x, y: from.y + parent.y };
+    if (!alone) parents.push({ x, y, width, height, from });
+    found.push({
+      type,
+      name: attr.name ?? '',
+      label: attr.label ?? '',
+      visible: attr.visible === 'true',
+      x: from.x + x + width / 2,
+      y: from.y + y + height / 2,
+      width,
+      height,
+    });
+  }
+  return found;
 }

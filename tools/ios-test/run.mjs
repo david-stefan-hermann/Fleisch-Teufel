@@ -126,7 +126,7 @@ const SCENARIOS = {
     await type('brot und butter und milch und eier und wurst');
     await sleep(500);
     await picture('typed');
-    const look = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value, selectionStart, scrollTop, clientHeight, focused: document.activeElement === probe.field() }))(probe.field())`;
+    const look = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value, selectionStart, scrollTop, clientHeight, scrollY: Math.round(scrollY), focused: document.activeElement === probe.field() }))(probe.field())`;
     note('before', await page(look));
     step('home');
     await device.mobile('pressButton', { name: 'home' });

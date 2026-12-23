@@ -39,7 +39,8 @@ largest value of each measurement. Each folder `<safari or standalone>/<scenario
   milliseconds, off by up to 3 s: the step `flash` is the red screen at the start of the film, count from
   there. A busy runner draws few frames, so a movement may be one picture only. `headOnScreen` and
   `footOnScreen` are the top of the head and the bottom of the footer, from the top edge of the visible part
-  (`visualViewport`): the head stands right at 0.
+  (`visualViewport`): the head stands right at 0. The page does not notice everything: a head that jumps for a
+  moment while the keyboard opens shows only in the film.
 - `*.xml`: the native elements (keys, menus, the bar above the keyboard).
 
 `logs` has the output of the server and of Appium.
