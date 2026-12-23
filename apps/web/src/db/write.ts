@@ -23,6 +23,7 @@ export const PURGEABLE_TABLES = [
   'exerciseTemplates',
   'exerciseEntries',
   'progressPhotos',
+  'shoppingLists',
 ] as const;
 export type PurgeableTable = (typeof PURGEABLE_TABLES)[number];
 

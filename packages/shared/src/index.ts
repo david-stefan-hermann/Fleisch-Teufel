@@ -22,6 +22,7 @@ export * from './recipes.js';
 export * from './reports.js';
 export * from './schemas.js';
 export * from './search.js';
+export * from './shopping.js';
 export * from './synonyms.js';
 export * from './sync.js';
 export * from './tdee.js';

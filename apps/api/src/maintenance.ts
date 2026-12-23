@@ -17,7 +17,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Deletes photos older than the grace period that no meal, no saved training, no diary entry and no training entry
- * (tombstones included, so the trash can still show them) points to. Returns the number removed.
+ * (tombstones included, so the trash can still show them) points to. A shopping list photo counts while its
+ * record lives (also in a list that is in the trash: only the list is a tombstone there) and for the grace
+ * period after its deletion, so an undo or a late change of another device still finds the picture.
+ * Returns the number removed. The device's twin is `pruneLocalPhotos` (`apps/web/src/db/photos.ts`).
  */
 export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
   const cutoff = new Date(now - PHOTO_GRACE_MS).toISOString();
@@ -34,6 +37,11 @@ export async function cleanupPhotos(db: Db, now = Date.now()): Promise<number> {
       and not exists (
         select 1 from exercise_entries x
         where x.user_id = p.user_id and x.photo_ids is not null and x.photo_ids @> to_jsonb(array[p.id])
+      )
+      and not exists (
+        select 1 from shopping_photos s
+        where s.user_id = p.user_id and s.photo_id = p.id
+          and (not s.deleted or s.updated_at > ${now - PHOTO_GRACE_MS})
       )
   `);
   return Number((result as unknown as { count?: number }).count ?? 0);

@@ -312,6 +312,66 @@ export const pins = pgTable(
   syncExtras,
 );
 
+/** Shopping lists (`packages/shared/src/shopping.ts`). `position` orders the rows of its list or group. */
+export const shoppingLists = pgTable(
+  'shopping_lists',
+  {
+    ...syncColumns(),
+    name: text().notNull(),
+    position: doublePrecision().notNull(),
+    purgedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+export const shoppingGroups = pgTable(
+  'shopping_groups',
+  {
+    ...syncColumns(),
+    listId: text().notNull(),
+    name: text().notNull(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
+/** `list_id` and `group_id` are no foreign keys: records arrive in any order and may point to a deleted one. */
+export const shoppingItems = pgTable(
+  'shopping_items',
+  {
+    ...syncColumns(),
+    listId: text().notNull(),
+    groupId: text(),
+    text: text().notNull(),
+    autoNamed: boolean(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
+/** The tick of an entry, id `sc:<itemId>`. */
+export const shoppingChecks = pgTable(
+  'shopping_checks',
+  {
+    ...syncColumns(),
+    itemId: text().notNull(),
+    doneAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+/** A photo of an entry; the picture is in `photos` (`cleanupPhotos` knows this table). */
+export const shoppingPhotos = pgTable(
+  'shopping_photos',
+  {
+    ...syncColumns(),
+    itemId: text().notNull(),
+    photoId: text().notNull(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
 /** Shared food catalog: BLS (seeded) and Open Food Facts (cached on lookup). Not per user. */
 export const foods = pgTable(
   'foods',
@@ -597,4 +657,9 @@ export const syncTables = {
   dayNotes,
   progressPhotos,
   pins,
+  shoppingLists,
+  shoppingGroups,
+  shoppingItems,
+  shoppingChecks,
+  shoppingPhotos,
 } as const;

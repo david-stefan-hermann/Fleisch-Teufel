@@ -15,7 +15,7 @@ import { createTestContext, offFood, registeredClient, type TestClient, type Tes
 let ctx: TestCtx;
 let alice: TestClient;
 beforeAll(async () => {
-  ctx = await createTestContext();
+  ctx = await createTestContext({ env: { ALLOW_REGISTRATION: 'true' } });
   alice = await registeredClient(ctx, 'maint@example.com');
 });
 afterAll(() => ctx.close());
@@ -182,6 +182,63 @@ describe('maintenance', () => {
     expect(ids).toContain(onEntry);
     expect(ids).toContain(onDeleted);
     expect(ids).not.toContain(orphan);
+  });
+
+  it('keeps the photos of shopping lists: living ones always, deleted ones for 30 days', async () => {
+    const other = await registeredClient(ctx, 'maint-shopping@example.com');
+    const names = ['living', 'trashed', 'justgone', 'longgone', 'reused', 'foreign'] as const;
+    const pic = Object.fromEntries(names.map((n) => [n, `${n}${uuidv7().slice(-6)}`])) as Record<
+      (typeof names)[number],
+      string
+    >;
+    for (const id of Object.values(pic)) expect((await put(id)).status).toBe(200);
+    const now = Date.now();
+    const old = now - PHOTO_GRACE_MS - 60_000;
+    const [open, trashed] = [uuidv7(), uuidv7()];
+    const list = (id: string, deleted: boolean) => ({
+      table: 'shoppingLists',
+      data: { id, updatedAt: old, deleted, name: 'Markt', position: 1, purgedAt: null },
+    });
+    const itemIn = (listId: string) => ({
+      table: 'shoppingItems',
+      data: { id: `i-${listId}`, updatedAt: old, deleted: false, listId, text: 'Fotos', position: 1 },
+    });
+    const photo = (photoId: string, listId: string, deleted = false, updatedAt = old) => ({
+      table: 'shoppingPhotos',
+      data: { id: uuidv7(), updatedAt, deleted, itemId: `i-${listId}`, photoId, position: 1 },
+    });
+    const r = await alice.post('/api/sync/push', {
+      records: [
+        list(open, false),
+        // In the trash for longer than the grace period: restoring it brings its pictures back.
+        list(trashed, true),
+        itemIn(open),
+        itemIn(trashed),
+        photo(pic.living, open),
+        photo(pic.trashed, trashed),
+        photo(pic.justgone, open, true, now - 60_000),
+        photo(pic.longgone, open, true),
+        photo(pic.reused, open, true),
+        photo(pic.reused, open),
+      ],
+    });
+    expect(r.json).toMatchObject({ applied: 10, rejected: [] });
+    // Another account naming the same picture id does not keep it.
+    await other.post('/api/sync/push', { records: [photo(pic.foreign, open)] });
+    await ctx.db.execute(
+      sql`update photos set created_at = now() - interval '400 days' where id in (${sql.join(
+        Object.values(pic).map((id) => sql`${id}`),
+        sql`, `,
+      )})`,
+    );
+    const left = async () => {
+      const rows = (await ctx.db.execute(sql`select id from photos`)) as unknown as { id: string }[];
+      return names.filter((n) => rows.some((p) => p.id === pic[n]));
+    };
+    await cleanupPhotos(ctx.db, now);
+    expect(await left()).toEqual(['living', 'trashed', 'justgone', 'reused']);
+    await cleanupPhotos(ctx.db, now + PHOTO_GRACE_MS);
+    expect(await left()).toEqual(['living', 'trashed', 'reused']);
   });
 
   it('removes expired sessions', async () => {

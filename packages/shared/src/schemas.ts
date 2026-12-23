@@ -498,6 +498,68 @@ export function pinId(kind: PinKind, ref: string): string {
   return id;
 }
 
+// Shopping lists. The logic over these records is in `shopping.ts`.
+
+/** Longest text of one entry; a longer pasted line becomes several entries (`splitEntries`). */
+export const MAX_SHOPPING_TEXT = 500;
+/** `position` of a new row: the last one plus this; a row dragged between two takes a number in between. */
+export const SHOPPING_STEP = 1024;
+const shoppingPosition = z.number().finite();
+/** Shorter than `idSchema`, so the fixed id of its tick (`shoppingCheckId`) always fits. */
+const shoppingItemIdSchema = idSchema.max(60);
+
+export const shoppingListSchema = z.object({
+  ...base,
+  /** Empty: never named, shown as "Neue Liste". */
+  name: z.string().trim().max(120),
+  position: shoppingPosition,
+  /** Removed from the trash for good (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type ShoppingList = z.infer<typeof shoppingListSchema>;
+
+export const shoppingGroupSchema = z.object({
+  ...base,
+  listId: idSchema,
+  name: z.string().trim().min(1).max(60),
+  position: shoppingPosition,
+});
+export type ShoppingGroup = z.infer<typeof shoppingGroupSchema>;
+
+export const shoppingItemSchema = z.object({
+  ...base,
+  id: shoppingItemIdSchema,
+  listId: idSchema,
+  /** Null, or a group that is gone: the entry stands without a group. */
+  groupId: idSchema.nullable().default(null),
+  text: z.string().trim().min(1).max(MAX_SHOPPING_TEXT),
+  /** True: made for photos sent without a text ("Fotos"), hidden once its last photo is gone. Null after a rename. */
+  autoNamed: z.boolean().nullable().default(null),
+  position: shoppingPosition,
+});
+export type ShoppingItem = z.infer<typeof shoppingItemSchema>;
+
+/** The tick of an entry, a record of its own: ticking on one device and editing on another both stay. */
+export const shoppingCheckSchema = z.object({
+  ...base,
+  itemId: shoppingItemIdSchema,
+  /** When it was ticked (epoch ms); null: taken back. */
+  doneAt: z.number().int().nonnegative().nullable(),
+});
+export type ShoppingCheck = z.infer<typeof shoppingCheckSchema>;
+
+/** The fixed id of an entry's tick, so two devices ticking the same entry write one record. */
+export const shoppingCheckId = (itemId: string) => `sc:${itemId}`;
+
+/** One photo of an entry; the picture itself is in `photos` (`photoId`), like the photo of a meal. */
+export const shoppingPhotoSchema = z.object({
+  ...base,
+  itemId: shoppingItemIdSchema,
+  photoId: idSchema,
+  position: shoppingPosition,
+});
+export type ShoppingPhoto = z.infer<typeof shoppingPhotoSchema>;
+
 /** Registry of everything that syncs. Keys are the table names on the wire and in Dexie. */
 export const SYNC_SCHEMAS = {
   settings: settingsSchema,
@@ -514,6 +576,12 @@ export const SYNC_SCHEMAS = {
   dayNotes: dayNoteSchema,
   progressPhotos: progressPhotoSchema,
   pins: pinSchema,
+  // Parents first: a JSON backup is restored in this order.
+  shoppingLists: shoppingListSchema,
+  shoppingGroups: shoppingGroupSchema,
+  shoppingItems: shoppingItemSchema,
+  shoppingChecks: shoppingCheckSchema,
+  shoppingPhotos: shoppingPhotoSchema,
 } as const;
 
 export type SyncTable = keyof typeof SYNC_SCHEMAS;
@@ -842,6 +910,8 @@ export function requiredId(table: SyncTable, record: Record<string, unknown>): s
     case 'pins':
       // Not `pinId`: a malformed record must be refused by its schema, not throw here.
       return `p:${String(record.kind)}:${String(record.ref)}`;
+    case 'shoppingChecks':
+      return shoppingCheckId(String(record.itemId));
     default:
       return null;
   }

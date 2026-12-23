@@ -12,15 +12,21 @@ export interface LocalOnly {
   photos: number;
   /** Photo analyses not logged yet (waiting, running, failed or waiting for the review). */
   analyses: number;
-  /** Unsaved meal, diary group, training and training package editors. */
+  /** Unsaved meal, diary group, training and training package editors; what waits in the field of a shopping list. */
   drafts: number;
   /** Utterances to the assistant not sent yet (waiting for a connection, or failed). */
   utterances: number;
 }
 
-const DRAFT_PREFIXES = ['mealDraft:', 'groupDraft:', 'trainingDraft:', 'trainingGroupDraft:'];
-/** Added photos of a logged group or package (`draftPhotos.ts`): a draft of their own while nothing else changed. */
-const DRAFT_PHOTOS = /^(groupDraft|trainingGroupDraft)Photos:/;
+const DRAFT_PREFIXES = [
+  'mealDraft:',
+  'groupDraft:',
+  'trainingDraft:',
+  'trainingGroupDraft:',
+  'shoppingDraft:',
+];
+/** Added photos of a logged group, a package or a shopping list (`draftPhotos.ts`): a draft of their own while nothing else changed. */
+const DRAFT_PHOTOS = /^(groupDraft|trainingGroupDraft|shoppingDraft)Photos:/;
 
 export async function localOnlyData(db: UserDb): Promise<LocalOnly> {
   const [changes, photos, analyses, keys, utterances] = await Promise.all([

@@ -41,10 +41,16 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `followTrainingGroupDraft`), now and on undo; a pin of a saved training (its own field) moves the base of an open
   editor draft along (`followTrainingDraft`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
-  `exerciseEntries` for steps, `progressPhotos`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
+  `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a
   record of those tables is written alive (restore, a new weight on the same day), so a later delete puts
   it back into the trash. New records of those tables need no `purgedAt` in `saveRecord` (it defaults to null).
+- Shopping lists are written only in `db/shopping.ts`; what moves where is decided by the pure functions in
+  `packages/shared/src/shopping.ts`. Deleting a list writes one tombstone, for the list: its entries stay alive and come
+  back with it. Only `purgeRecords` deletes them, in the same transaction.
+- **A table that names pictures of `photos`** must be known to both cleanups, `pruneLocalPhotos` (`db/photos.ts`) and
+  `cleanupPhotos` (`apps/api/src/maintenance.ts`), in the same change: a picture nobody is known to name is deleted
+  30 days after its upload, without a trace. Test both.
 - **Never rebuild a stored record from form fields when saving.** A device with an older app version
   does not know fields a newer version added; a record rebuilt from its form sets them to `null` on the
   server (the upsert writes every column). Change fields with `patchRecord`, or save a form with

@@ -18,6 +18,7 @@ Paths in these files are relative to `apps/web/src` unless they start with `apps
 | [`ai-analysis.md`](ai-analysis.md)                   | Photo analysis on the server, review, waiting analyses, label reading, AI budget                          |
 | [`assistant.md`](assistant.md)                       | The voice and text assistant                                                                              |
 | [`trainings.md`](trainings.md)                       | Sports, saved trainings, the training card                                                                |
+| [`shopping.md`](shopping.md)                         | Shopping lists: data, order, photos, trash                                                                |
 | [`steps.md`](steps.md)                               | Steps from Apple Health and Health Connect                                                                |
 | [`weight-and-energy.md`](weight-and-energy.md)       | Goals, need calculation, expenditure from own data                                                        |
 | [`forecasts.md`](forecasts.md)                       | The weight model and the forecast chart                                                                   |
