@@ -68,10 +68,13 @@ async function visit(path) {
 
 async function calibrate() {
   const p = { x: 200, y: 500 };
-  await page('probe.start()');
-  await device.tap(p);
-  await sleep(500);
-  const t = await page('probe.lastTouch()');
+  let t = null;
+  for (let i = 0; !t && i < 5; i++) {
+    await page('probe.start()');
+    await device.tap(p);
+    await sleep(800 + i * 1000);
+    t = await page('probe.lastTouch()');
+  }
   offset = { x: p.x - t.x, y: p.y - (t.y - t.shift) };
 }
 
@@ -216,12 +219,9 @@ async function install() {
   if (!last) throw new Error('no confirmation of the home screen');
   console.log('confirm', JSON.stringify(last));
   await dump('confirm');
-  await device.tap(last);
-  await sleep(2500);
-  // Still there: this dialog counts from below the status bar.
-  const again = await cell(confirm, 500);
-  if (again) await device.tap({ x: again.x, y: again.y + 62 });
-  await sleep(2500);
+  // This dialog is Safari's own and counts from the screen.
+  await device.tap({ x: last.x - last.corner.x, y: last.y - last.corner.y });
+  await sleep(4000);
   await picture('confirmed');
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
