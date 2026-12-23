@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { clearTextSelection } from '@/lib/keyboard';
+import { clearTextSelection, closeKeyboard } from '@/lib/keyboard';
 
 /**
  * The selection of a list page: whether it is on and the ids chosen. `ItemRow select` draws the rows,
@@ -12,6 +12,8 @@ export function useSelection() {
   const start = useCallback(() => {
     // The press that starts it must not leave marked text with the menu of iOS over the page.
     clearTextSelection();
+    // The field goes; taken out of the page with the focus in it, WebKit would not say that the keyboard closes.
+    closeKeyboard();
     setActive(true);
   }, []);
   const end = useCallback(() => {

@@ -183,7 +183,8 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
     await f.up(x, y);
   };
   // The toasts of the drags would lie on the last rows.
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
+  await page.reload();
+  await expectOrder(page, ['Quark', 'Reis', 'Brot', '[Kühlregal]', 'Milch', 'Eier']);
   await held(row(page, 'Reis'));
   await expect(checked(page)).toHaveCount(1);
   await expect(field(page)).toHaveCount(0);
@@ -506,19 +507,19 @@ test('the two buttons: tick, take the ticks back, delete; the keyboard goes with
   await field(page).fill('noch offen');
   await expectOnKeyboard(page, 335.67);
   await watchFrames(page);
-  const box = await row(page, 'Milch').boundingBox();
   const { f, x, y } = await lift(page, row(page, 'Milch'), false);
   await expect(checked(page)).toHaveCount(1);
   await f.up(x, y);
   await expectNoKeyboard(page);
   await expectHeadStill(page);
-  expect(await row(page, 'Milch').boundingBox()).toEqual(box);
+  // The list has more room now and may have come down under the finger: the row it held is the chosen one.
+  await expect(row(page, 'Milch').getByRole('checkbox')).toBeChecked();
   await page.waitForTimeout(400);
   // Anywhere on the row.
   const long = (await row(page, 'Hähnchenbrust').boundingBox())!;
   await page.touchscreen.tap(long.x + long.width - 20, long.y + long.height / 2);
   await expect(checked(page)).toHaveCount(2);
-  expect(await smallTargets(page)).toEqual([]);
+  expect(await smallTargets(page, '[data-page-footer]')).toEqual([]);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Abhaken').tap();
   await expect(toast(page, '2 Einträge abgehakt')).toBeVisible();

@@ -352,15 +352,11 @@ export function ComposerPage() {
   return (
     <Page
       title={
-        selection.active || picking.active ? (
-          title
-        ) : (
-          <HeadName
-            name={title}
-            editing={change?.kind === 'list'}
-            onRename={() => edit('list', 'list', title)}
-          />
-        )
+        <HeadName
+          name={title}
+          editing={change?.kind === 'list'}
+          onRename={selection.active || picking.active ? undefined : () => edit('list', 'list', title)}
+        />
       }
       docTitle="Eingabefeld"
       back="/design"

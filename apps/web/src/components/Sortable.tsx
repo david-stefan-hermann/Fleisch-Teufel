@@ -436,8 +436,8 @@ interface Lift {
   along: ReadonlySet<string>;
   lifted: ReactNode;
   photo?: StripPhoto;
-  /** Where the finger went down. */
-  start: { x: number; y: number } | null;
+  /** The press of the finger or the mouse. */
+  press: Event;
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -552,7 +552,6 @@ export function SortableList({
 
   function onDragStart({ active, activatorEvent }: DragStartEvent) {
     const id = String(active.id);
-    const start = startOf(activatorEvent);
     const { lifted, photo } = (active.data.current ?? {}) as Partial<DragPhotoData> & { lifted?: ReactNode };
     travelled.current = false;
     clearTextSelection();
@@ -564,13 +563,28 @@ export function SortableList({
     let next: Lift;
     if (photo) {
       const moved = [...new Set(photos?.chosen).add(photo.key)];
-      next = { kind: 'photo', id, moved, along: new Set(moved.map(photoDragId)), lifted: null, photo, start };
+      next = {
+        kind: 'photo',
+        id,
+        moved,
+        along: new Set(moved.map(photoDragId)),
+        lifted: null,
+        photo,
+        press: activatorEvent,
+      };
     } else if (heads.has(id)) {
       const own = shown.find((s) => s.head === id)!;
-      next = { kind: 'head', id, moved: [id], along: new Set([id, ...own.rows]), lifted, start };
+      next = {
+        kind: 'head',
+        id,
+        moved: [id],
+        along: new Set([id, ...own.rows]),
+        lifted,
+        press: activatorEvent,
+      };
     } else {
       const moved = rowsAlong(shown, new Set(chosen).add(id), id);
-      next = { kind: 'row', id, moved, along: new Set(moved), lifted, start };
+      next = { kind: 'row', id, moved, along: new Set(moved), lifted, press: activatorEvent };
     }
     const hold = next.kind === 'photo' ? photos?.onHold : next.kind === 'row' ? onHold : undefined;
     setLift(next);
@@ -585,7 +599,9 @@ export function SortableList({
   // keyboard goes as the page begins to select).
   useEffect(() => {
     if (!lift) return;
-    const { start } = lift;
+    const start = startOf(lift.press);
+    // A finger never moves the mouse, but the browser sends a move of its own when something comes under the pointer.
+    const type = 'touches' in lift.press ? 'touchmove' : 'mousemove';
     const moved = (e: TouchEvent | MouseEvent) => {
       const at = startOf(e);
       if (travelled.current || !at || !start) return;
@@ -595,12 +611,8 @@ export function SortableList({
       takeBack.current?.();
       takeBack.current = undefined;
     };
-    document.addEventListener('touchmove', moved, { capture: true, passive: true });
-    document.addEventListener('mousemove', moved, true);
-    return () => {
-      document.removeEventListener('touchmove', moved, true);
-      document.removeEventListener('mousemove', moved, true);
-    };
+    document.addEventListener(type, moved, { capture: true, passive: true });
+    return () => document.removeEventListener(type, moved, true);
   }, [lift]);
 
   /** One write at a time: a second drop while the first is written is ignored. */

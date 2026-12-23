@@ -190,7 +190,7 @@ saves
 
 `HeadName` (`components/HeadName.tsx`) as `Page title`, with `docTitle`: the name on one line, cut at its end, labelled
 „<Name>, Name ändern“ like `NameTitle`; the tap brings it into the page's `EntryComposer` (`editing` marks it meanwhile).
-While the page selects the title is the plain text
+While the page selects it is only the text (no `onRename`)
 
 **Never:** the name once more in the content, a pencil beside it
 

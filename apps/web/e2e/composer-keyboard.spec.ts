@@ -396,6 +396,7 @@ for (const phone of PHONES) {
     await expect(field(page)).toHaveValue('Beispielliste zwei');
     await touch(page, arrow(page));
     await expect(listName(page, 'Beispielliste zwei')).toBeVisible();
+    await expectOnKeyboard(page, phone.keyboard);
     const group = row(page, 'g1');
     await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await touch(page, page.getByRole('button', { name: 'Aktionen für Kühlregal' }));
@@ -405,7 +406,8 @@ for (const phone of PHONES) {
     await page.keyboard.type(' links');
     await touch(page, arrow(page));
     await expect(page.getByRole('heading', { name: 'Kühlregal links' })).toBeVisible();
-    await expectOnKeyboard(page, phone.keyboard);
+    // The menu had closed it already.
+    await expectNoKeyboard(page);
   });
 
   test(`${size}: "Gruppieren" leads right into the field, inside the tap`, async ({ page }) => {

@@ -178,15 +178,11 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   return (
     <Page
       title={
-        selecting || picking ? (
-          name
-        ) : (
-          <HeadName
-            name={name}
-            editing={change?.kind === 'list'}
-            onRename={() => open('list', listId, list?.name ?? '')}
-          />
-        )
+        <HeadName
+          name={name}
+          editing={change?.kind === 'list'}
+          onRename={selecting || picking ? undefined : () => open('list', listId, list?.name ?? '')}
+        />
       }
       docTitle={name}
       back="/shopping"
