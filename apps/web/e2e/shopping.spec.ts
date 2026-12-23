@@ -133,6 +133,8 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
     .filter({ hasText: 'Wocheneinkauf' })
     .getByRole('button', { name: /Wiederherstellen|wiederherstellen/ })
     .tap();
+  // Written on the device before the page is loaded anew.
+  await expect(toast(page, '„Wocheneinkauf“ wiederhergestellt')).toBeVisible();
   await page.goto('/shopping');
   await expect(page.getByRole('link', { name: /Wocheneinkauf.*5.offen · 1.erledigt/ })).toBeVisible();
   await page.goto('/shopping/gibt-es-nicht');

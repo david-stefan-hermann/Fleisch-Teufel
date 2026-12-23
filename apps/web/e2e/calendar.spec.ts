@@ -110,6 +110,11 @@ async function drag(page: Page, dy: number, browserName: string) {
     });
     await page.waitForTimeout(16);
   }
+  // At rest before it lifts: while the page still coasts, the next tap only stops it.
+  for (let i = 0; i < 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] });
+    await page.waitForTimeout(16);
+  }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
 }
