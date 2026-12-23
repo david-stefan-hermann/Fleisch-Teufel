@@ -115,14 +115,19 @@ test('progress photos: upload, saved, blurred until revealed, time, pose, delete
   await expect(poses.getByRole('button', { name: 'Hinten' })).toHaveCount(0);
   await poses.getByRole('button', { name: 'Rücken' }).click();
 
-  // Delete with undo, then for good into the trash.
+  // Delete with undo, then for good into the trash. Opened from the list, deleting leads back there: it shows when the
+  // undo is written (loading a page right after the tap would cut the write off).
+  const link = page.getByRole('link', { name: 'Fr. 27.11. · 09:42' });
+  await page.goto('/progress/photos');
+  await link.click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Foto gelöscht')).toBeVisible();
+  await expect(link).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.goto('/progress/photos');
-  await expect(page.getByRole('link', { name: 'Fr. 27.11. · 09:42' })).toBeVisible();
+  await expect(link).toBeVisible();
   await page.goto(photoUrl);
   await page.getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByText('Foto gelöscht')).toBeVisible();
   await page.goto('/settings/trash');
   const trash = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Fotos' }) });
   await expect(trash.getByText('Fr. 27.11.', { exact: true })).toBeVisible();
