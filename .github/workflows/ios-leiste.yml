@@ -18,12 +18,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26, ios: '26.5' }
-          - { runner: xcode-27, ios: '27.2' }
+          # Three images: GitHub does not always have a free runner of each.
+          - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
+          - { runner: macos-26, ios: '26.5', xcode: /Applications/Xcode_26.5.app }
+          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
       OUT: ${{ github.workspace }}/ios-results
       APPIUM_HOME: ${{ github.workspace }}/.appium
     steps:
