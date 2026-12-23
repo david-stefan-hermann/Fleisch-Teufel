@@ -27,8 +27,8 @@ export function CalorieCard({
   return (
     <Section aria-label="Kalorienübersicht des Tages">
       <Collapsible open={open} onOpenChange={setOpen}>
-        {/* The whole overview is the tap target that opens or closes the details (closed: the three target
-            bars, open: the nutrient overview replaces them); the "Nährstoffe" row under it is the same
+        {/* The whole overview is the tap target that opens or closes the details (the three target bars stay
+            in both states, so the row never moves); the "Nährstoffe" row under it is the same
             switch in words and keeps its place above what it opens, like "Weitere Nährstoffe". */}
         <RowButton
           aria-expanded={open}
@@ -36,7 +36,7 @@ export function CalorieCard({
           onClick={() => setOpen(!open)}
           className="block p-4"
         >
-          <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} bars={!open} />
+          <CalorieOverview summary={summary} exerciseCredited={exerciseCredited} />
         </RowButton>
         <DisclosureRow className="border-t border-border/70 px-4">Nährstoffe</DisclosureRow>
         <CollapsibleContent>
@@ -64,17 +64,15 @@ export function CalorieCard({
 }
 
 /**
- * Ring, the rows Ziel/Essen/Training/Übrig and (with `bars`) the three macro target bars. Static
+ * Ring, the rows Ziel/Essen/Training/Übrig and the three macro target bars. Static
  * markup, also used by the shared day image.
  */
 export function CalorieOverview({
   summary,
   exerciseCredited,
-  bars = true,
 }: {
   summary: DaySummary;
   exerciseCredited: boolean;
-  bars?: boolean;
 }) {
   const eaten = get(summary.food, N.kcal);
   const t = summary.targets;
@@ -102,16 +100,14 @@ export function CalorieOverview({
           />
         </KeyValueList>
       </div>
-      {bars && (
-        <MacroBars
-          className="mt-4"
-          macros={[
-            { key: 'protein', label: 'Protein', value: get(summary.food, N.protein), target: t.proteinG },
-            { key: 'carbs', label: 'Kohlenhydrate', value: get(summary.food, N.carbs), target: t.carbsG },
-            { key: 'fat', label: 'Fett', value: get(summary.food, N.fat), target: t.fatG },
-          ]}
-        />
-      )}
+      <MacroBars
+        className="mt-4"
+        macros={[
+          { key: 'protein', label: 'Protein', value: get(summary.food, N.protein), target: t.proteinG },
+          { key: 'carbs', label: 'Kohlenhydrate', value: get(summary.food, N.carbs), target: t.carbsG },
+          { key: 'fat', label: 'Fett', value: get(summary.food, N.fat), target: t.fatG },
+        ]}
+      />
     </>
   );
 }

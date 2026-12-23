@@ -21,10 +21,10 @@ arrows (days change in the week strip, further ones in the calendar the date ope
 
 - `CalorieCard` (`features/diary/CalorieCard.tsx`): ring and the rows Ziel, Essen, Training, Übrig (`CalorieOverview`;
   "Training" adds exactly the credited kcal, "+ 0" in grey while nothing counts, no badge),
-  closed with the three macro target bars under them. The whole overview and the `DisclosureRow` "Nährstoffe" under
+  with the three macro target bars under them, in both states. The whole overview and the `DisclosureRow` "Nährstoffe" under
   it (the same row as "Weitere Nährstoffe") open and close the details; the row keeps its place above what it opens,
-  there is no "Weniger" button. Open, the target bars give way to `NutrientBreakdown variant="day"`. The open state
-  is remembered per device (`ft.diary.detailsOpen`).
+  there is no "Weniger" button. The target bars stay while `NutrientBreakdown variant="day"` is open, so the row never
+  moves. The open state is remembered per device (`ft.diary.detailsOpen`).
 - "Weitere Nährstoffe" starts open; the link "Woher kommen die Zielwerte?" (shows the source of every micro target)
   stands under the micros and only while "Weitere Nährstoffe" is open.
 

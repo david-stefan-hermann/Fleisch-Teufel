@@ -109,7 +109,7 @@ test('account page fits, toasts sit at the bottom, swipe action fills the card c
   expect(t.y).toBeGreaterThan(page.viewportSize()!.height / 2);
 });
 
-test('day overview: "Nährstoffe" swaps the target bars for the nutrient overview', async ({ page }) => {
+test('day overview: "Nährstoffe" keeps the target bars and the row in place', async ({ page }) => {
   await register(page);
   await quickAdd(page, 0, 'Müsli', '350');
   await page.goto('/');
@@ -120,12 +120,15 @@ test('day overview: "Nährstoffe" swaps the target bars for the nutrient overvie
 
   const toggle = overview.getByRole('button', { name: 'Nährstoffe', exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const toggleY = async () => (await toggle.boundingBox())!.y;
+  const y0 = await toggleY();
   await toggle.click();
-  // The overview replaces the three target bars: one protein meter (in the overview), no kcal switch.
+  // The three target bars stay (plus the protein meter of the overview), no kcal switch.
   await expect(overview.getByRole('img', { name: /^Energieverteilung/ })).toBeVisible();
   await expect(overview.getByText(/350\s\/\s2\.000/)).toBeVisible();
   await expect(overview.getByRole('button', { name: /Anteil am Tagesziel/ })).toHaveCount(0);
-  await expect(overview.getByRole('meter', { name: 'Protein' })).toHaveCount(1);
+  await expect(overview.getByRole('meter', { name: 'Protein' })).toHaveCount(2);
+  await expect.poll(toggleY).toBe(y0);
   // "Weitere Nährstoffe" is open in the day overview, with the daily targets.
   await expect(overview.getByText('Ballaststoffe')).toBeVisible();
   await expect(overview.getByText(/von mind\.\s30\sg/)).toBeVisible();
@@ -144,6 +147,8 @@ test('day overview: "Nährstoffe" swaps the target bars for the nutrient overvie
   await expect(overview.getByText('Ballaststoffe')).toHaveCount(0);
   await expect(overview.getByRole('img', { name: /^Energieverteilung/ })).toHaveCount(0);
   await expect(targetBars).toBeVisible();
+  await expect(targetBars).toHaveCount(1);
+  await expect.poll(toggleY).toBe(y0);
 
   // The meal header opens the meal's own page: overview with "Summe" and its entries.
   await page.getByRole('link', { name: /^Frühstück/ }).click();

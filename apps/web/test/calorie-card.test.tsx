@@ -30,8 +30,13 @@ describe('CalorieCard nutrients toggle', () => {
     const toggle = within(card).getByRole('button', { name: 'Nährstoffe' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(within(card).queryByRole('img', { name: /^Energieverteilung/ })).toBeNull();
+    const meters = () => within(card).queryAllByRole('meter', { name: 'Protein' }).length;
+    const closedMeters = meters();
+    expect(closedMeters).toBeGreaterThan(0);
 
     fireEvent.click(toggle);
+    // The target bars stay while the overview is open (it adds its own protein meter).
+    expect(meters()).toBeGreaterThan(closedMeters);
     // The same element, still there: the focus stays on it.
     expect(within(card).getByRole('button', { name: 'Nährstoffe' })).toBe(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -48,6 +53,7 @@ describe('CalorieCard nutrients toggle', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(within(card).queryByRole('img', { name: /^Energieverteilung/ })).toBeNull();
+    expect(meters()).toBe(closedMeters);
     expect(localStorage.getItem('ft.diary.detailsOpen')).toBe('0');
   });
 
