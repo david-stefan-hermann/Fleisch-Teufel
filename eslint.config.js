@@ -243,9 +243,15 @@ const DOC = ' See docs/design-system.md.';
 // One action per head (plan 2026-12-koepfe-ein-menue, H1): a fragment passed as `actions` of `Page` or `action`
 // of `Section` holds at most one action; two or more go into one `HeadMenu`. Status signs and values beside the
 // menu do not count: `SyncIndicator`, `BolusSyringeButton`, `HeaderMealPicker`, the steps of the training card
-// (`StepsRefreshButton`, owner H1-b) and any element marked `data-head-indicator`. A conditional child counts
+// (`StepsRefreshButton`, owner H1-b), the X that ends a selection (`SelectionClose`) and any element marked `data-head-indicator`. A conditional child counts
 // (a head that shows two actions in any state holds two). Paste is always a `HeadMenu` item.
-const HEAD_SIGNS = new Set(['SyncIndicator', 'BolusSyringeButton', 'HeaderMealPicker', 'StepsRefreshButton']);
+const HEAD_SIGNS = new Set([
+  'SyncIndicator',
+  'BolusSyringeButton',
+  'HeaderMealPicker',
+  'StepsRefreshButton',
+  'SelectionClose',
+]);
 const HEAD_MESSAGE = `One action per head: put them into HeadMenu (status signs and values stay beside it, data-head-indicator).${DOC}`;
 const oneHeadAction = {
   meta: { type: 'problem', schema: [] },

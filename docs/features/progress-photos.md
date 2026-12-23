@@ -54,7 +54,8 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's �
   placeholders, sections by day with one row per photo ("wartet", upload bar, "Gesichert" for this session's and
   unsaved ones, "N von M gesichert"; `clearSessionPhotos` when the page is left with all saved). A swipe deletes one;
   footer "Fotos hochladen".
-- Head: ⋯ "Aktionen für Fotos" ["Auswählen", "Fotos zeigen"]; while selecting only the X.
+- Head: ⋯ "Aktionen für Fotos" ["Auswählen", "Fotos zeigen"]; while selecting only the X
+  (`SelectionClose`, `useSelection`).
 - Selecting: "Auswählen" of the ⋯ or a long press on a row (`usePressSelect`, 400 ms; moving on while pressed marks
   the rows passed, the page does not scroll, the release click is dropped; rows keep their elements while selecting)
   turns rows into checkboxes (`ItemRow select`; "Alle" / "Keine" per day). Footer "Löschen" and "Datum ändern (N)".
