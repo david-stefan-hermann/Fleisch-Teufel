@@ -11,6 +11,12 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 ## Saved meals
 
+- An ingredient is stored with a copy of its food, and every read of a saved meal lays the food of now over it
+  (`currentMeals`, `currentItems` in `db/currentFood.ts`): `/meals`, the food search, "Meal eintragen", the editor and
+  its draft, the assistant's logging. So a changed name, brand or value shows and is logged at once, the amount and the
+  weight of its portion stay. The record is not rewritten, and a changed food is no unsaved change of a draft
+  (`isDirty`). A deleted food keeps the copy. A new place that reads `db.meals` for its ingredients goes through these
+  functions (`test/current-food.test.tsx`).
 - The name of a meal, a training and an own food is the page's title on the page ground (`NameTitle` in
   `RecordTitle`, above the first card, it wraps); the head names the kind ("Meal", "Training", "Eigenes
   Lebensmittel"). A tap on the name opens "Umbenennen" and writes the name into the draft (the form for an own food); there is no name field in

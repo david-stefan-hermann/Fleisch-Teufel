@@ -98,7 +98,8 @@ export function MealLogView({
   // here; after a change the banner asks and the view keeps showing what the choices were made on.
   const [shown, setShown] = useState(meal);
   const touched = excluded.size > 0 || factor !== 1;
-  if (meal.updatedAt !== shown.updatedAt && !touched) setShown(meal);
+  // Also a food of the meal that changed (its `updatedAt` stays): taken over without a question.
+  if (meal !== shown && !touched) setShown(meal);
   const conflict = meal.updatedAt !== shown.updatedAt && touched;
   function reload() {
     setExcluded(new Set());

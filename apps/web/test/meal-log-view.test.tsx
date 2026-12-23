@@ -1,9 +1,9 @@
 import type { Meal, MealItem } from '@ft/shared';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { headItem, headItems } from './headMenu';
+import { headItem, untilHeadItem } from './headMenu';
 
 // The view reads the session, goals and the router through hooks; the test hands them in and
 // captures what would be logged and which toasts were shown or dismissed.
@@ -87,7 +87,7 @@ describe('MealLogView', () => {
     fireEvent.change(field, { target: { value: '100' } });
     fireEvent.blur(field);
     fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
-    await vi.waitFor(() => expect(logItems).toHaveBeenCalled());
+    await waitFor(() => expect(logItems).toHaveBeenCalled());
     const [, items, , options] = logItems.mock.calls[0] as unknown as [
       unknown,
       MealItem[],
@@ -104,15 +104,15 @@ describe('MealLogView', () => {
     fireEvent.click(await headItem('Anpinnen'));
     // The toast follows the write and the pressed state the live query: neither is there the moment the
     // pin can be read from the table (under load that gap flaked this test), so each is waited for.
-    await vi.waitFor(() => expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt'));
+    await waitFor(() => expect(undo.mock.calls.map((c) => c[0])).toContain('„Nudeln mit Soße“ angepinnt'));
     expect((await testDb.pins.get('p:meal:m1'))?.deleted).toBe(false);
-    await vi.waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
+    await untilHeadItem('Lösen');
     // Half the amount: the copy takes the scaled ingredient.
     const field = screen.getByLabelText('Gegessen gesamt');
     fireEvent.change(field, { target: { value: '150' } });
     fireEvent.blur(field);
     fireEvent.click(screen.getByRole('button', { name: '„Nudeln“ kopieren' }));
-    await vi.waitFor(() => expect(copied).toHaveBeenCalledWith('Nudeln'));
+    await waitFor(() => expect(copied).toHaveBeenCalledWith('Nudeln'));
     const clip = (await testDb.kv.get('clipboard'))?.value as { items: MealItem[] };
     expect(clip.items[0]).toMatchObject({ name: 'Nudeln', grams: 100 });
   });

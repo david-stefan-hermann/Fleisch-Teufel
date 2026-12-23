@@ -197,7 +197,8 @@ meal, except through its save item.
   (`minuteOfDay`, shared, the night counted behind 23:59), ranked the same way.
 - Suggestions are computed again only when the database changes, so the fallback uses the time of the last change
   while the page stays open.
-- One tap logs the last amount (`logSuggestion`) with undo. Its photo is not the last logging's: a group whose saved
+- One tap logs the last amount (`logSuggestion`) with undo, name and values of the foods as they are now
+  (`currentItems`, `db/currentFood.ts`). Its photo is not the last logging's: a group whose saved
   meal is live takes the meal's photo of this moment, none (an empty own list) when the meal has none, as a saved
   training's tile does. A group without a saved meal (an analysis, a named group), or whose meal is deleted or not on
   the device, repeats the photo list of its last logging. `suggestedPhotoIds` (`db/suggestions.ts`) decides it for

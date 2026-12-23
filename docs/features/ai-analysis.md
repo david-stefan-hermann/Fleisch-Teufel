@@ -13,7 +13,8 @@ documentation (for Claude Code: the `claude-api` skill) before changing anything
 
 - Model `claude-opus-5-5` by default (`AI_MODEL`), structured output via `betaZodOutputFormat`,
   `fallbacks: 'default'`.
-- The meal photo analysis is a tool loop (`toolRunner`, at most `MAX_ANALYSIS_ROUNDS` requests): the model searches
+- The meal photo analysis is a tool loop (`toolRunner` with `thread: false`: no conversation is stored at Anthropic
+  between the rounds; at most `MAX_ANALYSIS_ROUNDS` requests): the model searches
   the database itself with `search_foods` (`ai/foodSearch.ts`: BLS, cached OFF, the person's own foods, live OFF
   below `OFF_BELOW` local hits; marks "früher gewählt" and "oft eingetragen") and answers with `foodId` and
   `alternatives`. `candidatesFor` (`routes/ai.ts`) accepts only ids its searches returned.

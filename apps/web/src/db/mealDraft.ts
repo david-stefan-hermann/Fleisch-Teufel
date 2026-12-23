@@ -120,6 +120,15 @@ export async function clearMealDraft(db: UserDb, mealId: string): Promise<void> 
   await db.kv.bulkDelete([draftKey(mealId), draftPhotoKey(mealId)]);
 }
 
+/**
+ * An ingredient as `isDirty` compares it: one with a food is that food at an amount, the rest is a copy that
+ * follows the food (`currentFood.ts`), so a food changed meanwhile is no unsaved change of the meal.
+ */
+function comparableItem(i: MealItem) {
+  const { foodId, source, grams, portionLabel, portionGrams, quantity } = i;
+  return foodId ? { foodId, source, grams, portionLabel, portionGrams, quantity } : mealItem(i);
+}
+
 /** Whether the draft differs from the saved meal (name, ingredients and amounts, photo, cooked weight). */
 export function isDirty(
   draft: MealDraft,
@@ -129,7 +138,7 @@ export function isDirty(
     draft.photo !== 'keep' ||
     (draft.name.trim() || meal.name) !== meal.name ||
     (draft.cookedGrams ?? null) !== (meal.cookedGrams ?? null) ||
-    JSON.stringify(draft.items.map(mealItem)) !== JSON.stringify(meal.items.map(mealItem))
+    JSON.stringify(draft.items.map(comparableItem)) !== JSON.stringify(meal.items.map(comparableItem))
   );
 }
 

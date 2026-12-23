@@ -10,7 +10,16 @@ import { notify } from '@/lib/notify';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { IconEdit, IconPinned } from '@/components/icons';
-import { anatomy, closeMenu, headControls, headItem, lucideOf, openMenu, settledMenu } from './headMenu';
+import {
+  anatomy,
+  closeMenu,
+  headControls,
+  headItem,
+  lucideOf,
+  openMenu,
+  settledMenu,
+  untilHeadItem,
+} from './headMenu';
 
 /**
  * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D1, E, F4): "Meal eintragen" and "Training
@@ -113,11 +122,14 @@ const cardHead = (title: string) =>
   [...(card(title).querySelector('[data-section-action]')?.querySelectorAll('button') ?? [])].map((b) =>
     b.getAttribute('aria-label'),
   );
-/** The names of the parts in the card, in order (the X names them). */
+/**
+ * The names of the parts in the card, in order (the X names them). By the label itself: a role query works out
+ * the name of every button of the card, and these tests ask for the parts again and again.
+ */
 const parts = (title: string) =>
-  within(card(title))
-    .queryAllByRole('button', { name: /^„.*“ weglassen$/ })
-    .map((b) => b.getAttribute('aria-label')!.replace(/^„(.*)“ weglassen$/, '$1'));
+  [...card(title).querySelectorAll('button[aria-label$="“ weglassen"]')].map((b) =>
+    b.getAttribute('aria-label')!.replace(/^„(.*)“ weglassen$/, '$1'),
+  );
 const leaveOut = (name: string) =>
   fireEvent.click(screen.getByRole('button', { name: `„${name}“ weglassen` }));
 
@@ -160,6 +172,9 @@ const VIEWS = {
   },
 };
 
+/** The long tours run once per page, each with the time of a test of its own; both are held to one `expected`. */
+const KINDS = ['meal', 'training'] as const;
+
 describe('"Meal eintragen" and "Training eintragen": one head, one restore, one footer', () => {
   it('the head is one ⋯ ("Bearbeiten", "Anpinnen") on both, no save item; the meal shows its target', async () => {
     const heads: string[][] = [];
@@ -170,6 +185,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       await within(header).findByRole('button', { name: /^Aktionen für / });
       // "Meal eintragen" logs into a diary meal: its picker stands left of the menu (H7).
       if (kind === 'meal') await within(header).findByRole('button', { name: /^Mahlzeit: / });
+      await untilHeadItem('Anpinnen');
       heads.push(headControls());
       menus.push(await settledMenu(header, /^Aktionen für /));
       view.unmount();
@@ -217,19 +233,21 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       />,
     );
     const header = await screen.findByRole('banner');
-    await within(header).findByRole('button', { name: /^Aktionen für / });
-    await settle();
+    await untilHeadItem('Anpinnen');
     expect(headControls()).toEqual(['menu']);
     expect(anatomy(await openMenu(header, /^Aktionen für /)).map((i) => i.text)).toEqual(['Anpinnen']);
   });
 
-  it('restore: hidden at first, after leaving out two it brings both back in order, the change stays', async () => {
-    const seen: Record<string, unknown> = {};
-    for (const [kind, v] of Object.entries(VIEWS)) {
+  it.each(KINDS)(
+    'restore: hidden at first, after leaving out two it brings both back in order, the change stays: %s',
+    async (kind) => {
+      const v = VIEWS[kind];
       toasts.undo.length = 0;
       toasts.dismissed.length = 0;
       const view = await v.render();
       await waitFor(() => expect(parts(v.card)).toEqual(v.names));
+      // The pin comes with the live query, after the parts.
+      await untilHeadItem('Anpinnen');
       const before = await head(v.card);
       v.change();
       leaveOut(v.names[1]!);
@@ -253,28 +271,28 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       act(() => toasts.undo.at(-1)!.onUndo());
       await settle();
       const undone = { parts: parts(v.card), head: await head(v.card), changed: v.changed() };
-      seen[kind] = { before, out, back, undone };
+      const seen = { before, out, back, undone };
       view.unmount();
-    }
-    const expected = (v: (typeof VIEWS)['meal' | 'training']) => ({
-      before: MENU,
-      out: { parts: [v.names[0]], head: WITH_RESTORE, noFootnote: true },
-      back: {
-        parts: v.names,
-        head: MENU,
-        changed: true,
-        toasts: [`„${v.names[1]}“ entfernt`, `„${v.names[2]}“ entfernt`, v.toast],
-        dismissed: true,
-      },
-      undone: { parts: [v.names[0]], head: WITH_RESTORE, changed: true },
-    });
-    expect(seen.meal).toEqual(expected(VIEWS.meal));
-    expect(seen.training).toEqual(expected(VIEWS.training));
-  });
+      const expected = {
+        before: MENU,
+        out: { parts: [v.names[0]], head: WITH_RESTORE, noFootnote: true },
+        back: {
+          parts: v.names,
+          head: MENU,
+          changed: true,
+          toasts: [`„${v.names[1]}“ entfernt`, `„${v.names[2]}“ entfernt`, v.toast],
+          dismissed: true,
+        },
+        undone: { parts: [v.names[0]], head: WITH_RESTORE, changed: true },
+      };
+      expect(seen).toEqual(expected);
+    },
+  );
 
-  it('restore from an emptied list: everything back, the footer "Eintragen" waits and comes back', async () => {
-    const seen: Record<string, unknown> = {};
-    for (const [kind, v] of Object.entries(VIEWS)) {
+  it.each(KINDS)(
+    'restore from an emptied list: everything back, the footer "Eintragen" waits and comes back: %s',
+    async (kind) => {
+      const v = VIEWS[kind];
       const view = await v.render();
       await waitFor(() => expect(parts(v.card)).toEqual(v.names));
       const ready = { label: footer().textContent, enabled: !footer().disabled };
@@ -289,17 +307,16 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       await restore();
       await settle();
       const back = { parts: parts(v.card), enabled: !footer().disabled };
-      seen[kind] = { ready, empty, back };
+      const seen = { ready, empty, back };
       view.unmount();
-    }
-    const expected = (v: (typeof VIEWS)['meal' | 'training']) => ({
-      ready: { label: 'Eintragen', enabled: true },
-      empty: { parts: [], head: WITH_RESTORE, label: 'Eintragen', enabled: false },
-      back: { parts: v.names, enabled: true },
-    });
-    expect(seen.meal).toEqual(expected(VIEWS.meal));
-    expect(seen.training).toEqual(expected(VIEWS.training));
-  });
+      const expected = {
+        ready: { label: 'Eintragen', enabled: true },
+        empty: { parts: [], head: WITH_RESTORE, label: 'Eintragen', enabled: false },
+        back: { parts: v.names, enabled: true },
+      };
+      expect(seen).toEqual(expected);
+    },
+  );
 
   it('a meal of 0 kcal with parts logs', async () => {
     const meal = await saveMeal([item('Wasser', 0)]);
@@ -364,11 +381,12 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
       const view = render(kind === 'meal' ? <LiveMeal /> : <LiveTraining />);
       await waitFor(() => expect(parts(v.card)).toEqual(v.names));
       await act(() => cut[kind as 'meal' | 'training'](1));
-      await settle();
+      // The live query brings the change after the write: waited for, not slept for.
+      await waitFor(() => expect(parts(v.card)).toEqual(v.names.slice(0, 2)));
       const untouched = { parts: parts(v.card), banner: banner() };
       leaveOut(v.names[0]!);
       await act(() => cut[kind as 'meal' | 'training'](2));
-      await settle();
+      await waitFor(() => expect(banner()).toBe(true));
       const touched = { parts: parts(v.card), banner: banner() };
       fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
       await settle();

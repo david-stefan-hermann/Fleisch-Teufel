@@ -10,6 +10,7 @@ import {
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { menuItems } from './headMenu';
+import { openSeeded } from './openSeeded';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /**
@@ -102,10 +103,7 @@ const fmtDay = (iso: string) => iso.split('-').reverse().join('.');
 
 /** Loads the diary until the pushed trainings arrived. */
 async function openDiary(page: Page, expectText: string) {
-  await expect(async () => {
-    await page.goto('/');
-    await expect(trainingCard(page).getByText(expectText).first()).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
+  await openSeeded(page, '/', trainingCard(page).getByText(expectText).first());
 }
 
 test('training ⋯ "Wie gestern eintragen": kcal with the weight of this day, typed kcal stay, undo', async ({
@@ -231,6 +229,8 @@ test('training ⋯ "Als Training speichern": every activity of the day, a packag
     .toBe('cycling strength 45 running 20');
 
   // The diary stays as it was: the package is still one row, nothing attached to the new training.
+  // Read once the dialog is gone: while it closes the page behind is hidden from role queries, the card too.
+  await expect(dialog).toHaveCount(0);
   expect(await card.locator('[data-row]').allInnerTexts()).toEqual(rowsBefore);
   await page.goto('/trainings');
   await expect(page.getByText('Mein Tag', { exact: true })).toBeVisible();

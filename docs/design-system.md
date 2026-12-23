@@ -257,7 +257,7 @@ the area file named above each group.
   `ring-focus-ring-on-photo`) at full strength: the 3 px ring of `ui/button` and every control, the 2 px inset ring of
   rows. It reaches 3:1 against every ground in both themes (`test/contrast.test.ts`); `test/focus-ring.test.ts`
   refuses an opacity on a focus mark, another colour, `ring-ring/NN` and `focus:` rings. An invalid field keeps its
-  red border and gets the same focus ring; the red action of `SwipeRow` takes `ring-destructive-foreground`. Focus marks use `focus-visible`, never `focus` (a finger sees nothing); a `Select`, a `DropdownMenu`, every dialog and the `FullscreenOverlay` hand the focus back to their button without the ring after a tap or click (`focusBack`, `ui/focusReturn.ts`), with it after a key (`e2e/focus-return.spec.ts`). A chosen mark never takes
+  red border and gets the same focus ring; the red action of `SwipeRow` takes `ring-destructive-foreground`. Focus marks use `focus-visible`, never `focus` (a finger sees nothing), date and time fields in `Input` also `focus-within` (newer WebKit focuses the day or hour inside the field); a `Select`, a `DropdownMenu`, every dialog and the `FullscreenOverlay` hand the focus back to their button without the ring after a tap or click (`focusBack`, `ui/focusReturn.ts`), with it after a key (`e2e/focus-return.spec.ts`). A chosen mark never takes
   the ring variable a focus mark uses (`ring-*` against `inset-ring-*`), or the focus of the chosen option vanishes.
 - **Dialogs**: no X when there is "Abbrechen". Buttons are named after what they do. Titles are left-aligned.
 - **Words**: "Eintragen" (new, into the diary; a footer that logs reads exactly "Eintragen", without kcal or meal

@@ -9,6 +9,7 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, Page } from '@/components/Page';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
+import { currentMeals } from '@/db/currentFood';
 import { startNewMeal } from '@/db/mealDraft';
 import { pinKey } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -32,7 +33,7 @@ export function MealsPage() {
   const atShow = usePinSnapshot(pinIndex, 'mount');
   const byName = useLiveQuery(
     async () =>
-      (await db.meals.filter((m) => !m.deleted).toArray()).sort((a, b) =>
+      (await currentMeals(db, await db.meals.filter((m) => !m.deleted).toArray())).sort((a, b) =>
         a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
       ),
     [db],

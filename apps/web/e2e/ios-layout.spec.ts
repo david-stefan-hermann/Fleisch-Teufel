@@ -3,6 +3,7 @@ import { seedRoutes } from './routeSeed';
 import { mealHeadLink, openMealNameMenu } from './mealName';
 import { headOverlapViolations } from './tapTargets';
 import { expectQuickEntrySaved } from './quickEntry';
+import { openSeeded } from './openSeeded';
 
 /**
  * Runs in the WebKit/iPhone project: date inputs (birth date in the onboarding) must not overflow
@@ -389,10 +390,7 @@ test.describe('390 px (iPhone 12 to 16)', () => {
     await page.getByRole('button', { name: 'Konto erstellen' }).click();
     await expect(page).toHaveURL(/\/onboarding$/);
     await seedRoutes(page);
-    await expect(async () => {
-      await page.goto('/');
-      await expect(page.getByText('Quark-Bowl').first()).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
+    await openSeeded(page, '/', page.getByText('Quark-Bowl').first());
 
     const long = 'Kuchen bei Oma nach dem langen Spazierga'; // 40 characters
     await openMealNameMenu(page, 'Frühstück');

@@ -83,17 +83,20 @@ const PAGE_MENU = /^Aktionen für /;
 /**
  * Opens the page head's ⋯ and gives the item with this name (tap it with `fireEvent.click`). A page reads its
  * pins and its saved thing after its first paint, so an item can come a moment later (longer under load): the
- * menu is closed and opened again until it holds the item.
+ * menu stays open meanwhile, its items follow the page.
  */
 export async function headItem(name: RegExp | string): Promise<HTMLElement> {
-  const banner = await screen.findByRole('banner');
-  for (let tries = 0; ; tries++) {
-    const menu = await openMenu(banner, PAGE_MENU);
-    const item = within(menu).queryByRole('menuitem', { name });
-    if (item || tries >= 40) return item ?? within(menu).getByRole('menuitem', { name });
-    await closeMenu();
-    await act(async () => new Promise((r) => setTimeout(r, 60)));
-  }
+  const menu = await openMenu(await screen.findByRole('banner'), PAGE_MENU);
+  return within(menu).findByRole('menuitem', { name });
+}
+
+/**
+ * Waits until the page head's ⋯ holds this item (`headItem`) and closes the menu again: for a test that then
+ * reads the whole menu once, or goes on with the page.
+ */
+export async function untilHeadItem(name: RegExp | string): Promise<void> {
+  await headItem(name);
+  await closeMenu();
 }
 
 /**
@@ -110,22 +113,21 @@ export async function headItems(): Promise<MenuRow[]> {
 export const itemDisabled = (item: HTMLElement): boolean => item.getAttribute('aria-disabled') === 'true';
 
 /**
- * The ⋯ named `label` inside `scope` item by item once it stopped changing (opened and closed per read):
- * a page reads its pins and its saved thing after its first paint, so the pin or save item comes a moment
- * later, longer under load.
+ * The ⋯ named `label` inside `scope` item by item once it stopped changing: a page reads its pins and its
+ * saved thing after its first paint, so the pin or save item comes a moment later, longer under load. Opened
+ * once and read while it is open: opening it again for every read made most of the work of the twin tests, which
+ * ran out of their time under load.
  */
 export async function settledMenu(scope: HTMLElement, label: RegExp | string): Promise<MenuRow[]> {
-  const read = async () => {
-    const rows = anatomy(await openMenu(scope, label));
-    await closeMenu();
-    return JSON.stringify(rows);
-  };
-  let last = await read();
+  const menu = await openMenu(scope, label);
+  const read = () => JSON.stringify(anatomy(menu));
+  let last = read();
   for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
     await act(async () => new Promise((r) => setTimeout(r, 60)));
-    const now = await read();
+    const now = read();
     same = now === last ? same + 1 : 0;
     last = now;
   }
+  await closeMenu();
   return JSON.parse(last) as MenuRow[];
 }

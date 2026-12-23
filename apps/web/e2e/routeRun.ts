@@ -3,6 +3,7 @@ import type { DialogName, SeedRefs } from './routeList';
 import { seedRoutes } from './routeSeed';
 import { mealNameButton } from './mealName';
 import { animationsDone, networkQuiet } from './tapTargets';
+import { openSeeded } from './openSeeded';
 
 /**
  * The account and page the route run (`routes.spec.ts`) and the screenshots (`route-screens.spec.ts`)
@@ -59,10 +60,7 @@ async function newAccount(browser: Browser, workerInfo: WorkerInfo): Promise<Rou
   await expect(page).toHaveURL(/\/onboarding$/);
   const refs = await seedRoutes(page);
   // The next start pulls the seed: the diary shows it.
-  await expect(async () => {
-    await page.goto('/');
-    await expect(page.getByText('Quark-Bowl').first()).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
+  await openSeeded(page, '/', page.getByText('Quark-Bowl').first());
   errors = [];
   return {
     page,

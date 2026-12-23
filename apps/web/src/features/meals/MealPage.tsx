@@ -2,6 +2,7 @@ import { useParams, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDb } from '@/app/session';
 import { NotFoundPage } from '@/components/NotFoundPage';
+import { currentMeals } from '@/db/currentFood';
 import { newMealPlaceholder, readMealDraft } from '@/db/mealDraft';
 import { parseFoodInto } from '@/lib/into';
 import { MealEditor } from './MealEditor';
@@ -16,7 +17,11 @@ export function MealPage() {
   const { mealId } = useParams({ from: '/authed/meals/$mealId' });
   const search = useSearch({ from: '/authed/meals/$mealId' });
   const db = useDb();
-  const meal = useLiveQuery(async () => (await db.meals.get(mealId)) ?? null, [db, mealId]);
+  // Its ingredients with their foods as they are now.
+  const meal = useLiveQuery(async () => {
+    const stored = await db.meals.get(mealId);
+    return stored ? (await currentMeals(db, [stored]))[0]! : null;
+  }, [db, mealId]);
   // "Neues Meal": no record yet, only the editor's draft (a pasted one with what it started with).
   const fresh = useLiveQuery(async () => {
     const draft = await readMealDraft(db, mealId);

@@ -195,6 +195,9 @@ export function createClaudeAnalyzer(opts: {
           model: opts.model,
           max_tokens: 16000,
           max_iterations: MAX_ANALYSIS_ROUNDS,
+          // Every round sends the whole conversation: a message thread (the runner's default) would keep the
+          // photos on Anthropic's servers for up to an hour.
+          thread: false,
           ...modelParams,
           output_config: { ...effort, format: betaZodOutputFormat(analysisSchema) },
           // The photos are sent again with every round; from the second one they are read from the cache.

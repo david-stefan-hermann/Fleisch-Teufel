@@ -28,6 +28,7 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
+import { currentItems } from './currentFood';
 import type { UserDb } from './dexie';
 import { readDay, readNextMeal, type LogTarget } from './diaryMeals';
 import { diaryParts, entriesToMealItems, entryToItem, loggedPhotoIds, logParts } from './entries';
@@ -307,7 +308,13 @@ async function rank(
   }
   const shown = list.filter((s) => s.name).slice(0, limit);
   for (const s of shown) {
-    if (s.kind !== 'group') continue;
+    // The foods as they are now, not as they were logged last (the amounts stay).
+    s.items = await currentItems(db, s.items);
+    if (s.kind !== 'group') {
+      s.name = s.items[0]!.name;
+      s.brand = s.items[0]!.brand;
+      continue;
+    }
     const meal = s.mealId ? await db.meals.get(s.mealId) : undefined;
     s.photoId = loggedPhotoIds(suggestedPhotoIds(s, meal), meal)?.[0] ?? null;
   }

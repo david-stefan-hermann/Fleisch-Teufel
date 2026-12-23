@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { openSeeded } from './openSeeded';
 import { focusRingViolations } from './focusRing';
 import { smallTargets } from './tapTargets';
 
@@ -77,10 +78,7 @@ async function open(page: Page, days: [number, number][] = [[-70, 0]]) {
     },
     [days, today] as const,
   );
-  await expect(async () => {
-    await page.goto('/');
-    await expect(page.getByText('Eintopf').first()).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
+  await openSeeded(page, '/', page.getByText('Eintopf').first());
   return today;
 }
 

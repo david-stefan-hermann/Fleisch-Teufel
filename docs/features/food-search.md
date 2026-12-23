@@ -71,6 +71,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   (`useRowSwipe`, `hooks/useRowSwipe.ts`: a food at the row's amount, a history row as last logged, a meal at 1×);
   there is no left swipe. The food page `/food/$foodId` (logging and editing an entry) pins with the item "Anpinnen" of
   its head's ⋯; an entry without food (an AI estimate) saves an own food first.
+- A row of the history shows the food as it is now (name, brand, values; `withCurrentFood` in `db/currentFood.ts`,
+  read once per list in `recentAndFrequent`) at the last logged amount; "+", the copy and the text filter of a tab
+  take the same. The entries in the diary keep what was logged. A deleted own food stays in the history with the
+  name it was logged with last. `test/current-food.test.tsx`.
 - The tabs run on `onClick` alone (no `onValueChange`: Radix changes on mouse down, and the click after it would
   switch the filter twice).
 - Without `into` the title is "Suchen" and the right end of the head is `HeaderMealPicker` (as on the camera page,

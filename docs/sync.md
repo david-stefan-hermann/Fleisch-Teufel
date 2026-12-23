@@ -304,6 +304,14 @@ App-Start, App wird sichtbar **oder unsichtbar** (iOS: beim Wegwischen wird sofo
 `online`-Event, 0,8 s nach lokalen Änderungen, alle 5 Minuten im Vordergrund und manuell. iOS kennt
 kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
+Eine lokale Änderung erkennt die `SyncEngine` daran, dass die Outbox wächst. Was während eines Laufs geschrieben
+wird, zeigt die Anzahl nicht immer (derselbe Datensatz noch einmal, während er unterwegs ist, oder so viele neue
+wie der Push gerade entfernt). Deshalb sieht sie nach jedem Lauf, dessen Push durchging, noch einmal nach
+(`sendRest`): Ein Push lässt keine Zeile liegen, die er gesendet hat (übernommen, veraltet und abgelehnt verlassen
+die Outbox), was noch da liegt, ist also neu, und 0,8 s später folgt ein weiterer Lauf. Dasselbe gilt für wartende
+Fotos und Fortschrittsbilder, die der Lauf noch nicht versucht hat. Ein fehlgeschlagener Push und ein
+fehlgeschlagener Foto-Upload planen nichts: beide warten auf den nächsten Auslöser, sonst liefen sie im Kreis.
+
 ## Fotos
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
@@ -368,5 +376,7 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
   jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten)
 - `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten
   (PostgreSQL und Dexie) auf einem Stand mit Daten der Version davor
+- `apps/web/test/sync-engine.test.ts`: wann die `SyncEngine` von selbst hochlädt (Änderungen während eines Laufs,
+  abgelehnte Datensätze, Serverfehler, zwei Tabs), gegen einen nachgebauten Server
 - `apps/web/e2e/smoke.spec.ts`: Browser: Offline-Neuladen über den Service Worker, Offline-Eintrag,
   Sync, zweites Gerät

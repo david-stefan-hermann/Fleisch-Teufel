@@ -485,4 +485,15 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   await expect(page.getByText('„Apfelmus selbst“ eingetragen')).toBeVisible();
   await page.goto('/add?meal=0&tab=recent');
   await expect.poll(rowTitles).toEqual(['Apfelmus selbst']);
+
+  // Renamed after it was logged: the row says the new name, its entry in the diary keeps the old one.
+  await page.goto('/custom-foods');
+  await page.getByRole('link', { name: /Apfelmus selbst/ }).click();
+  await rename(page, 'Apfelmark');
+  await page.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(page).toHaveURL(/\/custom-foods/);
+  await page.goto('/add?meal=0&tab=recent');
+  await expect.poll(rowTitles).toEqual(['Apfelmark']);
+  await page.goto('/');
+  await expect(page.getByText('Apfelmus selbst').first()).toBeVisible();
 });

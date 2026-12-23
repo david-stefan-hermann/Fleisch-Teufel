@@ -288,6 +288,40 @@ describe('device ↔ server sync', () => {
     expect(a.engine.getState().status).toBe('idle');
   });
 
+  it('uploads a record written again during its push without another trigger', async () => {
+    const db = new UserDb(`again-${uuidv7()}`);
+    const e = entry({ date: '2026-10-05', grams: 60 });
+    let pushes = 0;
+    const engine = new SyncEngine(db, {
+      writeDebounceMs: 20,
+      fetch: async (path, init) => {
+        const answer = await server(path, init);
+        // The server has the first version, the device does not know it yet.
+        if (path === '/api/sync/push' && ++pushes === 1)
+          await patchRecord(db, 'foodEntries', e.id, { grams: 90 });
+        return answer;
+      },
+    });
+    engine.start();
+    try {
+      // Past the first run and what it wrote, so only the writes below can trigger one.
+      await vi.waitFor(() => expect(engine.getState().lastSyncAt).not.toBeNull(), { timeout: 5000 });
+      await new Promise((r) => setTimeout(r, 300));
+      await saveRecord(db, 'foodEntries', e);
+      const b = device('again-b');
+      await vi.waitFor(
+        async () => {
+          await b.engine.sync();
+          expect((await b.db.foodEntries.get(e.id))?.grams).toBe(90);
+        },
+        { timeout: 5000, interval: 100 },
+      );
+      expect(pushes).toBe(2);
+    } finally {
+      engine.stop();
+    }
+  });
+
   it('gets the steps the shortcut sent and keeps kcal typed on the device', async () => {
     const phone = device('steps-phone');
     const app = new TestClient(ctx.app, { cookie });
