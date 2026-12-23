@@ -21,7 +21,7 @@ jobs:
           # Three images: GitHub does not always have a free runner of each.
           - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
           - { runner: macos-26, ios: '26.5', xcode: /Applications/Xcode_26.5.app }
-          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app }
+          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app, modes: 'standalone,safari' }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 70
@@ -59,7 +59,7 @@ jobs:
         timeout-minutes: 50
         env:
           # Safari was played through on iOS 26.2 and 26.5.
-          MODES: standalone
+          MODES: ${{ matrix.modes || 'standalone' }}
         run: |
           mkdir -p "$OUT/logs"
           nohup appium --log-no-colors > "$OUT/logs/appium.log" 2>&1 &

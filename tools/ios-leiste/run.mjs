@@ -143,11 +143,15 @@ async function install() {
     await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(share, 'share');
   const add = /zum home-bildschirm|add to home screen/i;
-  for (let i = 0; i < 4 && !(await device.find(add, { timeout: 1500 })); i++) {
-    const more = await device.find(/^(mehr anzeigen|weitere anzeigen|view more|mehr|more)$/i, { timeout: 1000 });
-    if (more) await device.tap(more);
-    else await device.drag({ x: 200, y: 700 }, { x: 200, y: 250 });
-    await sleep(1200);
+  for (let i = 0; i < 5 && !(await device.find(add, { timeout: 1500 })); i++) {
+    // The row of actions has its own "More" below the one of the apps and above Safari's bar behind the sheet.
+    const more = (await dump(`share-${i}`))
+      .filter((e) => e.visible && /^(view more|mehr anzeigen|weitere|mehr|more)$/i.test(e.label || e.name))
+      .filter((e) => e.y > 640 && e.y < 800 && !/^Other$/.test(e.type))
+      .sort((p, q) => q.y - p.y)[0];
+    if (i === 0 && more) await device.tap(more);
+    else await device.drag({ x: 200, y: 740 }, { x: 200, y: 300 });
+    await sleep(1500);
     picture(`share-${i}`);
   }
   await press(add, 'add-to-home-screen');
@@ -181,6 +185,7 @@ try {
     console.log('home screen app:', e.message);
     picture('stopped');
     await dump('stopped').catch(() => {});
+    await device.mobile('terminateApp', { bundleId: 'com.apple.mobilesafari' });
   }
   if (MODES.includes('safari')) {
     state.standalone = false;
