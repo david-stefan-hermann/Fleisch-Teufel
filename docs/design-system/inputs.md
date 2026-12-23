@@ -206,7 +206,7 @@ button as its child
 keyboard. One field for everything the page writes (a new entry, changing one, the name of a group), always the same
 element, so the keyboard stays open; the page owns `value` and clears it. Enter or the arrow sends (`onSubmit`,
 `canSubmit`), Shift and Enter break the line, it grows to about six lines; `menu` the plus and its items, `photos` what
-waits above the text, `onCancel` turns the plus into the X (something existing is being changed, its row is `editing`).
+waits above the text (a `loading` one is still being read), `onCancel` turns the plus into the X (something existing is being changed, its row is `editing`).
 A tap on a row brings its text into the field inside the same event: `flushSync` the text, then `ref.focus()` (iOS opens
 the keyboard only then); a dialog that hands over to the field prevents its `onCloseAutoFocus`. `useKeepVisible(id)`
 (`hooks/useKeepVisible.ts`) keeps the row with `data-entry={id}` between head and field and out from under a toast; `maxLength` for

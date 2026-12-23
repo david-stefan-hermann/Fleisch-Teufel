@@ -102,6 +102,8 @@ export {
   Droplet as IconCreatine,
   Target as IconGoal,
   ShoppingBasket as IconShopping,
+  // The accesses of other programs (a token each).
+  KeyRound as IconAccess,
   Sparkles as IconAi,
   ImageIcon as IconPhoto,
   ImageOff as IconPhotoMissing,

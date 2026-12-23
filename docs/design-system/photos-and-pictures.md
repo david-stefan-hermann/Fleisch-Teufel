@@ -79,7 +79,8 @@ and "Aus Mediathek"); the barcode pages show the same sentence in their `Callout
 
 ### Photos waiting to be sent with an entry
 
-`PhotoStrip tone="composer"`: 56 px thumbnails, each with its X, no big photo; `EntryComposer photos` draws it
+`PhotoStrip tone="composer"`: 56 px thumbnails, each with its X, no big photo; one still being read and compressed
+(`loading`) shows the `Spinner` and no X; `EntryComposer photos` draws it
 
 ### The shutter on a camera picture
 

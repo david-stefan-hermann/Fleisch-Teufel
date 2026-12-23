@@ -71,6 +71,8 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * `leadingAction` is a control of its own before the link or button (the photo of an entry that unfolds): never
  * a button inside the button. `editing` marks the row whose text is being changed elsewhere on the page.
  *
+ * `resting`: the row neither opens nor swipes while something else on the page is being chosen (the photos of entries).
+ *
  * `sortKey` lets a long press drag the row (inside a `SortableList`, its key there); what hangs on the finger is the row
  * without its `details`.
  */
@@ -103,6 +105,7 @@ export function ItemRow({
   onPage = false,
   select,
   editing = false,
+  resting: rests = false,
   sortKey,
   className,
   ...data
@@ -169,6 +172,8 @@ export function ItemRow({
   select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
   /** The row's text is being changed in the field of the page (`EntryComposer`). */
   editing?: boolean;
+  /** The row does nothing for now: no opening, no swipe. */
+  resting?: boolean;
   /** The row's key in the `SortableList` around it: a long press drags it. */
   sortKey?: string;
   className?: string;
@@ -191,7 +196,8 @@ export function ItemRow({
     <Checkbox checked={sel.checked} onCheckedChange={(v) => sel.onCheck(v === true)} aria-label={sel.label} />
   );
   // The link or button rests while selecting (same element, so a running press keeps it).
-  const resting = selecting && 'pointer-events-none';
+  const still = selecting || rests;
+  const resting = still && 'pointer-events-none';
   const text = (
     <span className="min-w-0 flex-1">
       {/* Badges wrap under a long title instead of squeezing it to a few letters. */}
@@ -285,7 +291,7 @@ export function ItemRow({
         <Link
           {...to}
           aria-label={openLabel}
-          tabIndex={selecting ? -1 : undefined}
+          tabIndex={still ? -1 : undefined}
           // A row that can be selected by a long press (or dragged): no native drag of the link under the finger.
           draggable={select || sortKey ? false : undefined}
           className={cn(rowClass, openClass, resting)}
@@ -301,9 +307,10 @@ export function ItemRow({
         {lead}
         <RowButton
           className={cn(openClass, expanded !== undefined && 'group', resting)}
-          onClick={selecting ? undefined : onOpen}
-          tabIndex={selecting ? -1 : undefined}
+          onClick={still ? undefined : onOpen}
+          tabIndex={still ? -1 : undefined}
           aria-label={openLabel}
+          aria-disabled={rests || undefined}
           aria-expanded={expanded}
           aria-controls={controls}
         >
@@ -373,7 +380,7 @@ export function ItemRow({
         copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
         pin={pin}
         onPage={onPage}
-        disabled={selecting || dragging}
+        disabled={still || dragging}
       >
         {row}
       </SwipeRow>

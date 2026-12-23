@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { choiceHoverClass } from '@/components/tappable';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PhotoBadge } from '@/components/PhotoBadge';
+import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
 /** One photo of the strip: a local blob (with a stable `key`) or a stored photo (`photoId`). */
@@ -14,6 +15,8 @@ export interface StripPhoto {
   /** Short chip on the thumbnail, e.g. "Neu" for a photo not analysed yet. */
   badge?: string;
   removable?: boolean;
+  /** Still being read and compressed: the spinner in its place, without an X (the small strips). */
+  loading?: boolean;
 }
 
 /**
@@ -191,17 +194,29 @@ function SmallThumbs({
     >
       {photos.map((p, i) => (
         <li key={p.key} data-index={i} className={cn('relative shrink-0', look.size)}>
-          <MealPhoto
-            {...(p.blob !== undefined ? { blob: p.blob, blobKey: p.key } : { photoId: p.photoId })}
-            alt={`Foto ${i + 1}`}
-            className={cn('rounded-lg', look.size, look.photo)}
-          />
+          {p.loading ? (
+            <span
+              className={cn(
+                'grid place-items-center rounded-lg bg-muted text-muted-foreground',
+                look.size,
+                look.photo,
+              )}
+            >
+              <Spinner size={5} label="Foto wird gelesen" />
+            </span>
+          ) : (
+            <MealPhoto
+              {...(p.blob !== undefined ? { blob: p.blob, blobKey: p.key } : { photoId: p.photoId })}
+              alt={`Foto ${i + 1}`}
+              className={cn('rounded-lg', look.size, look.photo)}
+            />
+          )}
           {p.badge && (
             <PhotoBadge size="sm" className="pointer-events-none absolute bottom-1 left-1">
               {p.badge}
             </PhotoBadge>
           )}
-          {p.removable !== false && onRemove && !busy && (
+          {p.removable !== false && !p.loading && onRemove && !busy && (
             <RemoveX
               index={i}
               rim={look.rim}

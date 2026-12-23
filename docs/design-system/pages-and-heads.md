@@ -24,7 +24,8 @@ first card (`RecordTitle`), never in the head and never with a day line above it
 `Page followKeyboard` with an `EntryComposer` as `footer`: head and footer stay at the edges of the visible area while the
 iOS keyboard is open (`--kb-top`, `--kb-bottom`, `--kb-height` from `useVisualViewport`: they count only while a text
 field has the focus and until the keyboard is gone, so a value iOS leaves behind moves nothing), the page scrolls as
-always and the list ends at the footer without a gap. Only such a page sets it (`e2e/composer-keyboard.spec.ts`,
+always and the list ends at the footer without a gap; while the whole page fits on the screen the footer draws no
+line, so none stands close under the last line of the list. Only such a page sets it (`e2e/composer-keyboard.spec.ts`,
 `e2e/keyboard.ts` plays the keyboard)
 
 ### A card
@@ -105,7 +106,7 @@ only when the card is the page's main thing, deleting ones `Button variant="dest
 `DropdownMenu`: no width class (one width: at least 256 px, at most the screen), rows 44 px, the chosen row
 `bg-accent`; a head with what the menu is about `DropdownMenuLabel` (`overline`, `subtitle`); a finger outside
 closes it and nothing else (the click of that tap does not reach the row below, `swallowNextClick` in
-`ui/focusReturn.ts`); a menu near the bottom stays above the tab bar and the safe area (`collisionPadding` from
+`ui/focusReturn.ts`); it lies above the toasts; a menu near the bottom stays above the tab bar and the safe area (`collisionPadding` from
 `bottomBarsInset()`, `lib/bottomBars.ts`, the same bars toasts keep clear of)
 
 ### Two or more actions in a head (page head, card head)
@@ -119,7 +120,8 @@ items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save i
 ("Offline"), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
 clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
 disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
-toasts stay with the callers. `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
+toasts stay with the callers. `working`: an item runs for a while and the page goes on (sorting with the AI): the ⋯ is
+the `Spinner`, the menu still opens and the item says it runs (`disabled`, `note`). `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
 action stays an icon, from two on they go into `HeadMenu`; status signs and values (`SyncIndicator`,
 `BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) carry `data-head-indicator` and stand visible left
 of it (lint `design/one-head-action`, `headActionViolations`)

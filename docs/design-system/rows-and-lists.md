@@ -84,7 +84,8 @@ the last part
 line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey; the assistant's figure keeps off it, `data-ai-avoid`), a tap on the text (`onOpen`) brings it into the
 `EntryComposer`, `editing` marks the row meanwhile (area plus 2 px inset ring in `primary`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
-`onDelete`, `sortKey` as in `ItemRow`.
+`onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no opening, no circle, no
+swipe).
 Rows stand in `ItemList onPage lines="all"`: a line under every row, the last one too; the line above the first is that of
 what stands before it (`RecordTitle onList`, `SectionToggle onPage`, the page head), and at the end of the page the last
 one lies under the line of the footer (`Page followKeyboard`), so two lines never stand side by side

@@ -198,6 +198,7 @@ const {
   IconRemove,
   IconSaveForReuse,
   IconSaved,
+  IconSelect,
   IconShare,
   IconSteps,
   IconTraining,
@@ -504,7 +505,11 @@ function EntryListPieces() {
               setPhotos([]);
             }}
             canSubmit={value.trim() !== '' || photos.length > 0}
-            photos={photos.map((key) => ({ key, blob: null }))}
+            // The last one is still being read, like a picture just picked from the phone.
+            photos={[
+              ...photos.map((key) => ({ key, blob: null })),
+              ...(photos.length > 0 ? [{ key: 'reading', loading: true }] : []),
+            ]}
             onRemovePhoto={(key) => setPhotos((all) => all.filter((k) => k !== key))}
             menu={[
               { label: 'Fotos', icon: IconLibrary, onSelect: add },
@@ -2970,6 +2975,20 @@ export function DesignPage() {
                   onSelect: () => notify.undo('Zutaten wiederhergestellt', () => {}),
                 },
                 { kind: 'refresh', label: 'Neu analysieren', onSelect: () => notify.success('Analysiert') },
+              ]}
+            />
+            {/* An item runs for a while and the page goes on: the ⋯ is the spinner. */}
+            <HeadMenu
+              label="Aktionen für die Liste"
+              working
+              items={[
+                { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Läuft' },
+                {
+                  kind: 'view',
+                  label: 'Auswählen',
+                  icon: IconSelect,
+                  onSelect: () => notify.success('Auswählen'),
+                },
               ]}
             />
             {/* A selection: `ai` waits and says why (`note`), `arrange` groups, the X ends it (no action of its own). */}

@@ -231,6 +231,7 @@ export function ComposerPage() {
           onDone={(done) => setEntries((all) => all.map((o) => (o.id === e.id ? { ...o, done } : o)))}
           onOpen={() => edit({ for: 'entry', id: e.id }, e.text)}
           editing={target === e.id}
+          resting={picking.active}
           onDelete={() => remove([e.id])}
           leading={
             e.photos.length > 0 && (

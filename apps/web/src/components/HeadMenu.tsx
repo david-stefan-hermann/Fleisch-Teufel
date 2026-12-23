@@ -20,6 +20,7 @@ import {
   type IconType,
 } from '@/components/icons';
 import type { SwipePin } from '@/components/SwipeRow';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -154,6 +155,7 @@ export function HeadMenu({
   group,
   size = 'card',
   onPhoto = false,
+  working = false,
 }: {
   /** The trigger's name: „Aktionen für <Ding>“. */
   label: string;
@@ -164,6 +166,11 @@ export function HeadMenu({
   size?: 'card' | 'page';
   /** In the head of a dark photo view (`FullscreenOverlay tone="photo"`). */
   onPhoto?: boolean;
+  /**
+   * An item started something long that the page goes on without (sorting with the AI): the ⋯ is the spinner until it
+   * is done. The menu still opens; the item itself says that it runs (`disabled`, `note`).
+   */
+  working?: boolean;
 }) {
   const { busy, run } = useSubmitting();
   const [openDialog, setOpenDialog] = useState<string | null>(null);
@@ -250,13 +257,18 @@ export function HeadMenu({
             variant={onPhoto ? 'on-photo' : 'ghost'}
             size="icon"
             aria-label={label}
+            aria-busy={working || undefined}
             // On the dark ground itself no scrim is needed.
             className={onPhoto ? 'bg-transparent' : undefined}
           >
-            <IconMore
-              className={cn(size === 'card' && 'size-5', !onPhoto && 'text-muted-foreground')}
-              aria-hidden
-            />
+            {working ? (
+              <Spinner size={size === 'card' ? 5 : 6} />
+            ) : (
+              <IconMore
+                className={cn(size === 'card' && 'size-5', !onPhoto && 'text-muted-foreground')}
+                aria-hidden
+              />
+            )}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
