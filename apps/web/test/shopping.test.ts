@@ -3,6 +3,7 @@ import { shoppingCheckId, shoppingGroupKey, uuidv7, type ShoppingListView } from
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { createBackup, parseBackup, restoreBackup } from '@/db/backup';
 import { addDraftPhotos, readDraftPhotos } from '@/db/draftPhotos';
 import { localOnlyData } from '@/db/localOnly';
 import { LOCAL_PHOTO_GRACE_MS, pruneLocalPhotos } from '@/db/photos';
@@ -446,4 +447,20 @@ describe('drafts of lists that are gone', () => {
     expect(await keys(db)).toEqual([]);
     expect((await localOnlyData(db)).drafts).toBe(0);
   });
+});
+
+it('a JSON backup brings a list back with its groups, ticks and order', async () => {
+  const db = open();
+  const { id, ids } = await listWith(db, 'Milch\nBrot\nEier');
+  await createShoppingGroup(db, id, 'Kühlregal', [ids[0]!, ids[2]!]);
+  await setShoppingDone(db, ids[1]!, true);
+  const before = await shown(db, id);
+  const fresh = open();
+  const result = await restoreBackup(fresh, parseBackup(JSON.stringify(await createBackup(db, 'test'))));
+  expect(result.invalid).toEqual({});
+  expect(await shown(fresh, id)).toEqual(before);
+  // Newer changes win over a backup that comes back.
+  await deleteShoppingEntries(fresh, [ids[0]!]);
+  await restoreBackup(fresh, await createBackup(db, 'test'));
+  expect(await shown(fresh, id)).toEqual(['Kühlregal: Eier', '✓ Brot']);
 });
