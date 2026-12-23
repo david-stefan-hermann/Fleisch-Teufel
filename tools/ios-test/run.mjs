@@ -374,7 +374,9 @@ try {
     `## ${device.capabilities['appium:deviceName'] ?? device.capabilities.deviceName ?? 'iPhone'}, iOS ${device.capabilities['appium:platformVersion'] ?? device.capabilities.platformVersion ?? '?'}\n`,
   );
   if (!registered.ok) throw new Error(`register: ${registered.status}`);
-  await simctl('openurl', UDID, `${ORIGIN}/login`);
+  const visit = () => simctl('openurl', UDID, `${ORIGIN}/login`);
+  // Safari's first start may outlast `simctl` on a busy runner.
+  await visit().catch(() => sleep(10_000).then(visit));
   await prepare();
   await page(`${named('Neue Liste')}.click()`);
   await until('!!probe.field()');
