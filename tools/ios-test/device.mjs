@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
@@ -6,15 +7,21 @@ const APPIUM = 'http://127.0.0.1:4723';
 
 /** The simulated iPhone: fingers and native elements through Appium, pictures and films through `simctl`. */
 export async function openDevice({ udid, wda }) {
+  /** Not `fetch`: it gives up after five minutes, and the first session on a busy runner can take longer. */
   async function send(method, path, body) {
-    const answer = await fetch(APPIUM + path, {
-      method,
-      headers: { 'content-type': 'application/json' },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(400_000),
+    const { status, text } = await new Promise((resolve, reject) => {
+      const headers = { 'content-type': 'application/json' };
+      const request = http.request(APPIUM + path, { method, headers, timeout: 900_000 }, (answer) => {
+        const parts = [];
+        answer.on('data', (part) => parts.push(part));
+        answer.on('end', () => resolve({ status: answer.statusCode, text: Buffer.concat(parts).toString() }));
+      });
+      request.on('timeout', () => request.destroy(new Error(`Appium does not answer: ${path}`)));
+      request.on('error', reject);
+      request.end(body && JSON.stringify(body));
     });
-    const { value } = await answer.json();
-    if (!answer.ok) throw new Error(`${method} ${path.split('/').slice(3).join('/')}: ${value?.message}`);
+    const { value } = JSON.parse(text);
+    if (status !== 200) throw new Error(`${method} ${path.split('/').slice(3).join('/')}: ${value?.message}`);
     return value;
   }
   const { sessionId, capabilities } = await send('POST', '/session', {

@@ -15,9 +15,7 @@ const ACCOUNT = { email: 'ios-test@example.com', password: 'ios-test-password' }
 const ENTRIES = Array.from({ length: 24 }, (_, i) => `Artikel ${i + 1}`);
 
 const { page, state, close } = serve({ port: PORT, target: Number(API_PORT) });
-// The first start on a fresh image can take longer than a request may.
-const open = () => openDevice({ udid: UDID, wda: WDA });
-const device = await open().catch(open);
+const device = await openDevice({ udid: UDID, wda: WDA });
 const { simctl } = device;
 const summary = [];
 const say = (line) => {
