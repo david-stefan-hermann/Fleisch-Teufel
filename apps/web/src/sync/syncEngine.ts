@@ -16,6 +16,8 @@
  * Runs on start, when the app becomes visible, when the device comes online, shortly after
  * local writes and on demand. iOS has no Background Sync, so there is no service-worker sync.
  * Single-flight: concurrent calls share one run, and a call during a run schedules one more.
+ * Local writes are noticed by the outbox growing; what that cannot show (a record written again while it
+ * was on its way, as many new records as the push removed) is found by a look after the push (`sendRest`).
  *
  * Free of `@/` aliases on purpose: the API test suite runs this engine against the real server.
  */
@@ -247,12 +249,17 @@ export class SyncEngine {
     this.running = (async () => {
       const total: SyncSummary = { pushed: 0, pulled: 0, rejected: 0 };
       let photoError: Error | null = null;
+      // The photos this run took along; null while its last push has not gone through.
+      let taken: Set<string> | null = null;
       try {
         await this.load();
         do {
           this.again = false;
           this.set({ status: 'syncing', error: null });
+          taken = null;
+          const waiting = new Set(await this.waitingPhotos());
           const p = await this.push();
+          taken = waiting;
           total.pushed += p.pushed;
           total.rejected += p.rejected;
           photoError ??= p.photoError;
@@ -301,10 +308,37 @@ export class SyncEngine {
         if (this.again) {
           this.again = false;
           this.schedule(5_000);
+        } else if (taken) {
+          void this.sendRest(taken).catch(() => {});
         }
       }
     })();
     return this.running;
+  }
+
+  /** Ids of the photos and progress media waiting for upload (from the index, without their bytes). */
+  private async waitingPhotos(): Promise<string[]> {
+    const [photos, media] = await Promise.all([
+      this.db.photos.where('uploaded').equals(0).primaryKeys(),
+      this.db.progressMedia.where('uploaded').equals(0).primaryKeys(),
+    ]);
+    return [...photos, ...media];
+  }
+
+  /**
+   * Plans another run when something was written during the one that just ended. A push that went through
+   * leaves no row it sent in the outbox (taken, refused or stale, all are gone), so any row is new; a
+   * photo is new when the run did not try it (`taken`), a failed one waits for the next trigger. After a
+   * failed push nobody looks: its rows are all still there and would be sent again and again.
+   */
+  private async sendRest(taken: Set<string>): Promise<void> {
+    const rows = await this.db.outbox.count();
+    const photos = await this.waitingPhotos();
+    if (this.subs.length === 0) return; // not started, or stopped meanwhile
+    // The next write is compared with this count, not with one from before the push.
+    this.set({ pending: rows });
+    if ((rows > 0 || photos.some((id) => !taken.has(id))) && !this.timer)
+      this.schedule(this.opts.writeDebounceMs ?? 800);
   }
 
   private async request<T extends { serverTime?: number }>(path: string, init?: RequestInit): Promise<T> {
@@ -370,8 +404,12 @@ export class SyncEngine {
               await this.db.outbox.delete(item.key);
               continue;
             }
-            // Changed again while the request was in flight → keep it queued as is.
-            if (current.updatedAt !== item.updatedAt) continue;
+            // Changed again while the request was in flight: it stays queued, under the version it has
+            // now (a row that named another one for good would be sent after every run).
+            if (current.updatedAt !== item.updatedAt) {
+              await this.db.outbox.put({ ...item, updatedAt: current.updatedAt });
+              continue;
+            }
             if (ahead.has(item.key) && result.serverTime) {
               const fixed = { ...current, updatedAt: Math.min(current.updatedAt, result.serverTime) };
               await t.put(fixed);
