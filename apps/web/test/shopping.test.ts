@@ -21,6 +21,7 @@ import {
   moveShoppingLists,
   moveShoppingPhotos,
   moveShoppingRows,
+  pruneShoppingDrafts,
   readShoppingCounts,
   readShoppingDraft,
   readShoppingList,
@@ -411,5 +412,38 @@ describe('the upgrade from the version before (Dexie v9)', () => {
     const again = new UserDb(name);
     expect(await shown(again, id)).toEqual(['Milch']);
     await again.delete();
+  });
+});
+
+describe('drafts of lists that are gone', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const keys = async (db: UserDb) =>
+    (await db.kv.toCollection().primaryKeys()).filter((k) => /^shopping/.test(k));
+
+  it('a new list the app was ended on goes after a week, what waits for a living one stays', async () => {
+    const db = open();
+    const lost = await startNewShoppingList(db);
+    await writeShoppingDraftText(db, lost, 'halb');
+    await addDraftPhotos(db, shoppingDraftPhotosKey(lost), [jpeg(1)]);
+    const { id } = await listWith(db, 'Milch');
+    await writeShoppingDraftText(db, id, 'Brot');
+    await pruneShoppingDrafts(db, Date.now() + 6 * DAY);
+    expect(await keys(db)).toHaveLength(3);
+    await pruneShoppingDrafts(db, Date.now() + 8 * DAY);
+    expect(await keys(db)).toEqual([`shoppingDraft:${id}`]);
+  });
+
+  it('a list in the trash keeps its draft, one removed for good does not', async () => {
+    const db = open();
+    const { id } = await listWith(db, 'Milch');
+    await writeShoppingDraftText(db, id, 'Brot');
+    await addDraftPhotos(db, shoppingDraftPhotosKey(id), [jpeg(1)]);
+    await deleteShoppingLists(db, [id]);
+    await pruneShoppingDrafts(db);
+    expect(await keys(db)).toHaveLength(2);
+    await purgeTrash(db);
+    await pruneShoppingDrafts(db);
+    expect(await keys(db)).toEqual([]);
+    expect((await localOnlyData(db)).drafts).toBe(0);
   });
 });

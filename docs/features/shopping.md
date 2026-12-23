@@ -102,7 +102,8 @@ again after every attempt to make one, so an access whose answer got lost can st
 `startNewShoppingList` writes only the draft (`kv` `shoppingDraft:<listId>` with `isNew`). The record comes with the first
 entry or name; `leaveShoppingList` removes a draft without either, with what waited in its field. The page calls it a
 moment after it is gone (`useLeaveShoppingList`), wherever the way leads. For an id with neither
-record nor draft `readShoppingList` and `readShoppingDraft` both return null.
+record nor draft `readShoppingList` and `readShoppingDraft` both return null. `pruneShoppingDrafts` (after every sync)
+removes drafts whose page never left (the app was ended on a new list, after a week) or whose list was removed for good.
 
 ## Photos
 

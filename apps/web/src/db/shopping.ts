@@ -25,6 +25,7 @@ import {
   shoppingCheckId,
   splitEntries,
   uuidv7,
+  uuidv7Timestamp,
   type ItemPlacement,
   type PositionChange,
   type ShoppingCounts,
@@ -149,6 +150,26 @@ export async function leaveShoppingList(db: UserDb, listId: string): Promise<voi
   await db.transaction('rw', [db.kv, db.shoppingLists], async () => {
     if (!(await readShoppingDraft(db, listId))?.isNew || (await db.shoppingLists.get(listId))) return;
     await db.kv.bulkDelete([draftKey(listId), shoppingDraftPhotosKey(listId)]);
+  });
+}
+
+/** A new list on a page nobody closed keeps what was typed for this long. */
+const LOST_DRAFT_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Removes what waits in the field of lists nobody can open any more: a new one whose page never got to leave it (the
+ * app was ended on it), and one removed from the trash for good, also on another device. Else its text and photos stayed
+ * on the device and counted as a draft for good. Runs after every sync.
+ */
+export async function pruneShoppingDrafts(db: UserDb, now = Date.now()): Promise<void> {
+  await db.transaction('rw', [db.kv, db.shoppingLists], async () => {
+    for (const key of await db.kv.where('key').startsWith('shoppingDraft').primaryKeys()) {
+      const listId = key.slice(key.indexOf(':') + 1);
+      const list = await db.shoppingLists.get(listId);
+      // The id of a new list says when it was begun.
+      const lost = list ? list.deleted && !!list.purgedAt : uuidv7Timestamp(listId) < now - LOST_DRAFT_MS;
+      if (lost) await db.kv.delete(key);
+    }
   });
 }
 

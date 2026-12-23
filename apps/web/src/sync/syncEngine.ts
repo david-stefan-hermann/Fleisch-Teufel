@@ -34,6 +34,7 @@ import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
+import { pruneShoppingDrafts } from '../db/shopping';
 import { MediaHttpError, pruneProgressMedia, uploadPendingProgressMedia } from '../db/progressMedia';
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error' | 'unauthorized';
@@ -276,6 +277,8 @@ export class SyncEngine {
         }
         // Uploaded photos nothing references any more (deleted on another device) leave this device too.
         await pruneLocalPhotos(this.db);
+        // What waits for a shopping list that is gone.
+        await pruneShoppingDrafts(this.db);
         // Big progress images on the server for two weeks keep only their thumbnail here.
         await pruneProgressMedia(this.db);
         if (this.opts.afterSync) void this.opts.afterSync().catch(() => {});
