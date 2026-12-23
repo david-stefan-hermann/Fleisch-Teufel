@@ -16,6 +16,11 @@ import { layoutHeight } from '@/lib/viewport';
 
 /** Lower than every keyboard, higher than the bar iOS shows alone with a connected keyboard. */
 const KEYBOARD_MIN_PX = 150;
+/**
+ * The bar iOS lays over the keyboard (arrows and tick). iOS 27 sometimes corrects itself right after the keyboard has come
+ * and forgets the bar, which stays where it is: the field would stand behind it.
+ */
+const BAR_PX = 68;
 /** How long the expected room is kept without a word from iOS: then there is no keyboard (a connected one). */
 export const KEYBOARD_WAIT_MS = 2000;
 /** After the last movement the field has come to rest. */
@@ -121,8 +126,11 @@ export function measure(): void {
   // On its way up it is lower than expected; another keyboard (emoji, without suggestions) differs by less.
   const here = Math.max(covered, restLayout - layout) >= Math.max(KEYBOARD_MIN_PX, expected * 0.8);
   if (!here && performance.now() < waitUntil) return;
+  // Lower by exactly the bar: forgotten, not gone.
+  const before = waitUntil > 0 ? expected : written;
+  const forgotten = Math.abs(before - covered - BAR_PX) <= 2;
   waitUntil = 0;
-  write(covered);
+  write(forgotten ? before : covered);
   restSoon();
 }
 

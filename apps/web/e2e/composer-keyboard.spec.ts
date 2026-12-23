@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { finger, middle } from './finger';
 import {
+  comeBack,
   expectHeadStill,
   expectNoKeyboard,
   expectOnKeyboard,
@@ -125,9 +126,11 @@ for (const phone of PHONES) {
     await field(page).evaluate((el) => (el as HTMLElement).blur());
     await expectNoKeyboard(page);
 
-    // A long press focuses without the composer: iOS shifts the page, and it goes back.
+    // A focus by iOS itself, not by the composer: the field stays where it is.
+    await watchFrames(page);
     await field(page).evaluate((el) => (el as HTMLElement).focus());
     await expectOnKeyboard(page, phone.keyboard);
+    await expectHeadStill(page);
     await field(page).evaluate((el) => (el as HTMLElement).blur());
     await expectNoKeyboard(page);
 
@@ -201,20 +204,25 @@ for (const phone of PHONES) {
       };
     });
     await visibility('visible');
-    await page.waitForTimeout(250);
-    // As the simulator shows it: iOS brings the keyboard back and shifts the page.
-    await report(page, phone.keyboard, 156);
+    // As the simulator shows it: iOS focuses the field anew and brings the keyboard back.
+    await comeBack(page);
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { __placed: number }).__placed))
       .toBeGreaterThan(1);
     await expectOnKeyboard(page, phone.keyboard);
-    // The shift is taken back; the page never moves itself as well.
-    for (const f of await framesOf(page)) expect(f.headTop).toBeCloseTo(0, 0);
+    // Nothing is shifted, not even for a moment.
+    await expectHeadStill(page);
     expect(await field(page).boundingBox()).toEqual(box);
     for (const s of await framesOf(page)) expect(s.fieldTop).toBeCloseTo(box!.y, 0);
     await expect(field(page)).toBeFocused();
     expect(await field(page).evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(3);
     await expect(field(page)).toHaveValue('Kaffee\nMilch\nBrot');
+
+    // What iOS shifts all the same goes back; the page never moves itself as well.
+    await watchFrames(page);
+    await report(page, phone.keyboard, 156);
+    await expectOnKeyboard(page, phone.keyboard);
+    for (const f of await framesOf(page)) expect(f.headTop).toBeCloseTo(0, 0);
   });
 
   test(`${size}: a pull downwards ends typing, scrolling and swiping do not`, async ({ page }) => {

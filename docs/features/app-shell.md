@@ -58,6 +58,10 @@ What WebKit does (`WKContentViewInteraction.mm`, `WKWebViewIOS.mm`, iOS 18 to 26
 - It leaves the layout viewport as it is, lays the keyboard over it and says so only through `visualViewport`, late.
 - It scrolls every tapped text field to the middle of what the keyboard leaves (`_zoomToFocusRect` with `forceScroll`, since
   the field has a bar above the keyboard), the whole page with its head along. Only `focus({ preventScroll: true })` is spared.
+- An app that comes back to the front focuses its field anew, without `preventScroll`: a `focus` event without a `focusin`,
+  then the scroll to the middle. What the last `focus()` before the keyboard wanted counts.
+- iOS 27 sometimes reports the keyboard without its bar (68 px) right after it has come up; the bar stays.
+- A long press on a field without the focus does nothing.
 - It opens the keyboard only for a focus inside a touch.
 - It draws the cursor itself and asks for its place when the selection changes or something scrolls, not when the field moves.
 - From WebKit 626 on `interactive-widget=resizes-content` (`index.html`) shrinks the layout viewport instead.
@@ -70,10 +74,14 @@ What the app does about it:
   keyboard had last time on this device (`localStorage` `ft.keyboard.upright` / `.side`), then the field gets the focus
   without scrolling. What `visualViewport` reports corrects it; without a report (a connected keyboard) the room goes after
   a second. The very first time there is no height yet and the field follows the report.
+- `ComposerField` answers every `focus` event with `focus({ preventScroll: true })`, at once and in the next frame (WebKit
+  passes its own focus on before or after the event, by version): so nothing is scrolled when the app comes back.
+- A report lower by exactly the bar (`BAR_PX`) moves nothing and is not remembered. Whoever gets rid of the bar removes
+  this rule with it.
 - The room counts only while a text field has the focus: it goes with the focus, whatever iOS leaves behind (WebKit 297779).
   In the background, and until the keyboard is back, the page stands still.
 - Once the field has come to rest the selection is set anew, so iOS draws the cursor where the field is.
-- What iOS shifts all the same (a field focused by a long press, the app coming back) goes back with `scrollTo(0, 0)`. The
+- What iOS shifts all the same goes back with `scrollTo(0, 0)`. The
   page never follows `offsetTop` as well: both together are a jump down after the one up.
 - Dialogs take `--vvh` and `--vvt` (`hooks/useVisualViewport.ts`). `layoutHeight()` measures the box of `fixed` and `sticky` on
   an invisible element; never `innerHeight` for that.
