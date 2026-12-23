@@ -26,7 +26,9 @@ export async function openDevice({ udid, wda }) {
         'appium:noReset': true,
         'appium:usePreinstalledWDA': true,
         'appium:prebuiltWDAPath': wda,
-        // The software keyboard, as on a phone without a connected one.
+        // Without the window of the Simulator app (Appium would boot anew for it) no hardware keyboard is connected, so
+        // the software keyboard shows.
+        'appium:isHeadless': true,
         'appium:connectHardwareKeyboard': false,
         'appium:forceSimulatorSoftwareKeyboardPresence': true,
         'appium:newCommandTimeout': 600,
