@@ -11,7 +11,7 @@ import {
   type MacroPlan,
   type StripMark,
 } from '@ft/shared';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
@@ -91,6 +91,16 @@ import { Link } from '@tanstack/react-router';
 import { PhotoButton } from '@/components/PhotoButton';
 import { PhotoCompare } from '@/components/PhotoCompare';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
+import { PhotoViewer, PhotoViewerOverlay } from '@/components/PhotoViewer';
+import {
+  SortableDndContext,
+  SortableHead,
+  SortableList,
+  SortableRow,
+  SortableRows,
+} from '@/components/Sortable';
+import { sectionsAfter, type SortSection } from '@/components/sortOrder';
 import { RecordTitle } from '@/components/RecordTitle';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { SearchField } from '@/components/SearchField';
@@ -158,6 +168,7 @@ import {
   type TeufelIconName,
 } from '@/lib/teufelIcons';
 import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
+import { usePictures } from './pictures';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /**
@@ -514,6 +525,157 @@ function EntryListPieces() {
             <Link to="/design/composer">Seite mit dem Feld öffnen</Link>
           </TextLink>
         </div>
+      </Piece>
+    </Section>
+  );
+}
+
+const SORT_SECTIONS: SortSection[] = [
+  { head: null, rows: ['Kaffee', 'Küchenrolle'] },
+  { head: 'Obst', rows: ['Äpfel', 'Trauben'] },
+];
+
+/** Dragging: one list in the order of its keys, and a list with a group whose entries have photos. */
+function SortPieces() {
+  const [keys, setKeys] = useState(['Aufwärmen', 'Kniebeuge', 'Ausfallschritt']);
+  const [sections, setSections] = useState(SORT_SECTIONS);
+  const [open, setOpen] = useState(true);
+  const [unfolded, setUnfolded] = useState(true);
+  const [photos, setPhotos] = useState<Record<string, string[]>>({ Kaffee: ['p1', 'p2', 'p3'] });
+  const [big, setBig] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
+  const picture = usePictures();
+  const strip = (photos.Kaffee ?? []).map(picture);
+  return (
+    <Section title="Ziehen und Fotos">
+      <Piece
+        name="SortableRows, SortableRow, SortableDndContext"
+        use="Zeilen einer Liste, durch Halten und Ziehen geordnet (Tagebuch, Trainings)"
+      >
+        <SortableDndContext>
+          <ul role="list" aria-label="Beispiel Reihenfolge" className="-mx-4 divide-y divide-border/70">
+            <SortableRows
+              keys={keys}
+              reorder={(next) => {
+                setKeys(next);
+                return Promise.resolve(keys);
+              }}
+            >
+              {keys.map((key) => (
+                <SortableRow key={key} id={key} data={{ name: key }}>
+                  <div className="px-4 py-3">{key}</div>
+                </SortableRow>
+              ))}
+            </SortableRows>
+          </ul>
+        </SortableDndContext>
+      </Piece>
+      <Piece
+        name="SortableList, SortableHead, PhotoThumbsToggle, PhotoThumbs, PhotoViewerOverlay"
+        use="Liste mit Gruppen: Eintrag in eine Gruppe, Gruppe mit ihren Einträgen, Foto auf einen Eintrag; Halten und Loslassen wählt aus"
+      >
+        <SortableList
+          sections={sections.map((s) => ({ ...s, closed: s.head !== null && !open }))}
+          onMove={({ order }) => {
+            const before = sections;
+            setSections(sectionsAfter(sections, order));
+            notify.undo('Reihenfolge geändert', () => setSections(before));
+          }}
+          onHold={(key) => notify(`„${key}“ ausgewählt`)}
+          photos={{
+            entryOf: (photo) => Object.keys(photos).find((key) => photos[key]!.includes(photo)),
+            onDrop: ([photo], entry) => {
+              const before = photos;
+              setPhotos({ Kaffee: strip.map((p) => p.key).filter((p) => p !== photo) });
+              notify.undo(`Foto zu „${entry}“ verschoben`, () => setPhotos(before));
+            },
+          }}
+        >
+          {(parts) =>
+            parts.map(({ head, rows }) => {
+              const list = (
+                <ItemList onPage lines="all" label={head ?? 'Beispiel Ziehen'}>
+                  {rows.map((text) => (
+                    <CheckItemRow
+                      key={text}
+                      sortKey={text}
+                      text={text}
+                      done={false}
+                      onDone={() => {}}
+                      onOpen={() => {}}
+                      leading={
+                        text === 'Kaffee' && (
+                          <PhotoThumbsToggle
+                            photos={strip}
+                            name={text}
+                            open={unfolded}
+                            onToggle={() => setUnfolded(!unfolded)}
+                            controls="design-photos"
+                          />
+                        )
+                      }
+                      details={
+                        text === 'Kaffee' &&
+                        unfolded &&
+                        strip.length > 0 && (
+                          <PhotoThumbs
+                            id="design-photos"
+                            photos={strip}
+                            name={text}
+                            onOpen={setBig}
+                            draggable
+                          />
+                        )
+                      }
+                    />
+                  ))}
+                </ItemList>
+              );
+              if (head === null) return <Fragment key="none">{list}</Fragment>;
+              return (
+                <Collapsible key={head} open={open} onOpenChange={setOpen}>
+                  <SortableHead id={head} name={head} closed={!open}>
+                    <SectionToggle onPage>{head}</SectionToggle>
+                  </SortableHead>
+                  <CollapsibleContent>{list}</CollapsibleContent>
+                </Collapsible>
+              );
+            })
+          }
+        </SortableList>
+        {big && (
+          <PhotoViewerOverlay
+            title="Kaffee"
+            photos={strip}
+            shown={big}
+            onShow={setBig}
+            onClose={() => setBig(null)}
+            onDelete={(photo) => {
+              const before = photos;
+              setPhotos({ Kaffee: strip.map((p) => p.key).filter((p) => p !== photo) });
+              notify.undo('Foto gelöscht', () => setPhotos(before));
+            }}
+          />
+        )}
+      </Piece>
+      <Piece name="PhotoViewer" use="ein Foto von mehreren groß, mit Pfeilen (Verlauf am Computer)">
+        <PhotoViewer
+          index={shown}
+          count={3}
+          onShow={setShown}
+          className="h-60 rounded-lg bg-photo-bg"
+          picture={(i) => {
+            const { key, blob } = picture(`p${i + 1}`);
+            return (
+              <MealPhoto
+                blob={blob}
+                blobKey={key}
+                alt={`Foto ${i + 1}`}
+                className="size-full object-contain"
+              />
+            );
+          }}
+        />
       </Piece>
     </Section>
   );
@@ -1610,6 +1772,7 @@ export function DesignPage() {
       </Collapsible>
 
       <EntryListPieces />
+      <SortPieces />
 
       <Section title="Seitenzustände">
         <Piece name="NotFoundPage" use="Datensatz fehlt (unbekannt, gelöscht, noch nicht synchronisiert)">

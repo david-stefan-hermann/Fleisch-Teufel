@@ -7,7 +7,7 @@ import { RowIcon } from '@/components/RowIcon';
 import { RowButton } from '@/components/tappable';
 import { Badge } from '@/components/ui/badge';
 import { removeBolus, restoreBolus } from '@/db/bolus';
-import { useDiaryDrag } from '../DiaryDnd';
+import { useRowDrag } from '@/components/Sortable';
 import { BolusPanel, bolusPanelId } from './BolusPanel';
 import type { BolusState } from './useBolusAdvice';
 
@@ -27,7 +27,7 @@ export function BolusBlock({ meal, state }: { meal: DayMeal; state: BolusState }
 /** "Bolus" with the frozen advice in short; "geändert" once the entries give other advice. Swipe left deletes. */
 function BolusRow({ meal, bolus, state }: { meal: DayMeal; bolus: DiaryMealBolus; state: BolusState }) {
   const db = useDb();
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   const remove = async () => {
     state.setOpen(false);
     const removed = await removeBolus(db, meal.id);

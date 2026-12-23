@@ -8,7 +8,7 @@ its lookup table for this area: what to use, how, and what never to use instead.
 
 ### A saved thing in a list (a meal, a training)
 
-`SavedPicture` (`components/SavedPicture.tsx`, on `MealPhoto`: `kind` meal or training, `size` `row` 48 px as
+`SavedPicture` (`components/SavedPicture.tsx`, on `MealPhoto`: `kind` meal, training or shopping (only through `PhotoThumbsToggle`), `size` `row` 48 px as
 `ItemRow leading` or in a diary row, `hero` 4:3 on top of "Meal eintragen" / "Training eintragen", `tile` 32 px in a `SuggestionTile`, only with a photo
 and without a placeholder icon: a photo loading or unreadable is a plain `bg-muted` square; the placeholder
 cutlery or dumbbell on `bg-muted`; `count` puts `PhotoCount` on a group's picture; `src` a data URL in the day
@@ -22,7 +22,26 @@ logged from a saved meal or training that still exists, or with a photo of its o
 
 ### The number of photos on a thumbnail (a group with several)
 
-`PhotoCount` (`components/MealPhoto.tsx`, inside the thumbnail's `relative` box; nothing for one photo)
+`PhotoCount` (`components/MealPhoto.tsx`, inside the thumbnail's `relative` box; nothing for one photo; `onPage` the rim of
+the page ground)
+
+### The photos of an entry in a list (a shopping list)
+
+`PhotoThumbsToggle` as `CheckItemRow leading` (the first photo like the one of a saved meal, the number from two on; a tap
+unfolds) and `PhotoThumbs` as its `details` (`components/PhotoThumbs.tsx`: all photos, 48 px, 12 px apart, they wrap; a
+tap opens `PhotoViewerOverlay`, `select` turns taps into a choice with the square of `Checkbox`, `draggable` inside a
+`SortableList`)
+
+**Never:** a `PhotoStrip` there (it shows one photo big), a plain `SavedPicture` that opens the big view at once
+
+### One of several photos big
+
+`PhotoViewerOverlay` (`components/PhotoViewer.tsx`) over the whole screen: the entry's text as title, ⋯ with "Foto
+löschen" (at once, goes on to the next photo, closes with the last), arrows and swiping (44 px, like every swipe),
+"2 von 3"; a tap on anything that is no control closes it. Inside a page of its own (the history on a computer,
+`features/progress/verlauf/Lightbox.tsx`) `PhotoViewer` alone: the photo with its arrows and the arrow keys
+
+**Never:** a second set of arrows, a trash beside the X (one action per head)
 
 ### A photo with one or two lines under it (photo days on the progress page, the gallery)
 

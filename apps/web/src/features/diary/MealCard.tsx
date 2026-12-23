@@ -52,8 +52,8 @@ import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
 import { MealTime } from './MealTimeDialog';
 import { PendingAnalysisRow } from './PendingAnalysisRow';
-import { useDiaryDrag, useMealDropZone, useNewMealDropZone } from './DiaryDnd';
-import { SortableRow, SortableRows } from './DiarySortable';
+import { useMealDropZone, useNewMealDropZone } from './DiaryDnd';
+import { SortableRow, SortableRows, useRowDrag } from '@/components/Sortable';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { BolusSyringeButton } from './bolus/BolusPanel';
 import { BolusBlock } from './bolus/BolusRow';
@@ -522,7 +522,7 @@ function MealGroupRow({
   meal: number;
 }) {
   const db = useDb();
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   return (
     <GroupRow
       id={groupId}
@@ -590,7 +590,7 @@ function EntryRow({
   pin: SwipePin | undefined;
 }) {
   const db = useDb();
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   return (
     <SwipeRow {...entrySwipe(db, e, dragging, pin)}>
       <Link {...entryLink(e, date, meal)} className={cn(diaryRowClass, 'select-none')} draggable={false}>

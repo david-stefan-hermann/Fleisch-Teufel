@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CheckItemRow } from '@/components/CheckItemRow';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
@@ -7,20 +7,26 @@ import { IconFile, IconLibrary, IconSelect, IconUngroup } from '@/components/ico
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Page } from '@/components/Page';
 import type { StripPhoto } from '@/components/PhotoStrip';
+import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
+import { PhotoViewerOverlay } from '@/components/PhotoViewer';
 import { RecordTitle } from '@/components/RecordTitle';
 import { SelectionClose } from '@/components/SelectionClose';
+import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable';
+import type { SortSection } from '@/components/sortOrder';
 import { SectionToggle, TextLink } from '@/components/tappable';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
 import { notify } from '@/lib/notify';
+import { usePictures } from './pictures';
 
 interface Entry {
   id: string;
   text: string;
   group: string | null;
   done: boolean;
+  photos: readonly string[];
 }
 
 interface Group {
@@ -44,8 +50,8 @@ const ENTRIES: Entry[] = Array.from({ length: 40 }, (_, i) => ({
       : `Eintrag ${i + 1}`,
   group: i < 12 ? null : i < 26 ? 'g1' : 'g2',
   done: i >= 37,
+  photos: i === 3 ? ['p1', 'p2', 'p3'] : i === 5 ? ['p4'] : [],
 }));
-
 const WORDS = {
   new: 'Neuer Eintrag',
   entry: 'Eintrag ändern',
@@ -62,8 +68,9 @@ const oneLine = (text: string) =>
 /**
  * The page of the gallery (`/design/composer`) where the entry field is at home: `Page followKeyboard` with
  * `EntryComposer`, a long list of `CheckItemRow`s, two groups, changing an entry and a group's name, a selection and a
- * new group from it, waiting photos and a toast. Everything lives in memory. The keyboard tests
- * (`e2e/composer-keyboard.spec.ts`) and the check on the iPhone run here.
+ * new group from it, waiting photos and a toast, dragging (`SortableList`) and the photos of an entry. Everything lives
+ * in memory. The keyboard tests (`e2e/composer-keyboard.spec.ts`), the touch tests (`e2e/sortable-touch.spec.ts`) and
+ * the check on the iPhone run here.
  */
 export function ComposerPage() {
   const [entries, setEntries] = useState(ENTRIES);
@@ -78,6 +85,13 @@ export function ComposerPage() {
   const count = useRef(0);
   const selection = useSelection();
   const chosen = entries.filter((e) => selection.chosen.has(e.id));
+  const picture = usePictures();
+  const picking = useSelection();
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
+  const entryOf = (photo: string) => entries.find((e) => e.photos.includes(photo));
+  const pickedPhotos = [...picking.chosen].filter((p) => entryOf(p));
   const target = field.for === 'entry' || field.for === 'group' ? field.id : null;
   useKeepVisible(target ?? last);
 
@@ -110,6 +124,7 @@ export function ComposerPage() {
         text,
         group: null,
         done: false,
+        photos: [],
       }));
       setEntries((all) => [...all, ...added]);
       setLast(added.at(-1)!.id);
@@ -146,18 +161,105 @@ export function ComposerPage() {
     );
   }
 
+  /** The entries in the order of a drop, each in the group whose head stands before it. */
+  function move({ order, moved, head }: SortDrop) {
+    const before = { entries, groups };
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    let group: string | null = null;
+    const placed = new Map<string, Entry>();
+    for (const key of order) {
+      const entry = byId.get(key);
+      if (entry) placed.set(key, { ...entry, group });
+      else group = key;
+    }
+    // What a closed group hides stays before what was dropped into it.
+    setEntries([...entries.filter((e) => !placed.has(e.id)), ...placed.values()]);
+    setGroups(order.flatMap((key) => groups.find((g) => g.id === key) ?? []));
+    if (moved.length > 1) selection.end();
+    const name = groups.find((g) => g.id === head)?.name;
+    const changed = moved.some((key) => byId.has(key) && byId.get(key)!.group !== head);
+    notify.undo(
+      !changed ? 'Reihenfolge geändert' : name ? `Zu ${name} verschoben` : 'Aus der Gruppe genommen',
+      () => {
+        setEntries(before.entries);
+        setGroups(before.groups);
+      },
+    );
+  }
+
+  function movePhotos(photos: readonly string[], entry: string) {
+    const before = entries;
+    setEntries((all) =>
+      all.map((e) => ({
+        ...e,
+        photos: [
+          ...e.photos.filter((p) => e.id === entry || !photos.includes(p)),
+          ...(e.id === entry ? photos.filter((p) => !e.photos.includes(p)) : []),
+        ],
+      })),
+    );
+    picking.end();
+    notify.undo(photos.length === 1 ? 'Foto verschoben' : `${photos.length} Fotos verschoben`, () =>
+      setEntries(before),
+    );
+  }
+
+  function removePhotos(photos: readonly string[]) {
+    const before = entries;
+    setEntries((all) => all.map((e) => ({ ...e, photos: e.photos.filter((p) => !photos.includes(p)) })));
+    picking.end();
+    notify.undo(photos.length === 1 ? 'Foto gelöscht' : `${photos.length} Fotos gelöscht`, () =>
+      setEntries(before),
+    );
+  }
+
+  const flip = (set: ReadonlySet<string>, id: string) => {
+    const next = new Set(set);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  };
+
   const rows = (list: Entry[], label: string) => (
     <ItemList onPage lines="all" label={label}>
       {list.map((e) => (
         <CheckItemRow
           key={e.id}
           data-entry={e.id}
+          sortKey={e.done ? undefined : e.id}
           text={e.text}
           done={e.done}
           onDone={(done) => setEntries((all) => all.map((o) => (o.id === e.id ? { ...o, done } : o)))}
           onOpen={() => edit({ for: 'entry', id: e.id }, e.text)}
           editing={target === e.id}
           onDelete={() => remove([e.id])}
+          leading={
+            e.photos.length > 0 && (
+              <PhotoThumbsToggle
+                photos={e.photos.map(picture)}
+                name={e.text}
+                open={unfolded.has(e.id)}
+                onToggle={() => setUnfolded((all) => flip(all, e.id))}
+                controls={`photos-${e.id}`}
+              />
+            )
+          }
+          details={
+            e.photos.length > 0 &&
+            unfolded.has(e.id) && (
+              <PhotoThumbs
+                id={`photos-${e.id}`}
+                photos={e.photos.map(picture)}
+                name={e.text}
+                onOpen={(photo) => setBig({ entry: e.id, photo })}
+                draggable={!e.done && !selection.active}
+                select={{
+                  active: picking.active,
+                  chosen: picking.chosen,
+                  onCheck: (key, on) => picking.toggle([key], on),
+                }}
+              />
+            )
+          }
           select={{
             active: selection.active,
             checked: selection.chosen.has(e.id),
@@ -173,6 +275,63 @@ export function ComposerPage() {
   const done = entries.filter((e) => e.done);
   const naming = field.for === 'newGroup';
   const writesNew = field.for === 'new';
+  const sections = useMemo((): SortSection[] => {
+    const inside = (group: string | null) =>
+      entries.filter((e) => !e.done && e.group === group).map((e) => e.id);
+    return [
+      { head: null, rows: inside(null) },
+      ...groups
+        .map((g) => ({ head: g.id, rows: inside(g.id), closed: closed.has(g.id) }))
+        .filter((s) => s.rows.length > 0),
+    ];
+  }, [entries, groups, closed]);
+  const groupHead = (g: Group, own: Entry[]) => {
+    const all = own.every((e) => selection.chosen.has(e.id));
+    return (
+      <SectionToggle
+        onPage
+        data-entry={g.id}
+        count={closed.has(g.id) ? own.length : undefined}
+        onName={
+          selection.active || picking.active ? undefined : () => edit({ for: 'group', id: g.id }, g.name)
+        }
+        editing={target === g.id}
+        action={
+          selection.active ? (
+            <TextLink
+              tone="quiet"
+              aria-label={`${g.name} ${all ? 'abwählen' : 'auswählen'}`}
+              onClick={() =>
+                selection.toggle(
+                  own.map((e) => e.id),
+                  !all,
+                )
+              }
+            >
+              {all ? 'Keine' : 'Alle'}
+            </TextLink>
+          ) : (
+            <HeadMenu
+              label={`Aktionen für ${g.name}`}
+              items={[
+                {
+                  kind: 'arrange',
+                  label: 'Gruppe auflösen',
+                  icon: IconUngroup,
+                  onSelect: () =>
+                    setEntries((list) => list.map((e) => (e.group === g.id ? { ...e, group: null } : e))),
+                },
+              ]}
+            />
+          )
+        }
+      >
+        {g.name}
+      </SectionToggle>
+    );
+  };
+  const byKeys = (keys: readonly string[]) => keys.flatMap((key) => open.find((e) => e.id === key) ?? []);
+  const viewed = big && entries.find((e) => e.id === big.entry);
 
   return (
     <Page
@@ -232,6 +391,25 @@ export function ComposerPage() {
               <SelectionClose onClose={selection.end} />
             </>
           )
+        ) : picking.active ? (
+          <>
+            <HeadMenu
+              label="Aktionen für die Fotos"
+              size="page"
+              items={[
+                {
+                  kind: 'destructive',
+                  label:
+                    pickedPhotos.length === 1
+                      ? '1 Foto löschen'
+                      : `${pickedPhotos.length || ''} Fotos löschen`.trim(),
+                  disabled: pickedPhotos.length === 0,
+                  onSelect: () => removePhotos(pickedPhotos),
+                },
+              ]}
+            />
+            <SelectionClose onClose={picking.end} />
+          </>
         ) : (
           <HeadMenu
             label="Aktionen für die Liste"
@@ -248,6 +426,15 @@ export function ComposerPage() {
                 },
               },
               {
+                kind: 'view',
+                label: 'Fotos auswählen',
+                icon: IconLibrary,
+                onSelect: () => {
+                  setUnfolded(new Set(entries.filter((e) => e.photos.length > 0).map((e) => e.id)));
+                  picking.start();
+                },
+              },
+              {
                 kind: 'destructive',
                 label: 'Erledigte löschen',
                 disabled: done.length === 0,
@@ -258,7 +445,7 @@ export function ComposerPage() {
         )
       }
       footer={
-        (!selection.active || naming) && (
+        ((!selection.active && !picking.active) || naming) && (
           <EntryComposer
             ref={composer}
             label={WORDS[field.for]}
@@ -283,59 +470,50 @@ export function ComposerPage() {
       }
     >
       <RecordTitle onList name="Beispielliste" />
-      {rows(
-        open.filter((e) => e.group === null),
-        'Ohne Gruppe',
-      )}
-      {groups.map((g) => {
-        const own = open.filter((e) => e.group === g.id);
-        if (own.length === 0) return null;
-        const all = own.every((e) => selection.chosen.has(e.id));
-        return (
-          <Collapsible key={g.id} defaultOpen>
-            <SectionToggle
-              onPage
-              data-entry={g.id}
-              onName={selection.active ? undefined : () => edit({ for: 'group', id: g.id }, g.name)}
-              editing={target === g.id}
-              action={
-                selection.active ? (
-                  <TextLink
-                    tone="quiet"
-                    aria-label={`${g.name} ${all ? 'abwählen' : 'auswählen'}`}
-                    onClick={() =>
-                      selection.toggle(
-                        own.map((e) => e.id),
-                        !all,
-                      )
-                    }
-                  >
-                    {all ? 'Keine' : 'Alle'}
-                  </TextLink>
-                ) : (
-                  <HeadMenu
-                    label={`Aktionen für ${g.name}`}
-                    items={[
-                      {
-                        kind: 'arrange',
-                        label: 'Gruppe auflösen',
-                        icon: IconUngroup,
-                        onSelect: () =>
-                          setEntries((list) =>
-                            list.map((e) => (e.group === g.id ? { ...e, group: null } : e)),
-                          ),
-                      },
-                    ]}
-                  />
-                )
-              }
-            >
-              {g.name}
-            </SectionToggle>
-            <CollapsibleContent>{rows(own, g.name)}</CollapsibleContent>
-          </Collapsible>
-        );
-      })}
+      <SortableList
+        sections={sections}
+        chosen={selection.active ? selection.chosen : undefined}
+        disabled={picking.active}
+        onMove={move}
+        onHold={(id) => {
+          if (!entries.some((e) => e.id === id)) return;
+          save();
+          setField({ for: 'new' });
+          selection.start();
+          selection.toggle([id], !selection.chosen.has(id));
+        }}
+        photos={{
+          chosen: picking.active ? picking.chosen : undefined,
+          entryOf: (photo) => entryOf(photo)?.id,
+          onDrop: movePhotos,
+          onHold: (photo) => {
+            picking.start();
+            picking.toggle([photo], !picking.chosen.has(photo));
+          },
+        }}
+      >
+        {(shown) =>
+          shown.map(({ head, rows: keys }) => {
+            const group = groups.find((g) => g.id === head);
+            const own = byKeys(keys);
+            // Without open entries nothing shows, neither the list nor the head of a group.
+            if (own.length === 0) return null;
+            if (!group) return <div key="none">{rows(own, 'Ohne Gruppe')}</div>;
+            return (
+              <Collapsible
+                key={group.id}
+                open={!closed.has(group.id)}
+                onOpenChange={() => setClosed((all) => flip(all, group.id))}
+              >
+                <SortableHead id={group.id} name={group.name} closed={closed.has(group.id)}>
+                  {groupHead(group, own)}
+                </SortableHead>
+                <CollapsibleContent>{rows(own, group.name)}</CollapsibleContent>
+              </Collapsible>
+            );
+          })
+        }
+      </SortableList>
       {done.length > 0 && (
         <Collapsible defaultOpen>
           <SectionToggle onPage count={done.length}>
@@ -343,6 +521,16 @@ export function ComposerPage() {
           </SectionToggle>
           <CollapsibleContent>{rows(done, 'Erledigt')}</CollapsibleContent>
         </Collapsible>
+      )}
+      {big && viewed && (
+        <PhotoViewerOverlay
+          title={viewed.text}
+          photos={viewed.photos.map(picture)}
+          shown={big.photo}
+          onShow={(photo) => setBig({ ...big, photo })}
+          onClose={() => setBig(null)}
+          onDelete={(photo) => removePhotos([photo])}
+        />
       )}
     </Page>
   );

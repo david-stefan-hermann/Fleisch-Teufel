@@ -4,11 +4,11 @@
  *
  * Gestures on a row, decided within the first 300 ms:
  *   - hold still (moving less than 8 px) → the row lifts: dropped on its own meal card it takes the
- *     place among the meal's rows (`SortableRows` of `DiarySortable.tsx`, the training card's
+ *     place among the meal's rows (`SortableRows` of `components/Sortable.tsx`, the training card's
  *     building block), dropped on another meal card it moves there
  *   - swipe left right away → SwipeRow (dnd-kit cancels when the finger moves beyond 8 px)
  *   - move vertically right away → normal page scroll
- * While a row is dragged, every SwipeRow in the diary is disabled (`useDiaryDrag`), so the
+ * While a row is dragged, every SwipeRow in the diary is disabled (`useRowDrag`), so the
  * drag movement cannot open a delete button. Mouse and touch sensors (not the pointer sensor): on
  * iOS a vertical pointer move hands the gesture to the browser's scrolling and cancels the drag,
  * the touch sensor prevents that once the drag is active. Keyboard users change the meal of an
@@ -21,32 +21,25 @@ import {
   closestCenter,
   DndContext,
   DragOverlay,
-  MouseSensor,
   pointerWithin,
-  TouchSensor,
   useDroppable,
-  useSensor,
-  useSensors,
   type Announcements,
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { restrictToWindowEdges } from '@dnd-kit/modifiers';
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import type { DiaryDayMeal } from '@/db/diaryMeals';
 import { errorMessage } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Section } from '@/components/Page';
+import { DragStateProvider, sortAnnouncements, useDragSensors, useRowDrag } from '@/components/Sortable';
 import { liftedRowClass, diaryRowClass } from '@/components/tappable';
 import { DiaryRowBody } from './MealCard';
-import { sortAnnouncements } from './DiarySortable';
 import { moveRowWithUndo } from './moveRow';
-
-/** Long press before a row lifts, and how far the finger may wander meanwhile. */
-export const DRAG_ACTIVATION = { delay: 300, tolerance: 8 } as const;
 
 /** What a dragged row carries: the entries it stands for and what the drag preview shows. */
 export interface DragRowData {
@@ -56,25 +49,6 @@ export interface DragRowData {
   name: string;
   detail: string;
   nutrients: NutrientMap;
-}
-
-/** `overlay`: the lifted row is drawn in `DiaryDnd`'s overlay, the row itself stays as its place. */
-const DragState = createContext<{ dragging: boolean; overlay: boolean }>({ dragging: false, overlay: false });
-
-/** Provides the drag state to rows outside `DiaryDnd` (`SortableDndContext`). */
-export const DragStateProvider = DragState.Provider;
-
-/** Mouse and touch sensors with the long press (see the top of this file). */
-export function useDragSensors() {
-  return useSensors(
-    useSensor(MouseSensor, { activationConstraint: DRAG_ACTIVATION }),
-    useSensor(TouchSensor, { activationConstraint: DRAG_ACTIVATION }),
-  );
-}
-
-/** Whether a diary row is being dragged right now (false outside the diary). */
-export function useDiaryDrag() {
-  return useContext(DragState);
 }
 
 export function DiaryDnd({
@@ -156,7 +130,7 @@ export function DiaryDnd({
 
   const state = useMemo(() => ({ dragging: active !== null, overlay: true }), [active]);
   return (
-    <DragState.Provider value={state}>
+    <DragStateProvider value={state}>
       <DndContext
         sensors={sensors}
         collisionDetection={collide}
@@ -173,7 +147,7 @@ export function DiaryDnd({
           {active && <DragPreview row={active} />}
         </DragOverlay>
       </DndContext>
-    </DragState.Provider>
+    </DragStateProvider>
   );
 }
 
@@ -202,6 +176,6 @@ export function useMealDropZone(meal: string) {
 /** Drop target below the last meal: a row dropped there begins a new meal. */
 export function useNewMealDropZone() {
   const { setNodeRef, isOver } = useDroppable({ id: 'meal-new', data: { newMeal: true } });
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   return { setDropRef: setNodeRef, isOver, dragging };
 }

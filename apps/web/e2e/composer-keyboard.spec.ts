@@ -285,7 +285,7 @@ for (const phone of PHONES) {
   }) => {
     await openPage(page, phone);
     await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
-    await touch(page, page.getByRole('menuitem', { name: 'Auswählen' }));
+    await touch(page, page.getByRole('menuitem', { name: 'Auswählen', exact: true }));
     await expect(field(page)).toHaveCount(0);
     await expect(page.locator('[data-page-footer]')).toHaveCount(0);
     const newGroup = async () => {

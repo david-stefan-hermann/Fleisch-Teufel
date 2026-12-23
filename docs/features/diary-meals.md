@@ -132,9 +132,9 @@ Where entries go is settled before the write transaction:
 
 - `features/diary/DiaryDnd.tsx` (dnd-kit, mouse and touch sensors, 300 ms long press) is the one `DndContext` of the
   day's meals: the same drag sorts a row inside its meal and moves it to another meal. Every row of a meal is a
-  `SortableRow` (`features/diary/DiarySortable.tsx`, the training card's building block); a group is one row with
+  `SortableRow` (`components/Sortable.tsx`, the training card's building block); a group is one row with
   its opened parts (a long press on an opened part drags the whole group, as in the training card). `SwipeRow` gets
-  `disabled` while a drag runs (`useDiaryDrag`). dnd-kit drops a drag on every window `resize`, so nothing on the
+  `disabled` while a drag runs (`useRowDrag`). dnd-kit drops a drag on every window `resize`, so nothing on the
   diary may make the page wider than the screen (a sideways row running out over its card can do that on the
   iPhone; `e2e/diary-drag-touch.spec.ts` drags by touch in both engines, on a day with running names and
   "Zuletzt" rows).

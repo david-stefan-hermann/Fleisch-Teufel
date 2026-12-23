@@ -22,9 +22,9 @@ export function CheckItemRow({
   done: boolean;
   onDone: (done: boolean) => void;
   onOpen: () => void;
-  /** A control before the text (`PhotoButton` around a `SavedPicture`). */
+  /** A control before the text (`PhotoThumbsToggle`, whose photos are the `details`). */
   leading?: ReactNode;
-} & Pick<ComponentProps<typeof ItemRow>, 'editing' | 'details' | 'select' | 'onDelete'> & {
+} & Pick<ComponentProps<typeof ItemRow>, 'editing' | 'details' | 'select' | 'onDelete' | 'sortKey'> & {
     [key: `data-${string}`]: string | undefined;
   }) {
   const Icon = done ? IconDone : IconNotDone;

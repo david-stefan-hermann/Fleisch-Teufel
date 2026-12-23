@@ -300,9 +300,9 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   - Separator, "Alle Trainings löschen": at once in one transaction, steps stay, toast "Alle Trainings gelöscht" with
     undo.
 - Order: a long press drags a row (package or single; the steps row stays first and outside) into another order
-  (`features/diary/DiarySortable.tsx`: `SortableRows`/`SortableRow` with `reorder(keys)`, the same building block as
+  (`components/Sortable.tsx`: `SortableRows`/`SortableRow` with `reorder(keys)`, the same building block as
   the rows of a diary meal ([`diary-meals.md`](diary-meals.md), "Drag and drop"), in the card's own
-  `SortableDndContext`: the same sensors via `useDragSensors`, the drag state for `useDiaryDrag`, so a running drag
+  `SortableDndContext`: the same sensors via `useDragSensors`, the drag state for `useRowDrag`, so a running drag
   disables the rows' swipe). `reorderTrainings` (`db/entries.ts`, keys `trainingRowKey` = `rowKey`) hands the day's
   existing `loggedAt` values out in the new order (`renumberRows`, `db/rowOrder.ts`), only changed entries, with
   the toast "Reihenfolge geändert" and undo, which restores every value exactly. `loggedAt` is the only order key.

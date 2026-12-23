@@ -164,12 +164,16 @@ the area file named above each group.
 - The name of a list row (food, meal, ingredient, sport, training, activity, every `ItemRow`): `RowTitle`
 - A row dragged into another order (a diary meal's rows, the training card's rows, the rows on `/diary-meal`):
   `SortableRows`, `SortableRow`, `SortableDndContext`
+- Dragging in a list with groups (into and between groups, a group, several rows, a photo onto an entry):
+  `SortableList`, `SortableHead`, `ItemRow sortKey` (an own `DndContext` hands its state on with `DragStateProvider`)
 
 ### Photos, pictures and icons: [`design-system/photos-and-pictures.md`](design-system/photos-and-pictures.md)
 
 - A saved thing in a list (a meal, a training): `SavedPicture`
 - A photo that is tapped: `PhotoButton`
 - The number of photos on a thumbnail (a group with several): `PhotoCount`
+- The photos of an entry in a list: `PhotoThumbsToggle`, `PhotoThumbs`
+- One of several photos big: `PhotoViewerOverlay`, `PhotoViewer`
 - A photo with one or two lines under it (photo days on the progress page, the gallery): `PhotoTile`
 - A big tile with an icon that starts something (plus sheet, "Foto aufnehmen" / "Aus Mediathek", "Etikett
   fotografieren"): `ActionTile`

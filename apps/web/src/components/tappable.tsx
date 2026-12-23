@@ -46,6 +46,13 @@ export const editingClass =
   'relative bg-accent after:pointer-events-none after:absolute after:inset-0 after:inset-ring-2 after:inset-ring-primary';
 
 /**
+ * What takes the thing being dragged when it is let go (an entry for a photo, a closed group for an entry): a tint and a
+ * 2 px inset frame in `primary`.
+ */
+export const dropTargetClass =
+  'relative bg-primary/12 after:pointer-events-none after:absolute after:inset-0 after:inset-ring-2 after:inset-ring-primary';
+
+/**
  * A setting that is on or off and takes effect at once: the whole row is the tap target (design
  * system E11). Never a hand-built row around a `Switch`.
  */

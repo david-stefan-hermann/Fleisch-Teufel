@@ -3,6 +3,7 @@ import { Children, type ComponentProps, type MouseEvent, type ReactNode, type Re
 import { IconError, IconWarning } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
 import { RowTitle } from '@/components/RowTitle';
+import { SortableRow, useRowDrag } from '@/components/Sortable';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { editingClass, FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
@@ -69,6 +70,9 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  *
  * `leadingAction` is a control of its own before the link or button (the photo of an entry that unfolds): never
  * a button inside the button. `editing` marks the row whose text is being changed elsewhere on the page.
+ *
+ * `sortKey` lets a long press drag the row (inside a `SortableList`, its key there); what hangs on the finger is the row
+ * without its `details`.
  */
 export function ItemRow({
   title,
@@ -99,6 +103,7 @@ export function ItemRow({
   onPage = false,
   select,
   editing = false,
+  sortKey,
   className,
   ...data
 }: {
@@ -164,8 +169,11 @@ export function ItemRow({
   select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
   /** The row's text is being changed in the field of the page (`EntryComposer`). */
   editing?: boolean;
+  /** The row's key in the `SortableList` around it: a long press drags it. */
+  sortKey?: string;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
+  const { dragging } = useRowDrag();
   const interactive = Boolean(to || onOpen);
   const reserved = Boolean(trailingSign) && interactive && !trailing;
   const sel = select?.active ? select : undefined;
@@ -278,8 +286,8 @@ export function ItemRow({
           {...to}
           aria-label={openLabel}
           tabIndex={selecting ? -1 : undefined}
-          // A row that can be selected by a long press: no native drag of the link under the finger.
-          draggable={select ? false : undefined}
+          // A row that can be selected by a long press (or dragged): no native drag of the link under the finger.
+          draggable={select || sortKey ? false : undefined}
           className={cn(rowClass, openClass, resting)}
         >
           {body}
@@ -338,6 +346,7 @@ export function ItemRow({
       </>
     );
   }
+  const lifted = row;
   if (details) {
     row = (
       <>
@@ -348,30 +357,39 @@ export function ItemRow({
   }
   if (onDelete || onCopy) {
     const leftWord = leftKind === 'leaveOut' ? 'weglassen' : 'löschen';
-    return (
-      <li {...data}>
-        <SwipeRow
-          onDelete={onDelete}
-          deleteLabel={
-            deleteLabel ??
-            (typeof title === 'string'
-              ? `„${title}“ ${leftWord}`
-              : leftKind === 'leaveOut'
-                ? 'Weglassen'
-                : 'Löschen')
-          }
-          leftKind={leftKind}
-          onCopy={onCopy}
-          copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
-          pin={pin}
-          onPage={onPage}
-          disabled={selecting}
-        >
-          {row}
-        </SwipeRow>
-      </li>
+    row = (
+      <SwipeRow
+        onDelete={onDelete}
+        deleteLabel={
+          deleteLabel ??
+          (typeof title === 'string'
+            ? `„${title}“ ${leftWord}`
+            : leftKind === 'leaveOut'
+              ? 'Weglassen'
+              : 'Löschen')
+        }
+        leftKind={leftKind}
+        onCopy={onCopy}
+        copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
+        pin={pin}
+        onPage={onPage}
+        disabled={selecting || dragging}
+      >
+        {row}
+      </SwipeRow>
     );
   }
+  if (sortKey !== undefined)
+    return (
+      <SortableRow
+        id={sortKey}
+        data={{ name: typeof title === 'string' ? title : (openLabel ?? 'Eintrag') }}
+        lifted={lifted}
+        {...data}
+      >
+        {row}
+      </SortableRow>
+    );
   return <li {...data}>{row}</li>;
 }
 

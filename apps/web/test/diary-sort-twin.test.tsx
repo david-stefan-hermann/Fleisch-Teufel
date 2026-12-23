@@ -14,7 +14,7 @@ import { UserDb } from '@/db/dexie';
 import { logTrainings } from '@/db/entries';
 import { saveRecord } from '@/db/write';
 import { DiaryDnd } from '@/features/diary/DiaryDnd';
-import { REORDERED } from '@/features/diary/DiarySortable';
+import { REORDERED } from '@/components/Sortable';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { MealCard } from '@/features/diary/MealCard';
 

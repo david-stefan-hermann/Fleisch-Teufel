@@ -40,6 +40,7 @@ const NOT_IN_GALLERY: Record<string, string> = {
   AppIcon: 'drawn by the install Banner',
   ScanFoodIcon: 'drawn by the food tile of the AddSheet',
   Wheel: 'only inside AmountEditor',
+  DragStateProvider: 'hands the state of a drag to the rows, draws nothing',
 };
 
 /** Primitives of components/ui that pages never take (ESLint refuses them in features/ and app/); the table
