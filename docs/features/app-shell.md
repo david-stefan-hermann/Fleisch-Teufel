@@ -51,6 +51,18 @@ Syncs the app starts itself spin only while they run. A warning on the cloud poi
 - Route errors: `RouteError` (`app/router.tsx`) records the error (`recordError`, source `route`) and offers "Neu
   laden".
 
+## The iOS keyboard (`hooks/useVisualViewport.ts`, `lib/viewport.ts`)
+
+- iOS leaves the layout viewport as it is and shrinks and shifts only the visual one. `ViewportVars` writes `--vvh` and
+  `--vvt` (dialogs) and, for `Page followKeyboard`, `--kb-top`, `--kb-bottom` and `--kb-height`: how much is hidden above
+  and below and how high the keyboard is. Only while a text field has the focus; after that until the viewport has
+  rested 500 ms with less than 100 px covered, then 0 (iOS can leave an offset behind, WebKit 297779).
+- `layoutHeight()` measures the box of `fixed` and `sticky` on an invisible element; never `innerHeight` for that.
+- Toasts and menus keep clear of the keyboard and of a bar standing on it (`bottomBarsNow`, `bottomBarsInset`).
+- A button that must not close the keyboard prevents `mousedown`, never `pointerdown` (WebKit then sends no click).
+- No browser of Playwright has the keyboard: `e2e/keyboard.ts` plays it frame by frame. Whether iOS keeps up while
+  scrolling and what it offers over the keyboard shows only an iPhone (`/design/composer`).
+
 ## No zoom
 
 - No pinch or double-tap zoom: viewport `user-scalable=no`, `touch-action: pan-x pan-y` on `html`, and iOS

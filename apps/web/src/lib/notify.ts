@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { toast, type ExternalToast, type ToasterProps } from 'sonner';
 import { IconCheck, IconError } from '@/components/icons';
 import { buttonVariants } from '@/components/ui/button';
-import { BOTTOM_BARS, bottomBarsPx } from '@/lib/bottomBars';
+import { BOTTOM_BARS, bottomBarsNow } from '@/lib/bottomBars';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,25 +33,13 @@ export const TOAST_GAP = 12;
 export { BOTTOM_BARS };
 
 /**
- * The toasts' distance from the bottom of the layout viewport: `TOAST_GAP` above the highest bar
- * that stands in the lower half of the screen (tab bar, page footer), else above the home indicator.
- * Pure, for the tests; `placeToasts` feeds it from the DOM.
+ * Writes `--toast-bottom` on `<html>`, the toasts' distance from the bottom of the layout viewport: `TOAST_GAP`
+ * above the bars at the bottom of the page and the keyboard (`bottomBarsNow`), else above the home indicator.
  */
-export function toastBottomPx(
-  viewportHeight: number,
-  safeBottom: number,
-  bars: readonly { top: number; height: number }[],
-): number {
-  return bottomBarsPx(viewportHeight, safeBottom, bars) + TOAST_GAP;
-}
-
-/** Measures what is at the bottom of the page now and writes `--toast-bottom` on `<html>`. */
 export function placeToasts(): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const safeBottom = parseFloat(getComputedStyle(root).getPropertyValue('--safe-bottom')) || 0;
-  const bars = [...document.querySelectorAll(BOTTOM_BARS)].map((el) => el.getBoundingClientRect());
-  const value = `${toastBottomPx(window.innerHeight, safeBottom, bars)}px`;
+  const value = `${bottomBarsNow() + TOAST_GAP}px`;
   if (root.style.getPropertyValue('--toast-bottom') !== value)
     root.style.setProperty('--toast-bottom', value);
 }
@@ -60,8 +48,9 @@ let placing = false;
 
 /**
  * Keeps `--toast-bottom` up to date from the first toast on: once at once (the toast appears in the
- * right place), then on every change of the page (another route, a footer that comes or goes) and of
- * the window, at most once a frame.
+ * right place), then on every change of the page (another route, a footer that comes or goes or grows with
+ * its text), of the window and of the keyboard (`useVisualViewport` writes its variables on `<html>`), at most
+ * once a frame.
  */
 function watchBottom() {
   placeToasts();
@@ -73,7 +62,11 @@ function watchBottom() {
     frame = requestAnimationFrame(placeToasts);
   };
   window.addEventListener('resize', bump);
+  window.visualViewport?.addEventListener('resize', bump);
+  window.visualViewport?.addEventListener('scroll', bump);
+  document.addEventListener('input', bump);
   new MutationObserver(bump).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(bump).observe(document.documentElement, { attributeFilter: ['style'] });
 }
 
 /**

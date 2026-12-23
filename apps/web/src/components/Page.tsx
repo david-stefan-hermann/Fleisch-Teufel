@@ -37,6 +37,11 @@ interface PageProps {
   pattern?: boolean;
   /** A page for a wide screen (the history view on a computer): header and content up to `max-w-7xl`. */
   wide?: boolean;
+  /**
+   * A page with a text field in its `footer` (`EntryComposer`): head and footer stay at the edges of the visible
+   * area while the iOS keyboard is open (`useVisualViewport`), and the list ends directly at the footer.
+   */
+  followKeyboard?: boolean;
 }
 
 export function Page({
@@ -52,6 +57,7 @@ export function Page({
   onBack,
   pattern = true,
   wide = false,
+  followKeyboard = false,
 }: PageProps) {
   const width = wide ? 'max-w-7xl' : 'max-w-xl';
   const router = useRouter();
@@ -81,7 +87,11 @@ export function Page({
       {pattern && <div ref={patternRef} aria-hidden className="page-pattern" />}
       <header
         ref={headerRef}
-        className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70"
+        data-page-head=""
+        className={cn(
+          'sticky z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70',
+          followKeyboard ? 'top-(--kb-top,0px)' : 'top-0',
+        )}
       >
         <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
           {back ? (
@@ -134,7 +144,10 @@ export function Page({
           'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
           width,
           footer
-            ? 'pb-4'
+            ? followKeyboard
+              ? // What the raised footer covers at the end of the page: the last row can still be scrolled above it.
+                'pb-(--kb-bottom,0px)'
+              : 'pb-4'
             : withTabBar
               ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+1.5rem)]'
               : 'pb-[calc(var(--safe-bottom)+1.5rem)]',
@@ -143,7 +156,7 @@ export function Page({
       >
         {children}
       </main>
-      {footer && <PageFooter>{footer}</PageFooter>}
+      {footer && <PageFooter followKeyboard={followKeyboard}>{footer}</PageFooter>}
     </div>
   );
 }
