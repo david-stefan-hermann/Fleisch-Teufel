@@ -280,9 +280,14 @@ async function runScenario(mode, name, scenario) {
 /** Signs in inside the page and measures where the page lies on the screen. */
 async function prepare() {
   await until(`document.readyState === 'complete'`, 60_000);
-  await page(
-    `fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(ACCOUNT))} }).then((r) => r.status)`,
-  );
+  // What the login form does, without its fields: Safari would offer to save the password.
+  const login = JSON.stringify({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(ACCOUNT),
+  });
+  await page(`fetch('/api/auth/login', ${login}).then((r) => r.json())
+    .then(({ user }) => localStorage.setItem('ft.user', JSON.stringify(user)))`);
   await page(`localStorage.setItem('ft.installHintDismissed', '1')`);
   await page(`void setTimeout(() => location.assign('/shopping'), 50)`);
   await sleep(2500);
