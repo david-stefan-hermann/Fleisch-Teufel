@@ -135,6 +135,15 @@ export const fmtIngredients = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Zutat
 /** "1 Aktivität", "3 Aktivitäten" (the twin of `fmtIngredients`). */
 export const fmtActivities = (n: number) => `${fmt0(n)}\u00a0${n === 1 ? 'Aktivität' : 'Aktivitäten'}`;
 
+/** "9 offen · 3 erledigt", "3 erledigt", "Leer": what a shopping list holds. */
+export function fmtShoppingCounts(counts: { open: number; done: number } | undefined): string {
+  const parts = [
+    counts?.open ? `${fmt0(counts.open)}\u00a0offen` : '',
+    counts?.done ? `${fmt0(counts.done)}\u00a0erledigt` : '',
+  ];
+  return parts.filter(Boolean).join(' · ') || 'Leer';
+}
+
 /** Placeholder for a missing value in tables, stats and chart legends (the only dash the UI uses). */
 export const NO_VALUE = '–';
 
