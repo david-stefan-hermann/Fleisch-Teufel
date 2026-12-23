@@ -127,6 +127,8 @@ jobs:
           xcrun simctl bootstatus "$UDID"
       - name: Scenarios
         timeout-minutes: 40
+        env:
+          ONLY: select,hold-row,new-group,rename,background,edit-entry
         run: node tools/ios-test/run.mjs
       - if: hashFiles('ios-results/summary.md') != ''
         run: cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"

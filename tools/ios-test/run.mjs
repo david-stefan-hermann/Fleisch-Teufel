@@ -384,7 +384,6 @@ const SCENARIOS = {
       await picture(what);
     };
     for (const [what, code, ms] of [
-      ['title', `document.querySelector('[data-record-title] h2')`, 1500],
       ['head', `document.querySelector('[data-page-head] h1')`, 1500],
       ['row-short', row('Artikel 4'), 650],
       ['row-long', row('Artikel 4'), 1600],
@@ -401,6 +400,59 @@ const SCENARIOS = {
     await device.dragHeld(p, { x: p.x, y: p.y + 120 });
     await sleep(900);
     await look('dragged');
+  },
+  /** Holding a row while typing: chosen under the finger, two buttons for the field, the rows where they were; then back. */
+  async select(note) {
+    const seen = async (when) =>
+      note(when, {
+        open: await keyboardOpen(),
+        chosen: await page(`document.querySelectorAll('[role=checkbox][aria-checked=true][aria-label$="auswählen"]').length`),
+        row: await page(`Math.round(probe.at(${row('Artikel 3')}).y)`),
+        ...(await page(PLACE)),
+      });
+    await toList(0);
+    await openKeyboard();
+    await type('brot');
+    await seen('typing');
+    const p = await where(row('Artikel 3'));
+    step('hold a row');
+    const held = device.hold(p, 2500);
+    await sleep(1500);
+    await seen('held');
+    await picture('held');
+    await held;
+    await sleep(1200);
+    await seen('let go');
+    await tap(row('Artikel 5'));
+    await sleep(500);
+    await picture('chosen');
+    await seen('another one');
+    await tap(named('Abhaken'));
+    await sleep(1500);
+    await picture('ticked');
+    await seen('ticked');
+    note('draft', await page('probe.field().value'));
+    await page(`probe.fill('')`);
+    const q = await where(row('Artikel 4'));
+    step('hold and drag');
+    await device.dragHeld(q, { x: q.x, y: q.y + 120 });
+    await sleep(1200);
+    await picture('dragged');
+    await seen('dragged');
+    step('swipe back with a choice');
+    await device.hold(await where(row('Artikel 7')), 700);
+    await sleep(800);
+    await seen('chosen again');
+    const y = (await middleOf()).y;
+    for (const round of ['first', 'second']) {
+      await device.drag({ x: 1, y }, { x: 330, y }, 300);
+      await sleep(2000);
+      await picture(`swiped-back-${round}`);
+      note(`swiped back, ${round}`, [
+        await page('location.pathname'),
+        await page(`document.querySelectorAll('[aria-label="Auswahl beenden"]').length`),
+      ]);
+    }
   },
   /** From the menu right into the field. */
   async 'new-group'(note) {
@@ -427,7 +479,7 @@ const SCENARIOS = {
   /** The list renamed in both places, the toast with and without the keyboard. */
   async rename(note) {
     await openKeyboard();
-    await tap(`document.querySelector('[data-record-title] button')`);
+    await tap(`document.querySelector('[data-page-head] h1 button')`);
     await sleep(800);
     await type('eins');
     await tap(named('Speichern'));
