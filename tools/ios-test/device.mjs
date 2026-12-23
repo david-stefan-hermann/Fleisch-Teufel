@@ -1,0 +1,122 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const APPIUM = 'http://127.0.0.1:4723';
+
+/** The simulated iPhone: fingers and native elements through Appium, pictures and films through `simctl`. */
+export async function openDevice({ udid, wda }) {
+  async function send(method, path, body) {
+    const answer = await fetch(APPIUM + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(400_000),
+    });
+    const { value } = await answer.json();
+    if (!answer.ok) throw new Error(`${method} ${path.split('/').slice(3).join('/')}: ${value?.message}`);
+    return value;
+  }
+  const { sessionId, capabilities } = await send('POST', '/session', {
+    capabilities: {
+      alwaysMatch: {
+        platformName: 'iOS',
+        'appium:automationName': 'XCUITest',
+        'appium:udid': udid,
+        'appium:bundleId': 'com.apple.mobilesafari',
+        'appium:noReset': true,
+        'appium:usePreinstalledWDA': true,
+        'appium:prebuiltWDAPath': wda,
+        // The software keyboard, as on a phone without a connected one.
+        'appium:connectHardwareKeyboard': false,
+        'appium:forceSimulatorSoftwareKeyboardPresence': true,
+        'appium:newCommandTimeout': 600,
+        'appium:wdaLaunchTimeout': 300_000,
+        'appium:simulatorStartupTimeout': 300_000,
+      },
+    },
+  });
+  const session = `/session/${sessionId}`;
+  const mobile = (command, args = {}) =>
+    send('POST', `${session}/execute/sync`, { script: `mobile: ${command}`, args: [args] });
+  await send('POST', `${session}/appium/settings`, {
+    settings: { waitForIdleTimeout: 0, animationCoolOffTimeout: 0 },
+  });
+
+  const finger = (actions) =>
+    send('POST', `${session}/actions`, {
+      actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions }],
+    });
+  const move = (p, duration = 0) => ({
+    type: 'pointerMove',
+    duration,
+    x: Math.round(p.x),
+    y: Math.round(p.y),
+  });
+  const down = { type: 'pointerDown', button: 0 };
+  const up = { type: 'pointerUp', button: 0 };
+  const pause = (duration) => ({ type: 'pause', duration });
+
+  /** Native elements now on the screen: type, name, label, frame. */
+  async function elements() {
+    const xml = await send('GET', `${session}/source`);
+    const found = [...xml.matchAll(/<XCUIElementType(\w+) ([^>]*?)\/?>/g)].map(([, type, text]) => {
+      const attr = Object.fromEntries([...text.matchAll(/(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v]));
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Number(attr[k]));
+      return {
+        type,
+        name: attr.name ?? '',
+        label: attr.label ?? '',
+        visible: attr.visible === 'true',
+        x: x + width / 2,
+        y: y + height / 2,
+        width,
+        height,
+      };
+    });
+    return { xml, found };
+  }
+  const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: 'pipe' });
+
+  return {
+    capabilities,
+    simctl,
+    mobile,
+    elements,
+    tap: (p) => finger([move(p), down, pause(60), up]),
+    /** Several taps in one gesture, as fast as a person types. */
+    taps: (points) => finger(points.flatMap((p) => [move(p), down, pause(50), up, pause(90)])),
+    hold: (p, ms) => finger([move(p), down, pause(ms), up]),
+    drag: (from, to, ms = 350) => finger([move(from), down, pause(30), move(to, ms), up]),
+    /** Waits for a native element whose name or label matches. */
+    async find(pattern, { type, timeout = 10_000 } = {}) {
+      const until = Date.now() + timeout;
+      for (;;) {
+        const { found } = await elements();
+        const hit = found.find(
+          (e) => (pattern.test(e.name) || pattern.test(e.label)) && e.visible && (!type || type.test(e.type)),
+        );
+        if (hit || Date.now() > until) return hit ?? null;
+        await sleep(300);
+      }
+    },
+    screenshot: (file) => simctl('io', udid, 'screenshot', file),
+    /** Films the screen until the returned function is called. */
+    async film(file) {
+      const film = spawn('xcrun', ['simctl', 'io', udid, 'recordVideo', '--codec', 'h264', '--force', file]);
+      const ended = new Promise((r) => film.on('exit', r));
+      await Promise.race([
+        new Promise((r) => film.stderr.on('data', (d) => String(d).includes('Recording started') && r())),
+        sleep(15_000),
+      ]);
+      const started = Date.now();
+      return {
+        started,
+        async stop() {
+          film.kill('SIGINT');
+          await Promise.race([ended, sleep(20_000)]);
+        },
+      };
+    },
+    close: () => send('DELETE', session),
+  };
+}
