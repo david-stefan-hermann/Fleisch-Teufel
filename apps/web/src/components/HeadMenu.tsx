@@ -1,5 +1,6 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { NameDialog } from '@/components/NameDialog';
 import {
   IconAdd,
@@ -90,6 +91,11 @@ interface ActionItem {
   /** Acts at once; the caller writes and toasts (copy `notifyCopied`, delete `notify.undo`). With `link`: runs
    *  as the link's click, before it navigates (the camera warm up of "Essen eintragen"). */
   onSelect?: () => unknown;
+  /**
+   * `onSelect` hands the focus to a field of the page (naming a group): the menu closes first and never takes the focus
+   * back, and all of it happens inside the tap, or iOS leaves the keyboard closed.
+   */
+  toField?: boolean;
   /** Or a page the item opens: a real link (preloaded on intent, like the "+" it replaces in the diary). */
   link?: LinkProps;
   /** Or a dialog the menu opens and controls (save, "Neu analysieren", a `ConfirmDialog` for what has no way back). */
@@ -176,6 +182,7 @@ export function HeadMenu({
   const [openDialog, setOpenDialog] = useState<string | null>(null);
   // Controlled, so a link item closes it at once (the link's own click keeps Radix from doing so).
   const [open, setOpen] = useState(false);
+  const toField = useRef(false);
   const main = orderHeadItems(items);
   const grouped = group ? orderHeadItems(group.items) : [];
   // A key per item by its kind and place among its kind, never by its words: a save item that turns from
@@ -233,7 +240,12 @@ export function HeadMenu({
         disabled={item.disabled || busy}
         onSelect={() => {
           if (item.dialog) setOpenDialog(key);
-          else if (act) void run(async () => void (await act()));
+          else if (item.toField) {
+            toField.current = true;
+            // Closed at once: an open menu keeps the focus inside itself.
+            flushSync(() => setOpen(false));
+            act?.();
+          } else if (act) void run(async () => void (await act()));
         }}
       >
         {Icon && <Icon aria-hidden />}{' '}
@@ -271,7 +283,13 @@ export function HeadMenu({
             )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(e) => {
+            if (toField.current) e.preventDefault();
+            toField.current = false;
+          }}
+        >
           {plain.map(row)}
           {/* The group after the plain items (plan 2026-12-angleichung, E), so a red item of it stays last. */}
           {group && grouped.length > 0 && (

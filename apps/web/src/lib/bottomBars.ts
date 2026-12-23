@@ -1,3 +1,4 @@
+import { isTyping } from '@/lib/keyboard';
 import { layoutHeight, visibleArea } from '@/lib/viewport';
 
 /**
@@ -33,7 +34,8 @@ export function bottomBarsNow(): number {
   const root = document.documentElement;
   const safeBottom = parseFloat(getComputedStyle(root).getPropertyValue('--safe-bottom')) || 0;
   const bars = [...document.querySelectorAll(BOTTOM_BARS)].map((el) => el.getBoundingClientRect());
-  return bottomBarsPx(layoutHeight(), safeBottom, bars, visibleArea());
+  // Without a field in the focus the keyboard is on its way out, which iOS reports only once it is gone.
+  return bottomBarsPx(layoutHeight(), safeBottom, bars, isTyping() ? visibleArea() : undefined);
 }
 
 /** The same from the bottom of the visible area, which menus are placed in (0 outside a browser). */

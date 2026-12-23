@@ -71,7 +71,9 @@ test('scrolling and swiping never lift a row, a tap still opens it', async ({ pa
   }
   await f.up(100, at.y - 240);
   if (test.info().project.name.startsWith('chromium'))
-    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(150);
+    expect(await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop)).toBeGreaterThan(
+      150,
+    );
   await expectNothingLeft(page);
   expect(await orderOf(page)).toEqual(before);
 
@@ -212,26 +214,30 @@ test('a group takes its rows along, several chosen rows go together', async ({ p
 test('near the edge the list scrolls, a cancelled touch leaves nothing behind', async ({ page }) => {
   await openPage(page);
   const before = await orderOf(page);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTo(0, 0));
   const { f, x, y } = await lift(page, row(page, 'e2'), false);
   const bottom = page.viewportSize()!.height - 90;
   await glide(page, f, { x, y }, { x, y: bottom });
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop))
+    .toBeGreaterThan(500);
   await expect(preview(page)).toBeVisible();
   await f.cancel(x, bottom);
   await expectNothingLeft(page);
-  const still = await page.evaluate(() => window.scrollY);
+  const still = await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop);
   await page.waitForTimeout(400);
-  expect(await page.evaluate(() => window.scrollY)).toBe(still);
+  expect(await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop)).toBe(still);
   expect(await orderOf(page)).toEqual(before);
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toHaveCount(0);
   await expect(checked(page)).toHaveCount(0);
 
   // Scrolled and dropped: it lands where the finger is.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTo(0, 0));
   const second = await lift(page, row(page, 'e2'), false);
   await glide(page, second.f, second, { x, y: bottom });
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop))
+    .toBeGreaterThan(500);
   await glide(page, second.f, { x, y: bottom }, { x, y: 330 });
   await second.f.up(x, 330);
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeVisible();

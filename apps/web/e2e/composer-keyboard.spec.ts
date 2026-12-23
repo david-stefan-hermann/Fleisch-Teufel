@@ -1,29 +1,36 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectAtEdges, fakeKeyboard, play, slide, touch, type KeyboardFrame } from './keyboard';
+import { finger, middle } from './finger';
+import {
+  expectHeadStill,
+  expectNoKeyboard,
+  expectOnKeyboard,
+  fakeKeyboard,
+  focusInTap,
+  framesOf,
+  report,
+  setKeyboard,
+  touch,
+  watchFrames,
+  type Phone,
+} from './keyboard';
 import { animationsDone } from './tapTargets';
 
 /**
  * The entry field and the iOS keyboard (`EntryComposer` in `Page followKeyboard`, page `/design/composer`), both
- * engines, three iPhone sizes: in every frame of every movement head and field stand at the edges of what is visible.
+ * engines, three iPhone sizes. The keyboard does what WebKit does on the device (`keyboard.ts`); every drawn frame counts.
  */
 
-// Three rounds of drawing in software WebKit take most of a minute next to other browsers.
+// Drawing in software WebKit takes long next to other browsers.
 test.describe.configure({ mode: 'parallel', timeout: 120_000 });
 
-const PHONES = [
+const PHONES: Phone[] = [
   { width: 375, height: 667, safeTop: 20, safeBottom: 0, keyboard: 260.33 },
   { width: 390, height: 844, safeTop: 47, safeBottom: 34, keyboard: 335.67 },
-  { width: 430, height: 932, safeTop: 59, safeBottom: 34, keyboard: 345.5 },
-] as const;
-type Phone = (typeof PHONES)[number];
-
-/** Longer than `KEYBOARD_SETTLE_MS` (500). */
-const SETTLED_MS = 700;
-
-const CLOSED: KeyboardFrame = { covered: 0, offsetTop: 0 };
+  { width: 430, height: 932, safeTop: 59, safeBottom: 34, keyboard: 403.5 },
+];
 
 async function openPage(page: Page, phone: Phone) {
-  await fakeKeyboard(page);
+  await fakeKeyboard(page, phone.keyboard);
   await page.context().addInitScript(({ safeTop, safeBottom }) => {
     localStorage.setItem('ft.installHintDismissed', '1');
     document.addEventListener('DOMContentLoaded', () => {
@@ -43,123 +50,387 @@ async function openPage(page: Page, phone: Phone) {
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design/composer');
   await expect(page.getByRole('heading', { name: 'Beispielliste' })).toBeVisible();
+  // Typed on the way here: the height of that keyboard is not what this test begins with.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('ft.keyboard.')) localStorage.removeItem(key);
+  });
 }
 
 const field = (page: Page) => page.getByRole('textbox');
-const text = (page: Page, name: string) =>
+const pencil = (page: Page, name: string) =>
   page.getByRole('button', { name: `„${name}“ ändern`, exact: true });
+const arrow = (page: Page) => page.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ });
 const row = (page: Page, id: string) => page.locator(`[data-entry="${id}"]`);
+const scrollTop = (page: Page) => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop);
+const scrollTo = (page: Page, y: number) =>
+  page.evaluate((to) => document.querySelector('[data-page-shell]')!.scrollTo(0, to), y);
 
-/** Taps the field and lets the keyboard slide in; returns its open state. */
-async function openKeyboard(page: Page, phone: Phone, shift = 0): Promise<KeyboardFrame> {
+/** Taps the field and waits for the keyboard. */
+async function openKeyboard(page: Page, phone: Phone) {
   await touch(page, field(page));
   await expect(field(page)).toBeFocused();
-  const open = { covered: phone.keyboard, offsetTop: phone.keyboard * shift };
-  expectAtEdges(await play(page, slide(CLOSED, open)), 'opening');
-  return open;
+  await expectOnKeyboard(page, phone.keyboard);
 }
 
-/** The page scrolls in the next frames after the keyboard or the field moved: the row stands between head and field. */
-async function expectBetweenBars(page: Page, target: Locator) {
-  await expect
-    .poll(() =>
-      target.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const head = document.querySelector('[data-page-head]')!.getBoundingClientRect();
-        const foot = document.querySelector('[data-page-footer]')!.getBoundingClientRect();
-        return r.top >= head.bottom - 1 && r.bottom <= foot.top + 1.5;
-      }),
-    )
-    .toBe(true);
-}
-
-/** Wholly inside what the person sees, and not under the field. */
-async function expectInSight(page: Page, target: Locator) {
-  await expect
-    .poll(() =>
-      target.evaluate((el) => {
-        const vv = window.visualViewport!;
-        const r = el.getBoundingClientRect();
-        return r.height > 0 && r.top >= vv.offsetTop - 1 && r.bottom <= vv.offsetTop + vv.height + 1;
-      }),
-    )
-    .toBe(true);
-}
+/** Between head and field, not under a toast either when `free`. */
+const standsBetweenBars = (target: Locator) =>
+  target.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const head = document.querySelector('[data-page-head]')!.getBoundingClientRect();
+    const foot = document.querySelector('[data-page-footer]')!.getBoundingClientRect();
+    return r.top >= head.bottom - 1 && r.bottom <= foot.top + 1.5;
+  });
 
 for (const phone of PHONES) {
   const size = `${phone.width} x ${phone.height}`;
 
-  for (const [name, shift] of [
-    ['without a shift', 0],
-    ['with half of the shift', 0.5],
-    ['with the full shift', 1],
+  for (const [place, scroll] of [
+    ['at the top', 0],
+    ['scrolled', 700],
+    ['at the end', 1e6],
   ] as const)
-    for (const [place, scroll] of [
-      ['at the top', 0],
-      ['scrolled', 700.5],
-      ['at the end', 1e6],
-    ] as const)
-      test(`${size}: the keyboard opens and closes ${name}, the page ${place}`, async ({ page }) => {
-        await openPage(page, phone);
-        await page.evaluate((y) => window.scrollTo(0, y), scroll);
-        // Three times: nothing adds up from one to the next.
-        for (let round = 1; round <= 3; round++) {
-          const open = await openKeyboard(page, phone, shift);
-          await expect(field(page)).toHaveCount(1);
-          await field(page).evaluate((el) => (el as HTMLElement).blur());
-          expectAtEdges(await play(page, slide(open, CLOSED)), `closing ${round}`);
+    test(`${size}: the keyboard opens and closes, the head never moves, the page ${place}`, async ({
+      page,
+    }) => {
+      await openPage(page, phone);
+      await scrollTo(page, scroll);
+      const before = await scrollTop(page);
+      for (let round = 1; round <= 3; round++) {
+        await watchFrames(page);
+        await openKeyboard(page, phone);
+        await expectHeadStill(page);
+        // From the second time on the room is made before the focus: no frame shows the field anywhere else.
+        if (round > 1) {
+          const places = (await framesOf(page))
+            .filter((s) => s.bottom < phone.height)
+            .map((s) => s.footBottom!);
+          for (const y of places)
+            expect(Math.abs(y - (phone.height - phone.keyboard))).toBeLessThanOrEqual(1);
         }
-        await page.waitForTimeout(SETTLED_MS);
-        expectAtEdges(await play(page, [CLOSED]), 'closed');
-      });
+        expect(await scrollTop(page)).toBeCloseTo(before, 0);
+        // Long enough for the height to be remembered.
+        await page.waitForTimeout(300);
+        await field(page).evaluate((el) => (el as HTMLElement).blur());
+        await expectNoKeyboard(page);
+        await expectHeadStill(page);
+        expect(await scrollTop(page)).toBeCloseTo(before, 0);
+      }
+    });
 
-  test(`${size}: what iOS leaves behind after closing moves nothing (WebKit 297779)`, async ({ page }) => {
+  test(`${size}: what iOS shifts, reports late or never, and leaves behind`, async ({ page }) => {
     await openPage(page, phone);
-    await page.evaluate(() => window.scrollTo(0, 400));
-    for (const stuck of [
-      { covered: 0, offsetTop: 24 },
-      { covered: 24, offsetTop: 0 },
-      { covered: 24, offsetTop: 24 },
-    ]) {
-      const open = await openKeyboard(page, phone, 0.5);
-      await field(page).evaluate((el) => (el as HTMLElement).blur());
-      await play(page, slide(open, stuck));
-      await page.waitForTimeout(SETTLED_MS);
-      const [after] = await play(page, [stuck]);
-      expect(after!.headTop).toBeCloseTo(0, 0);
-      expect(Math.abs(after!.footBottom - phone.height)).toBeLessThanOrEqual(1);
-      // Opening again from there: the values count again from the first frame on.
+    await openKeyboard(page, phone);
+    await page.waitForTimeout(300);
+    await field(page).evaluate((el) => (el as HTMLElement).blur());
+    await expectNoKeyboard(page);
+
+    // A long press focuses without the composer: iOS shifts the page, and it goes back.
+    await field(page).evaluate((el) => (el as HTMLElement).focus());
+    await expectOnKeyboard(page, phone.keyboard);
+    await field(page).evaluate((el) => (el as HTMLElement).blur());
+    await expectNoKeyboard(page);
+
+    // Reported only after the keyboard has long been there: the field stands above it from the first frame.
+    await setKeyboard(page, { late: 1500 });
+    await touch(page, field(page));
+    const off = async () =>
+      Math.abs((await framesOf(page)).at(-1)!.footBottom! - (phone.height - phone.keyboard));
+    await expect.poll(off, { timeout: 1200 }).toBeLessThanOrEqual(1);
+    await expectOnKeyboard(page, phone.keyboard);
+    await field(page).evaluate((el) => (el as HTMLElement).blur());
+
+    // WebKit bug 297779: a rest stays after closing.
+    await setKeyboard(page, { late: 100 });
+    await page.waitForTimeout(1700);
+    await report(page, 24, 24);
+    await expect.poll(async () => (await framesOf(page)).at(-1)!.footBottom).toBeCloseTo(phone.height, 0);
+    expect((await framesOf(page)).at(-1)!.headTop).toBeCloseTo(0, 0);
+    await report(page, 0);
+
+    // A connected keyboard covers nothing: the room goes again.
+    await setKeyboard(page, { height: 0 });
+    await touch(page, field(page));
+    await expectNoKeyboard(page);
+    await expect(field(page)).toBeFocused();
+  });
+
+  test(`${size}: a newer WebKit shrinks the page itself (interactive-widget)`, async ({ page }) => {
+    await openPage(page, phone);
+    await setKeyboard(page, { height: 0 });
+    const left = Math.round(phone.height - phone.keyboard);
+    const foot = async () => (await framesOf(page)).at(-1)!.footBottom;
+    for (let round = 1; round <= 2; round++) {
       await touch(page, field(page));
-      const open2 = { covered: phone.keyboard, offsetTop: phone.keyboard };
-      expectAtEdges(await play(page, slide(stuck, open2).slice(1)), 'opening again');
+      // The second time the room is there before the page shrinks.
+      if (round === 2) await expect.poll(foot, { timeout: 800 }).toBeCloseTo(left, 0);
+      await page.setViewportSize({ width: phone.width, height: left });
+      await expect.poll(foot).toBeCloseTo(left, 0);
+      expect((await framesOf(page)).at(-1)!.headTop).toBeCloseTo(0, 0);
+      await page.waitForTimeout(400);
       await field(page).evaluate((el) => (el as HTMLElement).blur());
-      await play(page, slide(open2, CLOSED));
-      await page.waitForTimeout(SETTLED_MS);
+      await page.setViewportSize({ width: phone.width, height: phone.height });
+      await expectNoKeyboard(page);
     }
   });
 
-  test(`${size}: scrolling, the background and turning the phone with an open keyboard`, async ({ page }) => {
+  test(`${size}: another app and back: field, size and cursor as before`, async ({ page }) => {
     await openPage(page, phone);
-    const open = await openKeyboard(page, phone);
-    // Scrolling moves the page first, then the visible part over it.
-    for (const y of [120.5, 640, 1500, 300]) {
-      await page.evaluate((to) => window.scrollTo(0, to), y);
-      expectAtEdges(await play(page, slide(open, { ...open, offsetTop: 90.4 }, 4)), `scrolled to ${y}`);
-      expectAtEdges(await play(page, slide({ ...open, offsetTop: 90.4 }, open, 4)), 'and back');
-      // The page itself stays where the person scrolled it.
-      expect(Math.abs((await page.evaluate(() => window.scrollY)) - y)).toBeLessThanOrEqual(1);
-    }
-    // Another app and back: the keyboard goes at once and comes again, the field keeps the focus.
-    expectAtEdges(await play(page, [CLOSED, open, CLOSED, ...slide(CLOSED, open)]), 'another app');
-    // On its side and back, the keyboard lower there.
-    await page.setViewportSize({ width: phone.height, height: phone.width });
-    const side = { covered: 162.5, offsetTop: 0 };
-    expectAtEdges(await play(page, [side, side]), 'on its side');
-    await page.setViewportSize({ width: phone.width, height: phone.height });
-    expectAtEdges(await play(page, [open, open]), 'upright again');
+    await openKeyboard(page, phone);
+    await field(page).fill('Kaffee\nMilch\nBrot');
+    await field(page).evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(3, 3));
+    await page.waitForTimeout(300);
+    const box = await field(page).boundingBox();
+    await watchFrames(page);
+    const visibility = (state: string) =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, state);
+    await visibility('hidden');
+    await report(page, 0);
+    await page.waitForTimeout(100);
+    // The cursor is placed anew once the keyboard is back: iOS drew it where the field stood meanwhile.
+    await page.evaluate(() => {
+      const w = window as unknown as { __placed: number };
+      w.__placed = 0;
+      const set = HTMLTextAreaElement.prototype.setSelectionRange;
+      HTMLTextAreaElement.prototype.setSelectionRange = function (...a) {
+        w.__placed++;
+        set.apply(this, a);
+      };
+    });
+    await visibility('visible');
+    await page.waitForTimeout(250);
+    // As the simulator shows it: iOS brings the keyboard back and shifts the page.
+    await report(page, phone.keyboard, 156);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __placed: number }).__placed))
+      .toBeGreaterThan(1);
+    await expectOnKeyboard(page, phone.keyboard);
+    // The shift is taken back; the page never moves itself as well.
+    for (const f of await framesOf(page)) expect(f.headTop).toBeCloseTo(0, 0);
+    expect(await field(page).boundingBox()).toEqual(box);
+    for (const s of await framesOf(page)) expect(s.fieldTop).toBeCloseTo(box!.y, 0);
+    await expect(field(page)).toBeFocused();
+    expect(await field(page).evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(3);
+    await expect(field(page)).toHaveValue('Kaffee\nMilch\nBrot');
   });
 
-  test(`${size}: six lines, two waiting photos, the plus menu and a toast fit above the keyboard`, async ({
+  test(`${size}: a pull downwards ends typing, scrolling and swiping do not`, async ({ page }) => {
+    await openPage(page, phone);
+    await scrollTo(page, 600);
+    await field(page).fill('Entwurf');
+    await openKeyboard(page, phone);
+    const edge = phone.height - phone.keyboard;
+    const foot = (await page.locator('[data-page-footer]').boundingBox())!;
+    const pull = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      const f = await finger(page);
+      await f.down(from.x, from.y);
+      for (let i = 1; i <= 8; i++) {
+        await f.move(from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+        await page.waitForTimeout(16);
+      }
+      // While it scrolls, Chromium hands on a move only every 200 ms.
+      await page.waitForTimeout(220);
+      await f.move(to.x, to.y + Math.sign(to.y - from.y));
+      await f.up(to.x, to.y);
+    };
+    // Up and down inside the list, and along a row.
+    await pull({ x: 150, y: foot.y - 40 }, { x: 150, y: foot.y - 140 });
+    await pull({ x: 150, y: foot.y - 140 }, { x: 150, y: foot.y - 20 });
+    await pull({ x: 250, y: foot.y - 60 }, { x: 150, y: foot.y - 50 });
+    await expect(field(page)).toBeFocused();
+    // Down to the keyboard.
+    await pull({ x: 150, y: foot.y - 100 }, { x: 150, y: edge + 20 });
+    await expect(field(page)).not.toBeFocused();
+    await expectNoKeyboard(page);
+    await expect(field(page)).toHaveValue('Entwurf');
+
+    await openKeyboard(page, phone);
+    const box = await middle(field(page));
+    await pull(box, { x: box.x, y: edge + 20 });
+    await expect(field(page)).not.toBeFocused();
+
+    // A list at its top has nothing to scroll: a shorter pull is enough.
+    await scrollTo(page, 0);
+    await openKeyboard(page, phone);
+    await pull({ x: 150, y: 150 }, { x: 150, y: 230 });
+    await expect(field(page)).not.toBeFocused();
+    await expectNoKeyboard(page);
+  });
+
+  test(`${size}: lines grow the field up to its limit, only the arrow sends, every line an entry`, async ({
+    page,
+  }) => {
+    await openPage(page, phone);
+    await scrollTo(page, 500);
+    await openKeyboard(page, phone);
+    const [plus, text, send] = await Promise.all([
+      page.getByRole('button', { name: 'Hinzufügen' }).boundingBox(),
+      field(page).boundingBox(),
+      arrow(page).boundingBox(),
+    ]);
+    // Beside the field, not in it.
+    expect(plus!.x + plus!.width).toBeLessThanOrEqual(text!.x);
+    expect(text!.x + text!.width).toBeLessThanOrEqual(send!.x);
+    await expect(arrow(page)).toBeDisabled();
+
+    const still = await middle(row(page, 'e14'));
+    let last = text!.height;
+    for (let i = 1; i <= 12; i++) {
+      await page.keyboard.type(`Neu ${i}`);
+      if (i < 12) await page.keyboard.press('Enter');
+      const { height } = (await field(page).boundingBox())!;
+      expect(height).toBeGreaterThanOrEqual(last - 0.5);
+      last = height;
+    }
+    expect(last).toBeGreaterThan(text!.height * 1.8);
+    expect(last).toBeLessThanOrEqual(Math.min(164, (phone.height - phone.keyboard) * 0.28) + 1);
+    expect(await field(page).evaluate((el) => el.scrollHeight > el.clientHeight + 10)).toBe(true);
+    // The list stood still all the while.
+    expect((await middle(row(page, 'e14'))).y).toBeCloseTo(still.y, 0);
+    await expectOnKeyboard(page, phone.keyboard);
+    await expect(pencil(page, 'Neu 1')).toHaveCount(0);
+
+    await touch(page, arrow(page));
+    await expect(field(page)).toBeFocused();
+    await expect(field(page)).toHaveValue('');
+    await expect(pencil(page, 'Neu 1')).toHaveCount(1);
+    await expect(pencil(page, 'Neu 12')).toHaveCount(1);
+    await expect
+      .poll(() => standsBetweenBars(page.locator('li', { has: pencil(page, 'Neu 12') })))
+      .toBe(true);
+  });
+
+  test(`${size}: changing an entry: in sight, still while typing, and the list back where it stood`, async ({
+    page,
+  }) => {
+    await openPage(page, phone);
+    await openKeyboard(page, phone);
+    await field(page).fill('Entwurf');
+    await page.waitForTimeout(300);
+    await field(page).evaluate((el) => (el as HTMLElement).blur());
+    await expectNoKeyboard(page);
+    await scrollTo(page, 333);
+    const top = await scrollTop(page);
+    // The last whole row above the field: the keyboard will cover it.
+    const low = await page.evaluate(() => {
+      const foot = document.querySelector('[data-page-footer]')!.getBoundingClientRect().top;
+      const rows = [...document.querySelectorAll<HTMLElement>('li[data-entry]')];
+      return rows.filter((r) => r.getBoundingClientRect().bottom <= foot).at(-1)!.dataset.entry!;
+    });
+    const button = row(page, low).getByRole('button', { name: /ändern$/ });
+    // A tap on the text changes nothing.
+    await touch(page, row(page, low).getByText(/^Eintrag/));
+    await expect(field(page)).toHaveValue('Entwurf');
+    await expect(field(page)).not.toBeFocused();
+
+    for (const end of ['cancel', 'send'] as const) {
+      await watchFrames(page);
+      await touch(page, button);
+      expect(await focusInTap(page)).toBe('TEXTAREA');
+      await expectOnKeyboard(page, phone.keyboard);
+      await expectHeadStill(page);
+      expect(await standsBetweenBars(row(page, low))).toBe(true);
+      const at = (await middle(row(page, low))).y;
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Zeile zwei');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Zeile drei');
+      expect((await middle(row(page, low))).y).toBeCloseTo(at, 0);
+      if (end === 'cancel') await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
+      else await touch(page, arrow(page));
+      await expectNoKeyboard(page);
+      await expect(field(page)).not.toBeFocused();
+      expect(await scrollTop(page), end).toBeCloseTo(top, 0);
+      await expect(field(page)).toHaveValue('Entwurf');
+      await expect(pencil(page, 'Zeile zwei')).toHaveCount(end === 'send' ? 1 : 0);
+    }
+    const order = await page.evaluate(
+      (id) =>
+        [...document.querySelector(`[data-entry="${id}"]`)!.parentElement!.children]
+          .slice(
+            [...document.querySelector(`[data-entry="${id}"]`)!.parentElement!.children].findIndex(
+              (e) => (e as HTMLElement).dataset.entry === id,
+            ),
+          )
+          .slice(1, 3)
+          .map((e) => e.querySelector('button[aria-label$="ändern"]')!.getAttribute('aria-label')),
+      low,
+    );
+    expect(order).toEqual(['„Zeile zwei“ ändern', '„Zeile drei“ ändern']);
+  });
+
+  test(`${size}: from one change to the next, a group and the list itself, the keyboard as before`, async ({
+    page,
+  }) => {
+    await openPage(page, phone);
+    await openKeyboard(page, phone);
+    await page.waitForTimeout(300);
+    // Open before: it stays open afterwards.
+    await touch(page, pencil(page, 'Eintrag 2'));
+    await page.keyboard.type('00');
+    await touch(page, pencil(page, 'Eintrag 3'));
+    await expect(field(page)).toHaveValue('Eintrag 3');
+    await expect(pencil(page, 'Eintrag 200')).toHaveCount(1);
+    await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
+    await expect(field(page)).toBeFocused();
+    await expectOnKeyboard(page, phone.keyboard);
+
+    // Names have one line: the return key does nothing.
+    await touch(page, pencil(page, 'Beispielliste'));
+    await page.keyboard.type(' zwei');
+    await page.keyboard.press('Enter');
+    await expect(field(page)).toHaveValue('Beispielliste zwei');
+    await touch(page, arrow(page));
+    await expect(page.getByRole('heading', { name: 'Beispielliste zwei' })).toBeVisible();
+    const group = row(page, 'g1');
+    await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await touch(page, pencil(page, 'Kühlregal'));
+    await page.keyboard.type(' links');
+    await touch(page, arrow(page));
+    await expect(page.getByRole('heading', { name: 'Kühlregal links' })).toBeVisible();
+    await expectOnKeyboard(page, phone.keyboard);
+  });
+
+  test(`${size}: "Gruppieren" leads right into the field, inside the tap`, async ({ page }) => {
+    await openPage(page, phone);
+    await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
+    await touch(page, page.getByRole('menuitem', { name: 'Auswählen', exact: true }));
+    await expect(page.locator('[data-page-footer]')).toHaveCount(0);
+    await touch(page, row(page, 'e1'));
+    await touch(page, row(page, 'e3'));
+    const chosen = page.getByRole('checkbox', { checked: true, name: /auswählen$/ });
+    const newGroup = async () => {
+      await touch(page, page.getByRole('button', { name: 'Aktionen für die Auswahl' }));
+      await touch(page, page.getByRole('menuitem', { name: 'Gruppieren', exact: true }));
+      expect(await focusInTap(page)).toBe('TEXTAREA');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      // What closes behind the menu takes the focus back from nobody.
+      await page.waitForTimeout(400);
+      await expect(field(page)).toBeFocused();
+      await expect(field(page)).toHaveAttribute('placeholder', 'Neue Gruppe');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expectOnKeyboard(page, phone.keyboard);
+    };
+    await newGroup();
+    await expect(chosen).toHaveCount(2);
+    // The X leads back into the selection and makes nothing.
+    await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
+    await expect(field(page)).toHaveCount(0);
+    await expectNoKeyboard(page);
+    await expect(chosen).toHaveCount(2);
+    await newGroup();
+    await page.keyboard.type('Obst');
+    await touch(page, arrow(page));
+    await expect(page.getByRole('heading', { name: 'Obst' })).toBeVisible();
+    await expect(field(page)).not.toBeFocused();
+    await expectNoKeyboard(page);
+    await expect(field(page)).toHaveAttribute('placeholder', 'Neuer Eintrag');
+  });
+
+  test(`${size}: a toast lies 12 px above the field, with six lines and photos too, and without a keyboard`, async ({
     page,
   }) => {
     await openPage(page, phone);
@@ -169,171 +440,81 @@ for (const phone of PHONES) {
       await expect(page.getByRole('menu')).toHaveCount(0);
     }
     await expect(page.getByRole('button', { name: /^Foto \d entfernen$/ })).toHaveCount(2);
-    await field(page).fill('Milch\n\n\n\n\nBrot');
-    // A row swiped away (with the mouse, WebKit takes no touch moves), then the field: the toast is still there.
-    const entry = (await row(page, 'e2').boundingBox())!;
-    const y = entry.y + entry.height / 2;
-    await page.mouse.move(250, y);
-    await page.mouse.down();
-    await page.mouse.move(120, y, { steps: 6 });
-    await page.mouse.up();
-    await touch(page, page.getByRole('button', { name: '„Eintrag 2“ löschen' }));
+    await touch(page, page.getByRole('button', { name: 'Hinzufügen' }));
+    await touch(page, page.getByRole('menuitem', { name: 'Dateien' }));
     const toast = page.locator('[data-sonner-toast]');
+    const gap = () =>
+      toast.evaluate(
+        (el) =>
+          document.querySelector('[data-page-footer]')!.getBoundingClientRect().top -
+          el.getBoundingClientRect().bottom,
+      );
     await expect(toast).toBeVisible();
-    const open = await openKeyboard(page, phone);
-    expectAtEdges(await play(page, [open, open]), 'six lines');
     await animationsDone(page, '[data-sonner-toaster]');
-    await expectInSight(page, toast);
-    await expect
-      .poll(() =>
-        toast.evaluate(
-          (el) =>
-            el.getBoundingClientRect().bottom <=
-            document.querySelector('[data-page-footer]')!.getBoundingClientRect().top,
-        ),
-      )
-      .toBe(true);
-    await touch(page, toast.getByRole('button', { name: 'Rückgängig' }));
-    await expect(text(page, 'Eintrag 2')).toHaveCount(1);
-
-    // The menu opens above the plus while the keyboard is still there; it takes the focus, the keyboard goes and
-    // the menu follows the field down.
+    await expect.poll(gap).toBeCloseTo(12, 0);
+    await openKeyboard(page, phone);
+    await field(page).fill('1\n2\n3\n4\n5\n6\n7');
+    await expectOnKeyboard(page, phone.keyboard);
     await touch(page, page.getByRole('button', { name: 'Hinzufügen' }));
     await expect(page.getByRole('menu')).toBeVisible();
     await animationsDone(page, '[role=menu]');
-    await expectInSight(page, page.getByRole('menu'));
-    await play(page, slide(open, CLOSED));
-    await page.waitForTimeout(SETTLED_MS);
-    expectAtEdges(await play(page, [CLOSED]), 'closed by the menu');
-    await expectInSight(page, page.getByRole('menu'));
     await touch(page, page.getByRole('menuitem', { name: 'Dateien' }));
-
-    await touch(page, page.getByRole('button', { name: 'Foto 1 entfernen' }));
-    await expect(page.getByRole('button', { name: /^Foto \d entfernen$/ })).toHaveCount(1);
-  });
-
-  test(`${size}: writing and changing entries keeps the keyboard and shows the entry`, async ({ page }) => {
-    await openPage(page, phone);
-    await page.evaluate(() => window.scrollTo(0, 500));
-    const open = await openKeyboard(page, phone);
-    const same = await field(page).elementHandle();
-    const stillFocused = () => same!.evaluate((el) => el.isConnected && document.activeElement === el);
-
-    // Three with Enter, three with the arrow.
-    for (let i = 1; i <= 6; i++) {
-      await page.keyboard.type(`Neu ${i}`);
-      if (i <= 3) await page.keyboard.press('Enter');
-      else await touch(page, page.getByRole('button', { name: 'Eintrag anlegen' }));
-      expect(await stillFocused(), `after ${i}`).toBe(true);
-      await expect(field(page)).toHaveValue('');
-      await expectBetweenBars(page, page.locator('li', { has: text(page, `Neu ${i}`) }));
-    }
-    expectAtEdges(await play(page, [open]), 'after writing');
-
-    // A draft waits while an entry is changed; a tap on another one saves the first.
-    await page.keyboard.type('Entwurf');
-    await touch(page, text(page, 'Neu 5'));
-    expect(await page.evaluate(() => (window as unknown as { __focusInTap: string }).__focusInTap)).toBe(
-      'TEXTAREA',
-    );
-    await expect(field(page)).toHaveValue('Neu 5');
-    await page.keyboard.type('00 g');
-    await touch(page, text(page, 'Neu 4'));
-    expect(await stillFocused()).toBe(true);
-    await expect(text(page, 'Neu 500 g')).toHaveCount(1);
-    await expect(field(page)).toHaveValue('Neu 4');
-    await expect(field(page)).toHaveCount(1);
-    await expectBetweenBars(page, page.locator('li', { has: text(page, 'Neu 4') }));
-    await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
-    expect(await stillFocused()).toBe(true);
-    await expect(field(page)).toHaveValue('Entwurf');
-  });
-
-  test(`${size}: a tap on an entry low on the page, then a group's name, brings both into sight`, async ({
-    page,
-  }) => {
-    await openPage(page, phone);
-    // The last entry above the field: the keyboard will cover it.
-    const low = await page.evaluate(() => {
-      const foot = document.querySelector('[data-page-footer]')!.getBoundingClientRect().top;
-      const rows = [...document.querySelectorAll<HTMLElement>('li[data-entry]')];
-      return rows.filter((r) => r.getBoundingClientRect().bottom <= foot).at(-1)!.dataset.entry!;
-    });
-    await touch(page, row(page, low).getByRole('button').first());
-    expect(await page.evaluate(() => (window as unknown as { __focusInTap: string }).__focusInTap)).toBe(
-      'TEXTAREA',
-    );
-    const open = { covered: phone.keyboard, offsetTop: 0 };
-    expectAtEdges(await play(page, slide(CLOSED, open)), 'opening for an entry');
-    await expectBetweenBars(page, row(page, low));
-
-    const group = page.locator('[data-entry="g1"]');
-    await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await page.evaluate(() => window.scrollBy(0, 120));
-    await touch(page, text(page, 'Kühlregal'));
-    await expect(field(page)).toHaveValue('Kühlregal');
-    await expect(field(page)).toBeFocused();
-    await expectBetweenBars(page, group);
-    await page.keyboard.type(' links');
-    await page.keyboard.press('Enter');
-    await expect(text(page, 'Kühlregal links')).toBeVisible();
-    await expect(field(page)).toBeFocused();
-  });
-
-  test(`${size}: a new group from the selection gets its name in the field, inside the tap`, async ({
-    page,
-  }) => {
-    await openPage(page, phone);
-    await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
-    await touch(page, page.getByRole('menuitem', { name: 'Auswählen', exact: true }));
-    await expect(field(page)).toHaveCount(0);
-    await expect(page.locator('[data-page-footer]')).toHaveCount(0);
-    const newGroup = async () => {
-      await touch(page, page.getByRole('button', { name: 'Aktionen für die Auswahl' }));
-      await touch(page, page.getByRole('menuitem', { name: 'Gruppieren', exact: true }));
-      const dialog = page.getByRole('dialog', { name: 'Gruppieren' });
-      await expect(dialog).toBeVisible();
-      await animationsDone(page, '[role=dialog]');
-      await touch(page, dialog.getByRole('button', { name: 'Neue Gruppe' }));
-      expect(await page.evaluate(() => (window as unknown as { __focusInTap: string }).__focusInTap)).toBe(
-        'TEXTAREA',
-      );
-      await expect(dialog).toHaveCount(0);
-      await page.waitForTimeout(300);
-      await expect(field(page)).toBeFocused();
-      await expect(field(page)).toHaveAttribute('placeholder', 'Neue Gruppe');
-    };
-    await touch(page, row(page, 'e1'));
-    await touch(page, row(page, 'e3'));
-    await newGroup();
-    const open = { covered: phone.keyboard, offsetTop: 0 };
-    expectAtEdges(await play(page, slide(CLOSED, open)), 'opening for a group');
-    await expect(page.getByRole('checkbox', { checked: true, name: /auswählen$/ })).toHaveCount(2);
-
-    // The X leads back into the selection and makes nothing.
-    await touch(page, page.getByRole('button', { name: 'Bearbeiten abbrechen' }));
-    await page.evaluate(() =>
-      (window as unknown as { __keyboard: { set: (f: object) => void } }).__keyboard.set({
-        covered: 0,
-        offsetTop: 0,
-      }),
-    );
-    await expect(field(page)).toHaveCount(0);
-    await expect(page.getByRole('checkbox', { checked: true, name: /auswählen$/ })).toHaveCount(2);
-    await newGroup();
-    await play(page, slide(CLOSED, open));
-    await page.keyboard.type('Obst');
-    await page.keyboard.press('Enter');
-    await expect(text(page, 'Obst')).toBeVisible();
-    await expect(field(page)).toBeFocused();
-    await expect(field(page)).toHaveAttribute('placeholder', 'Neuer Eintrag');
+    await openKeyboard(page, phone);
+    const front = page.locator('[data-sonner-toast][data-front="true"]');
+    await expect
+      .poll(() =>
+        front.evaluate(
+          (el) =>
+            document.querySelector('[data-page-footer]')!.getBoundingClientRect().top -
+            el.getBoundingClientRect().bottom,
+        ),
+      )
+      .toBeCloseTo(12, 0);
   });
 }
+
+test('turning the phone with an open keyboard', async ({ page }) => {
+  const phone = PHONES[1]!;
+  await openPage(page, phone);
+  await openKeyboard(page, phone);
+  await page.setViewportSize({ width: phone.height, height: phone.width });
+  await report(page, 200.5);
+  await expectOnKeyboard(page, 200.5);
+  await page.setViewportSize({ width: phone.width, height: phone.height });
+  await report(page, phone.keyboard);
+  await expectOnKeyboard(page, phone.keyboard);
+});
+
+test('nothing on the page can be marked but the text in the field, and a selection starts without marked text', async ({
+  page,
+}) => {
+  await openPage(page, PHONES[1]!);
+  const marked = await page.evaluate(() => {
+    const style = (el: Element) => {
+      const s = getComputedStyle(el) as CSSStyleDeclaration & { webkitUserSelect?: string };
+      return s.webkitUserSelect || s.userSelect;
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll('[data-page-shell], [data-page-shell] *'))
+      if (!el.matches('[data-composer-field]') && style(el) !== 'none') out.push(el.outerHTML.slice(0, 80));
+    return { out, field: style(document.querySelector('[data-composer-field]')!) };
+  });
+  expect(marked).toEqual({ out: [], field: 'text' });
+  await page.evaluate(() => {
+    const words = document.createElement('p');
+    words.textContent = 'markiert';
+    document.body.append(words);
+    getSelection()!.selectAllChildren(words);
+  });
+  await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
+  await touch(page, page.getByRole('menuitem', { name: 'Auswählen', exact: true }));
+  await expect.poll(() => page.evaluate(() => String(getSelection()))).toBe('');
+});
 
 test('lines: one above and below every entry, never two side by side at the top and the end', async ({
   page,
 }) => {
-  await openPage(page, PHONES[1]);
+  await openPage(page, PHONES[1]!);
   // The lines near the head (a row half under it may stand anywhere once the page is scrolled) or near the footer.
   const lines = (near: 'head' | 'foot') =>
     page.evaluate((side) => {
@@ -351,7 +532,7 @@ test('lines: one above and below every entry, never two side by side at the top 
       return seen.slice(1).flatMap((y, i) => (y - seen[i]! > 0.5 && y - seen[i]! < 12 ? [[seen[i], y]] : []));
     }, near);
   expect(await lines('head')).toEqual([]);
-  await page.evaluate(() => window.scrollTo(0, 1e6));
+  await page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTo(0, 1e6));
   expect(await lines('foot')).toEqual([]);
   // The last row's line is the footer's.
   const gap = await page.evaluate(
@@ -362,10 +543,10 @@ test('lines: one above and below every entry, never two side by side at the top 
   expect(Math.abs(gap)).toBeLessThanOrEqual(0.5);
 });
 
-test('the head of a group: its press area reaches from line to line, name and menu are their own', async ({
+test('the head of a group: its press area reaches from line to line, pencil and menu are their own', async ({
   page,
 }) => {
-  await openPage(page, PHONES[1]);
+  await openPage(page, PHONES[1]!);
   const head = page.locator('[data-entry="g1"]');
   await head.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const area = await head.evaluate((el) => {

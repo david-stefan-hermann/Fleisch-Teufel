@@ -26,6 +26,7 @@ function Host({
         label="Neuer Eintrag"
         placeholder="Neuer Eintrag"
         onSubmit={() => {}}
+        submitLabel="Eintrag anlegen"
         canSubmit={value.trim() !== ''}
         {...props}
         value={value}
@@ -38,29 +39,43 @@ function Host({
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Neuer Eintrag' });
 
 describe('EntryComposer', () => {
-  it('Enter and the arrow send, the text stays the owner’s business', () => {
+  it('only the arrow sends, the text stays the owner’s business; Enter breaks the line', () => {
     const onSubmit = vi.fn();
     render(<Host start="Milch" onSubmit={onSubmit} />);
-    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field().getAttribute('enterkeyhint')).toBe('enter');
     fireEvent.click(screen.getByRole('button', { name: 'Eintrag anlegen' }));
-    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(onSubmit).toHaveBeenCalledOnce();
     expect(field().value).toBe('Milch');
   });
 
-  it('Shift and Enter break the line, Enter of an input method only confirms its word', () => {
+  it('a name has one line: Enter does nothing', () => {
     const onSubmit = vi.fn();
-    render(<Host start="Milch" onSubmit={onSubmit} />);
-    expect(fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true })).toBe(true);
-    expect(fireEvent.keyDown(field(), { key: 'Enter', keyCode: 229 })).toBe(true);
-    expect(fireEvent.keyDown(field(), { key: 'Enter', isComposing: true })).toBe(true);
+    render(<Host start="Obst" singleLine onSubmit={onSubmit} />);
+    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('nothing to send: Enter does nothing and breaks no line', () => {
-    const onSubmit = vi.fn();
-    render(<Host onSubmit={onSubmit} />);
-    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
-    expect(onSubmit).not.toHaveBeenCalled();
+  it('nothing to send: the arrow keeps its place, disabled', () => {
+    render(<Host />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Eintrag anlegen' }).disabled).toBe(true);
+  });
+
+  it('the tap that opens the keyboard is answered here, without scrolling; every later one is the system’s', () => {
+    render(<Host start="Milch" />);
+    const focus = vi.spyOn(field(), 'focus');
+    const tap = (dy = 0) => {
+      fireEvent.touchStart(field(), { touches: [{ clientX: 50, clientY: 50 }] });
+      return fireEvent.touchEnd(field(), { changedTouches: [{ clientX: 50, clientY: 50 + dy }] });
+    };
+    // A scroll that began on the field.
+    expect(tap(30)).toBe(true);
+    expect(focus).not.toHaveBeenCalled();
+    expect(tap()).toBe(false);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(field());
+    expect(tap()).toBe(true);
   });
 
   it('while something is changed the plus is an X and the arrow saves', () => {
@@ -69,7 +84,7 @@ describe('EntryComposer', () => {
     const { rerender } = render(<Host start="Eiklar" menu={menu} />);
     expect(screen.getByRole('button', { name: 'Hinzufügen' })).toBeTruthy();
     const same = field();
-    rerender(<Host start="Eiklar" menu={menu} onCancel={onCancel} />);
+    rerender(<Host start="Eiklar" menu={menu} onCancel={onCancel} submitLabel="Speichern" />);
     expect(screen.queryByRole('button', { name: 'Hinzufügen' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Speichern' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten abbrechen' }));
@@ -79,7 +94,7 @@ describe('EntryComposer', () => {
   });
 
   it('a press on arrow or X keeps the focus in the field, without taking the click away', () => {
-    render(<Host start="Milch" onCancel={() => {}} />);
+    render(<Host start="Milch" onCancel={() => {}} submitLabel="Speichern" />);
     for (const name of ['Speichern', 'Bearbeiten abbrechen']) {
       const button = screen.getByRole('button', { name });
       const mouse = createEvent.mouseDown(button);

@@ -17,6 +17,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { isWritingEntry, subscribeTyping } from '@/lib/keyboard';
 import { isComposingKey } from '@/lib/keys';
 import { BOTTOM_BARS } from '@/lib/notify';
 import type { AssistantController } from './controller';
@@ -179,7 +180,9 @@ export function AssistantButton({
     gap: AVOID_GAP,
   });
   // No free spot: at rest the button stays away, a running utterance keeps it where it can be reached.
-  const hidden = placed === null && state.phase === 'idle' && !drag;
+  // Nor beside the entry field of a list and its keyboard, also where it would find a free spot.
+  const writing = useSyncExternalStore(subscribeTyping, isWritingEntry);
+  const hidden = (placed === null || writing) && state.phase === 'idle' && !drag;
   let y = placed ?? clamp(pos.y, m.minY, Math.max(m.minY, m.maxY));
   // Text mode: the button is "Senden" right above the keyboard.
   if (typing) y = m.top + m.height - S - 12;

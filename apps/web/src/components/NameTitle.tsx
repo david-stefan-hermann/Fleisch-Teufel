@@ -11,7 +11,7 @@ import { InlineTarget } from '@/components/tappable';
  * `empty` ("Neues Meal") and a tap names it. `open` and `onOpenChange` let the page open the dialog
  * itself: a "Speichern" of a new record without a name asks first, the dialog then reads `asking` ("Meal
  * speichern", the words of a dialog that keeps something for reuse) as its title and action, and the page
- * saves in `onRename`. A tap on the title always reads "Umbenennen". `onList` as in `RecordTitle`.
+ * saves in `onRename`. A tap on the title always reads "Umbenennen".
  */
 export function NameTitle({
   name,
@@ -22,7 +22,6 @@ export function NameTitle({
   onOpenChange,
   asking = null,
   placeholder,
-  onList,
 }: {
   name: string;
   /** The title of a new record without a name: "Neues Meal", "Neues Training". */
@@ -34,8 +33,6 @@ export function NameTitle({
   /** Set while the page's "Speichern" asks for the name: the dialog's title and action ("Meal speichern"). */
   asking?: string | null;
   placeholder?: string;
-  /** Above a list on the page ground instead of a card. */
-  onList?: boolean;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
@@ -47,7 +44,6 @@ export function NameTitle({
   return (
     <>
       <RecordTitle
-        onList={onList}
         name={
           <InlineTarget
             inTitle

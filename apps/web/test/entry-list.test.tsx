@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckItemRow } from '@/components/CheckItemRow';
 import { HeadMenu, orderHeadItems } from '@/components/HeadMenu';
@@ -16,16 +16,16 @@ afterEach(cleanup);
 const none = () => {};
 
 describe('CheckItemRow', () => {
-  it('the circle ticks off, the text opens, and neither is inside the other', () => {
+  it('the circle ticks off, only the pencil changes, and no control is inside another', () => {
     const onDone = vi.fn();
-    const onOpen = vi.fn();
+    const onEdit = vi.fn();
     const { container } = render(
       <ItemList onPage lines="all">
         <CheckItemRow
           text="Eiklar"
           done={false}
           onDone={onDone}
-          onOpen={onOpen}
+          onEdit={onEdit}
           leading={<button type="button">Foto</button>}
         />
       </ItemList>,
@@ -33,13 +33,14 @@ describe('CheckItemRow', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '„Eiklar“ erledigt' }));
     expect(onDone).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole('button', { name: 'Foto' }));
-    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Eiklar'));
+    expect(onEdit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '„Eiklar“ ändern' }));
-    expect(onOpen).toHaveBeenCalledOnce();
+    expect(onEdit).toHaveBeenCalledOnce();
     expect(container.querySelector('button button')).toBeNull();
   });
 
-  it('while selecting the circle is gone and the row chooses, its photo does not', () => {
+  it('while selecting circle and pencil are gone and the row chooses, its photo does not', () => {
     const onCheck = vi.fn();
     render(
       <ItemList>
@@ -47,13 +48,14 @@ describe('CheckItemRow', () => {
           text="Eiklar"
           done
           onDone={none}
-          onOpen={none}
+          onEdit={none}
           leading={<button type="button">Foto</button>}
           select={{ active: true, checked: false, onCheck, label: '„Eiklar“ auswählen' }}
         />
       </ItemList>,
     );
     expect(screen.queryByRole('checkbox', { name: '„Eiklar“ erledigt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '„Eiklar“ ändern' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Foto' }));
     expect(onCheck).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Eiklar'));
@@ -77,11 +79,11 @@ describe('ItemList lines', () => {
 });
 
 describe('SectionToggle onPage', () => {
-  it('name, menu and switch are three targets beside each other, the heading names the group', () => {
-    const onName = vi.fn();
+  it('pencil, menu and switch are three targets beside each other, the heading names the group', () => {
+    const onEdit = vi.fn();
     const { container } = render(
       <Collapsible defaultOpen>
-        <SectionToggle onPage count={2} onName={onName} action={<button type="button">Menü</button>}>
+        <SectionToggle onPage count={2} onEdit={onEdit} action={<button type="button">Menü</button>}>
           Kühlregal
         </SectionToggle>
         <CollapsibleContent>Inhalt</CollapsibleContent>
@@ -90,7 +92,7 @@ describe('SectionToggle onPage', () => {
     expect(container.querySelector('button button, h2 h2')).toBeNull();
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Kühlregal');
     fireEvent.click(screen.getByRole('button', { name: '„Kühlregal“ ändern' }));
-    expect(onName).toHaveBeenCalledOnce();
+    expect(onEdit).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Menü' }));
     const toggle = screen.getByRole('button', { name: 'Kühlregal, 2' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -122,6 +124,31 @@ describe('HeadMenu for a selection', () => {
     const item = within(await openMenu(document.body, 'Aktionen')).getByRole('menuitem');
     expect(item.getAttribute('aria-disabled')).toBe('true');
     expect(within(item).getByText('Offline')).toBeTruthy();
+  });
+
+  it('an item that leads to a field closes the menu first and leaves the focus there', async () => {
+    render(
+      <>
+        <HeadMenu
+          label="Aktionen"
+          items={[
+            {
+              kind: 'arrange',
+              label: 'Gruppieren',
+              toField: true,
+              onSelect: () => screen.getByRole('textbox', { hidden: true }).focus(),
+            },
+          ]}
+        />
+        <textarea aria-label="Feld" />
+      </>,
+    );
+    fireEvent.click(within(await openMenu(document.body, 'Aktionen')).getByRole('menuitem'));
+    // In the same event: iOS opens the keyboard only inside the tap.
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
   });
 
   it('the X beside it is no action of the head', () => {

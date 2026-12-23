@@ -68,6 +68,7 @@ const FIELDS: Record<string, ReactElement> = {
       onChange={none}
       onSubmit={none}
       canSubmit={false}
+      submitLabel="Eintrag anlegen"
     />
   ),
 };

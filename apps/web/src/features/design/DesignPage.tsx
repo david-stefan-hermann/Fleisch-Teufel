@@ -24,6 +24,7 @@ import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { CheckItemRow } from '@/components/CheckItemRow';
+import { EditButton } from '@/components/EditButton';
 import { EntryComposer } from '@/components/EntryComposer';
 import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
@@ -444,7 +445,7 @@ function EntryListPieces() {
       text={text}
       done={done.includes(text)}
       onDone={(on) => setDone((all) => (on ? [...all, text] : all.filter((t) => t !== text)))}
-      onOpen={() => setChanged(text)}
+      onEdit={() => setChanged(text)}
       editing={editing}
       onDelete={() => notify.undo(`„${text}“ gelöscht`, () => {})}
     />
@@ -452,10 +453,14 @@ function EntryListPieces() {
   return (
     <Section title="Liste zum Abhaken">
       <Piece
-        name='RecordTitle onList, ItemList lines="all", CheckItemRow, SectionToggle onPage'
-        use="Einträge auf dem Seitengrund: Kreis hakt ab, Text antippen ändert ihn, „editing“ markiert; Gruppenkopf klappt, Name und ⋯ für sich"
+        name='RecordTitle onList, ItemList lines="all", CheckItemRow, SectionToggle onPage, EditButton'
+        use="Einträge auf dem Seitengrund: Kreis hakt ab, der Stift ändert, „editing“ markiert; Gruppenkopf klappt, Stift und ⋯ für sich"
       >
-        <RecordTitle onList name="Wocheneinkauf" />
+        <RecordTitle
+          onList
+          name="Wocheneinkauf"
+          action={<EditButton name="Wocheneinkauf" onClick={() => setChanged('Wocheneinkauf')} />}
+        />
         <ItemList onPage lines="all" label="Beispiel Abhaken">
           {row('Hähnchenbrust, die große Packung, wenn sie im Angebot ist')}
           {row('Bananen')}
@@ -464,7 +469,7 @@ function EntryListPieces() {
           <SectionToggle
             onPage
             count={2}
-            onName={() => setChanged('Kühlregal')}
+            onEdit={() => setChanged('Kühlregal')}
             editing={changed === 'Kühlregal'}
             action={
               <HeadMenu
@@ -492,12 +497,13 @@ function EntryListPieces() {
       </Piece>
       <Piece
         name='EntryComposer, PhotoStrip tone="composer"'
-        use="das Feld im Fuß einer Seite mit followKeyboard: Enter oder Pfeil legt an, Wartendes über dem Text; beim Ändern wird das Plus zum X"
+        use="das Feld im Fuß einer Seite mit followKeyboard: jede Zeile ein Eintrag, nur der Pfeil sendet, Wartendes über dem Text; beim Ändern wird das Plus zum X"
       >
         <div className="grid gap-4">
           <EntryComposer
             label="Neuer Eintrag"
             placeholder="Neuer Eintrag"
+            submitLabel="Eintrag anlegen"
             value={value}
             onChange={setValue}
             onSubmit={() => {
@@ -520,6 +526,7 @@ function EntryListPieces() {
           <EntryComposer
             label="Eintrag ändern"
             placeholder="Eintrag ändern"
+            submitLabel="Speichern"
             value={changed}
             onChange={setChanged}
             onSubmit={() => notify.success('Gespeichert')}
@@ -607,7 +614,7 @@ function SortPieces() {
                       text={text}
                       done={false}
                       onDone={() => {}}
-                      onOpen={() => {}}
+                      onEdit={() => {}}
                       leading={
                         text === 'Kaffee' && (
                           <PhotoThumbsToggle

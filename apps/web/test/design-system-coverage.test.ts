@@ -40,6 +40,8 @@ const NOT_IN_GALLERY: Record<string, string> = {
   AppIcon: 'drawn by the install Banner',
   ScanFoodIcon: 'drawn by the food tile of the AddSheet',
   Wheel: 'only inside AmountEditor',
+  ComposerField: 'the editable element inside EntryComposer',
+  PageShell: 'the scrolling box of Page followKeyboard (/design/composer)',
   DragStateProvider: 'hands the state of a drag to the rows, draws nothing',
 };
 

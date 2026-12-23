@@ -26,7 +26,7 @@ export interface StripPhoto {
  *
  * `tone="onPhoto"`: the photos taken so far over a camera picture (the photo sheet): only the 64 px
  * thumbnails with a white rim, each with its X; no large photo, no "+" (the camera bar adds). Its
- * place over the picture is `className`. `tone="composer"`: the same small thumbnails (56 px) on the ground of
+ * place over the picture is `className`. `tone="composer"`: the same small thumbnails (56 px) above the field of
  * an `EntryComposer`, waiting to be sent.
  */
 export function PhotoStrip(props: {
@@ -170,7 +170,7 @@ function RemoveX({ index, rim, onClick }: { index: number; rim: string; onClick:
 
 const SMALL_TONE = {
   onPhoto: { size: 'size-16', photo: 'border-2 border-on-photo shadow-lg', rim: 'border-on-photo' },
-  composer: { size: 'size-14', photo: 'border border-border/70', rim: 'border-card' },
+  composer: { size: 'size-14', photo: 'border border-border/70', rim: 'border-background' },
 } as const;
 
 /** Only the thumbnails, each with its X: over a camera picture, or waiting in an `EntryComposer`. */

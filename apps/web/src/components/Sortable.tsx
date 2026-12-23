@@ -55,6 +55,7 @@ import {
 } from 'react';
 import { notify } from '@/lib/notify';
 import { errorMessage } from '@/lib/api';
+import { clearTextSelection } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 import { HOLD_SLOP_PX, swallowClick } from '@/components/hold';
 import { namesHeld } from '@/components/MarqueeText';
@@ -539,6 +540,7 @@ export function SortableList({
     const id = String(active.id);
     const { lifted, photo } = (active.data.current ?? {}) as Partial<DragPhotoData> & { lifted?: ReactNode };
     travelled.current = false;
+    clearTextSelection();
     const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
     view.current = {
       top: rect('[data-page-head]')?.bottom ?? 0,

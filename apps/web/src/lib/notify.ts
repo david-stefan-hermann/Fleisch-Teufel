@@ -49,7 +49,7 @@ let placing = false;
 /**
  * Keeps `--toast-bottom` up to date from the first toast on: once at once (the toast appears in the
  * right place), then on every change of the page (another route, a footer that comes or goes or grows with
- * its text), of the window and of the keyboard (`useVisualViewport` writes its variables on `<html>`), at most
+ * its text), of the window and of the keyboard (`lib/keyboard.ts` writes its variables on `<html>`), at most
  * once a frame.
  */
 function watchBottom() {
@@ -57,9 +57,13 @@ function watchBottom() {
   if (placing || typeof window === 'undefined') return;
   placing = true;
   let frame = 0;
+  let settle: ReturnType<typeof setTimeout> | undefined;
   const bump = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(placeToasts);
+    // The bars slide and iOS reports its last step late: once more when all of it has come to rest.
+    clearTimeout(settle);
+    settle = setTimeout(placeToasts, 300);
   };
   window.addEventListener('resize', bump);
   window.visualViewport?.addEventListener('resize', bump);

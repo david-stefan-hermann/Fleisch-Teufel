@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import type { EntryComposerHandle } from '@/components/EntryComposer';
+
+/** What is being changed (`id` null: the name of something new) and its text so far. */
+export interface ComposerChange<K extends string> {
+  kind: K;
+  id: string | null;
+  text: string;
+}
+
+const isSame = <K extends string>(a: ComposerChange<K> | null, kind: K, id: string | null) =>
+  a !== null && a.kind === kind && a.id === id;
+
+/**
+ * Changing something of the page in its one `EntryComposer`: an entry, the name of a group or a list. `open` brings a text
+ * into the field and the focus with it, inside the tap (iOS opens the keyboard only then); the composer may appear with
+ * it. `save` writes a change: `finish` (the arrow) calls it, so does opening another one and leaving the page; only
+ * `cancel` (the X) drops it. Afterwards the keyboard is as it was before: closed when `open` opened it.
+ * The functions are stable while `save` is.
+ */
+export function useComposerChange<K extends string>(
+  composer: RefObject<EntryComposerHandle | null>,
+  save: (change: ComposerChange<K>) => void,
+) {
+  const [change, setChange] = useState<ComposerChange<K> | null>(null);
+  /** For the stable functions, written with every `put`. */
+  const latest = useRef<ComposerChange<K> | null>(null);
+  const wasTyping = useRef(false);
+
+  const put = useCallback((next: ComposerChange<K> | null) => {
+    latest.current = next;
+    setChange(next);
+  }, []);
+  const store = useCallback(() => {
+    if (latest.current) save(latest.current);
+  }, [save]);
+
+  // Leaving the page keeps what was typed into a change.
+  useEffect(() => store, [store]);
+
+  const open = useCallback(
+    (kind: K, id: string | null, text: string) => {
+      if (!isSame(latest.current, kind, id)) {
+        if (!latest.current) wasTyping.current = composer.current?.isFocused() ?? false;
+        store();
+        flushSync(() => put({ kind, id, text }));
+      }
+      composer.current?.focus();
+    },
+    [composer, store, put],
+  );
+  const setText = useCallback(
+    (text: string) => {
+      if (latest.current) put({ ...latest.current, text });
+    },
+    [put],
+  );
+  const cancel = useCallback(() => {
+    if (!latest.current) return;
+    if (!wasTyping.current) composer.current?.blur();
+    put(null);
+  }, [composer, put]);
+  const finish = useCallback(() => {
+    store();
+    cancel();
+  }, [store, cancel]);
+  /** What is being changed is deleted. */
+  const forget = useCallback(
+    (ids: readonly string[]) => {
+      const id = latest.current?.id;
+      if (id && ids.includes(id)) cancel();
+    },
+    [cancel],
+  );
+  return { change, open, setText, cancel, finish, forget };
+}

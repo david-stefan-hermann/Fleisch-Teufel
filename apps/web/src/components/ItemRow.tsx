@@ -327,11 +327,18 @@ export function ItemRow({
           trailing ? 'pr-2' : 'pr-4',
           selecting && 'cursor-pointer',
           marked && 'bg-accent',
+          editing && editingClass,
           className,
         )}
         onClick={onRowClick}
       >
         {check}
+        {/* A 48 px control (a photo) hangs into the padding like `leading`: the row keeps its 56 px. */}
+        {leadingAction && (
+          <span data-row-leading="" className="-my-1 flex shrink-0 items-center">
+            {leadingAction}
+          </span>
+        )}
         {body}
         {/* The action hangs into the row's 8 px padding, as it does beside a link or button (where it
             stands outside the padded element): a 44 px button keeps both kinds of rows at 56 px. */}

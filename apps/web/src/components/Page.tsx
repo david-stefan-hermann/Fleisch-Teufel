@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { MarqueeText } from '@/components/MarqueeText';
 import { PageFooter } from '@/components/PageFooter';
+import { PageShell } from '@/components/PageShell';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { goBackOr } from '@/lib/history';
@@ -38,8 +39,8 @@ interface PageProps {
   /** A page for a wide screen (the history view on a computer): header and content up to `max-w-7xl`. */
   wide?: boolean;
   /**
-   * A page with a text field in its `footer` (`EntryComposer`): head and footer stay at the edges of the visible
-   * area while the iOS keyboard is open (`useVisualViewport`), and the list ends directly at the footer.
+   * A page with a text field in its `footer` (`EntryComposer`): it scrolls inside a box of its own (`PageShell`) that
+   * ends at the iOS keyboard, so its head never moves, and the list ends directly at the footer.
    */
   followKeyboard?: boolean;
 }
@@ -80,17 +81,17 @@ export function Page({
     // Only this app's history counts: a deep link in a tab with other pages must not leave the app.
     goBackOr(router.history, 1, () => void router.navigate({ to: typeof back === 'string' ? back : '/' }));
   };
-  return (
+  const page = (
     // `relative` without a z-index: no stacking context, or everything in the page (also the diary's
     // DragOverlay) would sit under the tab bar.
-    <div className="relative flex min-h-dvh flex-col">
+    <div className={cn('relative flex flex-col', followKeyboard ? 'min-h-full' : 'min-h-dvh')}>
       {pattern && <div ref={patternRef} aria-hidden className="page-pattern" />}
       <header
         ref={headerRef}
         data-page-head=""
         className={cn(
-          'sticky z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70',
-          followKeyboard ? 'top-(--kb-top,0px)' : 'top-0',
+          // Nothing in a head is selected: a press near it would open the text menu of iOS over it.
+          'sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md select-none [-webkit-touch-callout:none] supports-[backdrop-filter]:bg-background/70',
         )}
       >
         <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
@@ -144,10 +145,7 @@ export function Page({
           'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
           width,
           footer
-            ? followKeyboard
-              ? // What the raised footer covers at the end of the page: the last row can still be scrolled above it.
-                'pb-(--kb-bottom,0px)'
-              : 'pb-4'
+            ? !followKeyboard && 'pb-4'
             : withTabBar
               ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+1.5rem)]'
               : 'pb-[calc(var(--safe-bottom)+1.5rem)]',
@@ -159,6 +157,7 @@ export function Page({
       {footer && <PageFooter followKeyboard={followKeyboard}>{footer}</PageFooter>}
     </div>
   );
+  return followKeyboard ? <PageShell>{page}</PageShell> : page;
 }
 
 const SectionTitled = createContext(false);

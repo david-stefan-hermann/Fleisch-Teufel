@@ -1,133 +1,221 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * The iOS keyboard, which no Playwright browser has: a script puts an own `window.visualViewport` in place before
- * the app loads and plays what iOS reports, frame by frame and in fractions of a pixel. The layout viewport stays as it
- * is, as on the iPhone, so everything `sticky` and `fixed` is placed by the real engine.
+ * The iOS keyboard, which no Playwright browser has: a script puts an own `window.visualViewport` in place before the
+ * app loads and does what WebKit does on an iPhone (`WKWebViewIOS.mm`, `WKContentViewInteraction.mm`; compared with the
+ * simulator, `docs/plans/2026-12-einkaufsliste.md`):
+ *
+ * - The layout viewport stays as it is, so everything `sticky` and `fixed` is placed by the real engine.
+ * - A field that gets the focus by a tap, or by `focus()` without `preventScroll`, is scrolled to the middle of what the
+ *   keyboard leaves, the page with it (`offsetTop`), before any event says that a keyboard is there.
+ * - `resize` and `scroll` come `late`, or never (a connected keyboard has none to report: `height` 0).
+ * - `window.scrollTo(0, 0)` takes the shift back.
+ *
+ * Every drawn frame is measured, so a jump of one frame shows.
  */
 
-/** One state of the visual viewport: how much the keyboard covers and how far the page is shifted under it. */
-export interface KeyboardFrame {
-  /** Pixels the keyboard covers. */
-  covered: number;
-  offsetTop: number;
+export interface Phone {
+  width: number;
+  height: number;
+  safeTop: number;
+  safeBottom: number;
+  /** What the keyboard covers with its bar; iOS reports fractions. */
+  keyboard: number;
 }
 
-/** What the page looks like in one frame, in the coordinates of the layout viewport. */
+/** What one drawn frame looks like, from the top of the layout viewport. */
 export interface Seen {
+  /** The visible part. */
   top: number;
   bottom: number;
   headTop: number;
   headBottom: number;
-  footTop: number;
-  footBottom: number;
-  fieldTop: number;
-  fieldBottom: number;
-  sideways: number;
+  footTop: number | null;
+  footBottom: number | null;
+  fieldTop: number | null;
+  fieldBottom: number | null;
+  scrolled: number;
 }
 
 interface FakeKeyboard {
-  set: (frame: KeyboardFrame) => void;
+  options: { height: number; late: number };
+  /** Sets what is reported at once (the app in the background, rotation). */
+  set: (covered: number, offsetTop?: number) => void;
+  frames: Seen[];
 }
+type KeyboardWindow = Window & { __keyboard: FakeKeyboard; __focusInTap: string };
 
-export async function fakeKeyboard(page: Page) {
-  await page.context().addInitScript(() => {
-    const state = { covered: 0, offsetTop: 0 };
-    class FakeViewport extends EventTarget {
-      readonly scale = 1;
-      readonly offsetLeft = 0;
-      get width() {
-        return document.documentElement.clientWidth;
+export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
+  await page.context().addInitScript(
+    (options) => {
+      const w = window as unknown as KeyboardWindow;
+      const state = { covered: 0, offsetTop: 0 };
+      class FakeViewport extends EventTarget {
+        readonly scale = 1;
+        readonly offsetLeft = 0;
+        get width() {
+          return document.documentElement.clientWidth;
+        }
+        get height() {
+          return document.documentElement.clientHeight - state.covered;
+        }
+        get offsetTop() {
+          return state.offsetTop;
+        }
+        get pageTop() {
+          return window.scrollY + state.offsetTop;
+        }
+        get pageLeft() {
+          return window.scrollX;
+        }
       }
-      get height() {
-        return document.documentElement.clientHeight - state.covered;
-      }
-      get offsetTop() {
-        return state.offsetTop;
-      }
-      get pageTop() {
-        return window.scrollY + state.offsetTop;
-      }
-      get pageLeft() {
-        return window.scrollX;
-      }
-    }
-    const viewport = new FakeViewport();
-    Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => viewport });
-    (window as unknown as { __keyboard: FakeKeyboard }).__keyboard = {
-      set(next) {
-        const resized = next.covered !== state.covered;
-        const shifted = next.offsetTop !== state.offsetTop;
-        Object.assign(state, next);
+      const viewport = new FakeViewport();
+      Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => viewport });
+      const set = (covered: number, offsetTop = 0) => {
+        const resized = covered !== state.covered;
+        const shifted = offsetTop !== state.offsetTop;
+        Object.assign(state, { covered, offsetTop });
         if (resized) viewport.dispatchEvent(new Event('resize'));
         if (shifted) viewport.dispatchEvent(new Event('scroll'));
-      },
-    };
-    // Which element has the focus once every handler of a click has run: iOS opens the keyboard only for a
-    // focus set inside the touch.
-    window.addEventListener('click', () => {
-      (window as unknown as { __focusInTap: string }).__focusInTap = document.activeElement?.tagName ?? '';
-    });
-  });
-}
+      };
+      const keyboard: FakeKeyboard = { options, set, frames: [] };
+      w.__keyboard = keyboard;
 
-/**
- * Plays the frames and returns what stood where in each. All in one task: the app moves its bars inside the events and
- * reading a box lays the page out, while a drawn frame takes software WebKit up to a second under load, and a keyboard
- * that stands still that long has come to rest for the app (`KEYBOARD_SETTLE_MS`).
- */
-export function play(page: Page, frames: KeyboardFrame[]): Promise<Seen[]> {
-  return page.evaluate(async (list) => {
-    const { __keyboard } = window as unknown as { __keyboard: FakeKeyboard };
-    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const out: Seen[] = [];
-    for (const frame of list) {
-      __keyboard.set(frame);
-      const vv = window.visualViewport!;
-      const [head, foot, field] = [
-        box('[data-page-head]'),
-        box('[data-page-footer]'),
-        box('main ~ * textarea'),
-      ];
-      out.push({
-        top: vv.offsetTop,
-        bottom: vv.offsetTop + vv.height,
-        headTop: head.top,
-        headBottom: head.bottom,
-        footTop: foot.top,
-        footBottom: foot.bottom,
-        fieldTop: field.top,
-        fieldBottom: field.bottom,
-        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      const scrollTo = window.scrollTo.bind(window) as (...a: unknown[]) => void;
+      window.scrollTo = ((...a: unknown[]) => {
+        scrollTo(...a);
+        if (a[0] === 0 && a[1] === 0 && state.offsetTop > 0) setTimeout(() => set(state.covered, 0), 16);
+      }) as typeof window.scrollTo;
+
+      let gentle = false;
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (o?: FocusOptions) {
+        gentle = o?.preventScroll === true;
+        try {
+          focus.call(this, o);
+        } finally {
+          gentle = false;
+        }
+      };
+      let timer: ReturnType<typeof setTimeout>;
+      document.addEventListener('focusin', (e) => {
+        if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return;
+        clearTimeout(timer);
+        const { height, late } = keyboard.options;
+        if (height === 0) return;
+        if (!gentle) {
+          const box = e.target.getBoundingClientRect();
+          const middle = (document.documentElement.clientHeight - height) / 2;
+          state.offsetTop = Math.max(0, Math.min(height, box.top + box.height / 2 - middle));
+        }
+        timer = setTimeout(() => {
+          // The shift shows first and is only now reported.
+          const { offsetTop } = state;
+          set(height, offsetTop);
+          if (offsetTop > 0) viewport.dispatchEvent(new Event('scroll'));
+        }, late);
       });
-    }
-    await new Promise((r) => requestAnimationFrame(r));
-    return out;
-  }, frames);
+      document.addEventListener('focusout', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const el = document.activeElement;
+          if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)) set(0);
+        }, keyboard.options.late);
+      });
+
+      // Which element has the focus once every handler of a tap has run: iOS opens the keyboard only for a focus set
+      // inside the touch.
+      for (const type of ['click', 'touchend'])
+        window.addEventListener(type, () => (w.__focusInTap = document.activeElement?.tagName ?? ''));
+
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+      const watch = () => {
+        const head = box('[data-page-head]');
+        const foot = box('[data-page-footer]');
+        const field = box('[data-composer-field]');
+        if (head)
+          keyboard.frames.push({
+            top: state.offsetTop,
+            bottom: state.offsetTop + viewport.height,
+            headTop: head.top,
+            headBottom: head.bottom,
+            footTop: foot?.top ?? null,
+            footBottom: foot?.bottom ?? null,
+            fieldTop: field?.top ?? null,
+            fieldBottom: field?.bottom ?? null,
+            scrolled: document.querySelector('[data-page-shell]')?.scrollTop ?? 0,
+          });
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    },
+    { height, late },
+  );
 }
 
-/** The keyboard sliding from one state to the other in fractional steps (iOS: about 250 ms). */
-export function slide(from: KeyboardFrame, to: KeyboardFrame, steps = 9): KeyboardFrame[] {
-  return Array.from({ length: steps }, (_, i) => {
-    // Eased like the keyboard, never a whole number on the way.
-    const f = i === steps - 1 ? 1 : Math.sin(((i + 1) / steps) * (Math.PI / 2));
-    const covered = from.covered + (to.covered - from.covered) * f;
-    // On the way the visible part never leaves the layout viewport (only a value left behind does).
-    const offsetTop = from.offsetTop + (to.offsetTop - from.offsetTop) * f;
-    return { covered, offsetTop: i === steps - 1 ? offsetTop : Math.min(covered, offsetTop) };
-  });
+/** Changes the keyboard from here on (another height, a connected one: 0, events later). */
+export const setKeyboard = (page: Page, options: Partial<FakeKeyboard['options']>) =>
+  page.evaluate((o) => Object.assign((window as unknown as KeyboardWindow).__keyboard.options, o), options);
+
+/** What iOS reports from now on, at once. */
+export const report = (page: Page, covered: number, offsetTop = 0) =>
+  page.evaluate(
+    ([c, o]) => (window as unknown as KeyboardWindow).__keyboard.set(c!, o),
+    [covered, offsetTop],
+  );
+
+/** Forgets the frames so far. */
+export const watchFrames = (page: Page) =>
+  page.evaluate(() => void ((window as unknown as KeyboardWindow).__keyboard.frames = []));
+
+export const framesOf = (page: Page): Promise<Seen[]> =>
+  page.evaluate(() => (window as unknown as KeyboardWindow).__keyboard.frames);
+
+/** The element that had the focus when the handlers of the last tap were done. */
+export const focusInTap = (page: Page) =>
+  page.evaluate(() => (window as unknown as KeyboardWindow).__focusInTap);
+
+/** The keyboard is open and the page has come to rest: the foot stands on it, the field is whole, the head in place. */
+export async function expectOnKeyboard(page: Page, covered: number) {
+  await expect
+    .poll(async () => {
+      const s = (await framesOf(page)).at(-1);
+      if (!s) return 'nothing drawn';
+      const height = await page.evaluate(() => document.documentElement.clientHeight);
+      if (Math.abs(s.bottom - (height - covered)) > 1)
+        return `the keyboard is not there: ${JSON.stringify(s)}`;
+      const good =
+        Math.abs(s.top) <= 1 &&
+        Math.abs(s.headTop) <= 1 &&
+        Math.abs(s.footBottom! - s.bottom) <= 1 &&
+        s.fieldTop! >= s.headBottom - 1 &&
+        s.fieldBottom! <= s.bottom + 1;
+      return good ? 'good' : JSON.stringify(s);
+    })
+    .toBe('good');
 }
 
-/** Head and foot stand at the edges of the visible area, the field is whole between them, nothing scrolls sideways. */
-export function expectAtEdges(seen: Seen[], what: string) {
-  seen.forEach((s, i) => {
-    const at = `${what}, frame ${i + 1} of ${seen.length}: ${JSON.stringify(s)}`;
-    expect(Math.abs(s.headTop - s.top), `head at the top, ${at}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(s.footBottom - s.bottom), `foot at the bottom, ${at}`).toBeLessThanOrEqual(1);
-    expect(s.fieldTop, `field below the head, ${at}`).toBeGreaterThanOrEqual(s.headBottom - 1);
-    expect(s.fieldBottom, `field above the keyboard, ${at}`).toBeLessThanOrEqual(s.bottom + 1);
-    expect(s.sideways, `nothing scrolls sideways, ${at}`).toBeLessThanOrEqual(0);
-  });
+/** The keyboard is gone: the foot stands at the bottom of the screen. */
+export async function expectNoKeyboard(page: Page) {
+  await expect
+    .poll(async () => {
+      const s = (await framesOf(page)).at(-1)!;
+      const height = await page.evaluate(() => document.documentElement.clientHeight);
+      const atBottom = (y: number | null) => y === null || Math.abs(y - height) <= 1;
+      return s.top === 0 && atBottom(s.bottom) && atBottom(s.footBottom) ? 'good' : JSON.stringify(s);
+    })
+    .toBe('good');
+}
+
+/** The head was where it belongs in every frame since `watchFrames`: it is what the person sees jump first. */
+export async function expectHeadStill(page: Page) {
+  const frames = await framesOf(page);
+  expect(frames.length).toBeGreaterThan(0);
+  for (const [i, s] of frames.entries()) {
+    const at = `frame ${i + 1} of ${frames.length}: ${JSON.stringify(s)}`;
+    expect(Math.abs(s.headTop - s.top), `the head stands still, ${at}`).toBeLessThanOrEqual(1);
+    expect(s.top, `nothing is shifted, ${at}`).toBe(0);
+  }
 }
 
 /**

@@ -1,4 +1,14 @@
-import { useId, useImperativeHandle, useRef, type ComponentProps, type MouseEvent, type Ref } from 'react';
+import {
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  type ComponentProps,
+  type MouseEvent,
+  type Ref,
+  type TouchEvent,
+} from 'react';
+import { ComposerField, type ComposerFieldHandle } from '@/components/ComposerField';
 import { IconAdd, IconClose, IconSend, type IconType } from '@/components/icons';
 import { PhotoStrip, type StripPhoto } from '@/components/PhotoStrip';
 import { Button } from '@/components/ui/button';
@@ -9,16 +19,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { isComposingKey } from '@/lib/keys';
-import { cn } from '@/lib/utils';
+import { closeKeyboard, expectKeyboard, onKeyboardRest } from '@/lib/keyboard';
 
 export interface EntryComposerHandle {
   /**
    * Focuses the field with the cursor at the end of its text. iOS opens the keyboard only inside the touch
-   * itself: set the text with `flushSync`, then call this in the same handler.
+   * itself: set the text with `flushSync`, then call this in the same handler (`useComposerChange` does both).
    */
   focus: () => void;
+  /** Ends typing: the keyboard goes. */
+  blur: () => void;
+  isFocused: () => boolean;
 }
 
 export interface EntryComposerProps {
@@ -31,12 +42,16 @@ export interface EntryComposerProps {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  /** Enter or the arrow. The composer never clears by itself; the owner sets `value`. */
+  /** The arrow, the only way to send. The composer never clears by itself; the owner sets `value`. */
   onSubmit: () => void;
   canSubmit: boolean;
-  /** The most characters the thing being changed can hold; none for new entries (a paste of many lines). */
+  /** The arrow's name: "Eintrag anlegen", "Speichern". */
+  submitLabel: string;
+  /** A name (a group, a list): it has one line, so the return key does nothing. */
+  singleLine?: boolean;
+  /** The most characters a name can hold; none for entries (every line is one). */
   maxLength?: number;
-  /** Something existing is being changed: the plus becomes the X. */
+  /** Something existing is being changed or named: the X stands in the place of the plus. */
   onCancel?: () => void;
   /** The photos waiting to be sent, above the text. */
   photos?: StripPhoto[];
@@ -45,9 +60,9 @@ export interface EntryComposerProps {
   menu?: { label: string; icon: IconType; onSelect: () => void }[];
 }
 
-/** A round button at an end of the field, 40 px to see in the 44 px of the line. */
-const RoundButton = ({ className, ...props }: ComponentProps<typeof Button>) => (
-  <Button size="icon" className={cn('m-0.5 rounded-full', className)} {...props} />
+/** A round button beside the field, 40 px to see in the 44 px of its line. */
+const RoundButton = (props: ComponentProps<typeof Button>) => (
+  <Button size="icon" className="mb-0.5 rounded-full" {...props} />
 );
 
 /**
@@ -56,12 +71,20 @@ const RoundButton = ({ className, ...props }: ComponentProps<typeof Button>) => 
  */
 const keepFocus = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
 
+/** A finger that moved further or rested longer is no tap. */
+const TAP_PX = 10;
+const TAP_MS = 400;
+
 /**
- * The field at the foot of a list page that writes entries, like the one of a messenger: it goes into the
- * `footer` of a `Page followKeyboard`, so it stands on the keyboard. One field for everything the page writes
- * (a new entry, changing one, the name of a group): it stays the same element, so the keyboard stays open.
- * It grows with its text to about six lines (less above a keyboard on a small phone). Enter sends, Shift and
- * Enter break the line.
+ * The field at the foot of a page that writes its texts, like the one of a messenger: it goes into the `footer` of a
+ * `Page followKeyboard`, so it stands on the keyboard. One field for everything the page writes (new entries, changing
+ * one, the name of a group or a list): it stays the same element, so the keyboard stays open. The plus (or the X) and
+ * the arrow stand beside it. The return key breaks the line, only the arrow sends; the field grows with its lines to
+ * about six (less above a keyboard on a small phone), then it scrolls.
+ *
+ * iOS scrolls a field that is tapped to the middle of the screen, the head of the page with it. So the tap that opens the
+ * keyboard is answered here: first the page makes room (`expectKeyboard`), then the field, already in its place, gets the
+ * focus without scrolling. Once it has the focus every touch is the system's own (cursor, selection, menu).
  */
 export function EntryComposer({
   ref,
@@ -71,6 +94,8 @@ export function EntryComposer({
   onChange,
   onSubmit,
   canSubmit,
+  submitLabel,
+  singleLine = false,
   maxLength,
   onCancel,
   photos = [],
@@ -78,20 +103,40 @@ export function EntryComposer({
   menu = [],
 }: EntryComposerProps) {
   const id = useId();
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<ComposerFieldHandle>(null);
+  const press = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  const focus = () => {
+    expectKeyboard();
+    field.current?.focus();
+  };
+  const isFocused = () => field.current?.isFocused() ?? false;
   useImperativeHandle(ref, () => ({
-    focus() {
-      const el = field.current;
-      if (!el) return;
-      el.focus({ preventScroll: true });
-      el.setSelectionRange(el.value.length, el.value.length);
+    focus,
+    isFocused,
+    blur: () => {
+      if (isFocused()) closeKeyboard();
     },
   }));
-  const send = () => {
-    if (canSubmit) onSubmit();
+
+  // The keyboard came or came back with the app, and the field moved under its cursor.
+  useEffect(() => onKeyboardRest(() => field.current?.redrawCursor()), []);
+  // The field goes with the keyboard open (a selection starts): nothing tells the page otherwise.
+  useEffect(() => () => closeKeyboard(), []);
+
+  const onTouchEnd = (e: TouchEvent) => {
+    const start = press.current;
+    press.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t || isFocused() || !e.cancelable) return;
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > TAP_PX || e.timeStamp - start.at > TAP_MS)
+      return;
+    e.preventDefault();
+    focus();
   };
+
   return (
-    <div className="min-w-0 rounded-lg border border-input bg-card has-[textarea:focus-visible]:border-focus-ring has-[textarea:focus-visible]:ring-[3px] has-[textarea:focus-visible]:ring-focus-ring">
+    <div className="min-w-0">
       <Label htmlFor={id} className="sr-only">
         {label}
       </Label>
@@ -101,9 +146,9 @@ export function EntryComposer({
         alt="Fotos"
         max={photos.length}
         onRemove={onRemovePhoto}
-        className="pl-3"
+        className="-mt-3 pb-2"
       />
-      <div className="flex items-end gap-0.5 p-0.5">
+      <div className="flex items-end gap-2">
         {onCancel ? (
           <RoundButton variant="ghost" aria-label="Bearbeiten abbrechen" onClick={onCancel} {...keepFocus}>
             <IconClose className="size-5" aria-hidden />
@@ -126,36 +171,21 @@ export function EntryComposer({
             </DropdownMenu>
           )
         )}
-        <Textarea
+        <ComposerField
           ref={field}
           id={id}
-          autoGrow
-          rows={1}
           value={value}
+          onChange={onChange}
           placeholder={placeholder}
-          autoComplete="off"
+          singleLine={singleLine}
           maxLength={maxLength}
-          enterKeyHint="send"
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || e.shiftKey) return;
-            // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) sends nothing.
-            if (isComposingKey(e)) return;
-            e.preventDefault();
-            send();
+          onTouchStart={(e) => {
+            const t = e.touches[0]!;
+            press.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
           }}
-          // The box around it carries border, ground and focus ring. About six lines, less where a keyboard
-          // leaves little room (`--vvh`), so a toast still fits above.
-          className="max-h-[min(10.25rem,calc(var(--vvh,100dvh)*0.28))] min-h-11 resize-none border-0 bg-transparent px-2 py-2.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+          onTouchEnd={onTouchEnd}
         />
-        {/* It keeps its place while there is nothing to send, so the text never wraps anew when it appears. */}
-        <RoundButton
-          aria-label={onCancel ? 'Speichern' : 'Eintrag anlegen'}
-          disabled={!canSubmit}
-          onClick={send}
-          className={canSubmit || onCancel ? undefined : 'invisible'}
-          {...keepFocus}
-        >
+        <RoundButton aria-label={submitLabel} disabled={!canSubmit} onClick={onSubmit} {...keepFocus}>
           <IconSend className="size-5" aria-hidden />
         </RoundButton>
       </div>

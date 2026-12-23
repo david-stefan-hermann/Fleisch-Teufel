@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { clearTextSelection } from '@/lib/keyboard';
 
 /**
  * The selection of a list page: whether it is on and the ids chosen. `ItemRow select` draws the rows,
@@ -8,7 +9,11 @@ import { useCallback, useState } from 'react';
 export function useSelection() {
   const [active, setActive] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
-  const start = useCallback(() => setActive(true), []);
+  const start = useCallback(() => {
+    // The press that starts it must not leave marked text with the menu of iOS over the page.
+    clearTextSelection();
+    setActive(true);
+  }, []);
   const end = useCallback(() => {
     setActive(false);
     setChosen(new Set());

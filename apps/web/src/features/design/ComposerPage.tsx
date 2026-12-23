@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { CheckItemRow } from '@/components/CheckItemRow';
+import { EditButton } from '@/components/EditButton';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
-import { HeadMenu, type HeadMenuDialogState } from '@/components/HeadMenu';
+import { HeadMenu } from '@/components/HeadMenu';
 import { IconFile, IconLibrary, IconSelect, IconUngroup } from '@/components/icons';
-import { ItemList, ItemRow } from '@/components/ItemRow';
+import { ItemList } from '@/components/ItemRow';
 import { Page } from '@/components/Page';
 import type { StripPhoto } from '@/components/PhotoStrip';
 import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
@@ -15,7 +15,7 @@ import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable
 import type { SortSection } from '@/components/sortOrder';
 import { SectionToggle, TextLink } from '@/components/tappable';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
 import { notify } from '@/lib/notify';
@@ -34,9 +34,8 @@ interface Group {
   name: string;
 }
 
-/** What the one field writes. */
-type Field =
-  { for: 'new' } | { for: 'entry'; id: string } | { for: 'group'; id: string } | { for: 'newGroup' };
+/** What the one field changes; without a change it writes new entries. */
+type Change = 'entry' | 'group' | 'list' | 'newGroup';
 
 const GROUPS: Group[] = [
   { id: 'g1', name: 'Kühlregal' },
@@ -53,11 +52,13 @@ const ENTRIES: Entry[] = Array.from({ length: 40 }, (_, i) => ({
   photos: i === 3 ? ['p1', 'p2', 'p3'] : i === 5 ? ['p4'] : [],
 }));
 const WORDS = {
-  new: 'Neuer Eintrag',
   entry: 'Eintrag ändern',
   group: 'Gruppe ändern',
+  list: 'Liste ändern',
   newGroup: 'Neue Gruppe',
 } as const;
+
+const linesOf = (text: string) => text.split('\n').flatMap((line) => (line.trim() ? [line.trim()] : []));
 
 const oneLine = (text: string) =>
   text
@@ -67,8 +68,8 @@ const oneLine = (text: string) =>
 
 /**
  * The page of the gallery (`/design/composer`) where the entry field is at home: `Page followKeyboard` with
- * `EntryComposer`, a long list of `CheckItemRow`s, two groups, changing an entry and a group's name, a selection and a
- * new group from it, waiting photos and a toast, dragging (`SortableList`) and the photos of an entry. Everything lives
+ * `EntryComposer`, a long list of `CheckItemRow`s, two groups, changing an entry, a group's name and the list's
+ * (`useComposerChange`), a selection and a new group from it, waiting photos and a toast, dragging (`SortableList`) and the photos of an entry. Everything lives
  * in memory. The keyboard tests (`e2e/composer-keyboard.spec.ts`), the touch tests (`e2e/sortable-touch.spec.ts`) and
  * the check on the iPhone run here.
  */
@@ -76,10 +77,9 @@ export function ComposerPage() {
   const [entries, setEntries] = useState(ENTRIES);
   const [groups, setGroups] = useState(GROUPS);
   const [photos, setPhotos] = useState<StripPhoto[]>([]);
-  const [field, setField] = useState<Field>({ for: 'new' });
+  const [title, setTitle] = useState('Beispielliste');
   // The text of a new entry waits here while the field changes something else.
   const [draft, setDraft] = useState('');
-  const [change, setChange] = useState('');
   const [last, setLast] = useState<string | null>(null);
   const composer = useRef<EntryComposerHandle>(null);
   const count = useRef(0);
@@ -92,60 +92,57 @@ export function ComposerPage() {
   const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
   const entryOf = (photo: string) => entries.find((e) => e.photos.includes(photo));
   const pickedPhotos = [...picking.chosen].filter((p) => entryOf(p));
-  const target = field.for === 'entry' || field.for === 'group' ? field.id : null;
-  useKeepVisible(target ?? last);
 
-  const newId = (kind: string) => `${kind}-new-${++count.current}`;
+  const newId = useCallback((kind: string) => `${kind}-new-${++count.current}`, []);
 
-  /** Writes what the field holds; an empty text changes nothing. */
-  function save() {
-    const text = oneLine(change);
-    if (!text) return;
-    if (field.for === 'entry') setEntries((all) => all.map((e) => (e.id === field.id ? { ...e, text } : e)));
-    if (field.for === 'group')
-      setGroups((all) => all.map((g) => (g.id === field.id ? { ...g, name: text } : g)));
+  /** Writes a change; an empty text changes nothing, every further line of an entry is a new one behind it. */
+  const save = useCallback(
+    ({ kind, id, text }: ComposerChange<Change>) => {
+      const [first, ...more] = kind === 'entry' ? linesOf(text) : [oneLine(text)];
+      if (!first || id === null) return;
+      if (kind === 'list') setTitle(first);
+      if (kind === 'group') setGroups((all) => all.map((g) => (g.id === id ? { ...g, name: first } : g)));
+      if (kind !== 'entry') return;
+      const added = more.map((line) => ({ id: newId('entry'), text: line }));
+      setEntries((all) =>
+        all.flatMap((e) =>
+          e.id === id
+            ? [
+                { ...e, text: first },
+                ...added.map((a) => ({ ...a, group: e.group, done: false, photos: [] })),
+              ]
+            : [e],
+        ),
+      );
+    },
+    [newId],
+  );
+  const { change, open: edit, setText, cancel, finish } = useComposerChange<Change>(composer, save);
+  const target = change?.id ?? null;
+  useKeepVisible({ editing: change?.kind === 'list' ? null : target, added: last });
+
+  function add() {
+    const texts = linesOf(draft);
+    const added = (texts.length > 0 ? texts : ['Fotos']).map((text) => ({
+      id: newId('entry'),
+      text,
+      group: null,
+      done: false,
+      photos: [],
+    }));
+    setEntries((all) => [...all, ...added]);
+    setLast(added.at(-1)!.id);
+    setDraft('');
+    setPhotos([]);
   }
 
-  /** Brings a text into the field, inside the tap: iOS opens the keyboard only then. */
-  function edit(next: Field, text: string) {
-    flushSync(() => {
-      save();
-      setField(next);
-      setChange(text);
-    });
-    composer.current?.focus();
-  }
-
-  function submit() {
-    if (field.for === 'new') {
-      const texts = draft.split('\n').flatMap((line) => (line.trim() ? [line.trim()] : []));
-      const added = (texts.length > 0 ? texts : ['Fotos']).map((text) => ({
-        id: newId('entry'),
-        text,
-        group: null,
-        done: false,
-        photos: [],
-      }));
-      setEntries((all) => [...all, ...added]);
-      setLast(added.at(-1)!.id);
-      setDraft('');
-      setPhotos([]);
-      return;
-    }
-    if (field.for === 'newGroup') {
-      const id = newId('group');
-      setGroups((all) => [...all, { id, name: oneLine(change) }]);
-      const ids = new Set(chosen.map((e) => e.id));
-      setEntries((all) => all.map((e) => (ids.has(e.id) ? { ...e, group: id } : e)));
-      setLast(id);
-      selection.end();
-    } else save();
-    setField({ for: 'new' });
-  }
-
-  function moveTo(group: string | null) {
+  function addGroup(name: string) {
+    const id = newId('group');
     const ids = new Set(chosen.map((e) => e.id));
-    setEntries((all) => all.map((e) => (ids.has(e.id) ? { ...e, group } : e)));
+    cancel();
+    setGroups((all) => [...all, { id, name: oneLine(name) }]);
+    setEntries((all) => all.map((e) => (ids.has(e.id) ? { ...e, group: id } : e)));
+    setLast(id);
     selection.end();
   }
 
@@ -229,7 +226,7 @@ export function ComposerPage() {
           text={e.text}
           done={e.done}
           onDone={(done) => setEntries((all) => all.map((o) => (o.id === e.id ? { ...o, done } : o)))}
-          onOpen={() => edit({ for: 'entry', id: e.id }, e.text)}
+          onEdit={() => edit('entry', e.id, e.text)}
           editing={target === e.id}
           resting={picking.active}
           onDelete={() => remove([e.id])}
@@ -274,8 +271,7 @@ export function ComposerPage() {
 
   const open = entries.filter((e) => !e.done);
   const done = entries.filter((e) => e.done);
-  const naming = field.for === 'newGroup';
-  const writesNew = field.for === 'new';
+  const naming = change?.kind === 'newGroup';
   const sections = useMemo((): SortSection[] => {
     const inside = (group: string | null) =>
       entries.filter((e) => !e.done && e.group === group).map((e) => e.id);
@@ -293,9 +289,7 @@ export function ComposerPage() {
         onPage
         data-entry={g.id}
         count={closed.has(g.id) ? own.length : undefined}
-        onName={
-          selection.active || picking.active ? undefined : () => edit({ for: 'group', id: g.id }, g.name)
-        }
+        onEdit={selection.active || picking.active ? undefined : () => edit('group', g.id, g.name)}
         editing={target === g.id}
         action={
           selection.active ? (
@@ -311,7 +305,7 @@ export function ComposerPage() {
             >
               {all ? 'Keine' : 'Alle'}
             </TextLink>
-          ) : (
+          ) : picking.active ? undefined : (
             <HeadMenu
               label={`Aktionen für ${g.name}`}
               items={[
@@ -353,20 +347,8 @@ export function ComposerPage() {
                     kind: 'arrange',
                     label: 'Gruppieren',
                     disabled: chosen.length === 0,
-                    dialog: (state) => (
-                      <GroupDialog
-                        {...state}
-                        groups={groups}
-                        onPick={moveTo}
-                        onNew={() => {
-                          flushSync(() => {
-                            setField({ for: 'newGroup' });
-                            setChange('');
-                          });
-                          composer.current?.focus();
-                        }}
-                      />
-                    ),
+                    toField: true,
+                    onSelect: () => edit('newGroup', null, ''),
                   },
                   {
                     kind: 'view',
@@ -421,8 +403,7 @@ export function ComposerPage() {
                 label: 'Auswählen',
                 icon: IconSelect,
                 onSelect: () => {
-                  save();
-                  setField({ for: 'new' });
+                  finish();
                   selection.start();
                 },
               },
@@ -431,6 +412,7 @@ export function ComposerPage() {
                 label: 'Fotos auswählen',
                 icon: IconLibrary,
                 onSelect: () => {
+                  finish();
                   setUnfolded(new Set(entries.filter((e) => e.photos.length > 0).map((e) => e.id)));
                   picking.start();
                 },
@@ -449,28 +431,50 @@ export function ComposerPage() {
         ((!selection.active && !picking.active) || naming) && (
           <EntryComposer
             ref={composer}
-            label={WORDS[field.for]}
-            placeholder={WORDS[field.for]}
-            value={writesNew ? draft : change}
-            onChange={writesNew ? setDraft : setChange}
-            onSubmit={submit}
-            canSubmit={writesNew ? draft.trim() !== '' || photos.length > 0 : change.trim() !== '' || !naming}
-            onCancel={writesNew ? undefined : () => setField({ for: 'new' })}
-            photos={writesNew ? photos : []}
-            onRemovePhoto={(key) => setPhotos((all) => all.filter((p) => p.key !== key))}
-            menu={[
-              {
-                label: 'Fotos',
-                icon: IconLibrary,
-                onSelect: () => setPhotos((all) => [...all, { key: newId('photo'), blob: null }]),
-              },
-              { label: 'Dateien', icon: IconFile, onSelect: () => notify('Nur ein Beispiel') },
-            ]}
+            {...(change
+              ? {
+                  label: WORDS[change.kind],
+                  placeholder: WORDS[change.kind],
+                  submitLabel: 'Speichern',
+                  singleLine: change.kind !== 'entry',
+                  value: change.text,
+                  onChange: setText,
+                  onSubmit: naming ? () => addGroup(change.text) : finish,
+                  canSubmit: change.text.trim() !== '' || !naming,
+                  onCancel: cancel,
+                }
+              : {
+                  label: 'Neuer Eintrag',
+                  placeholder: 'Neuer Eintrag',
+                  submitLabel: 'Eintrag anlegen',
+                  value: draft,
+                  onChange: setDraft,
+                  onSubmit: add,
+                  canSubmit: draft.trim() !== '' || photos.length > 0,
+                  photos,
+                  onRemovePhoto: (key) => setPhotos((all) => all.filter((p) => p.key !== key)),
+                  menu: [
+                    {
+                      label: 'Fotos',
+                      icon: IconLibrary,
+                      onSelect: () => setPhotos((all) => [...all, { key: newId('photo'), blob: null }]),
+                    },
+                    { label: 'Dateien', icon: IconFile, onSelect: () => notify('Nur ein Beispiel') },
+                  ],
+                })}
           />
         )
       }
     >
-      <RecordTitle onList name="Beispielliste" />
+      <RecordTitle
+        onList
+        name={title}
+        editing={change?.kind === 'list'}
+        action={
+          !selection.active &&
+          !picking.active && <EditButton name={title} onClick={() => edit('list', 'list', title)} />
+        }
+      />
       <SortableList
         sections={sections}
         chosen={selection.active ? selection.chosen : undefined}
@@ -478,8 +482,7 @@ export function ComposerPage() {
         onMove={move}
         onHold={(id) => {
           if (!entries.some((e) => e.id === id)) return;
-          save();
-          setField({ for: 'new' });
+          finish();
           selection.start();
           selection.toggle([id], !selection.chosen.has(id));
         }}
@@ -488,6 +491,7 @@ export function ComposerPage() {
           entryOf: (photo) => entryOf(photo)?.id,
           onDrop: movePhotos,
           onHold: (photo) => {
+            finish();
             picking.start();
             picking.toggle([photo], !picking.chosen.has(photo));
           },
@@ -534,49 +538,5 @@ export function ComposerPage() {
         />
       )}
     </Page>
-  );
-}
-
-/** Where the chosen entries go. "Neue Gruppe" hands the focus to the field, so the dialog must not take it back. */
-function GroupDialog({
-  open,
-  onOpenChange,
-  groups,
-  onPick,
-  onNew,
-}: HeadMenuDialogState & { groups: Group[]; onPick: (group: string | null) => void; onNew: () => void }) {
-  const toField = useRef(false);
-  const pick = (group: string | null) => {
-    onOpenChange(false);
-    onPick(group);
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton
-        onCloseAutoFocus={(e) => {
-          if (toField.current) e.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Gruppieren</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <ItemList label="Gruppen" className="-mx-4">
-            <ItemRow
-              title="Neue Gruppe"
-              onOpen={() => {
-                toField.current = true;
-                onNew();
-              }}
-            />
-            {groups.map((g) => (
-              <ItemRow key={g.id} title={g.name} onOpen={() => pick(g.id)} />
-            ))}
-            <ItemRow title="Ohne Gruppe" onOpen={() => pick(null)} />
-          </ItemList>
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
   );
 }
