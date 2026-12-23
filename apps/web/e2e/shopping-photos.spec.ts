@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finger, glide, lift, middle, preview } from './finger';
+import { glide, lift, middle, preview } from './finger';
 import { expectAtEdges, fakeKeyboard, play, slide, touch } from './keyboard';
 import {
   checked,
@@ -20,7 +20,7 @@ import {
 import { smallTargets } from './tapTargets';
 
 /**
- * Shopping lists, second half, with a finger and in both engines: photos of entries (picked, sent, moved, big, without a
+ * Shopping lists, second half, with a finger and in both engines: photos of entries (picked, sent, moved, without a
  * network, on a second device), the food search for a list, sorting with the AI (faked) and the accesses of programs.
  */
 
@@ -121,28 +121,16 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   expect(await smallTargets(page)).toEqual([]);
   expect(await doubleLines(page)).toEqual([]);
 
-  // Big: arrow, swipe back, a tap beside the controls closes.
+  // Big (`shopping-photo-view.spec.ts` has the gestures): a tap closes it, nothing is deleted there.
   await thumb(page, 'Käse', 1).tap();
   const big = page.getByRole('dialog');
   await expect(big.getByRole('status')).toHaveText('1 von 3');
-  await shot(page, 'big');
-  await big.getByRole('button', { name: 'Nächstes Foto' }).tap();
-  await expect(big.getByRole('status')).toHaveText('2 von 3');
-  if (test.info().project.name.startsWith('chromium')) {
-    const f = await finger(page);
-    await f.down(120, 420);
-    for (let x = 130; x <= 280; x += 15) await f.move(x, 420);
-    await f.up(280, 420);
-  } else await big.getByRole('button', { name: 'Vorheriges Foto' }).tap();
-  await expect(big.getByRole('status')).toHaveText('1 von 3');
-  await page.waitForTimeout(500);
-  await big.getByRole('img', { name: /^Foto 1/ }).tap();
+  await big.getByRole('img', { name: 'Foto 1' }).tap();
   await expect(big).toHaveCount(0);
-  await thumb(page, 'Käse', 2).tap();
-  await big.getByRole('button', { name: 'Aktionen für das Foto' }).tap();
-  await page.getByRole('menuitem', { name: 'Foto löschen' }).tap();
-  await expect(big.getByRole('status')).toHaveText('2 von 2');
-  await big.getByRole('button', { name: 'Schließen' }).tap();
+  await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
+  await row(page, 'Käse').getByRole('button', { name: 'Foto 2 auswählen' }).tap();
+  await choose(page, 'Aktionen für die Fotos', '1 Foto löschen');
+  await expect(picture(page, 'Käse')).toHaveText('2');
   await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
   await expect(picture(page, 'Käse')).toHaveText('3');
 
@@ -507,10 +495,10 @@ test('a long entry stays inside the dialog "Verschieben", the big photo cannot b
   await field(page).press('Enter');
   await picture(page, 'Käse').tap();
   await thumb(page, 'Käse', 1).tap();
-  const viewer = page.locator('[data-slot="photo-viewer"]');
+  const viewer = page.locator('[data-slot="photo-stack"]');
   await expect(viewer).toBeVisible();
   expect(await viewer.evaluate((el) => ((el.scrollLeft = 200), el.scrollLeft))).toBe(0);
-  await page.getByRole('button', { name: 'Schließen' }).tap();
+  await page.keyboard.press('Escape');
 
   await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
   await row(page, 'Käse').getByRole('button', { name: 'Foto 1 auswählen' }).tap();

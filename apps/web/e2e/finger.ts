@@ -120,3 +120,68 @@ export async function drag(
   await f.up(end.x, end.y);
   await expect(preview(page)).toHaveCount(0);
 }
+
+export type At = readonly [x: number, y: number];
+
+/**
+ * Several fingers for a view that listens to pointer events: `down` and `up` name all fingers on the glass afterwards.
+ * Chromium sends real touch events (CDP). WebKit gets `PointerEvent`s on the element under each finger, without the
+ * system's own gestures and without a click at the end.
+ */
+export async function fingers(page: Page) {
+  if (test.info().project.name.startsWith('chromium')) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = async (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', at: readonly At[]) =>
+      void (await cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: at.map(([x, y], id) => ({ x, y, id })),
+      }));
+    return {
+      down: (...at: At[]) => send('touchStart', at),
+      move: (...at: At[]) => send('touchMove', at),
+      up: (...left: At[]) => send('touchEnd', left),
+      cancel: () => send('touchCancel', []),
+    };
+  }
+  await page.evaluate(() => {
+    // A made-up pointer cannot be captured.
+    Element.prototype.setPointerCapture = () => {};
+  });
+  let on: readonly At[] = [];
+  const fire = (type: string, id: number, [x, y]: At) =>
+    page.evaluate(
+      ([type, id, x, y]) => {
+        const w = window as unknown as { __on?: Record<number, Element> };
+        w.__on ??= {};
+        if (type === 'pointerdown') w.__on[id] = document.elementFromPoint(x, y)!;
+        w.__on[id]!.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 100 + id,
+            pointerType: 'touch',
+            isPrimary: id === 0,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      [type, id, x, y] as const,
+    );
+  const end = async (type: string, left: readonly At[]) => {
+    for (let id = on.length - 1; id >= left.length; id--) await fire(type, id, on[id]!);
+    on = left;
+  };
+  return {
+    down: async (...at: At[]) => {
+      for (let id = on.length; id < at.length; id++) await fire('pointerdown', id, at[id]!);
+      on = at;
+    },
+    move: async (...at: At[]) => {
+      for (const [id, p] of at.entries()) await fire('pointermove', id, p);
+      on = at;
+    },
+    up: (...left: At[]) => end('pointerup', left),
+    cancel: () => end('pointercancel', []),
+  };
+}
