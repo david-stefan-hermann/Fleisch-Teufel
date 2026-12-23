@@ -139,6 +139,12 @@ export const VARIANTS = {
     read: 'window.answer ?? null',
     dialog: true,
   },
+  'prompt-direct': {
+    html: button,
+    js: `f.onclick = () => (window.answer = prompt('Neuer Eintrag'))`,
+    read: 'window.answer ?? null',
+    dialog: true,
+  },
 };
 
 export const html = (id) => {

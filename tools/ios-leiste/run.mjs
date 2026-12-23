@@ -7,7 +7,7 @@ import { openDevice } from '../ios-test/device.mjs';
 import { serve } from '../ios-test/serve.mjs';
 import { VARIANTS, html } from './variants.mjs';
 
-const { UDID, WDA, OUT = 'ios-results', ONLY } = process.env;
+const { UDID, WDA, OUT = 'ios-results', ONLY, MODES = 'standalone,safari' } = process.env;
 const ORIGIN = 'http://localhost:3101';
 http
   .createServer((req, res) => {
@@ -134,6 +134,10 @@ async function install() {
     await sleep(1500);
     picture(name);
   };
+  // Safari's tip about its menu lies over the page.
+  const tip = await device.find(/^(close|schließen)$/i, { type: /Button/, timeout: 6000 });
+  if (tip) await device.tap(tip);
+  await sleep(800);
   const share = /^(teilen|share|ShareButton)$/i;
   if (!(await device.find(share, { timeout: 2000 })))
     await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
@@ -178,11 +182,13 @@ try {
     picture('stopped');
     await dump('stopped').catch(() => {});
   }
-  state.standalone = false;
-  await device.mobile('activateApp', { bundleId: 'com.apple.mobilesafari' });
-  device.simctl('openurl', UDID, `${ORIGIN}/textarea`);
-  await sleep(4000);
-  await all('safari');
+  if (MODES.includes('safari')) {
+    state.standalone = false;
+    await device.mobile('activateApp', { bundleId: 'com.apple.mobilesafari' });
+    device.simctl('openurl', UDID, `${ORIGIN}/textarea`);
+    await sleep(4000);
+    await all('safari');
+  }
 } catch (e) {
   ok = false;
   console.log('stopped:', e.message);
