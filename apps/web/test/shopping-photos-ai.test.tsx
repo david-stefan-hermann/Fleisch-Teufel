@@ -173,12 +173,14 @@ describe('the photos of an entry', () => {
     enter();
     await waitFor(() => expect(photosOf('Fotos')).toBeTruthy());
     fireEvent.click(photosOf('Fotos')!);
+    // The big view only shows it; it is deleted by choosing it.
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 groß anzeigen' }));
-    const big = screen.getByRole('dialog');
-    await openMenu(big, 'Aktionen für das Foto');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Foto löschen' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fotos' })).getByRole('img'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await pickItem('Aktionen für die Liste', 'Fotos auswählen');
+    fireEvent.click(screen.getByRole('button', { name: 'Foto 1 auswählen' }));
+    await pickItem('Aktionen für die Fotos', '1 Foto löschen');
     await waitFor(() => expect(texts()).toEqual(['Brot', 'Milch', 'Eier']));
-    expect(screen.queryByRole('dialog')).toBeNull();
     await undo('Foto gelöscht');
     await waitFor(() => expect(photosOf('Fotos')).toBeTruthy());
     // Renamed it is an ordinary entry and stays without a photo.

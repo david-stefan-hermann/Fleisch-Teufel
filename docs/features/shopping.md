@@ -49,7 +49,8 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   picked files strictly one after the other, a second pick behind the first (a decoded phone photo takes 50 MB and
   more). Sending waits until all are read. What cannot be read is said, the others stay.
 - Waiting photos are hidden while the field changes something and come back with the draft.
-- The row shows the first photo; a tap unfolds all, for this visit. Big: `PhotoViewerOverlay`.
+- The row shows the first photo; a tap unfolds all, for this visit. Big: `PhotoViewerOverlay`, only to look at. Photos are deleted
+  by choosing them: "Fotos auswählen" in the ⋯ of the list (it unfolds all) or a press on a photo, then the ⋯.
 - Choosing photos ("Fotos auswählen" or a press) and choosing entries exclude each other; the rows rest meanwhile. Only
   open entries take photos, dragged or through "Verschieben". Photos of ticked entries go only through the dialog.
 

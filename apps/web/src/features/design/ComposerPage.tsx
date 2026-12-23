@@ -530,7 +530,6 @@ export function ComposerPage() {
           shown={big.photo}
           onShow={(photo) => setBig({ ...big, photo })}
           onClose={() => setBig(null)}
-          onDelete={(photo) => removePhotos([photo])}
         />
       )}
     </Page>

@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StripPhoto } from '@/components/PhotoStrip';
 import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
 import { PhotoViewer, PhotoViewerOverlay } from '@/components/PhotoViewer';
-import { openMenu } from './headMenu';
 
 /** The photos of an entry: the picture of its row, the small ones under it, the big view. */
 
@@ -54,50 +53,46 @@ describe('PhotoThumbs', () => {
 });
 
 function Big({ keys, onClose }: { keys: string[]; onClose: () => void }) {
-  const [list, setList] = useState(keys);
   const [shown, setShown] = useState(keys[0]!);
   return (
     <PhotoViewerOverlay
       title="Eiklar"
-      photos={photos(...list)}
+      photos={photos(...keys)}
       shown={shown}
       onShow={setShown}
       onClose={onClose}
-      onDelete={(key) => setList((all) => all.filter((k) => k !== key))}
     />
   );
 }
 
 describe('PhotoViewerOverlay', () => {
-  it('a tap beside the controls closes, a tap on one does not; one photo has neither arrows nor a number', () => {
-    const onClose = vi.fn();
-    render(<Big keys={['a', 'b']} onClose={onClose} />);
+  it('goes on with the keys and the hidden buttons, only the shown photo has a name', async () => {
+    render(<Big keys={['a', 'b', 'c', 'd']} onClose={() => {}} />);
+    const status = () => screen.getByRole('status').textContent;
+    expect(screen.getByRole('dialog', { name: 'Eiklar' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Schließen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Nächstes Foto' }));
-    expect(screen.getByRole('status').textContent).toBe('2 von 2');
-    expect(screen.queryByRole('button', { name: 'Nächstes Foto' })).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('img', { name: /^Foto 2/ }));
-    expect(onClose).toHaveBeenCalledOnce();
-    cleanup();
-    render(<Big keys={['a']} onClose={onClose} />);
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Foto$/ })?.getAttribute('aria-label')).toBe(
-      'Aktionen für das Foto',
-    );
+    await vi.waitFor(() => expect(status()).toBe('2 von 4'));
+    // The next key ends the movement of the one before.
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    await vi.waitFor(() => expect(status()).toBe('4 von 4'));
+    expect(screen.getByRole('button', { name: 'Nächstes Foto' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getAllByRole('img').map((el) => el.getAttribute('aria-label'))).toEqual(['Foto 4']);
+    // The front one and its neighbour, no more.
+    expect(document.querySelectorAll('[data-photo-card]')).toHaveLength(2);
   });
 
-  it('deleting goes on to the next photo, then to the one before, and closes with the last', async () => {
+  it('closes with Escape, the hidden X and the click of a screen reader; one photo has no number', async () => {
     const onClose = vi.fn();
-    render(<Big keys={['a', 'b']} onClose={onClose} />);
-    const remove = async () => {
-      await openMenu(screen.getByRole('dialog'), 'Aktionen für das Foto');
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Foto löschen' }));
-    };
-    await remove();
+    render(<Big keys={['a']} onClose={onClose} />);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-    await remove();
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Schließen']);
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('img', { name: 'Foto 1' }));
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });
 
