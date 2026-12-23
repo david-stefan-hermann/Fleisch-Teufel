@@ -10,6 +10,7 @@ import {
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
 import { menuItems } from './headMenu';
+import { openSeeded } from './openSeeded';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /**
@@ -102,10 +103,7 @@ const fmtDay = (iso: string) => iso.split('-').reverse().join('.');
 
 /** Loads the diary until the pushed trainings arrived. */
 async function openDiary(page: Page, expectText: string) {
-  await expect(async () => {
-    await page.goto('/');
-    await expect(trainingCard(page).getByText(expectText).first()).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
+  await openSeeded(page, '/', trainingCard(page).getByText(expectText).first());
 }
 
 test('training ⋯ "Wie gestern eintragen": kcal with the weight of this day, typed kcal stay, undo', async ({

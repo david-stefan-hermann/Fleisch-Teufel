@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pageMenuItems, pickFromPage } from './headMenu';
 import { rename, shownName } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
+import { openSeeded } from './openSeeded';
 
 /**
  * Duplicating own things on the three lists under "Mehr" (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
@@ -165,10 +166,7 @@ test('copy, paste, rename and save on Meals, Eigene Lebensmittel and Trainings',
 }) => {
   await register(page);
   await seed(page);
-  await expect(async () => {
-    await page.goto('/meals');
-    await expect(rowOf(page, 'Pasta-Teller')).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
+  await openSeeded(page, '/meals', rowOf(page, 'Pasta-Teller'));
 
   for (const c of CASES) {
     await page.goto(c.path);
