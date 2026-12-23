@@ -306,7 +306,7 @@ test('a second tap on the arrow and a tap on the toast leave the keyboard open',
   await page.touchscreen.tap(x, y);
   await expect(field(page)).toBeFocused();
   await animationsDone(page, '[data-sonner-toaster]');
-  await touch(page, toast(page, '2 Einträge hinzugefügt'));
+  await touch(page, page.locator('[data-sonner-toast][data-front="true"]'));
   await expect(field(page)).toBeFocused();
   await touch(page, page.getByRole('button', { name: 'Rückgängig' }));
   await expect(entry(page, 'Brot')).toHaveCount(0);

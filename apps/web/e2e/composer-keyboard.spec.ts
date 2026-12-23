@@ -221,7 +221,8 @@ for (const phone of PHONES) {
     await openPage(page, phone);
     await scrollTo(page, 600);
     await field(page).fill('Entwurf');
-    await openKeyboard(page, phone);
+    // `fill` gives the focus: the field has come to rest before the finger looks for it.
+    await expectOnKeyboard(page, phone.keyboard);
     const edge = phone.height - phone.keyboard;
     const foot = (await page.locator('[data-page-footer]').boundingBox())!;
     const pull = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
