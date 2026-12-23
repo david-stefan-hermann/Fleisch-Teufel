@@ -34,6 +34,8 @@ export interface EntryComposerProps {
   /** Enter or the arrow. The composer never clears by itself; the owner sets `value`. */
   onSubmit: () => void;
   canSubmit: boolean;
+  /** The most characters the thing being changed can hold; none for new entries (a paste of many lines). */
+  maxLength?: number;
   /** Something existing is being changed: the plus becomes the X. */
   onCancel?: () => void;
   /** The photos waiting to be sent, above the text. */
@@ -69,6 +71,7 @@ export function EntryComposer({
   onChange,
   onSubmit,
   canSubmit,
+  maxLength,
   onCancel,
   photos = [],
   onRemovePhoto,
@@ -131,6 +134,7 @@ export function EntryComposer({
           value={value}
           placeholder={placeholder}
           autoComplete="off"
+          maxLength={maxLength}
           enterKeyHint="send"
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {

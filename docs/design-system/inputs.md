@@ -209,7 +209,8 @@ element, so the keyboard stays open; the page owns `value` and clears it. Enter 
 waits above the text, `onCancel` turns the plus into the X (something existing is being changed, its row is `editing`).
 A tap on a row brings its text into the field inside the same event: `flushSync` the text, then `ref.focus()` (iOS opens
 the keyboard only then); a dialog that hands over to the field prevents its `onCloseAutoFocus`. `useKeepVisible(id)`
-(`hooks/useKeepVisible.ts`) keeps the row with `data-entry={id}` between head and field. At work: `/design/composer`
+(`hooks/useKeepVisible.ts`) keeps the row with `data-entry={id}` between head and field and out from under a toast; `maxLength` for
+what is changed, never for new entries (a paste of many lines). At work: `/design/composer`, a shopping list
 
 **Never:** a field inside the list, a second field on the page, "Name" in its label or placeholder (Safari offers
 contacts), a `form` around it

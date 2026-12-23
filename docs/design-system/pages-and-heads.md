@@ -168,7 +168,7 @@ the page ground (it wraps), labelled „<Name>, Name ändern“; the tap opens `
 "Übernehmen". The one way to rename a meal, a training, an own food, a diary group, a package and the AI review's
 dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern" of a record without a name opens
 the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
-saves
+saves; `onList` above a list on the page ground (a shopping list), as in `RecordTitle`
 
 ### The frame of the signed-in app
 

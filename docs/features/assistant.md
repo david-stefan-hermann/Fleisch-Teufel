@@ -27,7 +27,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - Dragging snaps to an edge (`ft.assistant.pos`, the wanted spot). The button stays above the tab bar,
   `[data-page-footer]`, toasts and the home indicator, and keeps areas marked `[data-ai-avoid]` free (the camera
   picture of `BarcodeScanner`, its fallback, "Eingeben"/"Suchen", the note "KI-Analyse auf dem Server
-  ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot nearest to the wanted one; with none it is hidden at
+  ausgeschaltet", the circles of a shopping list, so on a full list it is hidden on that side). `placeButton` (`place.ts`) takes the free spot nearest to the wanted one; with none it is hidden at
   rest and keeps its old place while an utterance runs.
 - Text mode is a dark layer; the button becomes "Senden".
 - The button is the one exception to the page lint rules (`AssistantButton.tsx`, see the design system, "Enforced").

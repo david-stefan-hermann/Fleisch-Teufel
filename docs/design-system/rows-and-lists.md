@@ -81,7 +81,7 @@ the last part
 ### An entry that is ticked off (a shopping list)
 
 `CheckItemRow` (`components/CheckItemRow.tsx`, on `ItemRow`): the whole `text` (it wraps), a round check on the end
-line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey), a tap on the text (`onOpen`) brings it into the
+line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey; the assistant's figure keeps off it, `data-ai-avoid`), a tap on the text (`onOpen`) brings it into the
 `EntryComposer`, `editing` marks the row meanwhile (area plus 2 px inset ring in `primary`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
 `onDelete`, `sortKey` as in `ItemRow`.

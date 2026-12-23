@@ -47,6 +47,8 @@ export function CheckItemRow({
             role="checkbox"
             aria-checked={done}
             aria-label={`„${text}“ erledigt`}
+            // The assistant's figure never lies on a circle.
+            data-ai-avoid
             onClick={() => onDone(!done)}
           >
             <Icon className="size-5 text-muted-foreground" aria-hidden />
