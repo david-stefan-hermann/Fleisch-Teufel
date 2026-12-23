@@ -27,7 +27,6 @@ import {
   type CollisionDetection,
   type DragCancelEvent,
   type DragEndEvent,
-  type DragMoveEvent,
   type DragStartEvent,
   type Modifier,
   type Over,
@@ -437,6 +436,8 @@ interface Lift {
   along: ReadonlySet<string>;
   lifted: ReactNode;
   photo?: StripPhoto;
+  /** Where the finger went down. */
+  start: { x: number; y: number } | null;
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -549,8 +550,9 @@ export function SortableList({
     return { x: 0, y, scaleX: 1, scaleY: 1 };
   };
 
-  function onDragStart({ active }: DragStartEvent) {
+  function onDragStart({ active, activatorEvent }: DragStartEvent) {
     const id = String(active.id);
+    const start = startOf(activatorEvent);
     const { lifted, photo } = (active.data.current ?? {}) as Partial<DragPhotoData> & { lifted?: ReactNode };
     travelled.current = false;
     clearTextSelection();
@@ -562,13 +564,13 @@ export function SortableList({
     let next: Lift;
     if (photo) {
       const moved = [...new Set(photos?.chosen).add(photo.key)];
-      next = { kind: 'photo', id, moved, along: new Set(moved.map(photoDragId)), lifted: null, photo };
+      next = { kind: 'photo', id, moved, along: new Set(moved.map(photoDragId)), lifted: null, photo, start };
     } else if (heads.has(id)) {
       const own = shown.find((s) => s.head === id)!;
-      next = { kind: 'head', id, moved: [id], along: new Set([id, ...own.rows]), lifted };
+      next = { kind: 'head', id, moved: [id], along: new Set([id, ...own.rows]), lifted, start };
     } else {
       const moved = rowsAlong(shown, new Set(chosen).add(id), id);
-      next = { kind: 'row', id, moved, along: new Set(moved), lifted };
+      next = { kind: 'row', id, moved, along: new Set(moved), lifted, start };
     }
     const hold = next.kind === 'photo' ? photos?.onHold : next.kind === 'row' ? onHold : undefined;
     setLift(next);
@@ -579,13 +581,27 @@ export function SortableList({
     navigator.vibrate?.(20);
   }
 
-  function onDragMove({ delta }: DragMoveEvent) {
-    if (travelled.current || Math.hypot(delta.x, delta.y) <= HOLD_SLOP_PX) return;
-    travelled.current = true;
-    setMoving(true);
-    takeBack.current?.();
-    takeBack.current = undefined;
-  }
+  // The finger itself counts, not dnd-kit's `delta`: that also grows when the list scrolls under a resting finger (the
+  // keyboard goes as the page begins to select).
+  useEffect(() => {
+    if (!lift) return;
+    const { start } = lift;
+    const moved = (e: TouchEvent | MouseEvent) => {
+      const at = startOf(e);
+      if (travelled.current || !at || !start) return;
+      if (Math.hypot(at.x - start.x, at.y - start.y) <= HOLD_SLOP_PX) return;
+      travelled.current = true;
+      setMoving(true);
+      takeBack.current?.();
+      takeBack.current = undefined;
+    };
+    document.addEventListener('touchmove', moved, { capture: true, passive: true });
+    document.addEventListener('mousemove', moved, true);
+    return () => {
+      document.removeEventListener('touchmove', moved, true);
+      document.removeEventListener('mousemove', moved, true);
+    };
+  }, [lift]);
 
   /** One write at a time: a second drop while the first is written is ignored. */
   async function write(act: () => unknown) {
@@ -674,7 +690,6 @@ export function SortableList({
         collisionDetection={collide}
         accessibility={{ announcements }}
         onDragStart={onDragStart}
-        onDragMove={onDragMove}
         // A finger that only rests near the edge scrolls nothing.
         autoScroll={moving}
         onDragOver={({ over }) => setInto(over?.data.current?.into === true)}

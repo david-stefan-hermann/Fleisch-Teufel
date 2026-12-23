@@ -182,6 +182,8 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
     await shot(page, 'held');
     await f.up(x, y);
   };
+  // The toasts of the drags would lie on the last rows.
+  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await held(row(page, 'Reis'));
   await expect(checked(page)).toHaveCount(1);
   await expect(field(page)).toHaveCount(0);
@@ -458,7 +460,9 @@ test('back ends a selection first, whichever way it goes; without a choice it le
 }) => {
   await register(page);
   await newList(page, ['Brot', 'Milch', 'Eier']);
-  await page.goto('/shopping');
+  // From page to page inside the app: back of a page loaded anew leaves the document, nothing can stop that.
+  await page.goto('/more');
+  await page.getByRole('link', { name: 'Einkaufslisten' }).tap();
   await page.getByRole('link', { name: /offen/ }).tap();
   const start = async (...texts: string[]) => {
     await choose(page, 'Aktionen für die Liste', 'Auswählen');
