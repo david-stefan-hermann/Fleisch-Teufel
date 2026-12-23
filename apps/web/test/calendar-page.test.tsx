@@ -193,7 +193,22 @@ describe('YearGrid', () => {
 });
 
 describe('the calendar pages', () => {
-  // Without a layout every month counts as near the view: by address, not by role (thousands of days).
+  // jsdom has no layout: every rectangle is 0, so every month counted as near the view and thousands of days
+  // were drawn at once, longer than a wait lasts under load. Here the cards stand below each other and
+  // `scrollBy` moves them, so the page fills the months near the view, as in a browser.
+  const CARD = 400;
+  beforeEach(() => {
+    let scrolled = 0;
+    window.scrollBy = vi.fn((to: ScrollToOptions) => {
+      scrolled += to.top ?? 0;
+    }) as unknown as typeof window.scrollBy;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const card = this.closest('[data-card]');
+      if (!card) return new DOMRect();
+      return new DOMRect(0, [...card.parentElement!.children].indexOf(card) * CARD - scrolled, 390, CARD);
+    });
+  });
+  // By address, not by role: still hundreds of days.
   const cell = (date: string) => document.querySelector<HTMLElement>(`[data-date="${date}"]`);
   const name = (date: string) => cell(date)?.querySelector('.sr-only')?.textContent ?? '';
   function open(entries: string[], index = entries.length - 1) {
