@@ -181,14 +181,17 @@ async function install() {
     await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(share, 'share');
   const add = /zum home-bildschirm|add to home screen/i;
-  // The sheet comes from another process: its elements appear late, and dragging it leaves their frames behind.
+  // The sheet comes from another process: its elements appear late, and their frames count from its own corner.
   const cell = async (pattern, timeout) => {
     for (const end = Date.now() + timeout; ;) {
       const { found } = await device.elements();
       const hits = found.filter(
         (e) => pattern.test(e.label || e.name) && e.visible && /^(Cell|Button)$/.test(e.type),
       );
-      if (hits.length) return hits.sort((p, q) => q.width - p.width)[0];
+      const sheet = found.find((e) => e.name === 'ShareSheet.RemoteContainerView');
+      const corner = sheet ? { x: sheet.x - sheet.width / 2, y: sheet.y - sheet.height / 2 } : { x: 0, y: 0 };
+      const hit = hits.sort((p, q) => q.width - p.width)[0];
+      if (hit) return { ...hit, x: hit.x + corner.x, y: hit.y + corner.y, corner };
       if (Date.now() > end) return null;
       await sleep(700);
     }
@@ -211,8 +214,15 @@ async function install() {
   }
   const last = await cell(confirm, 5000);
   if (!last) throw new Error('no confirmation of the home screen');
+  console.log('confirm', JSON.stringify(last));
+  await dump('confirm');
   await device.tap(last);
-  await sleep(3000);
+  await sleep(2500);
+  // Still there: this dialog counts from below the status bar.
+  const again = await cell(confirm, 500);
+  if (again) await device.tap({ x: again.x, y: again.y + 62 });
+  await sleep(2500);
+  await picture('confirmed');
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
   await device.mobile('activateApp', { bundleId: 'com.apple.springboard' });

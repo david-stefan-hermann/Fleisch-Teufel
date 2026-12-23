@@ -34,7 +34,9 @@ jobs:
       - name: Boot the iPhone
         run: |
           xcrun simctl list runtimes
-          udid=$(xcrun simctl create ft-test "iPhone 17" "iOS${{ matrix.ios }}")
+          # The full name: a second runtime 27.2 belongs to another model.
+          version="${{ matrix.ios }}"
+          udid=$(xcrun simctl create ft-test "iPhone 17" "com.apple.CoreSimulator.SimRuntime.iOS-${version/./-}")
           echo "UDID=$udid" >> "$GITHUB_ENV"
           # Before the first boot, which takes minutes: no second one for the language.
           prefs="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences"
