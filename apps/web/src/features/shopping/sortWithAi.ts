@@ -1,4 +1,4 @@
-import { MAX_SORT_ITEMS, type ShoppingItem, type ShoppingListView } from '@ft/shared';
+import { MAX_SORT_ITEMS, placedEntries, type ShoppingItem, type ShoppingListView } from '@ft/shared';
 import type { UserDb } from '@/db/dexie';
 import { applyShoppingSort, readShoppingList } from '@/db/shopping';
 import { ApiError, endpoints, MessageError } from '@/lib/api';
@@ -6,9 +6,9 @@ import { fmt0 } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { notifyDone } from './actions';
 
-/** What the AI can sort: the open entries whose text says something (not "Fotos", made for photos alone). */
+/** What the AI can sort: the entries in their place, ticked ones too, whose text says something (not "Fotos", made for photos alone). */
 export const sortableItems = (view: ShoppingListView): ShoppingItem[] =>
-  [...view.ungrouped, ...view.groups.flatMap((g) => g.entries)]
+  placedEntries(view)
     .map((e) => e.item)
     .filter((item) => !item.autoNamed);
 
@@ -22,8 +22,8 @@ const MESSAGES: Record<string, string> = {
 };
 
 /**
- * "Mit KI gruppieren und sortieren": sends the open entries (`only`: of these) and every group, and applies the answer
- * to the list as it is then. What was changed, ticked or deleted while the AI worked stays (`applyShoppingSort`). Nothing
+ * "Mit KI gruppieren und sortieren": sends the entries in their place (`only`: of these) and every group, and applies the answer
+ * to the list as it is then. What was changed, put away or deleted while the AI worked stays (`applyShoppingSort`). Nothing
  * is repeated by itself: a request that timed out may have been paid for. Throws what `errorMessage` can say.
  */
 export async function sortWithAi(

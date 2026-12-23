@@ -70,7 +70,8 @@ curl -s "$URL/api/shopping/lists/LIST_ID" -H "Authorization: Bearer $TOKEN"
 ```
 
 - `items` are the open entries without a group. `groups` also holds groups without an open entry, as targets for
-  `groupId`. `done` starts with the last ticked.
+  `groupId`. `done` holds every ticked entry, the last ticked first; whether the app shows it in its place or under
+  "Erledigt" is not told. Ticking over the API leaves the entry in its place in the app.
 - One text is one entry: line breaks in it become spaces, more than 500 characters are refused, not split.
 - An id of the program's own (up to 60 characters for an entry, 64 for a list, of `A-Z a-z 0-9 : _ . -`) makes a repeated
   request harmless: a known id changes nothing (`created: false`), and a deleted entry stays deleted.

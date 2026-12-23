@@ -21,7 +21,7 @@ async function openPage(page: Page) {
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design/composer');
-  await expect(page.getByRole('heading', { name: 'Beispielliste' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Beispielliste, Name ändern' })).toBeVisible();
   // The pictures are drawn.
   await expect(row(page, 'e4').locator('img')).toHaveCount(1);
 }
@@ -88,21 +88,26 @@ test('scrolling and swiping never lift a row, a tap still opens it', async ({ pa
   await f.up(140, again.y);
   await expect(page.getByRole('button', { name: '„Eintrag 8“ löschen' })).toHaveAttribute('tabindex', '0');
   await expectNothingLeft(page);
-  await page.getByRole('heading', { name: 'Eingabefeld' }).tap();
+  // Beside every row, so the swiped one closes.
+  await page.locator('[data-page-head]').tap({ position: { x: 300, y: 50 } });
 
   await page.getByRole('button', { name: '„Eintrag 9“ ändern' }).tap();
   await expect(page.getByRole('textbox')).toHaveValue('Eintrag 9');
   await expect(checked(page)).toHaveCount(0);
 });
 
-test('a press that rests and lets go selects, the next one adds', async ({ page }) => {
+test('a press that rests selects before it lets go, the next one adds, and only a tap takes one out', async ({
+  page,
+}) => {
   await openPage(page);
   for (const [id, count] of [
     ['e2', 1],
     ['e5', 2],
-    ['e2', 1],
+    ['e2', 2],
   ] as const) {
     const { f, x, y } = await lift(page, row(page, id));
+    await expect(checked(page)).toHaveCount(count);
+    await expect(page.locator('[data-dragging], [data-drag-place], [data-drag-preview]')).toHaveCount(0);
     await f.up(x, y);
     await expectNothingLeft(page);
     await expect(checked(page)).toHaveCount(count);
@@ -111,6 +116,25 @@ test('a press that rests and lets go selects, the next one adds', async ({ page 
     await expect(checked(page)).toHaveCount(count);
   }
   await expect(page.getByRole('textbox')).toHaveCount(0);
+  await row(page, 'e2').tap();
+  await expect(checked(page)).toHaveCount(1);
+});
+
+test('a finger that rests only a moment scrolls and chooses nothing', async ({ page }) => {
+  await openPage(page);
+  await row(page, 'e8').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const at = await middle(row(page, 'e8'));
+  const f = await finger(page);
+  await f.down(100, at.y);
+  await page.waitForTimeout(120);
+  for (let i = 1; i <= 15; i++) {
+    await f.move(100, at.y - i * 12);
+    await page.waitForTimeout(25);
+  }
+  await f.up(100, at.y - 180);
+  await expectNothingLeft(page);
+  await expect(checked(page)).toHaveCount(0);
+  await expect(page.getByRole('textbox')).toHaveCount(1);
 });
 
 test('a row goes between rows, into and out of groups, open and closed', async ({ page }) => {

@@ -71,7 +71,13 @@ export async function middle(target: Locator) {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height };
 }
 
-/** The row in the middle of the screen, then a finger on it (left, on the text) that rests until it lifts. */
+/** What shows that a finger rested long enough: the row or photo is chosen (`SortableList onHold`), or it lifts. */
+const heldMark = (page: Page) =>
+  page.locator(
+    '[data-drag-preview], [role=checkbox][aria-checked=true][aria-label$="auswählen"], [aria-pressed=true]',
+  );
+
+/** The row in the middle of the screen, then a finger on it (left, on the text) that rests until it holds the row. */
 export async function lift(
   page: Page,
   target: Locator,
@@ -88,7 +94,7 @@ export async function lift(
     await page.waitForTimeout(50);
     await f.move(at.x + (i % 2), at.y + (i % 3) * 0.6);
   }
-  await expect(preview(page)).toBeVisible();
+  await expect(heldMark(page).first()).toBeAttached();
   return { f, ...at };
 }
 

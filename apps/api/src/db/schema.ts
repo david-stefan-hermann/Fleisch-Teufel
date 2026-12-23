@@ -356,6 +356,7 @@ export const shoppingChecks = pgTable(
     ...syncColumns(),
     itemId: text().notNull(),
     doneAt: bigint({ mode: 'number' }),
+    hiddenAt: bigint({ mode: 'number' }),
   },
   syncExtras,
 );

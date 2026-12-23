@@ -1,6 +1,11 @@
 import type { ShoppingEntry } from '@ft/shared';
 import type { UndoStep, UserDb } from '@/db/dexie';
-import { deleteShoppingEntries, deleteShoppingPhotos, moveShoppingPhotos } from '@/db/shopping';
+import {
+  deleteShoppingEntries,
+  deleteShoppingPhotos,
+  moveShoppingPhotos,
+  setShoppingDone,
+} from '@/db/shopping';
 import { runUndo } from '@/db/undo';
 import { errorMessage } from '@/lib/api';
 import { fmtPhotos, fmtShoppingEntries, shorten } from '@/lib/format';
@@ -31,6 +36,23 @@ export async function removeEntries(db: UserDb, entries: readonly ShoppingEntry[
     ),
   );
   notifyDone(db, `${fmtShoppingEntries(textsOf(entries))} gelöscht`, undo);
+}
+
+/** Ticks chosen entries or takes their ticks back; what was so already is not named. */
+export async function tickEntries(
+  db: UserDb,
+  entries: readonly ShoppingEntry[],
+  done: boolean,
+): Promise<void> {
+  const changed = entries.filter((e) => (e.doneAt !== null) !== done);
+  const undo = await attempt(() =>
+    setShoppingDone(
+      db,
+      changed.map((e) => e.item.id),
+      done,
+    ),
+  );
+  notifyDone(db, `${fmtShoppingEntries(textsOf(changed))} ${done ? 'abgehakt' : 'wieder offen'}`, undo);
 }
 
 /** Deletes photos of entries (ids of `shoppingPhotos`). */

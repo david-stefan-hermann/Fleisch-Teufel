@@ -17,7 +17,8 @@ bearbeiten" (changes logged entries: an entry, a group, a package), "Meal", "Tra
 editors), "Mahlzeit" (`/diary-meal`). The ways into logging are worded the same: the camera page (`/photo`) and the
 training search (`/exercise`) are "Eintragen", the food search "Suchen", a search that adds into a meal or a
 training "Zutat hinzufügen" / "Aktivität hinzufügen"; the record page's name stands on the page ground above the
-first card (`RecordTitle`), never in the head and never with a day line above it
+first card (`RecordTitle`), never in the head and never with a day line above it. The one exception is a page that is
+one list on the page ground (a shopping list): its own name is the title of the head (`HeadName`)
 
 ### A page with a text field in its footer
 
@@ -131,7 +132,19 @@ of it (lint `design/one-head-action`, `headActionViolations`)
 
 `SelectionClose` (`components/SelectionClose.tsx`) last in `Page actions`, right of the `HeadMenu` with the actions of the
 selection: it ends a state and does not count as an action (`data-head-indicator`). The state is `useSelection`
-(`hooks/useSelection.ts`: `active`, `chosen`, `start`, `end`, `toggle(ids, on)`), the rows `ItemRow select`
+(`hooks/useSelection.ts`: `active`, `chosen`, `start`, `end`, `toggle(ids, on)`), the rows `ItemRow select`.
+`useSelectionBack(chosen, end)` (`hooks/useSelectionBack.ts`, its result as `Page onBack`): back only ends the selection
+while something is chosen, by the head's arrow, the browser and the swipe from the edge alike; with nothing chosen it
+leaves at once
+
+### What is done with the chosen things
+
+`SelectionActions` (`components/SelectionActions.tsx`) as the `Page footer` while a selection runs, in place of what stands
+there otherwise: "Löschen" (outline) and, where there is one, the main action right of it (`main`: "Abhaken", "Verschieben",
+"Datum ändern (3)"). It stands there from the start of the selection, `disabled` until something is chosen. Deleting has
+its undo toast. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `HeadMenu`
+
+**Never:** more than two buttons, a red "Löschen" (it can be undone), the same action in the menu as well
 
 ### Saving for reuse
 
@@ -158,8 +171,7 @@ editor's "Rezept" card
 `RecordTitle` (`components/RecordTitle.tsx`: on the page ground above the first card, name 20 px that wraps to as
 many lines as it needs, never a marquee; a grey line under it with `detail` (a brand, the day of a diary meal),
 source badge, group); a name renamed by a tap is `NameTitle`, another target there an `InlineTarget inTitle` as
-`name`; `onList` above a list on the page ground: edge to edge with the line of the first row, there with an `action`
-(`EditButton`, renaming in the page's `EntryComposer`) on the end line and `editing` meanwhile
+`name`
 
 ### Numbered steps of a setup (shortcut, Android webhook)
 
@@ -174,11 +186,20 @@ dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern
 the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
 saves
 
+### The name of a list as the title of its page head
+
+`HeadName` (`components/HeadName.tsx`) as `Page title`, with `docTitle`: the name on one line, cut at its end, labelled
+„<Name>, Name ändern“ like `NameTitle`; the tap brings it into the page's `EntryComposer` (`editing` marks it meanwhile).
+While the page selects the title is the plain text
+
+**Never:** the name once more in the content, a pencil beside it
+
 ### Changing a text in the page's `EntryComposer`
 
-`EditButton` (`components/EditButton.tsx`, `name` the text): the grey pencil of an entry (`CheckItemRow`), of a group
-(`SectionToggle onEdit`, left of its `HeadMenu`), of a list (`RecordTitle action`, `ItemRow trailing`). It opens the change
-(`useComposerChange`); a tap on the text itself does nothing. While selecting it is gone
+`EditButton` (`components/EditButton.tsx`, `name` the text): the grey pencil of an entry (`CheckItemRow`) and of a
+list in the overview (`ItemRow trailing`). It opens the change (`useComposerChange`); a tap on the text itself does nothing.
+While selecting it is gone. A group is renamed in its `HeadMenu` ("Umbenennen", `kind: 'edit'`, `toField`), an open list by
+its name in the head (`HeadName`)
 
 **Never:** a dialog for the name where the page has the field, a tap on the text
 

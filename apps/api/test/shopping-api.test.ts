@@ -198,11 +198,23 @@ describe('shopping lists for programs', () => {
       doneCount: 1,
     });
 
+    // Where the app shows a ticked entry is no matter of the program: put away it reads the same.
+    const before = await read(id);
+    const check = (await pullAll(alice)).changes.find((c) => c.data.id === `sc:${ids[0]}`)!.data as Record<
+      string,
+      number
+    >;
+    const away = { ...check, hiddenAt: check.doneAt!, updatedAt: check.updatedAt! + 1 };
+    await alice.post('/api/sync/push', { records: [{ table: 'shoppingChecks', data: away }] });
+    expect(await read(id)).toEqual(before);
+
     // Ticking again writes nothing, so no device has to pull.
     const after = (await pullAll(alice)).cursor;
     expect((await tick(ids[0]!, true)).json.doneAt).toBe(list.done[0].doneAt);
     expect((await pullAll(alice, after)).changes).toEqual([]);
     expect((await tick(ids[0]!, false)).json).toEqual({ id: ids[0], done: false, doneAt: null });
+    const back = (await pullAll(alice)).changes.find((c) => c.data.id === `sc:${ids[0]}`)!;
+    expect(back.data).toMatchObject({ doneAt: null, hiddenAt: null });
     // Back at its old place.
     expect(texts((await read(id)).items)[0]).toBe('Kohle');
 

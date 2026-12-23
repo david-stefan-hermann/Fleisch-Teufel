@@ -69,7 +69,7 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * out of the tab order), so a long press that starts the selection keeps its finger on it.
  *
  * `leadingAction` is a control of its own before the link or button (the photo of an entry that unfolds): never
- * a button inside the button. `editing` marks the row whose text is being changed elsewhere on the page.
+ * a button inside the button; while selecting it rests, a tap on it toggles the row too. `editing` marks the row whose text is being changed elsewhere on the page.
  *
  * `resting`: the row neither opens nor swipes while something else on the page is being chosen (the photos of entries).
  *
@@ -188,7 +188,7 @@ export function ItemRow({
   const onRowClick = sel
     ? (e: MouseEvent) => {
         // The checkbox toggles itself; a `trailing` action does its own thing.
-        if (!(e.target as Element).closest('[role="checkbox"], [data-row-trailing], [data-row-leading]'))
+        if (!(e.target as Element).closest('[role="checkbox"], [data-row-trailing]'))
           sel.onCheck(!sel.checked);
       }
     : undefined;
@@ -272,7 +272,11 @@ export function ItemRow({
   const lead = (check || leadingAction) && (
     <span className="flex shrink-0 items-center gap-3 pl-4">
       {check}
-      {leadingAction && <span data-row-leading="">{leadingAction}</span>}
+      {leadingAction && (
+        <span data-row-leading="" inert={selecting}>
+          {leadingAction}
+        </span>
+      )}
     </span>
   );
   const wrapClass = cn(
@@ -335,7 +339,7 @@ export function ItemRow({
         {check}
         {/* A 48 px control (a photo) hangs into the padding like `leading`: the row keeps its 56 px. */}
         {leadingAction && (
-          <span data-row-leading="" className="-my-1 flex shrink-0 items-center">
+          <span data-row-leading="" inert={selecting} className="-my-1 flex shrink-0 items-center">
             {leadingAction}
           </span>
         )}

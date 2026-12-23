@@ -1,5 +1,11 @@
 /** Shopping lists on one device (`db/shopping.ts`); two devices are in `apps/api/test/device-sync.test.ts`. */
-import { shoppingCheckId, shoppingGroupKey, uuidv7, type ShoppingListView } from '@ft/shared';
+import {
+  shoppingCheckId,
+  shoppingGroupKey,
+  uuidv7,
+  type ShoppingEntry,
+  type ShoppingListView,
+} from '@ft/shared';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { UserDb } from '@/db/dexie';
@@ -17,6 +23,7 @@ import {
   deleteShoppingPhotos,
   dissolveShoppingGroup,
   editShoppingEntry,
+  hideDoneShoppingEntries,
   leaveShoppingList,
   moveShoppingLists,
   moveShoppingPhotos,
@@ -49,13 +56,14 @@ async function listWith(db: UserDb, text: string, name = 'Wochenmarkt') {
 }
 const view = async (db: UserDb, id: string): Promise<ShoppingListView> =>
   (await readShoppingList(db, id))!.view;
-/** The list as text: `['Milch', 'Obst: Apfel, Birne', '✓ Brot']`. */
+/** The list as text: `['Milch', 'Obst: Apfel, ✓ Birne', 'Erledigt: Brot']`. */
 async function shown(db: UserDb, id: string): Promise<string[]> {
   const v = await view(db, id);
+  const mark = (e: ShoppingEntry) => `${e.doneAt === null ? '' : '✓ '}${e.item.text}`;
   return [
-    ...v.ungrouped.map((e) => e.item.text),
-    ...v.groups.map((g) => `${g.group.name}: ${g.entries.map((e) => e.item.text).join(', ')}`),
-    ...v.done.map((e) => `✓ ${e.item.text}`),
+    ...v.ungrouped.map(mark),
+    ...v.groups.map((g) => `${g.group.name}: ${g.entries.map(mark).join(', ')}`),
+    ...(v.hidden.length ? [`Erledigt: ${v.hidden.map((e) => e.item.text).join(', ')}`] : []),
   ];
 }
 
@@ -111,24 +119,80 @@ describe('entries', () => {
     await createShoppingGroup(db, id, 'Obst', [ids[2]!, ids[1]!]);
     expect(await shown(db, id)).toEqual(['Milch', 'Obst: Apfel, Birne']);
     const before = await db.shoppingItems.get(ids[1]!);
-    await setShoppingDone(db, ids[1]!, true);
+    await setShoppingDone(db, [ids[1]!], true);
     const check = await db.shoppingChecks.get(shoppingCheckId(ids[1]!));
-    await setShoppingDone(db, ids[1]!, true);
+    await setShoppingDone(db, [ids[1]!], true);
     expect(await db.shoppingChecks.get(shoppingCheckId(ids[1]!))).toEqual(check);
     expect(await db.shoppingItems.get(ids[1]!)).toEqual(before);
-    expect(await shown(db, id)).toEqual(['Milch', 'Obst: Birne', '✓ Apfel']);
+    expect(await shown(db, id)).toEqual(['Milch', 'Obst: ✓ Apfel, Birne']);
     expect((await readShoppingCounts(db)).get(id)).toEqual({ open: 2, done: 1 });
-    await setShoppingDone(db, ids[1]!, false);
+    await setShoppingDone(db, [ids[1]!], false);
     expect(await shown(db, id)).toEqual(['Milch', 'Obst: Apfel, Birne']);
     expect(await db.shoppingChecks.get(shoppingCheckId(ids[1]!))).toMatchObject({
       doneAt: null,
       deleted: false,
     });
-    await setShoppingDone(db, ids[1]!, true);
+    await setShoppingDone(db, [ids[1]!], true);
     const undo = await deleteDoneShoppingEntries(db, id);
     expect(await shown(db, id)).toEqual(['Milch', 'Obst: Birne']);
     await runUndo(db, undo);
-    expect(await shown(db, id)).toEqual(['Milch', 'Obst: Birne', '✓ Apfel']);
+    expect(await shown(db, id)).toEqual(['Milch', 'Obst: ✓ Apfel, Birne']);
+  });
+
+  it('puts the ticked ones away when asked, one ticked later stays; taken back each stands in its place', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'a\nb\nc\nd');
+    const [a, b, c, d] = ids as [string, string, string, string];
+    expect(await hideDoneShoppingEntries(db, id)).toEqual([]);
+    await createShoppingGroup(db, id, 'Obst', [b, c]);
+    await setShoppingDone(db, [a, b], true);
+    const items = await db.shoppingItems.toArray();
+    const undo = await hideDoneShoppingEntries(db, id);
+    expect(await shown(db, id)).toEqual(['d', 'Obst: c', expect.stringMatching(/^Erledigt: (a, b|b, a)$/)]);
+    expect(await db.shoppingItems.toArray()).toEqual(items);
+    await runUndo(db, undo);
+    expect(await shown(db, id)).toEqual(['✓ a', 'd', 'Obst: ✓ b, c']);
+
+    await hideDoneShoppingEntries(db, id);
+    await setShoppingDone(db, [c], true);
+    expect((await shown(db, id)).slice(0, 2)).toEqual(['d', 'Obst: ✓ c']);
+    // Taken back and ticked again it is ticked anew: it stays where it is.
+    await setShoppingDone(db, [b], false);
+    expect(await shown(db, id)).toEqual(['d', 'Obst: b, ✓ c', 'Erledigt: a']);
+    await setShoppingDone(db, [b], true);
+    expect(await shown(db, id)).toEqual(['d', 'Obst: ✓ b, ✓ c', 'Erledigt: a']);
+    // Deleting takes both kinds, undo brings each back where it stood.
+    const gone = await deleteDoneShoppingEntries(db, id);
+    expect(await shown(db, id)).toEqual(['d']);
+    await runUndo(db, gone);
+    expect(await shown(db, id)).toEqual(['d', 'Obst: ✓ b, ✓ c', 'Erledigt: a']);
+    // Moving something past it changes nothing about a ticked row; it can be moved itself.
+    await moveShoppingRows(db, id, [c, d], [c]);
+    expect(await shown(db, id)).toEqual(['✓ c', 'd', 'Obst: ✓ b', 'Erledigt: a']);
+  });
+
+  it('ticks several at once with one undo, which also puts them away again', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'a\nb\nc');
+    await setShoppingDone(db, [ids[0]!], true);
+    await hideDoneShoppingEntries(db, id);
+    const undo = await setShoppingDone(db, ids, true);
+    expect(undo).toHaveLength(2);
+    expect(await shown(db, id)).toEqual(['✓ b', '✓ c', 'Erledigt: a']);
+    await runUndo(db, undo);
+    expect(await shown(db, id)).toEqual(['b', 'c', 'Erledigt: a']);
+    await runUndo(db, await setShoppingDone(db, [ids[0]!], false));
+    expect(await shown(db, id)).toEqual(['b', 'c', 'Erledigt: a']);
+  });
+
+  it('a tick from a clock that is ahead is put away as well', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'a');
+    db.clockOffset = 60_000;
+    await setShoppingDone(db, ids, true);
+    db.clockOffset = 0;
+    await hideDoneShoppingEntries(db, id);
+    expect(await shown(db, id)).toEqual(['Erledigt: a']);
   });
 
   it('edits a text; a blank one and the same one change nothing', async () => {
@@ -161,9 +225,9 @@ describe('entries', () => {
     expect((await db.outbox.toArray()).map((o) => o.id)).toEqual(more.ids);
     expect(await shown(db, id)).toEqual(['a', 'd', 'Obst: b, b1, c']);
     // A ticked one keeps its tick, its new neighbour is open.
-    await setShoppingDone(db, c, true);
+    await setShoppingDone(db, [c], true);
     await editShoppingEntry(db, c, 'c\nc1');
-    expect(await shown(db, id)).toEqual(['a', 'd', 'Obst: b, b1, c1', '✓ c']);
+    expect(await shown(db, id)).toEqual(['a', 'd', 'Obst: b, b1, ✓ c, c1']);
   });
 
   it('keeps fields of a newer app version when it is edited, moved and ticked', async () => {
@@ -196,22 +260,22 @@ describe('groups', () => {
     expect(await createShoppingGroup(db, id, '  ', [a])).toEqual({ id: null, undo: [] });
     const one = await createShoppingGroup(db, id, 'Eins', [a, b]);
     const two = await createShoppingGroup(db, id, 'Zwei', [c]);
-    await setShoppingDone(db, b, true);
-    expect(await shown(db, id)).toEqual(['d', 'Eins: a', 'Zwei: c', '✓ b']);
+    await setShoppingDone(db, [b], true);
+    expect(await shown(db, id)).toEqual(['d', 'Eins: a, ✓ b', 'Zwei: c']);
     await runUndo(db, two.undo);
-    expect(await shown(db, id)).toEqual(['c', 'd', 'Eins: a', '✓ b']);
+    expect(await shown(db, id)).toEqual(['c', 'd', 'Eins: a, ✓ b']);
 
     const three = await createShoppingGroup(db, id, 'Drei', [c]);
     await renameShoppingGroup(db, three.id!, 'III');
     await moveShoppingRows(db, id, [shoppingGroupKey(three.id!), c, d], [d]);
-    expect(await shown(db, id)).toEqual(['Eins: a', 'III: c, d', '✓ b']);
+    expect(await shown(db, id)).toEqual(['Eins: a, ✓ b', 'III: c, d']);
     const [k1, k3] = [shoppingGroupKey(one.id!), shoppingGroupKey(three.id!)];
-    const heads = await moveShoppingRows(db, id, [k3, c, d, k1, a], [k3]);
-    expect(await shown(db, id)).toEqual(['III: c, d', 'Eins: a', '✓ b']);
+    const heads = await moveShoppingRows(db, id, [k3, c, d, k1, a, b], [k3]);
+    expect(await shown(db, id)).toEqual(['III: c, d', 'Eins: a, ✓ b']);
     await runUndo(db, heads);
 
     const undo = await dissolveShoppingGroup(db, one.id!);
-    await setShoppingDone(db, b, false);
+    await setShoppingDone(db, [b], false);
     expect(await shown(db, id)).toEqual(['a', 'b', 'III: c, d']);
     await runUndo(db, undo);
     expect(await shown(db, id)).toEqual(['Eins: a, b', 'III: c, d']);
@@ -471,7 +535,9 @@ it('a JSON backup brings a list back with its groups, ticks and order', async ()
   const db = open();
   const { id, ids } = await listWith(db, 'Milch\nBrot\nEier');
   await createShoppingGroup(db, id, 'Kühlregal', [ids[0]!, ids[2]!]);
-  await setShoppingDone(db, ids[1]!, true);
+  await setShoppingDone(db, [ids[1]!], true);
+  await hideDoneShoppingEntries(db, id);
+  await setShoppingDone(db, [ids[2]!], true);
   const before = await shown(db, id);
   const fresh = open();
   const result = await restoreBackup(fresh, parseBackup(JSON.stringify(await createBackup(db, 'test'))));
@@ -480,5 +546,5 @@ it('a JSON backup brings a list back with its groups, ticks and order', async ()
   // Newer changes win over a backup that comes back.
   await deleteShoppingEntries(fresh, [ids[0]!]);
   await restoreBackup(fresh, await createBackup(db, 'test'));
-  expect(await shown(fresh, id)).toEqual(['Kühlregal: Eier', '✓ Brot']);
+  expect(await shown(fresh, id)).toEqual(['Kühlregal: ✓ Eier', 'Erledigt: Brot']);
 });

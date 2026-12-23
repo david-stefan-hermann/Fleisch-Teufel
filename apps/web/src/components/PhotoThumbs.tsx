@@ -113,7 +113,7 @@ function Thumb({
   onCheck: (on: boolean) => void;
   draggable: boolean;
 }) {
-  const { along } = useRowDrag();
+  const { along, resting } = useRowDrag();
   const id = photoDragId(photo.key);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id,
@@ -126,10 +126,10 @@ function Thumb({
       ref={setNodeRef}
       {...listeners}
       data-photo={photo.key}
-      data-photo-lifted={isDragging || undefined}
+      data-photo-lifted={(isDragging && !resting) || undefined}
       className={cn(
         'relative size-12 [-webkit-touch-callout:none] select-none',
-        along?.has(id) && 'opacity-40',
+        along?.has(id) && !resting && 'opacity-40',
       )}
     >
       <PhotoButton
@@ -151,13 +151,13 @@ function Thumb({
           className="size-12"
         />
       </PhotoButton>
-      {/* The square of a selection, as on a row : the photo's button says it. */}
+      {/* The square of a selection, at the corner where it covers least of the picture: the photo's button says it. */}
       {choosing && (
         <Checkbox
           checked={chosen}
           aria-hidden
           tabIndex={-1}
-          className="pointer-events-none absolute top-1 left-1 border-foreground bg-background/80"
+          className="pointer-events-none absolute top-1 right-1 border-foreground bg-background/80"
         />
       )}
     </li>

@@ -4,7 +4,8 @@
  * and hands back the steps that undo it (`runUndo`; empty when nothing changed).
  *
  * - The tick of an entry is a record of its own (`shoppingChecks`), so ticking and editing on two devices
- *   both stay. Taking it back writes `doneAt: null`, never a tombstone.
+ *   both stay. Taking it back writes `doneAt: null`, never a tombstone. A ticked entry keeps its place until
+ *   `hideDoneShoppingEntries` puts it away (`hiddenAt` on the same record).
  * - Deleting an entry deletes its photo records; its tick stays. Deleting a list deletes only the list: what
  *   is in it lives on and comes back from the trash with it (`purgeRecords` in `trash.ts` ends that).
  * - A new list is only its draft in `kv` until its first entry or name (`startNewShoppingList`).
@@ -12,6 +13,7 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
+  allEntries,
   applySort,
   buildShoppingList,
   byPosition,
@@ -19,6 +21,7 @@ import {
   nextPosition,
   oneLine,
   placeBehind,
+  placedEntries,
   placeInOrder,
   placeRows,
   SHOPPING_PHOTOS_TEXT,
@@ -193,7 +196,7 @@ async function ensureList(db: UserDb, listId: string, name = ''): Promise<boolea
 
 /** Patches living records and remembers the values they had. */
 async function patchWithUndo<
-  T extends 'shoppingLists' | 'shoppingGroups' | 'shoppingItems' | 'shoppingPhotos',
+  T extends 'shoppingLists' | 'shoppingGroups' | 'shoppingItems' | 'shoppingChecks' | 'shoppingPhotos',
 >(db: UserDb, table: T, changes: readonly ({ id: string } & Record<string, unknown>)[]): Promise<UndoStep[]> {
   const undo: UndoStep[] = [];
   for (const { id, ...fields } of changes) {
@@ -368,15 +371,47 @@ export async function editShoppingEntry(db: UserDb, itemId: string, text: string
   });
 }
 
-/** Ticks an entry or takes it back. Writes only the tick, never the entry. */
-export async function setShoppingDone(db: UserDb, itemId: string, done: boolean): Promise<void> {
-  const id = shoppingCheckId(itemId);
-  await write(db, async () => {
-    const check = await db.shoppingChecks.get(id);
-    if ((check !== undefined && !check.deleted && check.doneAt !== null) === done) return;
-    const doneAt = done ? Date.now() + db.clockOffset : null;
-    if (check) await patchRecord(db, 'shoppingChecks', id, { doneAt, deleted: false });
-    else await saveRecord(db, 'shoppingChecks', { id, itemId, doneAt });
+const OPEN = { doneAt: null, hiddenAt: null };
+
+/**
+ * Ticks entries or takes them back; those already so stay as they are. Writes only the ticks, never the entries. A
+ * ticked entry keeps its place, one taken back returns to it, also out of "Erledigt".
+ */
+export async function setShoppingDone(
+  db: UserDb,
+  itemIds: readonly string[],
+  done: boolean,
+): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const fields = done ? { doneAt: Date.now() + db.clockOffset, hiddenAt: null } : OPEN;
+    const undo: UndoStep[] = [];
+    for (const itemId of itemIds) {
+      const id = shoppingCheckId(itemId);
+      const check = await db.shoppingChecks.get(id);
+      const before =
+        check && !check.deleted ? { doneAt: check.doneAt, hiddenAt: check.hiddenAt ?? null } : OPEN;
+      if ((before.doneAt !== null) === done) continue;
+      if (check) await patchRecord(db, 'shoppingChecks', id, { ...fields, deleted: false });
+      else await saveRecord(db, 'shoppingChecks', { id, itemId, ...fields });
+      undo.push({ kind: 'patch', table: 'shoppingChecks', id, fields: before });
+    }
+    return undo;
+  });
+}
+
+/** "Abgehakte ausblenden": the entries ticked now go into "Erledigt"; one ticked later keeps its place. */
+export async function hideDoneShoppingEntries(db: UserDb, listId: string): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const now = Date.now() + db.clockOffset;
+    const ticked = placedEntries(buildShoppingList(listId, await recordsOf(db, listId))).filter(
+      (e) => e.doneAt !== null,
+    );
+    return patchWithUndo(
+      db,
+      'shoppingChecks',
+      // Ticked by a device whose clock is ahead: the mark never lies before its tick.
+      ticked.map((e) => ({ id: shoppingCheckId(e.item.id), hiddenAt: Math.max(now, e.doneAt!) })),
+    );
   });
 }
 
@@ -388,13 +423,13 @@ export async function deleteShoppingEntries(db: UserDb, itemIds: readonly string
   ]);
 }
 
-/** "Erledigte löschen": the entries the list shows as ticked. */
+/** "Alle abgehakten Einträge löschen": those in their place and those put away. */
 export async function deleteDoneShoppingEntries(db: UserDb, listId: string): Promise<UndoStep[]> {
   return write(db, async () => {
-    const { done } = buildShoppingList(listId, await recordsOf(db, listId));
+    const view = buildShoppingList(listId, await recordsOf(db, listId));
     return deleteShoppingEntries(
       db,
-      done.map((e) => e.item.id),
+      allEntries(view).flatMap((e) => (e.doneAt === null ? [] : [e.item.id])),
     );
   });
 }

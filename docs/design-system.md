@@ -127,13 +127,15 @@ the area file named above each group.
   `Button variant="ghost-destructive"`, `SectionTextAction`
 - Actions behind ⋯, a pick from a short list in a header: `DropdownMenu`, `DropdownMenuLabel`
 - Two or more actions in a head (page head, card head): `HeadMenu`
-- The X that ends a selection, beside the menu of the selection: `SelectionClose`, `useSelection`
+- The X that ends a selection, beside the menu of the selection: `SelectionClose`, `useSelection`, `useSelectionBack`
+- What is done with the chosen things, at the foot of the page: `SelectionActions`
 - Saving for reuse: `HeadMenu` item `save` (`SaveRule`, `saveItems`)
 - The day a form is for, the state of a page, marks over the content: `PageMeta`, `DayNote`
 - The title of a record page (every record page, see "A page"): `RecordTitle`
 - Numbered steps of a setup (shortcut, Android webhook): `StepList`, `InlineCode`
 - A record's name that is renamed by a tap on it: `NameTitle`
-- Changing a text in the page's `EntryComposer` (an entry, the name of a group or a list): `EditButton`
+- The name of a list as the title of its page head, renamed by a tap: `HeadName`
+- Changing a text in the page's `EntryComposer` (an entry, a list in the overview): `EditButton`
 - The frame of the signed-in app: `TabBar`, `AddSheet`, `Page footer`
 - The sync state in the diary head: `SyncIndicator`
 

@@ -86,9 +86,11 @@ brings the text into the `EntryComposer` (the assistant's figure keeps off both,
 meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
 `onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no pencil, no circle, no
-swipe).
+swipe). While selecting a tap anywhere on the row chooses, also on the photo; the text keeps its width, so no row changes
+its height under a finger that rests on it.
+A done row only turns grey, it stays where it is: the page moves nothing by itself.
 Rows stand in `ItemList onPage lines="all"`: a line under every row, the last one too; the line above the first is that of
-what stands before it (`RecordTitle onList`, `SectionToggle onPage`, the page head), and at the end of the page the last
+what stands before it (`SectionToggle onPage`, the page head), and at the end of the page the last
 one lies under the line of the footer (`Page followKeyboard`), so two lines never stand side by side
 
 **Never:** a `Checkbox` for "done" (the square means chosen), the circle while selecting, a margin between such lists
@@ -96,11 +98,12 @@ one lies under the line of the footer (`Page followKeyboard`), so two lines neve
 ### The head of a group in a list on the page ground
 
 `SectionToggle onPage` (`components/tappable.tsx`) in a `Collapsible`, the group's name as text: grey, edge to edge, with
-its own line below. The whole row is the switch, from the line above to its own line (a press darkens all of it); above
+its own line below, on a red that comes in from nothing at its top to `--group-head` at its line (`plain` without it, for
+what is no group of the person's: "Erledigt"). A press (`bg-accent`) covers the red; lifted, the head keeps it. The whole row is the switch, from the line above to its own line (a press darkens all of it); above
 it stand `count` behind the arrow, the `action` on the end line (a `HeadMenu`; "Alle" / "Keine" as
-a `TextLink` while selecting), left of it the pencil (`onEdit`, in the column of the pencils of the rows); `editing` while the name is changed in the field
+a `TextLink` while selecting); `editing` while the name is changed in the field (grey, without the red)
 
-**Never:** a margin above the head (its room is its own padding), a button inside the switch
+**Never:** a margin above the head (its room is its own padding), a button inside the switch, a colour per group
 
 ### How often something was logged
 
@@ -256,8 +259,10 @@ rows draws nothing). Entries are `ItemRow` / `CheckItemRow` with `sortKey`, the 
 `SectionToggle onPage`; a list without groups is one section. `onMove({ order, moved, head })` writes and says so with
 "Rückgängig"; `order` is the flat sequence on the screen, a row belongs to the head before it.
 
-- Same gestures as the diary: swipe and scroll right away, a resting finger (300 ms) lifts; then moving drags, and letting
-  go without having moved is `onHold` (the page selects). Never `pressHold` on such a row.
+- Swipe and scroll right away as in the diary. A resting finger (250 ms) is `onHold`: the page chooses the row at once, still
+  under the finger, and nothing is lifted yet. Moving on drags: then the function `onHold` returned takes back a selection
+  this press began. A row pressed while others are chosen joins them and all go along. Never `pressHold` on such a row, never
+  a sweep over the boxes (it would take the scrolling away). What the page changes at `onHold` must not move the rows.
 - The lifted row hangs on the finger, opaque; its pale place and the rows around it show where it will stand. Over a closed
   group nothing makes room: the head gets the frame (`dropTargetClass`, tint and 2 px inset ring in `primary`), the row
   goes to the end of the group. A group moves with its rows. One of the `chosen` rows takes all along, their number stands

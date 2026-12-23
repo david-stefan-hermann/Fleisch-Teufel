@@ -21,9 +21,12 @@ export async function register(page: Page): Promise<string> {
 export const field = (page: Page) => page.getByRole('textbox');
 /** The arrow beside the field, the only way to send. */
 export const send = (page: Page) => page.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }).tap();
-/** The pencil of an entry, a group or a list. */
+/** The pencil of an entry, or of a list in the overview. */
 export const entry = (page: Page, text: string) =>
   page.getByRole('button', { name: `„${text}“ ändern`, exact: true });
+/** The name of the open list, in the head: a tap renames it. */
+export const listName = (page: Page, name: string) =>
+  page.getByRole('button', { name: `${name}, Name ändern`, exact: true });
 export const row = (page: Page, text: string) => page.locator('[data-entry]').filter({ hasText: text });
 export const circle = (page: Page, text: string) =>
   page.getByRole('checkbox', { name: `„${text}“ erledigt` });
@@ -72,7 +75,7 @@ export async function group(page: Page, name: string, texts: string[]) {
   await expect(field(page)).toBeFocused();
   await field(page).fill(name);
   await send(page);
-  await expect(entry(page, name)).toBeVisible();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 }
 
 /** Drawn lines of the page less than 12 px apart, with their distance (the two of a box around a control do not count). */

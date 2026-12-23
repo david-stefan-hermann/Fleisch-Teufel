@@ -137,7 +137,7 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(big).toHaveCount(0);
   await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
   await row(page, 'Käse').getByRole('button', { name: 'Foto 2 auswählen' }).tap();
-  await choose(page, 'Aktionen für die Fotos', '1 Foto löschen');
+  await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
   await expect(picture(page, 'Käse')).toHaveText('2');
   await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
   await expect(picture(page, 'Käse')).toHaveText('3');
@@ -170,9 +170,7 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'photo-selection');
   expect(await smallTargets(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Aktionen für die Fotos' }).tap();
-  await shot(page, 'photo-selection-menu');
-  await page.getByRole('menuitem', { name: 'Verschieben' }).tap();
+  await page.getByRole('button', { name: 'Verschieben' }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
   await shot(page, 'photo-target');
   await page.getByRole('dialog').getByRole('button', { name: 'Eier' }).tap();
@@ -187,7 +185,7 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(entry(page, 'Fotos')).toBeVisible();
   await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
   await row(page, 'Fotos').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
-  await choose(page, 'Aktionen für die Fotos', '1 Foto löschen');
+  await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
   await expect(entry(page, 'Fotos')).toHaveCount(0);
   await toasts(page).filter({ hasText: 'Foto gelöscht' }).getByRole('button', { name: 'Rückgängig' }).tap();
   await expect(entry(page, 'Fotos')).toBeVisible();
@@ -213,7 +211,7 @@ test.describe('with the assistant', () => {
       page,
       Array.from({ length: 14 }, (_, i) => `Eintrag ${i + 1}`),
     );
-    // Its unfolded photos are the only place on this list with room for the button.
+    // Its unfolded photos are the only place on the right with room for the button.
     await pick(page, await pictures(page, 14));
     await field(page).fill('Käse');
     await send(page);
@@ -244,8 +242,22 @@ test.describe('with the assistant', () => {
       await scroll(-70);
       await expect.poll(covered).toEqual([]);
     }
+    // Circles from the head to the foot: it goes to the free edge, it is never lost.
     await scroll(-1e6);
-    await expect(button).toHaveCount(0);
+    await expect(button).toHaveAttribute('data-edge', 'left');
+    await expect.poll(covered).toEqual([]);
+    await shot(page, 'assistant-left');
+    // Carried back to the right it returns, also in a new start of the app; where there is room it stands on the right.
+    const { x, y } = await middle(button);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 260, y - 60, { steps: 8 });
+    await page.mouse.up();
+    await expect(button).toHaveAttribute('data-edge', 'left');
+    await page.reload();
+    await expect(button).toHaveAttribute('data-edge', 'left');
+    await page.goto('/shopping');
+    await expect(button).toHaveAttribute('data-edge', 'right');
   });
 });
 
@@ -590,8 +602,7 @@ test('a long entry stays inside the dialog "Verschieben", the big photo cannot b
 
   await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
   await row(page, 'Käse').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
-  await page.getByRole('button', { name: 'Aktionen für die Fotos' }).tap();
-  await page.getByRole('menuitem', { name: 'Verschieben' }).tap();
+  await page.getByRole('button', { name: 'Verschieben' }).tap();
   const body = page.locator('[data-slot="dialog-body"]');
   await expect(body).toBeVisible();
   expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

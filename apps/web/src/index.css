@@ -104,6 +104,8 @@
   --strip-over-2: color-mix(in oklch, var(--over) 32%, transparent);
   --strip-over-3: color-mix(in oklch, var(--over) 56%, transparent);
   --strip-over-num: oklch(0.45 0.18 27);
+  /* The head of a group on the page ground (`SectionToggle onPage`): this red at its line, nothing at its top. */
+  --group-head: color-mix(in oklch, var(--primary) 14%, transparent);
 
   /* The side space of the calendar page: 16 px like every page, less under 342 px, so seven days keep 44 px each. */
   --calendar-side: max(4px, min(1rem, calc((100vw - 310px) / 2)));
@@ -184,6 +186,7 @@
   --strip-over-2: color-mix(in oklch, var(--over) 36%, transparent);
   --strip-over-3: color-mix(in oklch, var(--over) 64%, transparent);
   --strip-over-num: oklch(0.84 0.1 27);
+  --group-head: color-mix(in oklch, var(--primary) 20%, transparent);
   --ai-face: oklch(0.5 0.16 25);
   --ai-face-hi: oklch(0.64 0.17 30);
   --ai-rim: oklch(0.88 0.02 50);
@@ -270,6 +273,7 @@
   --color-over-good: var(--over-good);
   --color-strip-track: var(--strip-track);
   --color-strip-ok: var(--strip-ok);
+  --color-group-head: var(--group-head);
   --color-strip-over-ring-1: var(--strip-over-ring-1);
   --color-strip-over-ring-3: var(--strip-over-ring-3);
   --color-strip-over-1: var(--strip-over-1);

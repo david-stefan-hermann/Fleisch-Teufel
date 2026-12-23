@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allEntries,
+  placedEntries,
   applySort,
   buildShoppingList,
   byPosition,
@@ -35,8 +37,8 @@ const item = (
 ) => ({ ...base, id, listId: 'L', groupId, text: id, autoNamed: null, position, ...over }) as ShoppingItem;
 const group = (id: string, position: number, over: Partial<ShoppingGroup> = {}) =>
   ({ ...base, id, listId: 'L', name: id, position, ...over }) as ShoppingGroup;
-const tick = (itemId: string, doneAt: number | null) =>
-  ({ ...base, id: shoppingCheckId(itemId), itemId, doneAt }) as ShoppingCheck;
+const tick = (itemId: string, doneAt: number | null, hiddenAt: number | null = null) =>
+  ({ ...base, id: shoppingCheckId(itemId), itemId, doneAt, hiddenAt }) as ShoppingCheck;
 const photo = (id: string, itemId: string, position = 1, over: Partial<ShoppingPhoto> = {}) =>
   ({ ...base, id, itemId, photoId: `pic-${id}`, position, ...over }) as ShoppingPhoto;
 const records = (over: Partial<ShoppingRecords>): ShoppingRecords => ({
@@ -70,7 +72,7 @@ describe('shopping schemas', () => {
 });
 
 describe('buildShoppingList', () => {
-  it('orders entries without a group, groups with open entries, ticked ones last ticked first', () => {
+  it('keeps ticked entries in their place and orders those put away last ticked first', () => {
     const view = buildShoppingList(
       'L',
       records({
@@ -87,7 +89,14 @@ describe('buildShoppingList', () => {
           item('d2', 2, 'A'),
           item('back', 7),
         ],
-        checks: [tick('d1', 100), tick('d2', 200), tick('back', null)],
+        checks: [
+          tick('a1', 50),
+          // Left from an earlier tick by an app that does not know the field: ticked anew it stands in its place.
+          tick('b1', 400, 300),
+          tick('d1', 100, 300),
+          tick('d2', 200, 200),
+          tick('back', null, 300),
+        ],
       }),
     );
     expect(ids(view.ungrouped)).toEqual(['free', 'orphan', 'back']);
@@ -95,9 +104,10 @@ describe('buildShoppingList', () => {
       ['A', ['a1', 'a2']],
       ['B', ['b1']],
     ]);
-    expect(ids(view.done)).toEqual(['d2', 'd1']);
+    expect(ids(view.hidden)).toEqual(['d2', 'd1']);
+    expect(ids(allEntries(view).filter((e) => e.doneAt !== null))).toEqual(['a1', 'b1', 'd2', 'd1']);
     expect(view.allGroups.map((g) => g.id)).toEqual(['A', 'B', 'empty']);
-    expect(view.openCount).toBe(6);
+    expect(ids(placedEntries(view))).toEqual(['free', 'orphan', 'back', 'a1', 'a2', 'b1']);
   });
 
   it('orders equal positions by id, the same on every device', () => {
@@ -117,10 +127,12 @@ describe('buildShoppingList', () => {
     expect(buildShoppingList('L', live).ungrouped[0]!.photos.map((p) => p.id)).toEqual(['1', '2']);
     expect(countShoppingLists(live).get('L')).toEqual({ open: 1, done: 0 });
     const gone = { ...live, photos: live.photos.map((p) => ({ ...p, deleted: true })) };
-    expect(buildShoppingList('L', gone).openCount).toBe(0);
+    expect(allEntries(buildShoppingList('L', gone))).toEqual([]);
     expect(countShoppingLists(gone).has('L')).toBe(false);
     // Renamed it is an ordinary entry and stays without photos.
-    expect(buildShoppingList('L', { ...gone, items: [{ ...auto, autoNamed: null }] }).openCount).toBe(1);
+    expect(
+      allEntries(buildShoppingList('L', { ...gone, items: [{ ...auto, autoNamed: null }] })),
+    ).toHaveLength(1);
   });
 });
 
@@ -236,7 +248,7 @@ describe('placeRows', () => {
       item('b1', 1, 'B'),
       item('b2', 2, 'B'),
     ],
-    checks: [tick('aDone', 5)],
+    checks: [tick('aDone', 5, 5)],
   });
   /** What the list shows after the drop, as keys. */
   const after = (order: string[], moved: string[], from = list) => {
@@ -293,7 +305,7 @@ describe('placeRows', () => {
     expect(placeRows(list, 'L', ['gone', ...same], ['gone'])).toEqual({ items: [], groups: [] });
   });
 
-  it('numbers a section without room again, ticked entries included, other sections stay', () => {
+  it('numbers a section without room again, those put away included, other sections stay', () => {
     const tight = {
       ...list,
       items: list.items.map((i) => (i.id === 'aDone' ? { ...i, position: 1 + 1e-7 } : i)),
@@ -321,7 +333,7 @@ describe('sorting with the AI', () => {
       item('ticked', 4),
       item('photos', 5, null, { autoNamed: true, text: 'Fotos' }),
     ],
-    checks: [tick('ticked', 9)],
+    checks: [tick('ticked', 9, 9)],
     photos: [photo('1', 'photos')],
   });
   const sent = new Map(['e1', 'e2', 'e3', 'a1', 'ticked'].map((id) => [id, 1]));
@@ -379,13 +391,13 @@ describe('sorting with the AI', () => {
     expect(long!.newName).toBe('x'.repeat(59));
   });
 
-  it('leaves out what was changed, ticked or deleted since it was sent', () => {
+  it('leaves out what was changed, put away or deleted since it was sent, a ticked one has its place', () => {
     const now = {
       ...list,
       items: list.items.map((i) =>
         i.id === 'e1' ? { ...i, updatedAt: 2 } : i.id === 'e2' ? { ...i, deleted: true } : i,
       ),
-      checks: [...list.checks, tick('e3', 10)],
+      checks: [...list.checks, tick('e3', 10, 10), tick('a1', 11)],
     };
     const c = run([g(null, 'Neu', 'e1', 'e2', 'e3', 'a1')], now);
     expect(c.items.map((i) => i.id)).toEqual(['a1']);

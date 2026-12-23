@@ -8,6 +8,7 @@
  * Unknown, deleted, in a deleted list and somebody else's all answer the same 404. Texts never reach the log.
  */
 import {
+  allEntries,
   buildShoppingList,
   byPosition,
   countShoppingLists,
@@ -283,20 +284,25 @@ export function shoppingRoutes(deps: Deps) {
       items.map((i) => i.id),
     );
     const view = buildShoppingList(list.id, { groups, items, ...extras });
-    const open = new Map(view.groups.map((g) => [g.group.id, g.entries]));
+    // Where the app shows a ticked entry (in its place or put away) is no matter of a program: open or done.
+    const open = (entries: readonly ShoppingEntry[] = []) =>
+      entries.filter((e) => e.doneAt === null).map(entryJson);
+    const inGroup = new Map(view.groups.map((g) => [g.group.id, g.entries]));
+    const all = allEntries(view);
+    const done = all.filter((e) => e.doneAt !== null).sort((a, b) => b.doneAt! - a.doneAt!);
     return c.json({
       id: list.id,
       name: shoppingListName(list),
-      openCount: view.openCount,
-      doneCount: view.done.length,
-      items: view.ungrouped.map(entryJson),
+      openCount: all.length - done.length,
+      doneCount: done.length,
+      items: open(view.ungrouped),
       // Also groups without an open entry: something can be added to them.
       groups: view.allGroups.map((g) => ({
         id: g.id,
         name: g.name,
-        items: (open.get(g.id) ?? []).map(entryJson),
+        items: open(inGroup.get(g.id)),
       })),
-      done: view.done.map((e) => ({ ...entryJson(e), doneAt: e.doneAt })),
+      done: done.map((e) => ({ ...entryJson(e), doneAt: e.doneAt })),
     });
   });
 
@@ -385,6 +391,8 @@ export function shoppingRoutes(deps: Deps) {
         id: shoppingCheckId(itemId),
         itemId,
         doneAt,
+        // Ticked by a program it stands in its place like any other.
+        hiddenAt: null,
         deleted: false,
       });
       return { doneAt };

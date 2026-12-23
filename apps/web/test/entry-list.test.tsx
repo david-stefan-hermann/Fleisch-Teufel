@@ -40,7 +40,7 @@ describe('CheckItemRow', () => {
     expect(container.querySelector('button button')).toBeNull();
   });
 
-  it('while selecting circle and pencil are gone and the row chooses, its photo does not', () => {
+  it('while selecting circle and pencil are gone and a tap anywhere on the row chooses, its photo rests', () => {
     const onCheck = vi.fn();
     render(
       <ItemList>
@@ -56,8 +56,8 @@ describe('CheckItemRow', () => {
     );
     expect(screen.queryByRole('checkbox', { name: '„Eiklar“ erledigt' })).toBeNull();
     expect(screen.queryByRole('button', { name: '„Eiklar“ ändern' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Foto' }));
-    expect(onCheck).not.toHaveBeenCalled();
+    // Inert: the browser gives the tap to the row.
+    expect(screen.getByText('Foto').closest('[inert]')).toBeTruthy();
     fireEvent.click(screen.getByText('Eiklar'));
     expect(onCheck).toHaveBeenCalledWith(true);
   });
@@ -79,11 +79,10 @@ describe('ItemList lines', () => {
 });
 
 describe('SectionToggle onPage', () => {
-  it('pencil, menu and switch are three targets beside each other, the heading names the group', () => {
-    const onEdit = vi.fn();
+  it('menu and switch are two targets beside each other, the heading names the group', () => {
     const { container } = render(
       <Collapsible defaultOpen>
-        <SectionToggle onPage count={2} onEdit={onEdit} action={<button type="button">Menü</button>}>
+        <SectionToggle onPage count={2} action={<button type="button">Menü</button>}>
           Kühlregal
         </SectionToggle>
         <CollapsibleContent>Inhalt</CollapsibleContent>
@@ -91,8 +90,6 @@ describe('SectionToggle onPage', () => {
     );
     expect(container.querySelector('button button, h2 h2')).toBeNull();
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Kühlregal');
-    fireEvent.click(screen.getByRole('button', { name: '„Kühlregal“ ändern' }));
-    expect(onEdit).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Menü' }));
     const toggle = screen.getByRole('button', { name: 'Kühlregal, 2' });
     expect(toggle.getAttribute('aria-expanded')).toBe('true');

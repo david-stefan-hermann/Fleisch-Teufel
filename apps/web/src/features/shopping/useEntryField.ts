@@ -1,4 +1,5 @@
 import {
+  allEntries,
   MAX_SHOPPING_GROUP_NAME,
   MAX_SHOPPING_LIST_NAME,
   type ShoppingListView,
@@ -17,7 +18,6 @@ import {
 import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { fmt0 } from '@/lib/format';
 import { attempt, notifyDone } from './actions';
-import { entriesOf } from './useShoppingList';
 
 /** What the field of the shopping pages changes; without a change it writes new entries. */
 export type ShoppingChange = 'entry' | 'group' | 'list' | 'newGroup';
@@ -78,7 +78,7 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
 }
 
 function isThere({ kind, id }: ComposerChange<ShoppingChange>, view: ShoppingListView): boolean {
-  if (kind === 'entry') return entriesOf(view).some((e) => e.item.id === id);
+  if (kind === 'entry') return allEntries(view).some((e) => e.item.id === id);
   if (kind === 'group') return view.allGroups.some((g) => g.id === id);
   return true;
 }

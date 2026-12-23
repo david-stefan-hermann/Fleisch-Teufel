@@ -9,6 +9,7 @@ import { HeadMenu } from '@/components/HeadMenu';
 import { IconAccess, IconAdd, IconSelect, IconShopping } from '@/components/icons';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { EmptyState, Page } from '@/components/Page';
+import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { SortableList } from '@/components/Sortable';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ import {
 } from '@/db/shopping';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
+import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtShoppingCounts } from '@/lib/format';
 import { attempt, notifyDone } from './actions';
@@ -28,7 +30,7 @@ import { changeProps, useShoppingChange } from './useEntryField';
 
 /**
  * Mehr → Einkaufslisten: the lists in their own order; a tap opens, a swipe left deletes (undo, trash), a press drags,
- * and letting go without having moved selects, like the entries of a list (`ShoppingListPage`). The pencil of a list
+ * and holding selects, like the entries of a list (`ShoppingListPage`). The pencil of a list
  * brings its name into the field at the foot, which stands there only meanwhile.
  */
 export function ShoppingListsPage() {
@@ -43,10 +45,11 @@ export function ShoppingListsPage() {
   const change = lists?.some((l) => l.id === field.change?.id) ? field.change : null;
   useKeepVisible({ editing: change?.id ?? null, added: null });
   const counts = useLiveQuery(() => readShoppingCounts(db), [db]);
+  const selected = lists?.filter((l) => chosen.has(l.id)) ?? [];
+  const back = useSelectionBack(selected.length > 0, end);
   const sections = useMemo(() => [{ head: null, rows: lists?.map((l) => l.id) ?? [] }], [lists]);
   // Read from the device: nothing while it reads.
   if (!lists || !counts) return null;
-  const selected = lists.filter((l) => chosen.has(l.id));
 
   async function remove(gone: readonly ShoppingList[]) {
     field.forget(gone.map((l) => l.id));
@@ -72,6 +75,7 @@ export function ShoppingListsPage() {
     <Page
       title="Einkaufslisten"
       back="/more"
+      onBack={back}
       withTabBar={false}
       followKeyboard
       actions={
@@ -92,18 +96,6 @@ export function ShoppingListsPage() {
                       true,
                     ),
                 },
-                {
-                  kind: 'destructive',
-                  label:
-                    selected.length === 1
-                      ? '1 Liste löschen'
-                      : `${selected.length || ''} Listen löschen`.trim(),
-                  disabled: selected.length === 0,
-                  onSelect: async () => {
-                    end();
-                    await remove(selected);
-                  },
-                },
               ]}
             />
             <SelectionClose onClose={end} />
@@ -120,8 +112,15 @@ export function ShoppingListsPage() {
         )
       }
       footer={
-        !selecting &&
-        (change ? (
+        selecting ? (
+          <SelectionActions
+            disabled={selected.length === 0}
+            onDelete={() => {
+              end();
+              void remove(selected);
+            }}
+          />
+        ) : change ? (
           <EntryComposer ref={composer} {...changeProps(change, field)} onSubmit={field.finish} canSubmit />
         ) : (
           <Button
@@ -136,7 +135,7 @@ export function ShoppingListsPage() {
           >
             <IconAdd aria-hidden /> Neue Liste
           </Button>
-        ))
+        )
       }
     >
       {lists.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einkaufslisten" />}
@@ -148,8 +147,10 @@ export function ShoppingListsPage() {
           if (moved.length > 1) end();
         }}
         onHold={(id) => {
+          toggle([id], true);
+          if (selecting) return;
           select();
-          toggle([id], !chosen.has(id));
+          return end;
         }}
       >
         {([shown]) => (

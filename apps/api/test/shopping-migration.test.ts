@@ -107,3 +107,20 @@ it('keeps the steps token, still one per account, and allows several shopping to
   await add('shop-2', 'shopping');
   await expect(add('steps-2', 'steps')).rejects.toThrow();
 });
+
+it('adds the mark of a tick that was put away; older ticks have none', async () => {
+  const [user] = (await db.execute(
+    sql`insert into users (email, password_hash) values ('ticks@example.com', 'x') returning id`,
+  )) as unknown as { id: string }[];
+  await db.execute(
+    sql`insert into shopping_checks (user_id, id, updated_at, item_id, done_at) values (${user!.id}, 'sc:a', 1, 'a', 5)`,
+  );
+  const before = await snapshot();
+  await migrate(db, { migrationsFolder: migrationsUpTo(32, '0031_shopping-hidden') });
+  const after = await snapshot();
+  for (const table of Object.keys(before))
+    if (table !== 'shopping_checks') expect(after[table], table).toEqual(before[table]);
+  expect([...(await db.execute(sql`select * from shopping_checks`))]).toMatchObject([
+    { id: 'sc:a', done_at: '5', hidden_at: null },
+  ]);
+});

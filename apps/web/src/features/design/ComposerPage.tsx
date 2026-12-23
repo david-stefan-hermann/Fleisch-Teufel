@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { CheckItemRow } from '@/components/CheckItemRow';
-import { EditButton } from '@/components/EditButton';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
+import { HeadName } from '@/components/HeadName';
 import { HeadMenu } from '@/components/HeadMenu';
-import { IconFile, IconLibrary, IconSelect, IconUngroup } from '@/components/icons';
+import { IconFile, IconHide, IconLibrary, IconSelect, IconUngroup } from '@/components/icons';
 import { ItemList } from '@/components/ItemRow';
 import { Page } from '@/components/Page';
 import type { StripPhoto } from '@/components/PhotoStrip';
 import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
 import { PhotoViewerOverlay } from '@/components/PhotoViewer';
-import { RecordTitle } from '@/components/RecordTitle';
+import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable';
 import type { SortSection } from '@/components/sortOrder';
@@ -18,6 +18,8 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
+import { useSelectionBack } from '@/hooks/useSelectionBack';
+import { useUnfolded } from '@/hooks/useUnfolded';
 import { notify } from '@/lib/notify';
 import { usePictures } from './pictures';
 
@@ -26,6 +28,8 @@ interface Entry {
   text: string;
   group: string | null;
   done: boolean;
+  /** Ticked and put away into "Erledigt". */
+  hidden: boolean;
   photos: readonly string[];
 }
 
@@ -49,6 +53,7 @@ const ENTRIES: Entry[] = Array.from({ length: 40 }, (_, i) => ({
       : `Eintrag ${i + 1}`,
   group: i < 12 ? null : i < 26 ? 'g1' : 'g2',
   done: i >= 37,
+  hidden: i >= 37,
   photos: i === 3 ? ['p1', 'p2', 'p3'] : i === 5 ? ['p4'] : [],
 }));
 const WORDS = {
@@ -88,7 +93,7 @@ export function ComposerPage() {
   const picture = usePictures();
   const picking = useSelection();
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  const { unfolded, toggle: unfold, unfoldAll } = useUnfolded(picking.active);
   const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
   const entryOf = (photo: string) => entries.find((e) => e.photos.includes(photo));
   const pickedPhotos = [...picking.chosen].filter((p) => entryOf(p));
@@ -109,7 +114,7 @@ export function ComposerPage() {
           e.id === id
             ? [
                 { ...e, text: first },
-                ...added.map((a) => ({ ...a, group: e.group, done: false, photos: [] })),
+                ...added.map((a) => ({ ...a, group: e.group, done: false, hidden: false, photos: [] })),
               ]
             : [e],
         ),
@@ -118,6 +123,11 @@ export function ComposerPage() {
     [newId],
   );
   const { change, open: edit, setText, cancel, finish } = useComposerChange<Change>(composer, save);
+  const back = useSelectionBack(chosen.length > 0 || pickedPhotos.length > 0, () => {
+    cancel();
+    selection.end();
+    picking.end();
+  });
   const target = change?.id ?? null;
   useKeepVisible({ editing: change?.kind === 'list' ? null : target, added: last });
 
@@ -128,6 +138,7 @@ export function ComposerPage() {
       text,
       group: null,
       done: false,
+      hidden: false,
       photos: [],
     }));
     setEntries((all) => [...all, ...added]);
@@ -145,6 +156,10 @@ export function ComposerPage() {
     setLast(id);
     selection.end();
   }
+
+  /** One taken back leaves "Erledigt" for its place. */
+  const tick = (ids: readonly string[], done: boolean) =>
+    setEntries((all) => all.map((e) => (ids.includes(e.id) ? { ...e, done, hidden: false } : e)));
 
   function remove(ids: readonly string[]) {
     const before = entries;
@@ -222,10 +237,10 @@ export function ComposerPage() {
         <CheckItemRow
           key={e.id}
           data-entry={e.id}
-          sortKey={e.done ? undefined : e.id}
+          sortKey={e.hidden ? undefined : e.id}
           text={e.text}
           done={e.done}
-          onDone={(done) => setEntries((all) => all.map((o) => (o.id === e.id ? { ...o, done } : o)))}
+          onDone={(done) => tick([e.id], done)}
           onEdit={() => edit('entry', e.id, e.text)}
           editing={target === e.id}
           resting={picking.active}
@@ -236,7 +251,7 @@ export function ComposerPage() {
                 photos={e.photos.map(picture)}
                 name={e.text}
                 open={unfolded.has(e.id)}
-                onToggle={() => setUnfolded((all) => flip(all, e.id))}
+                onToggle={() => unfold(e.id)}
                 controls={`photos-${e.id}`}
               />
             )
@@ -249,7 +264,7 @@ export function ComposerPage() {
                 photos={e.photos.map(picture)}
                 name={e.text}
                 onOpen={(photo) => setBig({ entry: e.id, photo })}
-                draggable={!e.done && !selection.active}
+                draggable={!e.hidden && !selection.active}
                 select={{
                   active: picking.active,
                   chosen: picking.chosen,
@@ -269,12 +284,13 @@ export function ComposerPage() {
     </ItemList>
   );
 
-  const open = entries.filter((e) => !e.done);
-  const done = entries.filter((e) => e.done);
+  const placed = entries.filter((e) => !e.hidden);
+  const hidden = entries.filter((e) => e.hidden);
+  const untick = chosen.length > 0 && chosen.every((e) => e.done);
   const naming = change?.kind === 'newGroup';
   const sections = useMemo((): SortSection[] => {
     const inside = (group: string | null) =>
-      entries.filter((e) => !e.done && e.group === group).map((e) => e.id);
+      entries.filter((e) => !e.hidden && e.group === group).map((e) => e.id);
     return [
       { head: null, rows: inside(null) },
       ...groups
@@ -289,7 +305,6 @@ export function ComposerPage() {
         onPage
         data-entry={g.id}
         count={closed.has(g.id) ? own.length : undefined}
-        onEdit={selection.active || picking.active ? undefined : () => edit('group', g.id, g.name)}
         editing={target === g.id}
         action={
           selection.active ? (
@@ -310,6 +325,12 @@ export function ComposerPage() {
               label={`Aktionen für ${g.name}`}
               items={[
                 {
+                  kind: 'edit',
+                  label: 'Umbenennen',
+                  toField: true,
+                  onSelect: () => edit('group', g.id, g.name),
+                },
+                {
                   kind: 'arrange',
                   label: 'Gruppe auflösen',
                   icon: IconUngroup,
@@ -325,13 +346,25 @@ export function ComposerPage() {
       </SectionToggle>
     );
   };
-  const byKeys = (keys: readonly string[]) => keys.flatMap((key) => open.find((e) => e.id === key) ?? []);
+  const byKeys = (keys: readonly string[]) => keys.flatMap((key) => placed.find((e) => e.id === key) ?? []);
   const viewed = big && entries.find((e) => e.id === big.entry);
 
   return (
     <Page
-      title="Eingabefeld"
+      title={
+        selection.active || picking.active ? (
+          title
+        ) : (
+          <HeadName
+            name={title}
+            editing={change?.kind === 'list'}
+            onRename={() => edit('list', 'list', title)}
+          />
+        )
+      }
+      docTitle="Eingabefeld"
       back="/design"
+      onBack={back}
       withTabBar={false}
       followKeyboard
       actions={
@@ -360,15 +393,6 @@ export function ComposerPage() {
                         true,
                       ),
                   },
-                  {
-                    kind: 'destructive',
-                    label:
-                      chosen.length === 1
-                        ? '1 Eintrag löschen'
-                        : `${chosen.length || ''} Einträge löschen`.trim(),
-                    disabled: chosen.length === 0,
-                    onSelect: () => remove(chosen.map((e) => e.id)),
-                  },
                 ]}
               />
               <SelectionClose onClose={selection.end} />
@@ -381,13 +405,14 @@ export function ComposerPage() {
               size="page"
               items={[
                 {
-                  kind: 'destructive',
-                  label:
-                    pickedPhotos.length === 1
-                      ? '1 Foto löschen'
-                      : `${pickedPhotos.length || ''} Fotos löschen`.trim(),
-                  disabled: pickedPhotos.length === 0,
-                  onSelect: () => removePhotos(pickedPhotos),
+                  kind: 'view',
+                  label: 'Alle auswählen',
+                  icon: IconSelect,
+                  onSelect: () =>
+                    picking.toggle(
+                      entries.flatMap((e) => e.photos),
+                      true,
+                    ),
                 },
               ]}
             />
@@ -413,22 +438,49 @@ export function ComposerPage() {
                 icon: IconLibrary,
                 onSelect: () => {
                   finish();
-                  setUnfolded(new Set(entries.filter((e) => e.photos.length > 0).map((e) => e.id)));
+                  unfoldAll(entries.filter((e) => e.photos.length > 0).map((e) => e.id));
                   picking.start();
                 },
               },
               {
+                kind: 'arrange',
+                label: 'Abgehakte ausblenden',
+                icon: IconHide,
+                disabled: !placed.some((e) => e.done),
+                onSelect: () => setEntries((all) => all.map((e) => ({ ...e, hidden: e.done }))),
+              },
+              {
                 kind: 'destructive',
-                label: 'Erledigte löschen',
-                disabled: done.length === 0,
-                onSelect: () => remove(done.map((e) => e.id)),
+                label: 'Alle abgehakten Einträge löschen',
+                disabled: !entries.some((e) => e.done),
+                onSelect: () => remove(entries.filter((e) => e.done).map((e) => e.id)),
               },
             ]}
           />
         )
       }
       footer={
-        ((!selection.active && !picking.active) || naming) && (
+        selection.active && !naming ? (
+          <SelectionActions
+            disabled={chosen.length === 0}
+            onDelete={() => remove(chosen.map((e) => e.id))}
+            main={{
+              label: untick ? 'Haken entfernen' : 'Abhaken',
+              onSelect: () => {
+                tick(
+                  chosen.map((e) => e.id),
+                  !untick,
+                );
+                selection.end();
+              },
+            }}
+          />
+        ) : picking.active ? (
+          <SelectionActions
+            disabled={pickedPhotos.length === 0}
+            onDelete={() => removePhotos(pickedPhotos)}
+          />
+        ) : (
           <EntryComposer
             ref={composer}
             {...(change
@@ -466,15 +518,6 @@ export function ComposerPage() {
         )
       }
     >
-      <RecordTitle
-        onList
-        name={title}
-        editing={change?.kind === 'list'}
-        action={
-          !selection.active &&
-          !picking.active && <EditButton name={title} onClick={() => edit('list', 'list', title)} />
-        }
-      />
       <SortableList
         sections={sections}
         chosen={selection.active ? selection.chosen : undefined}
@@ -482,18 +525,22 @@ export function ComposerPage() {
         onMove={move}
         onHold={(id) => {
           if (!entries.some((e) => e.id === id)) return;
+          selection.toggle([id], true);
+          if (selection.active) return;
           finish();
           selection.start();
-          selection.toggle([id], !selection.chosen.has(id));
+          return selection.end;
         }}
         photos={{
           chosen: picking.active ? picking.chosen : undefined,
           entryOf: (photo) => entryOf(photo)?.id,
           onDrop: movePhotos,
           onHold: (photo) => {
+            picking.toggle([photo], true);
+            if (picking.active) return;
             finish();
             picking.start();
-            picking.toggle([photo], !picking.chosen.has(photo));
+            return picking.end;
           },
         }}
       >
@@ -501,7 +548,7 @@ export function ComposerPage() {
           shown.map(({ head, rows: keys }) => {
             const group = groups.find((g) => g.id === head);
             const own = byKeys(keys);
-            // Without open entries nothing shows, neither the list nor the head of a group.
+            // Without entries nothing shows, neither the list nor the head of a group.
             if (own.length === 0) return null;
             if (!group) return <div key="none">{rows(own, 'Ohne Gruppe')}</div>;
             return (
@@ -519,12 +566,12 @@ export function ComposerPage() {
           })
         }
       </SortableList>
-      {done.length > 0 && (
+      {hidden.length > 0 && (
         <Collapsible defaultOpen>
-          <SectionToggle onPage count={done.length}>
+          <SectionToggle onPage plain count={hidden.length}>
             Erledigt
           </SectionToggle>
-          <CollapsibleContent>{rows(done, 'Erledigt')}</CollapsibleContent>
+          <CollapsibleContent>{rows(hidden, 'Erledigt')}</CollapsibleContent>
         </Collapsible>
       )}
       {big && viewed && (

@@ -1,7 +1,6 @@
 import { IconAdd, IconExpand, IconForward } from '@/components/icons';
 import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
-import { EditButton } from '@/components/EditButton';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
 import { MarqueeText } from '@/components/MarqueeText';
@@ -241,9 +240,9 @@ export function DisclosureRow({ children, className }: { children: ReactNode; cl
  * Head of a collapsible section: the card title is the switch, the whole head row is tappable. The
  * heading holds the button (a heading inside a button is invalid and missing from the headings list).
  *
- * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), grey and edge to edge.
- * Its `action` (a `HeadMenu`, "Alle") stands on the end line, left of it the pencil (`onEdit`) in the column of the
- * pencils of the rows; the switch is a stretched area under them, from the line above the head to its own line, so a
+ * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), grey and edge to edge, on a red that
+ * comes in towards its line (`--group-head`); `plain` without it, for what is no group of the person's ("Erledigt").
+ * Its `action` (a `HeadMenu`, "Alle") stands on the end line; the switch is a stretched area under it, from the line above the head to its own line, so a
  * press darkens the whole row. The room above the name is part of the head, never a margin. `count` stands behind the
  * arrow.
  */
@@ -278,8 +277,8 @@ type ListHeadProps = {
   onPage: true;
   className?: string;
   count?: number;
-  /** The pencil: changing the name in the page's `EntryComposer`. */
-  onEdit?: () => void;
+  /** Without the red ground of a group. */
+  plain?: boolean;
   action?: ReactNode;
   /** The name is being changed in the field of the page. */
   editing?: boolean;
@@ -290,7 +289,7 @@ function ListHead({
   onPage: _,
   className,
   count,
-  onEdit,
+  plain = false,
   action,
   editing = false,
   ...data
@@ -300,7 +299,7 @@ function ListHead({
       data-row-foot=""
       className={cn(
         'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm text-muted-foreground',
-        editing && editingClass,
+        editing ? editingClass : !plain && 'bg-linear-to-b from-transparent to-group-head',
         className,
       )}
       {...data}
@@ -317,14 +316,10 @@ function ListHead({
         <IconExpand className="size-4" aria-hidden />
       </span>
       {count !== undefined && <span className="tabular pointer-events-none relative">{count}</span>}
-      {onEdit && <EditButton name={name} onClick={onEdit} className="relative -mr-1 ml-auto" />}
       {action && (
         <div
           // A short word ("Alle") is 44 px wide to hit: beside it lies the switch.
-          className={cn(
-            'head-icons relative [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right',
-            !onEdit && 'ml-auto',
-          )}
+          className="head-icons relative ml-auto [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right"
           data-head-cluster=""
         >
           {action}

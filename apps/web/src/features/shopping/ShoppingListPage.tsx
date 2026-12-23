@@ -1,42 +1,55 @@
-import { shoppingListName, UNNAMED_SHOPPING_LIST } from '@ft/shared';
+import { allEntries, placedEntries, shoppingListName, UNNAMED_SHOPPING_LIST } from '@ft/shared';
 import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
-import { EditButton } from '@/components/EditButton';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
 import { FileInput } from '@/components/FileInput';
+import { HeadName } from '@/components/HeadName';
 import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
-import { IconCamera, IconFile, IconLibrary, IconSearch, IconSelect, IconShopping } from '@/components/icons';
+import {
+  IconCamera,
+  IconFile,
+  IconHide,
+  IconLibrary,
+  IconSearch,
+  IconSelect,
+  IconShopping,
+} from '@/components/icons';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { EmptyState, Page } from '@/components/Page';
-import { RecordTitle } from '@/components/RecordTitle';
+import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import {
   createShoppingGroup,
   deleteDoneShoppingEntries,
   deleteShoppingLists,
+  hideDoneShoppingEntries,
   readShoppingDraft,
 } from '@/db/shopping';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
+import { useSelectionBack } from '@/hooks/useSelectionBack';
+import { useUnfolded } from '@/hooks/useUnfolded';
 import { today } from '@/lib/day';
-import { fmtPhotos, fmtShoppingEntries } from '@/lib/format';
+import { fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto } from '@/lib/into';
-import { attempt, movePhotos, notifyDone, removeEntries, removePhotos } from './actions';
+import {
+  attempt,
+  movedMessage,
+  movePhotos,
+  notifyDone,
+  removeEntries,
+  removePhotos,
+  tickEntries,
+} from './actions';
 import { PhotoTargetDialog } from './PhotoTargetDialog';
 import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
 import { changeProps, useEntryField } from './useEntryField';
-import {
-  entriesOf,
-  useLeaveShoppingList,
-  useShoppingList,
-  useTicks,
-  type OpenShoppingList,
-} from './useShoppingList';
+import { useLeaveShoppingList, useShoppingList, type OpenShoppingList } from './useShoppingList';
 import { useWaitingPhotos } from './useWaitingPhotos';
 
 /** What "Dateien" offers: named by their endings, so a system with a file app opens that and not the photo library. */
@@ -56,10 +69,10 @@ export function ShoppingListPage() {
 }
 
 /**
- * The open list: its name as the title, the entries (`ShoppingEntries`) and the one field at its foot
+ * The open list: its name in the head (a tap renames), the entries (`ShoppingEntries`) and the one field at its foot
  * (`useEntryField`), which writes new entries, changes an entry, the name of a group or of the list and names a new
- * group. While selecting the field is gone and the ⋯ beside the X holds the actions; photos are chosen the same way, never together
- * with entries.
+ * group. While selecting the field gives way to "Löschen" and "Abhaken", the ⋯ beside the X holds the other actions;
+ * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`).
  */
 function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: string; draft: string }) {
   const db = useDb();
@@ -73,24 +86,16 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     end: endPicking,
     toggle: pick,
   } = useSelection();
-  const { shown, tick } = useTicks(view);
   const waiting = useWaitingPhotos(listId);
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
-  const unfold = useCallback(
-    (id: string) =>
-      setUnfolded((all) => {
-        const next = new Set(all);
-        if (!next.delete(id)) next.add(id);
-        return next;
-      }),
-    [],
-  );
+  const { unfolded, toggle: unfold, unfoldAll } = useUnfolded(picking);
   const ai = useAiStatus();
   const [sorting, setSorting] = useState(false);
-  const entries = entriesOf(view);
+  const [moving, setMoving] = useState(false);
+  const entries = allEntries(view);
+  const placed = placedEntries(view);
   // An entry deleted on another device meanwhile drops out by itself.
   const selected = entries.filter((e) => chosen.has(e.item.id));
   const selectedIds = selected.map((e) => e.item.id);
@@ -105,12 +110,12 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   const { change, open, cancel, finish, setAdded } = field;
   const naming = change?.kind === 'newGroup';
   const editing = change?.id ?? null;
-  const addedIsOpen = entries.some((e) => e.item.id === field.added && e.doneAt === null);
+  const addedIsPlaced = placed.some((e) => e.item.id === field.added);
   const addedIsGroup = view.groups.some((g) => g.group.id === field.added);
   // The title is an entry of the page as well, but it never moves the list.
   useKeepVisible({
     editing: change?.kind === 'list' ? null : editing,
-    added: addedIsOpen || addedIsGroup ? field.added : null,
+    added: addedIsPlaced || addedIsGroup ? field.added : null,
   });
 
   /** Ends the selection, also while its new group waits for a name (the keyboard goes with the field). */
@@ -119,6 +124,14 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     end();
   }, [end, cancel]);
   const name = list ? shoppingListName(list) : UNNAMED_SHOPPING_LIST;
+  const back = useSelectionBack(selected.length > 0 || pickedIds.length > 0, () => {
+    endSelection();
+    endPicking();
+  });
+  /** With only ticked entries chosen the button takes their ticks back. */
+  const untick = selected.length > 0 && selected.every((e) => e.doneAt !== null);
+  const tickedPlaced = placed.filter((e) => e.doneAt !== null);
+  const ticked = [...tickedPlaced, ...view.hidden];
 
   async function newGroup(text: string) {
     endSelection();
@@ -129,9 +142,14 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   }
 
   async function removeDone() {
-    field.forget(view.done.map((e) => e.item.id));
+    field.forget(ticked.map((e) => e.item.id));
     const undo = await attempt(() => deleteDoneShoppingEntries(db, listId));
-    notifyDone(db, `${fmtShoppingEntries(view.done.map((e) => e.item.text))} gelöscht`, undo);
+    notifyDone(db, `${fmtShoppingEntries(ticked.map((e) => e.item.text))} gelöscht`, undo);
+  }
+
+  async function hideDone() {
+    const undo = await attempt(() => hideDoneShoppingEntries(db, listId));
+    notifyDone(db, movedMessage(tickedPlaced, 'Erledigt'), undo);
   }
 
   async function removeList() {
@@ -159,8 +177,20 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
 
   return (
     <Page
-      title="Einkaufsliste"
+      title={
+        selecting || picking ? (
+          name
+        ) : (
+          <HeadName
+            name={name}
+            editing={change?.kind === 'list'}
+            onRename={() => open('list', listId, list?.name ?? '')}
+          />
+        )
+      }
+      docTitle={name}
       back="/shopping"
+      onBack={back}
       withTabBar={false}
       followKeyboard
       actions={
@@ -190,18 +220,6 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                         true,
                       ),
                   },
-                  {
-                    kind: 'destructive',
-                    label:
-                      selected.length === 1
-                        ? '1 Eintrag löschen'
-                        : `${selected.length || ''} Einträge löschen`.trim(),
-                    disabled: selected.length === 0,
-                    onSelect: async () => {
-                      endSelection();
-                      await removeEntries(db, selected);
-                    },
-                  },
                 ]}
               />
               <SelectionClose onClose={endSelection} />
@@ -214,38 +232,11 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
               size="page"
               items={[
                 {
-                  kind: 'arrange',
-                  label: 'Verschieben',
-                  // Without another open entry there is nowhere to go.
-                  disabled:
-                    pickedIds.length === 0 || !entries.some((e) => e.doneAt === null && e.item.id !== source),
-                  dialog: (state) => (
-                    <PhotoTargetDialog
-                      {...state}
-                      view={view}
-                      source={source}
-                      onPick={(entry) => {
-                        endPicking();
-                        void movePhotos(db, pickedIds, entry);
-                      }}
-                    />
-                  ),
-                },
-                {
                   kind: 'view',
                   label: 'Alle auswählen',
                   icon: IconSelect,
                   disabled: pickedIds.length === photoIds.length,
                   onSelect: () => pick(photoIds, true),
-                },
-                {
-                  kind: 'destructive',
-                  label: pickedIds.length > 0 ? `${fmtPhotos(pickedIds.length)} löschen` : 'Fotos löschen',
-                  disabled: pickedIds.length === 0,
-                  onSelect: async () => {
-                    endPicking();
-                    await removePhotos(db, pickedIds);
-                  },
                 },
               ]}
             />
@@ -274,14 +265,21 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                 icon: IconLibrary,
                 onSelect: () => {
                   finish();
-                  setUnfolded(new Set(withPhotos.map((e) => e.item.id)));
+                  unfoldAll(withPhotos.map((e) => e.item.id));
                   startPicking();
                 },
               },
               {
+                kind: 'arrange',
+                label: 'Abgehakte ausblenden',
+                icon: IconHide,
+                disabled: tickedPlaced.length === 0,
+                onSelect: hideDone,
+              },
+              {
                 kind: 'destructive',
-                label: 'Erledigte löschen',
-                disabled: view.done.length === 0,
+                label: 'Alle abgehakten Einträge löschen',
+                disabled: ticked.length === 0,
                 onSelect: removeDone,
               },
               // A new list has nothing to delete yet.
@@ -291,7 +289,36 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         )
       }
       footer={
-        ((!selecting && !picking) || naming) && (
+        selecting && !naming ? (
+          <SelectionActions
+            disabled={selected.length === 0}
+            onDelete={() => {
+              endSelection();
+              void removeEntries(db, selected);
+            }}
+            main={{
+              label: untick ? 'Haken entfernen' : 'Abhaken',
+              onSelect: () => {
+                endSelection();
+                void tickEntries(db, selected, !untick);
+              },
+            }}
+          />
+        ) : picking ? (
+          <SelectionActions
+            disabled={pickedIds.length === 0}
+            onDelete={() => {
+              endPicking();
+              void removePhotos(db, pickedIds);
+            }}
+            main={{
+              label: 'Verschieben',
+              // Without another entry in its place there is nowhere to go.
+              disabled: !placed.some((e) => e.item.id !== source),
+              onSelect: () => setMoving(true),
+            }}
+          />
+        ) : (
           <EntryComposer
             ref={composer}
             {...(change
@@ -331,25 +358,15 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         )
       }
     >
-      <RecordTitle
-        onList
-        name={name}
-        editing={change?.kind === 'list'}
-        action={
-          !selecting &&
-          !picking && <EditButton name={name} onClick={() => open('list', listId, list?.name ?? '')} />
-        }
-      />
       {entries.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einträge" />}
       <ShoppingEntries
         listId={listId}
-        view={shown}
+        view={view}
         editing={editing}
         naming={naming}
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}
-        onTick={tick}
         selecting={selecting}
         chosen={chosen}
         onSelect={start}
@@ -362,6 +379,16 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         onPick={pick}
         onStartPicking={startPicking}
         onEndPicking={endPicking}
+      />
+      <PhotoTargetDialog
+        open={moving}
+        onOpenChange={setMoving}
+        view={view}
+        source={source}
+        onPick={(entry) => {
+          endPicking();
+          void movePhotos(db, pickedIds, entry);
+        }}
       />
       <FileInput ref={library} accept="image/*" multiple onFiles={waiting.add} />
       <FileInput ref={camera} accept="image/*" capture="environment" onFiles={waiting.add} />

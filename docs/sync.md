@@ -191,9 +191,9 @@ führt das Gerät aus.
 
 ## Einkaufslisten
 
-Fünf Tabellen (Migration `0029`, Dexie v10): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
+Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
 `name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`), `shoppingChecks` (`itemId`,
-`doneAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
+`doneAt`, `hiddenAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
 Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
 `packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird auf dem Gerät nur in
 `apps/web/src/db/shopping.ts`, auf dem Server nur in `apps/api/src/routes/shopping.ts`.
@@ -202,12 +202,19 @@ Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, ents
 entscheidet die Id. Geschrieben wird nur das Bewegte. Ist zwischen zwei Nachbarn kein Platz mehr (weniger als 1e-6, auch
 bei zwei gleichen Zahlen), bekommen alle Zeilen dieses Abschnitts neue Nummern.
 
+**Abgehakt und ausgeblendet**: Ein Haken lässt den Eintrag an seinem Platz. `hiddenAt` am selben Datensatz sagt, dass er nach
+„Erledigt“ gelegt wurde; es zählt nur, wenn es nicht vor `doneAt` liegt (`isPutAway`). So steht ein neuer Haken immer am
+Platz, auch wenn eine ältere App das alte `hiddenAt` stehen ließ. Zurückholen und neu Abhaken setzen es auf `null`. Fehlt das
+Feld (alte Datensätze, alte Sicherungen), gilt es als `null`.
+
 **Gleichzeitige Änderungen** auf zwei Geräten:
 
 | Fall                                                                 | Ergebnis                                                                                           |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | eines hakt ab, das andere ändert den Text oder ordnet                | beides bleibt: der Haken ist ein eigener Datensatz                                                 |
 | beide haken denselben Eintrag ab oder zurück                         | ein Datensatz, der spätere gilt; Zurückholen setzt `doneAt: null` und ist kein Grabstein           |
+| eines blendet Abgehaktes aus, das andere hakt Weiteres ab            | nur was das erste Gerät abgehakt kannte, liegt in „Erledigt“, das Weitere bleibt am Platz          |
+| eines blendet einen Eintrag aus, das andere holt ihn zurück          | ein Datensatz, der spätere gilt                                                                    |
 | eines ändert den Text, das andere verschiebt denselben               | der spätere Datensatz gilt ganz (bekannte Grenze)                                                  |
 | eines löst eine Gruppe auf, das andere legt etwas hinein             | der Eintrag zeigt auf eine gelöschte Gruppe und steht ohne Gruppe                                  |
 | beide ziehen dasselbe Foto auf verschiedene Einträge                 | der spätere Zug gilt, das Foto ist nie doppelt                                                     |

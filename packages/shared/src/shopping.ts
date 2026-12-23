@@ -48,28 +48,45 @@ export interface ShoppingRecords {
 
 export interface ShoppingEntry {
   item: ShoppingItem;
-  /** When it was ticked; null while it is open. */
+  /** When it was ticked; null while it is open. A ticked entry keeps its place until it is put away. */
   doneAt: number | null;
+  /** Ticked and put away into "Erledigt". */
+  hidden: boolean;
   photos: ShoppingPhoto[];
 }
 
 export interface ShoppingGroupView {
   group: ShoppingGroup;
-  /** The open entries only. */
+  /** Without those put away. */
   entries: ShoppingEntry[];
 }
 
 export interface ShoppingListView {
-  /** Open entries without a group. */
+  /** Entries without a group, open and ticked ones, without those put away. */
   ungrouped: ShoppingEntry[];
-  /** The groups the list shows: those with an open entry. */
+  /** The groups the list shows: those with an entry that is not put away. */
   groups: ShoppingGroupView[];
-  /** Ticked entries, the last ticked first. */
-  done: ShoppingEntry[];
-  /** Every group that exists, also those without an open entry (targets to pick, the AI's groups). */
+  /** The ticked entries put away into "Erledigt", the last ticked first. */
+  hidden: ShoppingEntry[];
+  /** Every group that exists, also those the list does not show (targets to pick, the AI's groups). */
   allGroups: ShoppingGroup[];
-  openCount: number;
 }
+
+/** The entries that stand in their place, open or ticked, from top to bottom. */
+export const placedEntries = (view: ShoppingListView): ShoppingEntry[] => [
+  ...view.ungrouped,
+  ...view.groups.flatMap((g) => g.entries),
+];
+
+/** Every entry the list shows, in its order, those put away last. */
+export const allEntries = (view: ShoppingListView): ShoppingEntry[] => [
+  ...placedEntries(view),
+  ...view.hidden,
+];
+
+/** Whether a tick was put away. `hiddenAt` of an earlier tick (an older app keeps it when it ticks again) does not count. */
+export const isPutAway = ({ doneAt, hiddenAt }: Pick<ShoppingCheck, 'doneAt' | 'hiddenAt'>): boolean =>
+  doneAt !== null && (hiddenAt ?? -1) >= doneAt;
 
 /**
  * What a list shows. An entry of a group that is gone stands without a group; an entry made for photos
@@ -79,17 +96,16 @@ export function buildShoppingList(listId: string, records: ShoppingRecords): Sho
   const allGroups = records.groups.filter((g) => !g.deleted && g.listId === listId).sort(byPosition);
   const byGroup = new Map<string, ShoppingEntry[]>(allGroups.map((g) => [g.id, []]));
   const ungrouped: ShoppingEntry[] = [];
-  const done: ShoppingEntry[] = [];
+  const hidden: ShoppingEntry[] = [];
   for (const entry of visibleEntries(records, listId)) {
-    if (entry.doneAt !== null) done.push(entry);
+    if (entry.hidden) hidden.push(entry);
     else (byGroup.get(entry.item.groupId ?? '') ?? ungrouped).push(entry);
   }
-  done.sort((a, b) => b.doneAt! - a.doneAt! || byPosition(a.item, b.item));
+  hidden.sort((a, b) => b.doneAt! - a.doneAt! || byPosition(a.item, b.item));
   const groups = allGroups
     .map((group) => ({ group, entries: byGroup.get(group.id)! }))
     .filter((g) => g.entries.length > 0);
-  const openCount = ungrouped.length + groups.reduce((n, g) => n + g.entries.length, 0);
-  return { ungrouped, groups, done, allGroups, openCount };
+  return { ungrouped, groups, hidden, allGroups };
 }
 
 export interface ShoppingCounts {
@@ -110,7 +126,7 @@ export function countShoppingLists(records: Omit<ShoppingRecords, 'groups'>): Ma
 }
 
 function visibleEntries(records: Omit<ShoppingRecords, 'groups'>, listId?: string): ShoppingEntry[] {
-  const doneAt = new Map(records.checks.filter((c) => !c.deleted).map((c) => [c.itemId, c.doneAt]));
+  const checks = new Map(records.checks.filter((c) => !c.deleted).map((c) => [c.itemId, c]));
   const photos = new Map<string, ShoppingPhoto[]>();
   for (const p of records.photos) {
     if (p.deleted) continue;
@@ -122,11 +138,15 @@ function visibleEntries(records: Omit<ShoppingRecords, 'groups'>, listId?: strin
     .filter((i) => !i.deleted && (listId === undefined || i.listId === listId))
     .filter((i) => !i.autoNamed || photos.has(i.id))
     .sort(byPosition)
-    .map((item) => ({
-      item,
-      doneAt: doneAt.get(item.id) ?? null,
-      photos: (photos.get(item.id) ?? []).sort(byPosition),
-    }));
+    .map((item) => {
+      const check = checks.get(item.id);
+      return {
+        item,
+        doneAt: check?.doneAt ?? null,
+        hidden: check !== undefined && isPutAway(check),
+        photos: (photos.get(item.id) ?? []).sort(byPosition),
+      };
+    });
 }
 
 // ---------------------------------------------------------------- text
@@ -258,8 +278,8 @@ export interface Placement {
  *
  * The group of an entry is the head before it, above the first head it has none. An entry dropped right behind
  * a head comes first in that group; when none of the group's entries is shown (collapsed) it comes last. A
- * dragged head takes its entries along by itself: they keep their records. Entries not in `order` (ticked,
- * collapsed, arrived during the drag) and unknown keys change nothing.
+ * dragged head takes its entries along by itself: they keep their records. Entries not in `order` (put
+ * away, collapsed, arrived during the drag) and unknown keys change nothing.
  */
 export function placeRows(
   records: Pick<ShoppingRecords, 'groups' | 'items'>,
@@ -395,8 +415,8 @@ export interface SortChanges {
 
 /**
  * The changes an answer of the AI makes to the list as it is now. `sent` holds `updatedAt` of the entries as
- * they were sent: what was changed, deleted or ticked since stays as it is, like everything the answer does not
- * name. Existing groups keep their name and place, new ones come behind them in the order of the answer. In
+ * they were sent: what was changed, deleted or put away since stays as it is, like everything the answer does not
+ * name. A tick is no change: a ticked entry has its place like an open one. Existing groups keep their name and place, new ones come behind them in the order of the answer. In
  * each group the sorted entries follow those that stay.
  */
 export function applySort(
@@ -407,9 +427,10 @@ export function applySort(
   newId: () => string,
 ): SortChanges {
   const view = buildShoppingList(listId, records);
-  const open = [...view.ungrouped, ...view.groups.flatMap((g) => g.entries)];
   const items = new Map(
-    open.filter(({ item }) => sent.get(item.id) === item.updatedAt).map(({ item }) => [item.id, item]),
+    placedEntries(view)
+      .filter(({ item }) => sent.get(item.id) === item.updatedAt)
+      .map(({ item }) => [item.id, item]),
   );
   const changes: SortChanges = { newGroups: [], items: [], sorted: 0 };
   let groupPosition = nextPosition(records.groups.filter((g) => g.listId === listId));
@@ -426,7 +447,7 @@ export function applySort(
     const inPlace = rows.every((r) => r.groupId === groupId) && sameOrder(rows, [...rows].sort(byPosition));
     if (inPlace) continue;
     const named = new Set(g.items);
-    // Everything that stays in the group, ticked entries too: they come back to their place.
+    // Everything that stays in the group, those put away too: they come back to their place.
     let position = nextPosition(itemBase.filter((i) => i.groupId === groupId && !named.has(i.id)));
     for (const { id } of rows) {
       changes.items.push({ id, groupId, position });

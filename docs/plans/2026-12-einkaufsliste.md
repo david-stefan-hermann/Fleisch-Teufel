@@ -551,6 +551,32 @@ Von uns, alle änderbar:
 | Ein Name hat eine Zeile, die Eingabetaste tut dort nichts                                   | gesendet wird nur mit dem Pfeil                       |
 | Was geändert wird, ist grau hinterlegt wie eine gewählte Zeile, ohne Rahmen                 | so markiert die App Zeilen                            |
 
+### Nach dem zweiten Test am iPhone (23.12.2026)
+
+Vom Nutzer, ersetzt Abweichendes darüber:
+
+| Entscheidung                                                                   | Grund                                   |
+| ------------------------------------------------------------------------------ | --------------------------------------- |
+| Zurück beendet zuerst die Auswahl, erst dann die Seite; auch in der Übersicht  | sonst geht die Auswahl verloren         |
+| Name der Liste im Seitenkopf, antippen benennt um; kein Titel mehr im Inhalt   | wie bei Meals, spart eine Zeile         |
+| Auswahlkästchen auf Fotos oben rechts; nur ein Eintrag zeigt seine Fotos       | Übersicht                               |
+| Gruppenköpfe auf einem Rot, das zur Linie hin kommt; ihr Umbenennen steht im ⋯ | Gruppen besser unterscheiden            |
+| Abgehaktes bleibt am Platz; „Abgehakte ausblenden“ legt es nach „Erledigt“     | nichts bewegt sich von selbst           |
+| Halten wählt schon während des Haltens, Weiterziehen verschiebt                | auswählen ist wichtiger als verschieben |
+| In der Auswahl unten „Löschen“ und „Abhaken“ (ersetzt „Knöpfe unten weg“)      | mit dem Daumen erreichbar               |
+
+Von uns, alle änderbar:
+
+| Entscheidung                                                                   | Grund                                                |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| „Alle abgehakten Einträge löschen“ gilt für die am Platz und die in „Erledigt“ | das Wort sagt genau, was geht                        |
+| Haltezeit 250 statt 300 ms                                                     | kürzer trifft sie Finger, die vor dem Scrollen ruhen |
+| Kein Wischen über die Kästchen                                                 | es nähme dort das Scrollen weg                       |
+| Beginnt ein Halten die Auswahl und wird dann gezogen, ist sie wieder weg       | dann war Verschieben gemeint                         |
+| „Fotos auswählen“ klappt solange alle Fotos auf                                | sonst ist nicht zu sehen, was gewählt werden kann    |
+| Die KI sortiert Abgehaktes am Platz mit                                        | sonst sammelte es sich oben in den Gruppen           |
+| „Erledigt“ ohne Rot                                                            | es ist keine Gruppe des Nutzers                      |
+
 ## 10. Checkliste für den Morgen (am iPhone)
 
 Erst in der Dev-App in Safari, nach dem Ausrollen die Punkte 1 bis 4 noch einmal in der installierten App (dort fehlen Safaris Leisten).
@@ -560,7 +586,7 @@ Erst in der Dev-App in Safari, nach dem Ausrollen die Punkte 1 bis 4 noch einmal
 3. Bei offener Tastatur scrollen, schließen, öffnen, App wechseln und zurück: Kopf und Fuß stehen richtig.
 4. Über der Tastatur erscheinen weder Kontakte noch Passwörter: im Feld unten, beim Umbenennen der Liste, in der Suche, beim
    Namen eines Zugangs.
-5. Eintrag mit dem Stift ändern, dann den Stift eines anderen (speichert), den einer Gruppe, den der Liste, dann X.
+5. Eintrag mit dem Stift ändern, dann den Stift eines anderen (speichert), eine Gruppe im ⋯, die Liste im Kopf, dann X.
 6. Zwei Einträge auswählen, ⋯, „Gruppieren“: Geht die Tastatur von selbst auf und nach dem Senden wieder zu?
 7. Gruppenkopf drücken: Grau von Linie zu Linie. Keine doppelten Linien; ist der Text über dem schwachen Muster gut lesbar?
 8. Ziehen, Halten, Wischen, Scrollen; Eintrag in eine andere Gruppe, ganze Gruppe, mehrere zugleich.

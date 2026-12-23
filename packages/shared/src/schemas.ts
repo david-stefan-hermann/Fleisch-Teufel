@@ -550,6 +550,12 @@ export const shoppingCheckSchema = z.object({
   itemId: shoppingItemIdSchema,
   /** When it was ticked (epoch ms); null: taken back. */
   doneAt: z.number().int().nonnegative().nullable(),
+  /**
+   * When the ticked entry was put away into "Erledigt" (epoch ms, never before `doneAt`); null: it stands ticked in its
+   * place. It counts only for the tick it was set for: one older than `doneAt` is left from an earlier tick
+   * (`isPutAway` in `shopping.ts`).
+   */
+  hiddenAt: z.number().int().nonnegative().nullable().default(null),
 });
 export type ShoppingCheck = z.infer<typeof shoppingCheckSchema>;
 

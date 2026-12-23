@@ -13,17 +13,18 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 `/shopping/$listId` (`ShoppingListPage.tsx`, its entries in `ShoppingEntries.tsx`); both read only the device database.
 `/shopping/access` (`AccessPage.tsx`), "Zugänge" in the ⋯ of the overview, needs the server.
 
-- Lists and entries have the same rows (`lines="all"`) and gestures (`SortableList`): a swipe left deletes, a press drags,
-  a press that lets go selects. Never `pressHold` here.
-- `view` of `useShoppingList` is the data; `useTicks` hands on the same view with a just ticked entry still at its old
-  place for 0.8 s. Every further tick starts that time again, so no row slips under the finger while several are ticked.
-  The tick itself is written at once.
+- The list's own name is the title of the head (`HeadName`); a tap renames it.
+- Lists and entries have the same rows (`lines="all"`) and gestures (`SortableList`): a swipe left deletes, holding selects,
+  holding and moving on drags. Never `pressHold` here.
+- A tick only turns the entry grey, it stays in its place. "Abgehakte ausblenden" in the ⋯ of the list puts those ticked at
+  that moment into "Erledigt" at the bottom; one ticked later stays until it is used again. Taking a tick back in "Erledigt"
+  returns the entry to its place. "Alle abgehakten Einträge löschen" takes both kinds.
 - Both pages are `Page followKeyboard`: they scroll in a box of their own ([`app-shell.md`](app-shell.md)), nothing on them
   can be marked but the text in the field.
 - `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
-- Every write that changes something says so with "Rückgängig" (`actions.ts`), except a tick and a single new entry:
+- Every write that changes something says so with "Rückgängig" (`actions.ts`), except a tick on its circle and a single new entry:
   the circle and the swipe are their way back. A paste of several lines has the toast.
 
 ### The one field
@@ -34,11 +35,12 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - The return key makes a line, only the arrow sends, every line is an entry. The keyboard stays open.
 - The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
   waiting photos.
-- Changing starts with the pencil of an entry, a group or the list (`EditButton`), never with a tap on the text: that happened by
-  accident. The overview names a list the same way; its field stands in the place of "Neue Liste" only meanwhile.
+- Changing an entry starts with its pencil (`EditButton`), never with a tap on the text: that happened by accident. A group is
+  renamed in its ⋯, the list by a tap on its name in the head. The overview names a list with its pencil; its field stands in
+  the place of "Neue Liste" only meanwhile.
 - The first line of a changed entry stays that entry (photos, group, place, tick), every further line is an open entry right
   behind it, all with one undo.
-- A change is written by the arrow, by the pencil of something else, the start of a selection and by leaving the page. Only
+- A change is written by the arrow, by changing something else, the start of a selection and by leaving the page. Only
   the X drops it. An emptied text changes nothing.
 - When a change ends, the keyboard and the list are as they were before it (`useKeepVisible`).
 - If sending fails, the text comes back into the field.
@@ -46,8 +48,12 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 
 ### Selecting
 
-- No footer and no field; the ⋯ beside the X holds "Gruppieren", "Alle auswählen" and the red delete item. A group's
-  head and "Erledigt" show "Alle" or "Keine".
+- Holding an entry chooses it while the finger still rests; from then on a tap anywhere on a row adds it or takes it out.
+- `SelectionActions` take the place of the field: "Löschen" and "Abhaken", or "Haken entfernen" when every chosen entry has a
+  tick ("Abhaken" ticks only the open ones). Both end the selection and have their undo. The ⋯ beside the X holds the AI,
+  "Gruppieren" and "Alle auswählen". Chosen photos have "Löschen" and "Verschieben", chosen lists "Löschen". A group's head
+  and "Erledigt" show "Alle" or "Keine".
+- Back ends the selection while something is chosen (`useSelectionBack`), also the choice of photos and in the overview.
 - "Gruppieren" always makes a new group: it brings the empty field with the keyboard inside the same tap (`toField`). Sending
   the name closes the keyboard, the X leads back into the selection. Into an existing group, or out of one, entries are
   dragged.
@@ -58,10 +64,11 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   picked files strictly one after the other, a second pick behind the first (a decoded phone photo takes 50 MB and
   more). Sending waits until all are read. What cannot be read is said, the others stay.
 - Waiting photos are hidden while the field changes something and come back with the draft.
-- The row shows the first photo; a tap unfolds all, for this visit. Big: `PhotoViewerOverlay`, only to look at. Photos are deleted
-  by choosing them: "Fotos auswählen" in the ⋯ of the list (it unfolds all) or a press on a photo, then the ⋯.
+- The row shows the first photo; a tap unfolds all, for this visit, and folds those of another
+  entry (`useUnfolded`). Big: `PhotoViewerOverlay`, only to look at. Photos are deleted
+  by choosing them: "Fotos auswählen" in the ⋯ of the list (it unfolds all of them meanwhile) or by holding a photo.
 - Choosing photos ("Fotos auswählen" or a press) and choosing entries exclude each other; the rows rest meanwhile. Only
-  open entries take photos, dragged or through "Verschieben". Photos of ticked entries go only through the dialog.
+  entries in their place take photos, dragged or through "Verschieben"; from "Erledigt" they go only through the dialog.
 
 ### The food search
 
@@ -82,14 +89,17 @@ again after every attempt to make one, so an access whose answer got lost can st
   `normalizeSort` and `applySort` (the AI's answer), `placeBehind` (lines added to an entry).
 - `db/shopping.ts` is the only place that reads and writes them. Every action is one transaction and returns
   `UndoStep[]` for `runUndo` (`db/undo.ts`), empty when nothing changed. Pages never call `saveRecord` on these tables.
-- The tick is a record of its own (`setShoppingDone`), so ticking never writes the entry.
+- The tick is a record of its own (`setShoppingDone`), so ticking never writes the entry. `hiddenAt` on it says that the entry
+  was put away into "Erledigt" (`hideDoneShoppingEntries`); it counts only from its `doneAt` on (`isPutAway`), so a new tick
+  always starts in place, whatever an older app left there.
 
 ## What a list shows
 
-- Entries without a group, the groups with an open entry, then the ticked ones, the last ticked first. `allGroups` also
-  holds the groups without an open entry (targets for the AI and the API). An entry of a deleted group stands without a
+- Entries without a group, then the groups, open and ticked entries alike in their order (`placedEntries`), then those put
+  away, the last ticked first (`hidden`). A group without an entry in its place is not shown; `allGroups` holds it too
+  (targets for the AI and the API). An entry of a deleted group stands without a
   group.
-- An entry taken back stands at its old place: group and position stay while it is ticked.
+- An entry taken back stands at its old place: group and position stay while it is put away.
 - `autoNamed` marks the entry "Fotos" made for photos without a text. It is hidden while it has no photo, without a
   tombstone, and becomes an ordinary entry when its text is changed.
 
@@ -105,7 +115,7 @@ again after every attempt to make one, so an access whose answer got lost can st
 - New rows go to the end (last position + `SHOPPING_STEP`). `placeRows` gets the keys as shown after the drop (entry ids,
   `shoppingGroupKey` of the heads) and the dragged ones. The group of an entry is the head before it; behind an open head
   it comes first, in a collapsed group last. A head moves alone in the data, its entries keep their records.
-- Only dragged rows are written. Rows the page did not show (ticked, collapsed, just arrived) keep their place.
+- Only dragged rows are written. Rows the page did not show (put away, collapsed, just arrived) keep their place.
 
 ## A new list
 
@@ -131,11 +141,12 @@ removes drafts whose page never left (the app was ended on a new list, after a w
 
 ## Sorting with the AI
 
-"Mit KI gruppieren und sortieren" (`sortWithAi.ts`) for all open entries, or in a selection for the chosen ones; entries
+"Mit KI gruppieren und sortieren" (`sortWithAi.ts`) for all entries in their place, ticked ones too (else they
+would gather at the top of their groups), or in a selection for the chosen ones; entries
 "Fotos" are never sent. It waits with "Offline" without a connection, is missing when the server has no AI, and at most
 `MAX_SORT_ITEMS` go at once. Meanwhile the list works on and the ⋯ is the spinner; when the page is left the answer is still
 applied. An error changes nothing and is never repeated by itself; its words are those of a list, not of a photo.
 
 `applyShoppingSort` applies an answer to the list as it is then. `sent` holds `updatedAt` of the entries as they were sent:
-what was changed, ticked or deleted since stays, and so does everything when the list itself was deleted. Existing groups keep name and place, new ones come behind them in the order
+what was changed, put away or deleted since stays, and so does everything when the list itself was deleted. Existing groups keep name and place, new ones come behind them in the order
 of the answer; the sorted entries of a group follow those that stay. Nothing in an answer can change a text.

@@ -1,4 +1,11 @@
-import { shoppingGroupKey, type ShoppingEntry, type ShoppingGroup, type ShoppingListView } from '@ft/shared';
+import {
+  allEntries,
+  placedEntries,
+  shoppingGroupKey,
+  type ShoppingEntry,
+  type ShoppingGroup,
+  type ShoppingListView,
+} from '@ft/shared';
 import { memo, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
 import { CheckItemRow } from '@/components/CheckItemRow';
@@ -12,19 +19,19 @@ import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable
 import type { SortSection } from '@/components/sortOrder';
 import { SectionToggle, TextLink } from '@/components/tappable';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { dissolveShoppingGroup, moveShoppingRows } from '@/db/shopping';
+import { dissolveShoppingGroup, moveShoppingRows, setShoppingDone } from '@/db/shopping';
 import type { useSelection } from '@/hooks/useSelection';
 import { readExpanded, setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { attempt, movedMessage, movePhotos, notifyDone, removeEntries } from './actions';
 import type { useEntryField } from './useEntryField';
-import { entriesOf } from './useShoppingList';
 
 type Field = ReturnType<typeof useEntryField>;
 
 const stripOf = (e: ShoppingEntry) => e.photos.map((p): StripPhoto => ({ key: p.id, photoId: p.photoId }));
 
 /**
- * The entries of a list: those without a group, the groups with an open entry, then "Erledigt". Memoised, since the page
+ * The entries of a list: those without a group, the groups, then "Erledigt" with the ticked ones that were put away; one
+ * just ticked only turns grey. Memoised, since the page
  * draws itself anew with every letter typed into its field.
  */
 export const ShoppingEntries = memo(function ShoppingEntries({
@@ -35,7 +42,6 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onEdit,
   onForget,
   onFinish,
-  onTick,
   selecting,
   chosen,
   onSelect,
@@ -58,7 +64,6 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onEdit: Field['open'];
   onForget: Field['forget'];
   onFinish: Field['finish'];
-  onTick: (entry: ShoppingEntry, done: boolean) => void;
   selecting: boolean;
   chosen: ReadonlySet<string>;
   onSelect: () => void;
@@ -77,19 +82,16 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   const db = useDb();
   const [closed, setClosed] = useState(() => readExpanded(SHOPPING_CLOSED));
   const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
-  const viewed = big && entriesOf(view).find((e) => e.item.id === big.entry);
+  const viewed = big && allEntries(view).find((e) => e.item.id === big.entry);
   const doneKey = `done:${listId}`;
   const setOpen = (id: string, open: boolean) => {
     setGroupExpanded(id, !open, SHOPPING_CLOSED);
     setClosed(readExpanded(SHOPPING_CLOSED));
   };
 
-  const entries = useMemo(
-    () => new Map([...view.ungrouped, ...view.groups.flatMap((g) => g.entries)].map((e) => [e.item.id, e])),
-    [view],
-  );
+  const entries = useMemo(() => new Map(placedEntries(view).map((e) => [e.item.id, e])), [view]);
   const entryOfPhoto = useMemo(
-    () => new Map(entriesOf(view).flatMap((e) => e.photos.map((p) => [p.id, e.item.id] as const))),
+    () => new Map(allEntries(view).flatMap((e) => e.photos.map((p) => [p.id, e.item.id] as const))),
     [view],
   );
   const groups = useMemo(
@@ -154,7 +156,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             sortKey={sortable ? id : undefined}
             text={text}
             done={e.doneAt !== null}
-            onDone={(done) => onTick(e, done)}
+            onDone={(done) => void attempt(() => setShoppingDone(db, [id], done))}
             onEdit={() => onEdit('entry', id, text)}
             editing={editing === id}
             resting={picking}
@@ -210,9 +212,11 @@ export const ShoppingEntries = memo(function ShoppingEntries({
         disabled={naming || picking}
         onMove={move}
         onHold={(id) => {
+          onToggle([id], true);
+          if (selecting) return;
           onFinish();
           onSelect();
-          onToggle([id], !chosen.has(id));
+          return onEndSelection;
         }}
         photos={{
           chosen: picking ? picked : undefined,
@@ -223,9 +227,11 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             if (target) await movePhotos(db, photos, target.item);
           },
           onHold: (photo) => {
+            onPick([photo], true);
+            if (picking) return;
             onFinish();
             onStartPicking();
-            onPick([photo], !picked.has(photo));
+            return onEndPicking;
           },
         }}
       >
@@ -244,7 +250,6 @@ export const ShoppingEntries = memo(function ShoppingEntries({
                     onPage
                     data-entry={id}
                     count={isClosed ? own.length : undefined}
-                    onEdit={selecting || picking ? undefined : () => onEdit('group', id, name)}
                     editing={editing === id}
                     action={
                       selecting ? (
@@ -253,6 +258,12 @@ export const ShoppingEntries = memo(function ShoppingEntries({
                         <HeadMenu
                           label={`Aktionen für ${name}`}
                           items={[
+                            {
+                              kind: 'edit',
+                              label: 'Umbenennen',
+                              toField: true,
+                              onSelect: () => onEdit('group', id, name),
+                            },
                             {
                               kind: 'arrange',
                               label: 'Gruppe auflösen',
@@ -273,16 +284,17 @@ export const ShoppingEntries = memo(function ShoppingEntries({
           })
         }
       </SortableList>
-      {view.done.length > 0 && (
+      {view.hidden.length > 0 && (
         <Collapsible open={!closed.has(doneKey)} onOpenChange={(open) => setOpen(doneKey, open)}>
           <SectionToggle
             onPage
-            count={view.done.length}
-            action={selecting ? chooseAll('Erledigt', view.done) : undefined}
+            plain
+            count={view.hidden.length}
+            action={selecting ? chooseAll('Erledigt', view.hidden) : undefined}
           >
             Erledigt
           </SectionToggle>
-          <CollapsibleContent>{rows(view.done, 'Erledigt', false)}</CollapsibleContent>
+          <CollapsibleContent>{rows(view.hidden, 'Erledigt', false)}</CollapsibleContent>
         </Collapsible>
       )}
       {big && viewed && (

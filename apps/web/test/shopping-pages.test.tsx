@@ -5,6 +5,7 @@ import { uuidv7 } from '@ft/shared';
 import { UserDb } from '@/db/dexie';
 import {
   createShoppingGroup,
+  hideDoneShoppingEntries,
   readShoppingDraft,
   readShoppingList,
   readShoppingLists,
@@ -15,13 +16,17 @@ import {
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
-import { openMenu, pickItem } from './headMenu';
+import { closeMenu, openMenu, pickItem } from './headMenu';
 
 /** The shopping pages: every action with its undo, the one field, the selection, a new list. */
 
 let db: UserDb;
 let listId: string;
-const route = vi.hoisted(() => ({ params: {} as Record<string, string>, navigate: vi.fn() }));
+const route = vi.hoisted(() => ({
+  params: {} as Record<string, string>,
+  navigate: vi.fn(),
+  blocker: {} as { disabled?: boolean; shouldBlockFn?: (o: { action: string }) => boolean },
+}));
 vi.mock('@/app/session', () => ({ useDb: () => db }));
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 vi.mock('@tanstack/react-router', () => ({
@@ -29,6 +34,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => route.navigate,
   useParams: () => route.params,
   useRouter: () => ({ navigate: vi.fn(), history: { location: { state: {} }, go: vi.fn() } }),
+  useBlocker: (options: typeof route.blocker) => void (route.blocker = options),
 }));
 const toasts = vi.hoisted(() => ({ undo: [] as { message: string; onUndo: () => void }[] }));
 vi.mock('@/lib/notify', async (orig) => {
@@ -56,6 +62,9 @@ const type = (text: string) => fireEvent.change(field(), { target: { value: text
 /** The arrow, the only way to send. */
 const send = () => fireEvent.click(screen.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }));
 const edit = (text: string) => fireEvent.click(screen.getByRole('button', { name: `„${text}“ ändern` }));
+/** The ⋯ of a group. */
+const rename = async (group: string) =>
+  fireEvent.click(within(await openMenu(document.body, `Aktionen für ${group}`)).getByText('Umbenennen'));
 const circle = (text: string) => screen.getByRole('checkbox', { name: `„${text}“ erledigt` });
 const LISTS = ['Ohne Gruppe', 'Kühlregal', 'Obst', 'Erledigt'];
 /** The entries on the screen by section. */
@@ -135,7 +144,7 @@ describe('the field of a shopping list', () => {
     await waitFor(async () => expect((await readShoppingDraft(db, listId))?.text).toBe('Hal'));
   });
 
-  it('a change is saved by the arrow and by the pencil of another entry or a group, each with undo', async () => {
+  it('a change is saved by the arrow and by the pencil of another entry or the menu of a group, each with undo', async () => {
     await group('Kühlregal', ['Eier']);
     await open();
     edit('Brot');
@@ -152,7 +161,7 @@ describe('the field of a shopping list', () => {
     expect(field().value).toBe('Milch');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Milch'], Kühlregal: ['Eier'] });
     type('Sahne');
-    edit('Kühlregal');
+    await rename('Kühlregal');
     expect(field().value).toBe('Kühlregal');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Kühlregal: ['Eier'] });
     type('Obst');
@@ -188,25 +197,44 @@ describe('the field of a shopping list', () => {
 });
 
 describe('ticking and groups', () => {
-  it('a ticked entry stands still a moment, goes to "Erledigt" and comes back into its group', async () => {
+  it('a ticked entry keeps its place until the menu puts it into "Erledigt", and comes back into its group', async () => {
     await group('Kühlregal', ['Milch', 'Eier']);
     await open();
+    const all = { 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch', 'Eier'] };
+    await expectShown(all);
+    const HIDE = 'Abgehakte ausblenden';
+    const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Liste');
+    const item = within(menu).getByRole('menuitem', { name: HIDE });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.getAttribute('data-variant')).not.toBe('destructive');
+    await closeMenu();
     fireEvent.click(circle('Milch'));
     await waitFor(() => expect(circle('Milch').getAttribute('aria-checked')).toBe('true'));
-    expect(shown()).toEqual({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch', 'Eier'] });
+    expect(shown()).toEqual(all);
+    expect(toasts.undo).toEqual([]);
+    await pickItem('Aktionen für die Liste', HIDE);
     await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Eier'], Erledigt: ['Milch'] });
+    await undo('„Milch“ zu Erledigt verschoben');
+    await expectShown(all);
+    await pickItem('Aktionen für die Liste', HIDE);
+    await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Eier'], Erledigt: ['Milch'] });
+    // The next tick stays again, one taken back returns.
+    fireEvent.click(circle('Eier'));
+    await waitFor(() => expect(circle('Eier').getAttribute('aria-checked')).toBe('true'));
     fireEvent.click(circle('Milch'));
-    await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch', 'Eier'] });
+    await expectShown(all);
   });
 
-  it('"Erledigte löschen" and "Gruppe auflösen", each with undo', async () => {
+  it('deleting the ticked ones takes those in their place and those put away; "Gruppe auflösen", each with undo', async () => {
     await group('Kühlregal', ['Milch', 'Eier']);
-    await setShoppingDone(db, await idOf('Eier'), true);
+    await setShoppingDone(db, [await idOf('Eier')], true);
+    await hideDoneShoppingEntries(db, listId);
+    await setShoppingDone(db, [await idOf('Brot')], true);
     await open();
     await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch'], Erledigt: ['Eier'] });
-    await pickItem('Aktionen für die Liste', 'Erledigte löschen');
-    await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch'] });
-    await undo('„Eier“ gelöscht');
+    await pickItem('Aktionen für die Liste', 'Alle abgehakten Einträge löschen');
+    await expectShown({ Kühlregal: ['Milch'] });
+    await undo('2 Einträge gelöscht');
     await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Milch'], Erledigt: ['Eier'] });
     const menu = await openMenu(document.body, 'Aktionen für Kühlregal');
     fireEvent.click(within(menu).getByText('Gruppe auflösen'));
@@ -236,29 +264,78 @@ describe('selecting', () => {
   };
   const checked = () => screen.getAllByRole('checkbox', { checked: true }).length;
 
-  it('has no field and no footer; without a choice grouping and deleting wait', async () => {
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
+  it('has two buttons in place of the field; without a choice they and grouping wait', async () => {
     await open();
     await start();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(document.querySelector('[data-page-footer]')).toBeNull();
+    const foot = document.querySelector<HTMLElement>('[data-page-footer]')!;
+    expect(
+      within(foot)
+        .getAllByRole<HTMLButtonElement>('button')
+        .map((b) => [b.textContent, b.disabled]),
+    ).toEqual([
+      ['Löschen', true],
+      ['Abhaken', true],
+    ]);
     const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Auswahl');
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => [i.textContent.trim(), i.getAttribute('aria-disabled')])).toEqual([
       ['Mit KI gruppieren und sortierenOffline', 'true'],
       ['Gruppieren', 'true'],
       ['Alle auswählen', null],
-      ['Einträge löschen', 'true'],
     ]);
   });
 
   it('deletes the chosen ones with undo', async () => {
     await open();
     await start('Brot', 'Eier');
-    await pickItem('Aktionen für die Auswahl', '2 Einträge löschen');
+    fireEvent.click(button('Löschen'));
     await expectShown({ 'Ohne Gruppe': ['Milch'] });
     expect(field()).toBeTruthy();
     await undo('2 Einträge gelöscht');
     await expectShown(ALL);
+  });
+
+  it('ticks the chosen ones, and takes the ticks back when all of them have one, with undo', async () => {
+    await open();
+    fireEvent.click(circle('Milch'));
+    await waitFor(() => expect(circle('Milch').getAttribute('aria-checked')).toBe('true'));
+    await start('Milch');
+    expect(button('Haken entfernen')).toBeTruthy();
+    check('Brot');
+    fireEvent.click(button('Abhaken'));
+    const ticked = (...texts: string[]) =>
+      waitFor(() =>
+        expect(
+          ['Brot', 'Milch', 'Eier'].filter((t) => circle(t).getAttribute('aria-checked') === 'true'),
+        ).toEqual(texts),
+      );
+    await ticked('Brot', 'Milch');
+    await undo('„Brot“ abgehakt');
+    await ticked('Milch');
+    await start('Milch');
+    fireEvent.click(button('Haken entfernen'));
+    await ticked();
+    await undo('„Milch“ wieder offen');
+    await ticked('Milch');
+  });
+
+  it('back ends a selection first, by the arrow and by the browser, and leaves at once without a choice', async () => {
+    await open();
+    expect(route.blocker.disabled).toBe(true);
+    await start();
+    expect(route.blocker.disabled).toBe(true);
+    check('Brot');
+    expect(route.blocker.disabled).toBe(false);
+    fireEvent.click(button('Zurück'));
+    expect(field()).toBeTruthy();
+    await start('Brot');
+    expect(route.blocker.shouldBlockFn!({ action: 'PUSH' })).toBe(false);
+    act(() => expect(route.blocker.shouldBlockFn!({ action: 'BACK' })).toBe(true));
+    expect(field()).toBeTruthy();
+    expect(route.blocker.disabled).toBe(true);
   });
 
   it('a new group: the menu leads into the field, X back and makes nothing, the arrow makes it, undo takes it back', async () => {
@@ -326,15 +403,17 @@ describe('lists', () => {
   it('renames and deletes from the list, with undo', async () => {
     await open();
     type('Hal');
-    edit('Samstag');
+    const title = (name: string) => screen.findByRole('button', { name: `${name}, Name ändern` });
+    fireEvent.click(await title('Samstag'));
+    expect(document.activeElement).toBe(field());
     expect(field().value).toBe('Samstag');
     type('Sonntag');
     send();
-    await screen.findByRole('heading', { name: 'Sonntag' });
+    await title('Sonntag');
     expect(field().value).toBe('Hal');
     await undo('Umbenannt');
     await waitFor(async () => expect((await readShoppingLists(db))[0]!.name).toBe('Samstag'));
-    await screen.findByRole('heading', { name: 'Samstag' });
+    await title('Samstag');
     await pickItem('Aktionen für die Liste', 'Liste löschen');
     await waitFor(() => expect(route.navigate).toHaveBeenCalled());
     expect(await readShoppingLists(db)).toEqual([]);
@@ -363,7 +442,7 @@ describe('lists', () => {
   it('the overview counts, selects and deletes several, and says when there is none', async () => {
     const other = await startNewShoppingList(db);
     await sendShoppingDraft(db, other, 'Nägel');
-    await setShoppingDone(db, await idOf('Brot'), true);
+    await setShoppingDone(db, [await idOf('Brot')], true);
     render(<ShoppingListsPage />);
     const rows = async () =>
       (await screen.findAllByRole('listitem')).map((li) => li.textContent.replace(/Löschen$/, ''));
@@ -371,9 +450,10 @@ describe('lists', () => {
       expect(await rows()).toEqual(['Samstag2 offen · 1 erledigt', 'Neue Liste1 offen']),
     );
     await pickItem('Aktionen für Einkaufslisten', 'Auswählen');
-    expect(document.querySelector('[data-page-footer]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Neue Liste' })).toBeNull();
     await pickItem('Aktionen für die Auswahl', 'Alle auswählen');
-    await pickItem('Aktionen für die Auswahl', '2 Listen löschen');
+    expect(route.blocker.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
     expect(await screen.findByText('Noch keine Einkaufslisten')).toBeTruthy();
     await undo('2 Listen gelöscht');
     await waitFor(async () => expect(await rows()).toHaveLength(2));

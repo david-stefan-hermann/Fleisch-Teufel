@@ -4,7 +4,8 @@
  * right edge; the wanted position is kept per device (`ft.assistant.pos`). Whatever sits at the
  * bottom (tab bar, page footer, toasts) pushes it up; areas marked `[data-ai-avoid]` (the camera
  * picture, the buttons under it) are left free: the button takes the free spot nearest to the wanted
- * one (`placeButton`) and stays away while there is none and nothing runs. Its size is a setting
+ * one (`placeButton`), at the other edge when the wanted one has none (a list whose circles fill its right side), and
+ * stays away only while neither edge has one and nothing runs. Its size is a setting
  * (`scale`); the gap to the screen edge counts from what is visible (ring, figure).
  */
 import { RECORD_WARN_MS } from '@ft/shared';
@@ -170,27 +171,35 @@ export function AssistantButton({
   const over = overhang.x * scale;
   const m = measure(S);
   const typing = state.phase === 'typing';
-  let x = pos.edge === 'left' ? GAP + over : m.width - GAP - over - S;
   // The free spot nearest to the wanted one; the figure reaches `overTop` above its box.
   const overTop = overhang.top * scale;
-  const placed = placeButton({
-    want: pos.y,
-    size: S,
-    min: m.minY,
-    max: Math.max(m.minY, m.maxY),
-    zones: m.avoid
-      .filter((r) => r.right > x - over && r.left < x + S + over)
-      .map((r) => ({ top: r.top, bottom: r.bottom + overTop })),
-    gap: AVOID_GAP,
-  });
+  const spotAt = (edge: Pos['edge']) => {
+    const x = edge === 'left' ? GAP + over : m.width - GAP - over - S;
+    const y = placeButton({
+      want: pos.y,
+      size: S,
+      min: m.minY,
+      max: Math.max(m.minY, m.maxY),
+      zones: m.avoid
+        .filter((r) => r.right > x - over && r.left < x + S + over)
+        .map((r) => ({ top: r.top, bottom: r.bottom + overTop })),
+      gap: AVOID_GAP,
+    });
+    return { edge, x, y };
+  };
+  const wanted = spotAt(pos.edge);
+  const other = wanted.y === null ? spotAt(pos.edge === 'left' ? 'right' : 'left') : wanted;
+  // The wanted edge stays the saved one: the button returns to it where there is room.
+  const { edge: side, x: sideX, y: placed } = other.y === null ? wanted : other;
   // No free spot: at rest the button stays away, a running utterance keeps it where it can be reached.
   // Nor beside the entry field of a list and its keyboard, also where it would find a free spot.
   const writing = useSyncExternalStore(subscribeTyping, isWritingEntry);
   const hidden = (placed === null || writing) && state.phase === 'idle' && !drag;
+  let x = sideX;
   let y = placed ?? clamp(pos.y, m.minY, Math.max(m.minY, m.maxY));
   // Text mode: the button is "Senden" right above the keyboard.
   if (typing) y = m.top + m.height - S - 12;
-  let edge = pos.edge;
+  let edge = side;
   if (drag) {
     ({ x, y } = drag);
     edge = x + S / 2 < m.width / 2 ? 'left' : 'right';

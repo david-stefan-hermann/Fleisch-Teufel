@@ -1,16 +1,17 @@
 import type { ShoppingListView } from '@ft/shared';
-import type { HeadMenuDialogState } from '@/components/HeadMenu';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-/** The entry the chosen photos go to: the open ones, as when they are dragged; one tap is enough. */
+/** The entry the chosen photos go to: those in their place, as when they are dragged; one tap is enough. */
 export function PhotoTargetDialog({
   open,
   onOpenChange,
   view,
   source,
   onPick,
-}: HeadMenuDialogState & {
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   view: ShoppingListView;
   /** The entry that holds all of the chosen photos already. */
   source: string | null;

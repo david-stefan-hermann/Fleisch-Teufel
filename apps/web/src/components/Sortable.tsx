@@ -1,15 +1,15 @@
 /**
  * Rows dragged with a long press (dnd-kit), one implementation for the diary and for lists with groups.
  *
- * Gestures on a row, decided within the first 300 ms: a swipe right away stays a swipe, a vertical move right away
- * scrolls, a resting finger lifts the row. While a row is dragged the `SwipeRow`s are disabled (`useRowDrag`).
+ * Gestures on a row, decided within the first 300 ms (`SortableList`: 250 ms): a swipe right away stays a swipe, a
+ * vertical move right away scrolls, a resting finger lifts the row. While a row is dragged the `SwipeRow`s are disabled (`useRowDrag`).
  *
  * - `SortableRows` is one list (its keys, the order shown until the data follows, the write with the toast "Reihenfolge
  *   geändert" and undo); it lives inside a `DndContext`: the diary's `DiaryDnd` for the meal cards (the same drag also
  *   moves a row to another meal; the lifted row is its overlay), or `SortableDndContext` for a list alone (the training
  *   card, the meal's page; the row itself lifts). It knows nothing about trainings or food (`reorder(keys)`).
  * - `SortableList` is a list with groups: a row into, out of and between groups, a group with its rows, several chosen
- *   rows, a photo onto an entry, and a press that rests and lets go (`onHold`). Its arithmetic is `sortOrder.ts`.
+ *   rows, a photo onto an entry, and a press that rests (`onHold`: it selects, moving on drags). Its arithmetic is `sortOrder.ts`.
  */
 import {
   closestCenter,
@@ -27,6 +27,7 @@ import {
   type CollisionDetection,
   type DragCancelEvent,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
   type Modifier,
   type Over,
@@ -79,6 +80,8 @@ import { Collapsible } from '@/components/ui/collapsible';
 
 /** Long press before a row lifts, and how far the finger may wander meanwhile. */
 const DRAG_ACTIVATION = { delay: 300, tolerance: HOLD_SLOP_PX } as const;
+/** In a `SortableList`, where the press selects first: sooner, but longer than a finger rests before it scrolls. */
+const HOLD_ACTIVATION = { ...DRAG_ACTIVATION, delay: 250 } as const;
 
 /** What the rows know of a running drag. */
 interface DragState {
@@ -92,6 +95,8 @@ interface DragState {
    * changes places, would let the rows of a group glide in from where they were.
    */
   settled?: boolean;
+  /** The finger rests on the row and has not moved yet (`SortableList onHold`): the rows look as if nothing were dragged. */
+  resting?: boolean;
 }
 const RowDrag = createContext<DragState>({ dragging: false, overlay: false });
 
@@ -104,10 +109,12 @@ export function useRowDrag() {
 }
 
 /** Mouse and touch sensors with the long press (see the top of this file). */
-export function useDragSensors() {
+export function useDragSensors(
+  activation: typeof DRAG_ACTIVATION | typeof HOLD_ACTIVATION = DRAG_ACTIVATION,
+) {
   return useSensors(
-    useSensor(MouseSensor, { activationConstraint: DRAG_ACTIVATION }),
-    useSensor(TouchSensor, { activationConstraint: DRAG_ACTIVATION }),
+    useSensor(MouseSensor, { activationConstraint: activation }),
+    useSensor(TouchSensor, { activationConstraint: activation }),
   );
 }
 
@@ -311,23 +318,23 @@ export function SortableRow<D extends SortableRowData>({
   className?: string;
   children: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
-  const { overlay, along, settled } = useRowDrag();
+  const { overlay, along, settled, resting = false } = useRowDrag();
   const { setNodeRef, listeners, transform, transition, isDragging, isOver, active } = useSortable({
     id,
     animateLayoutChanges: settled ? () => false : undefined,
     data: { ...data, lifted: lifted ?? children },
   });
-  const place = isDragging || along?.has(id) === true;
+  const place = !resting && (isDragging || along?.has(id) === true);
   return (
     <Element
       ref={setNodeRef}
       {...rest}
       {...withoutMenus(listeners)}
-      data-dragging={isDragging || undefined}
+      data-dragging={(isDragging && !resting) || undefined}
       // The pale place of a row whose lifted copy is the overlay.
       data-drag-place={(place && overlay) || undefined}
       style={{
-        transform: transform ? `translate3d(0, ${Math.round(transform.y)}px, 0)` : undefined,
+        transform: transform && !resting ? `translate3d(0, ${Math.round(transform.y)}px, 0)` : undefined,
         transition,
       }}
       // No iOS link preview / text selection on the long press.
@@ -418,8 +425,8 @@ export interface SortPhotos {
   /** The key of the entry a photo stands in: it is no target for its own photos. */
   entryOf: (photo: string) => string | undefined;
   onDrop: (photos: string[], entry: string) => unknown;
-  /** A press on a photo that rested and let go. */
-  onHold?: (photo: string) => void;
+  /** As `SortableList onHold`, for a photo. */
+  onHold?: (photo: string) => (() => void) | void;
 }
 
 interface Lift {
@@ -465,7 +472,9 @@ const aboveFinger: Modifier = ({ activatorEvent, activeNodeRect, transform }) =>
  * - A head takes its rows along and changes places with other groups.
  * - A photo drops only onto another entry, which gets the frame; no place shows for it, and anywhere else it
  *   returns.
- * - `onHold`: the press rested, lifted the row and let go without moving. The page selects.
+ * - `onHold`: the finger rests on a row; the page selects it, still under the finger. Nothing is lifted yet: that comes
+ *   with the first move, and then the function `onHold` returned takes the selection back (a selection this very press
+ *   began). A row pressed while others are chosen goes with them. Without `onHold` a row lifts at once, a head always.
  *
  * A drop that changes nothing calls nothing. `onMove` and `photos.onDrop` write (and say so with "Rückgängig"); one at a
  * time, a failure is an error toast.
@@ -482,13 +491,13 @@ export function SortableList({
   sections: readonly SortSection[];
   chosen?: ReadonlySet<string>;
   onMove: (drop: SortDrop) => unknown;
-  onHold?: (key: string) => void;
+  onHold?: (key: string) => (() => void) | void;
   photos?: SortPhotos;
   /** No row lifts (photos are being chosen). */
   disabled?: boolean;
   children: (sections: readonly SortSection[]) => ReactNode;
 }) {
-  const sensors = useDragSensors();
+  const sensors = useDragSensors(HOLD_ACTIVATION);
   const [dropped, setDropped] = useDropped<SortSection[]>(JSON.stringify(sections));
   const shown = dropped ?? sections;
   const order = useMemo(() => shownKeys(shown), [shown]);
@@ -498,14 +507,18 @@ export function SortableList({
   const [flyBack, setFlyBack] = useState(false);
   /** Over a closed group, whose head and frame the lifted row would hide. */
   const [into, setInto] = useState(false);
-  /** The finger left its place: letting go drops, and is no hold any more. */
+  /** The finger left its place: letting go drops. */
   const travelled = useRef(false);
+  /** The lifted thing hangs on the finger; before that it only rests on it (`onHold`). */
+  const [moving, setMoving] = useState(false);
+  /** Takes back what the hold began, once the finger drags instead. */
+  const takeBack = useRef<(() => void) | void>(undefined);
   /** What of the page is visible between its head and its foot: a photo drops onto nothing behind them. */
   const view = useRef({ top: 0, bottom: Infinity });
   const writing = useRef(false);
 
   const collide: CollisionDetection = ({ active, droppableRects, pointerCoordinates }) => {
-    if (!pointerCoordinates || !lift) return [];
+    if (!pointerCoordinates || !lift || !moving) return [];
     const { y } = pointerCoordinates;
     const boxes = order.flatMap((key): SortBox[] => {
       const r = droppableRects.get(key);
@@ -548,19 +561,30 @@ export function SortableList({
     };
     let next: Lift;
     if (photo) {
-      const moved = photos?.chosen?.has(photo.key) ? [...photos.chosen] : [photo.key];
+      const moved = [...new Set(photos?.chosen).add(photo.key)];
       next = { kind: 'photo', id, moved, along: new Set(moved.map(photoDragId)), lifted: null, photo };
     } else if (heads.has(id)) {
       const own = shown.find((s) => s.head === id)!;
       next = { kind: 'head', id, moved: [id], along: new Set([id, ...own.rows]), lifted };
     } else {
-      const moved = rowsAlong(shown, chosen, id);
+      const moved = rowsAlong(shown, new Set(chosen).add(id), id);
       next = { kind: 'row', id, moved, along: new Set(moved), lifted };
     }
+    const hold = next.kind === 'photo' ? photos?.onHold : next.kind === 'row' ? onHold : undefined;
     setLift(next);
+    setMoving(!hold);
     setFlyBack(false);
     setInto(false);
+    takeBack.current = hold?.(photo ? photo.key : id);
     navigator.vibrate?.(20);
+  }
+
+  function onDragMove({ delta }: DragMoveEvent) {
+    if (travelled.current || Math.hypot(delta.x, delta.y) <= HOLD_SLOP_PX) return;
+    travelled.current = true;
+    setMoving(true);
+    takeBack.current?.();
+    takeBack.current = undefined;
   }
 
   /** One write at a time: a second drop while the first is written is ignored. */
@@ -577,16 +601,12 @@ export function SortableList({
     }
   }
 
-  function onDragEnd({ active, over, delta }: DragEndEvent) {
+  function onDragEnd({ active, over }: DragEndEvent) {
     swallowClick();
     setLift(null);
     if (!lift) return;
     const { kind, moved } = lift;
-    if (!travelled.current && Math.hypot(delta.x, delta.y) <= HOLD_SLOP_PX) {
-      if (kind === 'photo') photos?.onHold?.(lift.photo!.key);
-      else if (kind === 'row') onHold?.(lift.id);
-      return;
-    }
+    if (!travelled.current) return;
     if (kind === 'photo') {
       if (over) void write(() => photos?.onDrop(moved, String(over.id)));
       else returnPhoto();
@@ -638,8 +658,14 @@ export function SortableList({
   };
 
   const state = useMemo(
-    () => ({ dragging: lift !== null, overlay: true, settled: true, along: lift?.along }),
-    [lift],
+    () => ({
+      dragging: lift !== null,
+      overlay: true,
+      settled: true,
+      along: lift?.along,
+      resting: lift !== null && !moving,
+    }),
+    [lift, moving],
   );
   return (
     <DragStateProvider value={state}>
@@ -648,9 +674,9 @@ export function SortableList({
         collisionDetection={collide}
         accessibility={{ announcements }}
         onDragStart={onDragStart}
-        onDragMove={({ delta }) => {
-          if (Math.hypot(delta.x, delta.y) > HOLD_SLOP_PX) travelled.current = true;
-        }}
+        onDragMove={onDragMove}
+        // A finger that only rests near the edge scrolls nothing.
+        autoScroll={moving}
         onDragOver={({ over }) => setInto(over?.data.current?.into === true)}
         onDragEnd={onDragEnd}
         onDragCancel={onDragCancel}
@@ -666,7 +692,7 @@ export function SortableList({
           modifiers={lift?.kind === 'photo' ? [aboveFinger] : [restrictToVerticalAxis]}
           dropAnimation={flyBack ? { ...defaultDropAnimation, duration: 200, easing: 'ease-out' } : null}
         >
-          {lift && <Lifted lift={lift} into={into} />}
+          {lift && moving && <Lifted lift={lift} into={into} />}
         </DragOverlay>
       </DndContext>
     </DragStateProvider>

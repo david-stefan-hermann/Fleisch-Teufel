@@ -50,7 +50,7 @@ async function openPage(page: Page, phone: Phone) {
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design/composer');
-  await expect(page.getByRole('heading', { name: 'Beispielliste' })).toBeVisible();
+  await expect(listName(page, 'Beispielliste')).toBeVisible();
   // Typed on the way here: the height of that keyboard is not what this test begins with.
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage))
@@ -61,6 +61,8 @@ async function openPage(page: Page, phone: Phone) {
 const field = (page: Page) => page.getByRole('textbox');
 const pencil = (page: Page, name: string) =>
   page.getByRole('button', { name: `„${name}“ ändern`, exact: true });
+const listName = (page: Page, name: string) =>
+  page.getByRole('button', { name: `${name}, Name ändern`, exact: true });
 const arrow = (page: Page) => page.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ });
 const row = (page: Page, id: string) => page.locator(`[data-entry="${id}"]`);
 const scrollTop = (page: Page) => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop);
@@ -388,15 +390,18 @@ for (const phone of PHONES) {
     await expectOnKeyboard(page, phone.keyboard);
 
     // Names have one line: the return key does nothing.
-    await touch(page, pencil(page, 'Beispielliste'));
+    await touch(page, listName(page, 'Beispielliste'));
     await page.keyboard.type(' zwei');
     await page.keyboard.press('Enter');
     await expect(field(page)).toHaveValue('Beispielliste zwei');
     await touch(page, arrow(page));
-    await expect(page.getByRole('heading', { name: 'Beispielliste zwei' })).toBeVisible();
+    await expect(listName(page, 'Beispielliste zwei')).toBeVisible();
     const group = row(page, 'g1');
     await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await touch(page, pencil(page, 'Kühlregal'));
+    await touch(page, page.getByRole('button', { name: 'Aktionen für Kühlregal' }));
+    await touch(page, page.getByRole('menuitem', { name: 'Umbenennen' }));
+    expect(await focusInTap(page)).toBe('TEXTAREA');
+    await expect(field(page)).toHaveValue('Kühlregal');
     await page.keyboard.type(' links');
     await touch(page, arrow(page));
     await expect(page.getByRole('heading', { name: 'Kühlregal links' })).toBeVisible();
@@ -407,7 +412,7 @@ for (const phone of PHONES) {
     await openPage(page, phone);
     await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
     await touch(page, page.getByRole('menuitem', { name: 'Auswählen', exact: true }));
-    await expect(page.locator('[data-page-footer]')).toHaveCount(0);
+    await expect(page.locator('[data-page-footer]').getByRole('button')).toHaveText(['Löschen', 'Abhaken']);
     await touch(page, row(page, 'e1'));
     await touch(page, row(page, 'e3'));
     const chosen = page.getByRole('checkbox', { checked: true, name: /auswählen$/ });

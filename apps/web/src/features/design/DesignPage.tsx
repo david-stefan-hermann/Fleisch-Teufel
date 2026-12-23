@@ -24,8 +24,8 @@ import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { CheckItemRow } from '@/components/CheckItemRow';
-import { EditButton } from '@/components/EditButton';
 import { EntryComposer } from '@/components/EntryComposer';
+import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -51,6 +51,7 @@ import { CopyField } from '@/components/CopyField';
 import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
+import { HeadName } from '@/components/HeadName';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
 import { Stepper } from '@/components/Stepper';
@@ -453,14 +454,16 @@ function EntryListPieces() {
   return (
     <Section title="Liste zum Abhaken">
       <Piece
-        name='RecordTitle onList, ItemList lines="all", CheckItemRow, SectionToggle onPage, EditButton'
-        use="Einträge auf dem Seitengrund: Kreis hakt ab, der Stift ändert, „editing“ markiert; Gruppenkopf klappt, Stift und ⋯ für sich"
+        name='HeadName, ItemList lines="all", CheckItemRow, SectionToggle onPage, EditButton'
+        use="Einträge auf dem Seitengrund: der Name im Seitenkopf benennt um, Kreis hakt ab, der Stift ändert, „editing“ markiert; Gruppenkopf auf Rot klappt, ⋯ für sich, „plain“ ohne Rot"
       >
-        <RecordTitle
-          onList
-          name="Wocheneinkauf"
-          action={<EditButton name="Wocheneinkauf" onClick={() => setChanged('Wocheneinkauf')} />}
-        />
+        <div className="mb-3 text-lg font-semibold">
+          <HeadName
+            name="Wocheneinkauf"
+            editing={changed === 'Wocheneinkauf'}
+            onRename={() => setChanged('Wocheneinkauf')}
+          />
+        </div>
         <ItemList onPage lines="all" label="Beispiel Abhaken">
           {row('Hähnchenbrust, die große Packung, wenn sie im Angebot ist')}
           {row('Bananen')}
@@ -469,12 +472,17 @@ function EntryListPieces() {
           <SectionToggle
             onPage
             count={2}
-            onEdit={() => setChanged('Kühlregal')}
             editing={changed === 'Kühlregal'}
             action={
               <HeadMenu
                 label="Aktionen für Kühlregal"
                 items={[
+                  {
+                    kind: 'edit',
+                    label: 'Umbenennen',
+                    toField: true,
+                    onSelect: () => setChanged('Kühlregal'),
+                  },
                   {
                     kind: 'arrange',
                     label: 'Gruppe auflösen',
@@ -493,6 +501,11 @@ function EntryListPieces() {
               {row('Magerquark')}
             </ItemList>
           </CollapsibleContent>
+        </Collapsible>
+        <Collapsible>
+          <SectionToggle onPage plain count={3}>
+            Erledigt
+          </SectionToggle>
         </Collapsible>
       </Piece>
       <Piece
@@ -584,7 +597,7 @@ function SortPieces() {
       </Piece>
       <Piece
         name="SortableList, SortableHead, PhotoThumbsToggle, PhotoThumbs, PhotoViewerOverlay, PhotoStack"
-        use="Liste mit Gruppen: Eintrag in eine Gruppe, Gruppe mit ihren Einträgen, Foto auf einen Eintrag; Halten und Loslassen wählt aus"
+        use="Liste mit Gruppen: Eintrag in eine Gruppe, Gruppe mit ihren Einträgen, Foto auf einen Eintrag; Halten wählt aus, Weiterziehen verschiebt"
       >
         <SortableList
           sections={sections.map((s) => ({ ...s, closed: s.head !== null && !open }))}
@@ -593,7 +606,7 @@ function SortPieces() {
             setSections(sectionsAfter(sections, order));
             notify.undo('Reihenfolge geändert', () => setSections(before));
           }}
-          onHold={(key) => notify(`„${key}“ ausgewählt`)}
+          onHold={(key) => void notify(`„${key}“ ausgewählt`)}
           photos={{
             entryOf: (photo) => Object.keys(photos).find((key) => photos[key]!.includes(photo)),
             onDrop: ([photo], entry) => {
@@ -3001,16 +3014,21 @@ export function DesignPage() {
                 items={[
                   { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Offline' },
                   { kind: 'arrange', label: 'Gruppieren', onSelect: () => notify.success('Gruppieren') },
-                  {
-                    kind: 'destructive',
-                    label: '2 Einträge löschen',
-                    onSelect: () => notify.undo('2 Einträge gelöscht', () => {}),
-                  },
                 ]}
               />
               <SelectionClose onClose={() => notify.success('Auswahl beendet')} />
             </div>
           </div>
+        </Piece>
+        <Piece
+          name="SelectionActions"
+          use="Fuß der Seite, solange ausgewählt wird: „Löschen“ und die Hauptaktion daneben, gesperrt ohne Auswahl"
+        >
+          <SelectionActions
+            disabled={false}
+            onDelete={() => notify.undo('2 Einträge gelöscht', () => {})}
+            main={{ label: 'Abhaken', onSelect: () => notify.undo('2 Einträge abgehakt', () => {}) }}
+          />
         </Piece>
         <Piece
           name="DropdownMenu"

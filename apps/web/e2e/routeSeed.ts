@@ -646,7 +646,13 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
   );
   add({
     table: 'shoppingChecks',
-    data: { id: 'sc:seed-si-3', deleted: false, itemId: 'seed-si-3', doneAt: Date.now() },
+    data: {
+      id: 'sc:seed-si-3',
+      deleted: false,
+      itemId: 'seed-si-3',
+      doneAt: Date.now(),
+      hiddenAt: Date.now() + 1000,
+    },
   });
 
   const now = Date.now();

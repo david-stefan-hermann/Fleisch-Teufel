@@ -5,6 +5,7 @@ import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
 import { EmptyState, Page, PageMeta, Section } from '@/components/Page';
+import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { RowArrow, TextLink } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -123,25 +124,20 @@ export function PhotosPage() {
       }
       footer={
         selecting ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              size="lg"
-              variant="outline"
-              disabled={selected.length === 0}
-              busy={busy}
-              onClick={() =>
-                void run(async () => {
-                  await remove(selected.map((p) => p.id));
-                  endSelection();
-                })
-              }
-            >
-              Löschen
-            </Button>
-            <Button size="lg" disabled={selected.length === 0 || busy} onClick={() => setDayOpen(true)}>
-              {selected.length > 0 ? `Datum ändern (${selected.length})` : 'Datum ändern'}
-            </Button>
-          </div>
+          <SelectionActions
+            disabled={selected.length === 0}
+            busy={busy}
+            onDelete={() =>
+              void run(async () => {
+                await remove(selected.map((p) => p.id));
+                endSelection();
+              })
+            }
+            main={{
+              label: selected.length > 0 ? `Datum ändern (${selected.length})` : 'Datum ändern',
+              onSelect: () => setDayOpen(true),
+            }}
+          />
         ) : (
           <Button size="lg" onClick={() => pickProgressPhotos(db)}>
             Fotos hochladen

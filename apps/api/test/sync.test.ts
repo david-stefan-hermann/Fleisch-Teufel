@@ -391,11 +391,25 @@ describe('sync', () => {
       },
       {
         table: 'shoppingChecks',
-        data: { id: 'sc:item-1', updatedAt: 5, deleted: false, itemId: 'item-1', doneAt: 1_797_000_000_000 },
+        data: {
+          id: 'sc:item-1',
+          updatedAt: 5,
+          deleted: false,
+          itemId: 'item-1',
+          doneAt: 1_797_000_000_000,
+          hiddenAt: 1_797_000_000_001,
+        },
       },
       {
         table: 'shoppingChecks',
-        data: { id: 'sc:item-2', updatedAt: 5, deleted: false, itemId: 'item-2', doneAt: null },
+        data: {
+          id: 'sc:item-2',
+          updatedAt: 5,
+          deleted: false,
+          itemId: 'item-2',
+          doneAt: null,
+          hiddenAt: null,
+        },
       },
       {
         table: 'shoppingPhotos',

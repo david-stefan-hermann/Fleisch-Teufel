@@ -60,7 +60,7 @@ describe('TrashPage', () => {
   it('shows a deleted shopping list with what it holds and brings it back whole', async () => {
     const id = await startNewShoppingList(db);
     const { ids } = await addShoppingEntries(db, id, 'Milch\nEier\nBrot');
-    await setShoppingDone(db, ids[2]!, true);
+    await setShoppingDone(db, [ids[2]!], true);
     await deleteShoppingLists(db, [id]);
     render(<TrashPage />);
     // Never named: called like everywhere else.

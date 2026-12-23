@@ -29,8 +29,9 @@ the page ground)
 
 `PhotoThumbsToggle` as `CheckItemRow leading` (the first photo like the one of a saved meal, the number from two on; a tap
 unfolds) and `PhotoThumbs` as its `details` (`components/PhotoThumbs.tsx`: all photos, 48 px, 12 px apart, they wrap; a
-tap opens `PhotoViewerOverlay`, `select` turns taps into a choice with the square of `Checkbox`, `draggable` inside a
-`SortableList`)
+tap opens `PhotoViewerOverlay`, `select` turns taps into a choice with the square of `Checkbox` at the top right corner, `draggable` inside a
+`SortableList`). One entry shows its photos at a time (`useUnfolded`, `hooks/useUnfolded.ts`): opening one closes the other;
+only while photos are being chosen several may be open
 
 **Never:** a `PhotoStrip` there (it shows one photo big), a plain `SavedPicture` that opens the big view at once
 

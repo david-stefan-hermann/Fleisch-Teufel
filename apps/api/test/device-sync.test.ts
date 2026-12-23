@@ -11,6 +11,7 @@ import {
   uuidv7,
   type ExerciseEntry,
   type FoodEntry,
+  type ShoppingEntry,
 } from '@ft/shared';
 import { gt, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -39,6 +40,7 @@ import {
   deleteShoppingLists,
   dissolveShoppingGroup,
   editShoppingEntry,
+  hideDoneShoppingEntries,
   moveShoppingPhotos,
   moveShoppingRows,
   readShoppingList,
@@ -1168,10 +1170,11 @@ describe('device ↔ server sync', () => {
 
     const shown = async (db: UserDb, list: string) => {
       const { view } = (await readShoppingList(db, list))!;
+      const mark = (e: ShoppingEntry) => `${e.doneAt === null ? '' : '✓ '}${e.item.text}`;
       return [
-        ...view.ungrouped.map((e) => e.item.text),
-        ...view.groups.map((g) => `${g.group.name}: ${g.entries.map((e) => e.item.text).join(', ')}`),
-        ...view.done.map((e) => `✓ ${e.item.text}`),
+        ...view.ungrouped.map(mark),
+        ...view.groups.map((g) => `${g.group.name}: ${g.entries.map(mark).join(', ')}`),
+        ...view.hidden.map((e) => `Erledigt: ${e.item.text}`),
       ];
     };
 
@@ -1210,9 +1213,9 @@ describe('device ↔ server sync', () => {
       await program.post(`/api/shopping/lists/${list}/items`, { items: [{ text: 'Eier' }] });
       await program.req('PUT', `/api/shopping/items/${ids[0]}/done`, { done: true });
       await program.req('DELETE', `/api/shopping/items/${ids[1]}`);
-      expect(await converge(a, b, list)).toEqual(['Eier', '✓ Hafermilch']);
+      expect(await converge(a, b, list)).toEqual(['✓ Hafermilch', 'Eier']);
 
-      await setShoppingDone(a.db, ids[0]!, false);
+      await setShoppingDone(a.db, [ids[0]!], false);
       await a.engine.sync();
       const seen = (await program.get(`/api/shopping/lists/${list}`)).json;
       expect(seen.items.map((e: { text: string }) => e.text)).toEqual(['Hafermilch', 'Eier']);
@@ -1221,34 +1224,55 @@ describe('device ↔ server sync', () => {
     it('keeps a tick and a change or a move made on two devices, whichever is synced first', async () => {
       for (const first of ['tick', 'edit'] as const) {
         const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
-        await setShoppingDone(a.db, ids[0]!, true);
-        await setShoppingDone(a.db, ids[1]!, true);
+        await setShoppingDone(a.db, [ids[0]!], true);
+        await setShoppingDone(a.db, [ids[1]!], true);
         await later();
         await editShoppingEntry(b.db, ids[0]!, 'Hafermilch');
         await moveShoppingRows(b.db, list, [ids[0]!, ids[2]!, ids[1]!], [ids[1]!]);
         await (first === 'tick' ? a : b).engine.sync();
         const rows = await converge(a, b, list);
-        expect(rows[0]).toBe('Brot');
-        expect(rows.slice(1).sort()).toEqual(['✓ Eier', '✓ Hafermilch']);
+        expect(rows).toEqual(['✓ Hafermilch', 'Brot', '✓ Eier']);
       }
     });
 
     it('lets the later of two ticks win, taking back included, in one record', async () => {
       const { a, b, list, ids } = await pair('Milch\nEier');
-      await setShoppingDone(a.db, ids[0]!, true);
-      await setShoppingDone(b.db, ids[0]!, true);
+      await setShoppingDone(a.db, [ids[0]!], true);
+      await setShoppingDone(b.db, [ids[0]!], true);
       await converge(a, b, list);
       expect(await a.db.shoppingChecks.where('id').equals(`sc:${ids[0]}`).count()).toBe(1);
       // Taken back on one, later deleted and ticked on nothing: the taking back stays.
-      await setShoppingDone(b.db, ids[0]!, false);
+      await setShoppingDone(b.db, [ids[0]!], false);
       expect(await converge(a, b, list)).toEqual(['Milch', 'Eier']);
       // Both change it offline: the later one counts, although it is synced first.
-      await setShoppingDone(a.db, ids[1]!, true);
-      await setShoppingDone(a.db, ids[1]!, false);
+      await setShoppingDone(a.db, [ids[1]!], true);
+      await setShoppingDone(a.db, [ids[1]!], false);
       await later();
-      await setShoppingDone(b.db, ids[1]!, true);
+      await setShoppingDone(b.db, [ids[1]!], true);
       await b.engine.sync();
       expect(await converge(a, b, list)).toEqual(['Milch', '✓ Eier']);
+    });
+
+    it('puts away what is ticked where it is asked; what the other device does meanwhile stays', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
+      await setShoppingDone(a.db, [ids[0]!, ids[1]!], true);
+      expect(await converge(a, b, list)).toEqual(['✓ Milch', '✓ Eier', 'Brot']);
+      // Offline one puts away, the other ticks a third, edits a ticked one and moves the other.
+      await hideDoneShoppingEntries(a.db, list);
+      await later();
+      await setShoppingDone(b.db, [ids[2]!], true);
+      await editShoppingEntry(b.db, ids[0]!, 'Hafermilch');
+      await moveShoppingRows(b.db, list, [ids[1]!, ids[0]!, ids[2]!], [ids[1]!]);
+      const rows = await converge(a, b, list);
+      expect(rows[0]).toBe('✓ Brot');
+      expect(rows.slice(1).sort()).toEqual(['Erledigt: Eier', 'Erledigt: Hafermilch']);
+      // The later of taking back and putting away counts, whichever is synced first.
+      await setShoppingDone(a.db, [ids[1]!], false);
+      expect(await converge(a, b, list)).toEqual(['Eier', '✓ Brot', 'Erledigt: Hafermilch']);
+      await hideDoneShoppingEntries(b.db, list);
+      await later();
+      await setShoppingDone(a.db, [ids[2]!], false);
+      expect(await converge(a, b, list)).toEqual(['Eier', 'Brot', 'Erledigt: Hafermilch']);
     });
 
     it('takes the whole later record when one device edits and the other moves the same entry', async () => {
@@ -1375,7 +1399,7 @@ describe('device ↔ server sync', () => {
 
     it('comes to a device whose app learned the tables with its update; the older app keeps syncing', async () => {
       const { a, list, ids } = await pair('Milch\nEier');
-      await setShoppingDone(a.db, ids[0]!, true);
+      await setShoppingDone(a.db, [ids[0]!], true);
       await a.engine.sync();
       const db = new UserDb(`shop-old-${uuidv7()}`);
       const old = new SyncEngine(db, {
@@ -1398,17 +1422,17 @@ describe('device ↔ server sync', () => {
 
       const updated = device('shop-old', { appVersion: '2', db });
       await updated.engine.sync();
-      expect(await shown(db, list)).toEqual(['Eier', '✓ Milch']);
+      expect(await shown(db, list)).toEqual(['✓ Milch', 'Eier']);
       expect(updated.engine.getState().needsUpdate).toBe(false);
     });
 
     it('comes back whole from a JSON backup, without undoing what was deleted since', async () => {
       const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
       await createShoppingGroup(a.db, list, 'Kühlregal', [ids[0]!, ids[1]!]);
-      await setShoppingDone(a.db, ids[1]!, true);
+      await setShoppingDone(a.db, [ids[1]!], true);
       const { photos } = await withPhotos(a, b, list);
       const expected = await shown(a.db, list);
-      expect(expected).toEqual(['Brot', 'Fotos', 'Kühlregal: Milch', '✓ Eier']);
+      expect(expected).toEqual(['Brot', 'Fotos', 'Kühlregal: Milch, ✓ Eier']);
       const backup = JSON.parse(JSON.stringify(await createBackup(a.db, 'test')));
 
       // Into an empty device that never synced: everything is there, the picture still comes from the server.
@@ -1422,7 +1446,7 @@ describe('device ↔ server sync', () => {
       await deleteShoppingEntries(a.db, [ids[2]!]);
       await a.engine.sync();
       await restoreBackup(a.db, backup);
-      expect(await converge(a, fresh, list)).toEqual(['Fotos', 'Kühlregal: Milch', '✓ Eier']);
+      expect(await converge(a, fresh, list)).toEqual(['Fotos', 'Kühlregal: Milch, ✓ Eier']);
     });
   });
 

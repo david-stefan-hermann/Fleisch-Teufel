@@ -8,6 +8,7 @@ import {
   addShoppingDraftPhoto,
   createShoppingGroup,
   editShoppingEntry,
+  hideDoneShoppingEntries,
   leaveShoppingList,
   readShoppingDraft,
   sendShoppingDraft,
@@ -31,6 +32,7 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => route.navigate,
   useParams: () => route.params,
   useRouter: () => ({ navigate: vi.fn(), history: { location: { state: {} }, go: vi.fn() } }),
+  useBlocker: () => {},
 }));
 const toasts = vi.hoisted(() => ({
   undo: [] as { message: string; onUndo: () => void }[],
@@ -183,7 +185,7 @@ describe('the photos of an entry', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await pickItem('Aktionen für die Liste', 'Fotos auswählen');
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 auswählen' }));
-    await pickItem('Aktionen für die Fotos', '1 Foto löschen');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
     await waitFor(() => expect(texts()).toEqual(['Brot', 'Milch', 'Eier']));
     await undo('Foto gelöscht');
     await waitFor(() => expect(photosOf('Fotos')).toBeTruthy());
@@ -194,7 +196,7 @@ describe('the photos of an entry', () => {
     await waitFor(() => expect(photosOf('Tapete')).toBeTruthy());
     await pickItem('Aktionen für die Liste', 'Fotos auswählen');
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 auswählen' }));
-    await pickItem('Aktionen für die Fotos', '1 Foto löschen');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
     await waitFor(() => expect(photosOf('Tapete')).toBeNull());
     expect(texts()).toContain('Tapete');
   });
@@ -212,15 +214,13 @@ describe('the photos of an entry', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((i) => [i.textContent.trim(), itemDisabled(i)]),
-    ).toEqual([
-      ['Verschieben', true],
-      ['Alle auswählen', false],
-      ['Fotos löschen', true],
-    ]);
+    ).toEqual([['Alle auswählen', false]]);
     await closeMenu();
+    for (const name of ['Löschen', 'Verschieben'])
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Foto 1 auswählen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Foto 3 auswählen' }));
-    await pickItem('Aktionen für die Fotos', 'Verschieben');
+    fireEvent.click(screen.getByRole('button', { name: 'Verschieben' }));
     const dialog = await screen.findByRole('dialog');
     // Not the entry they are in.
     expect(within(dialog).queryByRole('button', { name: 'Käse' })).toBeNull();
@@ -232,11 +232,31 @@ describe('the photos of an entry', () => {
     expect(photosOf('Milch')).toBeNull();
     await pickItem('Aktionen für die Liste', 'Fotos auswählen');
     await pickItem('Aktionen für die Fotos', 'Alle auswählen');
-    await pickItem('Aktionen für die Fotos', '3 Fotos löschen');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
     await waitFor(() => expect(photosOf('Käse')).toBeNull());
     await undo('3 Fotos gelöscht');
     await waitFor(() => expect(photosOf('Käse')?.textContent).toBe('3'));
   });
+});
+
+it('the photos of one entry at a time are open; choosing photos opens all and then goes back', async () => {
+  await sent('Käse', 1);
+  await sent('Wurst', 2);
+  await open();
+  const openOnes = () =>
+    screen
+      .queryAllByRole('list', { name: /^Fotos von/ })
+      .map((l) => l.ariaLabel ?? l.getAttribute('aria-label'));
+  fireEvent.click(photosOf('Käse')!);
+  expect(openOnes()).toEqual(['Fotos von „Käse“']);
+  fireEvent.click(photosOf('Wurst')!);
+  expect(openOnes()).toEqual(['Fotos von „Wurst“']);
+  await pickItem('Aktionen für die Liste', 'Fotos auswählen');
+  expect(openOnes()).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Auswahl beenden' }));
+  expect(openOnes()).toEqual(['Fotos von „Wurst“']);
+  fireEvent.click(photosOf('Wurst')!);
+  expect(openOnes()).toEqual([]);
 });
 
 describe('sorting with the AI', () => {
@@ -274,7 +294,7 @@ describe('sorting with the AI', () => {
       ),
     );
 
-  it('what was changed, ticked, deleted or added while it worked stays; undo brings the order back', async () => {
+  it('what was changed, put away, deleted or added while it worked stays, a ticked one is sorted; undo brings the order back', async () => {
     await sendShoppingDraft(db, listId, 'Quark\nReis');
     await sent('', 1);
     await open();
@@ -288,7 +308,9 @@ describe('sorting with the AI', () => {
     expect(itemDisabled(within(menu).getByRole('menuitem', { name: /KI/ }))).toBe(true);
     await closeMenu();
     await editShoppingEntry(db, await idOf('Milch'), 'Hafermilch');
-    await setShoppingDone(db, await idOf('Eier'), true);
+    await setShoppingDone(db, [await idOf('Eier')], true);
+    await hideDoneShoppingEntries(db, listId);
+    await setShoppingDone(db, [await idOf('Reis')], true);
     fireEvent.change(field(), { target: { value: 'Neu' } });
     send();
     await waitFor(() => expect(texts()).toContain('Neu'));
