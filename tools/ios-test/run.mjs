@@ -245,6 +245,9 @@ async function runScenario(mode, name, scenario) {
     await openList();
     film = await device.film(join(folder, 'film.mp4'));
     await page('probe.start()');
+    step('flash');
+    await page('probe.flash()');
+    await sleep(500);
     await scenario((key, value) => (notes[key] = value));
   } catch (e) {
     failure = e.message;
@@ -301,7 +304,7 @@ async function calibrate() {
   await device.tap(p);
   await sleep(500);
   const touch = await page('probe.lastTouch()');
-  offset = { x: p.x - touch.x, y: p.y - (touch.y - touch.vvTop) };
+  offset = { x: p.x - touch.x, y: p.y - (touch.y - touch.shift) };
   say(
     `- page starts at ${JSON.stringify(offset)} on the screen, ${JSON.stringify(await page('({ innerWidth, innerHeight, screen: screen.height, standalone: navigator.standalone })'))}`,
   );
@@ -313,7 +316,15 @@ async function installToHomeScreen() {
   folder = join(OUT, 'install');
   mkdirSync(folder, { recursive: true });
   const press = async (pattern, name) => {
-    const found = await device.find(pattern);
+    // Twice at the same place: a sheet still slides.
+    let found = await device.find(pattern);
+    for (let i = 0; found && i < 10; i++) {
+      await sleep(500);
+      const again = await device.find(pattern);
+      const rests = again && Math.abs(again.y - found.y) < 1;
+      found = again;
+      if (rests) break;
+    }
     if (!found) {
       await picture(`missing-${name}`);
       writeFileSync(join(folder, `missing-${name}.xml`), (await device.elements()).xml);
@@ -327,16 +338,12 @@ async function installToHomeScreen() {
     await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(/^(teilen|share|ShareButton)$/i, 'share');
   writeFileSync(join(folder, 'share.xml'), (await device.elements()).xml);
-  // The rest of the actions: the sheet pulled up by its head, then the round button at the end of the row.
-  if (!(await device.find(HOME, { timeout: 1500 }))) {
-    const more = await device.find(/^(mehr\s+anzeigen|view\s+more)$/i, { timeout: 3000 });
-    if (more) await device.tap(more);
-    else await device.drag({ x: 200, y: 480 }, { x: 200, y: 100 });
-    await sleep(2000);
-    await picture('share-all');
-  }
-  if (!(await device.find(HOME, { timeout: 1500 }))) {
-    await device.drag({ x: 200, y: 700 }, { x: 200, y: 300 });
+  // The other actions are behind the last round button.
+  if (!(await device.find(HOME, { timeout: 1500 })))
+    await press(/^(mehr(\s+anzeigen)?|(view\s+)?more)$/i, 'share-all');
+  writeFileSync(join(folder, 'share-all.xml'), (await device.elements()).xml);
+  for (let i = 0; i < 3 && !((await device.find(HOME, { timeout: 1000 }))?.y < 800); i++) {
+    await device.drag({ x: 200, y: 700 }, { x: 200, y: 400 });
     await sleep(1500);
   }
   await press(HOME, 'add-to-home-screen');
@@ -348,8 +355,6 @@ const ICON = /^Fleisch-Teufel$/;
 async function openFromHomeScreen() {
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
-  // The home screen is its own app for Appium.
-  await device.mobile('activateApp', { bundleId: 'com.apple.springboard' });
   let icon = await device.find(ICON, { type: /Icon/, timeout: 3000 });
   for (let i = 0; !icon && i < 3; i++) {
     await device.drag({ x: 350, y: 400 }, { x: 40, y: 400 });

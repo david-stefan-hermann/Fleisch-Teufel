@@ -23,7 +23,7 @@ export async function openDevice({ udid, wda }) {
         platformName: 'iOS',
         'appium:automationName': 'XCUITest',
         'appium:udid': udid,
-        'appium:bundleId': 'com.apple.mobilesafari',
+        // No app: elements and fingers always belong to the one in front (Safari, the home screen, the installed app).
         'appium:noReset': true,
         'appium:usePreinstalledWDA': true,
         'appium:prebuiltWDAPath': wda,
@@ -91,12 +91,12 @@ export async function openDevice({ udid, wda }) {
     taps: (points) => finger(points.flatMap((p) => [move(p), down, pause(50), up, pause(90)])),
     hold: (p, ms) => finger([move(p), down, pause(ms), up]),
     drag: (from, to, ms = 350) => finger([move(from), down, pause(30), move(to, ms), up]),
-    /** Waits for a native element whose name or label matches. */
+    /** Waits for a native element whose name or label matches; of several the last one. */
     async find(pattern, { type, timeout = 10_000 } = {}) {
       const until = Date.now() + timeout;
       for (;;) {
         const { found } = await elements();
-        const hit = found.find(
+        const hit = found.findLast(
           (e) => (pattern.test(e.name) || pattern.test(e.label)) && e.visible && (!type || type.test(e.type)),
         );
         if (hit || Date.now() > until) return hit ?? null;

@@ -9,6 +9,11 @@
     const r = document.querySelector(selector)?.getBoundingClientRect();
     return r ? { top: round(r.top), bottom: round(r.bottom) } : null;
   };
+  /**
+   * How far the visible part starts below the origin of `getBoundingClientRect` and touches. Not `offsetTop`: with the
+   * keyboard open and the page moved by iOS, WebKit counts both from `scrollY`, which includes that offset.
+   */
+  const shift = () => window.visualViewport.pageTop - window.scrollY;
   let samples = [];
   let events = [];
   let last = '';
@@ -23,10 +28,11 @@
       innerHeight: window.innerHeight,
       vvHeight: round(vv.height),
       vvTop: round(vv.offsetTop),
+      vvPageTop: round(vv.pageTop),
       // What the eye sees: distance from the top edge of the visible part.
-      headOnScreen: head && round(head.top - vv.offsetTop),
-      footOnScreen: foot && round(foot.bottom - vv.offsetTop),
-      firstRow: box('[data-entry]') && round(box('[data-entry]').top - vv.offsetTop),
+      headOnScreen: head && round(head.top - shift()),
+      footOnScreen: foot && round(foot.bottom - shift()),
+      firstRow: box('[data-entry]') && round(box('[data-entry]').top - shift()),
       fieldHeight: field && round(field.getBoundingClientRect().height),
       fieldScroll: field && round(field.scrollTop),
       caret:
@@ -62,7 +68,7 @@
           prevented: e.defaultPrevented || undefined,
           x: touch && round(touch.clientX),
           y: touch && round(touch.clientY),
-          vvTop: touch && round(window.visualViewport.offsetTop),
+          shift: touch && round(shift()),
           selected: type.startsWith('select') ? String(getSelection()).slice(0, 80) : undefined,
         });
       },
@@ -74,6 +80,14 @@
       samples = [];
       events = [];
       last = '';
+    },
+    /** A red screen for a moment: where the film and the timeline meet. */
+    async flash() {
+      const red = document.createElement('div');
+      red.style.cssText = 'position:fixed;inset:0;z-index:9999;background:red;pointer-events:none';
+      document.body.append(red);
+      await new Promise((r) => setTimeout(r, 400));
+      red.remove();
     },
     stop: () => ({ samples, events }),
     lastTouch: () => events.findLast((e) => e.type === 'touchstart') ?? null,
@@ -93,8 +107,7 @@
     at(el) {
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      const vv = window.visualViewport;
-      return { x: r.left + r.width / 2 - vv.offsetLeft, y: r.top + r.height / 2 - vv.offsetTop };
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 - shift() };
     },
     /** Writes without a keyboard, to fill the list. */
     fill(text) {
