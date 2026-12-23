@@ -312,13 +312,10 @@ function ListHead({
         className="peer absolute inset-0 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset active:bg-accent"
       />
       {/* What stands on the switch lets taps through to it, except the name and the action. */}
-      <h2 className="pointer-events-none relative flex min-w-0 font-semibold">
+      <h2 className={cn('relative flex min-w-0 font-semibold', !onName && 'pointer-events-none')}>
         {onName ? (
-          <InlineTarget
-            onClick={onName}
-            aria-label={`„${name}“ ändern`}
-            className="pointer-events-auto min-w-11"
-          >
+          // Never `pointer-events-auto`: it would take clicks through an open menu, which switches them off on the body.
+          <InlineTarget onClick={onName} aria-label={`„${name}“ ändern`} className="min-w-11">
             <MarqueeText text={name} replay={false} />
           </InlineTarget>
         ) : (
@@ -330,7 +327,11 @@ function ListHead({
       </span>
       {count !== undefined && <span className="tabular pointer-events-none relative">{count}</span>}
       {action && (
-        <div className="head-icons relative ml-auto" data-head-cluster="">
+        <div
+          // A short word ("Alle") is 44 px wide to hit: beside it lies the switch.
+          className="head-icons relative ml-auto [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right"
+          data-head-cluster=""
+        >
           {action}
         </div>
       )}

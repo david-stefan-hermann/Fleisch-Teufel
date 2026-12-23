@@ -107,7 +107,11 @@ export function PhotoViewer({
     <div
       ref={root}
       data-slot="photo-viewer"
-      className={cn('relative', swipe && 'touch-none overflow-hidden select-none', className)}
+      className={cn(
+        'relative', // `clip`: the neighbours beside the photo must not be scrolled in (a focus, a screen reader).
+        swipe && 'touch-none overflow-clip select-none',
+        className,
+      )}
       {...handlers}
     >
       {swipe ? (

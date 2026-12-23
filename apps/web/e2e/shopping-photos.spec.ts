@@ -493,3 +493,30 @@ test('a list that ends just above the field shows one line there', async ({ page
     if (more === 7) await shot(page, 'just-fits');
   }
 });
+
+test('a long entry stays inside the dialog "Verschieben", the big photo cannot be scrolled away', async ({
+  page,
+}) => {
+  await register(page);
+  await newList(page, [
+    'Hähnchenbrust, die große Packung, wenn sie im Angebot ist, sonst zwei kleine',
+    'Brot',
+  ]);
+  await pick(page, await pictures(page, 2));
+  await field(page).fill('Käse');
+  await field(page).press('Enter');
+  await picture(page, 'Käse').tap();
+  await thumb(page, 'Käse', 1).tap();
+  const viewer = page.locator('[data-slot="photo-viewer"]');
+  await expect(viewer).toBeVisible();
+  expect(await viewer.evaluate((el) => ((el.scrollLeft = 200), el.scrollLeft))).toBe(0);
+  await page.getByRole('button', { name: 'Schließen' }).tap();
+
+  await choose(page, 'Aktionen für die Liste', 'Fotos auswählen');
+  await row(page, 'Käse').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
+  await page.getByRole('button', { name: 'Aktionen für die Fotos' }).tap();
+  await page.getByRole('menuitem', { name: 'Verschieben' }).tap();
+  const body = page.locator('[data-slot="dialog-body"]');
+  await expect(body).toBeVisible();
+  expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});

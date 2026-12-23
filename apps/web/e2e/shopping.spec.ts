@@ -379,3 +379,27 @@ test('shopping without a network, then a second device', async ({ page, context,
   }).toPass({ timeout: 60_000 });
   await second.context().close();
 });
+
+test('the head of a group: "Alle" has room for a finger, an open menu covers the name', async ({ page }) => {
+  await register(page);
+  await newList(page, ['Brot', 'Milch']);
+  await group(page, 'Kühlregal', ['Milch']);
+  const name = await middle(entry(page, 'Kühlregal'));
+  await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
+  await expect(page.getByRole('menu')).toBeVisible();
+  // A mouse: the click after a finger is swallowed anyway.
+  await page.mouse.click(name.x, name.y);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bearbeiten abbrechen' })).toHaveCount(0);
+  await entry(page, 'Kühlregal').tap();
+  await expect(field(page)).toHaveValue('Kühlregal');
+  await page.getByRole('button', { name: 'Bearbeiten abbrechen' }).tap();
+
+  await choose(page, 'Aktionen für die Liste', 'Auswählen');
+  const all = page.getByRole('button', { name: 'Kühlregal auswählen' });
+  const box = (await all.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  await page.touchscreen.tap(box.x + 2, box.y - 8);
+  await expect(page.getByRole('button', { name: 'Kühlregal abwählen' })).toHaveText('Keine');
+  await expect(checked(page)).toHaveCount(1);
+});
