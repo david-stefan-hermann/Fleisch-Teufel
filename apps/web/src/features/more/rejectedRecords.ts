@@ -21,6 +21,11 @@ export const TABLE_LABELS: Record<string, string> = {
   settings: 'Einstellungen',
   progressPhotos: 'Fortschrittsfotos',
   pins: 'Angepinnt',
+  shoppingLists: 'Einkaufslisten',
+  shoppingGroups: 'Einkaufslisten (Gruppen)',
+  shoppingItems: 'Einkaufslisten (Einträge)',
+  shoppingChecks: 'Einkaufslisten (Haken)',
+  shoppingPhotos: 'Einkaufslisten (Fotos)',
 };
 
 /** One record of a table, for the list of refused records. */
@@ -39,6 +44,11 @@ const TABLE_ITEM: Record<string, string> = {
   settings: 'Einstellungen',
   progressPhotos: 'Fortschrittsfoto',
   pins: 'Angepinnt',
+  shoppingLists: 'Einkaufsliste',
+  shoppingGroups: 'Gruppe einer Einkaufsliste',
+  shoppingItems: 'Eintrag einer Einkaufsliste',
+  shoppingChecks: 'Haken einer Einkaufsliste',
+  shoppingPhotos: 'Foto einer Einkaufsliste',
 };
 
 /** "Doppelter Tageseintrag, gehört zu s:2026-11-10", "Ungültige Werte (kcal)". */
@@ -60,7 +70,7 @@ export function rejectedReason(error: string): string {
 /** The kind of record and what it was: "Training · Laufen · 10.11.2026". */
 export function rejectedTitle(r: RejectedRecord): string {
   const rec = (r.record ?? {}) as Record<string, unknown>;
-  const name = [rec.name, rec.typeName].find((v): v is string => typeof v === 'string' && v !== '');
+  const name = [rec.name, rec.typeName, rec.text].find((v): v is string => typeof v === 'string' && v !== '');
   const date = [rec.date, rec.validFrom].find((v): v is string => typeof v === 'string' && isISODate(v));
   const parts = [TABLE_ITEM[r.table] ?? r.table, name, date && fmtDate(date)].filter(Boolean);
   if (!name && !date && r.id) parts.push(r.id);

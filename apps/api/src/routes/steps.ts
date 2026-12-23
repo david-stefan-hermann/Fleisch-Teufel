@@ -8,7 +8,6 @@
 import {
   DEFAULT_WEIGHT_KG,
   exerciseEntrySchema,
-  nextVersion,
   weightForDay,
   STEPS_LOG_SIZE,
   type ExerciseEntry,
@@ -16,8 +15,8 @@ import {
   type StepsStatus,
 } from '@ft/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { createHash, randomBytes } from 'node:crypto';
+import { Hono, type Context } from 'hono';
+import { issueToken, requireApiToken, revokeTokens, type TokenEnv } from '../auth/apiToken.js';
 import { requireUser } from '../auth/session.js';
 import { apiTokens, exerciseEntries, userSettings, weightEntries } from '../db/schema.js';
 import { log } from '../log.js';
@@ -34,44 +33,11 @@ import {
   type StepsImportBody,
 } from '../steps/import.js';
 import { StepsParseError } from '../steps/parse.js';
-import { lockUser, push, toWire } from '../sync/service.js';
+import { serverWrite, type ServerWriter } from '../sync/serverWrite.js';
+import { toWire } from '../sync/service.js';
 import type { Db } from '../db/client.js';
 import type { AppEnv, Deps } from '../types.js';
-import { clientIp, parseJson } from './util.js';
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-
-/** Token prefix, so a leaked token says what it is for. */
-const TOKEN_PREFIX = 'ftst_';
-
-type StepsEnv = { Variables: { stepsUser: string; stepsToken: string } };
-
-function bearer(header: string | undefined): string | null {
-  return header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() || null : null;
-}
-
-/** Accepts only a steps token (looked up in `api_tokens`); sessions are no access here. */
-function requireApiToken(db: Db, failures: RateLimiter): MiddlewareHandler<StepsEnv> {
-  return async (c, next) => {
-    const ipKey = clientIp(c);
-    const wait = failures.blocked(ipKey);
-    if (wait > 0) return c.json({ error: 'too_many_requests', retryAfterMs: wait }, 429);
-    const token = bearer(c.req.header('authorization'));
-    const [row] = token
-      ? await db
-          .select({ id: apiTokens.id, userId: apiTokens.userId })
-          .from(apiTokens)
-          .where(and(eq(apiTokens.id, sha256(token)), eq(apiTokens.kind, 'steps')))
-      : [];
-    if (!row) {
-      failures.take(ipKey);
-      return c.json({ error: 'unauthorized' }, 401);
-    }
-    c.set('stepsUser', row.userId);
-    c.set('stepsToken', row.id);
-    await next();
-  };
-}
+import { parseJson } from './util.js';
 
 export interface StepsImportResult {
   ok: true;
@@ -94,8 +60,7 @@ export interface SkippedStepsDay {
 export async function importSteps(db: Db, userId: string, days: StepsDay[], now = Date.now()) {
   const written = new Set<string>();
   const skipped: SkippedStepsDay[] = [];
-  await db.transaction(async (tx) => {
-    await lockUser(tx, userId);
+  const write = async ({ tx, put }: ServerWriter) => {
     const ids = days.map((d) => `s:${d.date}`);
     const rows = ids.length
       ? ((await tx
@@ -116,7 +81,6 @@ export async function importSteps(db: Db, userId: string, days: StepsDay[], now 
       .from(weightEntries)
       .where(eq(weightEntries.userId, userId));
     const points = weights.filter((w) => !w.deleted);
-    const records = [];
     for (const day of days) {
       const prev = existing.get(`s:${day.date}`);
       const rec = stepsRecord({
@@ -127,9 +91,7 @@ export async function importSteps(db: Db, userId: string, days: StepsDay[], now 
         now,
       });
       if (!rec) continue;
-      // A device may run up to five minutes ahead: the new version must still beat what it wrote.
-      const data = { ...rec, updatedAt: nextVersion(prev?.updatedAt, now) };
-      const valid = exerciseEntrySchema.safeParse(data);
+      const valid = exerciseEntrySchema.safeParse({ ...rec, updatedAt: now });
       if (!valid.success) {
         const fields = [...new Set(valid.error.issues.map((i) => i.path.join('.')))];
         skipped.push({
@@ -140,17 +102,11 @@ export async function importSteps(db: Db, userId: string, days: StepsDay[], now 
         });
         continue;
       }
-      records.push({ table: 'exerciseEntries' as const, data });
+      put('exerciseEntries', prev, rec);
       written.add(day.date);
     }
-    if (records.length) {
-      const result = await push(tx, userId, { records }, now);
-      if (result.stale.length || result.rejected.length)
-        throw new Error(
-          `steps import not applied: ${JSON.stringify({ stale: result.stale, rejected: result.rejected })}`,
-        );
-    }
-  });
+  };
+  await serverWrite(db, userId, write, now);
   return {
     days: days.map((d) => ({ date: d.date, steps: d.steps, written: written.has(d.date) })),
     skipped,
@@ -159,7 +115,7 @@ export async function importSteps(db: Db, userId: string, days: StepsDay[], now 
 
 export function stepsRoutes(deps: Deps) {
   const { db } = deps;
-  const app = new Hono<AppEnv & StepsEnv>();
+  const app = new Hono<AppEnv & TokenEnv>();
   /** Wrong tokens per IP, and imports per token (a shortcut runs a few times a day). */
   const failures = new RateLimiter(20, 15 * 60_000);
   const imports = new RateLimiter(60, 60 * 60_000);
@@ -186,12 +142,12 @@ export function stepsRoutes(deps: Deps) {
 
   /** Writes the days of a call, notes it on the token and answers what happened. */
   async function importDays(
-    c: Context<AppEnv & StepsEnv>,
+    c: Context<AppEnv & TokenEnv>,
     tokenId: string,
     data: StepsImportBody,
     notes: string[] = [],
   ) {
-    const userId = c.get('stepsUser');
+    const userId = c.get('tokenUser');
     const serverToday = new Date((deps.clock ?? Date.now)()).toISOString().slice(0, 10);
     let days: StepsDay[];
     let ignoredDate: string | null;
@@ -227,8 +183,8 @@ export function stepsRoutes(deps: Deps) {
     return c.json(out);
   }
 
-  app.post('/import', requireApiToken(db, failures), async (c) => {
-    const tokenId = c.get('stepsToken');
+  app.post('/import', requireApiToken(db, 'steps', failures), async (c) => {
+    const tokenId = c.get('tokenId');
     const wait = imports.take(tokenId);
     if (wait > 0) return c.json({ error: 'too_many_requests', retryAfterMs: wait }, 429);
     const body = await parseJson(c, stepsImportSchema);
@@ -247,8 +203,8 @@ export function stepsRoutes(deps: Deps) {
   });
 
   /** HC Webhook on Android: the same access and the same import, from Health Connect's daily values. */
-  app.post('/health-connect', requireApiToken(db, failures), async (c) => {
-    const tokenId = c.get('stepsToken');
+  app.post('/health-connect', requireApiToken(db, 'steps', failures), async (c) => {
+    const tokenId = c.get('tokenId');
     const wait = imports.take(tokenId);
     if (wait > 0) return c.json({ error: 'too_many_requests', retryAfterMs: wait }, 429);
     const body = await parseJson(c, healthConnectSchema);
@@ -280,18 +236,12 @@ export function stepsRoutes(deps: Deps) {
 
   /** Creates the access or replaces it (the old token stops working); the token is in this answer only. */
   app.post('/token', user, async (c) => {
-    const me = c.get('user');
-    const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
-    await db.transaction(async (tx) => {
-      await tx.delete(apiTokens).where(and(eq(apiTokens.userId, me.id), eq(apiTokens.kind, 'steps')));
-      await tx.insert(apiTokens).values({ id: sha256(token), userId: me.id, kind: 'steps' });
-    });
-    return c.json({ token });
+    const issued = await issueToken(db, c.get('user').id, 'steps');
+    return c.json({ token: issued!.token });
   });
 
   app.delete('/token', user, async (c) => {
-    const me = c.get('user');
-    await db.delete(apiTokens).where(and(eq(apiTokens.userId, me.id), eq(apiTokens.kind, 'steps')));
+    await revokeTokens(db, c.get('user').id, 'steps');
     return c.json({ ok: true });
   });
 

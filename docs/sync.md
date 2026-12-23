@@ -8,12 +8,12 @@ später mit dem Server abgeglichen. Der Abgleich ist ein einfacher **Last-Write-
 
 Jeder synchronisierte Datensatz (Tabellen siehe `SYNC_SCHEMAS` in `packages/shared/src/schemas.ts`) hat:
 
-| Feld                    | Bedeutung                                                                                                                                                                                                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `p:<kind>:<ref>` (Pin, `pinId`), `profile` (Einstellungen) |
-| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                                                       |
-| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                                                              |
-| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                                                       |
+| Feld                    | Bedeutung                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | auf dem Gerät erzeugt (UUID v7) oder **deterministisch** bei „einmal pro Tag“: `w:2026-10-07` (Gewicht), `n:…` (Notiz), `g:…` (Ziel ab Datum), `s:…` (Schritte), `dm:<Datum>:<Index>` (Mahlzeit ohne eigene Id, siehe unten), `p:<kind>:<ref>` (Pin, `pinId`), `sc:<Eintrag>` (Haken auf einer Einkaufsliste, `shoppingCheckId`), `profile` (Einstellungen) |
+| `updatedAt`             | Epoch-ms der letzten lokalen Änderung, streng monoton je Datensatz (`nextVersion`)                                                                                                                                                                                                                                                                          |
+| `deleted`               | Soft-Delete („Grabstein“), damit Löschungen synchronisieren                                                                                                                                                                                                                                                                                                 |
+| `user_id`, `change_seq` | nur serverseitig: Besitzer und Cursor (globale Sequenz `sync_seq`)                                                                                                                                                                                                                                                                                          |
 
 **JSON-Sicherung** („Daten & Sync“, `apps/web/src/db/backup.ts`): „Wiederherstellen“ holt nur Fehlendes
 zurück. Die Seite synchronisiert vorher (ohne Server kein Einspielen), dann geht jeder Datensatz der
@@ -22,11 +22,11 @@ Geräts gewinnt. Gegen den Server entscheidet dieselbe LWW-Regel: eine Änderung
 Sicherung ist neuer und gewinnt, Gelöschtes bleibt gelöscht. Grabsteine der Sicherung werden übersprungen.
 
 Grabsteine werden nie entfernt. Darauf baut der **Papierkorb** (Mehr → Papierkorb, `apps/web/src/db/trash.ts`)
-auf: er zeigt gelöschte Gewichtseinträge, Schritte, Meals, gespeicherte Trainings (`exerciseTemplates`) und Fortschrittsfotos (`progressPhotos`), „Wiederherstellen“ ist ein normaler Schreibvorgang
+auf: er zeigt gelöschte Gewichtseinträge, Schritte, Meals, gespeicherte Trainings (`exerciseTemplates`) Fortschrittsfotos (`progressPhotos`) und Einkaufslisten (`shoppingLists`), „Wiederherstellen“ ist ein normaler Schreibvorgang
 (`restoreRecord`: `deleted: false` mit neuer Version) und erreicht so alle Geräte. „Endgültig löschen“
 („Alle löschen“ je Abschnitt, „Papierkorb leeren“) entfernt den Grabstein nicht, weil das Protokoll kein
 Purge kennt: es setzt das synchronisierte Feld `purgedAt` (Epoch-ms, `purgeRecords` in einer Transaktion,
-eine neue Version wie jede Änderung) auf `weightEntries`, `meals`, `exerciseTemplates`, `exerciseEntries` und `progressPhotos`
+eine neue Version wie jede Änderung) auf `weightEntries`, `meals`, `exerciseTemplates`, `exerciseEntries`, `progressPhotos` und `shoppingLists`
 (`PURGEABLE_TABLES` in `apps/web/src/db/write.ts`). Der Papierkorb zeigt nur `deleted && !purgedAt`. Jeder
 Schreibvorgang, der einen Datensatz lebendig macht (Wiederherstellen, neues Gewicht am selben Tag), setzt
 `purgedAt` auf `null`; wird er später wieder gelöscht, steht er wieder im Papierkorb. LWW entscheidet
@@ -137,7 +137,7 @@ holt sie nach dem Update nach.
 anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
 Datensatz ganz speichern.
 
-**Der Server schreibt selbst**: Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
+**Der Server schreibt selbst**, immer über `serverWrite` (`apps/api/src/sync/serverWrite.ts`: eine Transaktion unter der Sperre des Kontos, `nextVersion` über der gespeicherten Version, `push`, Unverändertes nicht): die Einkaufslisten-Schnittstelle für andere Programme ([`features/shopping-api.md`](features/shopping-api.md)) und der Schritte-Import. Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
 legt je Tag einen Trainingseintrag mit der festen ID `s:<Datum>` an und aktualisiert ihn. Er schreibt über
 dasselbe `push` wie ein Gerät, in einer Transaktion unter der Sperre des Nutzers und mit
 `nextVersion(gespeichert, jetzt)`, damit er auch gegen eine Version gewinnt, die ein vorgehendes Gerät
@@ -188,6 +188,46 @@ anderen Tag gezogen haben (`meal` oder `date` passt dann nicht mehr zum Datensat
 Update holt ein voller Pull alles nach. Eine Sicherung von vor dem Umbau hat keine `diaryMeals`, ihre Einträge
 werden virtuell. Der Server schreibt keine Mahlzeiten; der Assistent liest sie nur (`get_day`), die Operationen
 führt das Gerät aus.
+
+## Einkaufslisten
+
+Fünf Tabellen (Migration `0029`, Dexie v10): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
+`name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`), `shoppingChecks` (`itemId`,
+`doneAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
+Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
+`packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird auf dem Gerät nur in
+`apps/web/src/db/shopping.ts`, auf dem Server nur in `apps/api/src/routes/shopping.ts`.
+
+**Reihenfolge**: `position` ist eine Zahl zwischen den Nachbarn, Neues bekommt die letzte + 1024, bei Gleichstand
+entscheidet die Id. Geschrieben wird nur das Bewegte. Ist zwischen zwei Nachbarn kein Platz mehr (weniger als 1e-6, auch
+bei zwei gleichen Zahlen), bekommen alle Zeilen dieses Abschnitts neue Nummern.
+
+**Gleichzeitige Änderungen** auf zwei Geräten:
+
+| Fall                                                                 | Ergebnis                                                                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| eines hakt ab, das andere ändert den Text oder ordnet                | beides bleibt: der Haken ist ein eigener Datensatz                                                 |
+| beide haken denselben Eintrag ab oder zurück                         | ein Datensatz, der spätere gilt; Zurückholen setzt `doneAt: null` und ist kein Grabstein           |
+| eines ändert den Text, das andere verschiebt denselben               | der spätere Datensatz gilt ganz (bekannte Grenze)                                                  |
+| eines löst eine Gruppe auf, das andere legt etwas hinein             | der Eintrag zeigt auf eine gelöschte Gruppe und steht ohne Gruppe                                  |
+| beide ziehen dasselbe Foto auf verschiedene Einträge                 | der spätere Zug gilt, das Foto ist nie doppelt                                                     |
+| ein Foto kommt auf einen inzwischen gelöschten Eintrag               | mit ihm verborgen, kommt mit Rückgängig                                                            |
+| ein Eintrag kommt in eine inzwischen gelöschte Liste                 | verborgen, kommt mit dem Wiederherstellen der Liste                                                |
+| eines löscht eine Liste endgültig, das andere holt sie später zurück | die Liste lebt, aber leer: ihr Inhalt wurde mit dem endgültigen Löschen gelöscht (bekannte Grenze) |
+
+**Löschen**: Ein Eintrag nimmt seine Foto-Datensätze mit, sein Haken bleibt liegen. Eine Liste bekommt nur selbst einen
+Grabstein; ihr Inhalt lebt weiter und kommt aus dem Papierkorb mit ihr zurück. Erst `purgeRecords` löscht Gruppen, Einträge
+und Fotos der Liste, in derselben Transaktion. Der Eintrag „Fotos“ (`autoNamed`, aus Fotos ohne Text entstanden) wird ohne
+lebendes Foto nur nicht gezeigt, ohne Grabstein: ein spät ankommendes Foto bringt ihn zurück.
+
+**Ältere App-Versionen** überspringen die Tabellen („App-Update nötig“) und holen sie nach dem Update nach. Nur auf dem
+Gerät liegt, was im Feld einer Liste wartet: `kv` `shoppingDraft:<listId>` (Text; `isNew`, solange die Liste noch keinen
+Datensatz hat) und `shoppingDraftPhotos:<listId>` (Bytes, `apps/web/src/db/draftPhotos.ts`).
+
+**Zurück auf ein Image davor**: Die Datenbanken bleiben nutzbar (nur neue Tabellen). Zwei Grenzen: Ein Gerät, in dessen
+Outbox noch Änderungen an Einkaufslisten warten, synchronisiert mit der alten App gar nicht, bis wieder ein neues Image läuft
+(nichts geht verloren). Und die alte Hauswartung kennt `shopping_photos` nicht: sie löscht Einkaufsfotos, die älter als
+30 Tage sind, schon beim Start.
 
 ## Ablauf
 
@@ -271,6 +311,8 @@ Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/ph
 Tagebuch-Gruppen und Trainingspakete per `photoIds`; eine Gruppe teilt die Id mit dem Meal, ein Paket mit dem Training, aus dem es eingetragen wurde. Ein Foto
 bleibt, solange ein Meal, ein gespeichertes Training, ein Tagebucheintrag oder ein Trainingseintrag (Grabsteine eingeschlossen) es nennt:
 die Hauswartung des Servers (`cleanupPhotos`) und das Gerät (`pruneLocalPhotos`) löschen nur ungenannte, so behalten Gruppe und Paket ihr Foto, wenn das Meal oder Training ein anderes bekommt oder gelöscht wird.
+Bei Einkaufslisten zählt ein Foto, solange sein Datensatz in `shoppingPhotos` lebt (auch wenn sein Eintrag oder seine Liste
+gelöscht ist), und noch 30 Tage nach dessen Löschung; beide Aufräumer rechnen gleich.
 Fotos sind unveränderlich (ein
 neues Foto bekommt eine neue ID), deshalb gibt es keine Konflikte und der Abruf ist dauerhaft cachebar.
 Auf dem Gerät liegen sie in der Dexie-Tabelle `photos` (`uploaded` 0 wartend / 1 hochgeladen / 2 vom
@@ -322,6 +364,9 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 - `apps/api/test/device-sync.test.ts`: **Ende-zu-Ende**: zwei Dexie-„Geräte“ mit der echten
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
-  zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück)
+  zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
+  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten)
+- `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten
+  (PostgreSQL und Dexie) auf einem Stand mit Daten der Version davor
 - `apps/web/e2e/smoke.spec.ts`: Browser: Offline-Neuladen über den Service Worker, Offline-Eintrag,
   Sync, zweites Gerät

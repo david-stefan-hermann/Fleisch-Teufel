@@ -1,5 +1,5 @@
 /**
- * Photos of meals, saved trainings and diary groups on the device. A new photo is stored locally right away (works offline) and uploaded
+ * Photos of meals, saved trainings, diary groups and shopping list entries on the device. A new photo is stored locally right away (works offline) and uploaded
  * by the sync engine before the records that reference it; other devices download a photo the first
  * time they show it and keep it in IndexedDB. Photos are immutable, a changed photo gets a new id.
  *
@@ -115,10 +115,19 @@ export const LOCAL_PHOTO_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * Removes photos that are on the server (or refused for good), older than the grace period and
  * referenced by no meal, no saved training, no diary entry and no training entry on this device (tombstones count, for the trash).
+ * A shopping list photo counts while its record lives and for the grace period after its deletion, the same
+ * rule as the server's `cleanupPhotos`.
  * Photos still waiting for upload are never touched. Returns the number removed.
  */
 export async function pruneLocalPhotos(db: UserDb, now = Date.now()): Promise<number> {
-  const tables = [db.photos, db.meals, db.exerciseTemplates, db.foodEntries, db.exerciseEntries];
+  const tables = [
+    db.photos,
+    db.meals,
+    db.exerciseTemplates,
+    db.foodEntries,
+    db.exerciseEntries,
+    db.shoppingPhotos,
+  ];
   return db.transaction('rw', tables, async () => {
     const candidates = (await db.photos.where('uploaded').above(0).toArray()).filter(
       (p) => p.createdAt < now - LOCAL_PHOTO_GRACE_MS,
@@ -133,6 +142,9 @@ export async function pruneLocalPhotos(db: UserDb, now = Date.now()): Promise<nu
     });
     await db.exerciseEntries.each((e) => {
       for (const id of e.photoIds ?? []) used.add(id);
+    });
+    await db.shoppingPhotos.each((s) => {
+      if (!s.deleted || s.updatedAt > now - LOCAL_PHOTO_GRACE_MS) used.add(s.photoId);
     });
     const gone = candidates.filter((p) => !used.has(p.id)).map((p) => p.id);
     await db.photos.bulkDelete(gone);

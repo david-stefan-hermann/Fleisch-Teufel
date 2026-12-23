@@ -134,7 +134,8 @@ wenn alles grün ist, baut der Job `image` (`docker.yml`) das Image und veröffe
    `ASSISTANT_MODEL` / `ASSISTANT_EFFORT` (Standard `claude-haiku-5-5`, `low`) planen aus dem Satz die
    Einträge. Assistent, Foto-Analyse und Etiketten teilen sich Budget und Stundenlimit.
    `AI_LABEL_MODEL` (z. B. `claude-sonnet-5-5`) nimmt ein günstigeres Modell fürs Abschreiben von
-   Nährwerttabellen; Tellerfotos bleiben bei `AI_MODEL`. `AI_BUDGET_DAY_USD` (Standard 5) und
+   Nährwerttabellen; Tellerfotos bleiben bei `AI_MODEL`. `AI_SHOPPING_MODEL` / `AI_SHOPPING_EFFORT` (Standard
+   `claude-haiku-5-5`, `low`) gruppieren und sortieren Einkaufslisten. `AI_BUDGET_DAY_USD` (Standard 5) und
    `AI_BUDGET_MONTH_USD` (Standard 50) begrenzen die KI-Kosten je Konto über die letzten 24 Stunden bzw.
    30 Tage (`0` schaltet eine Grenze ab). Setze zusätzlich in der Anthropic Console ein Ausgabenlimit für
    den API-Schlüssel, damit auch ein Fehler im Server die Kosten nicht unbegrenzt treiben kann.
@@ -217,6 +218,10 @@ dafür erstellt die App unter „Mehr → Schritte“ (gilt nur für diesen Impo
 auch, welche Aktionen der Kurzbefehl braucht. Der Server macht daraus je Tag einen Trainingseintrag
 (`s:<Datum>`, kcal wie Gehen bei 4,8 km/h), den alle Geräte über den normalen Sync bekommen. Der Abruf darf
 beliebig oft laufen. Nichts weiter einzurichten auf dem Server.
+
+**Einkaufslisten für andere Programme**: Home Assistant, Skripte und Ähnliches können die Einkaufslisten lesen,
+Einträge anlegen, abhaken und löschen. Jedes Programm bekommt einen eigenen Zugang, der nur dafür gilt und einzeln
+widerrufbar ist. Adressen, Beispiele und Fehler: [`docs/features/shopping-api.md`](docs/features/shopping-api.md).
 
 ## Auf dem iPhone installieren
 

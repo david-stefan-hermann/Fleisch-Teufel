@@ -1,9 +1,16 @@
 import { uuidv7 } from '@ft/shared';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { UserDb } from '@/db/dexie';
+import {
+  addShoppingEntries,
+  deleteShoppingLists,
+  readShoppingCounts,
+  setShoppingDone,
+  startNewShoppingList,
+} from '@/db/shopping';
 import { deletedOn, TrashPage } from '@/features/more/TrashPage';
 
 let db: UserDb;
@@ -48,6 +55,21 @@ describe('TrashPage', () => {
     const date = await screen.findByText(/^gelöscht am\s19\.12\.$/);
     expect(date.className).not.toMatch(/truncate/);
     expect(screen.getByText(/^1\sZutat$/)).toBeTruthy();
+  });
+
+  it('shows a deleted shopping list with what it holds and brings it back whole', async () => {
+    const id = await startNewShoppingList(db);
+    const { ids } = await addShoppingEntries(db, id, 'Milch\nEier\nBrot');
+    await setShoppingDone(db, ids[2]!, true);
+    await deleteShoppingLists(db, [id]);
+    render(<TrashPage />);
+    // Never named: called like everywhere else.
+    expect(await screen.findByText('Neue Liste')).toBeTruthy();
+    expect(screen.getByText(/^2\soffen · 1\serledigt$/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Liste wiederherstellen' }));
+    await waitFor(() => expect(screen.getByText('Keine gelöschten Einkaufslisten')).toBeTruthy());
+    expect((await db.shoppingLists.get(id))!.deleted).toBe(false);
+    expect((await readShoppingCounts(db)).get(id)).toEqual({ open: 2, done: 1 });
   });
 });
 

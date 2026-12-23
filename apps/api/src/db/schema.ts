@@ -312,6 +312,66 @@ export const pins = pgTable(
   syncExtras,
 );
 
+/** Shopping lists (`packages/shared/src/shopping.ts`). `position` orders the rows of its list or group. */
+export const shoppingLists = pgTable(
+  'shopping_lists',
+  {
+    ...syncColumns(),
+    name: text().notNull(),
+    position: doublePrecision().notNull(),
+    purgedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+export const shoppingGroups = pgTable(
+  'shopping_groups',
+  {
+    ...syncColumns(),
+    listId: text().notNull(),
+    name: text().notNull(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
+/** `list_id` and `group_id` are no foreign keys: records arrive in any order and may point to a deleted one. */
+export const shoppingItems = pgTable(
+  'shopping_items',
+  {
+    ...syncColumns(),
+    listId: text().notNull(),
+    groupId: text(),
+    text: text().notNull(),
+    autoNamed: boolean(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
+/** The tick of an entry, id `sc:<itemId>`. */
+export const shoppingChecks = pgTable(
+  'shopping_checks',
+  {
+    ...syncColumns(),
+    itemId: text().notNull(),
+    doneAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
+/** A photo of an entry; the picture is in `photos` (`cleanupPhotos` knows this table). */
+export const shoppingPhotos = pgTable(
+  'shopping_photos',
+  {
+    ...syncColumns(),
+    itemId: text().notNull(),
+    photoId: text().notNull(),
+    position: doublePrecision().notNull(),
+  },
+  syncExtras,
+);
+
 /** Shared food catalog: BLS (seeded) and Open Food Facts (cached on lookup). Not per user. */
 export const foods = pgTable(
   'foods',
@@ -450,9 +510,10 @@ export const pushSubscriptions = pgTable(
 );
 
 /**
- * Personal access tokens for imports that run outside the app (the iOS shortcut sending steps from
- * Apple Health). Only good for the route of their `kind`, never for the rest of the account; one per
- * user and kind (a new one replaces the old). Server only, survives a password change.
+ * Personal access tokens for programs outside the app (`auth/apiToken.ts`): the shortcut sending steps, and
+ * programs working on the shopping lists. Only good for the routes of their `kind`, never for the rest of the
+ * account. One steps token per user (a new one replaces the old), several named shopping tokens. Server only,
+ * survives a password change.
  */
 export const apiTokens = pgTable(
   'api_tokens',
@@ -462,13 +523,19 @@ export const apiTokens = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text({ enum: ['steps'] }).notNull(),
+    kind: text({ enum: ['steps', 'shopping'] }).notNull(),
+    /** What the person called it (shopping tokens); null for steps. */
+    name: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp({ withTimezone: true }),
     /** The last calls with this token, newest first (at most `STEPS_LOG_SIZE`). */
     recent: jsonb().$type<StepsImportLog[]>(),
   },
-  (t) => [uniqueIndex().on(t.userId, t.kind)],
+  (t) => [
+    uniqueIndex()
+      .on(t.userId, t.kind)
+      .where(sql`kind = 'steps'`),
+  ],
 );
 
 export const appMeta = pgTable('app_meta', {
@@ -597,4 +664,9 @@ export const syncTables = {
   dayNotes,
   progressPhotos,
   pins,
+  shoppingLists,
+  shoppingGroups,
+  shoppingItems,
+  shoppingChecks,
+  shoppingPhotos,
 } as const;

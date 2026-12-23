@@ -1,0 +1,496 @@
+/**
+ * Shopping lists: every read and write of the five synced tables. What a list shows and which record moves
+ * where is decided by the pure half in `packages/shared/src/shopping.ts`; here each action is one transaction
+ * and hands back the steps that undo it (`runUndo`; empty when nothing changed).
+ *
+ * - The tick of an entry is a record of its own (`shoppingChecks`), so ticking and editing on two devices
+ *   both stay. Taking it back writes `doneAt: null`, never a tombstone.
+ * - Deleting an entry deletes its photo records; its tick stays. Deleting a list deletes only the list: what
+ *   is in it lives on and comes back from the trash with it (`purgeRecords` in `trash.ts` ends that).
+ * - A new list is only its draft in `kv` until its first entry or name (`startNewShoppingList`).
+ *
+ * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
+ */
+import {
+  applySort,
+  buildShoppingList,
+  byPosition,
+  countShoppingLists,
+  nextPosition,
+  oneLine,
+  placeInOrder,
+  placeRows,
+  SHOPPING_PHOTOS_TEXT,
+  SHOPPING_STEP,
+  shoppingCheckId,
+  splitEntries,
+  uuidv7,
+  type ItemPlacement,
+  type PositionChange,
+  type ShoppingCounts,
+  type ShoppingList,
+  type ShoppingListView,
+  type ShoppingRecords,
+  type ShoppingSortGroup,
+  type SyncTable,
+} from '@ft/shared';
+import type { UndoStep, UserDb } from './dexie';
+import { readDraftPhotos } from './draftPhotos';
+import { storePhotoBytes } from './photos';
+import { deleteRecord, patchRecord, saveRecord } from './write';
+
+/** The tables a list's content is deleted from when the list leaves the trash for good. */
+export const SHOPPING_CONTENT = ['shoppingGroups', 'shoppingItems', 'shoppingPhotos'] as const;
+
+/** One transaction over everything a shopping list action may touch. */
+function write<T>(db: UserDb, fn: () => Promise<T>): Promise<T> {
+  return db.transaction(
+    'rw',
+    [
+      db.shoppingLists,
+      db.shoppingGroups,
+      db.shoppingItems,
+      db.shoppingChecks,
+      db.shoppingPhotos,
+      db.photos,
+      db.kv,
+      db.outbox,
+    ],
+    fn,
+  );
+}
+
+// ---------------------------------------------------------------- reading
+
+async function recordsOf(db: UserDb, listId: string): Promise<ShoppingRecords> {
+  const [groups, items] = await Promise.all([
+    db.shoppingGroups.where('listId').equals(listId).toArray(),
+    db.shoppingItems.where('listId').equals(listId).toArray(),
+  ]);
+  const ids = items.map((i) => i.id);
+  const [checks, photos] = await Promise.all([
+    db.shoppingChecks.bulkGet(ids.map(shoppingCheckId)),
+    db.shoppingPhotos.where('itemId').anyOf(ids).toArray(),
+  ]);
+  return { groups, items, checks: checks.filter((c) => c !== undefined), photos };
+}
+
+/** The list (also a deleted one: check `deleted`) and what it shows; null when this device does not have it. */
+export async function readShoppingList(
+  db: UserDb,
+  listId: string,
+): Promise<{ list: ShoppingList; view: ShoppingListView } | null> {
+  const list = await db.shoppingLists.get(listId);
+  return list ? { list, view: buildShoppingList(listId, await recordsOf(db, listId)) } : null;
+}
+
+/** All lists that are not deleted, in their order. */
+export async function readShoppingLists(db: UserDb): Promise<ShoppingList[]> {
+  return (await db.shoppingLists.filter((l) => !l.deleted).toArray()).sort(byPosition);
+}
+
+/** Open and ticked entries of every list, deleted lists included (the trash shows them too). */
+export async function readShoppingCounts(db: UserDb): Promise<Map<string, ShoppingCounts>> {
+  const [items, checks, photos] = await Promise.all([
+    db.shoppingItems.toArray(),
+    db.shoppingChecks.toArray(),
+    db.shoppingPhotos.toArray(),
+  ]);
+  return countShoppingLists({ items, checks, photos });
+}
+
+// ---------------------------------------------------------------- the draft (device only)
+
+/** What waits in the field of a list. Photos wait beside it as bytes (`shoppingDraftPhotosKey`, `draftPhotos.ts`). */
+export interface ShoppingDraft {
+  text: string;
+  /** The list has no record yet. */
+  isNew: boolean;
+}
+
+const draftKey = (listId: string) => `shoppingDraft:${listId}`;
+/** `kv` key of the photos waiting to be sent, for `readDraftPhotos`, `addDraftPhotos`, `removeDraftPhoto`. */
+export const shoppingDraftPhotosKey = (listId: string) => `shoppingDraftPhotos:${listId}`;
+
+export async function readShoppingDraft(db: UserDb, listId: string): Promise<ShoppingDraft | null> {
+  return ((await db.kv.get(draftKey(listId)))?.value as ShoppingDraft | undefined) ?? null;
+}
+
+/** Begins a new list; its record comes with the first entry or name. Returns its id. */
+export async function startNewShoppingList(db: UserDb): Promise<string> {
+  const id = uuidv7();
+  await db.kv.put({ key: draftKey(id), value: { text: '', isNew: true } satisfies ShoppingDraft });
+  return id;
+}
+
+/** Keeps the text typed into the field. An empty one leaves no draft behind, unless the list is only that. */
+export async function writeShoppingDraftText(db: UserDb, listId: string, text: string): Promise<void> {
+  await db.transaction('rw', db.kv, async () => {
+    const isNew = (await readShoppingDraft(db, listId))?.isNew ?? false;
+    if (text || isNew) await db.kv.put({ key: draftKey(listId), value: { text, isNew } });
+    else await db.kv.delete(draftKey(listId));
+  });
+}
+
+/** Leaving a list: a new one without an entry and without a name goes, with what waited in its field. */
+export async function leaveShoppingList(db: UserDb, listId: string): Promise<void> {
+  await db.transaction('rw', [db.kv, db.shoppingLists], async () => {
+    if (!(await readShoppingDraft(db, listId))?.isNew || (await db.shoppingLists.get(listId))) return;
+    await db.kv.bulkDelete([draftKey(listId), shoppingDraftPhotosKey(listId)]);
+  });
+}
+
+/**
+ * The list's record, made now if the list is still a draft. A deleted list stays deleted: what is added to it
+ * is hidden and comes back with it. False: this device knows neither a record nor a draft of it.
+ */
+async function ensureList(db: UserDb, listId: string, name = ''): Promise<boolean> {
+  if (await db.shoppingLists.get(listId)) return true;
+  const draft = await readShoppingDraft(db, listId);
+  if (!draft?.isNew) return false;
+  const position = nextPosition(await db.shoppingLists.toArray());
+  await saveRecord(db, 'shoppingLists', { id: listId, name, position });
+  if (draft.text) await db.kv.put({ key: draftKey(listId), value: { ...draft, isNew: false } });
+  else await db.kv.delete(draftKey(listId));
+  return true;
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** Patches living records and remembers the values they had. */
+async function patchWithUndo<
+  T extends 'shoppingLists' | 'shoppingGroups' | 'shoppingItems' | 'shoppingPhotos',
+>(db: UserDb, table: T, changes: readonly ({ id: string } & Record<string, unknown>)[]): Promise<UndoStep[]> {
+  const undo: UndoStep[] = [];
+  for (const { id, ...fields } of changes) {
+    const prev = (await db.syncTable(table).get(id)) as Record<string, unknown> | undefined;
+    if (!prev || prev.deleted || Object.keys(fields).every((k) => (prev[k] ?? null) === fields[k])) continue;
+    await patchRecord(db, table, id, fields as never);
+    undo.push({
+      kind: 'patch',
+      table,
+      id,
+      fields: Object.fromEntries(Object.keys(fields).map((k) => [k, prev[k] ?? null])),
+    });
+  }
+  return undo;
+}
+
+/** Deletes the living ones of `ids`; the step brings back exactly those. */
+async function deleteWithUndo(db: UserDb, table: SyncTable, ids: readonly string[]): Promise<UndoStep[]> {
+  const gone: string[] = [];
+  for (const id of ids) {
+    const record = await db.syncTable(table).get(id);
+    if (!record || record.deleted) continue;
+    await deleteRecord(db, table, id);
+    gone.push(id);
+  }
+  return gone.length ? [{ kind: 'restore', table, ids: gone }] : [];
+}
+
+async function photoIdsOf(db: UserDb, itemIds: readonly string[]): Promise<string[]> {
+  return db.shoppingPhotos.where('itemId').anyOf(itemIds).primaryKeys();
+}
+
+const itemChanges = (items: readonly ItemPlacement[]) => items.map((i) => ({ ...i }));
+const positionChanges = (rows: readonly PositionChange[]) => rows.map((r) => ({ ...r }));
+
+// ---------------------------------------------------------------- lists
+
+/** Names the list (a blank name changes nothing); a new list gets its record with it. */
+export async function renameShoppingList(db: UserDb, listId: string, name: string): Promise<UndoStep[]> {
+  const next = oneLine(name);
+  if (!next) return [];
+  return write(db, async () => {
+    if (!(await db.shoppingLists.get(listId))) {
+      await ensureList(db, listId, next);
+      return [];
+    }
+    return patchWithUndo(db, 'shoppingLists', [{ id: listId, name: next }]);
+  });
+}
+
+/** Moves lists to the trash. Only the lists: their entries stay as they are and come back with them. */
+export async function deleteShoppingLists(db: UserDb, listIds: readonly string[]): Promise<UndoStep[]> {
+  return write(db, () => deleteWithUndo(db, 'shoppingLists', listIds));
+}
+
+/** The overview in a new order: `order` as shown after the drop, `moved` the dragged lists. */
+export async function moveShoppingLists(
+  db: UserDb,
+  order: readonly string[],
+  moved: readonly string[],
+): Promise<UndoStep[]> {
+  return write(db, async () =>
+    patchWithUndo(
+      db,
+      'shoppingLists',
+      positionChanges(placeInOrder(await readShoppingLists(db), order, moved)),
+    ),
+  );
+}
+
+/** Tombstones for everything in a list; runs in the transaction of `purgeRecords`. */
+export async function deleteShoppingContent(db: UserDb, listId: string): Promise<void> {
+  const groups = await db.shoppingGroups.where('listId').equals(listId).primaryKeys();
+  const items = await db.shoppingItems.where('listId').equals(listId).primaryKeys();
+  await deleteWithUndo(db, 'shoppingPhotos', await photoIdsOf(db, items));
+  await deleteWithUndo(db, 'shoppingItems', items);
+  await deleteWithUndo(db, 'shoppingGroups', groups);
+}
+
+// ---------------------------------------------------------------- entries
+
+export interface AddedEntries {
+  /** The new entries in their order; empty when there was nothing to add. */
+  ids: string[];
+  undo: UndoStep[];
+}
+
+const NOTHING_ADDED: AddedEntries = { ids: [], undo: [] };
+
+/** New entries at the end of the entries without a group (runs in the caller's transaction). */
+async function insertEntries(
+  db: UserDb,
+  listId: string,
+  texts: readonly string[],
+  autoNamed: true | null = null,
+): Promise<AddedEntries> {
+  if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
+  let position = nextPosition(await db.shoppingItems.where('listId').equals(listId).toArray());
+  const ids: string[] = [];
+  for (const text of texts) {
+    const id = uuidv7();
+    await saveRecord(db, 'shoppingItems', { id, listId, groupId: null, text, autoNamed, position });
+    ids.push(id);
+    position += SHOPPING_STEP;
+  }
+  return { ids, undo: [{ kind: 'delete', table: 'shoppingItems', ids }] };
+}
+
+/** Adds entries without touching what waits in the field (the food search); every line is one. */
+export async function addShoppingEntries(db: UserDb, listId: string, text: string): Promise<AddedEntries> {
+  return write(db, () => insertEntries(db, listId, splitEntries(text)));
+}
+
+/**
+ * Sends the field: every line of `text` becomes an entry, the waiting photos belong to the first one; photos
+ * without a text get an entry "Fotos". Empties the field. Nothing to send: changes nothing.
+ */
+export async function sendShoppingDraft(db: UserDb, listId: string, text: string): Promise<AddedEntries> {
+  return write(db, async () => {
+    const photos = await readDraftPhotos(db, shoppingDraftPhotosKey(listId));
+    const texts = splitEntries(text);
+    const onlyPhotos = texts.length === 0 && photos.length > 0;
+    const added = onlyPhotos
+      ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true)
+      : await insertEntries(db, listId, texts);
+    if (added.ids.length === 0) return added;
+    const photoRecords: string[] = [];
+    for (const [i, p] of photos.entries()) {
+      const id = uuidv7();
+      const photoId = await storePhotoBytes(db, p.bytes, p.type);
+      const position = (i + 1) * SHOPPING_STEP;
+      await saveRecord(db, 'shoppingPhotos', { id, itemId: added.ids[0]!, photoId, position });
+      photoRecords.push(id);
+    }
+    await db.kv.bulkDelete([draftKey(listId), shoppingDraftPhotosKey(listId)]);
+    if (photoRecords.length) added.undo.push({ kind: 'delete', table: 'shoppingPhotos', ids: photoRecords });
+    return added;
+  });
+}
+
+/**
+ * Changes the text of an entry: line breaks become spaces, a blank text changes nothing, photos stay. From
+ * then on an entry "Fotos" is an ordinary one.
+ */
+export async function editShoppingEntry(db: UserDb, itemId: string, text: string): Promise<UndoStep[]> {
+  const next = oneLine(text);
+  if (!next) return [];
+  return write(db, async () => {
+    const item = await db.shoppingItems.get(itemId);
+    if (!item || item.text === next) return [];
+    return patchWithUndo(db, 'shoppingItems', [{ id: itemId, text: next, autoNamed: null }]);
+  });
+}
+
+/** Ticks an entry or takes it back. Writes only the tick, never the entry. */
+export async function setShoppingDone(db: UserDb, itemId: string, done: boolean): Promise<void> {
+  const id = shoppingCheckId(itemId);
+  await write(db, async () => {
+    const check = await db.shoppingChecks.get(id);
+    if ((check !== undefined && !check.deleted && check.doneAt !== null) === done) return;
+    const doneAt = done ? Date.now() + db.clockOffset : null;
+    if (check) await patchRecord(db, 'shoppingChecks', id, { doneAt, deleted: false });
+    else await saveRecord(db, 'shoppingChecks', { id, itemId, doneAt });
+  });
+}
+
+/** Deletes entries with their photo records; their ticks stay. */
+export async function deleteShoppingEntries(db: UserDb, itemIds: readonly string[]): Promise<UndoStep[]> {
+  return write(db, async () => [
+    ...(await deleteWithUndo(db, 'shoppingPhotos', await photoIdsOf(db, itemIds))),
+    ...(await deleteWithUndo(db, 'shoppingItems', itemIds)),
+  ]);
+}
+
+/** "Erledigte löschen": the entries the list shows as ticked. */
+export async function deleteDoneShoppingEntries(db: UserDb, listId: string): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const { done } = buildShoppingList(listId, await recordsOf(db, listId));
+    return deleteShoppingEntries(
+      db,
+      done.map((e) => e.item.id),
+    );
+  });
+}
+
+/** Rows of a list dragged to another place (`placeRows`): entries, group heads or several at once. */
+export async function moveShoppingRows(
+  db: UserDb,
+  listId: string,
+  order: readonly string[],
+  moved: readonly string[],
+): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const { items, groups } = placeRows(await recordsOf(db, listId), listId, order, moved);
+    return [
+      ...(await patchWithUndo(db, 'shoppingItems', itemChanges(items))),
+      ...(await patchWithUndo(db, 'shoppingGroups', positionChanges(groups))),
+    ];
+  });
+}
+
+// ---------------------------------------------------------------- groups
+
+/**
+ * Entries to the end of a group (null: out of every group), in the order the list has them. Those already
+ * there stay where they are. Runs in the caller's transaction.
+ */
+async function appendToGroup(
+  db: UserDb,
+  listId: string,
+  itemIds: readonly string[],
+  groupId: string | null,
+): Promise<UndoStep[]> {
+  const { groups, items } = await recordsOf(db, listId);
+  const living = groups.filter((g) => !g.deleted).sort(byPosition);
+  // The rank of the group as shown: without a group first, then the groups in their order.
+  const rank = new Map(living.map((g, i) => [g.id, i + 1]));
+  const rankOf = (id: string | null) => (id === null ? 0 : (rank.get(id) ?? 0));
+  const wanted = new Set(itemIds);
+  const rows = items
+    .filter((i) => wanted.has(i.id) && !i.deleted && rankOf(i.groupId) !== rankOf(groupId))
+    .sort((a, b) => rankOf(a.groupId) - rankOf(b.groupId) || byPosition(a, b));
+  const first = nextPosition(items);
+  return patchWithUndo(
+    db,
+    'shoppingItems',
+    rows.map(({ id }, i) => ({ id, groupId, position: first + i * SHOPPING_STEP })),
+  );
+}
+
+/** "Gruppieren" into an existing group, or "Ohne Gruppe" (null). A group deleted meanwhile takes nothing. */
+export async function moveShoppingEntriesToGroup(
+  db: UserDb,
+  listId: string,
+  itemIds: readonly string[],
+  groupId: string | null,
+): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const group = groupId === null ? null : await db.shoppingGroups.get(groupId);
+    if (groupId !== null && (!group || group.deleted || group.listId !== listId)) return [];
+    return appendToGroup(db, listId, itemIds, groupId);
+  });
+}
+
+/** A new group behind the others with these entries. A blank name makes none (`id: null`). */
+export async function createShoppingGroup(
+  db: UserDb,
+  listId: string,
+  name: string,
+  itemIds: readonly string[],
+): Promise<{ id: string | null; undo: UndoStep[] }> {
+  const label = oneLine(name);
+  if (!label) return { id: null, undo: [] };
+  return write(db, async () => {
+    const id = uuidv7();
+    const position = nextPosition(await db.shoppingGroups.where('listId').equals(listId).toArray());
+    await saveRecord(db, 'shoppingGroups', { id, listId, name: label, position });
+    const moved = await appendToGroup(db, listId, itemIds, id);
+    return { id, undo: [{ kind: 'delete', table: 'shoppingGroups', ids: [id] }, ...moved] };
+  });
+}
+
+/** Names a group; a blank name changes nothing. */
+export async function renameShoppingGroup(db: UserDb, groupId: string, name: string): Promise<UndoStep[]> {
+  const next = oneLine(name);
+  if (!next) return [];
+  return write(db, () => patchWithUndo(db, 'shoppingGroups', [{ id: groupId, name: next }]));
+}
+
+/** "Gruppe auflösen": its entries (ticked ones too) go to the end of those without a group, the group goes. */
+export async function dissolveShoppingGroup(db: UserDb, groupId: string): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const group = await db.shoppingGroups.get(groupId);
+    if (!group || group.deleted) return [];
+    const items = await db.shoppingItems.where('listId').equals(group.listId).toArray();
+    const inside = items.filter((i) => i.groupId === groupId).map((i) => i.id);
+    return [
+      ...(await appendToGroup(db, group.listId, inside, null)),
+      ...(await deleteWithUndo(db, 'shoppingGroups', [groupId])),
+    ];
+  });
+}
+
+// ---------------------------------------------------------------- photos
+
+/** Deletes photos of entries (ids of `shoppingPhotos`, not of the pictures). */
+export async function deleteShoppingPhotos(db: UserDb, ids: readonly string[]): Promise<UndoStep[]> {
+  return write(db, () => deleteWithUndo(db, 'shoppingPhotos', ids));
+}
+
+/** Moves photos behind those of another entry; the ones already there stay. A deleted entry takes none. */
+export async function moveShoppingPhotos(
+  db: UserDb,
+  ids: readonly string[],
+  itemId: string,
+): Promise<UndoStep[]> {
+  return write(db, async () => {
+    const item = await db.shoppingItems.get(itemId);
+    if (!item || item.deleted) return [];
+    const wanted = new Set(ids);
+    const moved = (await db.shoppingPhotos.bulkGet([...wanted])).filter(
+      (p) => p !== undefined && p.itemId !== itemId,
+    );
+    const first = nextPosition(await db.shoppingPhotos.where('itemId').equals(itemId).toArray());
+    return patchWithUndo(
+      db,
+      'shoppingPhotos',
+      moved.map((p, i) => ({ id: p!.id, itemId, position: first + i * SHOPPING_STEP })),
+    );
+  });
+}
+
+// ---------------------------------------------------------------- sorting with the AI
+
+/**
+ * Applies the AI's answer to the list as it is now (`applySort`). `sent`: `updatedAt` of the entries as they
+ * were sent; what changed since stays. `sorted` counts the entries the answer placed.
+ */
+export async function applyShoppingSort(
+  db: UserDb,
+  listId: string,
+  answer: readonly ShoppingSortGroup[],
+  sent: ReadonlyMap<string, number>,
+): Promise<{ sorted: number; undo: UndoStep[] }> {
+  return write(db, async () => {
+    const changes = applySort(listId, await recordsOf(db, listId), answer, sent, uuidv7);
+    for (const g of changes.newGroups) await saveRecord(db, 'shoppingGroups', { ...g, listId });
+    const moved = await patchWithUndo(db, 'shoppingItems', itemChanges(changes.items));
+    const created: UndoStep[] = changes.newGroups.length
+      ? [{ kind: 'delete', table: 'shoppingGroups', ids: changes.newGroups.map((g) => g.id) }]
+      : [];
+    return { sorted: changes.sorted, undo: [...created, ...moved] };
+  });
+}

@@ -23,7 +23,28 @@ import {
 import { draftFromEntries, groupEntries, saveGroupDraft } from '../../web/src/db/groupDraft';
 import { EMPTIED_UNTIL } from '../../web/src/db/groupPhotos';
 import { entryPin, pinCreating, readPinIndex, setPinned, type PinSource } from '../../web/src/db/pins';
-import { deleteRecord, importRecord, patchRecord, saveRecord } from '../../web/src/db/write';
+import { addDraftPhotos } from '../../web/src/db/draftPhotos';
+import {
+  addShoppingEntries,
+  createShoppingGroup,
+  deleteShoppingEntries,
+  deleteShoppingLists,
+  dissolveShoppingGroup,
+  editShoppingEntry,
+  moveShoppingEntriesToGroup,
+  moveShoppingPhotos,
+  moveShoppingRows,
+  readShoppingList,
+  readShoppingLists,
+  renameShoppingList,
+  sendShoppingDraft,
+  setShoppingDone,
+  shoppingDraftPhotosKey,
+  startNewShoppingList,
+} from '../../web/src/db/shopping';
+import { purgeTrash, trashedShoppingLists } from '../../web/src/db/trash';
+import { runUndo } from '../../web/src/db/undo';
+import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
@@ -1086,6 +1107,282 @@ describe('device ↔ server sync', () => {
     expect(await a.db.outbox.count()).toBe(0);
     expect(await a.db.foodEntries.toArray()).toEqual(before);
     expect(resets).toHaveLength(1);
+  });
+
+  describe('shopping lists', () => {
+    type Device = ReturnType<typeof device>;
+    const later = () => new Promise((r) => setTimeout(r, 5));
+
+    /** Two devices that both have the list with these entries. */
+    async function pair(text: string) {
+      const a = device('shop-a');
+      const b = device('shop-b');
+      const list = await startNewShoppingList(a.db);
+      await renameShoppingList(a.db, list, 'Markt');
+      const { ids } = await addShoppingEntries(a.db, list, text);
+      await a.engine.sync();
+      await b.engine.sync();
+      return { a, b, list, ids };
+    }
+
+    const shown = async (db: UserDb, list: string) => {
+      const { view } = (await readShoppingList(db, list))!;
+      return [
+        ...view.ungrouped.map((e) => e.item.text),
+        ...view.groups.map((g) => `${g.group.name}: ${g.entries.map((e) => e.item.text).join(', ')}`),
+        ...view.done.map((e) => `✓ ${e.item.text}`),
+      ];
+    };
+
+    /** Syncs until both have everything, checks that they agree, and returns what they show. */
+    async function converge(a: Device, b: Device, list: string) {
+      await a.engine.sync();
+      await b.engine.sync();
+      await a.engine.sync();
+      for (const t of [
+        'shoppingLists',
+        'shoppingGroups',
+        'shoppingItems',
+        'shoppingChecks',
+        'shoppingPhotos',
+      ] as const)
+        expect(await a.db.syncTable(t).toArray(), t).toEqual(await b.db.syncTable(t).toArray());
+      expect((await a.db.outbox.count()) + (await b.db.outbox.count())).toBe(0);
+      const rows = await shown(a.db, list);
+      expect(await shown(b.db, list)).toEqual(rows);
+      return rows;
+    }
+
+    it('gets what a program with an access did and hands it what the device did', async () => {
+      const { a, b, list, ids } = await pair('Milch\nBrot');
+      const { token } = (await (
+        await server('/api/shopping/tokens', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Küche' }),
+        })
+      ).json()) as { token: string };
+      const program = new TestClient(ctx.app, { authorization: `Bearer ${token}` });
+
+      // The device renames while the program ticks: both stay.
+      await editShoppingEntry(a.db, ids[0]!, 'Hafermilch');
+      await program.post(`/api/shopping/lists/${list}/items`, { items: [{ text: 'Eier' }] });
+      await program.req('PUT', `/api/shopping/items/${ids[0]}/done`, { done: true });
+      await program.req('DELETE', `/api/shopping/items/${ids[1]}`);
+      expect(await converge(a, b, list)).toEqual(['Eier', '✓ Hafermilch']);
+
+      await setShoppingDone(a.db, ids[0]!, false);
+      await a.engine.sync();
+      const seen = (await program.get(`/api/shopping/lists/${list}`)).json;
+      expect(seen.items.map((e: { text: string }) => e.text)).toEqual(['Hafermilch', 'Eier']);
+    });
+
+    it('keeps a tick and a change or a move made on two devices, whichever is synced first', async () => {
+      for (const first of ['tick', 'edit'] as const) {
+        const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
+        await setShoppingDone(a.db, ids[0]!, true);
+        await setShoppingDone(a.db, ids[1]!, true);
+        await later();
+        await editShoppingEntry(b.db, ids[0]!, 'Hafermilch');
+        await moveShoppingRows(b.db, list, [ids[0]!, ids[2]!, ids[1]!], [ids[1]!]);
+        await (first === 'tick' ? a : b).engine.sync();
+        const rows = await converge(a, b, list);
+        expect(rows[0]).toBe('Brot');
+        expect(rows.slice(1).sort()).toEqual(['✓ Eier', '✓ Hafermilch']);
+      }
+    });
+
+    it('lets the later of two ticks win, taking back included, in one record', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await setShoppingDone(a.db, ids[0]!, true);
+      await setShoppingDone(b.db, ids[0]!, true);
+      await converge(a, b, list);
+      expect(await a.db.shoppingChecks.where('id').equals(`sc:${ids[0]}`).count()).toBe(1);
+      // Taken back on one, later deleted and ticked on nothing: the taking back stays.
+      await setShoppingDone(b.db, ids[0]!, false);
+      expect(await converge(a, b, list)).toEqual(['Milch', 'Eier']);
+      // Both change it offline: the later one counts, although it is synced first.
+      await setShoppingDone(a.db, ids[1]!, true);
+      await setShoppingDone(a.db, ids[1]!, false);
+      await later();
+      await setShoppingDone(b.db, ids[1]!, true);
+      await b.engine.sync();
+      expect(await converge(a, b, list)).toEqual(['Milch', '✓ Eier']);
+    });
+
+    it('takes the whole later record when one device edits and the other moves the same entry', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await editShoppingEntry(a.db, ids[0]!, 'Hafermilch');
+      await later();
+      await moveShoppingRows(b.db, list, [ids[1]!, ids[0]!], [ids[0]!]);
+      expect(await converge(a, b, list)).toEqual(['Eier', 'Milch']);
+    });
+
+    it('orders the same on both when they move and add rows to the same place', async () => {
+      const { a, b, list, ids } = await pair('a\nb\nc\nd');
+      const [ia, ib, ic, id] = ids as [string, string, string, string];
+      await addShoppingEntries(a.db, list, 'von a');
+      await later();
+      await addShoppingEntries(b.db, list, 'von b');
+      await moveShoppingRows(a.db, list, [ia, ic, ib, id], [ic]);
+      await moveShoppingRows(b.db, list, [ia, id, ib, ic], [id]);
+      expect((await a.db.shoppingItems.get(ic))!.position).toBe((await b.db.shoppingItems.get(id))!.position);
+      const rows = await converge(a, b, list);
+      expect(rows).toEqual(['a', 'c', 'd', 'b', 'von a', 'von b']);
+      // Between two equal positions there is no room: the next move numbers the section again.
+      await moveShoppingRows(a.db, list, [ia, ic, ib, id], [ib]);
+      expect(await converge(a, b, list)).toEqual(['a', 'c', 'b', 'd', 'von a', 'von b']);
+    });
+
+    it('shows an entry without a group when its group was dissolved on the other device', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      const { id: group } = await createShoppingGroup(a.db, list, 'Kühlregal', [ids[0]!]);
+      expect(await converge(a, b, list)).toEqual(['Eier', 'Kühlregal: Milch']);
+      await dissolveShoppingGroup(a.db, group!);
+      await later();
+      await moveShoppingEntriesToGroup(b.db, list, [ids[1]!], group);
+      const rows = await converge(a, b, list);
+      expect([...rows].sort()).toEqual(['Eier', 'Milch']);
+      expect(await a.db.shoppingItems.get(ids[1]!)).toMatchObject({ groupId: group });
+    });
+
+    /** Sends two photos without a text on `a`; returns the entry "Fotos" and its photo records. */
+    async function withPhotos(a: Device, b: Device, list: string) {
+      const jpeg = (n: number) =>
+        new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, n])], { type: 'image/jpeg' });
+      await addDraftPhotos(a.db, shoppingDraftPhotosKey(list), [jpeg(1), jpeg(2)]);
+      const { ids } = await sendShoppingDraft(a.db, list, '');
+      const { view } = (await readShoppingList(a.db, list))!;
+      const photos = view.ungrouped.find((e) => e.item.id === ids[0])!.photos;
+      await a.engine.sync();
+      await b.engine.sync();
+      return { fotos: ids[0]!, photos };
+    }
+
+    it('uploads a photo before its record, the other device shows the picture', async () => {
+      const { a, b, list } = await pair('Milch');
+      const { photos } = await withPhotos(a, b, list);
+      expect(await shown(b.db, list)).toEqual(['Milch', 'Fotos']);
+      const blob = await loadPhoto(b.db, photos[1]!.photoId, server);
+      expect([...new Uint8Array(await new Response(blob).arrayBuffer())].at(-1)).toBe(2);
+    });
+
+    it('never doubles a photo two devices drag to different entries, the later drag counts', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      const { fotos, photos } = await withPhotos(a, b, list);
+      await moveShoppingPhotos(b.db, [photos[0]!.id], ids[1]!);
+      await later();
+      await moveShoppingPhotos(a.db, [photos[0]!.id], ids[0]!);
+      await converge(a, b, list);
+      const { view } = (await readShoppingList(b.db, list))!;
+      expect(view.ungrouped.map((e) => [e.item.id, e.photos.length])).toEqual([
+        [ids[0], 1],
+        [ids[1], 0],
+        [fotos, 1],
+      ]);
+      // The last photo leaves it too: "Fotos" is gone, and back with a photo that arrives late.
+      await moveShoppingPhotos(a.db, [photos[1]!.id], ids[0]!);
+      expect(await converge(a, b, list)).toEqual(['Milch', 'Eier']);
+      await moveShoppingPhotos(b.db, [photos[1]!.id], fotos);
+      expect(await converge(a, b, list)).toEqual(['Milch', 'Eier', 'Fotos']);
+    });
+
+    it('hides a photo dragged to an entry deleted meanwhile, undo shows it there', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      const { photos } = await withPhotos(a, b, list);
+      const undo = await deleteShoppingEntries(a.db, [ids[0]!]);
+      await later();
+      await moveShoppingPhotos(b.db, [photos[0]!.id], ids[0]!);
+      expect(await converge(a, b, list)).toEqual(['Eier', 'Fotos']);
+      // Hidden, but its record lives: neither cleanup may take the picture.
+      await ctx.db.execute(sql`update photos set created_at = now() - interval '400 days'`);
+      await cleanupPhotos(ctx.db, Date.now() + 2 * PHOTO_GRACE_MS);
+      expect((await server(`/api/photos/${photos[0]!.photoId}`)).status).toBe(200);
+      await runUndo(a.db, undo);
+      expect(await converge(a, b, list)).toEqual(['Milch', 'Eier', 'Fotos']);
+      const { view } = (await readShoppingList(b.db, list))!;
+      expect(view.ungrouped[0]!.photos.map((p) => p.id)).toEqual([photos[0]!.id]);
+    });
+
+    it('brings back a deleted list with an entry another device added after the deletion', async () => {
+      const { a, b, list } = await pair('Milch');
+      await deleteShoppingLists(a.db, [list]);
+      await later();
+      await addShoppingEntries(b.db, list, 'Eier');
+      await converge(a, b, list);
+      expect((await readShoppingLists(b.db)).some((l) => l.id === list)).toBe(false);
+      expect((await trashedShoppingLists(b.db)).some((l) => l.id === list)).toBe(true);
+      await restoreRecord(b.db, 'shoppingLists', list);
+      expect(await converge(a, b, list)).toEqual(['Milch', 'Eier']);
+      expect((await readShoppingLists(a.db)).some((l) => l.id === list)).toBe(true);
+    });
+
+    it('purges a list with everything in it on both devices, its pictures leave the server later', async () => {
+      const { a, b, list } = await pair('Milch');
+      const { photos } = await withPhotos(a, b, list);
+      await deleteShoppingLists(a.db, [list]);
+      await purgeTrash(a.db);
+      await converge(a, b, list);
+      expect((await trashedShoppingLists(b.db)).some((l) => l.id === list)).toBe(false);
+      expect(await b.db.shoppingItems.filter((i) => i.listId === list && !i.deleted).count()).toBe(0);
+      const status = async () => (await server(`/api/photos/${photos[0]!.photoId}`)).status;
+      await cleanupPhotos(ctx.db);
+      expect(await status()).toBe(200);
+      await cleanupPhotos(ctx.db, Date.now() + PHOTO_GRACE_MS + 1000);
+      expect(await status()).toBe(404);
+    });
+
+    it('comes to a device whose app learned the tables with its update; the older app keeps syncing', async () => {
+      const { a, list, ids } = await pair('Milch\nEier');
+      await setShoppingDone(a.db, ids[0]!, true);
+      await a.engine.sync();
+      const db = new UserDb(`shop-old-${uuidv7()}`);
+      const old = new SyncEngine(db, {
+        appVersion: '1',
+        fetch: async (path, init) => {
+          const res = await server(path, init);
+          if (!path.startsWith('/api/sync/pull')) return res;
+          const body = (await res.json()) as { changes: { table: string }[] };
+          for (const c of body.changes) if (c.table.startsWith('shopping')) c.table = `unknown-${c.table}`;
+          return new Response(JSON.stringify(body), { status: 200 });
+        },
+      });
+      const e = entry();
+      await saveRecord(db, 'foodEntries', e);
+      await old.sync();
+      expect(old.getState()).toMatchObject({ status: 'idle', needsUpdate: true, rejected: 0 });
+      expect(await db.shoppingLists.count()).toBe(0);
+      await a.engine.sync();
+      expect(await a.db.foodEntries.get(e.id)).toBeTruthy();
+
+      const updated = device('shop-old', { appVersion: '2', db });
+      await updated.engine.sync();
+      expect(await shown(db, list)).toEqual(['Eier', '✓ Milch']);
+      expect(updated.engine.getState().needsUpdate).toBe(false);
+    });
+
+    it('comes back whole from a JSON backup, without undoing what was deleted since', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
+      await createShoppingGroup(a.db, list, 'Kühlregal', [ids[0]!, ids[1]!]);
+      await setShoppingDone(a.db, ids[1]!, true);
+      const { photos } = await withPhotos(a, b, list);
+      const expected = await shown(a.db, list);
+      expect(expected).toEqual(['Brot', 'Fotos', 'Kühlregal: Milch', '✓ Eier']);
+      const backup = JSON.parse(JSON.stringify(await createBackup(a.db, 'test')));
+
+      // Into an empty device that never synced: everything is there, the picture still comes from the server.
+      const fresh = device('shop-restore');
+      const r = await restoreBackup(fresh.db, backup);
+      expect(r.invalid).toEqual({});
+      expect(await shown(fresh.db, list)).toEqual(expected);
+      expect(await loadPhoto(fresh.db, photos[0]!.photoId, server)).toBeTruthy();
+
+      // An entry deleted after the backup stays deleted.
+      await deleteShoppingEntries(a.db, [ids[2]!]);
+      await a.engine.sync();
+      await restoreBackup(a.db, backup);
+      expect(await converge(a, fresh, list)).toEqual(['Fotos', 'Kühlregal: Milch', '✓ Eier']);
+    });
   });
 
   describe('progress photos', () => {

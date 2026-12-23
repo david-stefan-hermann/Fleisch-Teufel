@@ -359,18 +359,22 @@ Nerven: deshalb genau eine, standardmäßig aus.
 
 ## 5. Was bewusst nicht gebaut wird (und warum)
 
-| Funktion                                       | Begründung aus der Recherche                                                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Streaks, Diamanten, Abzeichen, Konfetti        | 6 % der negativen Rezensionen; gebrochene Streaks senken die Weiternutzung; Yazio-Nutzer wechseln deswegen; PROMISS-Studie: kein messbarer Effekt |
-| Community, Freunde, Challenges                 | Cordeiro: Freunde hören auf oder sind zu erfolgreich, beides führt zum Abbruch                                                                    |
-| Rezept-Content, Ernährungspläne, Einkaufsliste | Yazio/Lifesum-Verkaufsargument, bei deren Nutzern Hauptgrund für „Bloat“ und Paywall-Ärger                                                        |
-| Fastentimer                                    | Zweit-App-Thema; „Startzeit nicht änderbar“-Beschwerden zeigen, wie viel Pflege das kostet                                                        |
-| Farbcodes für Lebensmittel (Noom)              | Rot musste 2022 umbenannt werden; urteilende Darstellung kostet Einträge (13 % lassen „Ungesundes“ weg)                                           |
-| KI-Coach-Chat                                  | MFP 2026: „unwanted AI Coach“ in den Top-3-Beschwerden; Cal AI: Ziele bis 200 kcal                                                                |
-| Wearable-/HealthKit-Sync                       | PWA kann es nicht; der Markt leidet an Doppelzählung und „du darfst mehr essen“-Überraschungen                                                    |
-| Wasser-Zähler                                  | In keiner Quelle als vermisst genannt; bei Lose It! Premium-Beiwerk, bei Yazio Gratis-Füller. Nur bauen, wenn der Nutzer es selbst will           |
-| Wochen-Dashboard als Startseite                | MFP-Redesign 2026: minus 1,4 Sterne                                                                                                               |
-| Sprach-Eingabe                                 | Beschreiben per Text (4.5) deckt den Nutzen; Diktat liefert die Tastatur                                                                          |
+| Funktion                                | Begründung aus der Recherche                                                                                                                      |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Streaks, Diamanten, Abzeichen, Konfetti | 6 % der negativen Rezensionen; gebrochene Streaks senken die Weiternutzung; Yazio-Nutzer wechseln deswegen; PROMISS-Studie: kein messbarer Effekt |
+| Community, Freunde, Challenges          | Cordeiro: Freunde hören auf oder sind zu erfolgreich, beides führt zum Abbruch                                                                    |
+| Rezept-Content, Ernährungspläne         | Yazio/Lifesum-Verkaufsargument, bei deren Nutzern Hauptgrund für „Bloat“ und Paywall-Ärger                                                        |
+| Fastentimer                             | Zweit-App-Thema; „Startzeit nicht änderbar“-Beschwerden zeigen, wie viel Pflege das kostet                                                        |
+| Farbcodes für Lebensmittel (Noom)       | Rot musste 2022 umbenannt werden; urteilende Darstellung kostet Einträge (13 % lassen „Ungesundes“ weg)                                           |
+| KI-Coach-Chat                           | MFP 2026: „unwanted AI Coach“ in den Top-3-Beschwerden; Cal AI: Ziele bis 200 kcal                                                                |
+| Wearable-/HealthKit-Sync                | PWA kann es nicht; der Markt leidet an Doppelzählung und „du darfst mehr essen“-Überraschungen                                                    |
+| Wasser-Zähler                           | In keiner Quelle als vermisst genannt; bei Lose It! Premium-Beiwerk, bei Yazio Gratis-Füller. Nur bauen, wenn der Nutzer es selbst will           |
+| Wochen-Dashboard als Startseite         | MFP-Redesign 2026: minus 1,4 Sterne                                                                                                               |
+| Sprach-Eingabe                          | Beschreiben per Text (4.5) deckt den Nutzen; Diktat liefert die Tastatur                                                                          |
+
+Die Einkaufsliste stand hier in der Zeile „Rezept-Content, Ernährungspläne“. Am 2026-12-23 hat sie der Nutzer gewünscht
+(`docs/plans/2026-12-einkaufsliste.md`, [`features/shopping.md`](../features/shopping.md)). Läden, Sortiment und Preise
+bleiben ungebaut.
 
 ---
 

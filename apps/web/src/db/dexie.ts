@@ -31,6 +31,11 @@ import type {
   Portion,
   ProgressPhoto,
   Settings,
+  ShoppingCheck,
+  ShoppingGroup,
+  ShoppingItem,
+  ShoppingList,
+  ShoppingPhoto,
   SyncTable,
   WeightEntry,
 } from '@ft/shared';
@@ -269,6 +274,11 @@ export class UserDb extends Dexie {
   dayNotes!: EntityTable<DayNote, 'id'>;
   progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
   pins!: EntityTable<Pin, 'id'>;
+  shoppingLists!: EntityTable<ShoppingList, 'id'>;
+  shoppingGroups!: EntityTable<ShoppingGroup, 'id'>;
+  shoppingItems!: EntityTable<ShoppingItem, 'id'>;
+  shoppingChecks!: EntityTable<ShoppingCheck, 'id'>;
+  shoppingPhotos!: EntityTable<ShoppingPhoto, 'id'>;
   outbox!: EntityTable<OutboxItem, 'key'>;
   foodCache!: EntityTable<CachedFood, 'id'>;
   aiQueue!: EntityTable<AiQueueItem, 'localId'>;
@@ -325,6 +335,14 @@ export class UserDb extends Dexie {
     // v9: pins (synced, one record per pinned food, meal or sport; `db/pins.ts`). `exerciseTemplates.photoId`
     // needs no index.
     this.version(9).stores({ pins: 'id, kind' });
+    // v10: shopping lists (synced, `db/shopping.ts`). New tables only, nothing stored is touched.
+    this.version(10).stores({
+      shoppingLists: 'id',
+      shoppingGroups: 'id, listId',
+      shoppingItems: 'id, listId',
+      shoppingChecks: 'id',
+      shoppingPhotos: 'id, itemId, photoId',
+    });
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {

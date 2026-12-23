@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "ai:eval": "tsx scripts/ai-eval.ts",
+    "ai:eval-shopping": "tsx scripts/shopping-sort-eval.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "user:reset-password": "tsx scripts/reset-password.ts",
     "push:keys": "tsx scripts/vapid-keys.ts",

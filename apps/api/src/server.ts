@@ -36,6 +36,8 @@ export async function buildDeps(env: Env): Promise<Deps> {
           model: env.AI_MODEL,
           labelModel: env.AI_LABEL_MODEL,
           effort: env.AI_EFFORT,
+          shoppingModel: env.AI_SHOPPING_MODEL,
+          shoppingEffort: env.AI_SHOPPING_EFFORT,
         })
       : null;
   const push =

@@ -15,6 +15,7 @@ import { foodRoutes } from './routes/foods.js';
 import { photoRoutes } from './routes/photos.js';
 import { progressMediaRoutes } from './routes/progressMedia.js';
 import { pushRoutes } from './routes/push.js';
+import { shoppingRoutes } from './routes/shopping.js';
 import { stepsRoutes } from './routes/steps.js';
 import { syncRoutes } from './routes/sync.js';
 import type { AppEnv, Deps } from './types.js';
@@ -121,6 +122,7 @@ export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
   app.route('/api/progress-media', progressMediaRoutes(deps));
   app.route('/api/push', pushRoutes(deps));
   app.route('/api/steps', stepsRoutes(deps));
+  app.route('/api/shopping', shoppingRoutes(deps));
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
 
   const dist = opts.webDist;

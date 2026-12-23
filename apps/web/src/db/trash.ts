@@ -1,5 +1,6 @@
 /**
- * Trash ("Papierkorb"): deleted weight entries, steps, saved meals, saved trainings and progress photos. Deletes are soft
+ * Trash ("Papierkorb"): deleted weight entries, steps, saved meals, saved trainings, progress photos and
+ * shopping lists (whole lists only, never single entries). Deletes are soft
  * (tombstones that sync), so the trash is just a view on them; restoring is `restoreRecord`.
  * "Endgültig löschen" does not remove the tombstone (the sync protocol has no purge): it sets the synced
  * `purgedAt`, which hides the record from the trash on every device.
@@ -10,9 +11,12 @@ import {
   type ExerciseTemplate,
   type Meal,
   type ProgressPhoto,
+  type ShoppingList,
+  type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
+import { deleteShoppingContent, SHOPPING_CONTENT } from './shopping';
 import { patchRecord, type PurgeableTable } from './write';
 
 /** A deleted record that is still shown in the trash. */
@@ -49,16 +53,22 @@ export async function trashedProgressPhotos(db: UserDb): Promise<ProgressPhoto[]
   return db.progressPhotos.filter(inTrash).reverse().sortBy('updatedAt');
 }
 
-/** Number of items in the trash (weights, steps, meals, saved trainings and progress photos). */
+/** Deleted shopping lists, most recently deleted first. What is in them lives on and comes back with the list. */
+export async function trashedShoppingLists(db: UserDb): Promise<ShoppingList[]> {
+  return db.shoppingLists.filter(inTrash).reverse().sortBy('updatedAt');
+}
+
+/** Number of items in the trash (weights, steps, meals, saved trainings, progress photos and shopping lists). */
 export async function trashCount(db: UserDb): Promise<number> {
-  const [w, s, m, t, p] = await Promise.all([
+  const [w, s, m, t, p, l] = await Promise.all([
     db.weightEntries.filter(inTrash).count(),
     db.exerciseEntries.filter((r) => inTrash(r) && isStepsEntry(r)).count(),
     db.meals.filter(inTrash).count(),
     db.exerciseTemplates.filter(inTrash).count(),
     db.progressPhotos.filter(inTrash).count(),
+    db.shoppingLists.filter(inTrash).count(),
   ]);
-  return w + s + m + t + p;
+  return w + s + m + t + p + l;
 }
 
 export interface TrashItem {
@@ -68,18 +78,21 @@ export interface TrashItem {
 
 /**
  * Removes records from the trash for good ("Endgültig löschen"): each gets `purgedAt` (a normal synced
- * write) in one transaction. Records restored or purged in the meantime (e.g. by a pull) are skipped.
+ * write) in one transaction. The groups, entries and photos of a shopping list become tombstones with it,
+ * otherwise its pictures would stay for good. Records restored or purged in the meantime (e.g. by a pull) are skipped.
  * Returns how many were purged.
  */
 export async function purgeRecords(db: UserDb, items: readonly TrashItem[]): Promise<number> {
-  const tables = [...new Set(items.map((i) => i.table))];
-  if (tables.length === 0) return 0;
-  return db.transaction('rw', [...tables.map((t) => db.syncTable(t)), db.outbox], async () => {
+  const tables = new Set<SyncTable>(items.map((i) => i.table));
+  if (tables.size === 0) return 0;
+  if (tables.has('shoppingLists')) for (const t of SHOPPING_CONTENT) tables.add(t);
+  return db.transaction('rw', [...[...tables].map((t) => db.syncTable(t)), db.outbox], async () => {
     let purged = 0;
     for (const { table, id } of items) {
       const record = await db.syncTable(table).get(id);
       if (!record || !inTrash(record as { deleted: boolean; purgedAt?: number | null })) continue;
       await patchRecord(db, table, id, { purgedAt: Date.now() + db.clockOffset } as never);
+      if (table === 'shoppingLists') await deleteShoppingContent(db, id);
       purged++;
     }
     return purged;
@@ -88,12 +101,13 @@ export async function purgeRecords(db: UserDb, items: readonly TrashItem[]): Pro
 
 /** Empties the whole trash ("Papierkorb leeren"); returns how many records were purged. */
 export async function purgeTrash(db: UserDb): Promise<number> {
-  const [weights, steps, meals, trainings, photos] = await Promise.all([
+  const [weights, steps, meals, trainings, photos, lists] = await Promise.all([
     trashedWeights(db),
     trashedSteps(db),
     trashedMeals(db),
     trashedTrainings(db),
     trashedProgressPhotos(db),
+    trashedShoppingLists(db),
   ]);
   const of = (table: PurgeableTable, rows: readonly { id: string }[]) =>
     rows.map(({ id }) => ({ table, id }));
@@ -103,5 +117,6 @@ export async function purgeTrash(db: UserDb): Promise<number> {
     ...of('meals', meals),
     ...of('exerciseTemplates', trainings),
     ...of('progressPhotos', photos),
+    ...of('shoppingLists', lists),
   ]);
 }

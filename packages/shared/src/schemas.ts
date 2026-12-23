@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { isISODate } from './dates.js';
 import { GOAL_KINDS, MACRO_PRESET_IDS } from './tdee.js';
 import { MICRO_NUTRIENTS } from './nutrients.js';
+import type { ShoppingSortGroup } from './shopping.js';
 
 export const idSchema = z
   .string()
@@ -498,6 +499,68 @@ export function pinId(kind: PinKind, ref: string): string {
   return id;
 }
 
+// Shopping lists. The logic over these records is in `shopping.ts`.
+
+/** Longest text of one entry; a longer pasted line becomes several entries (`splitEntries`). */
+export const MAX_SHOPPING_TEXT = 500;
+/** `position` of a new row: the last one plus this; a row dragged between two takes a number in between. */
+export const SHOPPING_STEP = 1024;
+const shoppingPosition = z.number().finite();
+/** Shorter than `idSchema`, so the fixed id of its tick (`shoppingCheckId`) always fits. */
+const shoppingItemIdSchema = idSchema.max(60);
+
+export const shoppingListSchema = z.object({
+  ...base,
+  /** Empty: never named, shown as "Neue Liste". */
+  name: z.string().trim().max(120),
+  position: shoppingPosition,
+  /** Removed from the trash for good (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
+  purgedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type ShoppingList = z.infer<typeof shoppingListSchema>;
+
+export const shoppingGroupSchema = z.object({
+  ...base,
+  listId: idSchema,
+  name: z.string().trim().min(1).max(60),
+  position: shoppingPosition,
+});
+export type ShoppingGroup = z.infer<typeof shoppingGroupSchema>;
+
+export const shoppingItemSchema = z.object({
+  ...base,
+  id: shoppingItemIdSchema,
+  listId: idSchema,
+  /** Null, or a group that is gone: the entry stands without a group. */
+  groupId: idSchema.nullable().default(null),
+  text: z.string().trim().min(1).max(MAX_SHOPPING_TEXT),
+  /** True: made for photos sent without a text ("Fotos"), hidden once its last photo is gone. Null after a rename. */
+  autoNamed: z.boolean().nullable().default(null),
+  position: shoppingPosition,
+});
+export type ShoppingItem = z.infer<typeof shoppingItemSchema>;
+
+/** The tick of an entry, a record of its own: ticking on one device and editing on another both stay. */
+export const shoppingCheckSchema = z.object({
+  ...base,
+  itemId: shoppingItemIdSchema,
+  /** When it was ticked (epoch ms); null: taken back. */
+  doneAt: z.number().int().nonnegative().nullable(),
+});
+export type ShoppingCheck = z.infer<typeof shoppingCheckSchema>;
+
+/** The fixed id of an entry's tick, so two devices ticking the same entry write one record. */
+export const shoppingCheckId = (itemId: string) => `sc:${itemId}`;
+
+/** One photo of an entry; the picture itself is in `photos` (`photoId`), like the photo of a meal. */
+export const shoppingPhotoSchema = z.object({
+  ...base,
+  itemId: shoppingItemIdSchema,
+  photoId: idSchema,
+  position: shoppingPosition,
+});
+export type ShoppingPhoto = z.infer<typeof shoppingPhotoSchema>;
+
 /** Registry of everything that syncs. Keys are the table names on the wire and in Dexie. */
 export const SYNC_SCHEMAS = {
   settings: settingsSchema,
@@ -514,6 +577,12 @@ export const SYNC_SCHEMAS = {
   dayNotes: dayNoteSchema,
   progressPhotos: progressPhotoSchema,
   pins: pinSchema,
+  // Parents first: a JSON backup is restored in this order.
+  shoppingLists: shoppingListSchema,
+  shoppingGroups: shoppingGroupSchema,
+  shoppingItems: shoppingItemSchema,
+  shoppingChecks: shoppingCheckSchema,
+  shoppingPhotos: shoppingPhotoSchema,
 } as const;
 
 export type SyncTable = keyof typeof SYNC_SCHEMAS;
@@ -636,6 +705,50 @@ export interface StepsImportLog {
 }
 
 export const STEPS_LOG_SIZE = 10;
+
+/** An access for a program (`GET /api/shopping/tokens`). The token itself is only in the answer that creates it. */
+export interface ApiTokenInfo {
+  /** Names the access when it is revoked; not the token. */
+  id: string;
+  name: string;
+  /** Epoch ms. */
+  createdAt: number;
+  /** Epoch ms, exact to the minute; null: never used. */
+  lastUsedAt: number | null;
+}
+
+/** Most entries of one "Mit KI gruppieren und sortieren". */
+export const MAX_SORT_ITEMS = 300;
+
+/**
+ * `POST /api/ai/shopping-sort`: the entries to sort (with a selection only those) and every group of the list.
+ */
+export const shoppingSortRequestSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: shoppingItemIdSchema,
+        text: z.string().min(1).max(MAX_SHOPPING_TEXT),
+        groupId: idSchema.nullable(),
+      }),
+    )
+    .min(1)
+    .max(MAX_SORT_ITEMS)
+    .refine((items) => new Set(items.map((i) => i.id)).size === items.length, 'duplicate ids'),
+  groups: z
+    .array(z.object({ id: idSchema, name: z.string().min(1).max(60) }))
+    .max(200)
+    .refine((groups) => new Set(groups.map((g) => g.id)).size === groups.length, 'duplicate ids'),
+});
+export type ShoppingSortRequest = z.infer<typeof shoppingSortRequestSchema>;
+
+/** The answer: every id was in the request and stands in one place only; entries the AI left out are missing. */
+export interface ShoppingSortResult {
+  /** For `applyShoppingSort` as they are. */
+  groups: ShoppingSortGroup[];
+  model: string;
+  usage: { inputTokens: number; outputTokens: number; costUsd: number };
+}
 
 export interface ServerInfo {
   name: string;
@@ -842,6 +955,8 @@ export function requiredId(table: SyncTable, record: Record<string, unknown>): s
     case 'pins':
       // Not `pinId`: a malformed record must be refused by its schema, not throw here.
       return `p:${String(record.kind)}:${String(record.ref)}`;
+    case 'shoppingChecks':
+      return shoppingCheckId(String(record.itemId));
     default:
       return null;
   }
