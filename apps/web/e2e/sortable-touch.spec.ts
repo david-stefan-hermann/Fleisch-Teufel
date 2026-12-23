@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { finger, type Finger } from './finger';
+import { expect, test, type Page } from '@playwright/test';
+import { drag, finger, glide, lift, middle, preview } from './finger';
 import { animationsDone, smallTargets } from './tapTargets';
 
 /**
@@ -27,7 +27,6 @@ async function openPage(page: Page) {
 }
 
 const row = (page: Page, id: string) => page.locator(`[data-entry="${id}"]`);
-const preview = (page: Page) => page.locator('[data-drag-preview]');
 const photo = (page: Page, key: string) => page.locator(`[data-photo="${key}"]`);
 const checked = (page: Page) => page.getByRole('checkbox', { checked: true, name: /auswählen$/ });
 const toast = (page: Page, text: string) => page.getByText(text, { exact: true });
@@ -40,56 +39,6 @@ const orderOf = (page: Page) =>
       .sort((a, b) => a.top - b.top)
       .map((r) => r.id),
   );
-
-async function middle(target: Locator) {
-  const b = (await target.boundingBox())!;
-  return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height };
-}
-
-/** The row in the middle of the screen, then a finger on it (left, on the text) that rests until it lifts. */
-async function lift(
-  page: Page,
-  target: Locator,
-  scroll = true,
-): Promise<{ f: Finger; x: number; y: number }> {
-  if (scroll) await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await page.waitForTimeout(100);
-  const box = (await target.boundingBox())!;
-  const at = { x: box.x + Math.min(100, box.width / 2), y: box.y + Math.min(28, box.height / 2) };
-  const f = await finger(page);
-  await f.down(at.x, at.y);
-  // A resting finger still trembles.
-  for (let i = 0; i < 8; i++) {
-    await page.waitForTimeout(50);
-    await f.move(at.x + (i % 2), at.y + (i % 3) * 0.6);
-  }
-  await expect(preview(page)).toBeVisible();
-  return { f, ...at };
-}
-
-async function glide(page: Page, f: Finger, from: { x: number; y: number }, to: { x: number; y: number }) {
-  for (let i = 1; i <= 10; i++) {
-    await f.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
-    await page.waitForTimeout(16);
-  }
-  // The rows have made room.
-  await page.waitForTimeout(250);
-}
-
-/** Lifts `target`, drags it to where `to` says and lets go. */
-async function drag(
-  page: Page,
-  target: Locator,
-  to: () => Promise<{ x: number; y: number }>,
-  during?: () => Promise<void>,
-) {
-  const { f, x, y } = await lift(page, target);
-  const end = await to();
-  await glide(page, f, { x, y }, end);
-  await during?.();
-  await f.up(end.x, end.y);
-  await expect(preview(page)).toHaveCount(0);
-}
 
 /** No trace of a drag: nothing lifted, pale, framed, shifted or chosen. */
 async function expectNothingLeft(page: Page) {

@@ -39,10 +39,10 @@ Serve the production web build through the API (same origin, service worker acti
 `WEB_DIST=$PWD/apps/web/dist pnpm --filter @ft/api dev` after `pnpm --filter @ft/web build`.
 
 E2E projects (`apps/web/playwright.config.ts`): `chromium-iphone` (every spec but `ios-layout` and `desktop-*`),
-`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`, `composer-keyboard`, `sortable-touch`; needs
+`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`, `composer-keyboard`, `sortable-touch`, `shopping`; needs
 `playwright install webkit`; its tests run fully parallel), `chromium-desktop` (`desktop-*.spec.ts`). One project:
 `pnpm e2e --project=<name>`; `E2E_PART=gallery` (only `design-system`) or `E2E_PART=rest` (all other specs) splits
-an iPhone project.
+an iPhone project. `E2E_PORT` and `E2E_DB_PORT` (3100, 54399) let two worktrees run side by side.
 
 The dev database lives in the home directory because PostgreSQL's `initdb` refuses a data directory that is not
 0700 or 0750 (on file systems with inherited ACLs a new directory gets 0770).

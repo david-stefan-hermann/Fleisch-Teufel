@@ -5,9 +5,11 @@ import { join } from 'node:path';
 
 /**
  * End-to-end smoke test against the production build served by the real API
- * (embedded PostgreSQL in a throwaway directory, AI disabled).
+ * (embedded PostgreSQL in a throwaway directory, AI disabled). `E2E_PORT` and `E2E_DB_PORT` let two worktrees run
+ * theirs side by side.
  */
-const PORT = 3100;
+const PORT = Number(process.env.E2E_PORT ?? 3100);
+const DB_PORT = process.env.E2E_DB_PORT ?? '54399';
 const dbDir = join(mkdtempSync(join(tmpdir(), 'ft-e2e-')), 'db');
 /**
  * CI runs each iPhone project in two runners (`.github/workflows/ci.yml`): `E2E_PART=gallery` is
@@ -43,7 +45,7 @@ export default defineConfig({
       // Real WebKit engine for iOS-specific layout checks (`playwright install webkit`).
       name: 'webkit-iphone',
       testMatch:
-        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec|composer-keyboard|sortable-touch/,
+        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec|composer-keyboard|sortable-touch|shopping/,
       // The tests of one file go to every worker, not one file to one worker: in WebKit
       // `design-system.spec.ts` takes about 19 minutes one after the other, `routes.spec.ts` 11. Each
       // test opens its own account (`routes.spec.ts`: one per worker), so none depends on another.
@@ -78,7 +80,7 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       PORT: String(PORT),
-      DEV_DB_PORT: '54399',
+      DEV_DB_PORT: DB_PORT,
       DEV_DB_DIR: dbDir,
       DEV_DB_FRESH: '1',
       DEV_NO_WATCH: '1',
@@ -89,7 +91,7 @@ export default defineConfig({
       AI_ENABLED: 'false',
       // The account of e2e/bolus.spec.ts (bolus advice per diary meal).
       BOLUS_ACCOUNTS: 'bolus-e2e@example.com',
-      DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:54399/fleisch_teufel',
+      DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/fleisch_teufel`,
     },
   },
 });

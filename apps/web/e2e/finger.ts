@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 export type Finger = {
   down: (x: number, y: number) => Promise<void>;
@@ -61,4 +61,62 @@ export async function finger(page: Page): Promise<Finger> {
     up: (x, y) => fire('touchend', x, y),
     cancel: (x, y) => fire('touchcancel', x, y),
   };
+}
+
+/** What hangs on the finger while a row of a `SortableList` is dragged. */
+export const preview = (page: Page) => page.locator('[data-drag-preview]');
+
+export async function middle(target: Locator) {
+  const b = (await target.boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, bottom: b.y + b.height };
+}
+
+/** The row in the middle of the screen, then a finger on it (left, on the text) that rests until it lifts. */
+export async function lift(
+  page: Page,
+  target: Locator,
+  scroll = true,
+): Promise<{ f: Finger; x: number; y: number }> {
+  if (scroll) await target.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(100);
+  const box = (await target.boundingBox())!;
+  const at = { x: box.x + Math.min(100, box.width / 2), y: box.y + Math.min(28, box.height / 2) };
+  const f = await finger(page);
+  await f.down(at.x, at.y);
+  // A resting finger still trembles.
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(50);
+    await f.move(at.x + (i % 2), at.y + (i % 3) * 0.6);
+  }
+  await expect(preview(page)).toBeVisible();
+  return { f, ...at };
+}
+
+export async function glide(
+  page: Page,
+  f: Finger,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  for (let i = 1; i <= 10; i++) {
+    await f.move(from.x + ((to.x - from.x) * i) / 10, from.y + ((to.y - from.y) * i) / 10);
+    await page.waitForTimeout(16);
+  }
+  // The rows have made room.
+  await page.waitForTimeout(250);
+}
+
+/** Lifts `target`, drags it to where `to` says and lets go. */
+export async function drag(
+  page: Page,
+  target: Locator,
+  to: () => Promise<{ x: number; y: number }>,
+  during?: () => Promise<void>,
+) {
+  const { f, x, y } = await lift(page, target);
+  const end = await to();
+  await glide(page, f, { x, y }, end);
+  await during?.();
+  await f.up(end.x, end.y);
+  await expect(preview(page)).toHaveCount(0);
 }
