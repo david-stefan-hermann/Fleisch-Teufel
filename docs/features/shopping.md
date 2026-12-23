@@ -18,6 +18,8 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - `view` of `useShoppingList` is the data; `useTicks` hands on the same view with a just ticked entry still at its old
   place for 0.8 s. Every further tick starts that time again, so no row slips under the finger while several are ticked.
   The tick itself is written at once.
+- Both pages are `Page followKeyboard`: they scroll in a box of their own ([`app-shell.md`](app-shell.md)), nothing on them
+  can be marked but the text in the field.
 - `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
@@ -26,22 +28,29 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 
 ### The one field
 
-`useEntryField.ts` holds what the field writes: `new`, `entry`, `group` or `newGroup`. No other field is on the page.
+`useEntryField.ts`: new entries, or a change of an `entry`, a `group`, the `list` or the name of a `newGroup`
+(`useShoppingChange` on the library's `useComposerChange`). No other field is on the page.
 
-- The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards.
-- A change is written by Enter, the arrow, a tap on another entry or group, the start of a selection and by leaving the
-  page. Only the X drops it. An emptied text changes nothing.
+- The return key makes a line, only the arrow sends, every line is an entry. The keyboard stays open.
+- The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
+  waiting photos.
+- Changing starts with the pencil of an entry, a group or the list (`EditButton`), never with a tap on the text: that happened by
+  accident. The overview names a list the same way; its field stands in the place of "Neue Liste" only meanwhile.
+- The first line of a changed entry stays that entry (photos, group, place, tick), every further line is an open entry right
+  behind it, all with one undo.
+- A change is written by the arrow, by the pencil of something else, the start of a selection and by leaving the page. Only
+  the X drops it. An emptied text changes nothing.
+- When a change ends, the keyboard and the list are as they were before it (`useKeepVisible`).
 - If sending fails, the text comes back into the field.
-- An entry or group deleted while it is in the field gives the field back to new entries.
+- An entry, group or list deleted while it is in the field gives the field back.
 
 ### Selecting
 
 - No footer and no field; the ⋯ beside the X holds "Gruppieren", "Alle auswählen" and the red delete item. A group's
   head and "Erledigt" show "Alle" or "Keine".
-- "Gruppieren" opens `GroupDialog`: "Neue Gruppe", every group (also those without an open entry), "Ohne Gruppe" only when
-  a chosen entry has one.
-- "Neue Gruppe" brings the empty field inside the same tap (iOS). The group is written with its name only; the X leads
-  back into the selection.
+- "Gruppieren" always makes a new group: it brings the empty field with the keyboard inside the same tap (`toField`). Sending
+  the name closes the keyboard, the X leads back into the selection. Into an existing group, or out of one, entries are
+  dragged.
 
 ### Photos of entries
 
@@ -69,7 +78,7 @@ again after every attempt to make one, so an access whose answer got lost can st
 - Five synced tables: `shoppingLists`, `shoppingGroups`, `shoppingItems`, `shoppingChecks`, `shoppingPhotos`.
 - `packages/shared/src/shopping.ts` is the pure half, used by the app and the server: `buildShoppingList` (records to
   what a list shows), `countShoppingLists`, `splitEntries`, `oneLine`, `placeRows` and `placeInOrder` (dragging),
-  `normalizeSort` and `applySort` (the AI's answer).
+  `normalizeSort` and `applySort` (the AI's answer), `placeBehind` (lines added to an entry).
 - `db/shopping.ts` is the only place that reads and writes them. Every action is one transaction and returns
   `UndoStep[]` for `runUndo` (`db/undo.ts`), empty when nothing changed. Pages never call `saveRecord` on these tables.
 - The tick is a record of its own (`setShoppingDone`), so ticking never writes the entry.
@@ -77,7 +86,7 @@ again after every attempt to make one, so an access whose answer got lost can st
 ## What a list shows
 
 - Entries without a group, the groups with an open entry, then the ticked ones, the last ticked first. `allGroups` also
-  holds the groups without an open entry (targets for "Gruppieren", the AI). An entry of a deleted group stands without a
+  holds the groups without an open entry (targets for the AI and the API). An entry of a deleted group stands without a
   group.
 - An entry taken back stands at its old place: group and position stay while it is ticked.
 - `autoNamed` marks the entry "Fotos" made for photos without a text. It is hidden while it has no photo, without a
@@ -87,8 +96,8 @@ again after every attempt to make one, so an access whose answer got lost can st
 
 - `splitEntries`: one entry per line, blank lines fall away, only the space around a line goes. A line over
   `MAX_SHOPPING_TEXT` becomes several entries instead of being cut.
-- Changing a text (`editShoppingEntry`) or a name: line breaks become spaces, a blank text changes nothing, a text that is
-  too long is refused as a whole (the Zod error becomes a toast through `errorMessage`).
+- Changing an entry (`editShoppingEntry`): the same split; the first line is its text, the others go right behind it
+  (`placeBehind`). A name: line breaks become spaces. A blank text changes nothing.
 
 ## Order
 

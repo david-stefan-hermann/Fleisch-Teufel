@@ -129,6 +129,9 @@ Ob iOS dann schweigt, zeigt nur das Gerät (Abschnitt 10). Die Leiste mit Pfeile
 
 ## 4. Tastatur und `EntryComposer` (das größte Risiko)
 
+Überholt durch den Test am iPhone: Was gilt, steht in `docs/features/app-shell.md`, `docs/design-system/inputs.md` und in
+Abschnitt 9, „Nach dem ersten Test am iPhone“.
+
 iOS lässt den Layout-Viewport bei offener Tastatur unverändert und verkleinert und verschiebt nur den sichtbaren. `PageFooter`
 ist `sticky bottom-0` am Layout-Viewport und läge hinter der Tastatur. `ViewportVars` schreibt schon `--vvh` und `--vvt`.
 
@@ -524,20 +527,44 @@ Von uns, alle änderbar:
 | Haken und ein einzelner neuer Eintrag ohne Meldung                                                                           | Kreis und Wischen sind schon der Weg zurück                                              |
 | Eine Zeile über der Höchstlänge wird zu mehreren Einträgen                                                                   | nichts wird abgeschnitten                                                                |
 
+### Nach dem ersten Test am iPhone (23.12.2026)
+
+Vom Nutzer, ersetzt Abweichendes in den Abschnitten 1 bis 8:
+
+| Entscheidung                                                                           | Grund                                                         |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Die Eingabetaste macht eine Zeile, nur der Pfeil sendet; Plus und Pfeil neben dem Feld | mehrere Einträge am Stück, nichts wird versehentlich gesendet |
+| Ändern beginnt mit dem Stift, nicht mit einem Tipp auf den Text                        | das passierte ungewollt                                       |
+| Weitere Zeilen beim Ändern werden eigene Einträge direkt dahinter                      | ein „Rückgängig“ für alles                                    |
+| Liste umbenennen im Feld, auch in der Übersicht                                        | kein Dialog mehr                                              |
+| „Gruppieren“ fragt nur noch nach dem Namen einer neuen Gruppe                          | kein Dialog mit Zielen; in vorhandene Gruppen wird gezogen    |
+| Der Assistent verschwindet beim Tippen                                                 | er lag auf Feld und Tastatur                                  |
+
+Von uns, alle änderbar:
+
+| Entscheidung                                                                                | Grund                                                 |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Annahme: auch Gruppen haben den Stift, der restliche Kopf klappt                            | Gleiches verhält sich gleich                          |
+| Der Rückfall aus Abschnitt 4 ist gebaut: die Seite scrollt in einem eigenen Rahmen          | nur so steht der Kopf vom ersten Bild an still        |
+| Nach dem Ändern ist die Tastatur wieder so wie vorher (zu, wenn der Stift sie geöffnet hat) | die Liste steht dann genau dort, wo sie stand         |
+| Nach unten ziehen beendet das Tippen, sobald der Finger die Tastatur erreicht               | wie in Messengern; vorher scrollt die Liste ungestört |
+| Ein Name hat eine Zeile, die Eingabetaste tut dort nichts                                   | gesendet wird nur mit dem Pfeil                       |
+| Was geändert wird, ist grau hinterlegt wie eine gewählte Zeile, ohne Rahmen                 | so markiert die App Zeilen                            |
+
 ## 10. Checkliste für den Morgen (am iPhone)
 
 Erst in der Dev-App in Safari, nach dem Ausrollen die Punkte 1 bis 4 noch einmal in der installierten App (dort fehlen Safaris Leisten).
 
 1. Feld antippen: Es steht direkt über der Tastatur, der Kopf bleibt sichtbar, nichts springt.
-2. Fünf Einträge mit Enter, fünf mit dem Pfeil: Die Tastatur bleibt offen, der letzte ist zu sehen.
+2. Drei Zeilen mit der Eingabetaste, dann der Pfeil: drei Einträge, die Tastatur bleibt offen, der letzte ist zu sehen.
 3. Bei offener Tastatur scrollen, schließen, öffnen, App wechseln und zurück: Kopf und Fuß stehen richtig.
 4. Über der Tastatur erscheinen weder Kontakte noch Passwörter: im Feld unten, beim Umbenennen der Liste, in der Suche, beim
    Namen eines Zugangs.
-5. Eintrag ändern, dann einen anderen antippen (speichert), dann einen Gruppennamen, dann X.
-6. Zwei Einträge auswählen, ⋯, „Gruppieren“, „Neue Gruppe“: Geht die Tastatur von selbst auf?
+5. Eintrag mit dem Stift ändern, dann den Stift eines anderen (speichert), den einer Gruppe, den der Liste, dann X.
+6. Zwei Einträge auswählen, ⋯, „Gruppieren“: Geht die Tastatur von selbst auf und nach dem Senden wieder zu?
 7. Gruppenkopf drücken: Grau von Linie zu Linie. Keine doppelten Linien; ist der Text über dem schwachen Muster gut lesbar?
 8. Ziehen, Halten, Wischen, Scrollen; Eintrag in eine andere Gruppe, ganze Gruppe, mehrere zugleich.
 9. „Fotos“, „Kamera“, „Dateien“: Was zeigt iOS jeweils? Zwei Fotos senden, eins auf einen anderen Eintrag ziehen, groß ansehen.
 10. Mit KI sortieren, „Rückgängig“; im Flugmodus einkaufen, danach verbinden.
 11. Liste löschen und aus dem Papierkorb holen.
-12. Springt das Feld (1 bis 3): nicht ausrollen, den Rückfall aus Abschnitt 4 bauen.
+12. Springt das Feld (1 bis 3): nicht ausrollen.

@@ -30,8 +30,8 @@ underlined word (ghost `Button size="sm"`, 46 px hit area); no X (it leaves by i
 sideways); keyboard focus inside holds toasts with an action; a toast takes a finger also while a dialog is open or
 closing (`index.css` gives visible toasts `pointer-events: auto` against the dialog's lock on `body`;
 `DialogContent` does not count a tap on a toast as outside, `e2e/toast-over-dialog.spec.ts`); its floor
-`--toast-bottom` (`placeToasts`) lies 12 px above the tab bar or a page footer (`BOTTOM_BARS`), else above the home
-indicator
+`--toast-bottom` (`placeToasts`) lies 12 px above the tab bar or a page footer (`BOTTOM_BARS`), also one that stands on the
+keyboard, else above the home indicator
 
 ### A record this device lacks
 

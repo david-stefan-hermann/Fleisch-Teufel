@@ -104,8 +104,8 @@ the area file named above each group.
 - Which weekday a form below edits: `WeekdayPicker`
 - Macro split (protein per kg, fat share): `MacroPlanPicker`
 - Searching a list: `SearchField`
-- The field at the foot of a page that writes the entries of its list (new, changed, a group's name): `EntryComposer` in
-  `Page followKeyboard`
+- The field at the foot of a page that writes its texts (new entries, a changed one, the name of a group or list):
+  `EntryComposer` in `Page followKeyboard`
 - A file from the device (photo library, camera app, backup, pack): `FileInput` behind a `Button`, `UsernameHint`
 - A button next to a field (manual barcode): `Button size="field"`
 - A name asked in a dialog: `NameDialog`, `NameField`
@@ -133,6 +133,7 @@ the area file named above each group.
 - The title of a record page (every record page, see "A page"): `RecordTitle`
 - Numbered steps of a setup (shortcut, Android webhook): `StepList`, `InlineCode`
 - A record's name that is renamed by a tap on it: `NameTitle`
+- Changing a text in the page's `EntryComposer` (an entry, the name of a group or a list): `EditButton`
 - The frame of the signed-in app: `TabBar`, `AddSheet`, `Page footer`
 - The sync state in the diary head: `SyncIndicator`
 
@@ -248,7 +249,7 @@ the area file named above each group.
   there is no way back (final deletion, access tokens, the account). A swipe needs a visible second way: the opened
   record has the red delete item in its head's ⋯ (`HeadMenu`; a lone trash where it is the head's one action); a row without a page of its own keeps a visible trash icon (with undo;
   models: `IngredientCard`, the portions of the custom food editor, `PosesPage` and `MealNamesPage` with the trash next
-  to the pencil).
+  to the pencil). `EditButton`, the pencil of a text that is changed in the page's `EntryComposer`, is released the same way.
 - **Chosen and focused**: the chosen option of a toggle group is its area plus a 2 px inset ring in `primary`
   (`ui/toggle.tsx`, `data-[state=on]`); keyboard focus on a row is `bg-accent` plus a 2 px inset `ring-ring`
   (`rowClass`, `rowWithLinkClass`, `SwitchRow`, `footerRowClass`). Every keyboard focus mark takes the token

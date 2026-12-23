@@ -200,20 +200,28 @@ button as its child
 
 **Never:** an `Input type="search"` with a hand-placed magnifier
 
-### The field at the foot of a page that writes the entries of its list
+### The field at the foot of a page that writes its texts
 
 `EntryComposer` (`components/EntryComposer.tsx`) as the `footer` of a `Page followKeyboard`: it stands on the iOS
-keyboard. One field for everything the page writes (a new entry, changing one, the name of a group), always the same
-element, so the keyboard stays open; the page owns `value` and clears it. Enter or the arrow sends (`onSubmit`,
-`canSubmit`), Shift and Enter break the line, it grows to about six lines; `menu` the plus and its items, `photos` what
-waits above the text (a `loading` one is still being read), `onCancel` turns the plus into the X (something existing is being changed, its row is `editing`).
-A tap on a row brings its text into the field inside the same event: `flushSync` the text, then `ref.focus()` (iOS opens
-the keyboard only then); a dialog that hands over to the field prevents its `onCloseAutoFocus`. `useKeepVisible(id)`
-(`hooks/useKeepVisible.ts`) keeps the row with `data-entry={id}` between head and field and out from under a toast; `maxLength` for
-what is changed, never for new entries (a paste of many lines). At work: `/design/composer`, a shopping list
+keyboard. One field for everything the page writes, always the same element, so the keyboard stays open; the page owns
+`value` and clears it. The plus (`menu`) and the arrow stand beside the field.
+
+- New entries: the return key breaks the line, only the arrow sends (`onSubmit`, `canSubmit`, its name `submitLabel`), every
+  line is an entry. The field grows to about six lines, then scrolls. `photos` waits above it (a `loading` one is still
+  being read).
+- Changing something (`onCancel`: the X in the place of the plus; the thing is `editing` meanwhile) and naming something
+  new: `useComposerChange` (`hooks/useComposerChange.ts`). `open(kind, id, text)` brings the text into the field and the
+  focus with it inside the tap (iOS opens the keyboard only then); `finish` writes, `cancel` drops; afterwards the
+  keyboard is as it was before. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
+- A name has one line: `singleLine` (the return key does nothing) and `maxLength`. Entries have neither.
+- `useKeepVisible({ editing, added })` (`hooks/useKeepVisible.ts`) brings the row with that `data-entry` between head and
+  field, never moves the list while the person types and puts it back where it stood when the change ends.
+- The editable element is `ComposerField` (`components/ComposerField.tsx`), the only file that knows which element it is.
+
+At work: `/design/composer`, a shopping list, the overview of the lists
 
 **Never:** a field inside the list, a second field on the page, "Name" in its label or placeholder (Safari offers
-contacts), a `form` around it
+contacts), a `form` around it, `ComposerField` alone, a tap on a text that starts changing it
 
 ### No autofill offer over the keyboard
 

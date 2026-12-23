@@ -13,7 +13,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 ## The button
 
 - One controller per session (`AssistantProvider` around `AddSheetProvider` in `AuthedLayout`, `useAssistant()`).
-- A floating button on every signed-in page (`features/assistant`, `z-[45]`), hidden while a `[role=dialog]` is open
+- A floating button on every signed-in page (`features/assistant`, `z-[45]`), hidden while a `[role=dialog]` is open and while the entry field of a list (`EntryComposer`) has the focus
   unless busy, not on `/onboarding`, only with `ServerInfo.assistantEnabled`; recordings only with `voiceEnabled`.
 - The same button always stands above the tiles of the add sheet (`SheetAssistantButton`: a tap records, a long press
   types; both close the sheet).

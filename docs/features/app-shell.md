@@ -51,17 +51,35 @@ Syncs the app starts itself spin only while they run. A warning on the cloud poi
 - Route errors: `RouteError` (`app/router.tsx`) records the error (`recordError`, source `route`) and offers "Neu
   laden".
 
-## The iOS keyboard (`hooks/useVisualViewport.ts`, `lib/viewport.ts`)
+## The iOS keyboard (`lib/keyboard.ts`)
 
-- iOS leaves the layout viewport as it is and shrinks and shifts only the visual one. `ViewportVars` writes `--vvh` and
-  `--vvt` (dialogs) and, for `Page followKeyboard`, `--kb-top`, `--kb-bottom` and `--kb-height`: how much is hidden above
-  and below and how high the keyboard is. Only while a text field has the focus; after that until the viewport has
-  rested 500 ms with less than 100 px covered, then 0 (iOS can leave an offset behind, WebKit 297779).
-- `layoutHeight()` measures the box of `fixed` and `sticky` on an invisible element; never `innerHeight` for that.
+What WebKit does (`WKContentViewInteraction.mm`, `WKWebViewIOS.mm`, iOS 18 to 26):
+
+- It leaves the layout viewport as it is, lays the keyboard over it and says so only through `visualViewport`, late.
+- It scrolls every tapped text field to the middle of what the keyboard leaves (`_zoomToFocusRect` with `forceScroll`, since
+  the field has a bar above the keyboard), the whole page with its head along. Only `focus({ preventScroll: true })` is spared.
+- It opens the keyboard only for a focus inside a touch.
+- It draws the cursor itself and asks for its place when the selection changes or something scrolls, not when the field moves.
+- From WebKit 626 on `interactive-widget=resizes-content` (`index.html`) shrinks the layout viewport instead.
+
+What the app does about it:
+
+- A page with a field at its foot (`Page followKeyboard`) scrolls inside `PageShell`, never the document. `#root` is as high as
+  what the keyboard leaves (`--kb-height`, `index.css`).
+- `EntryComposer` answers the tap that opens the keyboard itself: `expectKeyboard()` makes the room first, with the height the
+  keyboard had last time on this device (`localStorage` `ft.keyboard.upright` / `.side`), then the field gets the focus
+  without scrolling. What `visualViewport` reports corrects it; without a report (a connected keyboard) the room goes after
+  a second. The very first time there is no height yet and the field follows the report.
+- The room counts only while a text field has the focus: it goes with the focus, whatever iOS leaves behind (WebKit 297779).
+  In the background, and until the keyboard is back, the page stands still.
+- Once the field has come to rest the selection is set anew, so iOS draws the cursor where the field is.
+- What iOS shifts all the same (a field focused by a long press, the app coming back) goes back with `scrollTo(0, 0)`. The
+  page never follows `offsetTop` as well: both together are a jump down after the one up.
+- Dialogs take `--vvh` and `--vvt` (`hooks/useVisualViewport.ts`). `layoutHeight()` measures the box of `fixed` and `sticky` on
+  an invisible element; never `innerHeight` for that.
 - Toasts and menus keep clear of the keyboard and of a bar standing on it (`bottomBarsNow`, `bottomBarsInset`).
 - A button that must not close the keyboard prevents `mousedown`, never `pointerdown` (WebKit then sends no click).
-- No browser of Playwright has the keyboard: `e2e/keyboard.ts` plays it frame by frame. Whether iOS keeps up while
-  scrolling and what it offers over the keyboard shows only an iPhone (`/design/composer`).
+- No browser of Playwright has the keyboard: `e2e/keyboard.ts` does what is listed above and measures every frame.
 
 ## No zoom
 

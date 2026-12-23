@@ -81,10 +81,11 @@ the last part
 ### An entry that is ticked off (a shopping list)
 
 `CheckItemRow` (`components/CheckItemRow.tsx`, on `ItemRow`): the whole `text` (it wraps), a round check on the end
-line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey; the assistant's figure keeps off it, `data-ai-avoid`), a tap on the text (`onOpen`) brings it into the
-`EntryComposer`, `editing` marks the row meanwhile (area plus 2 px inset ring in `primary`, `editingClass`), `leading` a
+line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey), left of it the pencil (`onEdit`, `EditButton`) that
+brings the text into the `EntryComposer` (the assistant's figure keeps off both, `data-ai-avoid`); `editing` marks the row
+meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
-`onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no opening, no circle, no
+`onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no pencil, no circle, no
 swipe).
 Rows stand in `ItemList onPage lines="all"`: a line under every row, the last one too; the line above the first is that of
 what stands before it (`RecordTitle onList`, `SectionToggle onPage`, the page head), and at the end of the page the last
@@ -96,8 +97,8 @@ one lies under the line of the footer (`Page followKeyboard`), so two lines neve
 
 `SectionToggle onPage` (`components/tappable.tsx`) in a `Collapsible`, the group's name as text: grey, edge to edge, with
 its own line below. The whole row is the switch, from the line above to its own line (a press darkens all of it); above
-it stand the name as a target of its own (`onName`, changing it in the field; `editing`), `count` behind the arrow and one
-`action` on the end line (a `HeadMenu`; "Alle" / "Keine" as a `TextLink` while selecting)
+it stand `count` behind the arrow, the `action` on the end line (a `HeadMenu`; "Alle" / "Keine" as
+a `TextLink` while selecting), left of it the pencil (`onEdit`, in the column of the pencils of the rows); `editing` while the name is changed in the field
 
 **Never:** a margin above the head (its room is its own padding), a button inside the switch
 

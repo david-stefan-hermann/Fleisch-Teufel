@@ -21,12 +21,13 @@ first card (`RecordTitle`), never in the head and never with a day line above it
 
 ### A page with a text field in its footer
 
-`Page followKeyboard` with an `EntryComposer` as `footer`: head and footer stay at the edges of the visible area while the
-iOS keyboard is open (`--kb-top`, `--kb-bottom`, `--kb-height` from `useVisualViewport`: they count only while a text
-field has the focus and until the keyboard is gone, so a value iOS leaves behind moves nothing), the page scrolls as
-always and the list ends at the footer without a gap; while the whole page fits on the screen the footer draws no
-line, so none stands close under the last line of the list. Only such a page sets it (`e2e/composer-keyboard.spec.ts`,
-`e2e/keyboard.ts` plays the keyboard)
+`Page followKeyboard` with an `EntryComposer` as `footer`: the page scrolls inside a box of its own (`PageShell`) that
+ends at the iOS keyboard, never the document, so iOS has nothing to push away and the head stands still
+([app shell](../features/app-shell.md#the-ios-keyboard-libkeyboardts)). A pull downwards ends typing: when the finger
+reaches the keyboard, or from the top of the list. Nothing in it can be marked but the text in the field. The list ends at
+the footer without a gap; while the whole page fits on the screen the footer draws no line, so none stands close under
+the last line of the list. What scrolls or measures such a page takes `pageShell()` (`lib/pageShell.ts`), never `window`
+(`e2e/composer-keyboard.spec.ts`, `e2e/keyboard.ts` plays the keyboard)
 
 ### A card
 
@@ -157,7 +158,8 @@ editor's "Rezept" card
 `RecordTitle` (`components/RecordTitle.tsx`: on the page ground above the first card, name 20 px that wraps to as
 many lines as it needs, never a marquee; a grey line under it with `detail` (a brand, the day of a diary meal),
 source badge, group); a name renamed by a tap is `NameTitle`, another target there an `InlineTarget inTitle` as
-`name`; `onList` above a list on the page ground: edge to edge with the line of the first row
+`name`; `onList` above a list on the page ground: edge to edge with the line of the first row, there with an `action`
+(`EditButton`, renaming in the page's `EntryComposer`) on the end line and `editing` meanwhile
 
 ### Numbered steps of a setup (shortcut, Android webhook)
 
@@ -170,7 +172,15 @@ the page ground (it wraps), labelled „<Name>, Name ändern“; the tap opens `
 "Übernehmen". The one way to rename a meal, a training, an own food, a diary group, a package and the AI review's
 dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern" of a record without a name opens
 the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
-saves; `onList` above a list on the page ground (a shopping list), as in `RecordTitle`
+saves
+
+### Changing a text in the page's `EntryComposer`
+
+`EditButton` (`components/EditButton.tsx`, `name` the text): the grey pencil of an entry (`CheckItemRow`), of a group
+(`SectionToggle onEdit`, left of its `HeadMenu`), of a list (`RecordTitle action`, `ItemRow trailing`). It opens the change
+(`useComposerChange`); a tap on the text itself does nothing. While selecting it is gone
+
+**Never:** a dialog for the name where the page has the field, a tap on the text
 
 ### The frame of the signed-in app
 
