@@ -45,11 +45,20 @@ jobs:
 
   simulator:
     needs: web
-    runs-on: macos-26
+    # Two images: GitHub does not always have a free runner of each (a job without one is cancelled after 15 minutes).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, ios: '26.5', xcode: /Applications/Xcode_26.5.app }
+          - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
+    name: iOS ${{ matrix.ios }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
       DEVICE: iPhone 17
-      IOS: '26.5'
+      IOS: ${{ matrix.ios }}
       OUT: ${{ github.workspace }}/ios-results
       APPIUM_HOME: ${{ github.workspace }}/.appium
     steps:
@@ -124,6 +133,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ios-results
+          name: ios-${{ matrix.ios }}
           path: ios-results
           retention-days: 5

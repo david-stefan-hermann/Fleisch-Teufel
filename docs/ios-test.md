@@ -1,7 +1,7 @@
 # iOS test: real Safari, real keyboard
 
 The Playwright suite simulates the iOS keyboard. This test shows the shopping list in Safari of an iPhone simulator with
-the software keyboard, on a macOS runner of GitHub Actions (`.github/workflows/ios-test.yml`, `tools/ios-test`). It is
+the software keyboard, on macOS runners of GitHub Actions (`.github/workflows/ios-test.yml`, `tools/ios-test`). It is
 no check: it judges nothing, it leaves films, pictures and measurements. Red means that a scenario could not be played
 to its end, never that the app misbehaves.
 
@@ -18,7 +18,8 @@ git commit -am "iOS test: test ekl/eingabe" && git push -u origin ekl/ios-eingab
 ```
 
 After new commits on the tested branch, run it again without a push: `gh run rerun <run id>`. It takes the branch as it
-is then. A manual start (`workflow_dispatch`) needs the workflow on `main`.
+is then. GitHub often has no free macOS runner: a job without one is cancelled after about 15 minutes, `gh run rerun
+<run id> --failed` tries again. The two jobs (iOS 26.5 and 26.2) do the same, one of them is enough. A manual start (`workflow_dispatch`) needs the workflow on `main`.
 
 ## Fetch the results
 
@@ -28,7 +29,7 @@ gh run watch <run id>
 gh run download <run id> -D /tmp/ios      # kept for 5 days
 ```
 
-`summary.md` has the notes of every scenario and the smallest and largest value of each measurement. Each folder
+There is one folder per iOS version. Its `summary.md` has the notes of every scenario and the smallest and largest value of each measurement. Each folder
 `<safari or standalone>/<scenario>` holds:
 
 - `film.mp4`: the screen. Frames: `ffmpeg -i film.mp4 -vf fps=30,scale=300:-1 frame-%04d.png`.

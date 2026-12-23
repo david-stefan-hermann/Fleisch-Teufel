@@ -15,7 +15,9 @@ const ACCOUNT = { email: 'ios-test@example.com', password: 'ios-test-password' }
 const ENTRIES = Array.from({ length: 24 }, (_, i) => `Artikel ${i + 1}`);
 
 const { page, state, close } = serve({ port: PORT, target: Number(API_PORT) });
-const device = await openDevice({ udid: UDID, wda: WDA });
+// The first start on a fresh image can take longer than a request may.
+const open = () => openDevice({ udid: UDID, wda: WDA });
+const device = await open().catch(open);
 const { simctl } = device;
 const summary = [];
 const say = (line) => {
@@ -78,8 +80,14 @@ async function type(text) {
   step(`type ${JSON.stringify(text)}`);
   await device.taps(points);
 }
-const keyboardOpen = () =>
-  page('innerHeight - visualViewport.height > 150 || visualViewport.height < screen.height * 0.6');
+const KEYBOARD = 'innerHeight - visualViewport.height > 150 || visualViewport.height < screen.height * 0.6';
+const keyboardOpen = () => page(KEYBOARD);
+/** Touches the field; the keyboard may take seconds on a busy runner. */
+async function openKeyboard() {
+  await tap('probe.field()');
+  await until(KEYBOARD, 10_000).catch(() => step('no keyboard after 10 s'));
+  await sleep(1000);
+}
 
 async function openList() {
   await page(`void setTimeout(() => location.assign(${JSON.stringify(list)}), 50)`);
@@ -101,8 +109,7 @@ const SCENARIOS = {
   /** 1: the head while the keyboard opens and closes, at the top and in the middle of the list. */
   async 'focus-field'(note) {
     await picture('before');
-    await tap('probe.field()');
-    await sleep(2000);
+    await openKeyboard();
     await picture('open');
     note('keyboard open', await keyboardOpen());
     await page('document.activeElement.blur()');
@@ -110,14 +117,12 @@ const SCENARIOS = {
     await page('scrollTo(0, 400)');
     await sleep(500);
     step('scrolled to 400');
-    await tap('probe.field()');
-    await sleep(2000);
+    await openKeyboard();
     await picture('open-scrolled');
   },
   /** 2: a long text, the app in the background and back. */
   async background(note) {
-    await tap('probe.field()');
-    await sleep(1200);
+    await openKeyboard();
     await type('brot und butter und milch und eier und wurst');
     await sleep(500);
     await picture('typed');
@@ -131,16 +136,14 @@ const SCENARIOS = {
     await sleep(2500);
     await picture('back');
     note('after', await page(look));
-    await tap('probe.field()');
-    await sleep(1200);
+    await openKeyboard();
     await picture('tapped-again');
     note('after a tap', await page(look));
     await page(`probe.fill('')`);
   },
   /** 3: several entries one after the other, then the list scrolled under the open keyboard. */
   async 'type-and-scroll'(note) {
-    await tap('probe.field()');
-    await sleep(1200);
+    await openKeyboard();
     for (const text of ['brot', 'milch', 'eier']) {
       await type(text);
       await type('\n');
@@ -216,15 +219,14 @@ const SCENARIOS = {
     await sleep(700);
     await picture('dialog');
     await tap(named('Neue Gruppe'));
-    await sleep(2000);
+    await sleep(5000);
     await picture('naming');
     note('keyboard open', await keyboardOpen());
     note('focus', await page('document.activeElement.tagName'));
   },
   /** 7: what the bar above the keyboard offers. */
   async 'keyboard-bar'(note) {
-    await tap('probe.field()');
-    await sleep(2000);
+    await openKeyboard();
     await picture('bar');
     note('contacts or passwords', await nativeWords(/passw|kontakt|contact|autofill|automatisch ausf/i));
   },
@@ -306,6 +308,7 @@ async function calibrate() {
 }
 
 /** Safari's own way to the home screen; the names differ between iOS versions, so each step takes what it finds. */
+const HOME = /zum home-bildschirm|add to home screen/i;
 async function installToHomeScreen() {
   folder = join(OUT, 'install');
   mkdirSync(folder, { recursive: true });
@@ -321,15 +324,22 @@ async function installToHomeScreen() {
     await picture(name);
   };
   if (!(await device.find(/^(teilen|share|ShareButton)$/i, { timeout: 2000 })))
-    await press(/^(mehr|more|MoreMenuButton|seitenmenü|page menu)$/i, 'more');
+    await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(/^(teilen|share|ShareButton)$/i, 'share');
-  if (!(await device.find(/zum home-bildschirm|add to home screen/i, { timeout: 2000 }))) {
-    const more = await device.find(/^(mehr anzeigen|view more|mehr|more)$/i, { timeout: 2000 });
+  writeFileSync(join(folder, 'share.xml'), (await device.elements()).xml);
+  // The rest of the actions: the sheet pulled up by its head, then the round button at the end of the row.
+  if (!(await device.find(HOME, { timeout: 1500 }))) {
+    const more = await device.find(/^(mehr\s+anzeigen|view\s+more)$/i, { timeout: 3000 });
     if (more) await device.tap(more);
-    else await device.drag({ x: 200, y: 700 }, { x: 200, y: 250 });
-    await sleep(1200);
+    else await device.drag({ x: 200, y: 480 }, { x: 200, y: 100 });
+    await sleep(2000);
+    await picture('share-all');
   }
-  await press(/zum home-bildschirm|add to home screen/i, 'add-to-home-screen');
+  if (!(await device.find(HOME, { timeout: 1500 }))) {
+    await device.drag({ x: 200, y: 700 }, { x: 200, y: 300 });
+    await sleep(1500);
+  }
+  await press(HOME, 'add-to-home-screen');
   await press(/^(hinzufügen|add)$/i, 'add');
   await sleep(2000);
   await picture('home-screen');
@@ -382,6 +392,8 @@ try {
   await sleep(1000);
   await picture('list');
   await calibrate();
+  // The first keyboard after the boot is slow: not in a film.
+  await openKeyboard();
   for (const [name, scenario] of chosen) ok = (await runScenario('safari', name, scenario)) && ok;
 
   try {
