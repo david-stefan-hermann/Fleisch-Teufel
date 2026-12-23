@@ -137,7 +137,7 @@ holt sie nach dem Update nach.
 anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
 Datensatz ganz speichern.
 
-**Der Server schreibt selbst**: Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
+**Der Server schreibt selbst**, immer über `serverWrite` (`apps/api/src/sync/serverWrite.ts`: eine Transaktion unter der Sperre des Kontos, `nextVersion` über der gespeicherten Version, `push`, Unverändertes nicht): die Einkaufslisten-Schnittstelle für andere Programme ([`features/shopping-api.md`](features/shopping-api.md)) und der Schritte-Import. Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
 legt je Tag einen Trainingseintrag mit der festen ID `s:<Datum>` an und aktualisiert ihn. Er schreibt über
 dasselbe `push` wie ein Gerät, in einer Transaktion unter der Sperre des Nutzers und mit
 `nextVersion(gespeichert, jetzt)`, damit er auch gegen eine Version gewinnt, die ein vorgehendes Gerät
@@ -195,7 +195,8 @@ Fünf Tabellen (Migration `0029`, Dexie v10): `shoppingLists` (`name`, `position
 `name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`), `shoppingChecks` (`itemId`,
 `doneAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
 Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
-`packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird nur in `apps/web/src/db/shopping.ts`.
+`packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird auf dem Gerät nur in
+`apps/web/src/db/shopping.ts`, auf dem Server nur in `apps/api/src/routes/shopping.ts`.
 
 **Reihenfolge**: `position` ist eine Zahl zwischen den Nachbarn, Neues bekommt die letzte + 1024, bei Gleichstand
 entscheidet die Id. Geschrieben wird nur das Bewegte. Ist zwischen zwei Nachbarn kein Platz mehr (weniger als 1e-6, auch

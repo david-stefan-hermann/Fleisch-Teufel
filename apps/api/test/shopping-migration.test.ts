@@ -1,4 +1,4 @@
-/** The migration that adds the shopping lists runs on a database of the version before, with data in it. */
+/** The migrations of the shopping lists run on a database of the version before, with data in it. */
 import { SYNC_TABLES } from '@ft/shared';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -8,11 +8,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
-import { createDb, migrationsFolder, runMigrations, type Db } from '../src/db/client.js';
+import { createDb, migrationsFolder, type Db } from '../src/db/client.js';
 
-const TAG = '0029_shopping-lists';
 let db: Db;
-let dir: string;
+const dirs: string[] = [];
+
+/** A folder with the first `count` migrations: what an image of that version knows. */
+function migrationsUpTo(count: number, last: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'ft-migrations-'));
+  dirs.push(dir);
+  cpSync(migrationsFolder(), dir, { recursive: true });
+  const path = join(dir, 'meta/_journal.json');
+  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { tag: string }[] };
+  journal.entries = journal.entries.slice(0, count);
+  expect(journal.entries.at(-1)!.tag).toBe(last);
+  writeFileSync(path, JSON.stringify(journal));
+  return dir;
+}
 
 beforeAll(async () => {
   const name = `t_${randomBytes(6).toString('hex')}`;
@@ -20,19 +32,10 @@ beforeAll(async () => {
   await admin.unsafe(`create database ${name}`);
   await admin.end();
   db = createDb(`${inject('pgUrl')}/${name}`, { max: 2 });
-  // The migrations as the previous version had them.
-  dir = mkdtempSync(join(tmpdir(), 'ft-migrations-'));
-  cpSync(migrationsFolder(), dir, { recursive: true });
-  const path = join(dir, 'meta/_journal.json');
-  const journal = JSON.parse(readFileSync(path, 'utf8')) as { entries: { tag: string }[] };
-  const at = journal.entries.findIndex((e) => e.tag === TAG);
-  expect(at).toBe(29);
-  journal.entries = journal.entries.slice(0, at);
-  writeFileSync(path, JSON.stringify(journal));
 });
 afterAll(async () => {
   await db.$client.end({ timeout: 1 });
-  rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 
 /** Every table with its columns and rows. */
@@ -55,7 +58,8 @@ async function snapshot() {
 }
 
 it('only adds the five tables: every older table keeps its columns and rows', async () => {
-  await migrate(db, { migrationsFolder: dir });
+  const old = migrationsUpTo(29, '0028_training-photos');
+  await migrate(db, { migrationsFolder: old });
   const [user] = (await db.execute(
     sql`insert into users (email, password_hash) values ('old@example.com', 'x') returning id`,
   )) as unknown as { id: string }[];
@@ -68,7 +72,7 @@ it('only adds the five tables: every older table keeps its columns and rows', as
   const before = await snapshot();
   expect(Object.keys(before)).not.toContain('shopping_lists');
 
-  await runMigrations(db);
+  await migrate(db, { migrationsFolder: migrationsUpTo(30, '0029_shopping-lists') });
   const after = await snapshot();
   const added = Object.keys(after).filter((t) => !(t in before));
   expect(added).toEqual([
@@ -82,8 +86,24 @@ it('only adds the five tables: every older table keeps its columns and rows', as
   expect(SYNC_TABLES.filter((t) => t.startsWith('shopping'))).toHaveLength(added.length);
 
   // The previous image knows fewer migrations: starting it again changes nothing.
-  await migrate(db, { migrationsFolder: dir });
+  await migrate(db, { migrationsFolder: old });
   expect(await snapshot()).toEqual(after);
   await db.execute(sql`delete from users`);
   expect([...(await db.execute(sql`select * from weight_entries`))]).toEqual([]);
+});
+
+it('keeps the steps token, still one per account, and allows several shopping tokens beside it', async () => {
+  const [user] = (await db.execute(
+    sql`insert into users (email, password_hash) values ('tokens@example.com', 'x') returning id`,
+  )) as unknown as { id: string }[];
+  const add = (id: string, kind: string) =>
+    db.execute(sql`insert into api_tokens (id, user_id, kind) values (${id}, ${user!.id}, ${kind})`);
+  await add('steps-1', 'steps');
+  const [before] = await db.execute(sql`select * from api_tokens`);
+
+  await migrate(db, { migrationsFolder: migrationsUpTo(31, '0030_shopping-tokens') });
+  expect([...(await db.execute(sql`select * from api_tokens`))]).toEqual([{ ...before, name: null }]);
+  await add('shop-1', 'shopping');
+  await add('shop-2', 'shopping');
+  await expect(add('steps-2', 'steps')).rejects.toThrow();
 });

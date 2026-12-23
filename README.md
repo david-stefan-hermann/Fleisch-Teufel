@@ -218,6 +218,10 @@ auch, welche Aktionen der Kurzbefehl braucht. Der Server macht daraus je Tag ein
 (`s:<Datum>`, kcal wie Gehen bei 4,8 km/h), den alle Geräte über den normalen Sync bekommen. Der Abruf darf
 beliebig oft laufen. Nichts weiter einzurichten auf dem Server.
 
+**Einkaufslisten für andere Programme**: Home Assistant, Skripte und Ähnliches können die Einkaufslisten lesen,
+Einträge anlegen, abhaken und löschen. Jedes Programm bekommt einen eigenen Zugang, der nur dafür gilt und einzeln
+widerrufbar ist. Adressen, Beispiele und Fehler: [`docs/features/shopping-api.md`](docs/features/shopping-api.md).
+
 ## Auf dem iPhone installieren
 
 1. Seite in **Safari** öffnen und anmelden. Nach ein paar Sekunden erscheint oben das Banner

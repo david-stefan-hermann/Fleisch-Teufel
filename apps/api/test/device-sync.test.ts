@@ -1153,6 +1153,30 @@ describe('device ↔ server sync', () => {
       return rows;
     }
 
+    it('gets what a program with an access did and hands it what the device did', async () => {
+      const { a, b, list, ids } = await pair('Milch\nBrot');
+      const { token } = (await (
+        await server('/api/shopping/tokens', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: 'Küche' }),
+        })
+      ).json()) as { token: string };
+      const program = new TestClient(ctx.app, { authorization: `Bearer ${token}` });
+
+      // The device renames while the program ticks: both stay.
+      await editShoppingEntry(a.db, ids[0]!, 'Hafermilch');
+      await program.post(`/api/shopping/lists/${list}/items`, { items: [{ text: 'Eier' }] });
+      await program.req('PUT', `/api/shopping/items/${ids[0]}/done`, { done: true });
+      await program.req('DELETE', `/api/shopping/items/${ids[1]}`);
+      expect(await converge(a, b, list)).toEqual(['Eier', '✓ Hafermilch']);
+
+      await setShoppingDone(a.db, ids[0]!, false);
+      await a.engine.sync();
+      const seen = (await program.get(`/api/shopping/lists/${list}`)).json;
+      expect(seen.items.map((e: { text: string }) => e.text)).toEqual(['Hafermilch', 'Eier']);
+    });
+
     it('keeps a tick and a change or a move made on two devices, whichever is synced first', async () => {
       for (const first of ['tick', 'edit'] as const) {
         const { a, b, list, ids } = await pair('Milch\nEier\nBrot');

@@ -510,9 +510,10 @@ export const pushSubscriptions = pgTable(
 );
 
 /**
- * Personal access tokens for imports that run outside the app (the iOS shortcut sending steps from
- * Apple Health). Only good for the route of their `kind`, never for the rest of the account; one per
- * user and kind (a new one replaces the old). Server only, survives a password change.
+ * Personal access tokens for programs outside the app (`auth/apiToken.ts`): the shortcut sending steps, and
+ * programs working on the shopping lists. Only good for the routes of their `kind`, never for the rest of the
+ * account. One steps token per user (a new one replaces the old), several named shopping tokens. Server only,
+ * survives a password change.
  */
 export const apiTokens = pgTable(
   'api_tokens',
@@ -522,13 +523,19 @@ export const apiTokens = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text({ enum: ['steps'] }).notNull(),
+    kind: text({ enum: ['steps', 'shopping'] }).notNull(),
+    /** What the person called it (shopping tokens); null for steps. */
+    name: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp({ withTimezone: true }),
     /** The last calls with this token, newest first (at most `STEPS_LOG_SIZE`). */
     recent: jsonb().$type<StepsImportLog[]>(),
   },
-  (t) => [uniqueIndex().on(t.userId, t.kind)],
+  (t) => [
+    uniqueIndex()
+      .on(t.userId, t.kind)
+      .where(sql`kind = 'steps'`),
+  ],
 );
 
 export const appMeta = pgTable('app_meta', {

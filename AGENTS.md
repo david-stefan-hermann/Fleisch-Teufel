@@ -160,7 +160,7 @@ Read the note of the area you change ([`docs/features/README.md`](docs/features/
 [navigation](docs/features/navigation.md), [food search](docs/features/food-search.md),
 [amounts](docs/features/amounts.md), [meals and foods](docs/features/meals-and-foods.md),
 [AI analysis](docs/features/ai-analysis.md), [assistant](docs/features/assistant.md),
-[trainings](docs/features/trainings.md), [shopping lists](docs/features/shopping.md), [steps](docs/features/steps.md),
+[trainings](docs/features/trainings.md), [shopping lists](docs/features/shopping.md) ([API](docs/features/shopping-api.md)), [steps](docs/features/steps.md),
 [goals and expenditure](docs/features/weight-and-energy.md), [forecasts](docs/features/forecasts.md),
 [creatine](docs/features/creatine.md), [bolus](docs/features/bolus.md),
 [progress photos](docs/features/progress-photos.md), [charts and nutrients](docs/features/charts-and-nutrients.md),

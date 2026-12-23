@@ -705,6 +705,17 @@ export interface StepsImportLog {
 
 export const STEPS_LOG_SIZE = 10;
 
+/** An access for a program (`GET /api/shopping/tokens`). The token itself is only in the answer that creates it. */
+export interface ApiTokenInfo {
+  /** Names the access when it is revoked; not the token. */
+  id: string;
+  name: string;
+  /** Epoch ms. */
+  createdAt: number;
+  /** Epoch ms, exact to the minute; null: never used. */
+  lastUsedAt: number | null;
+}
+
 export interface ServerInfo {
   name: string;
   version: string;
