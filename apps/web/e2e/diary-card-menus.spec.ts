@@ -229,6 +229,8 @@ test('training ⋯ "Als Training speichern": every activity of the day, a packag
     .toBe('cycling strength 45 running 20');
 
   // The diary stays as it was: the package is still one row, nothing attached to the new training.
+  // Read once the dialog is gone: while it closes the page behind is hidden from role queries, the card too.
+  await expect(dialog).toHaveCount(0);
   expect(await card.locator('[data-row]').allInnerTexts()).toEqual(rowsBefore);
   await page.goto('/trainings');
   await expect(page.getByText('Mein Tag', { exact: true })).toBeVisible();
