@@ -7,6 +7,41 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 `docs/plans/2026-12-einkaufsliste.md`. Records, simultaneous changes on two devices and older app versions:
 [`../sync.md`](../sync.md), "Einkaufslisten".
 
+## Pages
+
+Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping/ShoppingListsPage.tsx`) and
+`/shopping/$listId` (`ShoppingListPage.tsx`, its entries in `ShoppingEntries.tsx`); both read only the device database.
+
+- Lists and entries have the same rows (`lines="all"`) and gestures (`SortableList`): a swipe left deletes, a press drags,
+  a press that lets go selects. Never `pressHold` here.
+- `view` of `useShoppingList` is the data; `useTicks` hands on the same view with a just ticked entry still at its old
+  place for 0.8 s. Every further tick starts that time again, so no row slips under the finger while several are ticked.
+  The tick itself is written at once.
+- `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
+- Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
+  `localStorage` `ft.shopping.closed`).
+- Every write that changes something says so with "Rückgängig" (`actions.ts`), except a tick and a single new entry:
+  the circle and the swipe are their way back. A paste of several lines has the toast.
+
+### The one field
+
+`useEntryField.ts` holds what the field writes: `new`, `entry`, `group` or `newGroup`. No other field is on the page.
+
+- The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards.
+- A change is written by Enter, the arrow, a tap on another entry or group, the start of a selection and by leaving the
+  page. Only the X drops it. An emptied text changes nothing.
+- If sending fails, the text comes back into the field.
+- An entry or group deleted while it is in the field gives the field back to new entries.
+
+### Selecting
+
+- No footer and no field; the ⋯ beside the X holds "Gruppieren", "Alle auswählen" and the red delete item. A group's
+  head and "Erledigt" show "Alle" or "Keine".
+- "Gruppieren" opens `GroupDialog`: "Neue Gruppe", every group (also those without an open entry), "Ohne Gruppe" only when
+  a chosen entry has one.
+- "Neue Gruppe" brings the empty field inside the same tap (iOS). The group is written with its name only; the X leads
+  back into the selection.
+
 ## Data
 
 - Five synced tables: `shoppingLists`, `shoppingGroups`, `shoppingItems`, `shoppingChecks`, `shoppingPhotos`.
@@ -43,7 +78,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 ## A new list
 
 `startNewShoppingList` writes only the draft (`kv` `shoppingDraft:<listId>` with `isNew`). The record comes with the first
-entry or name; `leaveShoppingList` removes a draft without either, with what waited in its field. For an id with neither
+entry or name; `leaveShoppingList` removes a draft without either, with what waited in its field. The page calls it a
+moment after it is gone (`useLeaveShoppingList`), wherever the way leads. For an id with neither
 record nor draft `readShoppingList` and `readShoppingDraft` both return null.
 
 ## Photos

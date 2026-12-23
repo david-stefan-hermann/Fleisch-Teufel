@@ -21,6 +21,7 @@ import { MealItemCard } from '@/features/meals/IngredientCard';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
+import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 
@@ -304,7 +305,7 @@ function FoodSearchMeal({ meal }: { meal: Meal }) {
 }
 
 describe('the lists under "Mehr" delete alike', () => {
-  it('Meals, Trainings and own foods: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
+  it('Meals, Trainings, own foods and shopping lists: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
     // Plan 2026-12-angleichung, D1: the own foods list deletes like the two lists of saved things.
     await saveRecord(sessionDb, 'customFoods', {
       id: 'cf1',
@@ -315,6 +316,7 @@ describe('the lists under "Mehr" delete alike', () => {
       nutrients: { ENERCC: 67 },
       portions: [],
     } as never);
+    await saveRecord(sessionDb, 'shoppingLists', { id: 'sl1', name: 'Wocheneinkauf', position: 1 });
     const lists = [
       { page: <MealsPage />, title: 'Apfelmus', table: 'meals' as const, id: ids.otherMeal },
       {
@@ -324,6 +326,7 @@ describe('the lists under "Mehr" delete alike', () => {
         id: ids.otherTraining,
       },
       { page: <CustomFoodsPage />, title: 'Magerquark', table: 'customFoods' as const, id: 'cf1' },
+      { page: <ShoppingListsPage />, title: 'Wocheneinkauf', table: 'shoppingLists' as const, id: 'sl1' },
     ];
     const seen = [];
     for (const l of lists) {
@@ -340,7 +343,7 @@ describe('the lists under "Mehr" delete alike', () => {
       m('pointerMove', 270);
       m('pointerMove', 180);
       m('pointerUp', 180);
-      const del = li.querySelector<HTMLButtonElement>(`button[aria-label="${l.title} löschen"]`)!;
+      const del = li.querySelector<HTMLButtonElement>(`button[aria-label$="löschen"]`)!;
       await waitFor(() => expect(del.tabIndex).toBe(0));
       await act(async () => fireEvent.click(del));
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(true));
@@ -350,7 +353,12 @@ describe('the lists under "Mehr" delete alike', () => {
       seen.push(toast);
       view.unmount();
     }
-    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht']]);
+    expect(seen).toEqual([
+      ['„Apfelmus“ gelöscht'],
+      ['„Armtag“ gelöscht'],
+      ['„Magerquark“ gelöscht'],
+      ['„Wocheneinkauf“ gelöscht'],
+    ]);
   });
 });
 

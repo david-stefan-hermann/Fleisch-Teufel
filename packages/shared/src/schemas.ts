@@ -503,6 +503,8 @@ export function pinId(kind: PinKind, ref: string): string {
 
 /** Longest text of one entry; a longer pasted line becomes several entries (`splitEntries`). */
 export const MAX_SHOPPING_TEXT = 500;
+/** Longest name of a group of a shopping list. */
+export const MAX_SHOPPING_GROUP_NAME = 60;
 /** `position` of a new row: the last one plus this; a row dragged between two takes a number in between. */
 export const SHOPPING_STEP = 1024;
 const shoppingPosition = z.number().finite();
@@ -522,7 +524,7 @@ export type ShoppingList = z.infer<typeof shoppingListSchema>;
 export const shoppingGroupSchema = z.object({
   ...base,
   listId: idSchema,
-  name: z.string().trim().min(1).max(60),
+  name: z.string().trim().min(1).max(MAX_SHOPPING_GROUP_NAME),
   position: shoppingPosition,
 });
 export type ShoppingGroup = z.infer<typeof shoppingGroupSchema>;

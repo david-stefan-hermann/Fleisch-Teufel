@@ -98,6 +98,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     trainingGroupId: 'seed-xg-1',
     exerciseEntryId: 'seed-x-run',
     progressPhotoId: 'seed-pp-1',
+    shoppingListId: 'seed-sl-1',
   };
 
   // Images first, as the phone uploads them before the records.
@@ -611,6 +612,36 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     });
   photo(refs.progressPhotoId, 1, false, day(-2));
   photo('seed-pp-deleted', 2, true, day(-9));
+
+  // Shopping lists: one with entries, a group and a ticked entry, an empty one, a deleted one.
+  const list = (id: string, name: string, position: number, deleted = false) =>
+    add({ table: 'shoppingLists', data: { id, deleted, name, position, purgedAt: null } });
+  list(refs.shoppingListId, 'Wocheneinkauf', 1024);
+  list('seed-sl-2', '', 2048);
+  list('seed-sl-3', 'Alte Liste', 3072, true);
+  add({
+    table: 'shoppingGroups',
+    data: { id: 'seed-sg-1', deleted: false, listId: refs.shoppingListId, name: 'Kühlregal', position: 1024 },
+  });
+  ['Vollkornbrot', 'Hähnchenbrust, die große Packung, wenn sie im Angebot ist', 'Magerquark', 'Eier'].forEach(
+    (text, i) =>
+      add({
+        table: 'shoppingItems',
+        data: {
+          id: `seed-si-${i}`,
+          deleted: false,
+          listId: refs.shoppingListId,
+          groupId: i === 1 || i === 2 ? 'seed-sg-1' : null,
+          text,
+          autoNamed: null,
+          position: (i + 1) * 1024,
+        },
+      }),
+  );
+  add({
+    table: 'shoppingChecks',
+    data: { id: 'sc:seed-si-3', deleted: false, itemId: 'seed-si-3', doneAt: Date.now() },
+  });
 
   const now = Date.now();
   const wire = records.map((r) => {

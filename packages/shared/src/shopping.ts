@@ -7,6 +7,7 @@
  * what was moved; when the gap is used up, the rows of that section are numbered again.
  */
 import {
+  MAX_SHOPPING_GROUP_NAME,
   MAX_SHOPPING_TEXT,
   SHOPPING_STEP,
   type ShoppingCheck,
@@ -328,8 +329,6 @@ export interface ShoppingSortGroup {
   items: string[];
 }
 
-/** Longest name of a group (`shoppingGroupSchema`). */
-const MAX_GROUP_NAME = 60;
 /** The first `max` characters, never ending in half an emoji (PostgreSQL refuses a lone surrogate). */
 const cutText = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 const nameKey = (name: string) => name.trim().toLocaleLowerCase('de');
@@ -349,7 +348,7 @@ export function normalizeSort(
   const byName = new Map(groups.map((g) => [nameKey(g.name), g.id]));
   const out = new Map<string, ShoppingSortGroup>();
   for (const g of answer) {
-    const name = cutText(oneLine(g.newName ?? ''), MAX_GROUP_NAME).trim();
+    const name = cutText(oneLine(g.newName ?? ''), MAX_SHOPPING_GROUP_NAME).trim();
     const existing = g.existing !== null ? g.existing : (byName.get(nameKey(name)) ?? null);
     if (existing !== null ? !known.has(existing) : !name) continue;
     const items = g.items.filter((id) => left.delete(id));

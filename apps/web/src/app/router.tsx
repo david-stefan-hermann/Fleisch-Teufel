@@ -258,6 +258,14 @@ export const routes = {
       'TrainingEditorPage',
     ),
   }),
+  shoppingLists: createRoute({
+    ...r('/shopping'),
+    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+  }),
+  shoppingList: createRoute({
+    ...r('/shopping/$listId'),
+    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
+  }),
   meal: createRoute({
     ...r('/meals/$mealId'),
     // `from: 'log'`: the editor was opened from "Meal eintragen" (deleting returns past that page).

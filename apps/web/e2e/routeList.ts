@@ -27,6 +27,8 @@ export interface SeedRefs {
   /** A single training (running) of today. */
   exerciseEntryId: string;
   progressPhotoId: string;
+  /** A shopping list with open entries, a group and a ticked one. */
+  shoppingListId: string;
 }
 
 export interface RouteCase {
@@ -81,6 +83,8 @@ export const ROUTES: RouteCase[] = [
     pattern: '/trainings/$templateId',
     url: (s) => `/trainings/${s.templateId}?date=${s.today}`,
   },
+  { name: 'shopping-lists', pattern: '/shopping', url: () => '/shopping' },
+  { name: 'shopping-list', pattern: '/shopping/$listId', url: (s) => `/shopping/${s.shoppingListId}` },
   {
     name: 'diary-meal',
     pattern: '/diary-meal',

@@ -144,6 +144,13 @@ export function fmtShoppingCounts(counts: { open: number; done: number } | undef
   return parts.filter(Boolean).join(' · ') || 'Leer';
 }
 
+/** What a message about entries of a shopping list names: one by its (shortened) text, several by their number. */
+export const fmtShoppingEntries = (texts: readonly string[]) =>
+  texts.length === 1 ? `„${shorten(texts[0]!)}“` : `${fmt0(texts.length)} Einträge`;
+
+/** A free text as a name in a message: at most 60 characters. */
+export const shorten = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+
 /** Placeholder for a missing value in tables, stats and chart legends (the only dash the UI uses). */
 export const NO_VALUE = '–';
 
