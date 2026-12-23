@@ -78,6 +78,28 @@ describe('EntryComposer', () => {
     expect(tap()).toBe(true);
   });
 
+  it('a finger that rests on the field opens the keyboard as well', () => {
+    render(<Host />);
+    const at = { clientX: 50, clientY: 50 };
+    vi.useFakeTimers({ now: 0 });
+    fireEvent.touchStart(field(), { touches: [at] });
+    vi.advanceTimersByTime(900);
+    expect(fireEvent.touchEnd(field(), { changedTouches: [at] })).toBe(false);
+    vi.useRealTimers();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('a focus by iOS itself is taken once more without scrolling, before and after WebKit tells about it', async () => {
+    render(<Host start="Milch" />);
+    field().focus();
+    const focus = vi.spyOn(field(), 'focus');
+    // The app comes back to the front: a `focus` without a `focusin`.
+    fireEvent(field(), new FocusEvent('focus'));
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
   it('while something is changed the plus is an X and the arrow saves', () => {
     const onCancel = vi.fn();
     const menu = [{ label: 'Fotos', icon: IconLibrary, onSelect: () => {} }];

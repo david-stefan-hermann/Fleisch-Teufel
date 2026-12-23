@@ -71,9 +71,8 @@ const RoundButton = (props: ComponentProps<typeof Button>) => (
  */
 const keepFocus = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
 
-/** A finger that moved further or rested longer is no tap. */
+/** A finger that moved further is no tap. One that rested is: iOS itself does nothing then. */
 const TAP_PX = 10;
-const TAP_MS = 400;
 
 /**
  * The field at the foot of a page that writes its texts, like the one of a messenger: it goes into the `footer` of a
@@ -104,7 +103,7 @@ export function EntryComposer({
 }: EntryComposerProps) {
   const id = useId();
   const field = useRef<ComposerFieldHandle>(null);
-  const press = useRef<{ x: number; y: number; at: number } | null>(null);
+  const press = useRef<{ x: number; y: number } | null>(null);
 
   const focus = () => {
     expectKeyboard();
@@ -129,8 +128,7 @@ export function EntryComposer({
     press.current = null;
     const t = e.changedTouches[0];
     if (!start || !t || isFocused() || !e.cancelable) return;
-    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > TAP_PX || e.timeStamp - start.at > TAP_MS)
-      return;
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > TAP_PX) return;
     e.preventDefault();
     focus();
   };
@@ -181,7 +179,7 @@ export function EntryComposer({
           maxLength={maxLength}
           onTouchStart={(e) => {
             const t = e.touches[0]!;
-            press.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
+            press.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
           }}
           onTouchEnd={onTouchEnd}
         />

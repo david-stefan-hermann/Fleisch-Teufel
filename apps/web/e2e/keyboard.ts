@@ -7,7 +7,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
  *
  * - The layout viewport stays as it is, so everything `sticky` and `fixed` is placed by the real engine.
  * - A field that gets the focus by a tap, or by `focus()` without `preventScroll`, is scrolled to the middle of what the
- *   keyboard leaves, the page with it (`offsetTop`), before any event says that a keyboard is there.
+ *   keyboard leaves, the page with it (`offsetTop`), before any event says that a keyboard is there. The last `focus()`
+ *   before the keyboard counts, also one on the field that has the focus already.
+ * - The app that comes back focuses its field anew, without `preventScroll` (`comeBack`).
  * - `resize` and `scroll` come `late`, or never (a connected keyboard has none to report: `height` 0).
  * - `window.scrollTo(0, 0)` takes the shift back.
  *
@@ -41,6 +43,8 @@ interface FakeKeyboard {
   options: { height: number; late: number };
   /** Sets what is reported at once (the app in the background, rotation). */
   set: (covered: number, offsetTop?: number) => void;
+  /** The app comes back to the front with a field in the focus. */
+  comeBack: () => void;
   frames: Seen[];
 }
 type KeyboardWindow = Window & { __keyboard: FakeKeyboard; __focusInTap: string };
@@ -78,7 +82,22 @@ export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
         if (resized) viewport.dispatchEvent(new Event('resize'));
         if (shifted) viewport.dispatchEvent(new Event('scroll'));
       };
-      const keyboard: FakeKeyboard = { options, set, frames: [] };
+      let gentle = false;
+      /** How far iOS moves the page to have this field in the middle. */
+      const shiftFor = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        const { height } = keyboard.options;
+        const middle = (document.documentElement.clientHeight - height) / 2;
+        return gentle ? 0 : Math.max(0, Math.min(height, box.top + box.height / 2 - middle));
+      };
+      const comeBack = () => {
+        const field = document.activeElement!;
+        gentle = false;
+        field.dispatchEvent(new FocusEvent('focus'));
+        gentle = false;
+        setTimeout(() => set(keyboard.options.height, shiftFor(field)), keyboard.options.late);
+      };
+      const keyboard: FakeKeyboard = { options, set, comeBack, frames: [] };
       w.__keyboard = keyboard;
 
       const scrollTo = window.scrollTo.bind(window) as (...a: unknown[]) => void;
@@ -87,15 +106,10 @@ export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
         if (a[0] === 0 && a[1] === 0 && state.offsetTop > 0) setTimeout(() => set(state.covered, 0), 16);
       }) as typeof window.scrollTo;
 
-      let gentle = false;
       const focus = HTMLElement.prototype.focus;
       HTMLElement.prototype.focus = function (o?: FocusOptions) {
         gentle = o?.preventScroll === true;
-        try {
-          focus.call(this, o);
-        } finally {
-          gentle = false;
-        }
+        focus.call(this, o);
       };
       let timer: ReturnType<typeof setTimeout>;
       document.addEventListener('focusin', (e) => {
@@ -103,11 +117,7 @@ export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
         clearTimeout(timer);
         const { height, late } = keyboard.options;
         if (height === 0) return;
-        if (!gentle) {
-          const box = e.target.getBoundingClientRect();
-          const middle = (document.documentElement.clientHeight - height) / 2;
-          state.offsetTop = Math.max(0, Math.min(height, box.top + box.height / 2 - middle));
-        }
+        state.offsetTop = shiftFor(e.target);
         timer = setTimeout(() => {
           // The shift shows first and is only now reported.
           const { offsetTop } = state;
@@ -116,6 +126,7 @@ export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
         }, late);
       });
       document.addEventListener('focusout', () => {
+        gentle = false;
         clearTimeout(timer);
         timer = setTimeout(() => {
           const el = document.activeElement;
@@ -163,6 +174,10 @@ export const report = (page: Page, covered: number, offsetTop = 0) =>
     ([c, o]) => (window as unknown as KeyboardWindow).__keyboard.set(c!, o),
     [covered, offsetTop],
   );
+
+/** The app is in front again: iOS focuses the field anew and brings the keyboard. */
+export const comeBack = (page: Page) =>
+  page.evaluate(() => (window as unknown as KeyboardWindow).__keyboard.comeBack());
 
 /** Forgets the frames so far. */
 export const watchFrames = (page: Page) =>

@@ -55,7 +55,7 @@ export function PageShell({ children }: { children: ReactNode }) {
         closeKeyboard();
       }
     };
-    /** Whatever iOS shifted all the same (a field focused by a long press, the app coming back) goes back. */
+    /** Whatever iOS shifted all the same goes back. */
     const settle = () => {
       const inside = document.activeElement?.closest('[data-page-shell]') === box || !isTyping();
       if (inside && (window.scrollY > 0 || (window.visualViewport?.offsetTop ?? 0) > 0))

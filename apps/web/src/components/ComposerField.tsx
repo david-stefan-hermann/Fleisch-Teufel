@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, type Ref, type TouchEvent } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref, type TouchEvent } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 
 /**
@@ -43,6 +43,28 @@ export function ComposerField({
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
+  // iOS gives the field the focus by itself when the app comes back to the front (and after a long press), and then
+  // scrolls it to the middle of the screen, the page's head with it. The scroll waits for the keyboard and asks what the
+  // last focus wanted, so the field takes the focus once more without scrolling. WebKit tells the system about its focus
+  // before or after this event, depending on the version: hence now and in the next frame. React's `onFocus` never hears
+  // of the app coming back: that is a `focus` without a `focusin`.
+  useEffect(() => {
+    const el = field.current!;
+    let frame = 0;
+    const stay = () => {
+      if (document.activeElement === el) el.focus({ preventScroll: true });
+    };
+    const focused = () => {
+      stay();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(stay);
+    };
+    el.addEventListener('focus', focused);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('focus', focused);
+    };
+  }, []);
   useImperativeHandle(ref, () => {
     const isFocused = () => field.current !== null && document.activeElement === field.current;
     return {

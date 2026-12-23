@@ -110,6 +110,29 @@ describe('ViewportVars with a keyboard', () => {
     state.mockRestore();
   });
 
+  it('a report that only forgets the bar over the keyboard moves nothing and is not remembered', () => {
+    const field = view.getByLabelText('Feld');
+    act(() => field.focus());
+    covered(369);
+    covered(301);
+    expect(room()).toBe('369px');
+    act(() => vi.advanceTimersByTime(200));
+    act(() => closeKeyboard());
+    covered(0);
+    expect(room()).toBe('0px');
+    // Wrong from the start.
+    act(() => {
+      expectKeyboard();
+      field.focus();
+    });
+    expect(room()).toBe('369px');
+    covered(301);
+    expect(room()).toBe('369px');
+    // Another keyboard is followed.
+    covered(325);
+    expect(room()).toBe('325px');
+  });
+
   it('fractions around one place write nothing new', () => {
     act(() => view.getByLabelText('Feld').focus());
     covered(300.4);
