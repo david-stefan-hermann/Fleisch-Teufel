@@ -436,8 +436,9 @@ interface Lift {
   along: ReadonlySet<string>;
   lifted: ReactNode;
   photo?: StripPhoto;
-  /** The press of the finger or the mouse. */
-  press: Event;
+  /** Where the finger or the mouse went down, read at once: iOS may use a touch object again. */
+  start: { x: number; y: number } | null;
+  finger: boolean;
 }
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
@@ -553,6 +554,7 @@ export function SortableList({
   function onDragStart({ active, activatorEvent }: DragStartEvent) {
     const id = String(active.id);
     const { lifted, photo } = (active.data.current ?? {}) as Partial<DragPhotoData> & { lifted?: ReactNode };
+    const press = { start: startOf(activatorEvent), finger: 'touches' in activatorEvent };
     travelled.current = false;
     clearTextSelection();
     const rect = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
@@ -570,7 +572,7 @@ export function SortableList({
         along: new Set(moved.map(photoDragId)),
         lifted: null,
         photo,
-        press: activatorEvent,
+        ...press,
       };
     } else if (heads.has(id)) {
       const own = shown.find((s) => s.head === id)!;
@@ -580,11 +582,11 @@ export function SortableList({
         moved: [id],
         along: new Set([id, ...own.rows]),
         lifted,
-        press: activatorEvent,
+        ...press,
       };
     } else {
       const moved = rowsAlong(shown, new Set(chosen).add(id), id);
-      next = { kind: 'row', id, moved, along: new Set(moved), lifted, press: activatorEvent };
+      next = { kind: 'row', id, moved, along: new Set(moved), lifted, ...press };
     }
     const hold = next.kind === 'photo' ? photos?.onHold : next.kind === 'row' ? onHold : undefined;
     setLift(next);
@@ -599,9 +601,9 @@ export function SortableList({
   // keyboard goes as the page begins to select).
   useEffect(() => {
     if (!lift) return;
-    const start = startOf(lift.press);
+    const { start, finger } = lift;
     // A finger never moves the mouse, but the browser sends a move of its own when something comes under the pointer.
-    const type = 'touches' in lift.press ? 'touchmove' : 'mousemove';
+    const type = finger ? 'touchmove' : 'mousemove';
     const moved = (e: TouchEvent | MouseEvent) => {
       const at = startOf(e);
       if (travelled.current || !at || !start) return;
