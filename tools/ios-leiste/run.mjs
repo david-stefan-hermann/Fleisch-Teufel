@@ -14,7 +14,15 @@ http
     const { pathname } = new URL(req.url, ORIGIN);
     if (pathname === '/manifest.webmanifest') {
       res.writeHead(200, { 'content-type': 'application/manifest+json' });
-      return res.end(JSON.stringify({ name: 'Leiste', short_name: 'Leiste', start_url: '/', scope: '/', display: 'standalone' }));
+      return res.end(
+        JSON.stringify({
+          name: 'Leiste',
+          short_name: 'Leiste',
+          start_url: '/',
+          scope: '/',
+          display: 'standalone',
+        }),
+      );
     }
     if (pathname !== '/' && !VARIANTS[pathname.slice(1)]) return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -49,16 +57,26 @@ const open = async (path) => {
   await sleep(300);
 };
 
+/** Safari's first start may swallow the address on a busy runner. */
+async function visit(path) {
+  for (let i = 0; i < 6; i++) {
+    await device.simctl('openurl', UDID, `${ORIGIN}${path}`).catch((e) => console.log('openurl:', e.message));
+    if (await page('1', 25_000).catch(() => 0)) return;
+  }
+  throw new Error('Safari never showed the page');
+}
+
 async function calibrate() {
   const p = { x: 200, y: 500 };
   await page('probe.start()');
   await device.tap(p);
   await sleep(500);
   const t = await page('probe.lastTouch()');
-  offset = { x: p.x - t.x, y: p.y - (t.y - t.vvTop) };
+  offset = { x: p.x - t.x, y: p.y - (t.y - t.shift) };
 }
 
-const BAR = /^(fertig|done|weiter|next|zurück|vorheriges|nächstes|previous|formular|checkmark|chevron\.(up|down))$/i;
+const BAR =
+  /^(fertig|done|weiter|next|zurück|vorheriges|nächstes|previous|formular|checkmark|chevron\.(up|down))$/i;
 async function measure(mode, id) {
   const v = VARIANTS[id];
   const row = { mode, id };
@@ -69,22 +87,26 @@ async function measure(mode, id) {
     await device.tap({ x: at.x + offset.x, y: at.y + offset.y });
     await sleep(v.dialog ? 1000 : 2300);
     if (v.dialog) {
-      picture(`${id}-dialog`);
+      await picture(`${id}-dialog`);
       const field = await device.find(/.*/, { type: /TextField/, timeout: 3000 });
       if (field) await device.tap(field);
       await sleep(1500);
     }
-    picture(id);
+    await picture(id);
     const found = await dump(id);
     const keys = found.filter((e) => e.type === 'Key' && e.visible);
     row.keyboard = keys.length > 0;
-    const top = Math.min(...found.filter((e) => e.type === 'Keyboard' && e.height > 100).map((e) => e.y - e.height / 2));
+    const top = Math.min(
+      ...found.filter((e) => e.type === 'Keyboard' && e.height > 100).map((e) => e.y - e.height / 2),
+    );
     // Buttons of the bar lie above the keys, at the bottom of the screen.
     const firstKey = Math.min(...keys.map((k) => k.y));
     row.bar = found
       .filter((e) => /Button/.test(e.type) && BAR.test(e.label || e.name) && e.y > 250 && !(e.y > firstKey))
       .map((e) => `${e.label || e.name}@${Math.round(e.y)}`);
-    row.toolbars = found.filter((e) => e.type === 'Toolbar').map((e) => `${Math.round(e.y - e.height / 2)}+${Math.round(e.height)}`);
+    row.toolbars = found
+      .filter((e) => e.type === 'Toolbar')
+      .map((e) => `${Math.round(e.y - e.height / 2)}+${Math.round(e.height)}`);
     row.keyboardTop = Number.isFinite(top) ? Math.round(top) : null;
     for (const c of ['h', 'a']) {
       const key = keys.find((k) => (k.label || k.name).toLowerCase() === c);
@@ -93,7 +115,7 @@ async function measure(mode, id) {
     }
     await sleep(400);
     if (v.dialog) {
-      picture(`${id}-typed`);
+      await picture(`${id}-typed`);
       const ok = found.findLast((e) => e.type === 'Button' && /^(ok|schließen)$/i.test(e.label || e.name));
       if (ok) await device.tap(ok);
       await sleep(900);
@@ -104,7 +126,7 @@ async function measure(mode, id) {
     row.log = await page(`document.getElementById('log').textContent`);
   } catch (e) {
     row.error = e.message;
-    picture(`${id}-failed`);
+    await picture(`${id}-failed`);
     await dump(`${id}-failed`);
     const cancel = await device.find(/^(abbrechen|cancel)$/i, { type: /Button/, timeout: 500 });
     if (cancel) await device.tap(cancel);
@@ -116,7 +138,11 @@ async function all(mode) {
   mkdirSync(folder, { recursive: true });
   await open('/');
   await calibrate();
-  console.log(mode, offset, await page('({ ua: navigator.userAgent, standalone: navigator.standalone, innerHeight })'));
+  console.log(
+    mode,
+    offset,
+    await page('({ ua: navigator.userAgent, standalone: navigator.standalone, innerHeight })'),
+  );
   for (const id of Object.keys(VARIANTS)) if (!ONLY || ONLY.split(',').includes(id)) await measure(mode, id);
 }
 
@@ -124,15 +150,23 @@ async function install() {
   folder = join(OUT, 'install');
   mkdirSync(folder, { recursive: true });
   const press = async (pattern, name) => {
-    const hit = await device.find(pattern);
+    let hit = await device.find(pattern);
+    // Twice at the same place: a sheet still slides.
+    for (let i = 0; hit && i < 8; i++) {
+      await sleep(400);
+      const again = await device.find(pattern);
+      const rests = again && Math.abs(again.y - hit.y) < 1;
+      hit = again;
+      if (rests) break;
+    }
     if (!hit) {
-      picture(`missing-${name}`);
+      await picture(`missing-${name}`);
       await dump(`missing-${name}`);
       throw new Error(`no "${name}"`);
     }
     await device.tap(hit);
     await sleep(1500);
-    picture(name);
+    await picture(name);
   };
   // Safari's tip about its menu lies over the page.
   const tip = await device.find(/^(close|schließen)$/i, { type: /Button/, timeout: 6000 });
@@ -149,10 +183,11 @@ async function install() {
       .filter((e) => e.visible && /^(view more|mehr anzeigen|weitere|mehr|more)$/i.test(e.label || e.name))
       .filter((e) => e.y > 640 && e.y < 800 && !/^Other$/.test(e.type))
       .sort((p, q) => q.y - p.y)[0];
+    console.log('share sheet', i, more?.label, more && Math.round(more.y));
     if (i === 0 && more) await device.tap(more);
     else await device.drag({ x: 200, y: 740 }, { x: 200, y: 300 });
     await sleep(1500);
-    picture(`share-${i}`);
+    await picture(`share-${i}`);
   }
   await press(add, 'add-to-home-screen');
   await press(/^(hinzufügen|add)$/i, 'add');
@@ -169,35 +204,34 @@ async function install() {
   state.standalone = true;
   await device.tap(icon);
   await sleep(2500);
-  picture('opened');
+  await picture('opened');
 }
 
 let ok = true;
 try {
-  device.simctl('openurl', UDID, `${ORIGIN}/`);
-  await sleep(3000);
-  await page('1', 60_000);
-  try {
-    await install();
-    await all('standalone');
-  } catch (e) {
-    ok = false;
-    console.log('home screen app:', e.message);
-    picture('stopped');
-    await dump('stopped').catch(() => {});
-    await device.mobile('terminateApp', { bundleId: 'com.apple.mobilesafari' });
+  await visit('/');
+  if (MODES.includes('standalone')) {
+    try {
+      await install();
+      await all('standalone');
+    } catch (e) {
+      ok = false;
+      console.log('home screen app:', e.message);
+      await picture('stopped');
+      await dump('stopped').catch(() => {});
+      await device.mobile('terminateApp', { bundleId: 'com.apple.mobilesafari' });
+    }
   }
   if (MODES.includes('safari')) {
     state.standalone = false;
     await device.mobile('activateApp', { bundleId: 'com.apple.mobilesafari' });
-    device.simctl('openurl', UDID, `${ORIGIN}/textarea`);
-    await sleep(4000);
+    await visit('/textarea');
     await all('safari');
   }
 } catch (e) {
   ok = false;
   console.log('stopped:', e.message);
-  picture('stopped');
+  await picture('stopped');
   await dump('stopped').catch(() => {});
 } finally {
   const lines = results.map(
@@ -206,7 +240,11 @@ try {
   );
   writeFileSync(
     join(OUT, 'summary.md'),
-    ['| mode | variant | keyboard | bar | toolbars | top | typed | active | vv | note |', `|${'---|'.repeat(10)}`, ...lines].join('\n') + '\n',
+    [
+      '| mode | variant | keyboard | bar | toolbars | top | typed | active | vv | note |',
+      `|${'---|'.repeat(10)}`,
+      ...lines,
+    ].join('\n') + '\n',
   );
   writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 1));
   await device.close().catch(() => {});

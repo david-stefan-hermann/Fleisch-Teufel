@@ -18,10 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Three images: GitHub does not always have a free runner of each.
-          - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
           - { runner: macos-26, ios: '26.5', xcode: /Applications/Xcode_26.5.app }
-          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app, modes: 'standalone,safari' }
+          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 70
@@ -55,22 +53,36 @@ jobs:
           appium driver install --source=npm appium-xcuitest-driver@13.12.0
           appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$RUNNER_TEMP/wda"
           echo "WDA=$(find "$RUNNER_TEMP/wda" -maxdepth 4 -name "*.app" | head -1)" >> "$GITHUB_ENV"
-      - name: Variants
-        timeout-minutes: 50
-        env:
-          # Safari was played through on iOS 26.2 and 26.5.
-          MODES: ${{ matrix.modes || 'standalone' }}
+      - name: Start Appium
         run: |
           mkdir -p "$OUT/logs"
           nohup appium --log-no-colors > "$OUT/logs/appium.log" 2>&1 &
           curl --retry 60 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:4723/status
           xcrun simctl bootstatus "$UDID"
-          node tools/ios-leiste/run.mjs
-      - if: always()
-        run: cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      # Saved after each part: a runner may get lost.
+      - name: Installed web app
+        timeout-minutes: 30
+        env:
+          MODES: standalone
+          ONLY: textarea,prompt-direct,prompt,text,search-form,contenteditable,plaintext-only,design-mode-iframe,shadow-textarea,all-off,inputmode-none,inputmode-switch,readonly-inputmode,button-to-text,hidden-field,editable-late,datalist,inputmode-numeric
+        run: node tools/ios-leiste/run.mjs
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ios-leiste-${{ matrix.ios }}
+          name: standalone-${{ matrix.ios }}
           path: ios-results
+          retention-days: 14
+      # Safari was played through on iOS 26.2 and 26.5.
+      - name: Safari
+        if: always() && matrix.ios == '27.2'
+        timeout-minutes: 25
+        env:
+          MODES: safari
+          OUT: ${{ github.workspace }}/ios-safari
+        run: node tools/ios-leiste/run.mjs
+      - if: always() && matrix.ios == '27.2'
+        uses: actions/upload-artifact@v7
+        with:
+          name: safari-${{ matrix.ios }}
+          path: ios-safari
           retention-days: 14

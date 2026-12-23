@@ -21,7 +21,9 @@ export const VARIANTS = {
   tel: { html: input('type="tel"') },
   number: { html: input('type="number"') },
   password: { html: input('type="password"') },
-  datalist: { html: `${input('type="text" list="l"')}<datalist id="l"><option>hallo<option>hammer</datalist>` },
+  datalist: {
+    html: `${input('type="text" list="l"')}<datalist id="l"><option>hallo<option>hammer</datalist>`,
+  },
   // Editing hosts
   contenteditable: { html: editable() },
   'contenteditable-span': { html: '<p class="box"><span id="f" contenteditable="true">x</span></p>' },
@@ -29,7 +31,9 @@ export const VARIANTS = {
   'contenteditable-textbox': {
     html: editable('contenteditable="true" role="textbox" aria-multiline="true" tabindex="-1"'),
   },
-  'user-modify': { html: '<div id="f" class="box" style="-webkit-user-modify: read-write-plaintext-only"></div>' },
+  'user-modify': {
+    html: '<div id="f" class="box" style="-webkit-user-modify: read-write-plaintext-only"></div>',
+  },
   'user-modify-tabindex': {
     html: '<div id="f" class="box" tabindex="0" style="-webkit-user-modify: read-write-plaintext-only"></div>',
   },
@@ -88,12 +92,18 @@ export const VARIANTS = {
     html: ta('readonly inputmode="none"'),
     js: `f.onfocus = () => setTimeout(() => { f.readOnly = false; f.inputMode = 'text' }, 300)`,
   },
-  'date-to-text': { html: input('type="date"'), js: `f.onfocus = () => setTimeout(() => (f.type = 'text'), 400)` },
+  'date-to-text': {
+    html: input('type="date"'),
+    js: `f.onfocus = () => setTimeout(() => (f.type = 'text'), 400)`,
+  },
   'text-to-date-to-text': {
     html: input('type="text" inputmode="text"'),
     js: `f.onfocus = () => { setTimeout(() => { f.type = 'date'; f.inputMode = 'search' }, 600); setTimeout(() => { f.type = 'text'; f.inputMode = 'text' }, 1000) }`,
   },
-  'button-to-text': { html: input('type="button" value="x"'), js: `f.onclick = () => { f.type = 'text'; f.focus() }` },
+  'button-to-text': {
+    html: input('type="button" value="x"'),
+    js: `f.onclick = () => { f.type = 'text'; f.focus() }`,
+  },
   'select-to-textarea': {
     html: `<select id="f"><option>eins<option>zwei</select><textarea id="t"></textarea>`,
     js: `f.onfocus = () => setTimeout(() => t.focus(), 300)`,
@@ -109,7 +119,11 @@ export const VARIANTS = {
     js: `f.onfocus = () => { setTimeout(() => (f.contentEditable = 'false'), 700); setTimeout(() => (f.contentEditable = 'true'), 900) }`,
   },
   // Focus from script, special places
-  'script-focus': { html: `${button}<textarea id="t"></textarea>`, js: `f.onclick = () => t.focus()`, read: 't.value' },
+  'script-focus': {
+    html: `${button}<textarea id="t"></textarea>`,
+    js: `f.onclick = () => t.focus()`,
+    read: 't.value',
+  },
   'script-focus-new': {
     html: button,
     js: `f.onclick = () => { const t = document.createElement('textarea'); t.id = 't'; document.body.append(t); t.focus({ preventScroll: true }) }`,
