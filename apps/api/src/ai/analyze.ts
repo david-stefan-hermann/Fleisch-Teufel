@@ -1,7 +1,8 @@
 /**
- * Claude vision calls with structured output: the meal photo analysis and the food label reading.
+ * Claude calls with structured output: the meal photo analysis, the food label reading and the sorting of a
+ * shopping list (text only, `shoppingSort.ts`).
  * The meal analysis runs as a tool loop: the model searches the food database itself
- * (`search_foods`, see `foodSearch.ts`) and answers with the ids it chose. Both use the beta
+ * (`search_foods`, see `foodSearch.ts`) and answers with the ids it chose. All use the beta
  * endpoint for server-side refusal fallbacks (`fallbacks: "default"`), so a false-positive safety
  * decline is retried on the recommended fallback model instead of failing.
  */
@@ -12,6 +13,13 @@ import { z } from 'zod';
 import { LABEL_SYSTEM_PROMPT, labelSchema, labelUserPrompt, type LabelReading } from './label.js';
 import { costUsd, knownModel } from './pricing.js';
 import { SYSTEM_PROMPT, userPrompt } from './prompt.js';
+import {
+  SHOPPING_SORT_SYSTEM,
+  shoppingSortPrompt,
+  shoppingSortSchema,
+  type ShoppingSortAnswer,
+  type ShoppingSortInput,
+} from './shoppingSort.js';
 
 export const analysisSchema = z.object({
   dishName: z.string().nullable(),
@@ -57,6 +65,12 @@ export interface LabelOutput {
   usage: AiUsage;
 }
 
+export interface ShoppingSortOutput {
+  answer: ShoppingSortAnswer;
+  model: string;
+  usage: AiUsage;
+}
+
 /** The model's food search: query in, hits as text out (`createFoodSearch`). */
 export type SearchFoods = (query: string) => Promise<string>;
 
@@ -68,7 +82,11 @@ export interface FoodAnalyzer {
   analyze(input: AnalyzeInput, searchFoods: SearchFoods, signal?: AbortSignal): Promise<AnalyzeOutput>;
   /** Copies what 1 to 3 photos of a food label say (one call for all photos), within `signal`. */
   readLabel(input: LabelInput, signal?: AbortSignal): Promise<LabelOutput>;
+  /** Puts the entries of a shopping list into groups (one call). The answer is unchecked (`prepareSort`). */
+  sortShopping(input: ShoppingSortInput, signal?: AbortSignal): Promise<ShoppingSortOutput>;
 }
+
+type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export class AiRefusalError extends Error {
   constructor(public readonly category: string | null) {
@@ -102,29 +120,41 @@ export function createClaudeAnalyzer(opts: {
   model: string;
   /** Model for the label reading; the plate analysis always uses `model`. */
   labelModel?: string;
-  effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  effort: Effort;
+  /** Sorting a shopping list: a small model does. Default: `model` and `effort`. */
+  shoppingModel?: string;
+  shoppingEffort?: Effort;
+  /** Tests answer the requests themselves. */
+  fetch?: typeof fetch;
 }): FoodAnalyzer {
-  // Both calls run under the route's AbortSignal (`ANALYSIS_BUDGET_MS`), which also ends retries.
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 120_000, maxRetries: 2 });
+  // All calls run under the route's AbortSignal (`ANALYSIS_BUDGET_MS`), which also ends retries.
+  const client = new Anthropic({
+    apiKey: opts.apiKey,
+    timeout: 120_000,
+    maxRetries: 2,
+    fetch: opts.fetch,
+  });
   // Claude Haiku 4.5 takes neither adaptive thinking nor an effort level nor the refusal fallback;
   // Claude Haiku 5.5 takes thinking and effort, but has no server-side fallback.
-  const paramsFor = (model: string) => {
+  const paramsFor = (model: string, level: Effort = opts.effort) => {
     const id = knownModel(model) ?? model;
     if (id === 'claude-haiku-4-5') return { modelParams: {}, effort: {} };
     const thinking = { type: 'adaptive' as const };
-    if (id === 'claude-haiku-5-5') return { modelParams: { thinking }, effort: { effort: opts.effort } };
+    if (id === 'claude-haiku-5-5') return { modelParams: { thinking }, effort: { effort: level } };
     return {
       modelParams: {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default' as const,
         thinking,
       },
-      effort: { effort: opts.effort },
+      effort: { effort: level },
     };
   };
   const { modelParams, effort } = paramsFor(opts.model);
   const labelModel = opts.labelModel ?? opts.model;
   const label = paramsFor(labelModel);
+  const shoppingModel = opts.shoppingModel ?? opts.model;
+  const shopping = paramsFor(shoppingModel, opts.shoppingEffort);
   /**
    * Usage of a response. The token count includes cache writes and reads; the cost takes their
    * rates per model (`pricing.ts`), which matters in the tool loop where the photo is read from the
@@ -274,6 +304,41 @@ export function createClaudeAnalyzer(opts: {
           1,
         );
       return { reading: response.parsed_output, model: response.model, usage };
+    },
+
+    async sortShopping(input, signal) {
+      let response: Anthropic.Beta.BetaMessage;
+      try {
+        // `create`, not `parse`: an answer cut off in the middle must still count with what it cost.
+        response = await client.beta.messages.create(
+          {
+            model: shoppingModel,
+            max_tokens: 16000,
+            ...shopping.modelParams,
+            output_config: { ...shopping.effort, format: betaZodOutputFormat(shoppingSortSchema) },
+            system: SHOPPING_SORT_SYSTEM,
+            messages: [{ role: 'user', content: shoppingSortPrompt(input) }],
+          },
+          signal ? { signal } : undefined,
+        );
+      } catch (e) {
+        // A failed request is not billed; only the aborted one may have been (unknown, so 0).
+        throw new AiCallError(signal?.aborted ? new AiOutputError('timeout') : e, NO_USAGE, null, 1);
+      }
+      const usage = usageOf(response);
+      const failed = (e: unknown) => new AiCallError(e, usage, response.model, 1);
+      if (response.stop_reason === 'refusal')
+        throw failed(new AiRefusalError(response.stop_details?.category ?? null));
+      const text = response.content.findLast((b) => b.type === 'text')?.text;
+      if (response.stop_reason !== 'end_turn' || !text)
+        throw failed(new AiOutputError(`no parsable output (stop_reason ${response.stop_reason})`));
+      let answer: ShoppingSortAnswer;
+      try {
+        answer = shoppingSortSchema.parse(JSON.parse(text));
+      } catch {
+        throw failed(new AiOutputError('output does not match the schema'));
+      }
+      return { answer, model: response.model, usage };
     },
   };
 }

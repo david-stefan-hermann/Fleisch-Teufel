@@ -33,6 +33,9 @@ const envSchema = z.object({
   /** Model for reading food labels (copying printed values): a cheaper one does; defaults to AI_MODEL. */
   AI_LABEL_MODEL: z.string().optional(),
   AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
+  /** Grouping and sorting a shopping list: short words into groups, a small model does. */
+  AI_SHOPPING_MODEL: z.string().default('claude-haiku-5-5'),
+  AI_SHOPPING_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('low'),
   /** The assistant: OpenAI key for the transcription (without it only typed sentences), models. */
   OPENAI_API_KEY: z.string().optional(),
   TRANSCRIBE_MODEL: z.string().default('gpt-transcribe'),

@@ -120,6 +120,7 @@ const fakeAnalyzer: FoodAnalyzer = {
       usage: { inputTokens: 5000, outputTokens: 800, costUsd: 0.036 },
     };
   },
+  sortShopping: () => Promise.reject(new Error('not used here')),
 };
 
 beforeAll(async () => {

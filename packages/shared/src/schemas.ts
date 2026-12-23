@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { isISODate } from './dates.js';
 import { GOAL_KINDS, MACRO_PRESET_IDS } from './tdee.js';
 import { MICRO_NUTRIENTS } from './nutrients.js';
+import type { ShoppingSortGroup } from './shopping.js';
 
 export const idSchema = z
   .string()
@@ -714,6 +715,39 @@ export interface ApiTokenInfo {
   createdAt: number;
   /** Epoch ms, exact to the minute; null: never used. */
   lastUsedAt: number | null;
+}
+
+/** Most entries of one "Mit KI gruppieren und sortieren". */
+export const MAX_SORT_ITEMS = 300;
+
+/**
+ * `POST /api/ai/shopping-sort`: the entries to sort (with a selection only those) and every group of the list.
+ */
+export const shoppingSortRequestSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: shoppingItemIdSchema,
+        text: z.string().min(1).max(MAX_SHOPPING_TEXT),
+        groupId: idSchema.nullable(),
+      }),
+    )
+    .min(1)
+    .max(MAX_SORT_ITEMS)
+    .refine((items) => new Set(items.map((i) => i.id)).size === items.length, 'duplicate ids'),
+  groups: z
+    .array(z.object({ id: idSchema, name: z.string().min(1).max(60) }))
+    .max(200)
+    .refine((groups) => new Set(groups.map((g) => g.id)).size === groups.length, 'duplicate ids'),
+});
+export type ShoppingSortRequest = z.infer<typeof shoppingSortRequestSchema>;
+
+/** The answer: every id was in the request and stands in one place only; entries the AI left out are missing. */
+export interface ShoppingSortResult {
+  /** For `applyShoppingSort` as they are. */
+  groups: ShoppingSortGroup[];
+  model: string;
+  usage: { inputTokens: number; outputTokens: number; costUsd: number };
 }
 
 export interface ServerInfo {
