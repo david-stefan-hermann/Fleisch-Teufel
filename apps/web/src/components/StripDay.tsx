@@ -129,7 +129,7 @@ export function StripDay({
   return (
     <>
       {weekday && (
-        <span aria-hidden className={cn(ringed && 'leading-4')}>
+        <span aria-hidden className={cn(ringed && 'leading-3')}>
           {weekday}
         </span>
       )}
