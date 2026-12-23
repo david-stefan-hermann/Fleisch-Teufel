@@ -50,6 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { runner: xcode-27, ios: '27.2', xcode: /Applications/Xcode_27.2.app }
           - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
