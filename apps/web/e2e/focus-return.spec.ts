@@ -41,7 +41,8 @@ async function openGallery(page: Page, how: How) {
   // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design');
-  await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible();
+  // As in `gallery.ts`: the largest lazy chunk takes WebKit more than 5 s on a busy machine.
+  await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });
 }
 
 /** Opens the layer the way the person does: a finger, the mouse, or the focus on the button and Enter. */
