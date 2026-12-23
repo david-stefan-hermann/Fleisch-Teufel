@@ -196,9 +196,32 @@ button as its child
 
 ### Searching a list
 
-`SearchField` (`components/SearchField.tsx`) in `headerExtra`
+`SearchField` (`components/SearchField.tsx`, its `label` a visually hidden `Label`) in `headerExtra`
 
 **Never:** an `Input type="search"` with a hand-placed magnifier
+
+### The field at the foot of a page that writes the entries of its list
+
+`EntryComposer` (`components/EntryComposer.tsx`) as the `footer` of a `Page followKeyboard`: it stands on the iOS
+keyboard. One field for everything the page writes (a new entry, changing one, the name of a group), always the same
+element, so the keyboard stays open; the page owns `value` and clears it. Enter or the arrow sends (`onSubmit`,
+`canSubmit`), Shift and Enter break the line, it grows to about six lines; `menu` the plus and its items, `photos` what
+waits above the text, `onCancel` turns the plus into the X (something existing is being changed, its row is `editing`).
+A tap on a row brings its text into the field inside the same event: `flushSync` the text, then `ref.focus()` (iOS opens
+the keyboard only then); a dialog that hands over to the field prevents its `onCloseAutoFocus`. `useKeepVisible(id)`
+(`hooks/useKeepVisible.ts`) keeps the row with `data-entry={id}` between head and field. At work: `/design/composer`
+
+**Never:** a field inside the list, a second field on the page, "Name" in its label or placeholder (Safari offers
+contacts), a `form` around it
+
+### No autofill offer over the keyboard
+
+Every field with `autoComplete="off"` (the default of `TextField` and `TextAreaField`) gets `name="search"` from
+`ui/input` and `ui/textarea` (`lib/autofill.ts`): Safari ignores `off` for contacts and passwords. A field with a purpose
+sets its own `autoComplete` (`username`, `current-password`, `new-password`, `email`, `bday`) and stays untouched
+(`test/autofill.test.tsx`)
+
+**Never:** a field named only by `aria-label` (Safari then reads the text near it): a visually hidden `Label`
 
 ### A file from the device (photo library, camera app, backup, pack)
 

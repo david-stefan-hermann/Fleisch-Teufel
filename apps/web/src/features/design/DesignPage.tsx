@@ -23,6 +23,9 @@ import { ActionChips, ChoiceChips } from '@/components/ChoiceChips';
 import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
+import { CheckItemRow } from '@/components/CheckItemRow';
+import { EntryComposer } from '@/components/EntryComposer';
+import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Banner, BannerPlace } from '@/components/Banner';
@@ -172,6 +175,7 @@ const {
   IconCamera,
   IconCheck,
   IconPinned,
+  IconFile,
   IconFood,
   IconForward,
   IconHistory,
@@ -186,6 +190,7 @@ const {
   IconShare,
   IconSteps,
   IconTraining,
+  IconUngroup,
   IconWeight,
 } = icons;
 
@@ -411,6 +416,106 @@ function Swatches({ tokens }: { tokens: readonly string[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** A list whose entries are ticked off, its group heads and its field; whole at work on `/design/composer`. */
+function EntryListPieces() {
+  const [done, setDone] = useState<readonly string[]>(['Bananen']);
+  const [value, setValue] = useState('');
+  const [changed, setChanged] = useState('Eiklar');
+  const [photos, setPhotos] = useState(['a', 'b']);
+  const add = () => setPhotos((all) => [...all, `${all.length}${all.at(-1) ?? ''}`]);
+  const row = (text: string, editing = false) => (
+    <CheckItemRow
+      key={text}
+      text={text}
+      done={done.includes(text)}
+      onDone={(on) => setDone((all) => (on ? [...all, text] : all.filter((t) => t !== text)))}
+      onOpen={() => setChanged(text)}
+      editing={editing}
+      onDelete={() => notify.undo(`„${text}“ gelöscht`, () => {})}
+    />
+  );
+  return (
+    <Section title="Liste zum Abhaken">
+      <Piece
+        name='RecordTitle onList, ItemList lines="all", CheckItemRow, SectionToggle onPage'
+        use="Einträge auf dem Seitengrund: Kreis hakt ab, Text antippen ändert ihn, „editing“ markiert; Gruppenkopf klappt, Name und ⋯ für sich"
+      >
+        <RecordTitle onList name="Wocheneinkauf" />
+        <ItemList onPage lines="all" label="Beispiel Abhaken">
+          {row('Hähnchenbrust, die große Packung, wenn sie im Angebot ist')}
+          {row('Bananen')}
+        </ItemList>
+        <Collapsible defaultOpen>
+          <SectionToggle
+            onPage
+            count={2}
+            onName={() => setChanged('Kühlregal')}
+            editing={changed === 'Kühlregal'}
+            action={
+              <HeadMenu
+                label="Aktionen für Kühlregal"
+                items={[
+                  {
+                    kind: 'arrange',
+                    label: 'Gruppe auflösen',
+                    icon: IconUngroup,
+                    onSelect: () => notify.undo('Gruppe aufgelöst', () => {}),
+                  },
+                ]}
+              />
+            }
+          >
+            Kühlregal
+          </SectionToggle>
+          <CollapsibleContent>
+            <ItemList onPage lines="all" label="Beispiel Kühlregal">
+              {row('Eiklar', changed === 'Eiklar')}
+              {row('Magerquark')}
+            </ItemList>
+          </CollapsibleContent>
+        </Collapsible>
+      </Piece>
+      <Piece
+        name='EntryComposer, PhotoStrip tone="composer"'
+        use="das Feld im Fuß einer Seite mit followKeyboard: Enter oder Pfeil legt an, Wartendes über dem Text; beim Ändern wird das Plus zum X"
+      >
+        <div className="grid gap-4">
+          <EntryComposer
+            label="Neuer Eintrag"
+            placeholder="Neuer Eintrag"
+            value={value}
+            onChange={setValue}
+            onSubmit={() => {
+              setValue('');
+              setPhotos([]);
+            }}
+            canSubmit={value.trim() !== '' || photos.length > 0}
+            photos={photos.map((key) => ({ key, blob: null }))}
+            onRemovePhoto={(key) => setPhotos((all) => all.filter((k) => k !== key))}
+            menu={[
+              { label: 'Fotos', icon: IconLibrary, onSelect: add },
+              { label: 'Kamera', icon: IconCamera, onSelect: add },
+              { label: 'Dateien', icon: IconFile, onSelect: add },
+            ]}
+          />
+          <EntryComposer
+            label="Eintrag ändern"
+            placeholder="Eintrag ändern"
+            value={changed}
+            onChange={setChanged}
+            onSubmit={() => notify.success('Gespeichert')}
+            canSubmit={changed.trim() !== ''}
+            onCancel={() => setChanged('')}
+          />
+          <TextLink asChild>
+            <Link to="/design/composer">Seite mit dem Feld öffnen</Link>
+          </TextLink>
+        </div>
+      </Piece>
+    </Section>
   );
 }
 
@@ -1503,6 +1608,8 @@ export function DesignPage() {
           </CollapsibleContent>
         </Section>
       </Collapsible>
+
+      <EntryListPieces />
 
       <Section title="Seitenzustände">
         <Piece name="NotFoundPage" use="Datensatz fehlt (unbekannt, gelöscht, noch nicht synchronisiert)">
@@ -2702,6 +2809,23 @@ export function DesignPage() {
                 { kind: 'refresh', label: 'Neu analysieren', onSelect: () => notify.success('Analysiert') },
               ]}
             />
+            {/* A selection: `ai` waits and says why (`note`), `arrange` groups, the X ends it (no action of its own). */}
+            <div className="head-icons ml-auto" data-head-cluster="">
+              <HeadMenu
+                label="Aktionen für die Auswahl"
+                size="page"
+                items={[
+                  { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Offline' },
+                  { kind: 'arrange', label: 'Gruppieren', onSelect: () => notify.success('Gruppieren') },
+                  {
+                    kind: 'destructive',
+                    label: '2 Einträge löschen',
+                    onSelect: () => notify.undo('2 Einträge gelöscht', () => {}),
+                  },
+                ]}
+              />
+              <SelectionClose onClose={() => notify.success('Auswahl beendet')} />
+            </div>
           </div>
         </Piece>
         <Piece

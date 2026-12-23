@@ -3,6 +3,7 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
+import { MarqueeText } from '@/components/MarqueeText';
 import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
@@ -36,6 +37,13 @@ export const diaryRowClass =
 
 /** A row lifted by a long press while it is dragged into another order (training card): over the others. */
 export const liftedRowClass = 'relative z-10 bg-card shadow-lg select-none [-webkit-touch-callout:none]';
+
+/**
+ * What is being changed in the field of the page (an entry, the name of a group): the area plus a 2 px inset ring in
+ * `primary`, like the chosen option of a toggle group. Drawn over the row, so no part of it covers the ring.
+ */
+export const editingClass =
+  'relative bg-accent after:pointer-events-none after:absolute after:inset-0 after:inset-ring-2 after:inset-ring-primary';
 
 /**
  * A setting that is on or off and takes effect at once: the whole row is the tap target (design
@@ -228,8 +236,15 @@ export function DisclosureRow({ children, className }: { children: ReactNode; cl
 /**
  * Head of a collapsible section: the card title is the switch, the whole head row is tappable. The
  * heading holds the button (a heading inside a button is invalid and missing from the headings list).
+ *
+ * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), grey and edge to edge.
+ * Its name can be a target of its own (`onName`, renaming) and one `action` (a `HeadMenu`, "Alle") stands on the end
+ * line; the switch is then a stretched area under them, from the line above the head to its own line, so a press
+ * darkens the whole row. The room above the name is part of the head, never a margin. `count` stands behind the arrow.
  */
-export function SectionToggle({ children, className }: { children: ReactNode; className?: string }) {
+export function SectionToggle(props: SectionHeadProps | ListHeadProps) {
+  if (props.onPage) return <ListHead {...props} />;
+  const { children, className } = props;
   return (
     <h2 className="text-base font-semibold">
       <CollapsibleTrigger
@@ -243,6 +258,76 @@ export function SectionToggle({ children, className }: { children: ReactNode; cl
         <Arrow icon="down" />
       </CollapsibleTrigger>
     </h2>
+  );
+}
+
+interface SectionHeadProps {
+  children: ReactNode;
+  className?: string;
+  onPage?: false;
+}
+
+type ListHeadProps = {
+  /** The group's name. */
+  children: string;
+  onPage: true;
+  className?: string;
+  count?: number;
+  /** A tap on the name (changing it); without it the name belongs to the switch. */
+  onName?: () => void;
+  action?: ReactNode;
+  /** The name is being changed in the field of the page. */
+  editing?: boolean;
+} & { [key: `data-${string}`]: string | undefined };
+
+function ListHead({
+  children: name,
+  onPage: _,
+  className,
+  count,
+  onName,
+  action,
+  editing = false,
+  ...data
+}: ListHeadProps) {
+  return (
+    <div
+      data-row-foot=""
+      className={cn(
+        'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm text-muted-foreground',
+        editing && editingClass,
+        className,
+      )}
+      {...data}
+    >
+      <CollapsibleTrigger
+        aria-label={count === undefined ? name : `${name}, ${count}`}
+        className="peer absolute inset-0 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset active:bg-accent"
+      />
+      {/* What stands on the switch lets taps through to it, except the name and the action. */}
+      <h2 className="pointer-events-none relative flex min-w-0 font-semibold">
+        {onName ? (
+          <InlineTarget
+            onClick={onName}
+            aria-label={`„${name}“ ändern`}
+            className="pointer-events-auto min-w-11"
+          >
+            <MarqueeText text={name} replay={false} />
+          </InlineTarget>
+        ) : (
+          <MarqueeText text={name} replay={false} />
+        )}
+      </h2>
+      <span className="pointer-events-none relative ml-1 transition-transform peer-data-[state=open]:rotate-180 motion-reduce:transition-none">
+        <IconExpand className="size-4" aria-hidden />
+      </span>
+      {count !== undefined && <span className="tabular pointer-events-none relative">{count}</span>}
+      {action && (
+        <div className="head-icons relative ml-auto" data-head-cluster="">
+          {action}
+        </div>
+      )}
+    </div>
   );
 }
 

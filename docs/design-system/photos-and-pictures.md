@@ -58,6 +58,10 @@ and "Aus Mediathek"); the barcode pages show the same sentence in their `Callout
 
 `PhotoStrip tone="onPhoto"` (64 px thumbnails with a white rim and X; place it with `className`)
 
+### Photos waiting to be sent with an entry
+
+`PhotoStrip tone="composer"`: 56 px thumbnails, each with its X, no big photo; `EntryComposer photos` draws it
+
 ### The shutter on a camera picture
 
 `ShutterButton`

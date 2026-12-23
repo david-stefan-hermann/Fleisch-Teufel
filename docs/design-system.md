@@ -104,6 +104,8 @@ the area file named above each group.
 - Which weekday a form below edits: `WeekdayPicker`
 - Macro split (protein per kg, fat share): `MacroPlanPicker`
 - Searching a list: `SearchField`
+- The field at the foot of a page that writes the entries of its list (new, changed, a group's name): `EntryComposer` in
+  `Page followKeyboard`
 - A file from the device (photo library, camera app, backup, pack): `FileInput` behind a `Button`, `UsernameHint`
 - A button next to a field (manual barcode): `Button size="field"`
 - A name asked in a dialog: `NameDialog`, `NameField`
@@ -125,6 +127,7 @@ the area file named above each group.
   `Button variant="ghost-destructive"`, `SectionTextAction`
 - Actions behind ⋯, a pick from a short list in a header: `DropdownMenu`, `DropdownMenuLabel`
 - Two or more actions in a head (page head, card head): `HeadMenu`
+- The X that ends a selection, beside the menu of the selection: `SelectionClose`, `useSelection`
 - Saving for reuse: `HeadMenu` item `save` (`SaveRule`, `saveItems`)
 - The day a form is for, the state of a page, marks over the content: `PageMeta`, `DayNote`
 - The title of a record page (every record page, see "A page"): `RecordTitle`
@@ -141,6 +144,8 @@ the area file named above each group.
 - A word as the action at the end of a row ("Wiederherstellen", "Abmelden"): `RowAction` in `ItemRow trailing`
 - Removing a part (a second way to a swipe on a row without a page of its own): the red trash
   (`Button variant="ghost" size="icon-lg"`, `IconDelete`), the grey X `IconRemove`, `useRemoveWithUndo`
+- An entry that is ticked off (a shopping list): `CheckItemRow` in `ItemList lines="all"`
+- The head of a group in a list on the page ground: `SectionToggle onPage`
 - How often something was logged: `Badge variant="secondary"`, `UsageSubtitle`, `UsageMeta`
 - An editable list of names (poses, meal names): `EditableNamesPage`, `EditableNameList`
 - A diary row for entries logged together (a meal group, a training package): `GroupRow`, `GroupPart`,
@@ -174,6 +179,7 @@ the area file named above each group.
 - Two photos on top of each other with a divider (history comparison): `PhotoCompare`
 - The bar under a camera picture; no camera: `CameraControls`, `CameraUnavailable`
 - Photos taken so far over a camera picture: `PhotoStrip tone="onPhoto"`
+- Photos waiting to be sent with an entry: `PhotoStrip tone="composer"` (drawn by `EntryComposer`)
 - The shutter on a camera picture: `ShutterButton`
 - The photo of a saved meal or training in its editor: `DraftPhoto`, `RecordPhoto`
 - Logo and app name (About, login): `BrandHeader`

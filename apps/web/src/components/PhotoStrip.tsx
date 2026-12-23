@@ -23,7 +23,8 @@ export interface StripPhoto {
  *
  * `tone="onPhoto"`: the photos taken so far over a camera picture (the photo sheet): only the 64 px
  * thumbnails with a white rim, each with its X; no large photo, no "+" (the camera bar adds). Its
- * place over the picture is `className`.
+ * place over the picture is `className`. `tone="composer"`: the same small thumbnails (56 px) on the ground of
+ * an `EntryComposer`, waiting to be sent.
  */
 export function PhotoStrip(props: {
   photos: StripPhoto[];
@@ -37,11 +38,11 @@ export function PhotoStrip(props: {
   onAdd?: () => void;
   onRemove?: (key: string) => void;
   children?: ReactNode;
-  tone?: 'default' | 'onPhoto';
+  tone?: 'default' | 'onPhoto' | 'composer';
   className?: string;
 }) {
-  if (props.tone === 'onPhoto') return <CameraThumbs {...props} />;
-  return <AnalysisStrip {...props} />;
+  if (props.tone === undefined || props.tone === 'default') return <AnalysisStrip {...props} />;
+  return <SmallThumbs {...props} tone={props.tone} />;
 }
 
 function AnalysisStrip({
@@ -164,7 +165,20 @@ function RemoveX({ index, rim, onClick }: { index: number; rim: string; onClick:
   );
 }
 
-function CameraThumbs({ photos, busy = false, onRemove, className }: Parameters<typeof PhotoStrip>[0]) {
+const SMALL_TONE = {
+  onPhoto: { size: 'size-16', photo: 'border-2 border-on-photo shadow-lg', rim: 'border-on-photo' },
+  composer: { size: 'size-14', photo: 'border border-border/70', rim: 'border-card' },
+} as const;
+
+/** Only the thumbnails, each with its X: over a camera picture, or waiting in an `EntryComposer`. */
+function SmallThumbs({
+  photos,
+  busy = false,
+  onRemove,
+  className,
+  tone,
+}: Parameters<typeof PhotoStrip>[0] & { tone: keyof typeof SMALL_TONE }) {
+  const look = SMALL_TONE[tone];
   const list = useRef<HTMLUListElement>(null);
   const removed = useFocusAfterRemove(list, photos);
   if (photos.length === 0) return null;
@@ -176,11 +190,11 @@ function CameraThumbs({ photos, busy = false, onRemove, className }: Parameters<
       aria-label="Fotos"
     >
       {photos.map((p, i) => (
-        <li key={p.key} data-index={i} className="relative size-16 shrink-0">
+        <li key={p.key} data-index={i} className={cn('relative shrink-0', look.size)}>
           <MealPhoto
             {...(p.blob !== undefined ? { blob: p.blob, blobKey: p.key } : { photoId: p.photoId })}
             alt={`Foto ${i + 1}`}
-            className="size-16 rounded-lg border-2 border-on-photo shadow-lg"
+            className={cn('rounded-lg', look.size, look.photo)}
           />
           {p.badge && (
             <PhotoBadge size="sm" className="pointer-events-none absolute bottom-1 left-1">
@@ -190,7 +204,7 @@ function CameraThumbs({ photos, busy = false, onRemove, className }: Parameters<
           {p.removable !== false && onRemove && !busy && (
             <RemoveX
               index={i}
-              rim="border-on-photo"
+              rim={look.rim}
               onClick={() => {
                 removed(p.key, i);
                 onRemove(p.key);

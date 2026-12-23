@@ -135,6 +135,7 @@ export const ROUTES: RouteCase[] = [
   { name: 'settings-assistant', pattern: '/settings/assistant', url: () => '/settings/assistant' },
   { name: 'settings-trash', pattern: '/settings/trash', url: () => '/settings/trash' },
   { name: 'about', pattern: '/about', url: () => '/about' },
+  { name: 'design-composer', pattern: '/design/composer', url: () => '/design/composer' },
 ];
 
 /** The dialogs, sheets and menus the route run opens (plan section 7), by name. */

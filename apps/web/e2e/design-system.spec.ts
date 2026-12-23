@@ -64,6 +64,9 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
   { name: 'Kartenkopf Aktionen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Aktionen für den Tag', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Aktionen für Haferflocken', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  // An item that says why it waits, and the plus of the `EntryComposer`.
+  { name: 'Aktionen für die Auswahl', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  { name: 'Hinzufügen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Frühstück, Name ändern', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Mahlzeit wählen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Der Tag beginnt um', role: 'combobox', within: '[data-slot=select-content]' },

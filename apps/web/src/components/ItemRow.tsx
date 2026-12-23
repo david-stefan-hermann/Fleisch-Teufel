@@ -4,7 +4,7 @@ import { IconError, IconWarning } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
 import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
-import { FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
+import { editingClass, FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
@@ -66,6 +66,9 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * `select` turns the row into one of a selection: a checkbox before `leading`, a click anywhere on the
  * row toggles it, a checked row is `bg-accent`. The link or button stays the same element (resting,
  * out of the tab order), so a long press that starts the selection keeps its finger on it.
+ *
+ * `leadingAction` is a control of its own before the link or button (the photo of an entry that unfolds): never
+ * a button inside the button. `editing` marks the row whose text is being changed elsewhere on the page.
  */
 export function ItemRow({
   title,
@@ -74,6 +77,7 @@ export function ItemRow({
   multiline = false,
   badges,
   leading,
+  leadingAction,
   value,
   to,
   onOpen,
@@ -94,6 +98,7 @@ export function ItemRow({
   pinned = false,
   onPage = false,
   select,
+  editing = false,
   className,
   ...data
 }: {
@@ -108,6 +113,8 @@ export function ItemRow({
   badges?: ReactNode;
   /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12` (keeps the row at 56 px), a progress photo 48 x 64. */
   leading?: ReactNode;
+  /** A control before the link or button (48 px at most), instead of `leading`. */
+  leadingAction?: ReactNode;
   value?: ItemValue;
   /** Opens a page: the row up to `trailing` is the link. */
   to?: LinkProps;
@@ -155,6 +162,8 @@ export function ItemRow({
   onPage?: boolean;
   /** A selection mode: while `active` the row toggles `checked` instead of opening. */
   select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
+  /** The row's text is being changed in the field of the page (`EntryComposer`). */
+  editing?: boolean;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
   const interactive = Boolean(to || onOpen);
@@ -166,7 +175,7 @@ export function ItemRow({
   const onRowClick = sel
     ? (e: MouseEvent) => {
         // The checkbox toggles itself; a `trailing` action does its own thing.
-        if (!(e.target as Element).closest('[role="checkbox"], [data-row-trailing]'))
+        if (!(e.target as Element).closest('[role="checkbox"], [data-row-trailing], [data-row-leading]'))
           sel.onCheck(!sel.checked);
       }
     : undefined;
@@ -241,13 +250,23 @@ export function ItemRow({
     </span>
   );
   // Before an action the link or button keeps 8 px, like a plain row (`pr-2`): the title gets the room.
-  const openClass = cn('min-w-0 flex-1', (trailing || reserved) && 'pr-2', check && 'pl-3');
-  const lead = check && <span className="flex shrink-0 items-center pl-4">{check}</span>;
+  const openClass = cn(
+    'min-w-0 flex-1',
+    (trailing || reserved) && 'pr-2',
+    (check || leadingAction) && 'pl-3',
+  );
+  const lead = (check || leadingAction) && (
+    <span className="flex shrink-0 items-center gap-3 pl-4">
+      {check}
+      {leadingAction && <span data-row-leading="">{leadingAction}</span>}
+    </span>
+  );
   const wrapClass = cn(
     'flex items-stretch',
     trailing && 'pr-2',
     selecting && 'cursor-pointer',
     marked && 'bg-accent',
+    editing && editingClass,
     className,
   );
   let row: ReactNode;
@@ -359,12 +378,15 @@ export function ItemRow({
 /**
  * The list around `ItemRow`s: borderless, a hairline between rows. `onPage` for a list on the page
  * ground (edge to edge; as the first thing of the page it starts at the head's line, `Page` drops its top
- * space for it), `empty` the grey line while there are no rows, `more` a footer row that
- * loads or shows more ("Ältere laden").
+ * space for it), `lines="all"` a hairline under every row, the last one too, for lists that follow each other on
+ * the page ground: what stands before the list (`RecordTitle onList`, `SectionToggle onPage`, the page head) brings the
+ * line above its first row, so no two lines ever stand side by side. `empty` the grey line
+ * while there are no rows, `more` a footer row that loads or shows more ("Ältere laden").
  */
 export function ItemList({
   label,
   onPage = false,
+  lines = 'between',
   empty,
   more,
   className,
@@ -375,6 +397,7 @@ export function ItemList({
   /** The accessible name of the list. */
   label?: string;
   onPage?: boolean;
+  lines?: 'between' | 'all';
   /** Shown (`EmptyState compact`) while there are no rows. */
   empty?: string;
   more?: { label: string; onClick: () => void };
@@ -388,7 +411,13 @@ export function ItemList({
   return (
     <div className={cn(onPage && '-mx-4', className)} data-flush-list={onPage && hasRows ? '' : undefined}>
       {hasRows ? (
-        <ul ref={listRef} role="list" className="divide-y divide-border/70" aria-label={label} {...data}>
+        <ul
+          ref={listRef}
+          role="list"
+          className={lines === 'all' ? '*:border-b *:border-border/70' : 'divide-y divide-border/70'}
+          aria-label={label}
+          {...data}
+        >
           {children}
         </ul>
       ) : (

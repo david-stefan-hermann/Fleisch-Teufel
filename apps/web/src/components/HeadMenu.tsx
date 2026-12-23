@@ -3,6 +3,8 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { NameDialog } from '@/components/NameDialog';
 import {
   IconAdd,
+  IconAi,
+  IconArrange,
   IconCopy,
   IconDelete,
   IconEdit,
@@ -32,7 +34,8 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 /**
  * The kinds of a head menu in their one order (plan 2026-12-koepfe-ein-menue, H1): whatever order a caller
  * passes, the menu shows them like this, the destructive ones last after a separator. `restore` brings back
- * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in.
+ * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in. `ai`
+ * lets Claude work on the content, `arrange` groups or moves what is chosen.
  */
 export const HEAD_MENU_ORDER = [
   'add',
@@ -44,6 +47,8 @@ export const HEAD_MENU_ORDER = [
   'copy',
   'save',
   'pin',
+  'ai',
+  'arrange',
   'view',
   'destructive',
 ] as const;
@@ -59,6 +64,8 @@ const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
   edit: IconEdit,
   copy: IconCopy,
   save: IconSaveForReuse,
+  ai: IconAi,
+  arrange: IconArrange,
   destructive: IconDelete,
 };
 
@@ -76,6 +83,8 @@ interface ActionItem {
   icon?: IconType;
   /** Waits for something (save without an ingredient); a kind the place lacks is left out instead. */
   disabled?: boolean;
+  /** One word under the label that says why the item waits ("Offline"), else nothing. */
+  note?: string;
   /** Acts at once; the caller writes and toasts (copy `notifyCopied`, delete `notify.undo`). With `link`: runs
    *  as the link's click, before it navigates (the camera warm up of "Essen eintragen"). */
   onSelect?: () => unknown;
@@ -216,7 +225,15 @@ export function HeadMenu({
           else if (act) void run(async () => void (await act()));
         }}
       >
-        {Icon && <Icon aria-hidden />} {item.label}
+        {Icon && <Icon aria-hidden />}{' '}
+        {item.note ? (
+          <span className="min-w-0">
+            <span className="block">{item.label}</span>
+            <span className="block text-xs text-muted-foreground">{item.note}</span>
+          </span>
+        ) : (
+          item.label
+        )}
       </DropdownMenuItem>
     );
   };

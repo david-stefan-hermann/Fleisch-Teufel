@@ -19,6 +19,14 @@ training search (`/exercise`) are "Eintragen", the food search "Suchen", a searc
 training "Zutat hinzufügen" / "Aktivität hinzufügen"; the record page's name stands on the page ground above the
 first card (`RecordTitle`), never in the head and never with a day line above it
 
+### A page with a text field in its footer
+
+`Page followKeyboard` with an `EntryComposer` as `footer`: head and footer stay at the edges of the visible area while the
+iOS keyboard is open (`--kb-top`, `--kb-bottom`, `--kb-height` from `useVisualViewport`: they count only while a text
+field has the focus and until the keyboard is gone, so a value iOS leaves behind moves nothing), the page scrolls as
+always and the list ends at the footer without a gap. Only such a page sets it (`e2e/composer-keyboard.spec.ts`,
+`e2e/keyboard.ts` plays the keyboard)
+
 ### A card
 
 `Section` (`title`, `subtitle` a grey figure behind the title ("75 Min.", "3 Fotos"), `meta` grey figures and
@@ -103,17 +111,24 @@ closes it and nothing else (the click of that tap does not reach the row below, 
 ### Two or more actions in a head (page head, card head)
 
 `HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: add, yesterday,
-paste, restore, refresh, edit, copy, save, pin, view, then a separator and the red destructive item last), one icon
+paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
 per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
 `ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
 items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule
-(`saveItems`, row "Saving for reuse"), `group` puts a labelled part after the plain items behind a separator (the
+(`saveItems`, row "Saving for reuse"), `note` one word under the label that says why an item waits
+("Offline"), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
 clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
 disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
 toasts stay with the callers. `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
 action stays an icon, from two on they go into `HeadMenu`; status signs and values (`SyncIndicator`,
 `BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) carry `data-head-indicator` and stand visible left
 of it (lint `design/one-head-action`, `headActionViolations`)
+
+### The X that ends a selection
+
+`SelectionClose` (`components/SelectionClose.tsx`) last in `Page actions`, right of the `HeadMenu` with the actions of the
+selection: it ends a state and does not count as an action (`data-head-indicator`). The state is `useSelection`
+(`hooks/useSelection.ts`: `active`, `chosen`, `start`, `end`, `toggle(ids, on)`), the rows `ItemRow select`
 
 ### Saving for reuse
 
@@ -140,7 +155,7 @@ editor's "Rezept" card
 `RecordTitle` (`components/RecordTitle.tsx`: on the page ground above the first card, name 20 px that wraps to as
 many lines as it needs, never a marquee; a grey line under it with `detail` (a brand, the day of a diary meal),
 source badge, group); a name renamed by a tap is `NameTitle`, another target there an `InlineTarget inTitle` as
-`name`
+`name`; `onList` above a list on the page ground: edge to edge with the line of the first row
 
 ### Numbered steps of a setup (shortcut, Android webhook)
 

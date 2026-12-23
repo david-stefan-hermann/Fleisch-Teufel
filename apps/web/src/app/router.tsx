@@ -429,10 +429,14 @@ export const routes = {
     ...r('/about'),
     component: lazyRouteComponent(() => import('@/features/more/AboutPage'), 'AboutPage'),
   }),
-  // The design gallery: not linked from the app, opened by its address.
+  // The design gallery and its page with the entry field: not linked from the app, opened by their address.
   design: createRoute({
     ...r('/design'),
     component: lazyRouteComponent(() => import('@/features/design/DesignPage'), 'DesignPage'),
+  }),
+  designComposer: createRoute({
+    ...r('/design/composer'),
+    component: lazyRouteComponent(() => import('@/features/design/ComposerPage'), 'ComposerPage'),
   }),
 };
 
