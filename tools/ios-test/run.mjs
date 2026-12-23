@@ -349,7 +349,8 @@ async function installToHomeScreen() {
   await sleep(2000);
   await picture('home-screen');
 }
-const ICON = /^Fleisch-Teufel$/;
+// iOS drops the hyphen of the name.
+const ICON = /^Fleisch.Teufel$/;
 async function openFromHomeScreen() {
   await device.mobile('pressButton', { name: 'home' });
   await sleep(1500);
