@@ -531,7 +531,7 @@ async function installToHomeScreen() {
   mkdirSync(folder, { recursive: true });
   const press = async (pattern, name) => {
     // Twice at the same place: a sheet still slides.
-    let found = await device.find(pattern);
+    let found = await device.find(pattern, { timeout: 45_000 });
     for (let i = 0; found && i < 10; i++) {
       await sleep(500);
       const again = await device.find(pattern);
@@ -553,10 +553,11 @@ async function installToHomeScreen() {
   await press(/^(teilen|share|ShareButton)$/i, 'share');
   writeFileSync(join(folder, 'share.xml'), (await device.elements()).xml);
   // The other actions are behind the last round button.
-  if (!(await device.find(HOME, { timeout: 1500 })))
+  if (!(await device.find(HOME, { timeout: 4000 })))
     await press(/^(mehr(\s+anzeigen)?|(view\s+)?more)$/i, 'share-all');
   writeFileSync(join(folder, 'share-all.xml'), (await device.elements()).xml);
-  for (let i = 0; i < 3 && !((await device.find(HOME, { timeout: 1000 }))?.y < 800); i++) {
+  // What another process draws appears late.
+  for (let i = 0; i < 3 && !((await device.find(HOME, { timeout: 15_000 }))?.y < 800); i++) {
     await device.drag({ x: 200, y: 700 }, { x: 200, y: 400 });
     await sleep(1500);
   }
@@ -625,7 +626,14 @@ try {
 
   try {
     await openList();
-    await installToHomeScreen();
+    await installToHomeScreen().catch(async (e) => {
+      console.log('second way to the home screen:', e.message);
+      await device.mobile('terminateApp', { bundleId: 'com.apple.mobilesafari' });
+      await simctl('openurl', UDID, `${ORIGIN}${list}`);
+      await sleep(8000);
+      await until(`!!probe.field()`, 60_000);
+      await installToHomeScreen();
+    });
     state.standalone = true;
     await openFromHomeScreen();
     await picture('opened');
