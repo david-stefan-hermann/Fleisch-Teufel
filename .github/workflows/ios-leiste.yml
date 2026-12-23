@@ -53,8 +53,8 @@ jobs:
         run: |
           npm install --global --no-audit --no-fund appium@4.1.0
           appium driver install --source=npm appium-xcuitest-driver@13.12.0
-          appium driver run xcuitest download-wda-sim -- --outdir="$RUNNER_TEMP/wda"
-          echo "WDA=$(find "$RUNNER_TEMP/wda" -name '*.app' -maxdepth 3 | head -1)" >> "$GITHUB_ENV"
+          appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$RUNNER_TEMP/wda"
+          echo "WDA=$(find "$RUNNER_TEMP/wda" -maxdepth 4 -name "*.app" | head -1)" >> "$GITHUB_ENV"
       - name: Variants
         timeout-minutes: 35
         run: |
