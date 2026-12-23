@@ -13,7 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On Linux: on the Mac's file system `ForecastChart.tsx` and `forecastChart.ts` are one name.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.tested.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: ref
+        run: echo "ref=$(head -1 tools/ios-test/ref)" >> "$GITHUB_OUTPUT"
+      - id: tested
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ft/web build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: apps/web/dist
+          retention-days: 1
+
   simulator:
+    needs: web
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -25,14 +56,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - id: ref
-        run: echo "ref=$(head -1 tools/ios-test/ref)" >> "$GITHUB_OUTPUT"
       # The tested state, apart from the test itself: any branch, also one without these files.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: ${{ needs.web.outputs.commit }}
           path: app
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: web
       - name: Boot the iPhone
         run: |
           udid=$(xcrun simctl create ft-test "$DEVICE" "iOS$IOS")
@@ -54,13 +87,12 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - name: Build the app
+      - name: Install the server
         working-directory: app
         run: |
           # The lockfile knows the macOS PostgreSQL, only its install script is not allowed yet.
           sed -i '' "s|^  '@embedded-postgres/linux-x64': true|&\n  '@embedded-postgres/darwin-arm64': true|" pnpm-workspace.yaml
           pnpm install --frozen-lockfile
-          pnpm --filter @ft/web build
       - name: Install Appium
         run: |
           npm install --global --no-audit --no-fund appium@4.1.0
@@ -74,7 +106,7 @@ jobs:
           DEV_DB_PORT: '54399'
           DEV_DB_DIR: ${{ runner.temp }}/ft-db/db
           DEV_DB_FRESH: '1'
-          WEB_DIST: ${{ github.workspace }}/app/apps/web/dist
+          WEB_DIST: ${{ github.workspace }}/web
           ALLOW_REGISTRATION: 'true'
           AI_ENABLED: 'false'
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54399/fleisch_teufel
@@ -88,7 +120,7 @@ jobs:
       - name: Scenarios
         timeout-minutes: 25
         run: node tools/ios-test/run.mjs
-      - if: always()
+      - if: success() || failure()
         run: cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v7
