@@ -14,6 +14,10 @@ export function serve({ port, target }) {
   /** Set by `run.mjs`: only pages of this kind (Safari or home screen app) get code. */
   const state = { standalone: false, port };
 
+  function give(res, { call, code }) {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ call, code }));
+  }
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/__probe.js') {
@@ -25,6 +29,9 @@ export function serve({ port, target }) {
         return setTimeout(() => res.writeHead(204).end(), 1000);
       }
       const poll = { res, id: url.searchParams.get('id') };
+      // A page does one thing after the other: asking again, it never got the last call.
+      const lost = [...calls.values()].find((open) => open.client === poll.id);
+      if (lost) return give(res, lost);
       waiting?.res.writeHead(204).end();
       waiting = poll;
       res.on('close', () => {
@@ -90,12 +97,12 @@ export function serve({ port, target }) {
       await new Promise((r) => setTimeout(r, 20));
     }
     const call = nextCall++;
-    const { res } = waiting;
+    const { res, id } = waiting;
     waiting = null;
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ call, code }));
     return new Promise((resolve, reject) => {
-      calls.set(call, { resolve, reject });
+      const open = { call, code, client: id, resolve, reject };
+      calls.set(call, open);
+      give(res, open);
       setTimeout(() => {
         if (calls.delete(call)) reject(new Error(`the page did not finish: ${code.slice(0, 80)}`));
       }, timeout);

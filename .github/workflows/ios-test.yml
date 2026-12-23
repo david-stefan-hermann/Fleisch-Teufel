@@ -70,15 +70,14 @@ jobs:
         run: |
           udid=$(xcrun simctl create ft-test "$DEVICE" "iOS$IOS")
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          # Before the first boot, which takes minutes: no second one for the language.
-          prefs="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences"
-          mkdir -p "$prefs"
-          defaults write "$prefs/.GlobalPreferences" AppleLanguages -array de-DE
-          defaults write "$prefs/.GlobalPreferences" AppleLocale de_DE
-          defaults write "$prefs/.GlobalPreferences" AppleKeyboards -array 'de_DE@sw=QWERTZ;hw=Automatic'
-          # No introduction over the keys of the first keyboard.
-          defaults write "$prefs/com.apple.keyboard.preferences" DidShowContinuousPathIntroduction -bool true
           xcrun simctl boot "$udid"
+          # For every app started from now on; a second boot takes minutes.
+          prefs() { xcrun simctl spawn "$udid" defaults write "$@"; }
+          prefs -g AppleLanguages -array de-DE
+          prefs -g AppleLocale de_DE
+          prefs -g AppleKeyboards -array 'de_DE@sw=QWERTZ;hw=Automatic'
+          # No introduction over the keys of the first keyboard.
+          prefs com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: app/package.json

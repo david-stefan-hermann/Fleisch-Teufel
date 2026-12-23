@@ -38,9 +38,9 @@ const until = async (code, timeout = 15_000) => {
   }
 };
 const step = (name) => steps.push({ t: Date.now(), name });
-const picture = (name) => {
+const picture = async (name) => {
   step(`picture ${name}`);
-  device.screenshot(join(folder, `${name}.png`));
+  await device.screenshot(join(folder, `${name}.png`));
 };
 async function where(code) {
   await until(`!!(${code})`);
@@ -100,10 +100,10 @@ const TEXT_MENU =
 const SCENARIOS = {
   /** 1: the head while the keyboard opens and closes, at the top and in the middle of the list. */
   async 'focus-field'(note) {
-    picture('before');
+    await picture('before');
     await tap('probe.field()');
     await sleep(2000);
-    picture('open');
+    await picture('open');
     note('keyboard open', await keyboardOpen());
     await page('document.activeElement.blur()');
     await sleep(1500);
@@ -112,7 +112,7 @@ const SCENARIOS = {
     step('scrolled to 400');
     await tap('probe.field()');
     await sleep(2000);
-    picture('open-scrolled');
+    await picture('open-scrolled');
   },
   /** 2: a long text, the app in the background and back. */
   async background(note) {
@@ -120,7 +120,7 @@ const SCENARIOS = {
     await sleep(1200);
     await type('brot und butter und milch und eier und wurst');
     await sleep(500);
-    picture('typed');
+    await picture('typed');
     const look = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value, selectionStart, scrollTop, clientHeight, focused: document.activeElement === probe.field() }))(probe.field())`;
     note('before', await page(look));
     step('home');
@@ -129,11 +129,11 @@ const SCENARIOS = {
     await reopen();
     step('back');
     await sleep(2500);
-    picture('back');
+    await picture('back');
     note('after', await page(look));
     await tap('probe.field()');
     await sleep(1200);
-    picture('tapped-again');
+    await picture('tapped-again');
     note('after a tap', await page(look));
     await page(`probe.fill('')`);
   },
@@ -146,7 +146,7 @@ const SCENARIOS = {
       await type('\n');
       await sleep(900);
     }
-    picture('typed');
+    await picture('typed');
     note('keyboard open', await keyboardOpen());
     const middle = onScreen(await page('({ x: innerWidth / 2, y: visualViewport.height / 2 })'));
     for (const by of [150, 150, -150, -150, -150]) {
@@ -154,7 +154,7 @@ const SCENARIOS = {
       await device.drag({ x: middle.x, y: middle.y - by / 2 }, { x: middle.x, y: middle.y + by / 2 }, 250);
       await sleep(900);
     }
-    picture('scrolled');
+    await picture('scrolled');
     note('keyboard still open', await keyboardOpen());
   },
   /** 4: an entry in the middle changed, cancelled, changed again and sent. */
@@ -170,11 +170,11 @@ const SCENARIOS = {
     await tap(row('Artikel 12'));
     await sleep(1500);
     await at('row while changing');
-    picture('changing');
+    await picture('changing');
     await tap(named('Bearbeiten abbrechen'));
     await sleep(1500);
     await at('row after cancel');
-    picture('cancelled');
+    await picture('cancelled');
     await tap(row('Artikel 12'));
     await sleep(1200);
     await at('row while changing again');
@@ -182,7 +182,7 @@ const SCENARIOS = {
     await type('\n');
     await sleep(1500);
     await at('row after sending');
-    picture('sent');
+    await picture('sent');
   },
   /** 5: a row held until the selection starts. */
   async 'hold-row'(note) {
@@ -193,12 +193,12 @@ const SCENARIOS = {
       step(`hold ${ms}`);
       await device.hold(p, ms);
       await sleep(150);
-      picture(`held-${ms}`);
+      await picture(`held-${ms}`);
       await sleep(1000);
       note(`text menu after ${ms} ms`, await nativeWords(TEXT_MENU));
       note(`marked text after ${ms} ms`, await page('String(getSelection())'));
       note(`selecting after ${ms} ms`, await page(`!!${named('Aktionen für die Auswahl')}`));
-      picture(`held-${ms}-later`);
+      await picture(`held-${ms}-later`);
       await openList();
     }
   },
@@ -214,10 +214,10 @@ const SCENARIOS = {
     await sleep(500);
     await tap(named('Gruppieren'));
     await sleep(700);
-    picture('dialog');
+    await picture('dialog');
     await tap(named('Neue Gruppe'));
     await sleep(2000);
-    picture('naming');
+    await picture('naming');
     note('keyboard open', await keyboardOpen());
     note('focus', await page('document.activeElement.tagName'));
   },
@@ -225,7 +225,7 @@ const SCENARIOS = {
   async 'keyboard-bar'(note) {
     await tap('probe.field()');
     await sleep(2000);
-    picture('bar');
+    await picture('bar');
     note('contacts or passwords', await nativeWords(/passw|kontakt|contact|autofill|automatisch ausf/i));
   },
 };
@@ -247,7 +247,7 @@ async function runScenario(mode, name, scenario) {
   } catch (e) {
     failure = e.message;
     try {
-      picture('failed');
+      await picture('failed');
       writeFileSync(join(folder, 'failed.xml'), (await device.elements()).xml);
     } catch {
       /* the screen is gone as well */
@@ -312,13 +312,13 @@ async function installToHomeScreen() {
   const press = async (pattern, name) => {
     const found = await device.find(pattern);
     if (!found) {
-      picture(`missing-${name}`);
+      await picture(`missing-${name}`);
       writeFileSync(join(folder, `missing-${name}.xml`), (await device.elements()).xml);
       throw new Error(`no "${name}" in Safari`);
     }
     await device.tap(found);
     await sleep(1500);
-    picture(name);
+    await picture(name);
   };
   if (!(await device.find(/^(teilen|share|ShareButton)$/i, { timeout: 2000 })))
     await press(/^(mehr|more|MoreMenuButton|seitenmenü|page menu)$/i, 'more');
@@ -332,7 +332,7 @@ async function installToHomeScreen() {
   await press(/zum home-bildschirm|add to home screen/i, 'add-to-home-screen');
   await press(/^(hinzufügen|add)$/i, 'add');
   await sleep(2000);
-  picture('home-screen');
+  await picture('home-screen');
 }
 const ICON = /^Fleisch-Teufel$/;
 async function openFromHomeScreen() {
@@ -364,7 +364,7 @@ try {
     `## ${device.capabilities['appium:deviceName'] ?? device.capabilities.deviceName ?? 'iPhone'}, iOS ${device.capabilities['appium:platformVersion'] ?? device.capabilities.platformVersion ?? '?'}\n`,
   );
   if (!registered.ok) throw new Error(`register: ${registered.status}`);
-  simctl('openurl', UDID, `${ORIGIN}/login`);
+  await simctl('openurl', UDID, `${ORIGIN}/login`);
   await prepare();
   await page(`${named('Neue Liste')}.click()`);
   await until('!!probe.field()');
@@ -376,7 +376,11 @@ try {
   await until(`!!${row('Artikel 24')}`);
   list = await page('location.pathname');
   await sleep(1000);
-  picture('list');
+  // Safari's bubble about its new menu takes the first touch.
+  const bubble = await device.find(/^(close|schließen)$/i, { timeout: 5000 });
+  if (bubble) await device.tap(bubble);
+  await sleep(1000);
+  await picture('list');
   await calibrate();
   for (const [name, scenario] of chosen) ok = (await runScenario('safari', name, scenario)) && ok;
 
@@ -385,7 +389,7 @@ try {
     await installToHomeScreen();
     state.standalone = true;
     await openFromHomeScreen();
-    picture('opened');
+    await picture('opened');
     await prepare();
     await until(`!!document.querySelector('a[href="${list}"]')`, 30_000);
     await openList();
@@ -396,14 +400,14 @@ try {
   } catch (e) {
     ok = false;
     say(`\n### Home screen app: not opened\n\n- ${e.message}`);
-    picture('failed');
+    await picture('failed');
     writeFileSync(join(folder, 'failed.xml'), (await device.elements()).xml);
   }
 } catch (e) {
   ok = false;
   say(`\nStopped: ${e.message}`);
   folder = OUT;
-  picture('failed');
+  await picture('failed');
 } finally {
   writeFileSync(join(OUT, 'summary.md'), `${summary.join('\n')}\n`);
   await device.close().catch(() => {});

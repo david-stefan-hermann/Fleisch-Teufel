@@ -1,5 +1,6 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 
 const APPIUM = 'http://127.0.0.1:4723';
 
@@ -77,7 +78,8 @@ export async function openDevice({ udid, wda }) {
     });
     return { xml, found };
   }
-  const simctl = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8', stdio: 'pipe' });
+  /** Never the blocking kind: the page waits for `serve.mjs` meanwhile. */
+  const simctl = (...args) => promisify(execFile)('xcrun', ['simctl', ...args], { timeout: 60_000 });
 
   return {
     capabilities,
