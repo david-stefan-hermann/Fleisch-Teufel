@@ -304,6 +304,24 @@ const SCENARIOS = {
     await sleep(1200);
     await away('back-without-keyboard');
   },
+  /** Closed and opened again in quick succession: iOS 27 then sometimes reports the keyboard without its bar. */
+  async reopen(note) {
+    const seen = [];
+    for (let i = 0; i < 12; i++) {
+      await openKeyboard();
+      await sleep(700);
+      const place = await page(PLACE);
+      seen.push(`${place.visible}/${place.root}`);
+      if (place.visible !== place.root || i === 11) await picture(`round-${i}`);
+      if (i % 2) await page('document.activeElement.blur()');
+      else {
+        const p = await where('probe.field()');
+        await device.drag(p, { x: p.x, y: p.y + 110 }, 200);
+      }
+      await sleep(i * 100);
+    }
+    note('visible part/page', seen);
+  },
   /** The field itself held while the keyboard is closed: the system's own focus. */
   async 'hold-field'(note) {
     await toList(300);
