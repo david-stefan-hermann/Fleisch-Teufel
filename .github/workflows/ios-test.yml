@@ -97,8 +97,8 @@ jobs:
         run: |
           npm install --global --no-audit --no-fund appium@4.1.0
           appium driver install --source=npm appium-xcuitest-driver@13.12.0
-          appium driver run xcuitest download-wda-sim -- --outdir="$RUNNER_TEMP/wda"
-          echo "WDA=$(find "$RUNNER_TEMP/wda" -name '*.app' -maxdepth 3 | head -1)" >> "$GITHUB_ENV"
+          appium driver run xcuitest download-wda -- --kind=sim --platform=iOS --outdir="$RUNNER_TEMP/wda"
+          echo "WDA=$(find "$RUNNER_TEMP/wda" -name '*.app'  | head -1)" >> "$GITHUB_ENV"
       - name: Start the server and Appium
         working-directory: app
         env:
@@ -120,7 +120,7 @@ jobs:
       - name: Scenarios
         timeout-minutes: 25
         run: node tools/ios-test/run.mjs
-      - if: success() || failure()
+      - if: hashFiles('ios-results/summary.md') != ''
         run: cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v7

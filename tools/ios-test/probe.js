@@ -15,7 +15,7 @@
 
   function sample() {
     const vv = window.visualViewport;
-    const field = document.querySelector('[data-page-footer] textarea');
+    const field = document.querySelector('[data-composer-field], [data-page-footer] textarea');
     const head = box('[data-page-head]');
     const foot = box('[data-page-footer]');
     const now = {
@@ -88,7 +88,7 @@
     },
     row: (text) =>
       [...document.querySelectorAll('[data-entry]')].find((el) => el.textContent.includes(text)) ?? null,
-    field: () => document.querySelector('[data-page-footer] textarea'),
+    field: () => document.querySelector('[data-composer-field], [data-page-footer] textarea'),
     /** Centre of an element, from the top left corner of the visible part. */
     at(el) {
       if (!el) return null;
