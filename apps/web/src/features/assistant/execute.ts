@@ -19,6 +19,7 @@ import {
   type ISODate,
   type Intensity,
 } from '@ft/shared';
+import { currentMeals } from '@/db/currentFood';
 import type { AppliedOp, UndoStep, UserDb } from '@/db/dexie';
 import {
   mealIdOf,
@@ -270,6 +271,9 @@ export async function applyOps(
       // Moving reads the day's meals (their names come from the settings).
       db.settings,
       db.meals,
+      // The foods of a saved meal as they are now (`currentMeals`).
+      db.customFoods,
+      db.foodCache,
       db.exerciseEntries,
       db.exerciseTemplates,
       db.weightEntries,
@@ -331,11 +335,12 @@ export async function applyOps(
             break;
           }
           case 'logSavedMeal': {
-            const meal = await db.meals.get(op.mealId);
-            if (!meal || meal.deleted) {
+            const stored = await db.meals.get(op.mealId);
+            if (!stored || stored.deleted) {
               result.skipped++;
               break;
             }
+            const meal = (await currentMeals(db, [stored]))[0]!;
             const to = resolve(op);
             const ids = await logItems(db, meal.items, to.target, {
               mealId: meal.id,

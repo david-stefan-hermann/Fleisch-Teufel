@@ -43,6 +43,7 @@ import {
   type MealDraftPhoto,
 } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
+import { currentItems } from '@/db/currentFood';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useToday } from '@/hooks/data';
@@ -65,7 +66,11 @@ import { MealItemCard, scaleItems } from './IngredientCard';
  */
 export function MealEditor({ meal, fromLog = false }: { meal: Meal; fromLog?: boolean }) {
   const db = useDb();
-  const draft = useLiveQuery(() => readMealDraft(db, meal.id), [db, meal.id]);
+  // The stored draft copied its foods when it was written: they come as they are now, like the meal's.
+  const draft = useLiveQuery(async () => {
+    const stored = await readMealDraft(db, meal.id);
+    return stored && { ...stored, items: await currentItems(db, stored.items) };
+  }, [db, meal.id]);
   const photo = useLiveQuery(() => readMealDraftPhoto(db, meal.id), [db, meal.id]);
   // The meal changed since the draft started (another device). A draft that does not differ from the
   // new meal is just old and dropped; one with changes gets the conflict banner in the form.

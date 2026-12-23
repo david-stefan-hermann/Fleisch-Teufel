@@ -31,6 +31,7 @@ import {
   suggestQuery,
 } from '@ft/shared';
 import { per100Amount, type FoodAmount } from '@/db/clipboard';
+import { currentFoods, mealWithCurrentFoods, withCurrentFood } from '@/db/currentFood';
 import type { CachedFood, UserDb } from '@/db/dexie';
 import { pinKey } from '@/db/pins';
 import { endpoints, OfflineError, ApiError, TimeoutError } from '@/lib/api';
@@ -152,7 +153,11 @@ function ownIndexes(foods: Food[], meals: Meal[]) {
         `${f.id}:${f.name}:${f.brand ?? ''}:${f.unit}:${Object.entries(f.nutrients).join('/')}:${f.portions.map((p) => `${p.label}=${p.grams}`).join('/')}`,
     ),
     '|',
-    ...meals.map((m) => `${m.id}:${m.updatedAt}`),
+    // The ingredients as their foods are now: they change without the meal.
+    ...meals.map(
+      (m) =>
+        `${m.id}:${m.updatedAt}:${m.items.map((i) => `${i.name}=${get(i.nutrients, N.kcal)}`).join('/')}`,
+    ),
   ].join(',');
   if (ownCache?.sig !== sig) {
     ownCache = {
@@ -193,9 +198,10 @@ export async function searchLocal(
   ]);
   // An own copy of a database product ("Werte korrigieren", same barcode) replaces it in the results.
   const corrected = ownBarcodes(custom);
+  const known = new Map([...custom, ...cached].map((f) => [f.id, f]));
   const own = ownIndexes(
     [...custom.map(customToFood), ...cached.filter((f) => !shadowedByOwn(f, corrected))],
-    meals,
+    meals.map((m) => mealWithCurrentFoods(m, known)),
   );
   const { pins } = opts;
   const used = (f: Food) => usageBoost(usage, f.id) + pinBoost(pins, 'food', f.id);
@@ -430,10 +436,12 @@ export async function userPortions(db: UserDb, foodId: string): Promise<(Portion
   return latestPortions(list).map((p) => ({ id: p.id, label: p.label, grams: p.grams }));
 }
 
+/** A food of the history: `name`, `brand` and `last` with the food as it is now (`withCurrentFood`). */
 export interface RecentFood {
   foodId: string;
   name: string;
   brand: string | null;
+  /** The last logging: its amount, with the values of now. */
   last: FoodEntry;
   count: number;
 }
@@ -456,7 +464,8 @@ export type MealUsage = Map<string, { count: number; lastLoggedAt: number }>;
  * "Kürzlich" (most recent first) and "Häufig" (most logged in the last 90 days), derived from
  * the diary so they sync across devices for free. `usage` covers every food of that period (also
  * those logged once) and feeds the search ranking; `mealUsage` counts the groups logged from each saved
- * meal (the order among pinned meals).
+ * meal (the order among pinned meals). The foods come with their name, brand and values of now, not the
+ * copies in the entries (`db/currentFood.ts`).
  */
 export async function recentAndFrequent(
   db: UserDb,
@@ -478,7 +487,11 @@ export async function recentAndFrequent(
       if (e.loggedAt > r.last.loggedAt) r.last = e;
     }
   }
-  const all = [...byFood.values()];
+  const foods = await currentFoods(db, byFood.keys());
+  const all = [...byFood.values()].map((r): RecentFood => {
+    const last = withCurrentFood(r.last, foods);
+    return { ...r, name: last.name, brand: last.brand, last };
+  });
   const usage: FoodUsage = new Map(
     all.map((r) => [r.foodId, { count: r.count, lastLoggedAt: r.last.loggedAt, last: r.last }]),
   );

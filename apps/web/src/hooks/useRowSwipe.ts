@@ -66,7 +66,7 @@ export interface TrainingRowValues {
  * and pins the same way and says it with the same toasts (`notifyCopied`, the toasts of `usePinAction`).
  *
  * - `food(food, amount)`: a food at the row's amount (a BLS food gets its full nutrients afterwards).
- * - `recent(r)`: a food of the history ("Häufig", "Kürzlich"), copied as it was last logged.
+ * - `recent(r)`: a food of the history ("Häufig", "Kürzlich") at its last amount, with its values of now.
  * - `meal(meal)`: a saved meal at 1× as a group with its photo.
  * - `item(item, entryId?)`: an ingredient as it is; an estimate pins by saving an own food first (with
  *   `entryId`, the diary group editor, that entry is attached to it).

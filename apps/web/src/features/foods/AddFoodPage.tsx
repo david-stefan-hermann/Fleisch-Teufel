@@ -27,6 +27,7 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
 import { foodItem } from '@/db/clipboard';
+import { currentMeals } from '@/db/currentFood';
 import type { UserDb } from '@/db/dexie';
 import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
@@ -201,7 +202,8 @@ export function AddFoodPage() {
 
   const custom = useLiveQuery(() => db.customFoods.filter((f) => !f.deleted).sortBy('name'), [db]);
   const meals = useLiveQuery(
-    () => db.meals.filter((m) => !m.deleted && m.id !== ownMealId).sortBy('name'),
+    async () =>
+      currentMeals(db, await db.meals.filter((m) => !m.deleted && m.id !== ownMealId).sortBy('name')),
     [db, ownMealId],
   );
 
