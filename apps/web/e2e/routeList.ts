@@ -63,6 +63,11 @@ export const ROUTES: RouteCase[] = [
   },
   { name: 'add', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1` },
   { name: 'add-search', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1&q=Apfel` },
+  {
+    name: 'add-shopping',
+    pattern: '/add',
+    url: (s) => `/add?date=${s.today}&meal=0&into=shopping:${s.shoppingListId}`,
+  },
   { name: 'food-own', pattern: '/food/$foodId', url: (s) => `/food/${s.ownFoodId}?date=${s.today}&meal=1` },
   { name: 'food-bls', pattern: '/food/$foodId', url: (s) => `/food/${s.blsFoodId}?date=${s.today}&meal=1` },
   { name: 'entry', pattern: '/entry/$entryId', url: (s) => `/entry/${s.entryId}` },
@@ -84,6 +89,7 @@ export const ROUTES: RouteCase[] = [
     url: (s) => `/trainings/${s.templateId}?date=${s.today}`,
   },
   { name: 'shopping-lists', pattern: '/shopping', url: () => '/shopping' },
+  { name: 'shopping-access', pattern: '/shopping/access', url: () => '/shopping/access' },
   { name: 'shopping-list', pattern: '/shopping/$listId', url: (s) => `/shopping/${s.shoppingListId}` },
   {
     name: 'diary-meal',

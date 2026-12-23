@@ -613,7 +613,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
   photo(refs.progressPhotoId, 1, false, day(-2));
   photo('seed-pp-deleted', 2, true, day(-9));
 
-  // Shopping lists: one with entries, a group and a ticked entry, an empty one, a deleted one.
+  // Shopping lists: one with entries, one of them with two photos, a group and a ticked entry, an empty one, a deleted one.
   const list = (id: string, name: string, position: number, deleted = false) =>
     add({ table: 'shoppingLists', data: { id, deleted, name, position, purgedAt: null } });
   list(refs.shoppingListId, 'Wocheneinkauf', 1024);
@@ -637,6 +637,12 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
           position: (i + 1) * 1024,
         },
       }),
+  );
+  ['seed-mp-1', 'seed-mp-2'].forEach((photoId, i) =>
+    add({
+      table: 'shoppingPhotos',
+      data: { id: `seed-sp-${i}`, deleted: false, itemId: 'seed-si-1', photoId, position: (i + 1) * 1024 },
+    }),
   );
   add({
     table: 'shoppingChecks',

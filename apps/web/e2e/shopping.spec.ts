@@ -1,6 +1,24 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { drag, lift, middle } from './finger';
 import { expectAtEdges, fakeKeyboard, play, slide, touch } from './keyboard';
+import {
+  checked,
+  choose,
+  circle,
+  doubleLines,
+  entry,
+  expectOrder,
+  field,
+  group,
+  newList,
+  orderOf,
+  register,
+  row,
+  secondDevice,
+  shot,
+  toast,
+  toasts,
+} from './shoppingPage';
 import { animationsDone, smallTargets } from './tapTargets';
 
 /**
@@ -9,101 +27,6 @@ import { animationsDone, smallTargets } from './tapTargets';
  */
 
 test.describe.configure({ mode: 'parallel', timeout: 120_000 });
-
-const PASSWORD = 'e2e-password-123';
-
-async function register(page: Page): Promise<string> {
-  const email = `shopping-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(email);
-  await page.getByLabel('Passwort').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
-  return email;
-}
-
-const field = (page: Page) => page.getByRole('textbox');
-const entry = (page: Page, text: string) =>
-  page.getByRole('button', { name: `„${text}“ ändern`, exact: true });
-const row = (page: Page, text: string) => page.locator('[data-entry]').filter({ hasText: text });
-const circle = (page: Page, text: string) => page.getByRole('checkbox', { name: `„${text}“ erledigt` });
-const checked = (page: Page) => page.getByRole('checkbox', { checked: true, name: /auswählen$/ });
-const toast = (page: Page, text: string) => page.getByText(text, { exact: true });
-const toasts = (page: Page) => page.locator('[data-sonner-toast]');
-
-/** Entries and group heads (as `[Name]`) from top to bottom. */
-const orderOf = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('[data-entry]')]
-      .map((el) => {
-        const name = (el.querySelector('h2, a, button[aria-label$="ändern"]') ?? el).textContent.trim();
-        return { name: el.querySelector('h2') ? `[${name}]` : name, top: el.getBoundingClientRect().top };
-      })
-      .sort((a, b) => a.top - b.top)
-      .map((r) => r.name),
-  );
-const expectOrder = (page: Page, order: string[]) => expect.poll(() => orderOf(page)).toEqual(order);
-
-async function newList(page: Page, texts: string[]) {
-  await page.goto('/shopping');
-  await page.getByRole('button', { name: 'Neue Liste' }).tap();
-  await expect(page.getByText('Noch keine Einträge')).toBeVisible();
-  if (texts.length === 0) return;
-  await field(page).fill(texts.join('\n'));
-  await field(page).press('Enter');
-  await expect(entry(page, texts.at(-1)!)).toBeVisible();
-}
-
-async function choose(page: Page, menu: string, item: string) {
-  await page.getByRole('button', { name: menu, exact: true }).tap();
-  await page.getByRole('menuitem', { name: item, exact: true }).tap();
-  await expect(page.getByRole('menu')).toHaveCount(0);
-}
-
-async function group(page: Page, name: string, texts: string[]) {
-  await choose(page, 'Aktionen für die Liste', 'Auswählen');
-  for (const t of texts) await page.getByRole('checkbox', { name: `„${t}“ auswählen` }).tap();
-  await choose(page, 'Aktionen für die Auswahl', 'Gruppieren');
-  await page.getByRole('dialog').getByRole('button', { name: 'Neue Gruppe' }).tap();
-  await expect(field(page)).toBeFocused();
-  await field(page).fill(name);
-  await field(page).press('Enter');
-  await expect(entry(page, name)).toBeVisible();
-}
-
-/** Drawn lines of the page less than 12 px apart, with their distance (the two of a box around a control do not count). */
-const doubleLines = (page: Page) =>
-  page.evaluate(() => {
-    const lines: number[] = [];
-    const seen = (y: number) => y >= 0 && y <= innerHeight;
-    for (const el of document.querySelectorAll<HTMLElement>(
-      '[data-page-head], [data-page-footer], main *:not(button, button *)',
-    )) {
-      const r = el.getBoundingClientRect();
-      if (r.width < innerWidth * 0.9 || r.height === 0) continue;
-      const s = getComputedStyle(el);
-      if (parseFloat(s.borderTopWidth) > 0 && seen(r.top)) lines.push(r.top);
-      if (parseFloat(s.borderBottomWidth) > 0 && seen(r.bottom)) lines.push(r.bottom - 1);
-    }
-    lines.sort((a, b) => a - b);
-    const [head, foot] = ['[data-page-head]', '[data-page-footer]'].map((q) =>
-      document.querySelector(q)?.getBoundingClientRect(),
-    );
-    // What scrolled under the head or the footer is behind them.
-    const visible = lines.filter((y) => y >= (head?.bottom ?? 0) - 1.5 && y <= (foot?.top ?? 1e6) + 1.5);
-    return visible.flatMap((y, i) => {
-      const gap = i ? y - visible[i - 1]! : 0;
-      return gap > 1.5 && gap < 12 ? [`${gap.toFixed(1)} px at ${y.toFixed(1)}`] : [];
-    });
-  });
-
-async function shot(page: Page, name: string) {
-  await animationsDone(page);
-  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
-}
 
 test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   await register(page);
@@ -433,22 +356,7 @@ test('shopping without a network, then a second device', async ({ page, context,
   await pushed(page, ['Brot', 'Milch', 'Eier', 'Kaffee']);
   await page.getByRole('link', { name: /3.offen/ }).tap();
 
-  const use = test.info().project.use;
-  const other = await browser.newContext({
-    baseURL: use.baseURL,
-    viewport: use.viewport,
-    userAgent: use.userAgent,
-    isMobile: use.isMobile,
-    hasTouch: use.hasTouch,
-    locale: use.locale,
-  });
-  await other.addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  const second = await other.newPage();
-  await second.goto('/login');
-  await second.getByLabel('E-Mail').fill(email);
-  await second.getByLabel('Passwort').fill(PASSWORD);
-  await second.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(second).not.toHaveURL(/login/);
+  const second = await secondDevice(browser, email);
   await second.goto('/shopping');
   await second.getByRole('link', { name: /3.offen · 1.erledigt/ }).tap();
   await expectOrder(second, ['Brot', '[Frühstück]', 'Eier', 'Kaffee', 'Milch']);
@@ -469,5 +377,5 @@ test('shopping without a network, then a second device', async ({ page, context,
     await focus(second);
     for (const p of [page, second]) await expect(circle(p, 'Eier (10)')).toBeChecked({ timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
-  await other.close();
+  await second.context().close();
 });
