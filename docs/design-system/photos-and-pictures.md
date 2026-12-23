@@ -36,12 +36,17 @@ tap opens `PhotoViewerOverlay`, `select` turns taps into a choice with the squar
 
 ### One of several photos big
 
-`PhotoViewerOverlay` (`components/PhotoViewer.tsx`) over the whole screen: the entry's text as title, ⋯ with "Foto
-löschen" (at once, goes on to the next photo, closes with the last), arrows and swiping (44 px, like every swipe),
-"2 von 3"; a tap on anything that is no control closes it. Inside a page of its own (the history on a computer,
-`features/progress/verlauf/Lightbox.tsx`) `PhotoViewer` alone: the photo with its arrows and the arrow keys
+`PhotoViewerOverlay` (`components/PhotoViewer.tsx`) over the dimmed page, without a head, arrows or a menu: a stack of
+cards (`PhotoStack`), the photo in front, its neighbours behind it on the left and right, "2 von 3" under it. Swiping
+(44 px, like every swipe) pulls the front card aside and behind the next; two fingers or a double tap zoom it, zoomed it
+moves under the finger and does not swipe. A tap anywhere closes: the view begins to fade at once, a second tap on the
+photo within that time takes it back and zooms. For the keyboard and screen readers Escape, the arrow keys and three
+buttons that show only with the keyboard's focus. Photos are deleted where they are chosen, not here.
 
-**Never:** a second set of arrows, a trash beside the X (one action per head)
+Inside a page of its own (the history on a computer, `features/progress/verlauf/Lightbox.tsx`) `PhotoViewer`: the photo
+with its arrows and the arrow keys.
+
+**Never:** a wait before the reaction to a tap (to tell it from a double tap), a head or an action over the stack
 
 ### A photo with one or two lines under it (photo days on the progress page, the gallery)
 

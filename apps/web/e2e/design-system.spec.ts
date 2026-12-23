@@ -84,7 +84,7 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
     'Pose hinzufügen',
     // `FullscreenOverlay`: a full-screen layer with its own header, X and footer.
     'Vollbild-Layer öffnen',
-    // Its dark form with a menu in the head (`PhotoViewerOverlay`).
+    // The big photo over the dimmed page (`PhotoViewerOverlay`).
     'Foto 1 groß anzeigen',
   ].map((name) => ({ name, role: 'button' as const, within: '[role=dialog]' })),
   // The "Eintragen" sheet of the tab bar's "+".

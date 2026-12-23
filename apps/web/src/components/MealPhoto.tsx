@@ -120,6 +120,7 @@ export function MealPhoto({
   className,
   placeholder = true,
   icon: Icon = IconFood,
+  onLoad,
 }: {
   photoId?: string | null;
   /** A local blob (e.g. the photo being analysed) instead of a stored photo. */
@@ -131,6 +132,8 @@ export function MealPhoto({
   placeholder?: boolean;
   /** The placeholder's icon while there is no photo (`IconTraining` for a saved training). */
   icon?: IconType;
+  /** The picture is there, with its size (`PhotoStack`). */
+  onLoad?: (img: HTMLImageElement) => void;
 }) {
   const stored = usePhotoBlob(blob ? null : (photoId ?? null));
   const key = blob ? blobKey : (photoId ?? undefined);
@@ -153,6 +156,7 @@ export function MealPhoto({
         alt={alt}
         className={cn('object-cover', className)}
         draggable={false}
+        onLoad={onLoad && ((e) => onLoad(e.currentTarget))}
         onError={() => setFailed({ key, n: failures + 1 })}
       />
     );

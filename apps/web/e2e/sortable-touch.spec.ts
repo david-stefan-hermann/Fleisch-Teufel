@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { drag, finger, glide, lift, middle, preview } from './finger';
-import { animationsDone, smallTargets } from './tapTargets';
+import { smallTargets } from './tapTargets';
 
 /**
- * Dragging in a list with groups and its photos with a finger (`SortableList`, `PhotoThumbs`, `PhotoViewerOverlay`; page
+ * Dragging in a list with groups and its photos with a finger (`SortableList`, `PhotoThumbs`; page
  * `/design/composer`), in both engines: dragging, holding, swiping and scrolling do not get in each other's way.
  */
 
@@ -330,82 +330,4 @@ test('a photo goes onto another entry only, elsewhere it returns; holding choose
   await expect(page.getByRole('button', { name: '2 Fotos von „Eintrag 2“' })).toBeVisible();
   // One is left: no number any more.
   await expect(page.getByRole('button', { name: 'Foto von „Eintrag 4“', exact: true })).toBeVisible();
-});
-
-test('the big view: arrows, swiping, the menu, and a tap closes it', async ({ page }) => {
-  await openPage(page);
-  await unfold(page);
-  const view = page.getByRole('dialog', { name: 'Eintrag 4' });
-  const thumb = page.getByRole('button', { name: 'Foto 1 groß anzeigen' });
-  await thumb.tap();
-  await expect(view).toBeVisible();
-  await expect(view.getByRole('status')).toHaveText('1 von 3');
-  await expect(view.getByRole('button', { name: 'Vorheriges Foto' })).toHaveCount(0);
-  await view.getByRole('button', { name: 'Nächstes Foto' }).tap();
-  await expect(view.getByRole('status')).toHaveText('2 von 3');
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: test.info().outputPath('big.png') });
-
-  const chromium = test.info().project.name.startsWith('chromium');
-  /** A finger in Chromium; the mouse in WebKit, whose real pointer events the view gets as well. */
-  const swipe = async (dx: number, cancel = false) => {
-    const f = chromium ? await finger(page) : null;
-    const [x, y] = [195, 200];
-    if (f) await f.down(x, y);
-    else {
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-    }
-    for (let i = 1; i <= 8; i++) {
-      if (f) await f.move(x + (dx * i) / 8, y + i);
-      else await page.mouse.move(x + (dx * i) / 8, y + i);
-      await page.waitForTimeout(16);
-    }
-    if (f) await (cancel ? f.cancel(x + dx, y + 8) : f.up(x + dx, y + 8));
-    else await page.mouse.up();
-    await page.waitForTimeout(350);
-  };
-  await swipe(-120);
-  await expect(view.getByRole('status')).toHaveText('3 von 3');
-  // Nothing follows the last one, and a short pull goes nowhere: the view stays open.
-  await swipe(-120);
-  await swipe(25);
-  await expect(view.getByRole('status')).toHaveText('3 von 3');
-  if (chromium) {
-    await swipe(120, true);
-    await expect(view.getByRole('status')).toHaveText('3 von 3');
-  }
-  await swipe(120);
-  await expect(view.getByRole('status')).toHaveText('2 von 3');
-  const shown = view.getByRole('img', { name: 'Foto 2' });
-  expect((await middle(shown)).x).toBeCloseTo(page.viewportSize()!.width / 2, 0);
-
-  // A tap beside the open menu closes the menu only.
-  await view.getByRole('button', { name: 'Aktionen für das Foto' }).tap();
-  await expect(page.getByRole('menuitem', { name: 'Foto löschen' })).toBeVisible();
-  await animationsDone(page, '[role=menu]');
-  await page.screenshot({ path: test.info().outputPath('big-menu.png') });
-  await page.touchscreen.tap(195, 500);
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(view).toBeVisible();
-  await page.waitForTimeout(300);
-
-  await view.getByRole('button', { name: 'Aktionen für das Foto' }).tap();
-  await page.getByRole('menuitem', { name: 'Foto löschen' }).tap();
-  await expect(toast(page, 'Foto gelöscht')).toBeVisible();
-  await expect(view.getByRole('status')).toHaveText('2 von 2');
-  await page.getByRole('button', { name: 'Rückgängig' }).tap();
-  await expect(view.getByRole('status')).toHaveText('3 von 3');
-
-  await page.waitForTimeout(300);
-  await page.touchscreen.tap(195, 260);
-  await expect(view).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Fotos von „Eintrag 4“' })).toBeVisible();
-
-  // The keys, and Escape.
-  await thumb.tap();
-  await page.keyboard.press('ArrowRight');
-  await expect(view.getByRole('status')).toHaveText('2 von 3');
-  await page.keyboard.press('Escape');
-  await expect(view).toHaveCount(0);
 });

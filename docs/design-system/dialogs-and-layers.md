@@ -10,8 +10,7 @@ its lookup table for this area: what to use, how, and what never to use instead.
 
 `FullscreenOverlay` (own header with title and X, sticky `PageFooter`, the page below keeps its state and is
 `inert` except the toaster; focus starts on the X and goes back to the opener, `ui/focusReturn.ts`, like every
-dialog and menu; `actions` one `HeadMenu` left of the X; `tone="photo"` the dark form of `PhotoViewerOverlay`, which a tap
-outside its controls closes); built on it: `PhotoCaptureSheet` (camera, library, strip, hand over), `LabelCaptureSheet` (label
+dialog and menu); built on it: `PhotoCaptureSheet` (camera, library, strip, hand over), `LabelCaptureSheet` (label
 reading), `BarcodeScanSheet` (one barcode)
 
 ### A dialog with a form
@@ -23,6 +22,11 @@ header and footer goes into `DialogBody` (it scrolls with `overscroll-contain`, 
 dialog has no transition (`transition-none`; `duration-200` is only the open animation); `ViewportVars` writes
 `--vvh`/`--vvt` in whole pixels and only on a change of more than 1 px (`viewportVars`), and keeps a focused field
 visible by scrolling only the `DialogBody` (`scrollIntoBody`), never the viewport
+
+### Something that floats over the dimmed page without a box (the big photo)
+
+`DialogLayer` in a `Dialog` (`ui/dialog`): the page is dimmed and held as behind every dialog, the content has the whole
+screen; only `PhotoViewerOverlay` is built on it
 
 ### A yes/no question
 

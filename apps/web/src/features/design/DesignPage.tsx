@@ -583,7 +583,7 @@ function SortPieces() {
         </SortableDndContext>
       </Piece>
       <Piece
-        name="SortableList, SortableHead, PhotoThumbsToggle, PhotoThumbs, PhotoViewerOverlay"
+        name="SortableList, SortableHead, PhotoThumbsToggle, PhotoThumbs, PhotoViewerOverlay, PhotoStack"
         use="Liste mit Gruppen: Eintrag in eine Gruppe, Gruppe mit ihren Einträgen, Foto auf einen Eintrag; Halten und Loslassen wählt aus"
       >
         <SortableList
@@ -662,11 +662,6 @@ function SortPieces() {
             shown={big}
             onShow={setBig}
             onClose={() => setBig(null)}
-            onDelete={(photo) => {
-              const before = photos;
-              setPhotos({ Kaffee: strip.map((p) => p.key).filter((p) => p !== photo) });
-              notify.undo('Foto gelöscht', () => setPhotos(before));
-            }}
           />
         )}
       </Piece>

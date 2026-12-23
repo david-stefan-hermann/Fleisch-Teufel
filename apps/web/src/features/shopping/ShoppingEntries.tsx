@@ -15,7 +15,7 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { dissolveShoppingGroup, moveShoppingRows } from '@/db/shopping';
 import type { useSelection } from '@/hooks/useSelection';
 import { readExpanded, setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
-import { attempt, movedMessage, movePhotos, notifyDone, removeEntries, removePhotos } from './actions';
+import { attempt, movedMessage, movePhotos, notifyDone, removeEntries } from './actions';
 import type { useEntryField } from './useEntryField';
 import { entriesOf } from './useShoppingList';
 
@@ -292,7 +292,6 @@ export const ShoppingEntries = memo(function ShoppingEntries({
           shown={big.photo}
           onShow={(photo) => setBig({ ...big, photo })}
           onClose={() => setBig(null)}
-          onDelete={(photo) => removePhotos(db, [photo])}
         />
       )}
     </>

@@ -174,7 +174,7 @@ the area file named above each group.
 - A photo that is tapped: `PhotoButton`
 - The number of photos on a thumbnail (a group with several): `PhotoCount`
 - The photos of an entry in a list: `PhotoThumbsToggle`, `PhotoThumbs`
-- One of several photos big: `PhotoViewerOverlay`, `PhotoViewer`
+- One of several photos big: `PhotoViewerOverlay`, `PhotoStack`, `PhotoViewer`
 - A photo with one or two lines under it (photo days on the progress page, the gallery): `PhotoTile`
 - A big tile with an icon that starts something (plus sheet, "Foto aufnehmen" / "Aus Mediathek", "Etikett
   fotografieren"): `ActionTile`
