@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { autofillName } from '@/lib/autofill';
 import { cn } from '@/lib/utils';
 
 /**
@@ -27,6 +28,7 @@ function Textarea({
   }, [autoGrow, props.value]);
   return (
     <textarea
+      name={autofillName(props.autoComplete)}
       data-slot="textarea"
       ref={(el) => {
         own.current = el;
