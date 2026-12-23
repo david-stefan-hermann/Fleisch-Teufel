@@ -146,6 +146,11 @@ function watchSwipe() {
     },
     true,
   );
+  // A tap must not focus the toast (its `li` has `tabIndex` 0): that closes the keyboard of the field one types into,
+  // and sonner gives the focus back later, outside any touch on the field, so the keyboard would open by itself.
+  document.addEventListener('mousedown', (e) => {
+    if (inToaster(e.target)) e.preventDefault();
+  });
 }
 
 /** Toasts with an action that are on screen: what is needed to set their time again. */
@@ -194,8 +199,7 @@ function settleSoon() {
 function watchFocus() {
   if (watching || typeof document === 'undefined') return;
   watching = true;
-  // Only keyboard focus holds: a tap focuses the toast (`tabIndex` 0) in Chromium, and that focus would
-  // stay until the next focusable element is tapped.
+  // Only keyboard focus holds, not one that a script set after a tap.
   document.addEventListener('focusin', (e) => {
     if (!inToaster(e.target)) release();
     else if (e.target instanceof Element && e.target.matches(':focus-visible')) hold();

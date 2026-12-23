@@ -30,26 +30,27 @@ Eintrag bleibt nicht.
   nicht gezeigt. Linie über und unter jedem Eintrag, auch dem letzten.
 - Der Kreis rechts hakt ab; die Zeile bleibt 0,8 s stehen, dann wandert sie nach „Erledigt“. Zurückgeholt steht sie wieder
   in ihrer Gruppe.
-- Feld unten: Enter oder Pfeil legt an, die Tastatur bleibt offen, jede eingefügte Zeile wird ein Eintrag (leere fallen
-  weg). Der Text bleibt genau wie geschrieben.
-- Text antippen holt ihn ins Feld unten: Eintrag markiert, Plus wird X (abbrechen), Wartendes wird beiseitegelegt und kommt
-  zurück. Leerer Text ändert nichts, Umbrüche werden Leerzeichen, Fotos bleiben unberührt. **Ein Tipp auf einen anderen
-  Eintrag speichert den ersten** und öffnet den zweiten.
+- Feld unten: Die Eingabetaste macht eine Zeile, nur der Pfeil sendet, die Tastatur bleibt offen, jede Zeile wird ein Eintrag
+  (leere fallen weg). Der Text bleibt genau wie geschrieben.
+- Der Stift holt den Text ins Feld unten (ein Tipp auf den Text tut nichts): Eintrag markiert, Plus wird X (abbrechen), Wartendes wird beiseitegelegt und kommt
+  zurück. Leerer Text ändert nichts, weitere Zeilen werden eigene Einträge direkt dahinter, Fotos bleiben unberührt. **Der Stift
+  eines anderen Eintrags speichert den ersten** und öffnet den zweiten.
 - Plus: Fotos, Kamera, Dateien (nur Bilder), Suchen. Gewählte Fotos warten über dem Text. Bei mehreren Zeilen gehören sie zum
   ersten Eintrag; ohne Text entsteht ein Eintrag „Fotos“, der mit seinem letzten Foto verschwindet, solange er nicht
   umbenannt wurde.
 - Foto links in der Zeile, Zahl ab zwei, Antippen klappt alle Fotos darunter auf. Fotos lassen sich auswählen, löschen und auf
-  andere Einträge ziehen; woanders losgelassen kehren sie zurück. Groß: Pfeile, Wischen, ⋯ löscht, Tippen schließt.
-- Gruppen: Name antippen holt ihn **ins Feld unten**, genau wie bei einem Eintrag (Kopf markiert, X, beiseitegelegter Entwurf,
+  andere Einträge ziehen; woanders losgelassen kehren sie zurück. Groß: Kartenstapel
+  über der abgedunkelten Seite, Wischen, Zoom, Tippen schließt; gelöscht wird über die Auswahl.
+- Gruppen: Der Stift holt den Namen **ins Feld unten**, genau wie bei einem Eintrag (Kopf markiert, X, beiseitegelegter Entwurf,
   leerer Text ändert nichts). Der Rest der Kopfzeile klappt. ⋯ der Gruppe: „Gruppe auflösen“.
-- Neue Gruppe: Auswählen → ⋯ → „Gruppieren“ → „Neue Gruppe“. Das Feld unten erscheint leer mit Platzhalter „Neue Gruppe“, die
-  ausgewählten Einträge bleiben markiert. Erst Enter oder Pfeil mit Text legt die Gruppe an und verschiebt; X führt in die Auswahl
+- Neue Gruppe: Auswählen → ⋯ → „Gruppieren“. Das Feld unten erscheint leer mit Platzhalter „Neue Gruppe“, die
+  ausgewählten Einträge bleiben markiert. Erst der Pfeil mit Text legt die Gruppe an und verschiebt; X führt in die Auswahl
   zurück und legt nichts an. Es gibt also nie eine namenlose Gruppe.
 - ⋯ der Liste: „Mit KI gruppieren und sortieren“, „Auswählen“, „Fotos auswählen“, dann rot „Erledigte löschen“ und „Liste
   löschen“.
 - **Auswahl**: kein Fuß, keine Knöpfe unten und auch kein Eingabefeld. Alles steht im ⋯ neben dem X: „Mit KI gruppieren und
   sortieren“, „Gruppieren“, „Alle auswählen“, dann rot „2 Einträge löschen“; ohne Auswahl sind Gruppieren und Löschen gesperrt.
-  „Gruppieren“ öffnet einen Dialog mit „Neue Gruppe“, den vorhandenen Gruppen und „Ohne Gruppe“, ein Tipp genügt. Genauso die
+  „Gruppieren“ öffnet sofort das Feld für den Namen, in vorhandene Gruppen wird gezogen. Genauso über das ⋯ die
   Übersicht („2 Listen löschen“) und die Fotoauswahl („Verschieben“ mit den Einträgen im Dialog, „2 Fotos löschen“). Am
   Gruppenkopf steht dann „Alle“ oder „Keine“. Eintrags- und Fotoauswahl nie zugleich.
 
@@ -64,7 +65,7 @@ zur Linie.
 | Aufgabe                                   | Baustein                                                                                                                                                                                                 | Warum                                                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Zeile unter „Mehr“, Übersicht             | vorhanden: `ItemRow`, `ItemList onPage`, `Page footer`, `EmptyState`                                                                                                                                     | Zwilling von `MealsPage`, `TrainingsPage`                                                                               |
-| Name der Liste                            | vorhanden: `NameTitle` in `RecordTitle`, `NameDialog`                                                                                                                                                    | so wird jeder Datensatz umbenannt                                                                                       |
+| Name der Liste                            | vorhanden: `RecordTitle` mit `EditButton`, `EntryComposer`                                                                                                                                               | wie Einträge und Gruppen, kein Dialog                                                                                   |
 | Linien, deckender Grund                   | **erweitern: `ItemList`** (`lines="all"`, Grund bei `onPage`), `SwipeRow onPage`                                                                                                                         | heute nur `divide-y`, Zeilen durchsichtig (Abschnitt 3)                                                                 |
 | Kopf einer Gruppe, „Erledigt“             | **erweitern: `SectionToggle`** (`count`, `onName`, `action`, `onPage`)                                                                                                                                   | heute ist die ganze Zeile **ein** Knopf; Name und ⋯ darin wären Knöpfe im Knopf. Muster: gedehnte Fläche wie `GroupRow` |
 | Eintrag mit Kreis                         | **neu: `CheckItemRow`** auf `ItemRow` (`multiline`, `leading`, `trailing`, `details`, `select`, `onDelete`)                                                                                              | das Quadrat (`Checkbox`) heißt schon „ausgewählt“; Kreis auf der Endlinie (30 px)                                       |
@@ -512,7 +513,6 @@ Von uns, alle änderbar:
 | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Zeilen auf dem Seitengrund bleiben durchsichtig, das Muster scheint durch (statt des deckenden Grunds aus Abschnitt 2 und 3) | so sehen alle Listen der App aus; das Muster ist in der App viel schwächer als im Mockup |
 | In der Auswahl weder Fuß noch Eingabefeld                                                                                    | die Knöpfe sollen weg, und ein Feld lädt dort zum falschen Tippen ein                    |
-| „Gruppieren“ öffnet einen Dialog mit Zielen                                                                                  | beliebig viele Gruppen, ein Tipp, nur vorhandene Bausteine                               |
 | Neue Gruppe entsteht erst mit ihrem Namen, X führt in die Auswahl zurück                                                     | keine namenlosen Gruppen, nichts geht verloren                                           |
 | Fotoauswahl und Übersicht ebenfalls über das ⋯                                                                               | Gleiches verhält sich gleich                                                             |
 | Seite „Fotos“ (Fortschritt) behält ihre Knöpfe unten                                                                         | nicht beauftragt; Angleichung wäre ein eigener kleiner Schritt                           |

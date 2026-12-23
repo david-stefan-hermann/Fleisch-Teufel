@@ -4,7 +4,6 @@ import {
   useImperativeHandle,
   useRef,
   type ComponentProps,
-  type MouseEvent,
   type Ref,
   type TouchEvent,
 } from 'react';
@@ -19,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { closeKeyboard, expectKeyboard, onKeyboardRest } from '@/lib/keyboard';
+import { closeKeyboard, expectKeyboard, keepFocus, onKeyboardRest } from '@/lib/keyboard';
 
 export interface EntryComposerHandle {
   /**
@@ -64,12 +63,6 @@ export interface EntryComposerProps {
 const RoundButton = (props: ComponentProps<typeof Button>) => (
   <Button size="icon" className="mb-0.5 rounded-full" {...props} />
 );
-
-/**
- * The press of a button that must not take the focus from the field, or the keyboard would close. `mousedown` moves the
- * focus, also after a touch; a prevented `pointerdown` would take the click away in WebKit.
- */
-const keepFocus = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
 
 /** A finger that moved further or rested longer is no tap. */
 const TAP_PX = 10;
@@ -136,7 +129,8 @@ export function EntryComposer({
   };
 
   return (
-    <div className="min-w-0">
+    // Everything beside the field, also the arrow that is disabled right after sending (it lets the press through).
+    <div className="min-w-0" onMouseDown={keepFocus}>
       <Label htmlFor={id} className="sr-only">
         {label}
       </Label>
@@ -150,7 +144,7 @@ export function EntryComposer({
       />
       <div className="flex items-end gap-2">
         {onCancel ? (
-          <RoundButton variant="ghost" aria-label="Bearbeiten abbrechen" onClick={onCancel} {...keepFocus}>
+          <RoundButton variant="ghost" aria-label="Bearbeiten abbrechen" onClick={onCancel}>
             <IconClose className="size-5" aria-hidden />
           </RoundButton>
         ) : (
@@ -185,7 +179,7 @@ export function EntryComposer({
           }}
           onTouchEnd={onTouchEnd}
         />
-        <RoundButton aria-label={submitLabel} disabled={!canSubmit} onClick={onSubmit} {...keepFocus}>
+        <RoundButton aria-label={submitLabel} disabled={!canSubmit} onClick={onSubmit}>
           <IconSend className="size-5" aria-hidden />
         </RoundButton>
       </div>

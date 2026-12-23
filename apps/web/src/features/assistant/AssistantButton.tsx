@@ -20,6 +20,7 @@ import {
 import { isWritingEntry, subscribeTyping } from '@/lib/keyboard';
 import { isComposingKey } from '@/lib/keys';
 import { BOTTOM_BARS } from '@/lib/notify';
+import { PAGE_SHELL } from '@/lib/pageShell';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
 import { placeButton } from './place';
@@ -103,9 +104,12 @@ function useLayoutTick(): number {
       settle = setTimeout(() => setTick((t) => t + 1), 450);
     };
     window.addEventListener('resize', bump);
-    // Avoided areas move with the page (open analyses below the camera make it scroll). Only the
-    // document: wheels and strips scroll inside and must not measure on every frame.
-    window.addEventListener('scroll', bump, { passive: true });
+    // Avoided areas move with the page (open analyses below the camera make it scroll): the document, or the
+    // box of a `Page followKeyboard`. Wheels and strips scroll inside and must not measure on every frame.
+    const scrolled = (e: Event) => {
+      if (e.target === document || (e.target instanceof Element && e.target.matches(PAGE_SHELL))) bump();
+    };
+    window.addEventListener('scroll', scrolled, { passive: true, capture: true });
     window.visualViewport?.addEventListener('resize', bump);
     window.visualViewport?.addEventListener('scroll', bump);
     const mo = new MutationObserver(bump);
@@ -114,7 +118,7 @@ function useLayoutTick(): number {
       cancelAnimationFrame(frame);
       clearTimeout(settle);
       window.removeEventListener('resize', bump);
-      window.removeEventListener('scroll', bump);
+      window.removeEventListener('scroll', scrolled, { capture: true });
       window.visualViewport?.removeEventListener('resize', bump);
       window.visualViewport?.removeEventListener('scroll', bump);
       mo.disconnect();

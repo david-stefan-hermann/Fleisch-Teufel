@@ -5,6 +5,7 @@ import type { StripPhoto } from '@/components/PhotoStrip';
 import { SavedPicture } from '@/components/SavedPicture';
 import { photoDragId, useRowDrag, type DragPhotoData } from '@/components/Sortable';
 import { Checkbox } from '@/components/ui/checkbox';
+import { closeKeyboard } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 /**
@@ -135,7 +136,12 @@ function Thumb({
         aria-label={choosing ? `${name} auswählen` : `${name} groß anzeigen`}
         state={choosing ? 'pressed' : undefined}
         selected={chosen}
-        onClick={() => (choosing ? onCheck(!chosen) : onOpen())}
+        onClick={() => {
+          if (choosing) return onCheck(!chosen);
+          // Closed again the big view gives the focus back to this photo, not to a field without its keyboard.
+          closeKeyboard();
+          onOpen();
+        }}
       >
         <MealPhoto
           {...(photo.blob !== undefined

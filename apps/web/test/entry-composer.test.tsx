@@ -107,6 +107,15 @@ describe('EntryComposer', () => {
     }
   });
 
+  it('a second tap on the arrow, disabled after sending, leaves the focus in the field too', () => {
+    render(<Host />);
+    // The disabled arrow lets the press through to the line it stands in.
+    const line = screen.getByRole('button', { name: 'Eintrag anlegen' }).parentElement!;
+    expect(fireEvent.mouseDown(line)).toBe(false);
+    // In the field the system sets the cursor.
+    expect(fireEvent.mouseDown(field())).toBe(true);
+  });
+
   it('focus() puts the cursor behind the text', () => {
     render(<Host start="Eiklar" />);
     fireEvent.click(screen.getByRole('button', { name: 'fokussieren' }));

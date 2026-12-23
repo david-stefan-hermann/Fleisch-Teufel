@@ -45,6 +45,13 @@ describe('toast swipe', () => {
     }
   }
 
+  it('a tap does not take the focus from the field one types into', () => {
+    const { title, toast } = showUndo('„Apfel“ gelöscht');
+    expect(fireEvent.mouseDown(title)).toBe(false);
+    expect(fireEvent.mouseDown(toast)).toBe(false);
+    expect(fireEvent.mouseDown(document.body)).toBe(true);
+  });
+
   it.each([
     ['down', 0, 100],
     ['left', -120, 0],

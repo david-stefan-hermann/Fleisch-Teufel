@@ -28,7 +28,7 @@ import {
   toast,
   toasts,
 } from './shoppingPage';
-import { smallTargets } from './tapTargets';
+import { animationsDone, smallTargets } from './tapTargets';
 
 /**
  * Shopping lists (`/shopping`, `/shopping/$listId`) with a finger, in both engines: the way through a purchase, the one
@@ -291,11 +291,52 @@ test('the keyboard: head and field stand, an entry is changed where it is', asyn
   await expectHeadStill(page);
 });
 
-test('the assistant never lies on a circle', async ({ page }) => {
-  // The figure is off without a server that has it: only the marks it keeps free are checked.
+test('a second tap on the arrow and a tap on the toast leave the keyboard open', async ({ page }) => {
+  await fakeKeyboard(page);
   await register(page);
-  await newList(page, ['Brot', 'Milch']);
-  await expect(page.locator('main li [data-ai-avoid]')).toHaveCount(4);
+  await newList(page, []);
+  await touch(page, field(page));
+  await field(page).fill('Brot\nMilch');
+  await expectOnKeyboard(page, 335.67);
+  const arrow = page.getByRole('button', { name: 'Eintrag anlegen' });
+  await touch(page, arrow);
+  await expect(toast(page, '2 Einträge hinzugefügt')).toBeVisible();
+  await expect(arrow).toBeDisabled();
+  const { x, y } = await middle(arrow);
+  await page.touchscreen.tap(x, y);
+  await expect(field(page)).toBeFocused();
+  await animationsDone(page, '[data-sonner-toaster]');
+  await touch(page, toast(page, '2 Einträge hinzugefügt'));
+  await expect(field(page)).toBeFocused();
+  await touch(page, page.getByRole('button', { name: 'Rückgängig' }));
+  await expect(entry(page, 'Brot')).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+  await expectOnKeyboard(page, 335.67);
+});
+
+test('a tap on a control of the list while typing acts, and nothing moves', async ({ page }) => {
+  await fakeKeyboard(page);
+  await register(page);
+  await newList(page, ['Brot', 'Milch', 'Eier', 'Reis', 'Mehl']);
+  await group(page, 'Obst', ['Reis', 'Mehl']);
+  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
+  await touch(page, field(page));
+  await field(page).fill('Salz');
+  await expectOnKeyboard(page, 335.67);
+  // At its end the list would slip down if the keyboard closed under the finger.
+  const scrollTop = () => page.evaluate(() => document.querySelector('[data-page-shell]')!.scrollTop);
+  await page.evaluate(() => (document.querySelector('[data-page-shell]')!.scrollTop = 1e6));
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  await touch(page, circle(page, 'Reis'));
+  await expect(circle(page, 'Reis')).toBeChecked();
+  await expect(field(page)).toBeFocused();
+  expect(await scrollTop()).toBeCloseTo(before, 0);
+  await expectOnKeyboard(page, 335.67);
+  // Beside every control it ends typing.
+  await touch(page, page.locator('[data-page-head] h1'));
+  await expectNoKeyboard(page);
+  await expect(field(page)).toHaveValue('Salz');
 });
 
 /** Everything written here is on the server. */

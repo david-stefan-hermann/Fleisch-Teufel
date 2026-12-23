@@ -195,6 +195,17 @@ export function closeKeyboard(): void {
   measure();
 }
 
+/**
+ * For the `mousedown` of a press beside the field: the focus stays in it, so the keyboard does not close under the finger.
+ * `mousedown` moves the focus, also after a touch; a prevented `pointerdown` would take the click away in WebKit. Not for
+ * another field, nor for what opens a menu: that takes the focus and gives it back to its button, never to the field (iOS
+ * would open no keyboard for it).
+ */
+export function keepFocus(e: { target: EventTarget | null; preventDefault: () => void }): void {
+  if (!(e.target as Element).closest('input, textarea, [data-composer-field], [aria-haspopup="menu"]'))
+    e.preventDefault();
+}
+
 /** Whether text is marked in this field (the finger may be on one of the handles). */
 export function hasMarkedText(field: Element): boolean {
   if (field instanceof HTMLTextAreaElement) return field.selectionStart !== field.selectionEnd;

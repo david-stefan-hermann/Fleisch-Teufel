@@ -78,7 +78,9 @@ What the app does about it:
 - Dialogs take `--vvh` and `--vvt` (`hooks/useVisualViewport.ts`). `layoutHeight()` measures the box of `fixed` and `sticky` on
   an invisible element; never `innerHeight` for that.
 - Toasts and menus keep clear of the keyboard and of a bar standing on it (`bottomBarsNow`, `bottomBarsInset`).
-- A button that must not close the keyboard prevents `mousedown`, never `pointerdown` (WebKit then sends no click).
+- A tap on a control of the page, beside the field or on a toast leaves the keyboard open (`keepFocus` on `mousedown`, never
+  on `pointerdown`: WebKit then sends no click). Closing under the finger, the page would move away between the press and
+  the click, and the click be lost. A menu and the big photo close it for good.
 - No browser of Playwright has the keyboard: `e2e/keyboard.ts` does what is listed above and measures every frame.
 
 ## No zoom

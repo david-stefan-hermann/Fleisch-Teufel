@@ -193,6 +193,62 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(entry(page, 'Fotos')).toBeVisible();
 });
 
+test.describe('with the assistant', () => {
+  // In WebKit a request of a page the service worker controls goes past `page.route`.
+  test.use({ serviceWorkers: 'block' });
+
+  test('the assistant never lies on a pencil or a circle, also while the list is scrolled', async ({
+    page,
+  }) => {
+    // The E2E server runs without AI.
+    await page.route('**/api/info', async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({
+        response: res,
+        json: { ...(await res.json()), assistantEnabled: true, voiceEnabled: false },
+      });
+    });
+    await register(page);
+    await newList(
+      page,
+      Array.from({ length: 14 }, (_, i) => `Eintrag ${i + 1}`),
+    );
+    // Its unfolded photos are the only place on this list with room for the button.
+    await pick(page, await pictures(page, 14));
+    await field(page).fill('Käse');
+    await send(page);
+    await picture(page, 'Käse').tap();
+    await expect(thumb(page, 'Käse', 14)).toBeAttached();
+    await field(page).evaluate((el) => (el as HTMLElement).blur());
+    await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
+    const button = page.locator('.ai-btn');
+    const scroll = (by: number) =>
+      page.evaluate((by) => {
+        document.querySelector('[data-page-shell]')!.scrollTop += by;
+      }, by);
+    const covered = () =>
+      page.evaluate(() => {
+        const b = document.querySelector('.ai-btn')?.getBoundingClientRect();
+        if (!b) return [];
+        return [...document.querySelectorAll('main [data-ai-avoid]')]
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom;
+          })
+          .map((el) => el.getAttribute('aria-label'));
+      });
+    await scroll(1e6);
+    await expect(button).toBeVisible();
+    await shot(page, 'assistant');
+    for (let i = 0; i < 6; i++) {
+      await scroll(-70);
+      await expect.poll(covered).toEqual([]);
+    }
+    await scroll(-1e6);
+    await expect(button).toHaveCount(0);
+  });
+});
+
 test('eight large photos and a broken file: the page stays usable', async ({ page }) => {
   await register(page);
   await newList(page, ['Brot']);
@@ -274,6 +330,25 @@ test('the keyboard with waiting photos: head and field stand', async ({ page }) 
   await expect(field(page)).toBeFocused();
   await expect(picture(page, 'Eine Zeile')).toHaveText('6');
   await expectOnKeyboard(page, covered);
+  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
+  // A photo opened while typing: the keyboard goes and does not come back by itself.
+  await touch(page, picture(page, 'Eine Zeile'));
+  await expect(field(page)).toBeFocused();
+  await touch(page, thumb(page, 'Eine Zeile', 1));
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expectNoKeyboard(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(field(page)).not.toBeFocused();
+  // Neither with a menu.
+  await touch(page, field(page));
+  await expectOnKeyboard(page, covered);
+  await touch(page, page.getByRole('button', { name: 'Aktionen für die Liste' }));
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(field(page)).not.toBeFocused();
+  await expectNoKeyboard(page);
   await expectHeadStill(page);
 });
 

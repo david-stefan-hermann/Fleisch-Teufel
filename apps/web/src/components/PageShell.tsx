@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { closeKeyboard, hasMarkedText, isTyping, onKeyboardRest } from '@/lib/keyboard';
+import { closeKeyboard, hasMarkedText, isTyping, keepFocus, onKeyboardRest } from '@/lib/keyboard';
 import { visibleArea } from '@/lib/viewport';
 
 /** The finger has to be this far on its way before it counts as a pull, and this far to pull a list from its top. */
@@ -13,6 +13,8 @@ const PULL_PX = 56;
  *
  * - A pull downwards ends typing, as in a messenger: once the finger reaches the keyboard, from the list or from the
  *   field, or when the list already stands at its top. Before that the list scrolls as always.
+ * - A tap on a control (a tick, a photo, a group's head) leaves the field its focus: the keyboard would close between the
+ *   press and the click, the list move away under the finger and the click be lost. A tap beside every control ends typing.
  * - Only the page and the finger move the list: no scroll anchoring by the browser when a row comes or goes.
  * - No text in it can be selected and nothing opens the text menu of iOS (rows are held and dragged), except in a field.
  */
@@ -55,6 +57,9 @@ export function PageShell({ children }: { children: ReactNode }) {
         closeKeyboard();
       }
     };
+    const press = (e: MouseEvent) => {
+      if (isTyping() && (e.target as Element).closest('button, a')) keepFocus(e);
+    };
     /** Whatever iOS shifted all the same (a field focused by a long press, the app coming back) goes back. */
     const settle = () => {
       const inside = document.activeElement?.closest('[data-page-shell]') === box || !isTyping();
@@ -66,12 +71,14 @@ export function PageShell({ children }: { children: ReactNode }) {
     const unlisten = onKeyboardRest(settle);
     box.addEventListener('touchstart', down, { passive: true });
     box.addEventListener('touchmove', move, { passive: false });
+    box.addEventListener('mousedown', press);
     window.visualViewport?.addEventListener('scroll', settle);
     window.visualViewport?.addEventListener('resize', settle);
     return () => {
       unlisten();
       box.removeEventListener('touchstart', down);
       box.removeEventListener('touchmove', move);
+      box.removeEventListener('mousedown', press);
       window.visualViewport?.removeEventListener('scroll', settle);
       window.visualViewport?.removeEventListener('resize', settle);
     };

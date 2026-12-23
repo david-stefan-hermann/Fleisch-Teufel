@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fingers, type At } from './finger';
-import { entry, field, newList, register, row, shot } from './shoppingPage';
+import { entry, field, newList, register, row, send, shot } from './shoppingPage';
 import { contrastViolations, smallTargets } from './tapTargets';
 
 /**
@@ -49,7 +49,7 @@ async function photosOf(page: Page, formats: Format[]) {
     timeout: 60_000,
   });
   await field(page).fill('Käse');
-  await field(page).press('Enter');
+  await send(page);
   await expect(entry(page, 'Käse')).toBeVisible();
   await row(page, 'Käse')
     .getByRole('button', { name: /von „Käse“$/ })
