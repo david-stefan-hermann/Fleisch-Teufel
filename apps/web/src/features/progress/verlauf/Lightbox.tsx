@@ -1,7 +1,7 @@
 import { weightOn, type ProgressPhoto } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { IconBack, IconClose, IconDelete, IconDownload, IconForward, IconShare } from '@/components/icons';
-import { useEffect, useMemo, useState } from 'react';
+import { IconClose, IconDelete, IconDownload, IconShare } from '@/components/icons';
+import { useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import { photoFile } from '../photos/share';
 import { kg2 } from './parts';
 import type { VerlaufData } from './useVerlaufData';
 import { PhotoButton } from '@/components/PhotoButton';
+import { PhotoViewer } from '@/components/PhotoViewer';
 
 /** Outline buttons on the dark area. */
 const darkOutline =
@@ -27,7 +28,7 @@ const darkOutline =
 
 /**
  * E: one photo big on a dark area in place of the page's content (search param `foto`, pushed: back closes
- * it). Arrows and arrow keys step through `list`, Esc closes, the film strip jumps; on the right its day
+ * it). Arrows and arrow keys step through `list`, Esc closes (`PhotoViewer`), the film strip jumps; on the right its day
  * (tap: day and time), its data and the actions (share, download; the red trash at the top deletes with
  * undo and moves on to the next photo). On a narrow window the panel stands under the photo.
  */
@@ -59,22 +60,6 @@ export function Lightbox({
   const prev = index > 0 ? list[index - 1] : undefined;
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : undefined;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // A dialog (time) or a field has the keys.
-      if (e.defaultPrevented || document.querySelector('[role=dialog]')) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [role=slider]')) return;
-      if (e.key === 'ArrowLeft' && prev) show(prev);
-      else if (e.key === 'ArrowRight' && next) show(next);
-      else if (e.key === 'Escape') close();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
   const weighed = data.weights.find((w) => w.date === photo.date)?.kg;
   const trend = weightOn(data.trend, photo.date);
 
@@ -95,38 +80,23 @@ export function Lightbox({
       aria-label="Großansicht"
     >
       <div className="relative flex min-h-0 flex-col p-4">
-        <div className="relative h-[60dvh] min-h-0 lg:h-auto lg:flex-1">
-          <ProgressImage
-            key={photo.id}
-            photo={photo}
-            size="full"
-            fit="contain"
-            alt={`Foto vom ${fmtDate(photo.date)}`}
-            className="absolute inset-0 bg-transparent"
-          />
-          {prev && (
-            <Button
-              variant="on-photo"
-              size="icon-xl"
-              className="absolute top-1/2 left-2 -translate-y-1/2"
-              aria-label="Vorheriges Foto"
-              onClick={() => show(prev)}
-            >
-              <IconBack className="size-6" aria-hidden />
-            </Button>
+        <PhotoViewer
+          index={index}
+          count={list.length}
+          onShow={(i) => show(list[i])}
+          onEscape={close}
+          className="h-[60dvh] min-h-0 lg:h-auto lg:flex-1"
+          picture={(i) => (
+            <ProgressImage
+              key={list[i]!.id}
+              photo={list[i]!}
+              size="full"
+              fit="contain"
+              alt={`Foto vom ${fmtDate(list[i]!.date)}`}
+              className="absolute inset-0 bg-transparent"
+            />
           )}
-          {next && (
-            <Button
-              variant="on-photo"
-              size="icon-xl"
-              className="absolute top-1/2 right-2 -translate-y-1/2"
-              aria-label="Nächstes Foto"
-              onClick={() => show(next)}
-            >
-              <IconForward className="size-6" aria-hidden />
-            </Button>
-          )}
-        </div>
+        />
         <FilmStrip list={list} index={index} onPick={show} />
       </div>
       <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain border-t border-photo-surface-2 bg-photo-surface p-4 lg:border-t-0 lg:border-l">

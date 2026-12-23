@@ -84,6 +84,6 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's â
 - **Zeitraffer**: `TimelapseView` (preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
   `RangeSwitch` "Tempo", `Scrubber`).
 - **Galerie**: `GalleryView` (months, `PhotoTile`, "Alle herunterladen").
-- **Big view**: `Lightbox` (`on-photo` buttons, the red trash `on-photo-destructive`; the date opens "Tag und
+- **Big view**: `Lightbox` on the library's `PhotoViewer` (`on-photo` buttons, the red trash `on-photo-destructive`; the date opens "Tag und
   Uhrzeit"; the trash deletes at once with undo).
 - E2E: project `chromium-desktop` (`desktop-*.spec.ts`, seeded with `apps/web/e2e/historySeed.ts`).
