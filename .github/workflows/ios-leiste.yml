@@ -38,13 +38,13 @@ jobs:
           xcrun simctl list runtimes
           udid=$(xcrun simctl create ft-test "iPhone 17" "iOS${{ matrix.ios }}")
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcrun simctl boot "$udid"
-          xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array de-DE
-          xcrun simctl spawn "$udid" defaults write -g AppleLocale de_DE
-          xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array 'de_DE@sw=QWERTZ;hw=Automatic'
-          xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
-          xcrun simctl shutdown "$udid"
+          # Before the first boot, which takes minutes: no second one for the language.
+          prefs="$HOME/Library/Developer/CoreSimulator/Devices/$udid/data/Library/Preferences"
+          mkdir -p "$prefs"
+          defaults write "$prefs/.GlobalPreferences" AppleLanguages -array de-DE
+          defaults write "$prefs/.GlobalPreferences" AppleLocale de_DE
+          defaults write "$prefs/.GlobalPreferences" AppleKeyboards -array 'de_DE@sw=QWERTZ;hw=Automatic'
+          defaults write "$prefs/com.apple.keyboard.preferences" DidShowContinuousPathIntroduction -bool true
           xcrun simctl boot "$udid"
       - uses: actions/setup-node@v7
         with:

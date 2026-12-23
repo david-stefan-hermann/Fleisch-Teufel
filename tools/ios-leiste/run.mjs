@@ -23,7 +23,11 @@ http
   .listen(3102);
 
 const { page, state, close } = serve({ port: 3101, target: 3102 });
-const device = await openDevice({ udid: UDID, wda: WDA });
+// A slow runner needs more than the five minutes Node waits for an answer.
+const device = await openDevice({ udid: UDID, wda: WDA }).catch((e) => {
+  console.log('second try:', e.message);
+  return openDevice({ udid: UDID, wda: WDA });
+});
 const results = [];
 let folder = OUT;
 let offset = { x: 0, y: 0 };
@@ -63,7 +67,13 @@ async function measure(mode, id) {
     await open(`/${id}`);
     const at = await page('probe.at(f)');
     await device.tap({ x: at.x + offset.x, y: at.y + offset.y });
-    await sleep(2300);
+    await sleep(v.dialog ? 1000 : 2300);
+    if (v.dialog) {
+      picture(`${id}-dialog`);
+      const field = await device.find(/.*/, { type: /TextField/, timeout: 3000 });
+      if (field) await device.tap(field);
+      await sleep(1500);
+    }
     picture(id);
     const found = await dump(id);
     const keys = found.filter((e) => e.type === 'Key' && e.visible);
@@ -126,14 +136,15 @@ async function install() {
   };
   const share = /^(teilen|share|ShareButton)$/i;
   if (!(await device.find(share, { timeout: 2000 })))
-    await press(/^(mehr|more|MoreMenuButton|seitenmenü|page menu)$/i, 'more');
+    await press(/^(weitere|mehr|more|MoreMenuButton)$/i, 'more');
   await press(share, 'share');
   const add = /zum home-bildschirm|add to home screen/i;
-  if (!(await device.find(add, { timeout: 2000 }))) {
-    const more = await device.find(/^(mehr anzeigen|view more|mehr|more)$/i, { timeout: 2000 });
+  for (let i = 0; i < 4 && !(await device.find(add, { timeout: 1500 })); i++) {
+    const more = await device.find(/^(mehr anzeigen|weitere anzeigen|view more|mehr|more)$/i, { timeout: 1000 });
     if (more) await device.tap(more);
     else await device.drag({ x: 200, y: 700 }, { x: 200, y: 250 });
     await sleep(1200);
+    picture(`share-${i}`);
   }
   await press(add, 'add-to-home-screen');
   await press(/^(hinzufügen|add)$/i, 'add');
@@ -158,10 +169,20 @@ try {
   device.simctl('openurl', UDID, `${ORIGIN}/`);
   await sleep(3000);
   await page('1', 60_000);
+  try {
+    await install();
+    await all('standalone');
+  } catch (e) {
+    ok = false;
+    console.log('home screen app:', e.message);
+    picture('stopped');
+    await dump('stopped').catch(() => {});
+  }
+  state.standalone = false;
+  await device.mobile('activateApp', { bundleId: 'com.apple.mobilesafari' });
+  device.simctl('openurl', UDID, `${ORIGIN}/textarea`);
+  await sleep(4000);
   await all('safari');
-  await open('/');
-  await install();
-  await all('standalone');
 } catch (e) {
   ok = false;
   console.log('stopped:', e.message);
