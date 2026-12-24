@@ -143,6 +143,34 @@ async function rest(note, name) {
 const PLACE = `({ list: Math.round(probe.shell().scrollTop), scrollY: Math.round(scrollY), vvTop: Math.round(visualViewport.offsetTop), root: document.getElementById('root').offsetHeight, visible: Math.round(visualViewport.height), kb: document.documentElement.style.getPropertyValue('--kb-height') })`;
 
 const SCENARIOS = {
+  /** The round field right above the bar, the ground behind the bar, names saved by the return key. */
+  async round4(note) {
+    const FOOT = `(() => { const b = (q) => document.querySelector(q)?.getBoundingClientRect(); const [f, g, t] = [b('[data-page-footer]'), b('[data-keyboard-ground]'), b('[data-composer-field]')]; return { under: f.bottom - t.bottom, visible: visualViewport.height, foot: f.bottom, ground: [g.top, g.bottom], shrinks: document.documentElement.hasAttribute('data-keyboard-shrinks'), motion: typeof DeviceMotionEvent?.requestPermission }; })()`;
+    await openKeyboard();
+    await picture('open');
+    note('open', { ...(await page(FOOT)), ...(await page(PLACE)) });
+    await type('brot');
+    await type('\n');
+    await type('milch');
+    await sleep(500);
+    await picture('two-lines');
+    await page(`probe.fill('')`);
+    await page('document.activeElement.blur()');
+    await sleep(1200);
+    await picture('closed');
+    await tap(`document.querySelector('[data-page-head] h1 button')`);
+    await sleep(1800);
+    await picture('renaming');
+    await type('samstag');
+    await type('\n');
+    await sleep(1500);
+    await picture('renamed');
+    note('name after the return key', await page(`document.querySelector('[data-page-head] h1').innerText`));
+    note('keyboard open after it', await keyboardOpen());
+    await tap(`document.querySelector('main [role=checkbox]')`);
+    await sleep(800);
+    await picture('ticked');
+  },
   /** The first keyboard on this device (no height known), the second, and one with the list scrolled. */
   async 'focus-field'(note) {
     note(
