@@ -226,6 +226,8 @@ beliebig oft laufen. Nichts weiter einzurichten auf dem Server.
 **Einkaufslisten für andere Programme**: Home Assistant, Skripte und Ähnliches können die Einkaufslisten lesen,
 Einträge anlegen, abhaken und löschen. Jedes Programm bekommt einen eigenen Zugang, der nur dafür gilt und einzeln
 widerrufbar ist. Adressen, Beispiele und Fehler: [`docs/features/shopping-api.md`](docs/features/shopping-api.md).
+Claude liest und ändert die Listen über einen MCP-Server mit demselben Zugang:
+[`docs/features/shopping-mcp.md`](docs/features/shopping-mcp.md).
 
 ## Auf dem iPhone installieren
 

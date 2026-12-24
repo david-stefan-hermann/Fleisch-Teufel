@@ -13,7 +13,7 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
   account down (`LOGIN_SLOWDOWN_MS`); the right password never gets 429 from elsewhere.
 - Password change and account deletion share the limiter per user id.
 - Tokens for programs (steps import, shopping lists): 20 wrong ones in 15 min lock the IP for that kind; 60 imports
-  or 600 shopping requests per token and hour ([`shopping-api.md`](shopping-api.md)).
+  or 600 shopping requests per token and hour, routes and MCP server together ([`shopping-api.md`](shopping-api.md)).
 - Refused sync records and failed logins are logged as `warn` (ids, no contents).
 
 ## Housekeeping (`maintenance.ts`, at start and daily)

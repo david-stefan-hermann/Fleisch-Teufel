@@ -1,8 +1,9 @@
 # Shopping lists for other programs
 
-Programs outside the app (Home Assistant, an MCP server) read the shopping lists and add, tick and delete, each with an
-access of its own. They cannot rename, move, make groups or see pictures. The lists themselves:
-[`shopping.md`](shopping.md).
+Programs outside the app (Home Assistant, scripts) read the shopping lists and add, tick and delete, each with an
+access of its own. These routes cannot rename, move, make groups or show pictures. The same accesses open the MCP server for
+Claude, which can also change the text of an entry and move it into a group: [`shopping-mcp.md`](shopping-mcp.md). The lists
+themselves: [`shopping.md`](shopping.md).
 
 Paths are relative to `apps/api/src`.
 
@@ -93,8 +94,9 @@ The body is `{ "error": "<code>" }`, some with more fields.
 
 ## Rules for changes
 
-- `routes/shopping.ts` decides nothing about lists itself: what a list shows and where a new entry goes comes from
-  `packages/shared/src/shopping.ts`, as in the app. An MCP server uses these routes, no second logic.
+- `routes/shopping.ts` only turns requests into calls of `shopping/service.ts` and its `ShoppingError` into a status. The service
+  is also behind the MCP server; what a list shows and where a new entry goes comes from
+  `packages/shared/src/shopping.ts`, as in the app. Token, allowance and body size: `shopping/access.ts`, one for both.
 - Writes go through `serverWrite` (`sync/serverWrite.ts`): one transaction under the sync lock, everything or nothing, a
   version that beats the stored one, unchanged records not written. The devices get them with their next pull (when the
   app comes to the front, else every 5 minutes).

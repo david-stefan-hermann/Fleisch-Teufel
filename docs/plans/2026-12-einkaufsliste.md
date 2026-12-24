@@ -1,6 +1,7 @@
 # Einkaufsliste: Implementierungsplan
 
-Stand 2026-12-23, geplant auf `d0851a5`. Schritte 1 bis 7 umgesetzt, iPhone-Prüfung offen; 8 und 9 offen. Wo Abschnitt 9 vom übrigen Plan
+Stand 2026-12-23, geplant auf `d0851a5`. Schritte 1 bis 7 umgesetzt, iPhone-Prüfung offen; 8 umgesetzt
+([`shopping-mcp.md`](../features/shopping-mcp.md), kann über den Plan hinaus Einträge ändern und in Gruppen verschieben); 9 offen. Wo Abschnitt 9 vom übrigen Plan
 abweicht, gilt Abschnitt 9. Pfade gelten relativ zu `apps/web/src`, wenn sie nicht mit
 `apps/`, `packages/` oder `docs/` beginnen.
 
