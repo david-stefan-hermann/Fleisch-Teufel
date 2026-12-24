@@ -153,8 +153,8 @@ const SCENARIOS = {
       await until(`document.readyState === 'complete' && !!document.querySelector('.ai-btn')`, 30_000);
       await sleep(1200);
     };
-    const WATCH = `(() => { const w = window.__tab = { seen: {}, frames: 0 }; const look = () => { if (window.__tab !== w) return; w.frames++; const r = document.querySelector('.ai-tab')?.getBoundingClientRect(); const k = r ? [r.left, r.top, r.width].map((n) => n.toFixed(1)).join(' ') : 'gone'; w.seen[k] = (w.seen[k] ?? 0) + 1; requestAnimationFrame(look); }; look(); })()`;
-    for (const path of ['/', '/more', list]) {
+    const WATCH = `(() => { const w = window.__tab = { seen: {}, frames: 0, scrolled: [0, 0] }; const look = () => { if (window.__tab !== w) return; w.frames++; const at = Math.round(scrollY + (probe.shell()?.scrollTop ?? 0)); w.scrolled = [Math.min(w.scrolled[0], at), Math.max(w.scrolled[1], at)]; const r = document.querySelector('.ai-tab')?.getBoundingClientRect(); const k = r ? [r.left, r.top, r.width].map((n) => n.toFixed(1)).join(' ') : 'gone'; w.seen[k] = (w.seen[k] ?? 0) + 1; requestAnimationFrame(look); }; look(); })()`;
+    for (const path of ['/more', list, '/']) {
       await go(path, 1);
       await picture(`aside-${path === list ? 'list' : path.slice(1) || 'diary'}`);
       await page(WATCH);
@@ -163,13 +163,14 @@ const SCENARIOS = {
         await device.drag({ x: m.x, y: m.y - by / 2 }, { x: m.x, y: m.y + by / 2 }, ms);
         await sleep(900);
       }
+      note(`${path === list ? 'list' : path}: errors`, await page('probe.errors()'));
       note(`${path === list ? 'list' : path}: places of the tab and frames`, await page('window.__tab'));
     }
-    const STATE = `JSON.stringify({ path: location.pathname, open: [...document.querySelectorAll('main [aria-expanded]')].map((e) => e.getAttribute('aria-expanded')), ticks: [...document.querySelectorAll('[role=checkbox]')].filter((e) => e.getAttribute('aria-checked') === 'true').length, menus: document.querySelectorAll('[role=menu]').length, y: scrollY })`;
+    const STATE = `JSON.stringify({ path: location.pathname, open: [...document.querySelectorAll('main [aria-expanded]')].map((e) => e.getAttribute('aria-expanded')), ticks: [...document.querySelectorAll('[role=checkbox], [role=switch]')].filter((e) => e.getAttribute('aria-checked') === 'true').length, menus: document.querySelectorAll('[role=menu]').length, y: scrollY })`;
     for (const [path, selector] of [
-      ['/', 'main button[aria-label^="Aktionen für"]'],
-      ['/', 'main button[aria-expanded]:not([aria-haspopup])'],
       [list, 'main [role=checkbox]'],
+      ['/more', 'main [role=switch]'],
+      ['/', 'main button[aria-expanded]:not([aria-haspopup])'],
     ])
       for (const [name, dx, dy, ms] of [
         ['fast', 32, 0, 60],
@@ -180,9 +181,13 @@ const SCENARIOS = {
         await go(path, 0);
         if (path === list) await tap(named('Assistent ausklappen'));
         await sleep(700);
+        if (!(await page(`!!document.querySelector(${JSON.stringify(selector)})`))) {
+          note(`${name} above ${selector}`, { missing: await page('probe.errors()') });
+          continue;
+        }
         await page(`(() => { window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push(e.target.closest('button, a, [role]')?.getAttribute('aria-label') ?? e.target.tagName), true);
           const b = document.querySelector('.ai-btn').getBoundingClientRect(), el = document.querySelector(${JSON.stringify(selector)}), r = el.getBoundingClientRect();
-          el.style.translate = (r.width > innerWidth / 2 ? 0 : b.left + b.width / 2 - r.left - r.width / 2) + 'px ' + (b.top + b.height / 2 - r.top - r.height / 2) + 'px'; })()`);
+          document.querySelector('main').style.translate = (r.width > innerWidth / 2 ? 0 : b.left + b.width / 2 - r.left - r.width / 2) + 'px ' + (b.top + b.height / 2 - r.top - r.height / 2) + 'px'; })()`);
         const before = await page(STATE);
         const p = await where(`document.querySelector('.ai-btn')`);
         step(`swipe ${name} above ${selector}`);
@@ -195,7 +200,7 @@ const SCENARIOS = {
         });
         if (before !== after) await picture(`changed-${name}-${steps.length}`);
       }
-    await go('/', 0);
+    await go('/more', 0);
     await tap(`document.querySelector('.ai-btn')`);
     await sleep(2500);
     await picture('typing');

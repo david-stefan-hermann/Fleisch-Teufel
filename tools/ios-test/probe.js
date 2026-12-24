@@ -81,7 +81,17 @@
       { capture: true, passive: true },
     );
 
+  const errors = [];
+  const told = console.error;
+  console.error = (...a) => {
+    errors.push(a.map((e) => (e instanceof Error ? `${e.message} ${e.stack}` : String(e)).slice(0, 700)).join(' | '));
+    told(...a);
+  };
+  addEventListener('error', (e) => errors.push(`${e.message} ${e.error?.stack}`.slice(0, 700)));
+  addEventListener('unhandledrejection', (e) => errors.push(`${e.reason} ${e.reason?.stack}`.slice(0, 700)));
+
   window.probe = {
+    errors: () => errors,
     start() {
       samples = [];
       events = [];
