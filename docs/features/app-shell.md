@@ -75,9 +75,10 @@ What the app does about it:
 - `EntryComposer` answers the tap that opens the keyboard itself: `expectKeyboard()` makes the room first, with the height the
   keyboard had last time on this device (`localStorage` `ft.keyboard.upright` / `.side`), then the field gets the focus
   without scrolling. What `visualViewport` reports corrects it; without a report (a connected keyboard) the room goes after
-  a second. The very first time there is no height yet and the field follows the report.
-- `ComposerField` answers every `focus` event with `focus({ preventScroll: true })`, at once and in the next frame (WebKit
-  passes its own focus on before or after the event, by version): so nothing is scrolled when the app comes back.
+  two seconds. The very first time there is no height yet and the field follows the report.
+- `ComposerField` answers every `focus` event with `focus({ preventScroll: true })`, at once, right after the event and in the next frame
+  (WebKit passes its own focus on before or after the event, by version, and the first frame of an app that comes back may be
+  drawn after the keyboard): so nothing is scrolled when the app comes back.
 - That bar cannot be removed. It is see-through and floats over the page, so the footer's ground goes on behind it (`PageShell`,
   `data-keyboard-ground`), and the footer keeps only 4 px above it.
 - A report lower by exactly the bar (`BAR_PX`) moves nothing and is not remembered. Whoever gets rid of the bar removes

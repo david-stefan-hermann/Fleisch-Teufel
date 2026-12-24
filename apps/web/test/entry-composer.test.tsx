@@ -101,11 +101,16 @@ describe('EntryComposer', () => {
     render(<Host start="Milch" />);
     field().focus();
     const focus = vi.spyOn(field(), 'focus');
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0);
     // The app comes back to the front: a `focus` without a `focusin`.
     fireEvent(field(), new FocusEvent('focus'));
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    // Right after the event too, however late the first frame is drawn; then once more in it.
+    frame.mockRestore();
     await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(2));
     expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    fireEvent(field(), new FocusEvent('focus'));
+    await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(5));
   });
 
   it('while something is changed the plus is an X and the arrow saves', () => {

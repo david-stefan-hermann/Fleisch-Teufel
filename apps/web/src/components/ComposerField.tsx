@@ -54,21 +54,26 @@ export function ComposerField({
   // iOS gives the field the focus by itself when the app comes back to the front (and after a long press), and then
   // scrolls it to the middle of the screen, the page's head with it. The scroll waits for the keyboard and asks what the
   // last focus wanted, so the field takes the focus once more without scrolling. WebKit tells the system about its focus
-  // before or after this event, depending on the version: hence now and in the next frame. React's `onFocus` never hears
-  // of the app coming back: that is a `focus` without a `focusin`.
+  // before or after this event, depending on the version: hence now, right after the event and in the next frame. Never only
+  // in the frame: an app that has just come back may draw its first one after the keyboard. React's `onFocus` never hears of
+  // the app coming back: that is a `focus` without a `focusin`.
   useEffect(() => {
     const el = field.current!;
     let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const stay = () => {
       if (document.activeElement === el) el.focus({ preventScroll: true });
     };
     const focused = () => {
       stay();
+      clearTimeout(timer);
+      timer = setTimeout(stay);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(stay);
     };
     el.addEventListener('focus', focused);
     return () => {
+      clearTimeout(timer);
       cancelAnimationFrame(frame);
       el.removeEventListener('focus', focused);
     };
