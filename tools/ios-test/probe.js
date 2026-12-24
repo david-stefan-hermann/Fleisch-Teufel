@@ -91,7 +91,7 @@
   addEventListener('unhandledrejection', (e) => errors.push(`${e.reason} ${e.reason?.stack}`.slice(0, 700)));
 
   window.probe = {
-    errors: () => errors,
+    errors: () => [...errors, (localStorage.getItem('ft.errorLog') ?? '').slice(-1500)],
     start() {
       samples = [];
       events = [];
