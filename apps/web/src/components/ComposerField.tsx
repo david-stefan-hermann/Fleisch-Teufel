@@ -11,6 +11,8 @@ export interface ComposerFieldHandle {
   isFocused: () => boolean;
   /** Focuses without scrolling anything, the cursor behind the text. */
   focus: () => void;
+  /** Puts the cursor there, in sight, once the text is in the field. */
+  place: (caret: number) => void;
   /**
    * Makes the system draw the cursor anew at its place. iOS asks for that place only when the selection changes, not when
    * the field moves under it. Nothing while a word is being composed.
@@ -27,6 +29,7 @@ export function ComposerField({
   placeholder,
   singleLine,
   onEnter,
+  onCaret,
   maxLength,
   onTouchStart,
   onTouchEnd,
@@ -40,6 +43,8 @@ export function ComposerField({
   /** The return key sends (`onEnter`) instead of breaking the line. */
   singleLine: boolean;
   onEnter: () => void;
+  /** Where the cursor is, whenever it moved or the text changed. */
+  onCaret: (caret: number) => void;
   maxLength?: number;
   onTouchStart: (e: TouchEvent) => void;
   onTouchEnd: (e: TouchEvent) => void;
@@ -78,6 +83,13 @@ export function ComposerField({
         el.focus({ preventScroll: true });
         el.setSelectionRange(el.value.length, el.value.length);
       },
+      place(caret) {
+        const el = field.current;
+        if (!el) return;
+        el.setSelectionRange(caret, caret);
+        // A field that scrolls does not follow a cursor set by a script.
+        if (caret === el.value.length) el.scrollTop = el.scrollHeight;
+      },
       redrawCursor() {
         const el = field.current;
         if (!el || !isFocused() || composing.current || el.value === '') return;
@@ -100,7 +112,11 @@ export function ComposerField({
       autoComplete="off"
       maxLength={maxLength}
       enterKeyHint={singleLine ? 'done' : 'enter'}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => {
+        onCaret(e.target.selectionEnd);
+        onChange(e.target.value);
+      }}
+      onSelect={(e) => onCaret(e.currentTarget.selectionEnd)}
       onKeyDown={(e) => {
         if (!singleLine || e.key !== 'Enter') return;
         e.preventDefault();

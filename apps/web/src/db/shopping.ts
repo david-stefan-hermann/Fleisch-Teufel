@@ -18,6 +18,8 @@ import {
   buildShoppingList,
   byPosition,
   countShoppingLists,
+  formerGroups,
+  knownEntries,
   nextPosition,
   oneLine,
   placeBehind,
@@ -27,12 +29,16 @@ import {
   SHOPPING_PHOTOS_TEXT,
   SHOPPING_STEP,
   shoppingCheckId,
+  shoppingTextKey,
   splitEntries,
   uuidv7,
   uuidv7Timestamp,
   type ItemPlacement,
+  type KnownEntry,
   type PositionChange,
   type ShoppingCounts,
+  type ShoppingEntry,
+  type ShoppingItem,
   type ShoppingList,
   type ShoppingListView,
   type ShoppingRecords,
@@ -102,6 +108,12 @@ export async function readShoppingCounts(db: UserDb): Promise<Map<string, Shoppi
     db.shoppingPhotos.toArray(),
   ]);
   return countShoppingLists({ items, checks, photos });
+}
+
+/** What was bought before (`knownEntries`), from every entry on this device: read once, never live. */
+export async function readKnownEntries(db: UserDb): Promise<KnownEntry[]> {
+  const [items, checks] = await Promise.all([db.shoppingItems.toArray(), db.shoppingChecks.toArray()]);
+  return knownEntries({ items, checks });
 }
 
 // ---------------------------------------------------------------- the draft (device only)
@@ -180,21 +192,25 @@ export interface ShoppingFieldStart {
   change: ShoppingDraftChange | null;
   /** `text` holds that of a change whose entry was changed or deleted elsewhere meanwhile: it is not written over it. */
   moved: boolean;
+  /** Something was ticked on this device before: there may be suggestions. */
+  known: boolean;
 }
 
 /** What waits in the field of a list as its page opens (only reads). */
 export async function readShoppingField(db: UserDb, listId: string): Promise<ShoppingFieldStart> {
   const text = (await readShoppingDraft(db, listId))?.text ?? '';
+  const known = (await db.shoppingChecks.limit(1).count()) > 0;
   const change = (await db.kv.get(draftChangeKey(listId)))?.value as ShoppingDraftChange | undefined;
-  if (!change) return { text, change: null, moved: false };
+  if (!change) return { text, change: null, moved: false, known };
   if (change.kind === 'entry') {
     const item = await db.shoppingItems.get(change.id);
-    if (item && !item.deleted && item.text === change.base) return { text, change, moved: false };
-    return { text: [text, change.text].filter((t) => t.trim()).join('\n'), change: null, moved: true };
+    if (item && !item.deleted && item.text === change.base) return { text, change, moved: false, known };
+    const both = [text, change.text].filter((t) => t.trim()).join('\n');
+    return { text: both, change: null, moved: true, known };
   }
   const named = await (change.kind === 'group' ? db.shoppingGroups : db.shoppingLists).get(change.id);
   const same = named ? !named.deleted && named.name === change.base : change.kind === 'list';
-  return { text, change: same ? change : null, moved: false };
+  return { text, change: same ? change : null, moved: false, known };
 }
 
 /**
@@ -346,7 +362,10 @@ export interface AddedEntries {
 
 const NOTHING_ADDED: AddedEntries = { ids: [], undo: [] };
 
-/** New entries at the end of the entries without a group (runs in the caller's transaction). */
+/**
+ * New entries at the end of the group the same text had last in this list (`formerGroups`), else of the entries without a
+ * group (runs in the caller's transaction).
+ */
 async function insertEntries(
   db: UserDb,
   listId: string,
@@ -354,11 +373,15 @@ async function insertEntries(
   autoNamed: true | null = null,
 ): Promise<AddedEntries> {
   if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
-  let position = nextPosition(await db.shoppingItems.where('listId').equals(listId).toArray());
+  const items = await db.shoppingItems.where('listId').equals(listId).toArray();
+  const groups = await db.shoppingGroups.where('listId').equals(listId).toArray();
+  const former = formerGroups(listId, { groups, items });
+  let position = nextPosition(items);
   const ids: string[] = [];
   for (const text of texts) {
     const id = uuidv7();
-    await saveRecord(db, 'shoppingItems', { id, listId, groupId: null, text, autoNamed, position });
+    const groupId = autoNamed ? null : (former.get(shoppingTextKey(text)) ?? null);
+    await saveRecord(db, 'shoppingItems', { id, listId, groupId, text, autoNamed, position });
     ids.push(id);
     position += SHOPPING_STEP;
   }
@@ -371,27 +394,77 @@ export async function addShoppingEntries(db: UserDb, listId: string, text: strin
 }
 
 /**
- * Sends the field: every line of `text` becomes an entry, the waiting photos belong to the first one; photos
- * without a text get an entry "Fotos". Empties the field. Nothing to send: changes nothing.
+ * A ticked entry is wanted again: it is open, where it stands, spelled as typed now. Not only the tick is written but the
+ * entry too: another device may have deleted it, and with the tick alone what was typed would be gone with it.
  */
-export async function sendShoppingDraft(db: UserDb, listId: string, text: string): Promise<AddedEntries> {
+async function reopenEntry(db: UserDb, item: ShoppingItem, text: string): Promise<UndoStep[]> {
+  await patchRecord(db, 'shoppingItems', item.id, { text });
+  const undo: UndoStep[] =
+    item.text === text
+      ? []
+      : [{ kind: 'patch', table: 'shoppingItems', id: item.id, fields: { text: item.text } }];
+  return [...undo, ...(await setShoppingDone(db, [item.id], false))];
+}
+
+/** Lines typed into the field: one that stands ticked on the list is opened again, the others are new entries. */
+async function addOrReopen(db: UserDb, listId: string, texts: readonly string[]): Promise<AddedEntries> {
+  const ticked = new Map<string, ShoppingEntry>();
+  for (const e of allEntries(buildShoppingList(listId, await recordsOf(db, listId)))) {
+    const key = shoppingTextKey(e.item.text);
+    if (e.doneAt !== null && !e.item.autoNamed && e.doneAt > (ticked.get(key)?.doneAt ?? -1))
+      ticked.set(key, e);
+  }
+  const undo: UndoStep[] = [];
+  const again = new Map<number, string>();
+  for (const [i, text] of texts.entries()) {
+    const entry = ticked.get(shoppingTextKey(text));
+    if (!entry) continue;
+    // A second line of the same text is a new entry.
+    ticked.delete(shoppingTextKey(text));
+    undo.push(...(await reopenEntry(db, entry.item, text)));
+    again.set(i, entry.item.id);
+  }
+  const added = await insertEntries(
+    db,
+    listId,
+    texts.filter((_, i) => !again.has(i)),
+  );
+  const fresh = added.ids.values();
+  const ids = texts.flatMap((_, i) => again.get(i) ?? fresh.next().value ?? []);
+  return { ids, undo: [...undo, ...added.undo] };
+}
+
+/**
+ * Sends the field: every line of `text` becomes an entry or opens the ticked one of the same text again; the waiting photos
+ * belong to the first one; photos without a text get an entry "Fotos". Empties the field, but for what is to stay in it
+ * (`rest`, with the photos when it holds the first line). Nothing to send: changes nothing.
+ */
+export async function sendShoppingDraft(
+  db: UserDb,
+  listId: string,
+  text: string,
+  rest: { text: string; photos: boolean } = { text: '', photos: false },
+): Promise<AddedEntries> {
   return write(db, async () => {
-    const photos = await readDraftPhotos(db, shoppingDraftPhotosKey(listId));
+    const photos = rest.photos ? [] : await readDraftPhotos(db, shoppingDraftPhotosKey(listId));
     const texts = splitEntries(text);
     const onlyPhotos = texts.length === 0 && photos.length > 0;
     const added = onlyPhotos
       ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true)
-      : await insertEntries(db, listId, texts);
+      : await addOrReopen(db, listId, texts);
     if (added.ids.length === 0) return added;
     const photoRecords: string[] = [];
+    const before = nextPosition(await db.shoppingPhotos.where('itemId').equals(added.ids[0]!).toArray());
     for (const [i, p] of photos.entries()) {
       const id = uuidv7();
       const photoId = await storePhotoBytes(db, p.bytes, p.type);
-      const position = (i + 1) * SHOPPING_STEP;
+      const position = before + i * SHOPPING_STEP;
       await saveRecord(db, 'shoppingPhotos', { id, itemId: added.ids[0]!, photoId, position });
       photoRecords.push(id);
     }
-    await db.kv.bulkDelete([draftKey(listId), shoppingDraftPhotosKey(listId)]);
+    await db.kv.bulkDelete([draftKey(listId), draftChangeKey(listId)]);
+    if (rest.text) await db.kv.put({ key: draftKey(listId), value: { text: rest.text, isNew: false } });
+    if (!rest.photos) await db.kv.delete(shoppingDraftPhotosKey(listId));
     if (photoRecords.length) added.undo.push({ kind: 'delete', table: 'shoppingPhotos', ids: photoRecords });
     return added;
   });

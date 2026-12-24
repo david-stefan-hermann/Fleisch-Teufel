@@ -70,6 +70,14 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   The name of a new group is not kept (its selection is gone), nor a name changed in the overview.
 - When a change ends, the list is where it was before it (`useKeepVisible`); the keyboard is closed by a save, as it was
   before by the X. The newest entry of a send is brought into sight (`added`) after the keyboard has gone.
+- A line with the text of an entry that is ticked (case and outer space aside, `shoppingTextKey`) opens that entry again, in its place, with its
+  group and photos, spelled as typed (`reopenEntry`). The entry is written as well as its tick: another device may have deleted it.
+- A line with the text of an open entry is not sent at first (`holdBackTwins`): that entry comes into sight, marked, the line stays in
+  the field with the keyboard, the other lines go. The next send adds it. Waiting photos stay with a first line that stays. No
+  words for it.
+- Suggestions while new entries are typed (`useSuggestions`, `EntryComposer suggest`): three at most, for the line the cursor is in; for
+  an empty one what was bought most often. Only what was ticked at least once (`knownEntries`), on any list, never what is open
+  here or in the field. Read once when typing begins. Without a tick on this device there is no row.
 - If sending fails, the text comes back into the field.
 - An entry, group or list deleted while it is in the field gives the field back.
 
@@ -144,6 +152,13 @@ again after every attempt to make one, so an access whose answer got lost can st
   `shoppingGroupKey` of the heads) and the dragged ones. The group of an entry is the head before it; behind an open head
   it comes first, in a collapsed group last. A head moves alone in the data, its entries keep their records.
 - Only dragged rows are written. Rows the page did not show (put away, collapsed, just arrived) keep their place.
+
+## Back into its group
+
+A new entry goes to the end of the group the same text had last in this list (`formerGroups`, in `insertEntries`, so the food
+search too). The entry made last decides, deleted ones included, also when it stood without a group; a group that is gone counts as none.
+Dragging is learned by itself, the record holds the group. The page opens a closed group for it. The API does not do this: a
+program names the group.
 
 ## A new list
 

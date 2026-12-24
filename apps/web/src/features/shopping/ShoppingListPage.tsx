@@ -55,6 +55,7 @@ import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
 import { changeProps, useEntryField } from './useEntryField';
 import { useLeaveShoppingList, useShoppingList, type OpenShoppingList } from './useShoppingList';
+import { useSuggestions } from './useSuggestions';
 import { useShoppingUndo } from './useShoppingUndo';
 import { useWaitingPhotos } from './useWaitingPhotos';
 
@@ -120,6 +121,7 @@ function ListView({
   const composer = useRef<EntryComposerHandle>(null);
   const field = useEntryField({ composer, listId, start: waitingText, view });
   const { change, open, cancel, finish, setAdded } = field;
+  const suggest = useSuggestions(view, field.draft, waitingText.known);
   const naming = change?.kind === 'newGroup';
   const editing = change?.id ?? null;
   const addedIsPlaced = placed.some((e) => e.item.id === field.added);
@@ -355,6 +357,7 @@ function ListView({
                     onChange: field.onDraft,
                     onSubmit: () => void field.send(),
                     canSubmit: !waiting.reading && (field.draft.trim() !== '' || waiting.photos.length > 0),
+                    suggest,
                     // Unsent photos wait aside while something is changed.
                     photos: waiting.photos,
                     onRemovePhoto: waiting.remove,
@@ -386,8 +389,9 @@ function ListView({
       <ShoppingEntries
         listId={listId}
         view={view}
-        editing={editing}
+        editing={editing ?? field.twin}
         naming={naming}
+        made={addedIsPlaced || addedIsGroup ? field.added : null}
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}

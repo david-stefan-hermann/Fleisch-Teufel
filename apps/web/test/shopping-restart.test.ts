@@ -52,10 +52,20 @@ describe('a change that was not finished', () => {
     await writeShoppingDraftChange(first.db, first.list, change);
     expect((await localOnlyData(first.db)).drafts).toBe(1);
     const db = restart(first.db);
-    expect(await readShoppingField(db, first.list)).toEqual({ text: 'Kaf', change, moved: false });
+    expect(await readShoppingField(db, first.list)).toEqual({
+      text: 'Kaf',
+      change,
+      moved: false,
+      known: false,
+    });
     expect(await texts(db, first.list)).toEqual(['Milch', 'Brot', 'Eier']);
     await finishShoppingChange(db, first.list, () => editShoppingEntry(db, change.id, change.text));
-    expect(await readShoppingField(db, first.list)).toEqual({ text: 'Kaf', change: null, moved: false });
+    expect(await readShoppingField(db, first.list)).toEqual({
+      text: 'Kaf',
+      change: null,
+      moved: false,
+      known: false,
+    });
     expect(await texts(db, first.list)).toEqual(['Milch 3,5 %', 'Sahne', 'Brot', 'Eier']);
   });
 
@@ -65,13 +75,13 @@ describe('a change that was not finished', () => {
     const change = { kind: 'entry', text: 'Vollmilch', base: 'Milch' } as const;
     await writeShoppingDraftChange(db, list, { ...change, id: ids[0] });
     await editShoppingEntry(db, ids[0], 'Hafermilch');
-    const moved = { text: 'Kaf\nVollmilch', change: null, moved: true };
+    const moved = { text: 'Kaf\nVollmilch', change: null, moved: true, known: false };
     expect(await readShoppingField(db, list)).toEqual(moved);
     await deleteShoppingEntries(db, [ids[0]]);
     expect(await readShoppingField(db, list)).toEqual(moved);
     // The page writes it as the draft: from then on it is only that.
     await writeShoppingDraftText(db, list, moved.text);
-    expect(await readShoppingField(db, list)).toEqual({ ...moved, moved: false });
+    expect(await readShoppingField(db, list)).toEqual({ ...moved, moved: false, known: false });
   });
 
   it('of a name counts only while the name is the old one', async () => {
@@ -81,7 +91,7 @@ describe('a change that was not finished', () => {
     await writeShoppingDraftChange(db, list, change);
     expect((await readShoppingField(db, list)).change).toEqual(change);
     await renameShoppingGroup(db, group, 'Früchte');
-    expect(await readShoppingField(db, list)).toEqual({ text: '', change: null, moved: false });
+    expect(await readShoppingField(db, list)).toEqual({ text: '', change: null, moved: false, known: false });
   });
 
   it('goes with a new list that is left', async () => {

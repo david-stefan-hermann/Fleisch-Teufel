@@ -106,6 +106,7 @@ the area file named above each group.
 - Searching a list: `SearchField`
 - The field at the foot of a page that writes its texts (new entries, a changed one, the name of a group or list):
   `EntryComposer` in `Page followKeyboard`
+- Suggestions for the line being typed in that field: `EntryComposer suggest` (`ActionChips oneLine`)
 - A file from the device (photo library, camera app, backup, pack): `FileInput` behind a `Button`, `UsernameHint`
 - A button next to a field (manual barcode): `Button size="field"`
 - A name asked in a dialog: `NameDialog`, `NameField`

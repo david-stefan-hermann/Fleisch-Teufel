@@ -556,6 +556,7 @@ describe('taking back', () => {
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
     fireEvent.click(circle('Brot'));
     await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
+    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('true'));
     shake();
     let dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
     expect(dialog.textContent).toContain('„Brot“ abgehakt');

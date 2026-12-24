@@ -1299,6 +1299,31 @@ describe('device ↔ server sync', () => {
       expect(await converge(a, b, list)).toEqual(['Hafermilch', 'Brot']);
     });
 
+    it('keeps what was typed when the ticked entry it opens again was deleted on the other device', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await setShoppingDone(a.db, ids, true);
+      await converge(a, b, list);
+      await deleteShoppingEntries(b.db, ids);
+      await later();
+      // This one has not heard of it: both are ticked here.
+      await sendShoppingDraft(a.db, list, 'Milch');
+      await b.engine.sync();
+      expect(await converge(a, b, list)).toEqual(['Milch']);
+    });
+
+    it('puts a known entry where the other device has dragged it', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await createShoppingGroup(a.db, list, 'Kühlregal', [ids[0]!]);
+      const { id: dairy } = await createShoppingGroup(a.db, list, 'Käsetheke', [ids[1]!]);
+      await converge(a, b, list);
+      await moveShoppingRows(b.db, list, [shoppingGroupKey(dairy!), ids[0]!, ids[1]!], [ids[0]!]);
+      await setShoppingDone(b.db, ids, true);
+      await deleteShoppingEntries(b.db, ids);
+      expect(await converge(a, b, list)).toEqual([]);
+      await addShoppingEntries(a.db, list, 'milch');
+      expect(await converge(a, b, list)).toEqual(['Käsetheke: milch']);
+    });
+
     it('orders the same on both when they move and add rows to the same place', async () => {
       const { a, b, list, ids } = await pair('a\nb\nc\nd');
       const [ia, ib, ic, id] = ids as [string, string, string, string];

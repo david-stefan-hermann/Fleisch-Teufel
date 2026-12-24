@@ -63,6 +63,14 @@ const WORDS = {
   newGroup: 'Neue Gruppe',
 } as const;
 
+/** What the field of the example suggests. */
+const BOUGHT = [
+  'Milch 3,5 %',
+  'Mineralwasser, still, der Sechserpack aus dem Angebot, wenn es ihn noch gibt',
+  'Mandeln',
+  'Butter',
+];
+
 const linesOf = (text: string) => text.split('\n').flatMap((line) => (line.trim() ? [line.trim()] : []));
 
 const oneLine = (text: string) =>
@@ -501,6 +509,11 @@ export function ComposerPage() {
                   onChange: setDraft,
                   onSubmit: add,
                   canSubmit: draft.trim() !== '' || photos.length > 0,
+                  suggest: (line) =>
+                    BOUGHT.filter(
+                      (t) =>
+                        t.toLowerCase().startsWith(line.trim().toLowerCase()) && !linesOf(draft).includes(t),
+                    ).slice(0, 3),
                   photos,
                   onRemovePhoto: (key) => setPhotos((all) => all.filter((p) => p.key !== key)),
                   menu: [

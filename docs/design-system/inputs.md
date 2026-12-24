@@ -117,7 +117,8 @@ strip looks); arrow keys move
 
 ### A few frequent values next to a field (durations, factors)
 
-`ChoiceChips`; chips that do something instead of choosing (hint words) `ActionChips`
+`ChoiceChips`; chips that do something instead of choosing (hint words) `ActionChips`; with `oneLine` they
+stay in one row of the same height and cut a long text (the suggestions of `EntryComposer`)
 
 ### Search scopes
 
@@ -209,6 +210,10 @@ keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons
 - New entries: the return key breaks the line, only the arrow sends (`onSubmit`, `canSubmit`, its name `submitLabel`), every
   line is an entry. The field grows to about six lines, then scrolls. `photos` waits above it (a `loading` one is still
   being read).
+- `suggest` (what may be meant by the line the cursor is in) draws one row of chips above the field: a tap puts it in the place
+  of that line and goes on to the next, the keyboard stays. The row stands from the first moment somebody types to the last,
+  also empty, so nothing moves with a letter; it is part of the footer and covers nothing. Never a list over the page or
+  under the field.
 - Changing something (`onCancel`: the X in the place of the plus; the thing is `editing` meanwhile) and naming something
   new: `useComposerChange` (`hooks/useComposerChange.ts`). `open(kind, id, text)` brings the text into the field and the
   focus with it inside the tap (iOS opens the keyboard only then); `finish` writes (a failed write keeps everything) and closes the keyboard, `cancel` drops and leaves the keyboard as it
