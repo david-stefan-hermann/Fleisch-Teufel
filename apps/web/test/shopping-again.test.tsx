@@ -160,16 +160,24 @@ describe('the field', () => {
       expect(document.querySelector(`[data-entry] button[aria-label="„Brot“ ändern"]`)).not.toBeNull(),
     );
     expect(lastUndo(db, listId)).toBe('„Käse“ hinzugefügt');
-    // The other half of a double tap says nothing.
-    send();
     await new Promise((r) => setTimeout(r, 550));
-    expect(field().value).toBe('brot');
     send();
     await waitFor(async () => expect(await shown()).toEqual(['Milch', 'Käse', 'Backwaren: Brot, brot']));
     expect(field().value).toBe('');
     await waitFor(() => expect(document.activeElement).not.toBe(field()));
     await takeBack(db, listId, '„brot“ hinzugefügt');
     await waitFor(async () => expect(await shown()).toEqual(['Milch', 'Käse', 'Backwaren: Brot']));
+  });
+
+  it('takes a double tap for one: it only shows the entry', async () => {
+    await add('Milch');
+    await open();
+    type('milch');
+    send();
+    send();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(field().value).toBe('milch');
+    expect(await shown()).toEqual(['Milch']);
   });
 
   it('suggests for the line of the cursor and goes on to the next', async () => {
