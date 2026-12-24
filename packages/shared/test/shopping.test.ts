@@ -14,7 +14,7 @@ import {
   placeBehind,
   placeInOrder,
   placeRows,
-  positionBetween,
+  positionsBetween,
   requiredId,
   shoppingCheckId,
   shoppingCheckSchema,
@@ -196,11 +196,11 @@ describe('positions', () => {
   it('takes a number between the neighbours, or a step past the end', () => {
     expect(nextPosition([])).toBe(1024);
     expect(nextPosition([{ position: 5 }, { position: 3 }])).toBe(1029);
-    expect(positionBetween(1, 2)).toBe(1.5);
-    expect(positionBetween(null, 1024)).toBe(0);
-    expect(positionBetween(1024, null)).toBe(2048);
-    expect(positionBetween(1, 1)).toBeNull();
-    expect(positionBetween(1, 1 + 1e-7)).toBeNull();
+    expect(positionsBetween(1, 2, 1)).toEqual([1.5]);
+    expect(positionsBetween(null, 1024, 1)).toEqual([0]);
+    expect(positionsBetween(1024, null, 1)).toEqual([2048]);
+    expect(positionsBetween(1, 1, 1)).toBeNull();
+    expect(positionsBetween(1, 1 + 1e-7, 1)).toBeNull();
   });
 
   it('survives 200 insertions at the same place, numbering the section again when the gap is used up', () => {

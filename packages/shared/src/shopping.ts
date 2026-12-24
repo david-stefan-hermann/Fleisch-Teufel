@@ -6,6 +6,7 @@
  * Order: `position` is a number between its neighbours, equal ones are ordered by id. A change writes only
  * what was moved; when the gap is used up, the rows of that section are numbered again.
  */
+import { madeAfter } from './ids.js';
 import {
   MAX_SHOPPING_GROUP_NAME,
   MAX_SHOPPING_TEXT,
@@ -199,7 +200,8 @@ export const shoppingTextKey = (text: string) => text.trim().toLocaleLowerCase('
 /**
  * Which group each text belongs into (null: none), by its key, from every entry of a list, deleted ones included: the entry
  * made last decides, where it stands now, so dragging it elsewhere is learned. Made last and not written last: deleting
- * writes all of them at once. A group that is gone counts as none.
+ * writes all of them at once. A group that is gone counts as none. An entry of a program with an id of its own (Home
+ * Assistant, which knows no groups) decides only while there is no other (`madeAfter`).
  */
 export function formerGroups(
   listId: string,
@@ -211,8 +213,7 @@ export function formerGroups(
     if (item.listId !== listId || item.autoNamed) continue;
     const key = shoppingTextKey(item.text);
     const before = last.get(key);
-    // Ids are UUIDs v7: the greater one is the younger.
-    if (!before || item.id > before.id) last.set(key, item);
+    if (!before || madeAfter(item.id, before.id)) last.set(key, item);
   }
   return new Map(
     [...last].map(([key, { groupId }]) => [key, groupId !== null && living.has(groupId) ? groupId : null]),
@@ -275,11 +276,11 @@ export function knownEntries({ items, checks }: Pick<ShoppingRecords, 'items' | 
     if (!same) found.set(key, { id, text, count: 1 });
     else {
       same.count++;
-      if (id > same.id) Object.assign(same, { id, text });
+      if (madeAfter(id, same.id)) Object.assign(same, { id, text });
     }
   }
   return [...found]
-    .sort(([, a], [, b]) => b.count - a.count || (a.id < b.id ? 1 : -1))
+    .sort(([, a], [, b]) => b.count - a.count || (madeAfter(b.id, a.id) ? 1 : -1))
     .map(([key, { text }]) => ({ key, text }));
 }
 
@@ -304,12 +305,12 @@ export function suggestEntries(
 /** Smallest distance of two positions; below it the section is numbered again. */
 export const MIN_POSITION_GAP = 1e-6;
 
-/** A position between two neighbours (null: none on that side); null when there is no room left. */
-export function positionBetween(before: number | null, after: number | null): number | null {
-  return positionsBetween(before, after, 1)?.[0] ?? null;
-}
-
-function positionsBetween(before: number | null, after: number | null, count: number): number[] | null {
+/** So many positions between two neighbours (null: none on that side); null when there is no room left. */
+export function positionsBetween(
+  before: number | null,
+  after: number | null,
+  count: number,
+): number[] | null {
   const steps = Array.from({ length: count }, (_, i) => i + 1);
   if (after === null) return steps.map((i) => (before ?? 0) + i * SHOPPING_STEP);
   if (before === null) return steps.map((i) => after - (count + 1 - i) * SHOPPING_STEP);

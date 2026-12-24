@@ -1,7 +1,8 @@
 # Einkaufsliste: Implementierungsplan
 
-Stand 2026-12-23, geplant auf `d0851a5`. Schritte 1 bis 7 umgesetzt, iPhone-Prüfung offen; 8 umgesetzt
-([`shopping-mcp.md`](../features/shopping-mcp.md), kann über den Plan hinaus Einträge ändern und in Gruppen verschieben); 9 offen. Wo Abschnitt 9 vom übrigen Plan
+Stand 2026-12-24, geplant auf `d0851a5`. Schritte 1 bis 9 umgesetzt, iPhone-Prüfung offen; 8
+([`shopping-mcp.md`](../features/shopping-mcp.md)) kann über den Plan hinaus Einträge ändern und in Gruppen verschieben, 9
+([`shopping-home-assistant.md`](../features/shopping-home-assistant.md)) ist eine eigene Integration mit Aufgabenlisten. Wo Abschnitt 9 vom übrigen Plan
 abweicht, gilt Abschnitt 9. Pfade gelten relativ zu `apps/web/src`, wenn sie nicht mit
 `apps/`, `packages/` oder `docs/` beginnen.
 
@@ -604,7 +605,7 @@ Von uns, alle änderbar:
 Erst in der Dev-App in Safari, nach dem Ausrollen die Punkte 1 bis 4 noch einmal in der installierten App (dort fehlen Safaris Leisten).
 
 1. Feld antippen: Es steht direkt über der Tastatur, der Kopf bleibt sichtbar, nichts springt.
-2. Drei Zeilen mit der Eingabetaste, dann der Pfeil: drei Einträge, die Tastatur bleibt offen, der letzte ist zu sehen.
+2. Drei Zeilen mit der Eingabetaste, dann der Pfeil: drei Einträge, die Tastatur schließt, der letzte ist zu sehen.
 3. Bei offener Tastatur scrollen, schließen, öffnen, App wechseln und zurück: Kopf und Fuß stehen richtig.
 4. Über der Tastatur erscheinen weder Kontakte noch Passwörter: im Feld unten, beim Umbenennen der Liste, in der Suche, beim
    Namen eines Zugangs.

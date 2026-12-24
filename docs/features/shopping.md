@@ -79,7 +79,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - When a change ends, the list is where it was before it (`useKeepVisible`); the keyboard is closed by a save, as it was
   before by the X. The newest entry of a send is brought into sight (`added`) after the keyboard has gone.
 - A line with the text of an entry that is ticked (case and outer space aside, `shoppingTextKey`) opens that entry again, in its place, with its
-  group and photos, spelled as typed (`reopenEntry`). The entry is written as well as its tick: another device may have deleted it.
+  group and photos, spelled as typed (`reopenEntry`), also from the food search and the assistant (with a group named: only one that stands in it). The entry is written as well as its tick: another device may have deleted it.
 - A line with the text of an open entry is not sent at first (`holdBackTwins`): that entry comes into sight, marked, the line stays in
   the field with the keyboard, the other lines go. The next send adds it. Waiting photos stay with a first line that stays. No
   words for it.
@@ -173,7 +173,8 @@ again after every attempt to make one, so an access whose answer got lost can st
 ## Back into its group
 
 A new entry goes to the end of the group the same text had last in this list (`formerGroups`, in `insertEntries`, so the food
-search too). The entry made last decides, deleted ones included, also when it stood without a group; a group that is gone counts as none.
+search and the assistant too; a group named by voice goes before it). The entry made last decides (`madeAfter`: one a program
+made under an id of its own, like Home Assistant, only while there is no other), deleted ones included, also when it stood without a group; a group that is gone counts as none.
 Dragging is learned by itself, the record holds the group. The page opens a closed group for it. The API does not do this: a
 program names the group.
 

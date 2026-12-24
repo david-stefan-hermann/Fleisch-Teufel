@@ -4,7 +4,10 @@ import { UserDb } from '@/db/dexie';
 import {
   addShoppingEntries,
   createShoppingGroup,
+  deleteDoneShoppingEntries,
+  deleteShoppingEntries,
   deleteShoppingLists,
+  hideDoneShoppingEntries,
   readShoppingList,
   readShoppingLists,
   renameShoppingList,
@@ -105,6 +108,50 @@ describe('applyOps on shopping lists', () => {
     const fresh = await startNewShoppingList(d);
     await applyOps(d, [add({ listId: fresh })], env);
     expect(await shown(d, fresh)).toEqual(['Milch', 'Eier']);
+  });
+
+  it('puts each entry back into its group, says one only when all are in it, and opens a ticked one again', async () => {
+    const d = db();
+    const id = await newList(d, 'Einkauf');
+    const { ids } = await addShoppingEntries(d, id, 'Milch\nQuark\nBrot');
+    await createShoppingGroup(d, id, 'Kühlregal', ids.slice(0, 2));
+    await deleteShoppingEntries(d, ids.slice(0, 2));
+    const mixed = await applyOps(d, [add({ listId: id, entries: ['Milch', 'Eier'] })], env);
+    expect(mixed.applied[0]!.text).toBe('Liste „Einkauf“: Milch, Eier');
+    expect(await shown(d, id)).toEqual(['Brot', 'Eier', 'Kühlregal/Milch']);
+    const same = await applyOps(d, [add({ listId: id, entries: ['quark'] })], env);
+    expect(same.applied[0]!.text).toBe('Liste „Einkauf“, Kühlregal: quark');
+
+    await setShoppingDone(d, [ids[2]!], true);
+    await hideDoneShoppingEntries(d, id);
+    const again = await applyOps(d, [add({ listId: id, entries: ['Brot'] })], env);
+    expect(await shown(d, id)).toEqual(['Brot', 'Eier', 'Kühlregal/Milch', 'Kühlregal/quark']);
+    await runUndo(d, again.undo);
+    expect((await readShoppingList(d, id))!.view.hidden.map((e) => e.item.text)).toEqual(['Brot']);
+  });
+
+  it('a ticked entry of another group than the one named stays as it is', async () => {
+    const d = db();
+    const id = await newList(d, 'Einkauf');
+    const { ids } = await addShoppingEntries(d, id, 'Gurke');
+    const group = (await createShoppingGroup(d, id, 'Gemüse', [])).id!;
+    await setShoppingDone(d, ids, true);
+    await applyOps(d, [add({ listId: id, groupId: group, entries: ['Gurke'] })], env);
+    expect(await shown(d, id)).toEqual(['x Gurke', 'Gemüse/Gurke']);
+  });
+
+  it('the list used last is still that one after what was bought is deleted', async () => {
+    const d = db();
+    const a = await newList(d, 'A');
+    const { ids } = await addShoppingEntries(d, a, 'Brot');
+    await tick();
+    const b = await newList(d, 'B');
+    await tick();
+    await setShoppingDone(d, ids, true);
+    await deleteDoneShoppingEntries(d, a);
+    await applyOps(d, [add()], env);
+    expect(await shown(d, a)).toEqual(['Milch', 'Eier']);
+    expect(await shown(d, b)).toEqual([]);
   });
 
   it('ticks open entries only; unknown ones are left out', async () => {

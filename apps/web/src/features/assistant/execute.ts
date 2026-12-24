@@ -585,12 +585,14 @@ export async function applyOps(
           case 'addShopping': {
             const list = await shoppingTarget(db, op.listId, op.listName);
             const added = await addShoppingEntries(db, list.id, op.entries.join('\n'), op.groupId);
-            const [first] = await db.shoppingItems.bulkGet(added.ids);
-            const group = first?.groupId ? await db.shoppingGroups.get(first.groupId) : undefined;
+            // Without a group named, each goes where it stood before: one is said only when all are in it.
+            const groupIds = new Set((await db.shoppingItems.bulkGet(added.ids)).map((i) => i?.groupId));
+            const [groupId] = groupIds;
+            const group = groupIds.size === 1 && groupId ? await db.shoppingGroups.get(groupId) : undefined;
             result.undo.push(...added.undo);
             result.applied.push({
               kind: op.kind,
-              text: `Liste „${shoppingListName(list)}“${group ? `, ${group.name}` : ''}: ${op.entries.join(', ')}`,
+              text: `Liste „${shoppingListName(list)}“${group?.deleted === false ? `, ${group.name}` : ''}: ${op.entries.join(', ')}`,
             });
             result.shopping.push({
               listId: list.id,

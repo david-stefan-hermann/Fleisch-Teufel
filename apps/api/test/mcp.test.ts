@@ -11,6 +11,7 @@ import { UserDb } from '../../web/src/db/dexie';
 import {
   addShoppingEntries,
   createShoppingGroup,
+  deleteDoneShoppingEntries,
   hideDoneShoppingEntries,
   readShoppingList,
   readShoppingLists,
@@ -18,6 +19,7 @@ import {
   startNewShoppingList,
 } from '../../web/src/db/shopping';
 import { trashedShoppingLists } from '../../web/src/db/trash';
+import { runUndo } from '../../web/src/db/undo';
 import { restoreRecord } from '../../web/src/db/write';
 import { SyncEngine } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
@@ -324,6 +326,33 @@ describe('the tools', () => {
     await call('move_shopping_entries', { listId: id, entries: [entries[1]], group });
     await call('set_shopping_entries_done', { listId: id, entries: [entries[0]], done: false });
     expect(await shown(id)).toEqual(['c', 'Obst: a, b']);
+  });
+
+  it('leaves the groups the phone has learned as they are, also when other programs add and delete', async () => {
+    const { db } = phone;
+    const { id: listId, entries, group } = await newList('Woche', 'Milch', 'Brot');
+    const [milk] = entries;
+    await call('move_shopping_entries', { listId, entries: [milk], group });
+    await call('set_shopping_entries_done', { listId, entries, done: true });
+    await shown(listId);
+    await deleteDoneShoppingEntries(db, listId);
+    expect(await shown(listId)).toEqual([]);
+
+    // Home Assistant knows no groups and names its entries itself.
+    const program = new TestClient(ctx.app, { authorization: `Bearer ${await newToken(alice)}` });
+    const ha = `ha-${'f'.repeat(32)}`;
+    await program.post(`/api/shopping/lists/${listId}/items`, { items: [{ id: ha, text: 'Milch' }] });
+    expect(await shown(listId)).toEqual(['Milch']);
+    await program.req('DELETE', `/api/shopping/items/${ha}`);
+    expect(await shown(listId)).toEqual([]);
+
+    // The emptied group is still a target, and comes back with the entry that belongs into it.
+    expect((await call('read_shopping_list', { listId })).groups).toEqual([{ ...group, items: [] }]);
+    const { undo } = await addShoppingEntries(db, listId, 'milch\nBrot');
+    expect(await shown(listId)).toEqual(['Brot', 'Obst: milch']);
+    await runUndo(db, undo);
+    await call('add_shopping_entries', { listId, texts: ['Quark'], group });
+    expect(await shown(listId)).toEqual(['Obst: Quark']);
   });
 
   it('writes nothing for what is so already', async () => {

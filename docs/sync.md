@@ -196,7 +196,7 @@ Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10, Index v11): `shoppingL
 `doneAt`, `hiddenAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
 Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
 `packages/shared/src/shopping.ts`, auch für den Server); geschrieben wird auf dem Gerät nur in
-`apps/web/src/db/shopping.ts`, auf dem Server nur in `apps/api/src/routes/shopping.ts`.
+`apps/web/src/db/shopping.ts`, auf dem Server nur in `apps/api/src/shopping/service.ts`.
 
 **Reihenfolge**: `position` ist eine Zahl zwischen den Nachbarn, Neues bekommt die letzte + 1024, bei Gleichstand
 entscheidet die Id. Geschrieben wird nur das Bewegte. Ist zwischen zwei Nachbarn kein Platz mehr (weniger als 1e-6, auch

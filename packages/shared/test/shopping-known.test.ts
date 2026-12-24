@@ -5,6 +5,7 @@ import {
   holdBackTwins,
   knownEntries,
   suggestEntries,
+  uuidv7,
   type ShoppingCheck,
   type ShoppingGroup,
   type ShoppingItem,
@@ -33,6 +34,15 @@ describe('the group a text had last', () => {
     // Deleting the older one later (all of them at once) changes nothing.
     expect(of({ ...cold, updatedAt: 99 }, item('2', 'Milch', { deleted: true, updatedAt: 98 }))).toBeNull();
     expect(of(item('0', 'Milch'), cold)).toBe('kühl');
+  });
+
+  it('an entry of a program with an id of its own decides only while there is no other', () => {
+    const [older, younger] = [uuidv7(1_760_000_000_000), uuidv7(1_770_000_000_000)];
+    const program = item(`ha-${'f'.repeat(32)}`, 'Milch', { deleted: true });
+    expect(of(program, item(older, 'Milch', { groupId: 'kühl' }))).toBe('kühl');
+    expect(of(item(older, 'Milch', { groupId: 'kühl' }), program)).toBe('kühl');
+    expect(of(item(older, 'Milch', { groupId: 'kühl' }), program, item(younger, 'Milch'))).toBeNull();
+    expect(of({ ...program, groupId: 'kühl' })).toBe('kühl');
   });
 
   it('counts only a living group of this list, and no other list', () => {

@@ -448,8 +448,8 @@ async function insertEntries(
 }
 
 /**
- * Adds entries without touching what waits in the field (the food search, the assistant); every line is one. They go to
- * the end, of the group if it is one of this list.
+ * Adds entries without touching what waits in the field (the food search, the assistant); every line is one, or opens the
+ * ticked one of the same text again. New ones go to the end, of the group if it is one of this list.
  */
 export async function addShoppingEntries(
   db: UserDb,
@@ -460,7 +460,7 @@ export async function addShoppingEntries(
   return write(db, async () => {
     const group = groupId === null ? undefined : await db.shoppingGroups.get(groupId);
     const into = group && !group.deleted && group.listId === listId ? group.id : null;
-    return insertEntries(db, listId, splitEntries(text), null, into);
+    return addOrReopen(db, listId, splitEntries(text), into);
   });
 }
 
@@ -477,11 +477,20 @@ async function reopenEntry(db: UserDb, item: ShoppingItem, text: string): Promis
   return [...undo, ...(await setShoppingDone(db, [item.id], false))];
 }
 
-/** Lines typed into the field: one that stands ticked on the list is opened again, the others are new entries. */
-async function addOrReopen(db: UserDb, listId: string, texts: readonly string[]): Promise<AddedEntries> {
+/**
+ * One that stands ticked on the list is opened again, the others are new entries. With a group (`into`) only one that
+ * stands in it is.
+ */
+async function addOrReopen(
+  db: UserDb,
+  listId: string,
+  texts: readonly string[],
+  into: string | null = null,
+): Promise<AddedEntries> {
   const ticked = new Map<string, ShoppingEntry>();
   for (const e of allEntries(buildShoppingList(listId, await recordsOf(db, listId)))) {
     const key = shoppingTextKey(e.item.text);
+    if (into !== null && e.item.groupId !== into) continue;
     if (e.doneAt !== null && !e.item.autoNamed && e.doneAt > (ticked.get(key)?.doneAt ?? -1))
       ticked.set(key, e);
   }
@@ -499,6 +508,8 @@ async function addOrReopen(db: UserDb, listId: string, texts: readonly string[])
     db,
     listId,
     texts.filter((_, i) => !again.has(i)),
+    null,
+    into,
   );
   const fresh = added.ids.values();
   const ids = texts.flatMap((_, i) => again.get(i) ?? fresh.next().value ?? []);
@@ -790,14 +801,18 @@ export async function applyShoppingSort(
 
 // ---------------------------------------------------------------- the assistant
 
-/** All lists with what they show, the one used last first: any change in it counts, a tick as well as a new entry. */
+/**
+ * All lists with what they show, the one used last first: any change in it counts, a tick as well as a new entry, and the
+ * deletion of what was bought. So the deleted entries are read too: once for an utterance, never live.
+ */
 export async function readShoppingByUse(
   db: UserDb,
 ): Promise<{ list: ShoppingList; view: ShoppingListView }[]> {
   const lists = await Promise.all(
     (await readShoppingLists(db)).map(async (list) => {
       const records = await recordsOf(db, list.id);
-      const changes = [list, ...records.groups, ...records.items, ...records.checks];
+      const items = await db.shoppingItems.where('listId').equals(list.id).toArray();
+      const changes = [list, ...records.groups, ...items, ...records.checks];
       const usedAt = changes.reduce((last, r) => Math.max(last, r.updatedAt), 0);
       return { list, view: buildShoppingList(list.id, records), usedAt };
     }),
@@ -819,12 +834,11 @@ export async function shoppingTarget(
     return (await db.shoppingLists.get(listId))!;
   const wanted = name === null ? null : oneLine(name);
   const lists = await readShoppingByUse(db);
-  const found = wanted === null ? lists[0] : lists.find((l) => sameName(l.list.name, wanted));
+  const found =
+    wanted === null ? lists[0] : lists.find((l) => shoppingTextKey(l.list.name) === shoppingTextKey(wanted));
   if (found) return found.list;
   const id = uuidv7();
   const position = nextPosition(await db.shoppingLists.toArray());
   await saveRecord(db, 'shoppingLists', { id, name: wanted ?? '', position });
   return (await db.shoppingLists.get(id))!;
 }
-
-const sameName = (a: string, b: string) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');

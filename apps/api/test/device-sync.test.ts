@@ -20,7 +20,12 @@ import { photos as photoRows, syncTables } from '../src/db/schema.js';
 import { cleanupPhotos, PHOTO_GRACE_MS } from '../src/maintenance.js';
 import { UserDb } from '../../web/src/db/dexie';
 import { loadPhoto, pruneLocalPhotos, storePhoto } from '../../web/src/db/photos';
-import { LOCAL_FULL_KEEP_MS, loadProgressThumb, pruneProgressMedia } from '../../web/src/db/progressMedia';
+import {
+  dropPurgedMedia,
+  dropSentFulls,
+  LOCAL_FULL_KEEP_MS,
+  loadProgressThumb,
+} from '../../web/src/db/progressMedia';
 import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
@@ -1624,7 +1629,7 @@ describe('device ↔ server sync', () => {
       const photo = (await a.db.progressPhotos.get(id))!;
       const old = Date.now() - LOCAL_FULL_KEEP_MS - 1000;
       await a.db.progressMedia.update(photo.mediaId, { uploadedAt: old });
-      expect(await pruneProgressMedia(a.db)).toBe(1);
+      expect((await dropPurgedMedia(a.db)) + (await dropSentFulls(a.db))).toBe(1);
       expect((await a.db.progressMedia.get(photo.mediaId))?.bytes).toBeUndefined();
       expect((await a.db.progressMedia.get(photo.thumbId))?.bytes).toBeTruthy();
       await a.db.kv.put({ key: 'sync.epoch', value: 'old' });
@@ -1652,14 +1657,14 @@ describe('device ↔ server sync', () => {
         .where('photoId')
         .equals(waiting)
         .modify({ uploaded: 0, uploadedAt: undefined });
-      expect(await pruneProgressMedia(a.db)).toBe(2);
+      expect((await dropPurgedMedia(a.db)) + (await dropSentFulls(a.db))).toBe(2);
       expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeTruthy();
       expect(await a.db.progressMedia.get(p2.mediaId)).toBeUndefined();
       expect(await a.db.progressMedia.get(p2.thumbId)).toBeUndefined();
       expect((await a.db.progressMedia.get(p3.mediaId))?.bytes).toBeTruthy();
       // 15 days: only the thumbnail keeps its bytes
       await a.db.progressMedia.update(p1.mediaId, { uploadedAt: Date.now() - 15 * 24 * 3600_000 });
-      expect(await pruneProgressMedia(a.db)).toBe(1);
+      expect((await dropPurgedMedia(a.db)) + (await dropSentFulls(a.db))).toBe(1);
       expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeUndefined();
       expect((await a.db.progressMedia.get(p1.thumbId))?.bytes).toBeTruthy();
     });

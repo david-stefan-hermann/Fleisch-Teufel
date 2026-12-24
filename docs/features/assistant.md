@@ -112,7 +112,7 @@ Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
 - To buy or run out goes on a list; eaten, drunk or a food named alone goes into the diary, on the page of a list too. The
   page never decides that, so the model is not told about it. Rules in `ASSISTANT_SYSTEM` ("Shopping lists").
 - The target: the list named, else the one on screen when it was said (`AssistantTurn.shownListId`, also a new one without a
-  record), else the one used last (`readShoppingByUse`: the newest change in it), else a new one. `shoppingTarget` settles
+  record), else the one used last (`readShoppingByUse`: the newest change in it, deleting what was bought too), else a new one. `shoppingTarget` settles
   it again on the device, so what was said is not lost when the list is gone meanwhile. A named list that does not exist is
   made only when a new one is wanted or there is none at all; an unknown group makes none: the tool names those there are.
 - The device sends its lists as `context.shopping` (`shoppingOf`; at most `MAX_CONTEXT_SHOPPING`): the sync can lag. The model
@@ -120,6 +120,8 @@ Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
   the server does not store them with the turn. What was added or ticked is in the turn's operations like everything else.
 - Names and texts go to the model as quoted JSON strings, and the prompt calls them data.
 - A context without `shopping` is an older app: the tools answer with an error and write no operation.
+- What stands ticked on the list is opened again and what was in a group before goes back into it, as when typed
+  ([`shopping.md`](shopping.md)); an open entry of the same text is not looked for. The answer names a group only when all are in it.
 - Nothing is deleted or changed by voice.
 - Undo: the toast and the history as always, and "Rückgängig" or shaking on the page of the list (`rememberShopping`).
   There only what is on the list goes back, not what the same utterance wrote into the diary. A list made for the

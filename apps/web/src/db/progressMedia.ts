@@ -188,11 +188,6 @@ export async function dropSentFulls(db: UserDb, now = Date.now()): Promise<numbe
   });
 }
 
-/** Both kinds of cleaning at once. Returns the number of media changed. */
-export async function pruneProgressMedia(db: UserDb, now = Date.now()): Promise<number> {
-  return (await dropPurgedMedia(db)) + (await dropSentFulls(db, now));
-}
-
 /** The bytes of a medium, from the device or, for a thumbnail, fetched once and kept. */
 export async function loadProgressThumb(
   db: UserDb,
