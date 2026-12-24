@@ -25,8 +25,11 @@ import { useSelection } from '@/hooks/useSelection';
 import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtShoppingCounts } from '@/lib/format';
-import { attempt, notifyDone } from './actions';
+import { offerShake } from '@/lib/shakeOffer';
+import { ALL_LISTS, attempt, remember } from './actions';
+import { ProblemNote } from './ProblemNote';
 import { changeProps, useShoppingChange } from './useEntryField';
+import { useShoppingUndo } from './useShoppingUndo';
 
 /**
  * Mehr → Einkaufslisten: the lists in their own order; a tap opens, a swipe left deletes (undo, trash), a press drags,
@@ -40,7 +43,8 @@ export function ShoppingListsPage() {
   const { active: selecting, chosen, start, end, toggle } = useSelection();
   const lists = useLiveQuery(() => readShoppingLists(db), [db]);
   const composer = useRef<EntryComposerHandle>(null);
-  const field = useShoppingChange(composer);
+  const field = useShoppingChange(composer, ALL_LISTS);
+  const taking = useShoppingUndo(ALL_LISTS);
   // Deleted on another device meanwhile: there is nothing to name any more.
   const change = lists?.some((l) => l.id === field.change?.id) ? field.change : null;
   useKeepVisible({ editing: change?.id ?? null, added: null });
@@ -52,6 +56,7 @@ export function ShoppingListsPage() {
   if (!lists || !counts) return null;
 
   async function remove(gone: readonly ShoppingList[]) {
+    offerShake();
     field.forget(gone.map((l) => l.id));
     const undo = await attempt(() =>
       deleteShoppingLists(
@@ -59,8 +64,9 @@ export function ShoppingListsPage() {
         gone.map((l) => l.id),
       ),
     );
-    notifyDone(
+    remember(
       db,
+      ALL_LISTS,
       gone.length === 1 ? `„${shoppingListName(gone[0]!)}“ gelöscht` : `${fmt0(gone.length)} Listen gelöscht`,
       undo,
     );
@@ -105,6 +111,7 @@ export function ShoppingListsPage() {
             label="Aktionen für Einkaufslisten"
             size="page"
             items={[
+              taking.item,
               lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
               { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
             ]}
@@ -112,30 +119,33 @@ export function ShoppingListsPage() {
         )
       }
       footer={
-        selecting ? (
-          <SelectionActions
-            disabled={selected.length === 0}
-            onDelete={() => {
-              end();
-              void remove(selected);
-            }}
-          />
-        ) : change ? (
-          <EntryComposer ref={composer} {...changeProps(change, field)} onSubmit={field.finish} canSubmit />
-        ) : (
-          <Button
-            size="lg"
-            busy={busy}
-            onClick={() =>
-              void run(async () => {
-                const listId = await startNewShoppingList(db);
-                await navigate({ to: '/shopping/$listId', params: { listId } });
-              })
-            }
-          >
-            <IconAdd aria-hidden /> Neue Liste
-          </Button>
-        )
+        <>
+          <ProblemNote />
+          {selecting ? (
+            <SelectionActions
+              disabled={selected.length === 0}
+              onDelete={() => {
+                end();
+                void remove(selected);
+              }}
+            />
+          ) : change ? (
+            <EntryComposer ref={composer} {...changeProps(change, field)} onSubmit={field.finish} canSubmit />
+          ) : (
+            <Button
+              size="lg"
+              busy={busy}
+              onClick={() =>
+                void run(async () => {
+                  const listId = await attempt(() => startNewShoppingList(db));
+                  if (listId) await navigate({ to: '/shopping/$listId', params: { listId } });
+                })
+              }
+            >
+              <IconAdd aria-hidden /> Neue Liste
+            </Button>
+          )}
+        </>
       }
     >
       {lists.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einkaufslisten" />}
@@ -143,7 +153,8 @@ export function ShoppingListsPage() {
         sections={sections}
         chosen={selecting ? chosen : undefined}
         onMove={async ({ order, moved }) => {
-          notifyDone(db, 'Reihenfolge geändert', await moveShoppingLists(db, order, moved));
+          const undo = await attempt(() => moveShoppingLists(db, order, moved));
+          remember(db, ALL_LISTS, 'Reihenfolge geändert', undo);
           if (moved.length > 1) end();
         }}
         onHold={(id) => {
@@ -185,6 +196,7 @@ export function ShoppingListsPage() {
           </ItemList>
         )}
       </SortableList>
+      {taking.shake}
     </Page>
   );
 }

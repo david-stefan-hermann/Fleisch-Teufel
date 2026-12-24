@@ -7,7 +7,11 @@ const PASSWORD = 'e2e-password-123';
 
 export async function register(page: Page): Promise<string> {
   const email = `shopping-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
+  await page.context().addInitScript(() => {
+    localStorage.setItem('ft.installHintDismissed', '1');
+    // Not asked for shaking at the first deletion (`shopping.spec.ts` has a test for it).
+    if (!localStorage.getItem('e2e.askForShake')) localStorage.setItem('ft.shake', 'off');
+  });
   await page.goto('/login');
   await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
   await page.getByLabel('E-Mail').fill(email);
@@ -31,8 +35,49 @@ export const row = (page: Page, text: string) => page.locator('[data-entry]').fi
 export const circle = (page: Page, text: string) =>
   page.getByRole('checkbox', { name: `„${text}“ erledigt` });
 export const checked = (page: Page) => page.getByRole('checkbox', { checked: true, name: /auswählen$/ });
+/** The shopping pages show none; other pages do. */
 export const toast = (page: Page, text: string) => page.getByText(text, { exact: true });
 export const toasts = (page: Page) => page.locator('[data-sonner-toast]');
+/** The note over the field that says what went wrong. */
+export const problem = (page: Page) => page.locator('[data-page-footer]').getByRole('alert');
+
+const pageMenu = (page: Page) =>
+  page.getByRole('button', { name: /^Aktionen für (die Liste|Einkaufslisten)$/ });
+
+/** Opens the ⋯ of the page and waits until "Rückgängig" there names this; nothing said so in a toast. */
+async function undoItem(page: Page, label: string) {
+  const item = page.getByRole('menuitem', { name: /^Rückgängig/ });
+  await expect(async () => {
+    if (!(await item.isVisible())) await pageMenu(page).tap({ timeout: 2000 });
+    await expect(item).toHaveText(`Rückgängig${label}`, { timeout: 1000 });
+  }).toPass();
+  await expect(toasts(page)).toHaveCount(0);
+  return item;
+}
+
+/** What was done last on this page, by its name. */
+export async function expectDone(page: Page, label: string) {
+  await undoItem(page, label);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** Takes back what was done last, which has this name, through the ⋯. */
+export async function takeBack(page: Page, label: string) {
+  await (await undoItem(page, label)).tap();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** Shakes the phone: what an iPhone reports, 60 times a second, without a prompt for the permission. */
+export const shake = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 30; i++) {
+      const acceleration = { x: 28 * Math.sin(i * 0.9), y: 6 * Math.cos(i), z: 2 };
+      const motion = { acceleration, accelerationIncludingGravity: null };
+      window.dispatchEvent(Object.assign(new Event('devicemotion'), motion));
+      await new Promise((r) => setTimeout(r, 16));
+    }
+  });
 
 /** Entries and group heads (as `[Name]`) from top to bottom. */
 export const orderOf = (page: Page) =>

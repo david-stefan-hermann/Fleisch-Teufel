@@ -16,7 +16,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - The list's own name is the title of the head (`HeadName`); a tap renames it.
 - Lists and entries have the same rows (`lines="all"`) and gestures (`SortableList`): a swipe left deletes, holding selects,
   holding and moving on drags. Never `pressHold` here.
-- A tick only turns the entry grey, it stays in its place. "Abgehakte ausblenden" in the ⋯ of the list puts those ticked at
+- A tick only greys and crosses out the entry, it stays in its place. "Abgehakte ausblenden" in the ⋯ of the list puts those ticked at
   that moment into "Erledigt" at the bottom; one ticked later stays until it is used again. Taking a tick back in "Erledigt"
   returns the entry to its place. "Alle abgehakten Einträge löschen" takes both kinds.
 - Both pages are `Page followKeyboard`: they scroll in a box of their own ([`app-shell.md`](app-shell.md)), nothing on them
@@ -24,15 +24,27 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
-- Every write that changes something says so with "Rückgängig" (`actions.ts`), except a tick on its circle and a single new entry:
-  the circle and the swipe are their way back. A paste of several lines has the toast.
+- No toasts on the overview and the lists, they were in the way. `actions.ts` keeps every write with its undo
+  (`remember`), ticks and new entries too, so "the last" is always the last. Below, "undo" means this.
+
+### Taking back and failures
+
+- `useShoppingUndo(scope)`: "Rückgängig" in the ⋯ (says what goes back) and shaking the phone, which asks first (`ShakeUndo`,
+  [design system](../design-system/messages-and-loading.md)). The scope is the list, or `ALL_LISTS` for the overview; a
+  deleted list belongs to the overview. In memory until the app is closed, 50 steps each.
+- Shaking needs https. Before iOS asks, the app asks once per device, at the first deletion; after each new start of the
+  app iOS asks again by itself, also at the first deletion.
+- What the person has to know (a failed sorting, a full device, an unreadable picture) is a note over the field or buttons
+  until it is closed (`ProblemNote`, `showProblem`). Only the food search, which is no shopping page, says it in a toast.
+- "Zugänge" is a page about the server: errors and "kopiert" are toasts there as on the other settings.
 
 ### The one field
 
 `useEntryField.ts`: new entries, or a change of an `entry`, a `group`, the `list` or the name of a `newGroup`
 (`useShoppingChange` on the library's `useComposerChange`). No other field is on the page.
 
-- The return key makes a line, only the arrow sends, every line is an entry. The keyboard stays open.
+- The return key makes a line, only the arrow sends, every line is an entry. The keyboard stays open. In a name (list,
+  group) the return key saves.
 - The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
   waiting photos.
 - Changing an entry starts with its pencil (`EditButton`), never with a tap on the text: that happened by accident. A group is
@@ -135,7 +147,7 @@ removes drafts whose page never left (the app was ended on a new list, after a w
 
 ## Deleting
 
-- Entries: undo toast, never in the trash. Lists: into the trash, only the list gets a tombstone
+- Entries: undo, never in the trash. Lists: into the trash, only the list gets a tombstone
   ([`account-and-data.md`](account-and-data.md), "Trash").
 - `purgeRecords` deletes a list's groups, entries and photo records with it, otherwise its pictures would stay for good.
 

@@ -81,6 +81,7 @@ export function ItemRow({
   subtitle,
   lines,
   multiline = false,
+  struck = false,
   badges,
   leading,
   leadingAction,
@@ -117,6 +118,8 @@ export function ItemRow({
   lines?: { text: ReactNode; tone: 'error' | 'warn' }[];
   /** Title and subtitle wrap, the subtitle in 14 px with its line breaks (error log, assistant turns). */
   multiline?: boolean;
+  /** The title is crossed out (a ticked entry). */
+  struck?: boolean;
   /** `Badge`s right after the title. */
   badges?: ReactNode;
   /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12` (keeps the row at 56 px), a progress photo 48 x 64. */
@@ -203,7 +206,12 @@ export function ItemRow({
       {/* Badges wrap under a long title instead of squeezing it to a few letters. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         {/* The name through the one row title: pin first, a long name runs (`MarqueeText`). */}
-        <RowTitle text={title} pinned={pinned} lines={multiline} className="text-base font-medium" />
+        <RowTitle
+          text={title}
+          pinned={pinned}
+          lines={multiline}
+          className={cn('text-base font-medium', struck && 'line-through')}
+        />
         {badges && <span className="flex max-w-full min-w-0 items-center gap-1">{badges}</span>}
       </span>
       {subtitle && (

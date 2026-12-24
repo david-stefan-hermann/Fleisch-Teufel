@@ -81,14 +81,14 @@ the last part
 ### An entry that is ticked off (a shopping list)
 
 `CheckItemRow` (`components/CheckItemRow.tsx`, on `ItemRow`): the whole `text` (it wraps), a round check on the end
-line (`done`, `onDone`; `IconNotDone`, `IconDone`, done rows grey), left of it the pencil (`onEdit`, `EditButton`) that
-brings the text into the `EntryComposer` (the assistant's figure keeps off both, `data-ai-avoid`); `editing` marks the row
+line (`done`, `onDone`; done a tick on a ground in `primary`, the text grey and crossed out, `ItemRow struck`), left of it the pencil (`onEdit`, `EditButton`) that
+brings the text into the `EntryComposer`; `editing` marks the row
 meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
 `onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no pencil, no circle, no
 swipe). While selecting a tap anywhere on the row chooses, also on the photo; the text keeps its width, so no row changes
 its height under a finger that rests on it.
-A done row only turns grey, it stays where it is: the page moves nothing by itself.
+A done row changes only its look, it stays where it is: the page moves nothing by itself.
 Rows stand in `ItemList onPage lines="all"`: a line under every row, the last one too; the line above the first is that of
 what stands before it (`SectionToggle onPage`, the page head), and at the end of the page the last
 one lies under the line of the footer (`Page followKeyboard`), so two lines never stand side by side
@@ -256,8 +256,8 @@ copy of it shows
 `sections` (the rows without a group first, `head: null`; then each group with the key of its head, `closed` when folded),
 `children` draws the sections it hands back (after a drop at once the new ones, until the data follows; a group without
 rows draws nothing). Entries are `ItemRow` / `CheckItemRow` with `sortKey`, the heads `SortableHead` around
-`SectionToggle onPage`; a list without groups is one section. `onMove({ order, moved, head })` writes and says so with
-"Rückgängig"; `order` is the flat sequence on the screen, a row belongs to the head before it.
+`SectionToggle onPage`; a list without groups is one section. `onMove({ order, moved, head })` writes and can be taken
+back; `order` is the flat sequence on the screen, a row belongs to the head before it.
 
 - Swipe and scroll right away as in the diary. A resting finger (250 ms) is `onHold`: the page chooses the row at once, still
   under the finger, and nothing is lifted yet. Moving on drags: then the function `onHold` returned takes back a selection

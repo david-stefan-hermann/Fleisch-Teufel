@@ -577,6 +577,27 @@ Von uns, alle änderbar:
 | Die KI sortiert Abgehaktes am Platz mit                                        | sonst sammelte es sich oben in den Gruppen           |
 | „Erledigt“ ohne Rot                                                            | es ist keine Gruppe des Nutzers                      |
 
+### Nach dem dritten Test am iPhone (24.12.2026)
+
+Vom Nutzer, ersetzt Abweichendes darüber:
+
+| Entscheidung                                                                     | Grund                                   |
+| -------------------------------------------------------------------------------- | --------------------------------------- |
+| Feld rund, weniger Luft zur iOS-Leiste, der Grund des Fußes geht dahinter weiter | dort schien das Muster durch            |
+| Bei Namen speichert die Eingabetaste                                             | der blaue Haken der Tastatur tat nichts |
+| Abgehaktes durchgestrichen, Haken auf Rot                                        | deutlicher als nur grau                 |
+| Assistent einklappbar statt Ausweichen; auf der Seite einer Liste von selbst     | er verschwand oder wechselte den Rand   |
+| Keine Meldungen mehr, rückgängig durch Schütteln (mit Frage) und im ⋯            | die Meldungen störten                   |
+
+Von uns, alle änderbar:
+
+| Entscheidung                                                              | Grund                                  |
+| ------------------------------------------------------------------------- | -------------------------------------- |
+| Auch Haken und neue Einträge lassen sich zurücknehmen                     | „das Letzte“ ist dann immer das Letzte |
+| Fehler stehen über dem Feld, bis man sie schließt                         | sie verdecken nichts                   |
+| Erlaubnis zum Schütteln beim ersten Löschen                               | dann gibt es etwas zurückzuholen       |
+| Auf einer Liste geöffnet bleibt der Assistent nur für diesen Besuch offen | die Wahl für die anderen Seiten bleibt |
+
 ## 10. Checkliste für den Morgen (am iPhone)
 
 Erst in der Dev-App in Safari, nach dem Ausrollen die Punkte 1 bis 4 noch einmal in der installierten App (dort fehlen Safaris Leisten).

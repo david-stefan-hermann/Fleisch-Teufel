@@ -17,7 +17,7 @@ import {
 } from '@/db/shopping';
 import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { fmt0 } from '@/lib/format';
-import { attempt, notifyDone } from './actions';
+import { addedLabel, attempt, remember } from './actions';
 
 /** What the field of the shopping pages changes; without a change it writes new entries. */
 export type ShoppingChange = 'entry' | 'group' | 'list' | 'newGroup';
@@ -49,8 +49,11 @@ export function changeProps(
   };
 }
 
-/** Changing entries and the names of groups and lists in the page's field, each written with its undo. */
-export function useShoppingChange(composer: RefObject<EntryComposerHandle | null>) {
+/**
+ * Changing entries and the names of groups and lists in the page's field, each written with its undo (`scope`: the page's,
+ * `useShoppingUndo`).
+ */
+export function useShoppingChange(composer: RefObject<EntryComposerHandle | null>, scope: string) {
   const db = useDb();
   const save = useCallback(
     ({ kind, id, text }: ComposerChange<ShoppingChange>) => {
@@ -59,8 +62,9 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
         void attempt(() => editShoppingEntry(db, id, text)).then(
           (done) =>
             done &&
-            notifyDone(
+            remember(
               db,
+              scope,
               done.ids.length > 0
                 ? `Eintrag geändert, ${fmt0(done.ids.length)} hinzugefügt`
                 : 'Eintrag geändert',
@@ -70,9 +74,11 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
       else
         void attempt(() =>
           kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
-        ).then((undo) => notifyDone(db, 'Umbenannt', undo));
+        ).then((undo) =>
+          remember(db, scope, kind === 'group' ? 'Gruppe umbenannt' : 'Liste umbenannt', undo),
+        );
     },
-    [db],
+    [db, scope],
   );
   return useComposerChange<ShoppingChange>(composer, save);
 }
@@ -103,7 +109,7 @@ export function useEntryField({
   const [draft, setDraft] = useState(start);
   /** The entry or group added last: the page brings it into sight. */
   const [added, setAdded] = useState<string | null>(null);
-  const changing = useShoppingChange(composer);
+  const changing = useShoppingChange(composer, listId);
   // Deleted on another device meanwhile: the field is for new entries again.
   const change = changing.change && isThere(changing.change, view) ? changing.change : null;
 
@@ -114,7 +120,7 @@ export function useEntryField({
     // Not stored: the text comes back, unless something new is being typed.
     if (!sent) return setDraft((now) => now || text);
     setAdded(sent.ids.at(-1) ?? null);
-    if (sent.ids.length > 1) notifyDone(db, `${fmt0(sent.ids.length)} Einträge hinzugefügt`, sent.undo);
+    if (sent.ids.length > 0) remember(db, listId, addedLabel(text, sent.ids.length), sent.undo);
   }
 
   return {

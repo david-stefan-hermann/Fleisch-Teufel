@@ -36,20 +36,25 @@ import { today } from '@/lib/day';
 import { fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto } from '@/lib/into';
+import { offerShake } from '@/lib/shakeOffer';
 import {
+  ALL_LISTS,
   attempt,
   movedMessage,
   movePhotos,
-  notifyDone,
+  remember,
   removeEntries,
   removePhotos,
   tickEntries,
 } from './actions';
 import { PhotoTargetDialog } from './PhotoTargetDialog';
+import { showProblem } from './problem';
+import { ProblemNote } from './ProblemNote';
 import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
 import { changeProps, useEntryField } from './useEntryField';
 import { useLeaveShoppingList, useShoppingList, type OpenShoppingList } from './useShoppingList';
+import { useShoppingUndo } from './useShoppingUndo';
 import { useWaitingPhotos } from './useWaitingPhotos';
 
 /** What "Dateien" offers: named by their endings, so a system with a file app opens that and not the photo library. */
@@ -92,6 +97,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   const files = useRef<HTMLInputElement>(null);
   const { unfolded, toggle: unfold, unfoldAll } = useUnfolded(picking);
   const ai = useAiStatus();
+  const taking = useShoppingUndo(listId);
   const [sorting, setSorting] = useState(false);
   const [moving, setMoving] = useState(false);
   const entries = allEntries(view);
@@ -138,25 +144,27 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     const made = await attempt(() => createShoppingGroup(db, listId, text, selectedIds));
     if (!made?.id) return;
     setAdded(made.id);
-    notifyDone(db, `„${text.trim()}“ angelegt`, made.undo);
+    remember(db, listId, `„${text.trim()}“ angelegt`, made.undo);
   }
 
   async function removeDone() {
+    offerShake();
     field.forget(ticked.map((e) => e.item.id));
     const undo = await attempt(() => deleteDoneShoppingEntries(db, listId));
-    notifyDone(db, `${fmtShoppingEntries(ticked.map((e) => e.item.text))} gelöscht`, undo);
+    remember(db, listId, `${fmtShoppingEntries(ticked.map((e) => e.item.text))} gelöscht`, undo);
   }
 
   async function hideDone() {
     const undo = await attempt(() => hideDoneShoppingEntries(db, listId));
-    notifyDone(db, movedMessage(tickedPlaced, 'Erledigt'), undo);
+    remember(db, listId, movedMessage(tickedPlaced, 'Erledigt'), undo);
   }
 
   async function removeList() {
+    offerShake();
     cancel();
     const undo = await attempt(() => deleteShoppingLists(db, [listId]));
     if (!undo) return;
-    notifyDone(db, `„${name}“ gelöscht`, undo);
+    remember(db, ALL_LISTS, `„${name}“ gelöscht`, undo);
     goBackOr(router.history, 1, () => void navigate({ to: '/shopping', replace: true }));
   }
 
@@ -171,6 +179,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
       onSelect: () => {
         if (only) endSelection();
         setSorting(true);
+        showProblem(null);
         void attempt(() => sortWithAi(db, listId, only && new Set(only))).finally(() => setSorting(false));
       },
     };
@@ -244,6 +253,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
             size="page"
             working={sorting}
             items={[
+              taking.item,
               aiItem(null),
               {
                 kind: 'view',
@@ -285,73 +295,80 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         )
       }
       footer={
-        selecting && !naming ? (
-          <SelectionActions
-            disabled={selected.length === 0}
-            onDelete={() => {
-              endSelection();
-              void removeEntries(db, selected);
-            }}
-            main={{
-              label: untick ? 'Haken entfernen' : 'Abhaken',
-              onSelect: () => {
+        <>
+          <ProblemNote />
+          {selecting && !naming ? (
+            <SelectionActions
+              disabled={selected.length === 0}
+              onDelete={() => {
                 endSelection();
-                void tickEntries(db, selected, !untick);
-              },
-            }}
-          />
-        ) : picking ? (
-          <SelectionActions
-            disabled={pickedIds.length === 0}
-            onDelete={() => {
-              endPicking();
-              void removePhotos(db, pickedIds);
-            }}
-            main={{
-              label: 'Verschieben',
-              // Without another entry in its place there is nowhere to go.
-              disabled: !placed.some((e) => e.item.id !== source),
-              onSelect: () => setMoving(true),
-            }}
-          />
-        ) : (
-          <EntryComposer
-            ref={composer}
-            {...(change
-              ? {
-                  ...changeProps(change, field),
-                  onSubmit: naming ? () => void newGroup(change.text) : finish,
-                  // A change that was emptied is sent as well: it changes nothing and closes.
-                  canSubmit: !naming || (change.text.trim() !== '' && selected.length > 0),
-                }
-              : {
-                  label: 'Neuer Eintrag',
-                  placeholder: 'Neuer Eintrag',
-                  submitLabel: 'Eintrag anlegen',
-                  value: field.draft,
-                  onChange: field.onDraft,
-                  onSubmit: () => void field.send(),
-                  canSubmit: !waiting.reading && (field.draft.trim() !== '' || waiting.photos.length > 0),
-                  // Unsent photos wait aside while something is changed.
-                  photos: waiting.photos,
-                  onRemovePhoto: waiting.remove,
-                  menu: [
-                    { label: 'Fotos', icon: IconLibrary, onSelect: () => library.current?.click() },
-                    { label: 'Kamera', icon: IconCamera, onSelect: () => camera.current?.click() },
-                    { label: 'Dateien', icon: IconFile, onSelect: () => files.current?.click() },
-                    {
-                      label: 'Suchen',
-                      icon: IconSearch,
-                      onSelect: () =>
-                        void navigate({
-                          to: '/add',
-                          search: { date: today(), meal: 0, into: formatInto({ kind: 'shopping', listId }) },
-                        }),
-                    },
-                  ],
-                })}
-          />
-        )
+                void removeEntries(db, listId, selected);
+              }}
+              main={{
+                label: untick ? 'Haken entfernen' : 'Abhaken',
+                onSelect: () => {
+                  endSelection();
+                  void tickEntries(db, listId, selected, !untick);
+                },
+              }}
+            />
+          ) : picking ? (
+            <SelectionActions
+              disabled={pickedIds.length === 0}
+              onDelete={() => {
+                endPicking();
+                void removePhotos(db, listId, pickedIds);
+              }}
+              main={{
+                label: 'Verschieben',
+                // Without another entry in its place there is nowhere to go.
+                disabled: !placed.some((e) => e.item.id !== source),
+                onSelect: () => setMoving(true),
+              }}
+            />
+          ) : (
+            <EntryComposer
+              ref={composer}
+              {...(change
+                ? {
+                    ...changeProps(change, field),
+                    onSubmit: naming ? () => void newGroup(change.text) : finish,
+                    // A change that was emptied is sent as well: it changes nothing and closes.
+                    canSubmit: !naming || (change.text.trim() !== '' && selected.length > 0),
+                  }
+                : {
+                    label: 'Neuer Eintrag',
+                    placeholder: 'Neuer Eintrag',
+                    submitLabel: 'Eintrag anlegen',
+                    value: field.draft,
+                    onChange: field.onDraft,
+                    onSubmit: () => void field.send(),
+                    canSubmit: !waiting.reading && (field.draft.trim() !== '' || waiting.photos.length > 0),
+                    // Unsent photos wait aside while something is changed.
+                    photos: waiting.photos,
+                    onRemovePhoto: waiting.remove,
+                    menu: [
+                      { label: 'Fotos', icon: IconLibrary, onSelect: () => library.current?.click() },
+                      { label: 'Kamera', icon: IconCamera, onSelect: () => camera.current?.click() },
+                      { label: 'Dateien', icon: IconFile, onSelect: () => files.current?.click() },
+                      {
+                        label: 'Suchen',
+                        icon: IconSearch,
+                        onSelect: () =>
+                          void navigate({
+                            to: '/add',
+                            search: {
+                              date: today(),
+                              meal: 0,
+                              into: formatInto({ kind: 'shopping', listId }),
+                            },
+                          }),
+                      },
+                    ],
+                  })}
+            />
+          )}
+        </>
       }
     >
       {entries.length === 0 && <EmptyState icon={<IconShopping />} title="Noch keine Einträge" />}
@@ -383,9 +400,10 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         source={source}
         onPick={(entry) => {
           endPicking();
-          void movePhotos(db, pickedIds, entry);
+          void movePhotos(db, listId, pickedIds, entry);
         }}
       />
+      {taking.shake}
       <FileInput ref={library} accept="image/*" multiple onFiles={waiting.add} />
       <FileInput ref={camera} accept="image/*" capture="environment" onFiles={waiting.add} />
       <FileInput ref={files} accept={IMAGE_FILES} multiple onFiles={waiting.add} />

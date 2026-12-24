@@ -76,6 +76,8 @@ What the app does about it:
   a second. The very first time there is no height yet and the field follows the report.
 - `ComposerField` answers every `focus` event with `focus({ preventScroll: true })`, at once and in the next frame (WebKit
   passes its own focus on before or after the event, by version): so nothing is scrolled when the app comes back.
+- That bar cannot be removed. It is see-through and floats over the page, so the footer's ground goes on behind it (`PageShell`,
+  `data-keyboard-ground`), and the footer keeps only 4 px above it.
 - A report lower by exactly the bar (`BAR_PX`) moves nothing and is not remembered. Whoever gets rid of the bar removes
   this rule with it.
 - The room counts only while a text field has the focus: it goes with the focus, whatever iOS leaves behind (WebKit 297779).

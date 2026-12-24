@@ -213,6 +213,9 @@
   --radius-*: initial;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
+  /* Only the field of the `EntryComposer`: half the height of its one line, so that line is fully round and a
+     field of several lines keeps the same corners. */
+  --radius-composer: 1.375rem;
   /* Type steps beside Tailwind's xs (12), sm (14), base (16) and lg (18, page and card titles) (E15, E16,
      corrected 2026-12-18 so nothing is smaller than before): the smallest label (micro), a number in a
      small round mark (caption; a meal's time is text-base 16 px like production), a name as a heading in the content (title), a figure
@@ -624,6 +627,41 @@ input[type='time']::-webkit-datetime-edit {
 }
 .ai-btn[data-dragging] .ai-pic.pixel {
   scale: none;
+}
+/* Put aside: a tab at the edge, the same for every figure. The button is its hit area (its size comes from
+   AssistantButton.tsx), `.ai-tab` what is seen of it. */
+.ai-btn[data-aside] {
+  border-radius: 0;
+}
+.ai-btn .ai-tab {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--ai-face);
+  border: 1px solid var(--ai-rim);
+  box-shadow: 0 2px 8px oklch(0 0 0 / 0.28);
+  font-family: var(--font-sans);
+  font-size: var(--text-micro);
+  font-weight: 700;
+}
+.ai-btn[data-edge='right'] .ai-tab {
+  right: 0;
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+}
+.ai-btn[data-edge='left'] .ai-tab {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+.ai-btn[data-aside]:focus-visible {
+  outline: none;
+}
+.ai-btn[data-aside]:focus-visible .ai-tab {
+  outline: 3px solid var(--focus-ring);
 }
 /* The state ring: the same for every skin in a circle. */
 .ai-btn .ai-ring {

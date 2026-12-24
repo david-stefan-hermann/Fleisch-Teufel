@@ -4,11 +4,14 @@ import { extendTailwindMerge } from 'tailwind-merge';
 /**
  * tailwind-merge knows only Tailwind's own text sizes: without these it takes `text-micro` or
  * `text-stat-md` for a colour and drops it next to `text-on-photo` or `text-over` (or the colour).
- * Keep in step with the `--text-*` tokens of `index.css`.
+ * Keep in step with the `--text-*` and `--radius-*` tokens of `index.css`.
  */
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: ['micro', 'caption', 'title', 'stat', 'stat-md', 'stat-lg', 'stat-xl'] },
+    theme: {
+      text: ['micro', 'caption', 'title', 'stat', 'stat-md', 'stat-lg', 'stat-xl'],
+      radius: ['composer'],
+    },
   },
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, type Ref, type TouchEvent } from 'react';
 import { Textarea } from '@/components/ui/textarea';
+import { isComposingKey } from '@/lib/keys';
 
 /**
  * What `EntryComposer` needs of the element that is typed into. Everything that depends on the kind of the element is in
@@ -25,6 +26,7 @@ export function ComposerField({
   onChange,
   placeholder,
   singleLine,
+  onEnter,
   maxLength,
   onTouchStart,
   onTouchEnd,
@@ -35,8 +37,9 @@ export function ComposerField({
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
-  /** The return key does nothing instead of breaking the line. */
+  /** The return key sends (`onEnter`) instead of breaking the line. */
   singleLine: boolean;
+  onEnter: () => void;
   maxLength?: number;
   onTouchStart: (e: TouchEvent) => void;
   onTouchEnd: (e: TouchEvent) => void;
@@ -99,13 +102,15 @@ export function ComposerField({
       enterKeyHint={singleLine ? 'done' : 'enter'}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
-        if (singleLine && e.key === 'Enter') e.preventDefault();
+        if (!singleLine || e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!e.repeat && !isComposingKey(e)) onEnter();
       }}
       onCompositionStart={() => (composing.current = true)}
       onCompositionEnd={() => (composing.current = false)}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
-      className="max-h-[min(10.25rem,calc((100dvh-var(--kb-height,0px))*0.28))] min-h-11 flex-1 resize-none overscroll-contain bg-card py-2.25"
+      className="max-h-[min(10.25rem,calc((100dvh-var(--kb-height,0px))*0.28))] min-h-11 flex-1 resize-none overscroll-contain rounded-composer bg-card px-4 py-2.25"
     />
   );
 }

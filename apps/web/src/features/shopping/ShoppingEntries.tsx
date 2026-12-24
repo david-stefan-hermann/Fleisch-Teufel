@@ -19,10 +19,10 @@ import { SortableHead, SortableList, type SortDrop } from '@/components/Sortable
 import type { SortSection } from '@/components/sortOrder';
 import { SectionToggle, TextLink } from '@/components/tappable';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { dissolveShoppingGroup, moveShoppingRows, setShoppingDone } from '@/db/shopping';
+import { dissolveShoppingGroup, moveShoppingRows } from '@/db/shopping';
 import type { useSelection } from '@/hooks/useSelection';
 import { readExpanded, setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
-import { attempt, movedMessage, movePhotos, notifyDone, removeEntries } from './actions';
+import { attempt, movedMessage, movePhotos, remember, removeEntries, tickEntries } from './actions';
 import type { useEntryField } from './useEntryField';
 
 type Field = ReturnType<typeof useEntryField>;
@@ -111,19 +111,19 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   }, [view, closed]);
 
   async function move({ order, moved, head }: SortDrop) {
-    const undo = await moveShoppingRows(db, listId, order, moved);
+    const undo = await attempt(() => moveShoppingRows(db, listId, order, moved));
     if (moved.length > 1) onEndSelection();
     const rows = moved.flatMap((key) => entries.get(key) ?? []);
     const group = head === null ? undefined : groups.get(head);
     const groupOf = (e: ShoppingEntry) => sections.find((s) => s.rows.includes(e.item.id))?.head ?? null;
     const changed = rows.some((e) => groupOf(e) !== head);
-    notifyDone(db, changed ? movedMessage(rows, group?.name ?? null) : 'Reihenfolge geändert', undo);
+    remember(db, listId, changed ? movedMessage(rows, group?.name ?? null) : 'Reihenfolge geändert', undo);
   }
 
   async function dissolve(group: ShoppingGroup) {
     onForget([group.id]);
     const undo = await attempt(() => dissolveShoppingGroup(db, group.id));
-    notifyDone(db, `„${group.name}“ aufgelöst`, undo);
+    remember(db, listId, `„${group.name}“ aufgelöst`, undo);
   }
 
   /** "Alle" or "Keine" at a head while selecting. */
@@ -156,7 +156,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             sortKey={sortable ? id : undefined}
             text={text}
             done={e.doneAt !== null}
-            onDone={(done) => void attempt(() => setShoppingDone(db, [id], done))}
+            onDone={(done) => void tickEntries(db, listId, [e], done)}
             onEdit={() => onEdit('entry', id, text)}
             editing={editing === id}
             resting={picking}
@@ -190,7 +190,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             }
             onDelete={() => {
               onForget([id]);
-              void removeEntries(db, [e]);
+              void removeEntries(db, listId, [e]);
             }}
             select={{
               active: selecting,
@@ -224,7 +224,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
           onDrop: async (photos, id) => {
             onEndPicking();
             const target = entries.get(id);
-            if (target) await movePhotos(db, photos, target.item);
+            if (target) await movePhotos(db, listId, photos, target.item);
           },
           onHold: (photo) => {
             onPick([photo], true);

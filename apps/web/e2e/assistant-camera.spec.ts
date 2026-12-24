@@ -87,15 +87,22 @@ test.describe('room below the camera', () => {
   });
 });
 
-test('on a short screen the camera step has no floating button, the form has it again', async ({ page }) => {
+test('on a short screen the camera step puts the button aside, opened it stays, the form has it again', async ({
+  page,
+}) => {
   await register(page);
   await page.goto('/photo');
   await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible();
+  const tab = page.getByRole('button', { name: 'Assistent ausklappen' });
+  await expect(tab).toBeVisible();
+  await tab.tap();
   await page.waitForTimeout(600);
-  await expect(button(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Assistent: sprechen' })).toBeVisible();
+  await page.reload();
+  await expect(tab).toBeVisible();
   await page.getByRole('button', { name: 'Eingeben' }).click();
   await expect(page.getByLabel('Was hast du gegessen?')).toBeVisible();
-  await expect(button(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Assistent: sprechen' })).toBeVisible();
 });
 
 test.describe('analysis off on the server', () => {

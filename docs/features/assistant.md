@@ -2,7 +2,7 @@
 
 The assistant is a floating button on every signed-in page: a tap records speech, a long press opens a keyboard.
 What the person says ("zwei Eier zum Frühstück", "das Brot war Vollkorn") goes to the server, where Claude turns it
-into operations on the diary; the device applies them in one transaction and shows a toast with undo. The server
+into operations on the diary; the device applies them in one transaction and shows a toast with undo (also on the shopping pages: it is its answer). The server
 never writes synced tables itself.
 
 Paths are relative to `apps/web/src` unless they start with `apps/` or `docs/`. Plan:
@@ -27,13 +27,23 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - Dragging snaps to an edge (`ft.assistant.pos`, the wanted spot). The button stays above the tab bar,
   `[data-page-footer]`, toasts and the home indicator, and keeps areas marked `[data-ai-avoid]` free (the camera
   picture of `BarcodeScanner`, its fallback, "Eingeben"/"Suchen", the note "KI-Analyse auf dem Server
-  ausgeschaltet", the pencils and circles of a shopping list). `placeButton` (`place.ts`) takes the free spot nearest to the wanted one. With none
-  at the wanted edge the button stands at the other one (a full list leaves none on the right) and returns by itself where
-  there is room; the saved spot stays. Only with none at either edge (the camera) it is hidden at rest and keeps its old
-  place while an utterance runs. It cannot be swiped away: only "Schwebender Knopf" switches it off. It measures again when the page scrolls, also the box of a
-  `Page followKeyboard`.
+  ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot of its edge nearest to the wanted one. It never changes
+  the edge by itself. It measures again when the page scrolls, also the box of a `Page followKeyboard`.
 - Text mode is a dark layer; the button becomes "Senden".
 - The button is the one exception to the page lint rules (`AssistantButton.tsx`, see the design system, "Enforced").
+
+### Put aside (`aside.ts`)
+
+- At rest the button can be a narrow tab at its edge, 16 px to see, at the height of the button and the same for every figure. A
+  swipe towards the edge, or carrying it over an edge, puts it aside (`isDroppedAside`); a tap or a pull brings it out, along
+  the edge it moves. For screen readers and keys: "Assistent einklappen" / "Assistent ausklappen".
+- The person's choice (`ft.assistant.aside`) holds on every page. The page of one shopping list puts it aside by itself, so
+  does a page without a free spot (the camera on a short screen). Opened there it stays open for this visit, and
+  neither changes the choice for the other pages: leaving brings back what was there before.
+- While an utterance runs, a question or a reply is open or the keyboard is offered, it is always the whole button. So it is
+  never lost: it hides only under a dialog, while the entry field of a list is typed into, and with "Schwebender Knopf" off.
+- The tab takes a finger on 44 by 64 px; where a small control of the page lies beside it (a circle, a photo) only on the 16 px that
+  are seen, so the control keeps its taps. It takes the touch at the left edge, else iOS would go back.
 
 ## Behaviour on the device
 

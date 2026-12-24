@@ -41,12 +41,12 @@ export interface EntryComposerProps {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  /** The arrow, the only way to send. The composer never clears by itself; the owner sets `value`. */
+  /** The arrow, for a `singleLine` name the return key too. The composer never clears by itself; the owner sets `value`. */
   onSubmit: () => void;
   canSubmit: boolean;
   /** The arrow's name: "Eintrag anlegen", "Speichern". */
   submitLabel: string;
-  /** A name (a group, a list): it has one line, so the return key does nothing. */
+  /** A name (a group, a list): it has one line, and the return key (a tick on iOS) saves like the arrow. */
   singleLine?: boolean;
   /** The most characters a name can hold; none for entries (every line is one). */
   maxLength?: number;
@@ -71,7 +71,7 @@ const TAP_PX = 10;
  * The field at the foot of a page that writes its texts, like the one of a messenger: it goes into the `footer` of a
  * `Page followKeyboard`, so it stands on the keyboard. One field for everything the page writes (new entries, changing
  * one, the name of a group or a list): it stays the same element, so the keyboard stays open. The plus (or the X) and
- * the arrow stand beside it. The return key breaks the line, only the arrow sends; the field grows with its lines to
+ * the arrow stand beside it. The return key breaks the line, only the arrow sends (a name has one line: there it saves); the field grows with its lines to
  * about six (less above a keyboard on a small phone), then it scrolls.
  *
  * iOS scrolls a field that is tapped to the middle of the screen, the head of the page with it. So the tap that opens the
@@ -140,7 +140,7 @@ export function EntryComposer({
         onRemove={onRemovePhoto}
         className="-mt-3 pb-2"
       />
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-3">
         {onCancel ? (
           <RoundButton variant="ghost" aria-label="Bearbeiten abbrechen" onClick={onCancel}>
             <IconClose className="size-5" aria-hidden />
@@ -170,6 +170,9 @@ export function EntryComposer({
           onChange={onChange}
           placeholder={placeholder}
           singleLine={singleLine}
+          onEnter={() => {
+            if (canSubmit) onSubmit();
+          }}
           maxLength={maxLength}
           onTouchStart={(e) => {
             const t = e.touches[0]!;

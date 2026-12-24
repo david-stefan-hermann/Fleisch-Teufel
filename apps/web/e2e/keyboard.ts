@@ -34,6 +34,8 @@ export interface Seen {
   headBottom: number;
   footTop: number | null;
   footBottom: number | null;
+  /** The footer's ground behind the bar of the keyboard. */
+  groundTop: number | null;
   fieldTop: number | null;
   fieldBottom: number | null;
   scrolled: number;
@@ -152,6 +154,7 @@ export async function fakeKeyboard(page: Page, height = 335.67, late = 120) {
             headBottom: head.bottom,
             footTop: foot?.top ?? null,
             footBottom: foot?.bottom ?? null,
+            groundTop: box('[data-keyboard-ground]')?.top ?? null,
             fieldTop: field?.top ?? null,
             fieldBottom: field?.bottom ?? null,
             scrolled: document.querySelector('[data-page-shell]')?.scrollTop ?? 0,
@@ -222,7 +225,10 @@ export async function expectNoKeyboard(page: Page) {
     .toBe('good');
 }
 
-/** The head was where it belongs in every frame since `watchFrames`: it is what the person sees jump first. */
+/**
+ * The head was where it belongs in every frame since `watchFrames`: it is what the person sees jump first. The footer's
+ * ground followed it without a gap.
+ */
 export async function expectHeadStill(page: Page) {
   const frames = await framesOf(page);
   expect(frames.length).toBeGreaterThan(0);
@@ -230,6 +236,8 @@ export async function expectHeadStill(page: Page) {
     const at = `frame ${i + 1} of ${frames.length}: ${JSON.stringify(s)}`;
     expect(Math.abs(s.headTop - s.top), `the head stands still, ${at}`).toBeLessThanOrEqual(1);
     expect(s.top, `nothing is shifted, ${at}`).toBe(0);
+    if (s.groundTop !== null && s.footBottom !== null)
+      expect(Math.abs(s.groundTop - s.footBottom), `no gap under the footer, ${at}`).toBeLessThanOrEqual(1);
   }
 }
 

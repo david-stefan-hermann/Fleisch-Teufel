@@ -30,6 +30,8 @@ export {
   RotateCcw as IconReanalyze,
   // Bringing back the removed parts of a page ("Wiederherstellen" in its ⋯, `HeadMenu` kind `restore`).
   Undo2 as IconRestore,
+  // Taking back what was done last (`HeadMenu` kind `undo`): the same arrow back.
+  Undo2 as IconUndo,
   Search as IconSearch,
   ArrowUp as IconSend,
   ListChecks as IconSelect,

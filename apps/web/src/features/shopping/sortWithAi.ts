@@ -3,8 +3,7 @@ import type { UserDb } from '@/db/dexie';
 import { applyShoppingSort, readShoppingList } from '@/db/shopping';
 import { ApiError, endpoints, MessageError } from '@/lib/api';
 import { fmt0 } from '@/lib/format';
-import { notify } from '@/lib/notify';
-import { notifyDone } from './actions';
+import { remember } from './actions';
 
 /** What the AI can sort: the entries in their place, ticked ones too, whose text says something (not "Fotos", made for photos alone). */
 export const sortableItems = (view: ShoppingListView): ShoppingItem[] =>
@@ -54,7 +53,7 @@ export async function sortWithAi(
     });
   const sent = new Map(items.map((i) => [i.id, i.updatedAt]));
   const { sorted, undo } = await applyShoppingSort(db, listId, answer.groups, sent);
-  if (undo.length > 0)
-    notifyDone(db, sorted === 1 ? '1 Eintrag sortiert' : `${fmt0(sorted)} Einträge sortiert`, undo);
-  else notify(sorted > 0 ? 'Schon sortiert' : 'Nichts sortiert');
+  // Everything it was asked for has changed meanwhile. A list that was in order already shows it itself.
+  if (sorted === 0) throw new MessageError('Nichts sortiert');
+  remember(db, listId, sorted === 1 ? '1 Eintrag sortiert' : `${fmt0(sorted)} Einträge sortiert`, undo);
 }

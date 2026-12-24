@@ -15,6 +15,7 @@ import {
   circle,
   doubleLines,
   entry,
+  expectDone,
   expectOrder,
   field,
   group,
@@ -25,11 +26,13 @@ import {
   row,
   secondDevice,
   send,
+  shake,
   shot,
+  takeBack,
   toast,
   toasts,
 } from './shoppingPage';
-import { animationsDone, smallTargets } from './tapTargets';
+import { smallTargets } from './tapTargets';
 
 /**
  * Shopping lists (`/shopping`, `/shopping/$listId`) with a finger, in both engines: the way through a purchase, the one
@@ -68,7 +71,6 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   );
   await shot(page, 'field-lines');
   await send(page);
-  await expect(toast(page, '3 Einträge hinzugefügt')).toBeVisible();
   const chicken = 'Hähnchenbrust, die große Packung, wenn sie im Angebot ist, sonst zwei kleine';
   await expectOrder(page, ['Brot', 'Milch 3,5 %', 'Eier', 'Quark', chicken, 'Reis']);
 
@@ -81,7 +83,6 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
 
   await group(page, 'Kühlregal', ['Milch 3,5 %', 'Quark', chicken]);
   await expectOrder(page, ['Brot', 'Eier', 'Reis', '[Kühlregal]', 'Milch 3,5 %', 'Quark', chicken]);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'list');
   expect(await doubleLines(page)).toEqual([]);
   expect(await smallTargets(page)).toEqual([]);
@@ -96,13 +97,11 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   expect(await orderOf(page)).toEqual(all);
   await shot(page, 'ticked-in-place');
   await choose(page, 'Aktionen für die Liste', 'Abgehakte ausblenden');
-  await expect(toast(page, '2 Einträge zu Erledigt verschoben')).toBeVisible();
   await expectOrder(page, ['Eier', 'Reis', '[Kühlregal]', 'Milch 3,5 %', chicken, 'Brot', 'Quark']);
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, '2 Einträge zu Erledigt verschoben');
   await expectOrder(page, all);
   await choose(page, 'Aktionen für die Liste', 'Abgehakte ausblenden');
   await expectOrder(page, ['Eier', 'Reis', '[Kühlregal]', 'Milch 3,5 %', chicken, 'Brot', 'Quark']);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'ticked');
   await circle(page, 'Quark').tap();
   await expectOrder(page, ['Eier', 'Reis', '[Kühlregal]', 'Milch 3,5 %', 'Quark', chicken, 'Brot']);
@@ -132,16 +131,15 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
   expect(await doubleLines(page)).toEqual([]);
 
   await choose(page, 'Aktionen für die Liste', 'Alle abgehakten Einträge löschen');
-  await expect(toast(page, '„Brot“ gelöscht')).toBeVisible();
-  await page.getByRole('button', { name: 'Rückgängig' }).tap();
+  await takeBack(page, '„Brot“ gelöscht');
   await expect(circle(page, 'Brot')).toBeVisible();
 
   await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
   await shot(page, 'menu');
   await page.getByRole('menuitem', { name: 'Liste löschen' }).tap();
   await expect(page).toHaveURL(/\/shopping$/);
-  await expect(toast(page, '„Wocheneinkauf“ gelöscht')).toBeVisible();
   await expect(page.getByText('Noch keine Einkaufslisten')).toBeVisible();
+  await expectDone(page, '„Wocheneinkauf“ gelöscht');
   await page.goto('/settings/trash');
   await page
     .getByRole('listitem')
@@ -164,13 +162,12 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await expectOrder(page, ['Brot', 'Quark', 'Reis', '[Kühlregal]', 'Milch', 'Eier']);
 
   await drag(page, row(page, 'Quark'), async () => ({ x: 100, y: (await middle(row(page, 'Milch'))).y }));
-  await expect(toast(page, '„Quark“ zu Kühlregal verschoben')).toBeVisible();
   await expect.poll(async () => (await orderOf(page)).indexOf('Quark')).toBeGreaterThan(2);
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, '„Quark“ zu Kühlregal verschoben');
   await expectOrder(page, ['Brot', 'Quark', 'Reis', '[Kühlregal]', 'Milch', 'Eier']);
   await drag(page, row(page, 'Brot'), async () => ({ x: 100, y: (await middle(row(page, 'Reis'))).y }));
-  await expect(toast(page, 'Reihenfolge geändert')).toBeVisible();
   await expectOrder(page, ['Quark', 'Reis', 'Brot', '[Kühlregal]', 'Milch', 'Eier']);
+  await expectDone(page, 'Reihenfolge geändert');
 
   // A resting finger chooses, before it lets go; two buttons take the place of the field, and no row moves.
   const held = async (target: Locator) => {
@@ -182,9 +179,6 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
     await shot(page, 'held');
     await f.up(x, y);
   };
-  // The toasts of the drags would lie on the last rows.
-  await page.reload();
-  await expectOrder(page, ['Quark', 'Reis', 'Brot', '[Kühlregal]', 'Milch', 'Eier']);
   await held(row(page, 'Reis'));
   await expect(checked(page)).toHaveCount(1);
   await expect(field(page)).toHaveCount(0);
@@ -204,8 +198,8 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await expect(checked(page)).toHaveCount(2);
   // Both go along.
   await drag(page, row(page, 'Reis'), async () => ({ x: 100, y: (await middle(row(page, 'Milch'))).y }));
-  await expect(toast(page, '2 Einträge zu Kühlregal verschoben')).toBeVisible();
   await expect(checked(page)).toHaveCount(0);
+  await expectDone(page, '2 Einträge zu Kühlregal verschoben');
   await expect(field(page)).toHaveCount(1);
 
   // The same with lists.
@@ -227,16 +221,14 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await shot(page, 'overview-renaming');
   await send(page);
   await expect(field(page)).toHaveCount(0);
-  await expect(toast(page, 'Umbenannt')).toBeVisible();
   await expect.poll(names).toEqual(['Neue Liste', 'Baumarkt Süd', 'Drogerie']);
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, 'Liste umbenannt');
   await expect.poll(names).toEqual(['Neue Liste', 'Baumarkt', 'Drogerie']);
   expect(await doubleLines(page)).toEqual([]);
   await drag(page, row(page, 'Neue Liste'), async () => ({
     x: 100,
     y: (await middle(row(page, 'Drogerie'))).y,
   }));
-  await expect(toast(page, 'Reihenfolge geändert')).toBeVisible();
   await expect.poll(names).toEqual(['Baumarkt', 'Drogerie', 'Neue Liste']);
   await held(row(page, 'Drogerie'));
   await expect(page.locator('[data-page-footer]').getByRole('button')).toHaveText(['Löschen']);
@@ -245,9 +237,8 @@ test('entries and lists are chosen, dragged and swiped alike', async ({ page }) 
   await row(page, 'Baumarkt').tap();
   await shot(page, 'overview-selection');
   await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
-  await expect(toast(page, '2 Listen gelöscht')).toBeVisible();
   await expect.poll(names).toEqual(['Neue Liste']);
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, '2 Listen gelöscht');
   await expect.poll(names).toEqual(['Baumarkt', 'Drogerie', 'Neue Liste']);
 });
 
@@ -296,16 +287,15 @@ test('the keyboard: head and field stand, an entry is changed where it is', asyn
   await send(page);
   await expectNoKeyboard(page);
   expect(await scrollTop()).toBeCloseTo(top, 0);
-  await expect(toast(page, 'Eintrag geändert, 1 hinzugefügt')).toBeVisible();
   const order = await orderOf(page);
   expect(order.indexOf('und einer dahinter')).toBe(order.indexOf('Eintrag 23, geändert') + 1);
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, 'Eintrag geändert, 1 hinzugefügt');
   await expect(entry(page, 'Eintrag 23')).toBeVisible();
   await expect(entry(page, 'und einer dahinter')).toHaveCount(0);
   await expectHeadStill(page);
 });
 
-test('a second tap on the arrow and a tap on the toast leave the keyboard open', async ({ page }) => {
+test('a second tap on the arrow leaves the keyboard open; the return key saves a name', async ({ page }) => {
   await fakeKeyboard(page);
   await register(page);
   await newList(page, []);
@@ -314,18 +304,98 @@ test('a second tap on the arrow and a tap on the toast leave the keyboard open',
   await expectOnKeyboard(page, 335.67);
   const arrow = page.getByRole('button', { name: 'Eintrag anlegen' });
   await touch(page, arrow);
-  await expect(toast(page, '2 Einträge hinzugefügt')).toBeVisible();
+  await expect(entry(page, 'Milch')).toBeVisible();
   await expect(arrow).toBeDisabled();
   const { x, y } = await middle(arrow);
   await page.touchscreen.tap(x, y);
   await expect(field(page)).toBeFocused();
-  await animationsDone(page, '[data-sonner-toaster]');
-  await touch(page, page.locator('[data-sonner-toast][data-front="true"]'));
-  await expect(field(page)).toBeFocused();
-  await touch(page, page.getByRole('button', { name: 'Rückgängig' }));
-  await expect(entry(page, 'Brot')).toHaveCount(0);
-  await expect(field(page)).toBeFocused();
   await expectOnKeyboard(page, 335.67);
+  await expect(toasts(page)).toHaveCount(0);
+  await field(page).evaluate((el) => (el as HTMLElement).blur());
+  await expectNoKeyboard(page);
+  // An entry gets another line, a name is done.
+  await touch(page, listName(page, 'Neue Liste'));
+  await field(page).fill('Samstag');
+  await field(page).press('Enter');
+  await expect(listName(page, 'Samstag')).toBeVisible();
+  await expectNoKeyboard(page);
+  await group(page, 'Obst', ['Milch']);
+  await choose(page, 'Aktionen für Obst', 'Umbenennen');
+  await field(page).fill('Kühlregal');
+  await field(page).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Kühlregal', exact: true })).toBeVisible();
+  await touch(page, field(page));
+  await field(page).pressSequentially('Eier');
+  await field(page).press('Enter');
+  await expect(field(page)).toHaveValue('Eier\n');
+});
+
+test('shaking takes back, one after the other, and asks first; iOS is asked at the first deletion', async ({
+  page,
+}) => {
+  // An iPhone: the system has to be asked, inside a tap, and says yes.
+  await page.context().addInitScript(() => {
+    localStorage.setItem('e2e.askForShake', '1');
+    const w = window as unknown as { __asked: number };
+    w.__asked = 0;
+    const requestPermission = async () => {
+      if (!navigator.userActivation?.isActive) throw new Error('NotAllowedError');
+      w.__asked++;
+      return 'granted';
+    };
+    class Motion extends Event {}
+    Object.defineProperty(window, 'DeviceMotionEvent', {
+      value: Object.assign(Motion, { requestPermission }),
+    });
+  });
+  const asked = () => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
+  await register(page);
+  await newList(page, ['Brot', 'Milch', 'Eier']);
+  await circle(page, 'Brot').tap();
+  await expect(circle(page, 'Brot')).toBeChecked();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const remove = async (text: string) => {
+    await choose(page, 'Aktionen für die Liste', 'Auswählen');
+    await row(page, text).tap();
+    await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
+    await expect(row(page, text)).toHaveCount(0);
+  };
+  await remove('Milch');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Durch Schütteln rückgängig machen?');
+  await shot(page, 'shake-offer');
+  await dialog.getByRole('button', { name: 'Erlauben' }).tap();
+  await expect(dialog).toHaveCount(0);
+  expect(await asked()).toBe(1);
+  await remove('Eier');
+  await expect(dialog).toHaveCount(0);
+  expect(await asked()).toBe(1);
+
+  await shake(page);
+  await expect(dialog).toContainText('Rückgängig machen?');
+  await expect(dialog).toContainText('„Eier“ gelöscht');
+  await shot(page, 'shake-question');
+  await dialog.getByRole('button', { name: 'Abbrechen' }).tap();
+  await expect(dialog).toHaveCount(0);
+  await expect(row(page, 'Eier')).toHaveCount(0);
+  for (const [label, text] of [
+    ['„Eier“ gelöscht', 'Eier'],
+    ['„Milch“ gelöscht', 'Milch'],
+  ] as const) {
+    await page.waitForTimeout(1600);
+    await shake(page);
+    await expect(dialog).toContainText(label);
+    await dialog.getByRole('button', { name: 'Rückgängig', exact: true }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(page, text)).toBeVisible();
+  }
+  // While typing the shake is that of iOS.
+  await field(page).tap();
+  await page.waitForTimeout(1600);
+  await shake(page);
+  await expect(dialog).toHaveCount(0);
+  await takeBack(page, '„Brot“ abgehakt');
+  await expect(circle(page, 'Brot')).not.toBeChecked();
 });
 
 test('a tap on a control of the list while typing acts, and nothing moves', async ({ page }) => {
@@ -333,7 +403,6 @@ test('a tap on a control of the list while typing acts, and nothing moves', asyn
   await register(page);
   await newList(page, ['Brot', 'Milch', 'Eier', 'Reis', 'Mehl']);
   await group(page, 'Obst', ['Reis', 'Mehl']);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await touch(page, field(page));
   await field(page).fill('Salz');
   await expectOnKeyboard(page, 335.67);
@@ -502,7 +571,6 @@ test('the two buttons: tick, take the ticks back, delete; the keyboard goes with
   await fakeKeyboard(page);
   await register(page);
   await newList(page, ['Brot', 'Milch', 'Eier', 'Hähnchenbrust, die große Packung, wenn sie im Angebot ist']);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await touch(page, field(page));
   await field(page).fill('noch offen');
   await expectOnKeyboard(page, 335.67);
@@ -522,7 +590,6 @@ test('the two buttons: tick, take the ticks back, delete; the keyboard goes with
   expect(await smallTargets(page, '[data-page-footer]')).toEqual([]);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Abhaken').tap();
-  await expect(toast(page, '2 Einträge abgehakt')).toBeVisible();
   await expect(circle(page, 'Milch')).toBeChecked();
   // The draft is back, the keyboard is not.
   await expect(field(page)).toHaveValue('noch offen');
@@ -549,8 +616,8 @@ test('the two buttons: tick, take the ticks back, delete; the keyboard goes with
   await row(page, 'Brot').tap();
   await row(page, 'Eier').tap();
   await button('Löschen').tap();
-  await expect(toast(page, '2 Einträge gelöscht')).toBeVisible();
   await expect(circle(page, 'Brot')).toHaveCount(0);
+  await expectDone(page, '2 Einträge gelöscht');
 });
 
 test('holding chooses and moving on drags: the choice this press began is gone, one from before goes along', async ({
@@ -572,6 +639,44 @@ test('holding chooses and moving on drags: the choice this press began is gone, 
   await choose(page, 'Aktionen für die Liste', 'Auswählen');
   await row(page, 'Milch').tap();
   await drag(page, row(page, 'Brot'), async () => ({ x, y: (await middle(row(page, 'Reis'))).y + 8 }));
-  await expect(toast(page, 'Reihenfolge geändert').first()).toBeVisible();
   await expectOrder(page, ['Eier', 'Reis', 'Milch', 'Brot']);
 });
+
+for (const theme of ['light', 'dark'])
+  test(`${theme}: whatever stands first starts right under the head: rows, a group, a closed one, "Erledigt"`, async ({
+    page,
+  }) => {
+    await page.context().addInitScript((theme) => localStorage.setItem('ft.theme', theme), theme);
+    await register(page);
+    await newList(page, ['Brot', 'Milch']);
+    const under = () =>
+      page.evaluate(() => {
+        const first = document.querySelector('main [data-list-head], main [data-flush-list]')!;
+        const head = document.querySelector('[data-page-head]')!;
+        return first.getBoundingClientRect().top - head.getBoundingClientRect().bottom;
+      });
+    expect(await under()).toBeCloseTo(0, 0);
+    await group(page, 'Sonstiges', ['Brot', 'Milch']);
+    expect(await under()).toBeCloseTo(0, 0);
+    await circle(page, 'Brot').tap();
+    await expect(circle(page, 'Brot')).toBeChecked();
+    await shot(page, `group-first-${theme}`);
+    expect(await doubleLines(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
+    await expect(page.getByRole('menuitem', { name: /^Rückgängig/ })).toBeVisible();
+    await shot(page, `undo-menu-${theme}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Sonstiges', exact: true }).tap({ position: { x: 240, y: 26 } });
+    await expect(row(page, 'Milch')).toHaveCount(0);
+    expect(await under()).toBeCloseTo(0, 0);
+    await page
+      .getByRole('button', { name: 'Sonstiges, 2', exact: true })
+      .tap({ position: { x: 240, y: 26 } });
+    await circle(page, 'Milch').tap();
+    await expect(circle(page, 'Milch')).toBeChecked();
+    await choose(page, 'Aktionen für die Liste', 'Abgehakte ausblenden');
+    await expect(page.getByRole('heading', { name: 'Erledigt' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sonstiges' })).toHaveCount(0);
+    expect(await under()).toBeCloseTo(0, 0);
+    await shot(page, `done-first-${theme}`);
+  });

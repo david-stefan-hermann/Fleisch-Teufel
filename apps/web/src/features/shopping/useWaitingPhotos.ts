@@ -5,8 +5,8 @@ import type { StripPhoto } from '@/components/PhotoStrip';
 import { readDraftPhotos, removeDraftPhoto } from '@/db/draftPhotos';
 import { addShoppingDraftPhoto, shoppingDraftPhotosKey } from '@/db/shopping';
 import { compressImage, IMAGE_PRESETS } from '@/features/ai/image';
-import { notify } from '@/lib/notify';
 import { attempt } from './actions';
+import { showProblem } from './problem';
 
 /**
  * The photos waiting in the field of a list, on the device until they are sent. Picked files are compressed and kept one
@@ -37,7 +37,7 @@ export function useWaitingPhotos(listId: string) {
         }
         setReading((n) => n - left);
         if (unreadable > 0)
-          notify.error(
+          showProblem(
             unreadable === 1
               ? 'Ein Bild konnte nicht gelesen werden'
               : `${unreadable} Bilder konnten nicht gelesen werden`,

@@ -144,6 +144,8 @@ export function Page({
           // `data-flush-host`: the one wrapper of a page with tab panels around the list.
           'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
           width,
+          // The same for a list with groups, whatever its first block is: rows, a group's head, "Erledigt".
+          followKeyboard && 'has-[[data-flush-list],[data-list-head]]:pt-0',
           footer
             ? !followKeyboard && 'pb-4'
             : withTabBar

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { PAGE_SHELL } from '@/lib/pageShell';
+import { FOOT_GROUND, PAGE_SHELL } from '@/lib/pageShell';
 import { cn } from '@/lib/utils';
 
 /**
@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils';
  * scrolling long ones. Pages with a footer have no tab bar.
  *
  * `followKeyboard` (through `Page`): the page's box ends at the keyboard while one is open (`PageShell`), then the footer
- * goes without the room for the home indicator the keyboard covers. Its line lies on the last line of the list above it
+ * goes without the room for the home indicator the keyboard covers: only 4 px stay
+ * under it (the bar iOS lays over the keyboard brings its own space), and `PageShell` goes on with the same ground
+ * (`FOOT_GROUND`) behind that bar. Its line lies on the last line of the list above it
  * (`-mt-px`), so the two never show as a double one. While the whole page fits nothing scrolls behind the footer and it
  * draws no line: a list may end a few pixels above it.
  */
@@ -42,9 +44,10 @@ export function PageFooter({
       ref={bar}
       data-page-footer
       className={cn(
-        'sticky bottom-0 z-20 border-t border-border/70 bg-background/90 pt-3 backdrop-blur-md',
+        'sticky bottom-0 z-20 border-t border-border/70 pt-3',
+        FOOT_GROUND,
         followKeyboard
-          ? '-mt-px data-page-fits:border-transparent data-page-fits:bg-clip-padding pb-[calc(max(0px,var(--safe-bottom)-var(--kb-height,0px))+0.75rem)]'
+          ? '-mt-px data-page-fits:border-transparent data-page-fits:bg-clip-padding pb-[max(0.25rem,calc(var(--safe-bottom)+0.75rem-var(--kb-height,0px)))] in-data-keyboard-shrinks:pb-1'
           : 'pb-[calc(var(--safe-bottom)+0.75rem)]',
       )}
     >

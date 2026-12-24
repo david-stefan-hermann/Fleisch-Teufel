@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { EditButton } from '@/components/EditButton';
-import { IconDone, IconNotDone } from '@/components/icons';
+import { IconCheck, IconNotDone } from '@/components/icons';
 import { ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 /**
  * An entry that is ticked off (a shopping list): an `ItemRow` with the whole text, a round check at its end on the
  * end line, the pencil (`EditButton`) one column left of it and, with `leading`, a control of its own before the text (its
- * photo). The circle ticks off, the square `Checkbox` of `select` only chooses: while selecting circle and pencil are
+ * photo). The circle ticks off (then a tick on red, the text grey and crossed out), the square `Checkbox` of `select` only chooses: while selecting circle and pencil are
  * gone. The text keeps its width, so no row changes its height and slips away under the finger that rests on it. The pencil (`onEdit`) brings the text into the page's `EntryComposer`, a tap on the text does nothing;
  * `editing` marks the row meanwhile like a chosen one. While the photos of the entries are chosen the rows are
  * `resting`: neither pencil nor circle. Put rows into an `ItemList onPage lines="all"`.
@@ -35,13 +35,13 @@ export function CheckItemRow({
 > & {
     [key: `data-${string}`]: string | undefined;
   }) {
-  const Icon = done ? IconDone : IconNotDone;
   return (
     <ItemRow
       onPage
       {...row}
       title={text}
       multiline
+      struck={done}
       leadingAction={leading}
       select={select}
       resting={resting}
@@ -58,11 +58,15 @@ export function CheckItemRow({
               role="checkbox"
               aria-checked={done}
               aria-label={`„${text}“ erledigt`}
-              // The assistant's figure never lies on a circle.
-              data-ai-avoid
               onClick={() => onDone(!done)}
             >
-              <Icon className="size-5 text-muted-foreground" aria-hidden />
+              {done ? (
+                <span className="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <IconCheck className="size-4" aria-hidden />
+                </span>
+              ) : (
+                <IconNotDone className="size-5 text-muted-foreground" aria-hidden />
+              )}
             </Button>
           </>
         )

@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { useDelayed } from '@/hooks/useDelayed';
 import { ApiError, endpoints, type ShoppingAccess } from '@/lib/api';
 import { fmtAgo, fmtDateOf } from '@/lib/format';
-import { notify } from '@/lib/notify';
 
 const nameOf = (access: ShoppingAccess) => access.name || 'Ohne Namen';
 
@@ -59,7 +58,6 @@ export function AccessPage() {
     });
     setAccesses((list) => (Array.isArray(list) ? list.filter((a) => a.id !== access.id) : list));
     if (made?.id === access.id) setMade(null);
-    notify('Zugang widerrufen');
   }
 
   if (accesses === null) return slow ? <PageSkeleton title="Zugänge" /> : null;

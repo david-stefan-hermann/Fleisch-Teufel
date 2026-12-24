@@ -297,6 +297,7 @@ function ListHead({
   return (
     <div
       data-row-foot=""
+      data-list-head=""
       className={cn(
         'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm',
         // Grey is too weak on the red with the pattern behind it.

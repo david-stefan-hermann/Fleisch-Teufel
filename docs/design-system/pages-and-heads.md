@@ -27,7 +27,9 @@ ends at the iOS keyboard, never the document, so iOS has nothing to push away an
 ([app shell](../features/app-shell.md#the-ios-keyboard-libkeyboardts)). A pull downwards ends typing: when the finger
 reaches the keyboard, or from the top of the list. Nothing in it can be marked but the text in the field. The list ends at
 the footer without a gap; while the whole page fits on the screen the footer draws no line, so none stands close under
-the last line of the list. What scrolls or measures such a page takes `pageShell()` (`lib/pageShell.ts`), never `window`
+the last line of the list. While the field is typed into the footer keeps only 4 px under it, and its ground (`FOOT_GROUND`)
+goes on below the page, behind the see-through bar iOS lays over the keyboard. The first block, rows or a group's head,
+starts at the head's line. What scrolls or measures such a page takes `pageShell()` (`lib/pageShell.ts`), never `window`
 (`e2e/composer-keyboard.spec.ts`, `e2e/keyboard.ts` plays the keyboard)
 
 ### A card
@@ -113,13 +115,13 @@ closes it and nothing else (the click of that tap does not reach the row below, 
 
 ### Two or more actions in a head (page head, card head)
 
-`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: add, yesterday,
+`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: undo, add, yesterday,
 paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
 per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
 `ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
 items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule
 (`saveItems`, row "Saving for reuse"), `note` one word under the label that says why an item waits
-("Offline"), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
+("Offline"), `undo` "Rückgängig" on a page without toasts (`note`: what it takes back; [`ShakeUndo`](messages-and-loading.md)), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
 clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
 disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
 toasts stay with the callers. `working`: an item runs for a while and the page goes on (sorting with the AI): the ⋯ is
@@ -141,8 +143,8 @@ leaves at once
 
 `SelectionActions` (`components/SelectionActions.tsx`) as the `Page footer` while a selection runs, in place of what stands
 there otherwise: "Löschen" (outline) and, where there is one, the main action right of it (`main`: "Abhaken", "Verschieben",
-"Datum ändern (3)"). It stands there from the start of the selection, `disabled` until something is chosen. Deleting has
-its undo toast. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `HeadMenu`
+"Datum ändern (3)"). It stands there from the start of the selection, `disabled` until something is chosen. Deleting can
+be taken back. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `HeadMenu`
 
 **Never:** more than two buttons, a red "Löschen" (it can be undone), the same action in the menu as well
 

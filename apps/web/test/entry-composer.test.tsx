@@ -50,11 +50,19 @@ describe('EntryComposer', () => {
     expect(field().value).toBe('Milch');
   });
 
-  it('a name has one line: Enter does nothing', () => {
+  it('a name has one line: the return key saves like the arrow, once, and not while a word is composed', () => {
     const onSubmit = vi.fn();
-    render(<Host start="Obst" singleLine onSubmit={onSubmit} />);
-    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
+    const { rerender } = render(<Host start="Obst" singleLine onSubmit={onSubmit} />);
+    expect(field().getAttribute('enterkeyhint')).toBe('done');
+    expect(fireEvent.keyDown(field(), { key: 'Enter', isComposing: true })).toBe(false);
+    expect(fireEvent.keyDown(field(), { key: 'Enter', repeat: true })).toBe(false);
     expect(onSubmit).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(field(), { key: 'Enter' })).toBe(false);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    // Nothing to send: as little as the disabled arrow.
+    rerender(<Host start="Obst" singleLine onSubmit={onSubmit} canSubmit={false} />);
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it('nothing to send: the arrow keeps its place, disabled', () => {

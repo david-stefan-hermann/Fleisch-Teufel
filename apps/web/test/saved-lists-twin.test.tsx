@@ -1,5 +1,6 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
 import { headItems } from './headMenu';
+import { takeBack } from './shoppingUndo';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { markBeforeTitle, pinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
@@ -21,6 +22,7 @@ import { MealItemCard } from '@/features/meals/IngredientCard';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
+import { ALL_LISTS } from '@/features/shopping/actions';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -347,18 +349,15 @@ describe('the lists under "Mehr" delete alike', () => {
       await waitFor(() => expect(del.tabIndex).toBe(0));
       await act(async () => fireEvent.click(del));
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(true));
-      const toast = toasts.undo.map((t) => t.message);
-      await act(async () => toasts.undo[0]!.onUndo());
+      const said = toasts.undo.map((t) => t.message);
+      // The shopping lists show no toast: the same words stand in the ⋯ (`ShakeUndo`).
+      if (l.table === 'shoppingLists') await takeBack(sessionDb, ALL_LISTS, '„Wocheneinkauf“ gelöscht');
+      else await act(async () => toasts.undo[0]!.onUndo());
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(false));
-      seen.push(toast);
+      seen.push(said);
       view.unmount();
     }
-    expect(seen).toEqual([
-      ['„Apfelmus“ gelöscht'],
-      ['„Armtag“ gelöscht'],
-      ['„Magerquark“ gelöscht'],
-      ['„Wocheneinkauf“ gelöscht'],
-    ]);
+    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht'], []]);
   });
 });
 

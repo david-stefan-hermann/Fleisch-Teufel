@@ -25,6 +25,7 @@ import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { CheckItemRow } from '@/components/CheckItemRow';
 import { EntryComposer } from '@/components/EntryComposer';
+import { ShakeUndo } from '@/components/ShakeUndo';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
@@ -171,6 +172,7 @@ import {
 } from '@/lib/teufelIcons';
 import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
 import { usePictures } from './pictures';
+import type { UndoEntry } from '@/lib/undoHistory';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /**
@@ -510,7 +512,7 @@ function EntryListPieces() {
       </Piece>
       <Piece
         name='EntryComposer, PhotoStrip tone="composer"'
-        use="das Feld im Fuß einer Seite mit followKeyboard: jede Zeile ein Eintrag, nur der Pfeil sendet, Wartendes über dem Text; beim Ändern wird das Plus zum X"
+        use="das Feld im Fuß einer Seite mit followKeyboard: jede Zeile ein Eintrag, nur der Pfeil sendet (ein Name auch mit der Eingabetaste), Wartendes über dem Text; beim Ändern wird das Plus zum X"
       >
         <div className="grid gap-4">
           <EntryComposer
@@ -553,6 +555,18 @@ function EntryListPieces() {
       </Piece>
     </Section>
   );
+}
+
+const SHAKEN: UndoEntry = {
+  label: '„Milch“ gelöscht',
+  undo: async () => void notify.success('Rückgängig gemacht'),
+};
+/** What a phone reports while it is shaken. */
+function shakeOnce() {
+  for (const x of [25, -25, 25, -25]) {
+    const motion = { acceleration: { x, y: 0, z: 0 }, accelerationIncludingGravity: null };
+    window.dispatchEvent(Object.assign(new Event('devicemotion'), motion));
+  }
 }
 
 const SORT_SECTIONS: SortSection[] = [
@@ -2997,6 +3011,7 @@ export function DesignPage() {
               label="Aktionen für die Liste"
               working
               items={[
+                { kind: 'undo', label: 'Rückgängig', note: SHAKEN.label, onSelect: SHAKEN.undo },
                 { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Läuft' },
                 {
                   kind: 'view',
@@ -3123,6 +3138,9 @@ export function DesignPage() {
             Auf einem anderen Gerät geändert
           </Callout>
           <Callout tone="error">E-Mail oder Passwort falsch</Callout>
+          <Callout tone="error" onClose={() => {}}>
+            Das Sortieren hat zu lange gedauert und wurde abgebrochen
+          </Callout>
           <Callout title="Icon auf dem Home-Bildschirm">
             iOS übernimmt das Icon einmal beim Hinzufügen zum Home-Bildschirm.
           </Callout>
@@ -3275,6 +3293,15 @@ export function DesignPage() {
           <Button variant="outline" onClick={() => setDialog('confirm')}>
             Endgültig löschen
           </Button>
+        </Piece>
+        <Piece
+          name="ShakeUndo"
+          use="Schütteln macht rückgängig, auf Seiten ohne Meldungen; fragt vorher, dasselbe steht als „Rückgängig“ im ⋯"
+        >
+          <Button variant="outline" onClick={shakeOnce}>
+            Handy schütteln
+          </Button>
+          <ShakeUndo last={SHAKEN} onUndo={SHAKEN.undo} />
         </Piece>
         <Piece name="notify" use="undo: 10 s mit Rückgängig · success · error">
           <div className="flex flex-wrap gap-2">

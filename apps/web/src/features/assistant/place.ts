@@ -38,3 +38,34 @@ export function placeButton({
   }
   return best;
 }
+
+/** A swipe this far towards its edge puts the button aside. */
+const ASIDE_PX = 24;
+/** A pull this far into the page brings it out again. */
+export const PULL_PX = 16;
+
+/**
+ * Whether a drop puts the button aside: it was swiped towards the edge it rested at, or carried to either edge and pushed
+ * at least 40 % over it. `x` is the left side of the button as the finger carried it, also beyond the screen; `dx` and
+ * `dy` the way of the finger.
+ */
+export function isDroppedAside({
+  edge,
+  x,
+  size,
+  width,
+  dx,
+  dy,
+}: {
+  /** Where it rested. */
+  edge: 'left' | 'right';
+  x: number;
+  size: number;
+  width: number;
+  dx: number;
+  dy: number;
+}): boolean {
+  const out = edge === 'left' ? -dx : dx;
+  if (out >= ASIDE_PX && out > Math.abs(dy) * 1.5) return true;
+  return x <= -0.4 * size || x >= width - 0.6 * size;
+}

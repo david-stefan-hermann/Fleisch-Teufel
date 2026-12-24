@@ -1,10 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
-import type { UndoStep } from '@/db/dexie';
 import { addShoppingEntries } from '@/db/shopping';
-import { runUndo } from '@/db/undo';
 import { MessageError } from '@/lib/api';
-import { attempt } from './actions';
+import { notify } from '@/lib/notify';
+import type { UndoEntry } from '@/lib/undoHistory';
+import { addedLabel, attempt, historyOf, remember } from './actions';
+
+/** The search is no shopping page: a failure is a toast here. */
+const tell = (message: string) => void notify.error(message);
 
 /** What the food search does with a row while it writes on a shopping list. */
 export interface ShoppingPick {
@@ -21,7 +24,7 @@ export function useShoppingPick(listId: string | null): ShoppingPick | null {
   const db = useDb();
   const [on, setOn] = useState<ReadonlySet<string>>(() => new Set());
   /** The write that put a food on the list: a second tap waits for it, however fast it comes. */
-  const added = useRef(new Map<string, Promise<UndoStep[] | undefined>>());
+  const added = useRef(new Map<string, Promise<UndoEntry | null | undefined>>());
 
   const mark = useCallback(() => setOn(new Set(added.current.keys())), []);
   const toggle = useCallback(
@@ -31,18 +34,21 @@ export function useShoppingPick(listId: string | null): ShoppingPick | null {
       if (before) {
         added.current.delete(foodId);
         mark();
-        void attempt(async () => runUndo(db, (await before) ?? []));
+        void attempt(async () => {
+          const entry = await before;
+          if (entry) await historyOf(db).run(listId, entry);
+        }, tell);
         return;
       }
       const write = attempt(async () => {
         const { ids, undo } = await addShoppingEntries(db, listId, name);
         if (ids.length === 0) throw new MessageError('Die Einkaufsliste gibt es nicht mehr');
-        return undo;
-      });
+        return remember(db, listId, addedLabel(name, ids.length), undo);
+      }, tell);
       added.current.set(foodId, write);
       mark();
-      void write.then((undo) => {
-        if (undo || added.current.get(foodId) !== write) return;
+      void write.then((entry) => {
+        if (entry || added.current.get(foodId) !== write) return;
         added.current.delete(foodId);
         mark();
       });

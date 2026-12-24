@@ -110,6 +110,9 @@ function keep(height: number) {
   waiting = setTimeout(measure, ms + 10);
 }
 
+/** A newer WebKit made the page itself lower: `--kb-height` is 0, and the footer still has to know (`PageFooter`). */
+const shrunk = (on: boolean) => document.documentElement.toggleAttribute('data-keyboard-shrinks', on);
+
 /** Follows what the browser reports; a room that is only expected stays until the keyboard is there or time is up. */
 export function measure(): void {
   const vv = window.visualViewport;
@@ -117,8 +120,10 @@ export function measure(): void {
   if (!isTyping()) {
     waitUntil = 0;
     clearTimeout(waiting);
+    shrunk(false);
     return write(0);
   }
+  shrunk(restLayout - layoutHeight() >= KEYBOARD_MIN_PX);
   // In the background iOS takes the keyboard away and brings it back with the app: the page stands still meanwhile.
   if (document.visibilityState === 'hidden') return;
   const layout = layoutHeight();
@@ -179,6 +184,7 @@ export function watchKeyboard(): () => void {
     document.removeEventListener('focusout', blurred);
     document.removeEventListener('visibilitychange', shown);
     document.documentElement.style.removeProperty('--kb-height');
+    shrunk(false);
   };
 }
 

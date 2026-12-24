@@ -17,6 +17,7 @@ import {
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { closeMenu, openMenu, pickItem } from './headMenu';
+import { lastUndo, takeBack } from './shoppingUndo';
 
 /** The shopping pages: every action with its undo, the one field, the selection, a new list. */
 
@@ -36,18 +37,13 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ navigate: vi.fn(), history: { location: { state: {} }, go: vi.fn() } }),
   useBlocker: (options: typeof route.blocker) => void (route.blocker = options),
 }));
-const toasts = vi.hoisted(() => ({ undo: [] as { message: string; onUndo: () => void }[] }));
-vi.mock('@/lib/notify', async (orig) => {
-  const real = await orig<typeof import('@/lib/notify')>();
-  const notify = Object.assign(vi.fn(), real.notify, {
-    undo: (message: string, onUndo: () => void) => toasts.undo.push({ message, onUndo }),
-  });
-  return { ...real, notify };
-});
+// No toast on these pages: neither for what was done nor for what went wrong.
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: Object.assign(toast, { success: toast, error: toast }) }));
 
 beforeEach(async () => {
   localStorage.clear();
-  toasts.undo.length = 0;
+  toast.mockClear();
   route.navigate.mockClear();
   db = new UserDb(`shop-${uuidv7()}`);
   listId = await startNewShoppingList(db);
@@ -55,7 +51,10 @@ beforeEach(async () => {
   await sendShoppingDraft(db, listId, 'Brot\nMilch\nEier');
   route.params = { listId };
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  expect(toast).not.toHaveBeenCalled();
+});
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
@@ -85,10 +84,7 @@ const shown = () =>
     }),
   );
 const expectShown = (sections: Record<string, string[]>) => waitFor(() => expect(shown()).toEqual(sections));
-const undo = async (message: string) => {
-  await waitFor(() => expect(toasts.undo.at(-1)?.message).toBe(message));
-  await act(async () => toasts.undo.at(-1)!.onUndo());
-};
+const undo = (label: string) => takeBack(db, listId, label);
 const idOf = async (text: string) =>
   (await db.shoppingItems.where('listId').equals(listId).toArray()).find((i) => i.text === text)!.id;
 const group = async (name: string, texts: string[]) =>
@@ -119,7 +115,7 @@ describe('the field of a shopping list', () => {
     send();
     expect(field().value).toBe('');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Milch', 'Eier', '2x  Hafer (fein)'] });
-    expect(toasts.undo).toEqual([]);
+    expect(lastUndo(db, listId)).toBe('„2x  Hafer (fein)“ hinzugefügt');
     type('Äpfel\n\n  Birnen \r\nKiwi');
     send();
     await expectShown({
@@ -167,7 +163,7 @@ describe('the field of a shopping list', () => {
     type('Obst');
     send();
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Obst: ['Eier'] });
-    await undo('Umbenannt');
+    await undo('Gruppe umbenannt');
     await expectShown({ 'Ohne Gruppe': ['Toast', 'Sahne'], Kühlregal: ['Eier'] });
   });
 
@@ -211,7 +207,7 @@ describe('ticking and groups', () => {
     fireEvent.click(circle('Milch'));
     await waitFor(() => expect(circle('Milch').getAttribute('aria-checked')).toBe('true'));
     expect(shown()).toEqual(all);
-    expect(toasts.undo).toEqual([]);
+    expect(lastUndo(db, listId)).toBe('„Milch“ abgehakt');
     await pickItem('Aktionen für die Liste', HIDE);
     await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Eier'], Erledigt: ['Milch'] });
     await undo('„Milch“ zu Erledigt verschoben');
@@ -411,7 +407,7 @@ describe('lists', () => {
     send();
     await title('Sonntag');
     expect(field().value).toBe('Hal');
-    await undo('Umbenannt');
+    await undo('Liste umbenannt');
     await waitFor(async () => expect((await readShoppingLists(db))[0]!.name).toBe('Samstag'));
     await title('Samstag');
     await pickItem('Aktionen für die Liste', 'Liste löschen');
@@ -435,7 +431,7 @@ describe('lists', () => {
     send();
     expect(screen.getByRole('button', { name: 'Neue Liste' })).toBeTruthy();
     await screen.findByText('Sonntag');
-    await undo('Umbenannt');
+    await undo('Liste umbenannt');
     await screen.findByText('Samstag');
   });
 
@@ -460,5 +456,62 @@ describe('lists', () => {
     await swipeAway('Samstag');
     await undo('„Samstag“ gelöscht');
     await waitFor(async () => expect(await rows()).toHaveLength(2));
+  });
+});
+
+describe('taking back', () => {
+  /** Hard and to and fro, as `lib/shake.ts` wants it. */
+  const shake = () =>
+    act(() => {
+      for (let i = 0; i < 4; i++) {
+        const e = new Event('devicemotion');
+        const acceleration = { x: i % 2 ? 25 : -25, y: 0, z: 0 };
+        window.dispatchEvent(Object.assign(e, { acceleration, accelerationIncludingGravity: null }));
+      }
+    });
+  beforeEach(() => {
+    vi.stubGlobal('isSecureContext', true);
+    vi.stubGlobal('DeviceMotionEvent', class extends Event {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a shake asks first and names what goes; "Abbrechen" leaves it, one after the other goes back', async () => {
+    await open();
+    await swipeAway('Milch');
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
+    fireEvent.click(circle('Brot'));
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
+    shake();
+    let dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
+    expect(dialog.textContent).toContain('„Brot“ abgehakt');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(circle('Brot').getAttribute('aria-checked')).toBe('true');
+    await pickItem('Aktionen für die Liste', 'Rückgängig');
+    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('false'));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    // The detector rests after a shake.
+    await new Promise((r) => setTimeout(r, 1600));
+    shake();
+    dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
+    expect(dialog.textContent).toContain('„Milch“ gelöscht');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rückgängig' }));
+    await expectShown(ALL);
+  });
+
+  it('while typing the shake is the system’s own; without anything to take back it does nothing', async () => {
+    await open();
+    shake();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Liste');
+    const item = within(menu).getByRole('menuitem', { name: 'Rückgängig' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    await closeMenu();
+    fireEvent.click(circle('Brot'));
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
+    act(() => field().focus());
+    await new Promise((r) => setTimeout(r, 1600));
+    shake();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

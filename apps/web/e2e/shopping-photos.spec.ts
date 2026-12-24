@@ -13,6 +13,7 @@ import {
   choose,
   doubleLines,
   entry,
+  expectDone,
   expectOrder,
   field,
   group,
@@ -22,8 +23,8 @@ import {
   secondDevice,
   send,
   shot,
-  toast,
-  toasts,
+  problem,
+  takeBack,
 } from './shoppingPage';
 import { smallTargets } from './tapTargets';
 
@@ -93,8 +94,6 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
   await expect(page.getByRole('menuitem')).toHaveText(['Fotos', 'Kamera', 'Dateien', 'Suchen']);
   await shot(page, 'plus-menu');
-  // The toast of the entries just added lies in the same place: the menu stands above it.
-  await expect(toasts(page).first()).toBeVisible();
   expect(
     await page.getByRole('menuitem').evaluateAll((items) =>
       items.map((el) => {
@@ -120,7 +119,6 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(picture(page, 'Käse')).toHaveText('3');
   await expect(picture(page, 'Wurst')).toHaveCount(0);
   await expect(waiting(page)).toHaveCount(0);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'sent');
 
   await picture(page, 'Käse').tap();
@@ -139,7 +137,7 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await row(page, 'Käse').getByRole('button', { name: 'Foto 2 auswählen' }).tap();
   await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
   await expect(picture(page, 'Käse')).toHaveText('2');
-  await page.getByRole('button', { name: 'Rückgängig' }).first().tap();
+  await takeBack(page, 'Foto gelöscht');
   await expect(picture(page, 'Käse')).toHaveText('3');
 
   // Dragged onto another entry; beside every entry it returns.
@@ -155,8 +153,8 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   };
   const milk = await middle(row(page, 'Milch'));
   await hold(1, { x: 120, y: milk.y });
-  await expect(toast(page, 'Foto zu Milch verschoben')).toBeVisible();
   await expect(picture(page, 'Milch')).toBeVisible();
+  await expectDone(page, 'Foto zu Milch verschoben');
   await expect(picture(page, 'Käse')).toHaveText('2');
   await hold(1, { x: 120, y: (await middle(page.locator('[data-page-head]'))).y });
   await expect(picture(page, 'Käse')).toHaveText('2');
@@ -167,14 +165,12 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await expect(field(page)).toHaveCount(0);
   await expect(checked(page)).toHaveCount(0);
   await row(page, 'Käse').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   await shot(page, 'photo-selection');
   expect(await smallTargets(page)).toEqual([]);
   await page.getByRole('button', { name: 'Verschieben' }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
   await shot(page, 'photo-target');
   await page.getByRole('dialog').getByRole('button', { name: 'Eier' }).tap();
-  await expect(toast(page, '2 Fotos zu Eier verschoben')).toBeVisible();
   await expect(picture(page, 'Eier')).toHaveText('2');
   await expect(picture(page, 'Käse')).toHaveCount(0);
   await expect(field(page)).toHaveCount(1);
@@ -187,78 +183,8 @@ test('photos: picked, sent, big, dragged, chosen, moved and deleted', async ({ p
   await row(page, 'Fotos').getByRole('button', { name: 'Foto 1 auswählen' }).tap();
   await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
   await expect(entry(page, 'Fotos')).toHaveCount(0);
-  await toasts(page).filter({ hasText: 'Foto gelöscht' }).getByRole('button', { name: 'Rückgängig' }).tap();
+  await takeBack(page, 'Foto gelöscht');
   await expect(entry(page, 'Fotos')).toBeVisible();
-});
-
-test.describe('with the assistant', () => {
-  // In WebKit a request of a page the service worker controls goes past `page.route`.
-  test.use({ serviceWorkers: 'block' });
-
-  test('the assistant never lies on a pencil or a circle, also while the list is scrolled', async ({
-    page,
-  }) => {
-    // The E2E server runs without AI.
-    await page.route('**/api/info', async (r) => {
-      const res = await r.fetch();
-      await r.fulfill({
-        response: res,
-        json: { ...(await res.json()), assistantEnabled: true, voiceEnabled: false },
-      });
-    });
-    await register(page);
-    await newList(
-      page,
-      Array.from({ length: 14 }, (_, i) => `Eintrag ${i + 1}`),
-    );
-    // Its unfolded photos are the only place on the right with room for the button.
-    await pick(page, await pictures(page, 14));
-    await field(page).fill('Käse');
-    await send(page);
-    await picture(page, 'Käse').tap();
-    await expect(thumb(page, 'Käse', 14)).toBeAttached();
-    await field(page).evaluate((el) => (el as HTMLElement).blur());
-    await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
-    const button = page.locator('.ai-btn');
-    const scroll = (by: number) =>
-      page.evaluate((by) => {
-        document.querySelector('[data-page-shell]')!.scrollTop += by;
-      }, by);
-    const covered = () =>
-      page.evaluate(() => {
-        const b = document.querySelector('.ai-btn')?.getBoundingClientRect();
-        if (!b) return [];
-        return [...document.querySelectorAll('main [data-ai-avoid]')]
-          .filter((el) => {
-            const r = el.getBoundingClientRect();
-            return r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom;
-          })
-          .map((el) => el.getAttribute('aria-label'));
-      });
-    await scroll(1e6);
-    await expect(button).toBeVisible();
-    await shot(page, 'assistant');
-    for (let i = 0; i < 6; i++) {
-      await scroll(-70);
-      await expect.poll(covered).toEqual([]);
-    }
-    // Circles from the head to the foot: it goes to the free edge, it is never lost.
-    await scroll(-1e6);
-    await expect(button).toHaveAttribute('data-edge', 'left');
-    await expect.poll(covered).toEqual([]);
-    await shot(page, 'assistant-left');
-    // Carried back to the right it returns, also in a new start of the app; where there is room it stands on the right.
-    const { x, y } = await middle(button);
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 260, y - 60, { steps: 8 });
-    await page.mouse.up();
-    await expect(button).toHaveAttribute('data-edge', 'left');
-    await page.reload();
-    await expect(button).toHaveAttribute('data-edge', 'left');
-    await page.goto('/shopping');
-    await expect(button).toHaveAttribute('data-edge', 'right');
-  });
 });
 
 test('eight large photos and a broken file: the page stays usable', async ({ page }) => {
@@ -292,7 +218,10 @@ test('eight large photos and a broken file: the page stays usable', async ({ pag
   ).toBe(true);
   await shot(page, 'reading');
   await expect(waiting(page)).toHaveCount(8, { timeout: 90_000 });
-  await expect(toast(page, 'Ein Bild konnte nicht gelesen werden')).toBeVisible();
+  await expect(problem(page)).toHaveText('Ein Bild konnte nicht gelesen werden');
+  await shot(page, 'problem');
+  await page.getByRole('button', { name: 'Hinweis schließen' }).tap();
+  await expect(problem(page)).toHaveCount(0);
   const gap = await page.evaluate(() => (window as unknown as { __gap: number }).__gap);
   test.info().annotations.push({ type: 'longest frame', description: `${Math.round(gap)} ms` });
   console.log(`${test.info().project.name}: longest frame ${Math.round(gap)} ms`);
@@ -342,7 +271,6 @@ test('the keyboard with waiting photos: head and field stand', async ({ page }) 
   await expect(field(page)).toBeFocused();
   await expect(picture(page, 'Eine Zeile')).toHaveText('6');
   await expectOnKeyboard(page, covered);
-  await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
   // A photo opened while typing: the keyboard goes and does not come back by itself.
   await touch(page, picture(page, 'Eine Zeile'));
   await expect(field(page)).toBeFocused();
@@ -486,7 +414,6 @@ test.describe('with a faked AI', () => {
     });
     await newList(page, ['Milch', 'Äpfel', 'Quark', 'Birnen']);
     const AI = 'Mit KI gruppieren und sortieren';
-    await expect(toasts(page)).toHaveCount(0, { timeout: 20_000 });
     await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
     await shot(page, 'ai-menu');
     await page.getByRole('menuitem', { name: AI }).tap();
@@ -501,15 +428,14 @@ test.describe('with a faked AI', () => {
     await send(page);
     await expect(entry(page, 'Magerquark')).toBeVisible();
     release();
-    await expect(toast(page, '3 Einträge sortiert')).toBeVisible();
     await expectOrder(page, ['Magerquark', '[Obst]', 'Äpfel', 'Birnen', '[Kühlregal]', 'Milch']);
     await shot(page, 'ai-sorted');
-    await toasts(page).filter({ hasText: 'sortiert' }).getByRole('button', { name: 'Rückgängig' }).tap();
+    await takeBack(page, '3 Einträge sortiert');
     await expectOrder(page, ['Milch', 'Äpfel', 'Magerquark', 'Birnen']);
 
     fail = { status: 504, json: { error: 'ai_timeout' } };
     await choose(page, 'Aktionen für die Liste', AI);
-    await expect(toast(page, 'Das Sortieren hat zu lange gedauert und wurde abgebrochen')).toBeVisible();
+    await expect(problem(page)).toHaveText('Das Sortieren hat zu lange gedauert und wurde abgebrochen');
     await shot(page, 'ai-error');
     await expectOrder(page, ['Milch', 'Äpfel', 'Magerquark', 'Birnen']);
     expect(calls).toBe(2);

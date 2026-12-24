@@ -171,7 +171,9 @@ for (const phone of PHONES) {
       if (round === 2) await expect.poll(foot, { timeout: 800 }).toBeCloseTo(left, 0);
       await page.setViewportSize({ width: phone.width, height: left });
       await expect.poll(foot).toBeCloseTo(left, 0);
-      expect((await framesOf(page)).at(-1)!.headTop).toBeCloseTo(0, 0);
+      const last = (await framesOf(page)).at(-1)!;
+      expect(last.headTop).toBeCloseTo(0, 0);
+      expect(last.footBottom! - last.fieldBottom!).toBeCloseTo(4, 0);
       await page.waitForTimeout(400);
       await field(page).evaluate((el) => (el as HTMLElement).blur());
       await page.setViewportSize({ width: phone.width, height: phone.height });
@@ -389,12 +391,10 @@ for (const phone of PHONES) {
     await expect(field(page)).toBeFocused();
     await expectOnKeyboard(page, phone.keyboard);
 
-    // Names have one line: the return key does nothing.
+    // Names have one line: the return key saves like the arrow, and the keyboard is as before the change.
     await touch(page, listName(page, 'Beispielliste'));
     await page.keyboard.type(' zwei');
     await page.keyboard.press('Enter');
-    await expect(field(page)).toHaveValue('Beispielliste zwei');
-    await touch(page, arrow(page));
     await expect(listName(page, 'Beispielliste zwei')).toBeVisible();
     await expectOnKeyboard(page, phone.keyboard);
     const group = row(page, 'g1');
@@ -488,6 +488,41 @@ for (const phone of PHONES) {
       .toBeCloseTo(12, 0);
   });
 }
+
+test('the field is round and stands close to the keyboard, on a ground that goes on behind its bar', async ({
+  page,
+}) => {
+  const phone = PHONES[1]!;
+  await openPage(page, phone);
+  await openKeyboard(page, phone);
+  const seen = () =>
+    page.evaluate(() => {
+      const box = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      const [field, foot, ground] = [
+        '[data-composer-field]',
+        '[data-page-footer]',
+        '[data-keyboard-ground]',
+      ].map(box);
+      const style = (q: string) => getComputedStyle(document.querySelector(q)!);
+      const buttons = [...document.querySelectorAll('[data-page-footer] button')].map((b) =>
+        b.getBoundingClientRect(),
+      );
+      return {
+        under: foot!.bottom - field!.bottom,
+        gap: Math.abs(ground!.top - foot!.bottom),
+        covers: ground!.bottom >= innerHeight && ground!.width === innerWidth,
+        same: style('[data-page-footer]').backgroundColor === style('[data-keyboard-ground]').backgroundColor,
+        radius: parseFloat(style('[data-composer-field]').borderTopLeftRadius) * 2 - field!.height,
+        beside: [field!.left - buttons[0]!.right, buttons.at(-1)!.left - field!.right],
+      };
+    });
+  const one = await seen();
+  expect(one.under).toBeCloseTo(4, 0);
+  expect(one).toMatchObject({ covers: true, same: true });
+  expect(one.gap).toBeLessThanOrEqual(1);
+  expect(one.radius).toBeCloseTo(0, 0);
+  for (const px of one.beside) expect(px).toBeCloseTo(12, 0);
+});
 
 test('turning the phone with an open keyboard', async ({ page }) => {
   const phone = PHONES[1]!;

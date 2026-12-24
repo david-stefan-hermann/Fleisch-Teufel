@@ -20,8 +20,6 @@ export function EditButton({
       variant="ghost"
       size="icon-lg"
       aria-label={`„${name}“ ändern`}
-      // The assistant's figure never lies on it.
-      data-ai-avoid=""
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >

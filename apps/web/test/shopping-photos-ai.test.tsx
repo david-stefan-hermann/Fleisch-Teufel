@@ -17,8 +17,10 @@ import {
   startNewShoppingList,
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
+import { showProblem } from '@/features/shopping/problem';
 import { ApiError, endpoints, OfflineError, TimeoutError } from '@/lib/api';
 import { closeMenu, itemDisabled, openMenu, pickItem } from './headMenu';
+import { lastUndo, takeBack } from './shoppingUndo';
 
 /** A shopping list with photos (waiting, sent, chosen, moved) and sorted by the AI, which is faked. */
 
@@ -34,18 +36,9 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ navigate: vi.fn(), history: { location: { state: {} }, go: vi.fn() } }),
   useBlocker: () => {},
 }));
-const toasts = vi.hoisted(() => ({
-  undo: [] as { message: string; onUndo: () => void }[],
-  errors: [] as string[],
-}));
-vi.mock('@/lib/notify', async (orig) => {
-  const real = await orig<typeof import('@/lib/notify')>();
-  const notify = Object.assign(vi.fn(), real.notify, {
-    undo: (message: string, onUndo: () => void) => toasts.undo.push({ message, onUndo }),
-    error: (message: string) => toasts.errors.push(message),
-  });
-  return { ...real, notify };
-});
+// No toast on this page: neither for what was done nor for what went wrong.
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: Object.assign(toast, { success: toast, error: toast }) }));
 /** jsdom decodes no image: a file named "kaputt" cannot be read, any other is its own compressed form. */
 const decoding = vi.hoisted(() => ({ now: 0, most: 0 }));
 vi.mock('@/features/ai/image', async (orig) => ({
@@ -63,8 +56,8 @@ const sortCall = vi.spyOn(endpoints, 'sortShopping');
 
 beforeEach(async () => {
   localStorage.clear();
-  toasts.undo.length = 0;
-  toasts.errors.length = 0;
+  toast.mockClear();
+  showProblem(null);
   decoding.most = 0;
   route.navigate.mockClear();
   status.mockReset().mockResolvedValue({ enabled: true, model: 'test' });
@@ -74,7 +67,10 @@ beforeEach(async () => {
   await sendShoppingDraft(db, listId, 'Brot\nMilch\nEier');
   route.params = { listId };
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  expect(toast).not.toHaveBeenCalled();
+});
 
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox');
 const send = () => fireEvent.click(screen.getByRole('button', { name: /^(Eintrag anlegen|Speichern)$/ }));
@@ -94,10 +90,9 @@ const texts = () =>
     .filter((b) => b.closest('li'))
     .map((b) => /„(.*)“/.exec(b.getAttribute('aria-label')!)![1]);
 const photosOf = (text: string) => screen.queryByRole('button', { name: new RegExp(`Fotos? von „${text}“`) });
-const undo = async (message: string) => {
-  await waitFor(() => expect(toasts.undo.at(-1)?.message).toBe(message));
-  await act(async () => toasts.undo.at(-1)!.onUndo());
-};
+const undo = (label: string) => takeBack(db, listId, label);
+/** The note over the field that says what went wrong. */
+const problem = () => screen.queryByRole('alert')?.textContent;
 const idOf = async (text: string) => (await db.shoppingItems.toArray()).find((i) => i.text === text)!.id;
 const photo = (name = 'x') => new Blob([name], { type: 'image/jpeg' });
 /** Entries that have photos already. */
@@ -119,7 +114,9 @@ describe('waiting photos', () => {
     await waitFor(() => expect(waitingXs()).toHaveLength(3));
     await waitFor(() => expect(screen.queryByText('Foto wird gelesen')).toBeNull());
     expect(decoding.most).toBe(1);
-    expect(toasts.errors).toEqual(['Ein Bild konnte nicht gelesen werden']);
+    expect(problem()).toBe('Ein Bild konnte nicht gelesen werden');
+    fireEvent.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
+    expect(problem()).toBeUndefined();
     send();
     await waitFor(() => expect(texts()).toEqual(['Brot', 'Milch', 'Eier', 'Käse', 'Wurst']));
     expect(photosOf('Käse')!.getAttribute('aria-label')).toBe('3 Fotos von „Käse“');
@@ -315,7 +312,7 @@ describe('sorting with the AI', () => {
     send();
     await waitFor(() => expect(texts()).toContain('Neu'));
     await ai.answer();
-    await waitFor(() => expect(toasts.undo.at(-1)?.message).toBe('3 Einträge sortiert'));
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('3 Einträge sortiert'));
     expect(await groupsNow()).toEqual({
       Brot: 'Kühlregal',
       Quark: 'Kühlregal',
@@ -366,9 +363,9 @@ describe('sorting with the AI', () => {
     ] as const) {
       sortCall.mockReset().mockRejectedValue(error);
       await start();
-      await waitFor(() => expect(toasts.errors.at(-1)).toBe(message));
+      await waitFor(() => expect(problem()).toBe(message));
       expect(sortCall).toHaveBeenCalledOnce();
-      expect(toasts.errors.join()).not.toMatch(/Foto/);
+      expect(problem()).not.toMatch(/Foto/);
       await waitFor(() =>
         expect(
           screen.getByRole('button', { name: 'Aktionen für die Liste' }).getAttribute('aria-busy'),
@@ -376,7 +373,7 @@ describe('sorting with the AI', () => {
       );
     }
     expect(await groupsNow()).toEqual(before);
-    expect(toasts.undo).toEqual([]);
+    expect(lastUndo(db, listId)).toBeUndefined();
   });
 
   it('offline the item waits and says why; without an AI on the server it is not there', async () => {
