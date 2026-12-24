@@ -374,6 +374,14 @@ export interface AddedEntries {
 
 const NOTHING_ADDED: AddedEntries = { ids: [], undo: [] };
 
+/** Where each text of a list belongs (`formerGroups`). Only a list with groups has to read all it ever held for that. */
+async function readFormerGroups(db: UserDb, listId: string): Promise<Map<string, string | null>> {
+  const groups = await db.shoppingGroups.where('listId').equals(listId).toArray();
+  if (groups.every((g) => g.deleted)) return new Map();
+  const items = await db.shoppingItems.where('listId').equals(listId).toArray();
+  return formerGroups(listId, { groups, items });
+}
+
 /**
  * New entries at the end of the group the same text had last in this list (`formerGroups`), else of the entries without a
  * group (runs in the caller's transaction).
@@ -385,10 +393,8 @@ async function insertEntries(
   autoNamed: true | null = null,
 ): Promise<AddedEntries> {
   if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
-  const items = await db.shoppingItems.where('listId').equals(listId).toArray();
-  const groups = await db.shoppingGroups.where('listId').equals(listId).toArray();
-  const former = formerGroups(listId, { groups, items });
-  let position = nextPosition(items);
+  const former = await readFormerGroups(db, listId);
+  let position = nextPosition(await db.shoppingItems.where('listId').equals(listId).toArray());
   const ids: string[] = [];
   for (const text of texts) {
     const id = uuidv7();
