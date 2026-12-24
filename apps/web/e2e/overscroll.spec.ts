@@ -169,6 +169,15 @@ for (const count of [2, 24])
       }
       expect((await parts()).still).toEqual(before.still);
     }
+    // The room of head and footer settles in one go: a loop of observers would land in the error log of the device.
+    const box = page.getByRole('textbox');
+    for (const text of ['a\nb\nc\nd', 'a', '']) {
+      await box.fill(text);
+      await page.waitForTimeout(100);
+    }
+    expect(await page.evaluate(() => localStorage.getItem('ft.errorLog') ?? '')).not.toContain(
+      'ResizeObserver',
+    );
     // The overview and the rest of the app stay as they are.
     await page.goto('/shopping');
     await expect(page.getByRole('link', { name: /offen/ })).toBeVisible();

@@ -36,7 +36,8 @@ export function PageFooter({
     // The page is as high as its box at least and grows with its content.
     const observer = new ResizeObserver(measure);
     observer.observe(page);
-    observer.observe(box);
+    // Not its padding, which follows this footer (`fitPageShell`): the two observers would chase each other.
+    observer.observe(box, { box: 'border-box' });
     return () => observer.disconnect();
   }, [followKeyboard]);
   return (
