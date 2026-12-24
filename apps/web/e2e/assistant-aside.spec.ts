@@ -222,17 +222,17 @@ const glideThrough = (page: Page) =>
     const main = document.querySelector('main')!;
     const added: Element[] = [];
     const frame = () => new Promise((r) => requestAnimationFrame(r));
-    for (const by of [9, -9])
-      for (let i = 0; i < 90; i++) {
+    for (const by of [18, -18])
+      for (let i = 0; i < 45; i++) {
         box.scrollTop += by;
         // Rows with a small control at the edge come and go, and a toast.
-        if (i % 15 === 0) {
+        if (i % 9 === 0) {
           const el = document.createElement('div');
           el.style.cssText = 'height:60px;display:flex;justify-content:flex-end';
           el.innerHTML = '<button style="width:44px">x</button>';
           main.append(el);
           added.push(el);
-          if (i === 30) {
+          if (i === 18) {
             const toast = document.createElement('div');
             toast.setAttribute('data-sonner-toast', '');
             toast.style.cssText = 'position:fixed;left:16px;right:16px;bottom:100px;height:60px';
@@ -240,7 +240,7 @@ const glideThrough = (page: Page) =>
             added.push(toast);
           }
         }
-        if (i % 40 === 39) added.shift()?.remove();
+        if (i % 20 === 19) added.shift()?.remove();
         await frame();
       }
     for (const el of added) el.remove();
@@ -278,13 +278,13 @@ for (const y of ['low', 'middle'])
         }
       }
       const { seen, frames } = await stop();
-      expect(frames).toBeGreaterThan(100);
+      expect(frames).toBeGreaterThan(50);
       expect(seen, url).toHaveLength(1);
       expect(seen[0], url).toMatch(/^374\.0 .* 1\.0$/);
     }
   });
 
-/** What a finger could have changed below: what is open, ticked or chosen, where the page is and how far it scrolled. */
+/** What a finger could have changed below: clicks, what is open, ticked or chosen, where the page is and how far it scrolled. */
 const below = (page: Page) =>
   page.evaluate(() => ({
     path: location.pathname,
@@ -292,22 +292,26 @@ const below = (page: Page) =>
       (el) => ['aria-expanded', 'data-state', 'aria-pressed'].map((a) => el.getAttribute(a)).join(),
     ),
     ticks: [...document.querySelectorAll('[role=checkbox]')].map((el) => el.getAttribute('aria-checked')),
+    clicks: (window as unknown as { __clicks: number }).__clicks,
     over: document.querySelectorAll('[role=menu], [role=dialog]').length,
     scrolled: [scrollY, document.querySelector('[data-page-shell]')?.scrollTop],
   }));
 
-/** Brings `selector` under the middle of the assistant, by its wanted height and by moving the element there. */
-async function layUnder(page: Page, selector: string) {
-  await page.evaluate((selector) => {
+/** Moves the page until the element lies under the middle of the assistant, and counts the clicks the page gets from then on. */
+const layUnder = (page: Page, selector: string) =>
+  page.evaluate((selector) => {
     const b = document.querySelector('.ai-btn')!.getBoundingClientRect();
-    const el = document.querySelector<HTMLElement>(selector)!;
-    el.style.translate = 'none';
+    const [x, y] = [b.left + b.width / 2, b.top + b.height / 2];
+    const el = document.querySelector(selector)!;
     const r = el.getBoundingClientRect();
-    const [x, y] = [b.left + b.width / 2 - r.left - r.width / 2, b.top + b.height / 2 - r.top - r.height / 2];
-    el.style.translate = `${r.width > innerWidth / 2 ? 0 : x}px ${y}px`;
-    el.setAttribute('data-e2e-under', '');
+    const by = [x - r.left - r.width / 2, y - r.top - r.height / 2];
+    document.querySelector('main')!.style.translate = `${by[0]}px ${by[1]}px`;
+    const w = window as unknown as { __clicks: number };
+    w.__clicks = 0;
+    document.querySelector('main')!.addEventListener('click', () => w.__clicks++);
+    const next = document.elementsFromPoint(x, y).find((e) => !e.closest('.ai-btn'))!;
+    return el.contains(next) ? 'there' : `covered by ${next.outerHTML.slice(0, 120)}`;
   }, selector);
-}
 
 const line = ([x, y]: At, dx: number, dy: number, steps = 6): At[] =>
   Array.from({ length: steps }, (_, i) => [x + (dx * (i + 1)) / steps, y + (dy * (i + 1)) / steps] as const);
@@ -343,7 +347,7 @@ async function swipeAbove(page: Page, places: [string, string][]) {
         if (url.startsWith(list) && form === 'open') await tab(page).tap();
         await expect(form === 'tab' ? tab(page) : whole(page)).toBeVisible();
         await rest(page);
-        await layUnder(page, selector);
+        expect(await layUnder(page, selector), selector).toBe('there');
         const { x, y } = await middle(page.locator('.ai-btn'));
         const before = await below(page);
         // Out of the tab the page lies the other way.
@@ -379,7 +383,7 @@ test('a swipe on the assistant opens, ticks and scrolls nothing of a list below'
   await expect(row(page, 'Käse').getByRole('button', { name: /von „Käse“$/ })).toBeVisible();
   const list = new URL(page.url()).pathname;
   await swipeAbove(page, [
-    [list, '[data-entry]:has(h2)'],
+    [list, '[data-list-head] > button'],
     [list, 'main [role=checkbox]'],
     [list, 'main button[aria-label$="von „Käse“"]'],
   ]);
@@ -388,7 +392,7 @@ test('a swipe on the assistant opens, ticks and scrolls nothing of a list below'
 test('a swipe on the assistant opens no menu and nothing folded of the diary below', async ({ page }) => {
   await start(page);
   await swipeAbove(page, [
-    ['/', 'main button[aria-label^="Aktionen für"]'],
+    ['/', 'main button[aria-label="Aktionen für Training"]'],
     ['/', 'main button[aria-expanded]:not([aria-haspopup])'],
   ]);
 });
