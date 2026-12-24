@@ -271,6 +271,13 @@ export async function deleteList(db: Db, userId: string, listId: string, name?: 
 
 // ---------------------------------------------------------------- entries
 
+/**
+ * An id for an entry made from outside the app. It is no UUID v7 on purpose: such an entry then counts as made before
+ * every one of the app (`madeAfter`) and never makes the app forget the group it learned for that text. Time-ordered
+ * among themselves, so "made last" still works for them.
+ */
+const outsideId = () => `x-${uuidv7()}`;
+
 /** New entries at the end. One whose id exists already (a repeated request) changes nothing. */
 export async function addItems(
   db: Db,
@@ -281,7 +288,7 @@ export async function addItems(
   groupName?: string,
 ) {
   const groupId = input.groupId ?? null;
-  const sent = input.items.map((i) => ({ id: i.id ?? uuidv7(), text: i.text }));
+  const sent = input.items.map((i) => ({ id: i.id ?? outsideId(), text: i.text }));
   return serverWrite(db, userId, async ({ tx, put }) => {
     const list = await liveList(tx, userId, listId);
     const ids = sent.map((i) => i.id);

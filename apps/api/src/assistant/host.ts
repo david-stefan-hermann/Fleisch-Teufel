@@ -23,6 +23,7 @@ import {
   sameMealName,
   search,
   shoppingListName,
+  shoppingTextKey,
   slotForNewMeal,
   STEPS_TYPE_KEY,
   trainingItemsOf,
@@ -665,14 +666,24 @@ export async function createTurnHost(
         throw new ToolInputError(
           `no group ${quoted([group])} on that list; groups: ${quoted(list.groups.map((g) => g.name))}. Pass the one that is meant or leave group out`,
         );
+      // What stands open on the list already is not added again, unless the person asked for one more (the rule of the
+      // entry field, `shoppingTextKey`); the model says so. The device sends its open entries, so this is all there is to ask.
+      const open = new Set((list?.entries ?? []).map((e) => shoppingTextKey(e.text)));
+      const twins = input.again === true ? [] : entries.filter((e) => open.has(shoppingTextKey(e)));
+      const fresh = entries.filter((e) => !twins.includes(e));
+      const target = listName || list ? quoted([listName ?? shoppingListName(list!)]) : 'a new list';
+      const already = twins.length
+        ? `${quoted(twins)} already ${twins.length === 1 ? 'stands' : 'stand'} open on that list and was not added again; tell the person so. Only when they want one more, call again with again: true`
+        : '';
+      if (fresh.length === 0) return `nothing added: ${already}`;
       add({
         kind: 'addShopping',
         listId: list?.id ?? null,
         listName,
         groupId: found?.id ?? null,
-        entries,
+        entries: fresh,
       });
-      return `ok, ${entries.length} put on ${listName || list ? quoted([listName ?? shoppingListName(list!)]) : 'a new list'}`;
+      return `ok, ${fresh.length} put on ${target}${already ? `. ${already}` : ''}`;
     },
     tick_shopping_entries(input) {
       shopping();

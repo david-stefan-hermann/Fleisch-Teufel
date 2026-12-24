@@ -1,6 +1,8 @@
 /** Accesses for programs and the shopping list API they open. */
 import {
+  formerGroups,
   MAX_SHOPPING_TEXT,
+  uuidv7,
   SYNC_SCHEMAS,
   type ShoppingItem,
   type ShoppingList,
@@ -403,6 +405,36 @@ describe('shopping lists for programs', () => {
       });
     for (let i = 0; i < MAX_API_LIST_ENTRIES; i += 100) expect((await add(100)).status).toBe(201);
     expect(await add(1)).toMatchObject({ status: 409, json: { error: 'limit_reached' } });
+  });
+
+  it('an entry added without a group does not make the app forget the group it learned', async () => {
+    const { id } = await newList('Gelernt');
+    const base = { updatedAt: Date.now(), deleted: false };
+    const gid = uuidv7();
+    await push(
+      alice,
+      { table: 'shoppingGroups', data: { ...base, id: gid, listId: id, name: 'Kühlregal', position: 1 } },
+      {
+        table: 'shoppingItems',
+        data: {
+          ...base,
+          id: uuidv7(),
+          listId: id,
+          groupId: gid,
+          text: 'Milch',
+          autoNamed: null,
+          position: 2,
+        },
+      },
+    );
+    const r = await program.post(`/api/shopping/lists/${id}/items`, { items: [{ text: 'milch' }] });
+    expect(r.status).toBe(201);
+    const { changes } = await pullAll(alice);
+    const mine = <T>(table: SyncTable) => changes.filter((c) => c.table === table).map((c) => c.data as T);
+    const items = mine<ShoppingItem>('shoppingItems').filter((i) => i.listId === id);
+    expect(items).toHaveLength(2);
+    const groups = mine<any>('shoppingGroups');
+    expect(formerGroups(id, { groups, items }).get('milch')).toBe(gid);
   });
 
   it('logs no text when the database fails', async () => {

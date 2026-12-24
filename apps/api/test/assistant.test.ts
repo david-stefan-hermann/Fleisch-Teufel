@@ -858,7 +858,7 @@ describe('assistant prompt', () => {
 
     it('puts entries on the current list, a named one, into a group of it, or on a new one', async () => {
       script = [
-        { name: 'add_to_shopping_list', input: { entries: ['Milch', ' zwei\nPackungen Eier ', ''] } },
+        { name: 'add_to_shopping_list', input: { entries: ['Butter', ' zwei\nPackungen Eier ', ''] } },
         { name: 'add_to_shopping_list', input: { entries: ['Gurke'], group: 'gemüse' } },
         { name: 'add_to_shopping_list', input: { entries: ['Schrauben'], list: 'baumarkt' } },
         { name: 'add_to_shopping_list', input: { entries: ['Pflaster'], list: 'Apotheke', newList: true } },
@@ -869,7 +869,7 @@ describe('assistant prompt', () => {
       const r = await turn(alice, { text: 'x', context: withLists() });
       const add = { kind: 'addShopping', listId: 'list-einkauf', listName: null, groupId: null };
       expect(r.json.ops).toEqual([
-        { ...add, entries: ['Milch', 'zwei Packungen Eier'] },
+        { ...add, entries: ['Butter', 'zwei Packungen Eier'] },
         { ...add, groupId: 'g-gemuese', entries: ['Gurke'] },
         { ...add, listId: 'list-bau', entries: ['Schrauben'] },
         { ...add, listId: null, listName: 'Apotheke', entries: ['Pflaster'] },
@@ -879,6 +879,27 @@ describe('assistant prompt', () => {
       expect(results[4]).toBe('error: no list "Apotheke"; lists: "Einkauf", "Baumarkt"');
       expect(results[5]).toContain('groups: "Gemüse"');
       expect(results[6]).toBe('error: entries missing');
+    });
+
+    it('does not add what stands open on the list again, says so, and adds the rest of the request', async () => {
+      script = [
+        { name: 'add_to_shopping_list', input: { entries: [' milch ', 'Butter'] } },
+        { name: 'add_to_shopping_list', input: { entries: ['MILCH'] } },
+        { name: 'add_to_shopping_list', input: { entries: ['Milch'], again: true } },
+        { name: 'add_to_shopping_list', input: { entries: ['Milch'], list: 'Baumarkt' } },
+      ];
+      const r = await turn(alice, { text: 'x', context: withLists() });
+      const add = { kind: 'addShopping', listId: 'list-einkauf', listName: null, groupId: null };
+      expect(r.json.ops).toEqual([
+        { ...add, entries: ['Butter'] },
+        { ...add, entries: ['Milch'] },
+        { ...add, listId: 'list-bau', entries: ['Milch'] },
+      ]);
+      const { results } = understood[0]!;
+      expect(results[0]).toContain('ok, 1 put on "Einkauf"');
+      expect(results[0]).toContain('"milch" already stands open');
+      expect(results[1]).toMatch(/^nothing added: "MILCH" already stands open/);
+      expect(results[2]).toBe('ok, 1 put on "Einkauf"');
     });
 
     it('finds a list called with the word "Liste", and takes "die Einkaufsliste" as no name', async () => {

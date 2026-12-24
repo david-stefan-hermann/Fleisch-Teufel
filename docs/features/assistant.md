@@ -121,7 +121,11 @@ Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
 - Names and texts go to the model as quoted JSON strings, and the prompt calls them data.
 - A context without `shopping` is an older app: the tools answer with an error and write no operation.
 - What stands ticked on the list is opened again and what was in a group before goes back into it, as when typed
-  ([`shopping.md`](shopping.md)); an open entry of the same text is not looked for. The answer names a group only when all are in it.
+  ([`shopping.md`](shopping.md)); The answer names a group only when all are in it.
+- An entry that stands open on the list already (the comparison of the entry field, `shoppingTextKey`, against the open entries
+  the device sent) is not added: the tool says so and the model tells the person; the other entries of the request are added.
+  An explicit wish ("noch eine Milch dazu") passes `again: true` and adds it. Beyond `MAX_CONTEXT_SHOPPING.entries` open entries
+  the server cannot see a twin.
 - Nothing is deleted or changed by voice.
 - Undo: the toast and the history as always, and "Rückgängig" or shaking on the page of the list (`rememberShopping`).
   There only what is on the list goes back, not what the same utterance wrote into the diary. A list made for the

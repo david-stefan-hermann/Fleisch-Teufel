@@ -174,9 +174,11 @@ again after every attempt to make one, so an access whose answer got lost can st
 
 A new entry goes to the end of the group the same text had last in this list (`formerGroups`, in `insertEntries`, so the food
 search and the assistant too; a group named by voice goes before it). The entry made last decides (`madeAfter`: one a program
-made under an id of its own, like Home Assistant, only while there is no other), deleted ones included, also when it stood without a group; a group that is gone counts as none.
+made under an id of its own, like Home Assistant or the `x-` ids of the API and MCP, only while there is no other), deleted ones included, also when it stood without a group; a group that is gone counts as none.
 Dragging is learned by itself, the record holds the group. The page opens a closed group for it. The API does not do this: a
-program names the group.
+program names the group. What it adds without an id of its own gets one that is no UUID v7 (`x-<uuid v7>`, `outsideId` in
+`apps/api/src/shopping/service.ts`), so it counts like the entries of Home Assistant: only the app teaches, an entry from
+outside never makes the app forget the group it learned (MCP, list API alike).
 
 ## A new list
 
