@@ -28,7 +28,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   `[data-page-footer]`, toasts and the home indicator, and keeps areas marked `[data-ai-avoid]` free (the camera
   picture of `BarcodeScanner`, its fallback, "Eingeben"/"Suchen", the note "KI-Analyse auf dem Server
   ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot of its edge nearest to the wanted one. It never changes
-  the edge by itself. It measures again when the page scrolls, also the box of a `Page followKeyboard`.
+  the edge by itself. The open button measures again when the page scrolls, also the box of a `Page followKeyboard`.
 - Text mode is a dark layer; the button becomes "Senden".
 - The button is the one exception to the page lint rules (`AssistantButton.tsx`, see the design system, "Enforced").
 
@@ -42,8 +42,15 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   neither changes the choice for the other pages: leaving brings back what was there before.
 - While an utterance runs, a question or a reply is open or the keyboard is offered, it is always the whole button. So it is
   never lost: it hides only under a dialog, while the entry field of a list is typed into, and with "Schwebender Knopf" off.
-- The tab takes a finger on 44 by 64 px; where a small control of the page lies beside it (a circle, a photo) only on the 16 px that
-  are seen, so the control keeps its taps. It takes the touch at the left edge, else iOS would go back.
+- The tab stands still while the page scrolls, grows or shrinks: it does not measure on a scroll, has no transition, and only
+  the bars at the bottom limit its height (toasts and `[data-ai-avoid]` areas end before it). Whether a page has room for the
+  button is judged by its layout, not by how far it is scrolled.
+- The tab takes a finger only where it is seen, 16 by 64 px (narrower than the 44 px of the design system, on purpose): beside
+  it the page keeps its taps and scrolls. Never give it an invisible area that depends on what lies below.
+- A finger that begins on the button, open or put aside, belongs to it alone: `ownTouch` prevents the `touchstart`, so iOS
+  neither scrolls nor goes back nor sends a click to what lies there once the button has left (it still counts a finger that
+  moved up to 45 px as a tap). While the page glides a touch cannot be prevented, then its click is dropped. The small
+  buttons, the bubble and the text layer do not scroll the page either (`touch-action: none`).
 
 ## Behaviour on the device
 

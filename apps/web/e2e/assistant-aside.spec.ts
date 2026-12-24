@@ -1,15 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
-import { finger, middle } from './finger';
-import { circle, field, newList, register, shot } from './shoppingPage';
+import { finger, iosSwipe, middle, type At } from './finger';
+import { circle, field, group, newList, register, row, send, shot } from './shoppingPage';
 
 /**
  * The assistant put aside (`features/assistant/aside.ts`): a tab at the edge, by a swipe or by the page of a shopping list,
- * never lost, and never in the way of the circles.
+ * never lost, never in the way of the circles, still while anything scrolls, and a finger on it reaches nothing below.
  */
 
 // In WebKit a request of a page the service worker controls goes past `page.route`.
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
-test.describe.configure({ mode: 'parallel', timeout: 120_000 });
+test.describe.configure({ mode: 'parallel', timeout: 180_000 });
 
 const tab = (page: Page) => page.getByRole('button', { name: 'Assistent ausklappen' });
 const whole = (page: Page) => page.getByRole('button', { name: 'Assistent: sprechen' });
@@ -64,6 +64,8 @@ test('a swipe puts it aside at its height, a tap and a pull bring it out, at bot
   expect(aside.x + aside.width).toBeCloseTo(390, 0);
   expect(aside.y + aside.height / 2).toBeCloseTo(before.y + before.height / 2, 0);
   expect(aside.height).toBeGreaterThanOrEqual(44);
+  // Beside what is seen the finger is the page's.
+  expect(aside.width).toBe(16);
   expect((await page.locator('.ai-tab').boundingBox())!.width).toBeLessThanOrEqual(16);
   await shot(page, 'aside-diary');
   // The person's own choice: on every page, also after a start.
@@ -183,3 +185,252 @@ for (const size of ['small', 'large'])
     await pull(page, 32);
     await expect(tab(page)).toBeVisible();
   });
+
+/** Notes in every frame where the tab is and how it looks, until the returned function is called. */
+async function watchTab(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __tab: { on: boolean; seen: string[]; frames: number } };
+    w.__tab = { on: true, seen: [], frames: 0 };
+    const look = () => {
+      if (!w.__tab.on) return;
+      w.__tab.frames++;
+      const el = document.querySelector('.ai-tab');
+      const r = el?.getBoundingClientRect();
+      let opacity = 1;
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        opacity *= s.visibility === 'visible' && s.display !== 'none' ? Number(s.opacity) : 0;
+      }
+      const now = r ? [r.left, r.top, r.width, r.height, opacity].map((n) => n.toFixed(1)).join(' ') : 'gone';
+      if (!w.__tab.seen.includes(now)) w.__tab.seen.push(now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  return () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __tab: { on: boolean; seen: string[]; frames: number } };
+      w.__tab.on = false;
+      return w.__tab;
+    });
+}
+
+/** The whole page down and up again in small steps, one a frame, as a glide after a flick; the page changes meanwhile. */
+const glideThrough = (page: Page) =>
+  page.evaluate(async () => {
+    const box = document.querySelector('[data-page-shell]') ?? document.scrollingElement!;
+    const main = document.querySelector('main')!;
+    const added: Element[] = [];
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    for (const by of [9, -9])
+      for (let i = 0; i < 90; i++) {
+        box.scrollTop += by;
+        // Rows with a small control at the edge come and go, and a toast.
+        if (i % 15 === 0) {
+          const el = document.createElement('div');
+          el.style.cssText = 'height:60px;display:flex;justify-content:flex-end';
+          el.innerHTML = '<button style="width:44px">x</button>';
+          main.append(el);
+          added.push(el);
+          if (i === 30) {
+            const toast = document.createElement('div');
+            toast.setAttribute('data-sonner-toast', '');
+            toast.style.cssText = 'position:fixed;left:16px;right:16px;bottom:100px;height:60px';
+            document.body.append(toast);
+            added.push(toast);
+          }
+        }
+        if (i % 40 === 39) added.shift()?.remove();
+        await frame();
+      }
+    for (const el of added) el.remove();
+    // Beyond the end and at rest.
+    box.scrollTop = 1e6;
+    await new Promise((r) => setTimeout(r, 700));
+  });
+
+for (const y of ['low', 'middle'])
+  test(`the tab stands still in every frame while the page scrolls and changes (${y})`, async ({ page }) => {
+    await start(page);
+    await page.evaluate((y) => {
+      localStorage.setItem('ft.assistant.aside', '1');
+      if (y === 'middle') localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: 'right', y: 360 }));
+    }, y);
+    await newList(
+      page,
+      Array.from({ length: 24 }, (_, i) => `Eintrag ${i + 1}`),
+    );
+    const list = new URL(page.url()).pathname;
+    for (const url of y === 'low' ? ['/', '/progress', list] : ['/', '/more', list]) {
+      await page.goto(url);
+      await expect(tab(page)).toBeVisible();
+      await rest(page);
+      const stop = await watchTab(page);
+      await glideThrough(page);
+      if (test.info().project.name.startsWith('chromium')) {
+        // Flicks of a finger, also past the end.
+        const f = await finger(page);
+        for (const dy of [-300, -300, 300, 300, 300]) {
+          await f.down(150, 400 - dy / 2);
+          for (let i = 1; i <= 5; i++) await f.move(150, 400 - dy / 2 + (dy * i) / 5);
+          await f.up(150, 400 + dy / 2);
+          await page.waitForTimeout(400);
+        }
+      }
+      const { seen, frames } = await stop();
+      expect(frames).toBeGreaterThan(100);
+      expect(seen, url).toHaveLength(1);
+      expect(seen[0], url).toMatch(/^374\.0 .* 1\.0$/);
+    }
+  });
+
+/** What a finger could have changed below: what is open, ticked or chosen, where the page is and how far it scrolled. */
+const below = (page: Page) =>
+  page.evaluate(() => ({
+    path: location.pathname,
+    open: [...document.querySelectorAll('main [aria-expanded], main [data-state], main [aria-pressed]')].map(
+      (el) => ['aria-expanded', 'data-state', 'aria-pressed'].map((a) => el.getAttribute(a)).join(),
+    ),
+    ticks: [...document.querySelectorAll('[role=checkbox]')].map((el) => el.getAttribute('aria-checked')),
+    over: document.querySelectorAll('[role=menu], [role=dialog]').length,
+    scrolled: [scrollY, document.querySelector('[data-page-shell]')?.scrollTop],
+  }));
+
+/** Brings `selector` under the middle of the assistant, by its wanted height and by moving the element there. */
+async function layUnder(page: Page, selector: string) {
+  await page.evaluate((selector) => {
+    const b = document.querySelector('.ai-btn')!.getBoundingClientRect();
+    const el = document.querySelector<HTMLElement>(selector)!;
+    el.style.translate = 'none';
+    const r = el.getBoundingClientRect();
+    const [x, y] = [b.left + b.width / 2 - r.left - r.width / 2, b.top + b.height / 2 - r.top - r.height / 2];
+    el.style.translate = `${r.width > innerWidth / 2 ? 0 : x}px ${y}px`;
+    el.setAttribute('data-e2e-under', '');
+  }, selector);
+}
+
+const line = ([x, y]: At, dx: number, dy: number, steps = 6): At[] =>
+  Array.from({ length: steps }, (_, i) => [x + (dx * (i + 1)) / steps, y + (dy * (i + 1)) / steps] as const);
+
+/** Swipes on the assistant: name, way, whether the finger is slow, whether the page still glides. */
+const SWIPES: [string, number, number, { stepMs?: number; gliding?: boolean }?][] = [
+  ['away', 32, 0],
+  ['short', 12, 0],
+  ['slow', 30, 4, { stepMs: 90 }],
+  ['diagonal', 28, -24],
+  ['up', 0, -40],
+  ['into the page', -44, 10],
+  ['a tremble', 3, 2],
+  ['away while the page glides', 32, 0, { gliding: true }],
+];
+
+/** Every swipe on the open button above the first place, the telling ones for the rest. */
+async function swipeAbove(page: Page, places: [string, string][]) {
+  const list = '/shopping/';
+  for (const [i, [url, selector]] of places.entries())
+    for (const form of ['open', 'tab'])
+      for (const [name, dx, dy, how] of SWIPES) {
+        if ((i > 0 || form === 'tab') && !/^away|tremble/.test(name)) continue;
+        await page.evaluate(
+          (aside) => {
+            localStorage.setItem('ft.assistant.aside', aside);
+            localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: 'right', y: 380 }));
+          },
+          form === 'tab' ? '1' : '0',
+        );
+        await page.goto(url);
+        await expect(page.locator(selector).first()).toBeVisible();
+        if (url.startsWith(list) && form === 'open') await tab(page).tap();
+        await expect(form === 'tab' ? tab(page) : whole(page)).toBeVisible();
+        await rest(page);
+        await layUnder(page, selector);
+        const { x, y } = await middle(page.locator('.ai-btn'));
+        const before = await below(page);
+        // Out of the tab the page lies the other way.
+        const hit = await iosSwipe(page, [x, y], line([x, y], form === 'tab' ? -dx : dx, dy), how);
+        await page.waitForTimeout(80);
+        // A tremble is a tap: it opens the text layer of the assistant, still nothing of the page.
+        expect(await below(page), `${selector}, ${form}, ${name}: ${hit}`).toEqual(before);
+      }
+}
+
+test('a swipe on the assistant opens, ticks and scrolls nothing of a list below', async ({ page }) => {
+  await start(page);
+  await newList(
+    page,
+    Array.from({ length: 12 }, (_, i) => `Eintrag ${i + 1}`),
+  );
+  await group(page, 'Obst', ['Eintrag 2', 'Eintrag 3']);
+  // An entry with a photo: a tap on the picture unfolds it.
+  const photo = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [400, 300];
+    c.getContext('2d')!.fillRect(0, 0, 400, 300);
+    return c.toDataURL('image/jpeg').split(',')[1]!;
+  });
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('menuitem', { name: 'Fotos', exact: true }).tap(),
+  ]);
+  await chooser.setFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') }]);
+  await field(page).fill('Käse');
+  await send(page);
+  await expect(row(page, 'Käse').getByRole('button', { name: /von „Käse“$/ })).toBeVisible();
+  const list = new URL(page.url()).pathname;
+  await swipeAbove(page, [
+    [list, '[data-entry]:has(h2)'],
+    [list, 'main [role=checkbox]'],
+    [list, 'main button[aria-label$="von „Käse“"]'],
+  ]);
+});
+
+test('a swipe on the assistant opens no menu and nothing folded of the diary below', async ({ page }) => {
+  await start(page);
+  await swipeAbove(page, [
+    ['/', 'main button[aria-label^="Aktionen für"]'],
+    ['/', 'main button[aria-expanded]:not([aria-haspopup])'],
+  ]);
+});
+
+test('beside the tab the finger is the page’s: it scrolls and taps', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    localStorage.setItem('ft.assistant.aside', '1');
+    localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: 'right', y: 380 }));
+  });
+  await page.goto('/more');
+  const box = await rest(page);
+  const [x, y] = [box.x - 4, box.y + box.height / 2];
+  expect(
+    await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('.ai-btn'), [x, y]),
+  ).toBe(false);
+  if (test.info().project.name.startsWith('chromium')) {
+    const f = await finger(page);
+    // On the tab nothing scrolls, beside it the page does.
+    for (const [from, scrolls] of [
+      [box.x + 8, false],
+      [x, true],
+    ] as const) {
+      await f.down(from, y);
+      for (let i = 1; i <= 10; i++) await f.move(from, y - i * 15);
+      await f.up(from, y - 150);
+      await page.waitForTimeout(300);
+      expect((await page.evaluate(() => scrollY)) > 50).toBe(scrolls);
+    }
+  }
+  await page.goto('/');
+  await rest(page);
+  // The ⋯ of a card at the height of the tab: its whole area is its own.
+  const menu = page.getByRole('button', { name: 'Aktionen für Training' });
+  const m = (await menu.boundingBox())!;
+  await page.evaluate(
+    (y) => localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: 'right', y })),
+    m.y + m.height / 2 - 28,
+  );
+  await page.reload();
+  const beside = await rest(page);
+  expect(beside.y + beside.height / 2).toBeCloseTo(m.y + m.height / 2, 0);
+  await page.touchscreen.tap(m.x + m.width - 2, m.y + m.height / 2);
+  await expect(page.getByRole('menu')).toBeVisible();
+});

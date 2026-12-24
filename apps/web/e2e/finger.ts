@@ -191,3 +191,73 @@ export async function fingers(page: Page) {
     cancel: () => end('pointercancel', []),
   };
 }
+
+/**
+ * A swipe as iOS plays it to the page: touch and pointer events on the element first touched and, when none of its touches was
+ * prevented, the click afterwards on whatever lies where the finger went down (WebKit forgives a finger up to 45 px before
+ * a tap is none; Playwright's engines know nothing of that). `gliding`: the page still scrolls, so its touches cannot be
+ * prevented. Returns what the click hit, null without one.
+ */
+export const iosSwipe = (page: Page, from: At, way: readonly At[], { gliding = false, stepMs = 16 } = {}) =>
+  page.evaluate(
+    async ([from, way, gliding, stepMs]) => {
+      type TouchDoc = Document & {
+        createTouch(...a: unknown[]): Touch;
+        createTouchList(...t: Touch[]): TouchList;
+      };
+      // A made-up pointer cannot be captured; the events go to the element first touched anyway.
+      Element.prototype.setPointerCapture = () => {};
+      const target = document.elementFromPoint(from[0], from[1])!;
+      const doc = document as TouchDoc;
+      const old = 'createTouch' in document;
+      const touch = (x: number, y: number) =>
+        old
+          ? doc.createTouch(window, target, 1, x + scrollX, y + scrollY, x, y)
+          : new Touch({ identifier: 1, target, clientX: x, clientY: y });
+      const list = (t: Touch[]) => (old ? doc.createTouchList(...t) : t) as unknown as Touch[];
+      let prevented = false;
+      const fire = (kind: 'down' | 'move' | 'up', [x, y]: At) => {
+        target.dispatchEvent(
+          new PointerEvent(`pointer${kind}`, {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 77,
+            pointerType: 'touch',
+            isPrimary: true,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+        const t = touch(x, y);
+        const on = list(kind === 'up' ? [] : [t]);
+        const event = new TouchEvent({ down: 'touchstart', move: 'touchmove', up: 'touchend' }[kind], {
+          bubbles: true,
+          cancelable: !gliding,
+          touches: on,
+          targetTouches: on,
+          changedTouches: list([t]),
+        });
+        target.dispatchEvent(event);
+        prevented ||= event.defaultPrevented;
+      };
+      const frame = () => new Promise((r) => setTimeout(r, stepMs));
+      let at = from;
+      fire('down', at);
+      for (const next of way) {
+        await frame();
+        at = next;
+        fire('move', at);
+      }
+      await frame();
+      fire('up', at);
+      // The click comes after the handlers of the release have changed the page.
+      await new Promise((r) => setTimeout(r, 50));
+      if (prevented) return null;
+      const hit = document.elementFromPoint(from[0], from[1])!;
+      hit.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, clientX: from[0], clientY: from[1] }),
+      );
+      return hit.outerHTML.slice(0, 120);
+    },
+    [from, way, gliding, stepMs] as const,
+  );

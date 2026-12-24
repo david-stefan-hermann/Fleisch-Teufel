@@ -629,9 +629,10 @@ input[type='time']::-webkit-datetime-edit {
   scale: none;
 }
 /* Put aside: a tab at the edge, the same for every figure. The button is its hit area (its size comes from
-   AssistantButton.tsx), `.ai-tab` what is seen of it. */
+   AssistantButton.tsx), `.ai-tab` what is seen of it. It stands still: it takes its place at once, never gliding. */
 .ai-btn[data-aside] {
   border-radius: 0;
+  transition: none;
 }
 .ai-btn .ai-tab {
   position: absolute;
@@ -913,6 +914,7 @@ input[type='time']::-webkit-datetime-edit {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  touch-action: none;
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 .ai-side[data-dragging] {
@@ -949,6 +951,7 @@ input[type='time']::-webkit-datetime-edit {
   border-radius: 16px;
   padding: 12px 12px 12px 14px;
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.22);
+  touch-action: none;
   animation: ai-pop 0.2s ease-out;
 }
 .ai-hear {
@@ -981,6 +984,7 @@ input[type='time']::-webkit-datetime-edit {
   inset: 0;
   z-index: 44;
   background: oklch(0.1 0.01 40 / 0.78);
+  touch-action: none;
   animation: ai-fade 0.2s;
 }
 @keyframes ai-fade {

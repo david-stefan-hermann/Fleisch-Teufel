@@ -95,6 +95,19 @@ test('on a short screen the camera step puts the button aside, opened it stays, 
   await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible();
   const tab = page.getByRole('button', { name: 'Assistent ausklappen' });
   await expect(tab).toBeVisible();
+  // Scrolling the camera away does not bring it out, nor does what comes to the page meanwhile.
+  const place = await buttonBox(tab);
+  await page.evaluate(async () => {
+    const more = document.createElement('div');
+    more.style.height = '1200px';
+    document.querySelector('main')!.append(more);
+    scrollTo(0, 1e6);
+    await new Promise((r) => setTimeout(r, 100));
+    more.append('x');
+  });
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  expect(await buttonBox(tab)).toEqual(place);
+  await page.evaluate(() => scrollTo(0, 0));
   await tab.tap();
   await page.waitForTimeout(600);
   await expect(page.getByRole('button', { name: 'Assistent: sprechen' })).toBeVisible();
