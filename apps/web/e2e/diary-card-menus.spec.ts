@@ -12,6 +12,7 @@ import { appDay } from './days';
 import { menuItems } from './headMenu';
 import { openSeeded } from './openSeeded';
 import { expectQuickEntrySaved } from './quickEntry';
+import { expectMealPage } from './mealName';
 
 /**
  * The diary heads' one ⋯ (plan 2026-12-koepfe-ein-menue, H1) in the built app, by touch: the meal card,
@@ -338,7 +339,7 @@ test('by touch: every diary head opens its ⋯ with the add item first, under th
   await mealCard(page, 'Frühstück')
     .getByRole('link', { name: /^Frühstück, / })
     .tap();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   items = await openByTouch(
     page,
     page.getByRole('button', { name: 'Aktionen für Frühstück' }),

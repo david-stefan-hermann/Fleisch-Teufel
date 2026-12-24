@@ -119,11 +119,13 @@ gate: `git config core.hooksPath .githooks` (the pre-commit hook lints staged fi
 
 ## Deployment mit Dockge
 
-Bei jedem Push auf `main` läuft die CI (`.github/workflows/ci.yml`: Lint, Typecheck, Tests, Build, E2E). Erst
-wenn alles grün ist, baut der Job `image` (`docker.yml`) das Image und veröffentlicht es als
-`ghcr.io/david-stefan-hermann/fleisch-teufel:sha-<commit>`, startet genau dieses Image gegen PostgreSQL
-(Smoke-Test) und setzt danach `:latest` darauf. Ein rotes CI oder ein Image, das nicht startet, erreicht
-`:latest` also nie. Ein manueller Lauf der CI auf `main` („Run workflow“) baut das Image ebenfalls neu.
+Bei jedem Push auf `main` läuft die CI (`.github/workflows/ci.yml`: Lint, Typecheck, Tests, Build, E2E). Gleichzeitig
+baut der Job `image` (`docker.yml`) das Image, veröffentlicht es als
+`ghcr.io/david-stefan-hermann/fleisch-teufel:sha-<commit>` und startet genau dieses Image gegen PostgreSQL
+(Smoke-Test). `:latest` setzt der Job `latest` erst darauf, wenn alles grün ist. Ein rotes CI oder ein Image, das nicht
+startet, erreicht `:latest` also nie. Ein Image, das nur `:sha-<commit>` trägt, kann ungetestet sein: vor dem Update
+prüfen, dass der Lauf grün ist und `:latest` denselben Digest hat. Ein manueller Lauf der CI auf `main` („Run
+workflow“) baut das Image ebenfalls neu.
 
 1. **Datenverzeichnis** anlegen (einmalig): `/mnt/tank/applications/fleisch-teufel/postgres`.
 2. In Dockge **„+ Compose“**, Name `fleisch-teufel`, Inhalt von [`deploy/docker-compose.yml`](deploy/docker-compose.yml) einfügen.

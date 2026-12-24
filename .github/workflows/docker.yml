@@ -1,6 +1,6 @@
-# Builds and publishes the image. Called by ci.yml only after lint, typecheck, tests, build and E2E are green,
-# so `:latest` (what Dockge pulls) is always tested code: the image goes out as `:sha-<commit>` first, is
-# smoke-tested from the registry against PostgreSQL, and only then gets the `:latest` tag.
+# Builds the image, publishes it as `:sha-<commit>` and smoke-tests it from the registry against PostgreSQL. Called
+# by ci.yml beside the tests; the `:latest` tag (what Dockge pulls) is set there, by the job `latest`, only when the
+# tests are green as well.
 name: Docker image
 
 on:
@@ -63,7 +63,3 @@ jobs:
         shell: bash
       - if: failure()
         run: docker logs app || true
-      - name: Tag :latest
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-        run: docker buildx imagetools create -t "${IMAGE}:latest" "$TAG"

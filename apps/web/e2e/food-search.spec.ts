@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pageMenuItems, pickFromPage } from './headMenu';
 import { nameTitle, rename, saveNamed, shownName } from './rename';
+import { expectMealPage } from './mealName';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -18,7 +19,7 @@ async function register(page: Page) {
 async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await page.goto('/');
   await page.getByRole('link', { name: new RegExp(`^${mealName}`) }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
@@ -450,12 +451,14 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
   await expect(page.getByText('„Zwetschgenkuchen“ angepinnt')).toBeVisible();
   await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
 
-  // A database food pinned too (never logged).
+  // A database food pinned too (never logged). Without the products of Open Food Facts: they come over the network,
+  // and whether one stands above the database's oats depends on which of the two lists is there first.
+  await page.route('**/api/foods/search?**', (r) => r.fulfill({ json: { foods: [], limited: false } }));
   await page.goto('/add?meal=0');
   await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
   // The typed results replace the tab's list after the debounce (the pinned own food stood first before).
-  await expect(main.locator('li a [data-row-title] .marquee-track > span').first()).toContainText(
-    /haferflocken/i,
+  await expect(main.locator('li a [data-row-title] .marquee-track > span').first()).toHaveText(
+    'Hafer Flocken',
   );
   const bls = (await main.locator('li a [data-row-title] .marquee-track > span').first().textContent())!;
   await main.locator('li a').first().click();

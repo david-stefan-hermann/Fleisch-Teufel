@@ -425,6 +425,8 @@ describe('the two pages are one page', () => {
     await saveSettings(sessionDb, { poses: ['Vorne', 'Seite'], customMealNames: ['Vorne', 'Seite'] });
     const poses = render(<PosesPage />);
     const posesCard = (await screen.findByRole('heading', { level: 2, name: 'Posen' })).closest('section')!;
+    // A row places itself in an effect that may not have run when the card first shows.
+    await act(async () => {});
     expect(posesCard.querySelectorAll('ul')).toHaveLength(1);
     const posesShape = cardShape(posesCard, ['Posen', 'Pose']);
     const poseRow = shapeOf(within(posesCard).getAllByRole('listitem')[0]!, ['Vorne']);
@@ -433,6 +435,7 @@ describe('the two pages are one page', () => {
     const card = (await screen.findByRole('heading', { level: 2, name: 'Mahlzeiten-Namen' })).closest(
       'section',
     )!;
+    await act(async () => {});
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
     expect(card.querySelectorAll('ul')).toHaveLength(1);
     expect(cardShape(card, ['Mahlzeiten-Namen', 'Name'])).toBe(posesShape);

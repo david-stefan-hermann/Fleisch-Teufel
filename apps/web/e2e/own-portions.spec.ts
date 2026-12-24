@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { tapFooter } from './footer';
 import { pickFromPage } from './headMenu';
 import { nameTitle, saveNamed } from './rename';
 
@@ -71,7 +72,7 @@ test('a portion changed in the own food editor is offered and logged; the old en
   await expect(page).toHaveURL(/\/custom-food\//);
   await typeInto(page.getByLabel('Bezeichnung'), 'Bonbon');
   await typeInto(amount(page), '2,35');
-  await page.getByRole('button', { name: 'Speichern', exact: true }).tap();
+  await tapFooter(page, 'Speichern');
   await expect(page).toHaveURL(/\/entry\//);
 
   // The entry keeps what was eaten, the wheel offers the new weight.
@@ -82,7 +83,7 @@ test('a portion changed in the own food editor is offered and logged; the old en
   await expect(page.getByText(/^=\s2,35\sg$/)).toBeVisible();
   await amount(page).fill('3');
   await expect(page.getByText(/^=\s7,05\sg$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Änderungen übernehmen' }).tap();
+  await tapFooter(page, 'Änderungen übernehmen');
   await expect(page).toHaveURL(toDiary);
   await expect(page.getByText(/3 × Bonbon · 7,05\sg/)).toBeVisible();
 
@@ -94,7 +95,7 @@ test('a portion changed in the own food editor is offered and logged; the old en
   await dialog.getByLabel('Menge').fill('2,5');
   await dialog.getByRole('button', { name: 'Übernehmen' }).tap();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Speichern', exact: true }).tap();
+  await tapFooter(page, 'Speichern');
   await expect(page).toHaveURL(/\/entry\//);
   await expect(unit(page, /^Bonbon \(2,5\sg\)$/)).toBeVisible();
   await expect(unit(page, /^Bonbon \(2,35\sg\)$/)).toHaveAttribute('aria-selected', 'true');
@@ -128,7 +129,7 @@ test('"Eigene Portion" on the food page and the entry: chosen, logged, there aft
   await expect(unit(page, /^Bonbon/)).toHaveText([/^Bonbon \(2,35\sg\)$/]);
   await addPortion('Tüte', '9,4');
   await expect(unit(page, /^Tüte \(9,4\sg\)$/)).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: 'Änderungen übernehmen' }).tap();
+  await tapFooter(page, 'Änderungen übernehmen');
   await expect(page).toHaveURL(toDiary);
   await expect(page.getByText(/1 × Tüte · 9,4\sg/)).toBeVisible();
 
@@ -154,7 +155,7 @@ test('"pro Portion" keeps the food as it is, and a logged entry its values', asy
     await expect(page.getByLabel('Kalorien', { exact: true })).toHaveCount(0);
     await typeInto(page.getByLabel('Portionsgröße'), '2,35');
     await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue(/^9/);
-    await page.getByRole('button', { name: 'Speichern', exact: true }).tap();
+    await tapFooter(page, 'Speichern');
     await expect(page).toHaveURL(/\/entry\//);
     await expect(kcal('400')).toBeVisible();
   }
@@ -162,7 +163,7 @@ test('"pro Portion" keeps the food as it is, and a logged entry its values', asy
   await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
   await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('400');
   await page.getByLabel('Kalorien', { exact: true }).fill('300');
-  await page.getByRole('button', { name: 'Speichern', exact: true }).tap();
+  await tapFooter(page, 'Speichern');
   await expect(page).toHaveURL(/\/entry\//);
   await expect(kcal('400')).toBeVisible();
 });

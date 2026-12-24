@@ -12,9 +12,9 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 const DB_PORT = process.env.E2E_DB_PORT ?? '54399';
 const dbDir = join(mkdtempSync(join(tmpdir(), 'ft-e2e-')), 'db');
 /**
- * CI runs each iPhone project in two runners (`.github/workflows/ci.yml`): `E2E_PART=gallery` is
- * `design-system.spec.ts` alone (about half of the time of either project), `rest` every other spec of the
- * project. Unset: all of them.
+ * CI runs each iPhone project in two parts (`.github/workflows/ci.yml`): `E2E_PART=gallery` is
+ * `design-system.spec.ts` alone (about a third of the time of either project), `rest` every other spec of the
+ * project, a new one too. Unset: all of them. Each part runs on several runners (`--shard`), which split it by test.
  */
 const GALLERY_SPEC = /[/\\]design-system\.spec\.ts$/;
 const partIgnore: RegExp[] =
@@ -28,7 +28,8 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  // In CI also as a list: the log of a job then says how long each test took.
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
     locale: 'de-DE',
@@ -38,6 +39,8 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-iphone',
+      // As in WebKit below: every test opens its own account, so the tests of one file may run apart.
+      fullyParallel: true,
       testIgnore: [/ios-layout|desktop-/, ...partIgnore],
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },

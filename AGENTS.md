@@ -98,13 +98,18 @@ new building block) in the same change. Decisions are written as rules, not as h
 
 - Commit or push only when the owner asks. Commit subjects: `Area: what changed` in plain English (for example
   "Progress photos: date and time fields instead of wheels").
-- CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, build and E2E on every pull request and every push to
-  `main`. E2E runs in five parallel jobs `e2e (…)` (both iPhone projects as `gallery` and `rest`,
-  `chromium-desktop`); the job `e2e` (the required check) is green only when all five are. Only on
-  `main` (or a manual run), and only after `check` and `e2e` are green, its job `image` calls
-  `.github/workflows/docker.yml`: build and push `ghcr.io/david-stefan-hermann/fleisch-teufel:sha-<7>`, smoke-test that
-  tag (PostgreSQL, `/health`, `/`, `/api/info`, `reset-password.js`), then tag it `:latest`. Watch a run with
-  `gh run watch`.
+- CI (`.github/workflows/ci.yml`) runs the job `check` (lint, typecheck, tests, build) and E2E side by side on every
+  pull request and every push to `main`. E2E runs in ten parallel jobs `e2e (…)`: both iPhone projects as `gallery` and
+  `rest`, split further by Playwright's `--shard`, and `chromium-desktop`. A new spec lands in a part by itself. The
+  shards split files by test, so every test opens its own account and depends on no other test of its file. The job
+  `e2e` (the required check) is green only when all parts are. Locally the same part is
+  `E2E_PART=rest pnpm e2e --project=webkit-iphone --shard=2/3`. The log of a job lists every test with its time; a test
+  that needed a second try leaves its trace in the job's artifact also when the job is green.
+- Only on `main` (or a manual run there) the job `image` (`.github/workflows/docker.yml`) builds and pushes
+  `ghcr.io/david-stefan-hermann/fleisch-teufel:sha-<7>` beside the tests and smoke-tests that tag (PostgreSQL,
+  `/health`, `/`, `/api/info`, `reset-password.js`). The job `latest` sets `:latest` on it only after `check`, `e2e` and
+  `image` are green. A `:sha-<7>` alone therefore says nothing about the tests: deploy only when the whole run is green
+  and `:latest` has the same digest. Watch a run with `gh run watch`.
 - The owner deploys `deploy/docker-compose.yml` in Dockge (port 30300 → 3000). Rollback: `image: …:sha-<commit>`;
   restore: a ZFS snapshot of the own dataset plus epoch rotation (README).
 - `apps/api/build.mjs` also bundles `scripts/reset-password.ts`

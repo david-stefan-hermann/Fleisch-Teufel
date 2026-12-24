@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { tapFooter } from './footer';
 import { addFoodTo } from './headMenu';
 import { nameTitle, pageTitle } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
@@ -80,21 +81,23 @@ async function searchFrom(page: Page, meal: string) {
   await expectPickerAtHeadEnd(page);
 }
 
-test('the search picks the diary meal: a food and a saved meal land there', async ({ page }) => {
+/** A food logged into breakfast before: its row in the search then carries "1× eingetragen". */
+async function logOats(page: Page) {
+  await page.goto('/add?meal=0');
+  await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await expect(page).toHaveURL(/[?&]q=haferflocken(&|$)/);
+  await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).tap();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toBeVisible();
+}
+
+test('the search picks the diary meal: a food lands there', async ({ page }) => {
   await register(page);
   await quickAdd(page, 0, 'Joghurt', '150');
   await quickAdd(page, 2, 'Suppe', '200');
-  // A saved meal "Bowl" from the breakfast.
-  await page.goto('/');
-  await page.getByRole('link', { name: /^Frühstück/ }).tap();
-  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
-  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).tap();
-  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
-  await dialog.getByLabel('Name').fill('Bowl');
-  await dialog.getByRole('button', { name: 'Meal speichern' }).tap();
-  await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
 
-  // A food: from dinner's "Essen eintragen", breakfast picked on the search.
+  // From dinner's "Essen eintragen", breakfast picked on the search.
   await searchFrom(page, 'Abendessen');
   await pick(page, 'Frühstück');
   await expect(page).toHaveURL(/meal=0/);
@@ -112,8 +115,23 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Abendessen').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
+});
 
-  // A saved meal: the same way, "Meal eintragen" logs into the picked meal.
+test('the search picks the diary meal: a saved meal lands there', async ({ page }) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 2, 'Suppe', '200');
+  // A saved meal "Bowl" from the breakfast.
+  await page.goto('/');
+  await page.getByRole('link', { name: /^Frühstück/ }).tap();
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
+  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
+  await dialog.getByLabel('Name').fill('Bowl');
+  await dialog.getByRole('button', { name: 'Meal speichern' }).tap();
+  await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
+
+  // The same way as a food: "Meal eintragen" logs into the picked meal.
   await searchFrom(page, 'Abendessen');
   await pick(page, 'Frühstück');
   await page.getByRole('tab', { name: 'Eigene' }).tap();
@@ -127,6 +145,13 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   // A meal of one ingredient is a group of one (plan 2026-12-angleichung, A): breakfast has "Bowl" now.
   await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '1 Zutat von Bowl' })).toBeVisible();
   await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /Bowl/ })).toHaveCount(0);
+});
+
+test('a food lands in the meal it came from, or in the one picked on the food page', async ({ page }) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 2, 'Suppe', '200');
+  await logOats(page);
 
   // Without a pick, dinner's "Essen eintragen" logs into dinner.
   await searchFrom(page, 'Abendessen');
@@ -156,7 +181,7 @@ test('the search picks the diary meal: a food and a saved meal land there', asyn
   await expect(page).toHaveURL(/\/food\/.*meal=0/);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
-  // Breakfast now has the oats twice (the first log above and this one).
+  // Breakfast now has the oats twice (`logOats` and this one).
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(2);
 });
 
@@ -192,7 +217,7 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   await expect(picker(page)).toContainText('Frühstück');
   await expectPickerBeforeMenu(page);
   await pick(page, 'Abendessen');
-  await page.getByRole('button', { name: 'Änderungen übernehmen' }).tap();
+  await tapFooter(page, 'Änderungen übernehmen');
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Abendessen').getByText('Hafer Flocken', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
