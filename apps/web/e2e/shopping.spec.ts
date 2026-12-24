@@ -678,7 +678,7 @@ for (const theme of ['light', 'dark'])
     await expect(row(page, 'Milch')).toHaveCount(0);
     expect(await under()).toBeCloseTo(0, 0);
     await page
-      .getByRole('button', { name: 'Sonstiges, 2', exact: true })
+      .getByRole('button', { name: 'Sonstiges, 1', exact: true })
       .tap({ position: { x: 240, y: 26 } });
     await circle(page, 'Milch').tap();
     await expect(circle(page, 'Milch')).toBeChecked();
