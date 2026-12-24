@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fleisch-Teufel verbinden",
+        "description": "Adresse der App und ein Zugang, den du in der App unter Mehr, Einkaufslisten, Zugänge angelegt hast.",
+        "data": {
+          "url": "Adresse",
+          "access_token": "Zugangs-Token"
+        },
+        "data_description": {
+          "url": "Zum Beispiel https://app.example.com oder http://192.0.2.10:3000",
+          "access_token": "Beginnt mit ftsl_. Wird nur einmal beim Anlegen des Zugangs angezeigt."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zugang erneuern",
+        "description": "Der Zugang für {url} wurde beendet oder ist falsch. Lege in der App einen neuen an und gib sein Token ein.",
+        "data": {
+          "access_token": "Zugangs-Token"
+        }
+      },
+      "reconfigure": {
+        "title": "Adresse oder Token ändern",
+        "data": {
+          "url": "Adresse",
+          "access_token": "Zugangs-Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Der Server ist nicht erreichbar, oder die Adresse gehört nicht zur App.",
+      "invalid_auth": "Das Zugangs-Token ist falsch oder wurde beendet.",
+      "invalid_url": "Gib eine Adresse ein, die mit http:// oder https:// beginnt.",
+      "rate_limited": "Der Server bittet zu warten. Versuche es in ein paar Minuten noch einmal.",
+      "unknown": "Der Server hat mit einem Fehler geantwortet."
+    },
+    "abort": {
+      "already_configured": "Dieser Server ist schon eingerichtet.",
+      "reauth_successful": "Der neue Zugang funktioniert.",
+      "reconfigure_successful": "Gespeichert.",
+      "wrong_server": "Dieser Eintrag gehört zu einem anderen Server. Lege stattdessen einen neuen an."
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Das Zugangs-Token ist falsch oder wurde beendet. Lege in der App einen neuen Zugang an und gib ihn unter Reparaturen ein."
+    },
+    "rate_limited": {
+      "message": "Der Server bittet wegen zu vieler Anfragen zu warten."
+    },
+    "cannot_connect": {
+      "message": "Der Server ist nicht erreichbar."
+    },
+    "server_error": {
+      "message": "Der Server hat mit einem Fehler geantwortet. Es wurde nichts geändert."
+    },
+    "entry_not_found": {
+      "message": "Den Eintrag gibt es nicht mehr, er wurde wohl in der App entfernt."
+    },
+    "limit_reached": {
+      "message": "Die Liste ist voll (1000 Einträge) oder es gibt 200 Listen."
+    },
+    "invalid_text": {
+      "message": "Der Text darf nicht leer sein und höchstens 500 Zeichen haben."
+    },
+    "changed_meanwhile": {
+      "message": "Der Eintrag wurde zwischenzeitlich in der App geändert. Nichts wurde überschrieben; die Liste ist jetzt aktuell."
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Fleisch-Teufel",
+        "description": "Address of the app and an access made in the app under More, Einkaufslisten, Zugänge.",
+        "data": {
+          "url": "Address",
+          "access_token": "Access token"
+        },
+        "data_description": {
+          "url": "For example https://app.example.com or http://192.0.2.10:3000",
+          "access_token": "Starts with ftsl_. Shown once when the access is made."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew the access",
+        "description": "The access for {url} was ended or is wrong. Make a new one in the app and enter its token.",
+        "data": {
+          "access_token": "Access token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change address or token",
+        "data": {
+          "url": "Address",
+          "access_token": "Access token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The server could not be reached, or the address is not the app.",
+      "invalid_auth": "The access token is wrong or was ended.",
+      "invalid_url": "Enter an address that starts with http:// or https://.",
+      "rate_limited": "The server asks to wait. Try again in a few minutes.",
+      "unknown": "The server answered with an error."
+    },
+    "abort": {
+      "already_configured": "This server is already set up.",
+      "reauth_successful": "The new access works.",
+      "reconfigure_successful": "Saved.",
+      "wrong_server": "This entry belongs to another server. Add a new one instead."
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "The access token is wrong or was ended. Make a new access in the app and enter it under Repairs."
+    },
+    "rate_limited": {
+      "message": "The server asks to wait because of too many requests."
+    },
+    "cannot_connect": {
+      "message": "The server could not be reached."
+    },
+    "server_error": {
+      "message": "The server answered with an error. Nothing was changed."
+    },
+    "entry_not_found": {
+      "message": "The entry does not exist any more, it was probably removed in the app."
+    },
+    "limit_reached": {
+      "message": "The list is full (1000 entries) or there are 200 lists."
+    },
+    "invalid_text": {
+      "message": "The text must not be empty and must have at most 500 characters."
+    },
+    "changed_meanwhile": {
+      "message": "The entry was changed in the app meanwhile. Nothing was overwritten; the list is up to date now."
+    }
+  }
+}

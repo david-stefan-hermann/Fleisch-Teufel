@@ -1,0 +1,12 @@
+{
+  "domain": "fleisch_teufel",
+  "name": "Fleisch-Teufel Shopping Lists",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/david-stefan-hermann/fleisch-teufel/blob/main/docs/features/shopping-home-assistant.md",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/david-stefan-hermann/fleisch-teufel/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
