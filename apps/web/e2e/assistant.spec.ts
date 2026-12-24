@@ -144,3 +144,59 @@ test('the add sheet always carries the assistant, also with the floating button 
   await field.press('Escape');
   await expect(page.locator('.ai-btn')).toHaveCount(0);
 });
+
+test('the assistant puts entries on the shopping list on screen; the toast undoes it', async ({ page }) => {
+  await page.route('**/api/info', async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({
+      response: res,
+      json: { ...(await res.json()), assistantEnabled: true, voiceEnabled: false },
+    });
+  });
+  let shopping: { currentId: string; lists: { id: string }[] } | null = null;
+  await page.route('**/api/assistant/turn', async (r) => {
+    const body = r.request().postDataBuffer()!.toString('utf8');
+    const field = (name: string) => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(body)?.[1] ?? '';
+    shopping = JSON.parse(field('context')).shopping;
+    await r.fulfill({
+      json: {
+        turnId: field('requestId'),
+        transcript: field('text'),
+        ops: [
+          {
+            kind: 'addShopping',
+            listId: shopping!.currentId,
+            listName: null,
+            groupId: null,
+            entries: ['Milch', 'Eier'],
+          },
+        ],
+        question: null,
+        reply: 'Milch und Eier stehen auf der Liste.',
+        usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+      },
+    });
+  });
+  await page.route('**/api/assistant/turns/*', (r) => r.fulfill({ json: { ok: true } }));
+
+  await register(page);
+  await page.goto('/shopping');
+  // A new list without a record yet is the one on screen.
+  await page.getByRole('button', { name: 'Neue Liste' }).click();
+  await expect(page).toHaveURL(/\/shopping\/[\w-]{36}/);
+  const listId = new URL(page.url()).pathname.split('/').at(-1);
+  // The page of a list puts the button aside.
+  await page.getByRole('button', { name: 'Assistent ausklappen' }).click();
+  await page.getByRole('button', { name: 'Assistent: sprechen' }).click();
+  const field = page.getByLabel('Was möchtest du eintragen?');
+  await field.fill('Setz Milch und Eier auf die Liste');
+  await field.press('Enter');
+
+  await expect(page.getByText('Liste „Neue Liste“: Milch, Eier')).toBeVisible();
+  expect(shopping!.currentId).toBe(listId);
+  await expect(page.getByText('Milch', { exact: true })).toBeVisible();
+  await expect(page.getByText('Eier', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByText('Milch', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Eier', { exact: true })).toHaveCount(0);
+});

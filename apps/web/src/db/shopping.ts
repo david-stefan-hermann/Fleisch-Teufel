@@ -55,22 +55,21 @@ import { deleteRecord, patchRecord, saveRecord } from './write';
 /** The tables a list's content is deleted from when the list leaves the trash for good. */
 export const SHOPPING_CONTENT = ['shoppingGroups', 'shoppingItems', 'shoppingPhotos'] as const;
 
+/** The tables of `write`, for a transaction around several actions (the assistant). */
+export const shoppingTables = (db: UserDb) => [
+  db.shoppingLists,
+  db.shoppingGroups,
+  db.shoppingItems,
+  db.shoppingChecks,
+  db.shoppingPhotos,
+  db.photos,
+  db.kv,
+  db.outbox,
+];
+
 /** One transaction over everything a shopping list action may touch. */
 function write<T>(db: UserDb, fn: () => Promise<T>): Promise<T> {
-  return db.transaction(
-    'rw',
-    [
-      db.shoppingLists,
-      db.shoppingGroups,
-      db.shoppingItems,
-      db.shoppingChecks,
-      db.shoppingPhotos,
-      db.photos,
-      db.kv,
-      db.outbox,
-    ],
-    fn,
-  );
+  return db.transaction('rw', shoppingTables(db), fn);
 }
 
 // ---------------------------------------------------------------- reading
@@ -424,14 +423,15 @@ async function readFormerGroups(db: UserDb, listId: string): Promise<Map<string,
 }
 
 /**
- * New entries at the end of the group the same text had last in this list (`formerGroups`), else of the entries without a
- * group (runs in the caller's transaction).
+ * New entries at the end of the group named (`into`), else of the one the same text had last in this list
+ * (`formerGroups`), else of the entries without a group (runs in the caller's transaction).
  */
 async function insertEntries(
   db: UserDb,
   listId: string,
   texts: readonly string[],
   autoNamed: true | null = null,
+  into: string | null = null,
 ): Promise<AddedEntries> {
   if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
   const former = await readFormerGroups(db, listId);
@@ -439,7 +439,7 @@ async function insertEntries(
   const ids: string[] = [];
   for (const text of texts) {
     const id = uuidv7();
-    const groupId = autoNamed ? null : (former.get(shoppingTextKey(text)) ?? null);
+    const groupId = into ?? (autoNamed ? null : (former.get(shoppingTextKey(text)) ?? null));
     await saveRecord(db, 'shoppingItems', { id, listId, groupId, text, autoNamed, position });
     ids.push(id);
     position += SHOPPING_STEP;
@@ -447,9 +447,21 @@ async function insertEntries(
   return { ids, undo: [{ kind: 'delete', table: 'shoppingItems', ids }] };
 }
 
-/** Adds entries without touching what waits in the field (the food search); every line is one. */
-export async function addShoppingEntries(db: UserDb, listId: string, text: string): Promise<AddedEntries> {
-  return write(db, () => insertEntries(db, listId, splitEntries(text)));
+/**
+ * Adds entries without touching what waits in the field (the food search, the assistant); every line is one. They go to
+ * the end, of the group if it is one of this list.
+ */
+export async function addShoppingEntries(
+  db: UserDb,
+  listId: string,
+  text: string,
+  groupId: string | null = null,
+): Promise<AddedEntries> {
+  return write(db, async () => {
+    const group = groupId === null ? undefined : await db.shoppingGroups.get(groupId);
+    const into = group && !group.deleted && group.listId === listId ? group.id : null;
+    return insertEntries(db, listId, splitEntries(text), null, into);
+  });
 }
 
 /**
@@ -775,3 +787,44 @@ export async function applyShoppingSort(
     return { sorted: changes.sorted, undo: [...created, ...moved] };
   });
 }
+
+// ---------------------------------------------------------------- the assistant
+
+/** All lists with what they show, the one used last first: any change in it counts, a tick as well as a new entry. */
+export async function readShoppingByUse(
+  db: UserDb,
+): Promise<{ list: ShoppingList; view: ShoppingListView }[]> {
+  const lists = await Promise.all(
+    (await readShoppingLists(db)).map(async (list) => {
+      const records = await recordsOf(db, list.id);
+      const changes = [list, ...records.groups, ...records.items, ...records.checks];
+      const usedAt = changes.reduce((last, r) => Math.max(last, r.updatedAt), 0);
+      return { list, view: buildShoppingList(list.id, records), usedAt };
+    }),
+  );
+  return lists.sort((a, b) => b.usedAt - a.usedAt).map(({ list, view }) => ({ list, view }));
+}
+
+/**
+ * The list entries go to that were not typed on its page: `listId` while it is there (a new one on screen too), else
+ * the one with this name, without a name the one used last. When there is none, a new one is made; like every list it
+ * stays when its first entry is taken back. Runs in the caller's transaction.
+ */
+export async function shoppingTarget(
+  db: UserDb,
+  listId: string | null,
+  name: string | null,
+): Promise<ShoppingList> {
+  if (listId !== null && !(await db.shoppingLists.get(listId))?.deleted && (await ensureList(db, listId)))
+    return (await db.shoppingLists.get(listId))!;
+  const wanted = name === null ? null : oneLine(name);
+  const lists = await readShoppingByUse(db);
+  const found = wanted === null ? lists[0] : lists.find((l) => sameName(l.list.name, wanted));
+  if (found) return found.list;
+  const id = uuidv7();
+  const position = nextPosition(await db.shoppingLists.toArray());
+  await saveRecord(db, 'shoppingLists', { id, name: wanted ?? '', position });
+  return (await db.shoppingLists.get(id))!;
+}
+
+const sameName = (a: string, b: string) => a.toLocaleLowerCase('de') === b.toLocaleLowerCase('de');

@@ -120,6 +120,11 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 `useShoppingPick`: a tap puts the food's name on the list, a second tap takes back the entry of this visit, never an older
 one. A new list survives the way there: list and search both hold `useLeaveShoppingList`.
 
+### The assistant
+
+It adds and ticks by voice through `addShoppingEntries` and `setShoppingDone`; its toast is its answer, also here. What it did
+is in "Rückgängig" of the list too ([`assistant.md`](assistant.md), "Shopping lists").
+
 ### Accesses
 
 One per program: name, last use, "Widerrufen" (asked, no way back). The token shows until the page is left. The list is read

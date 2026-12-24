@@ -11,7 +11,9 @@ import {
   addDays,
   get,
   isStepsEntry,
+  MAX_CONTEXT_SHOPPING,
   N,
+  placedEntries,
   targetsForDate,
   today as todayOf,
   toISODate,
@@ -19,13 +21,16 @@ import {
   type AssistantContext,
   type AssistantTurnResult,
   type ContextDay,
+  type ContextShopping,
   type ISODate,
 } from '@ft/shared';
 import type { AssistantTurn, UserDb } from '@/db/dexie';
 import { readDay } from '@/db/diaryMeals';
+import { readShoppingByUse, readShoppingDraft } from '@/db/shopping';
 import { runUndo } from '@/db/undo';
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { api, ApiError, OfflineError, TimeoutError, errorMessage } from '@/lib/api';
+import { historyOf, remember } from '@/features/shopping/actions';
 import { applyOps, lastTarget, summaryText, type ApplyResult } from './execute';
 
 /** How long a turn may take on the server (transcription and all rounds); tests shorten it. */
@@ -101,13 +106,41 @@ async function dayOf(db: UserDb, date: ISODate): Promise<ContextDay> {
   };
 }
 
+/**
+ * The shopping lists for the assistant's tools: names, groups and open entries, the list entries go to first (on screen
+ * when the person spoke, also a new one without a record, else the one used last).
+ */
+async function shoppingOf(db: UserDb, shownListId: string | undefined): Promise<ContextShopping> {
+  const byUse = await readShoppingByUse(db);
+  const shown = byUse.find((l) => l.list.id === shownListId);
+  const isNew = shownListId && !shown && (await readShoppingDraft(db, shownListId))?.isNew;
+  const sorted = shown ? [shown, ...byUse.filter((l) => l !== shown)] : byUse;
+  let room = MAX_CONTEXT_SHOPPING.entries;
+  const lists: ContextShopping['lists'] = sorted.map(({ list, view }) => {
+    const groups = view.allGroups
+      .slice(0, MAX_CONTEXT_SHOPPING.groups)
+      .map((g) => ({ id: g.id, name: g.name }));
+    const known = new Set(groups.map((g) => g.id));
+    const open = placedEntries(view).filter((e) => e.doneAt === null);
+    const entries = open.slice(0, room).map(({ item }) => ({
+      id: item.id,
+      text: item.text,
+      groupId: item.groupId && known.has(item.groupId) ? item.groupId : null,
+    }));
+    room -= entries.length;
+    return { id: list.id, name: list.name, groups, open: open.length, entries };
+  });
+  if (isNew) lists.unshift({ id: shownListId, name: '', groups: [], open: 0, entries: [] });
+  return { currentId: lists[0]?.id ?? null, lists: lists.slice(0, MAX_CONTEXT_SHOPPING.lists) };
+}
+
 /** Utterances older than this before the new one no longer belong to the conversation. */
 export const RECENT_UTTERANCE_MS = 3 * 60 * 60_000;
 
 /**
  * What the device tells the server about this utterance: its time, the app's day at that moment
  * (`settings.dayStartHour`), the diary of that day, the day before and an earlier day the diary
- * showed, targets, the last three utterances of the window before it (`RECENT_UTTERANCE_MS`, counted
+ * showed, the shopping lists, targets, the last three utterances of the window before it (`RECENT_UTTERANCE_MS`, counted
  * from the utterance, so one that waited offline keeps its conversation), where the directly previous
  * one of the window wrote, an open question.
  */
@@ -153,6 +186,7 @@ export async function contextFor(db: UserDb, turn: AssistantTurn): Promise<Assis
       ? { date: target.date, meal: target.meal, diaryMealId: target.diaryMealId ?? null }
       : null,
     openQuestion: asked?.question ?? null,
+    shopping: await shoppingOf(db, turn.shownListId),
   };
 }
 
@@ -205,7 +239,7 @@ export async function enqueueTurn(
   db: UserDb,
   input: Pick<
     AssistantTurn,
-    'source' | 'shownDate' | 'text' | 'audio' | 'audioType' | 'durationMs' | 'answersTo'
+    'source' | 'shownDate' | 'shownListId' | 'text' | 'audio' | 'audioType' | 'durationMs' | 'answersTo'
   > & {
     requestId?: string;
   },
@@ -345,11 +379,35 @@ async function finishTurn(db: UserDb, turn: AssistantTurn, answer: AssistantTurn
     });
     return;
   }
+  rememberShopping(db, turn.localId!, result);
   if (result.applied.length > 0) reportOutcome(turn.requestId, 'applied');
   emit({ turn: (await db.assistantTurns.get(turn.localId!))!, result, late: !!turn.late });
 }
 
 class Discarded extends Error {}
+
+/** What the turns did on shopping lists, as the pages of the lists offer to take it back. */
+const onLists = new WeakMap<UserDb, Map<number, (() => Promise<void>)[]>>();
+
+/**
+ * Puts what a turn did on a list into "Rückgängig" of the list. Taken back there, the turn counts as undone when that was
+ * all it did; what else it did (the diary) stays. Taken back as a turn, it is no longer offered on the list.
+ */
+function rememberShopping(db: UserDb, localId: number, { applied, shopping }: ApplyResult): void {
+  const forget = shopping.flatMap(({ listId, label, undo }) => {
+    const entry = remember(db, listId, label, undo);
+    if (!entry) return [];
+    entry.undo = async () => {
+      if ((await db.assistantTurns.get(localId))?.undoneAt) return;
+      if (applied.length === 1 && shopping.length === 1) await undoTurn(db, localId);
+      else await runUndo(db, undo);
+    };
+    return [() => historyOf(db).run(listId, entry)];
+  });
+  if (!forget.length) return;
+  const turns = onLists.get(db) ?? new Map<number, (() => Promise<void>)[]>();
+  onLists.set(db, turns.set(localId, forget));
+}
 
 /** "Rückgängig" from the toast or the history: the turn's writes are taken back. */
 export async function undoTurn(db: UserDb, localId: number): Promise<boolean> {
@@ -366,6 +424,8 @@ export async function undoTurn(db: UserDb, localId: number): Promise<boolean> {
     return true;
   });
   if (!done) return false;
+  for (const forget of onLists.get(db)?.get(localId) ?? []) await forget();
+  onLists.get(db)?.delete(localId);
   reportOutcome(turn.requestId, 'undone');
   return true;
 }

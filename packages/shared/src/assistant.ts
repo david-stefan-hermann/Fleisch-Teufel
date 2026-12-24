@@ -5,7 +5,15 @@
  * format between device and server, checked on both sides.
  */
 import { z } from 'zod';
-import { intensitySchema, isoDateSchema, MEAL_COUNT, foodSchema, portionSchema } from './schemas.js';
+import {
+  foodSchema,
+  intensitySchema,
+  isoDateSchema,
+  MAX_SHOPPING_LIST_NAME,
+  MAX_SHOPPING_TEXT,
+  MEAL_COUNT,
+  portionSchema,
+} from './schemas.js';
 
 /** Longest recording the device makes (ms); the last `RECORD_WARN_MS` count down visibly. */
 export const MAX_RECORD_MS = 120_000;
@@ -139,6 +147,18 @@ export const assistantOpSchema = z.discriminatedUnion('kind', [
     /** Entries the photos replace: deleted when the analysis is logged (never when it is not). */
     replaces: z.array(id).max(100).default([]),
   }),
+  /**
+   * Entries for a shopping list. The list is `listId`, else the one called `listName` (made when there is none), else
+   * the one used last (made when there is none).
+   */
+  z.object({
+    kind: z.literal('addShopping'),
+    listId: id.nullable(),
+    listName: z.string().trim().min(1).max(MAX_SHOPPING_LIST_NAME).nullable(),
+    groupId: id.nullable(),
+    entries: z.array(z.string().trim().min(1).max(MAX_SHOPPING_TEXT)).min(1).max(50),
+  }),
+  z.object({ kind: z.literal('tickShopping'), itemIds: ids }),
 ]);
 export type AssistantOp = z.infer<typeof assistantOpSchema>;
 export type AssistantOpKind = AssistantOp['kind'];
@@ -195,6 +215,33 @@ export const contextDaySchema = z.object({
 });
 export type ContextDay = z.infer<typeof contextDaySchema>;
 
+/** Most lists, groups per list and open entries in all that a device sends along (`contextShoppingSchema`). */
+export const MAX_CONTEXT_SHOPPING = { lists: 30, groups: 60, entries: 300 };
+
+/**
+ * The shopping lists as the device has them. The model does not get them with the utterance, only through the tool that
+ * reads them, and the server does not keep them. Older app versions send none: they do not know the operations.
+ */
+export const contextShoppingSchema = z.object({
+  /** Where entries go when no list is named: the one on screen, else the one used last. */
+  currentId: id.nullable(),
+  lists: z
+    .array(
+      z.object({
+        id,
+        name: z.string().max(MAX_SHOPPING_LIST_NAME),
+        groups: z.array(z.object({ id, name: z.string().max(200) })).max(MAX_CONTEXT_SHOPPING.groups),
+        /** Open entries of the list, also those left out of `entries`. */
+        open: z.number().int().min(0),
+        entries: z
+          .array(z.object({ id, text: z.string().max(MAX_SHOPPING_TEXT), groupId: id.nullable() }))
+          .max(MAX_CONTEXT_SHOPPING.entries),
+      }),
+    )
+    .max(MAX_CONTEXT_SHOPPING.lists),
+});
+export type ContextShopping = z.infer<typeof contextShoppingSchema>;
+
 /** One of the last utterances: what was said, done and answered (the model reads follow-ups with it). */
 export const recentUtteranceSchema = z.object({
   /** Day of the utterance; newer apps send it, the server shows it to the model next to `at`. */
@@ -231,6 +278,7 @@ export const assistantContextSchema = z.object({
     .nullable()
     .default(null),
   openQuestion: assistantQuestionSchema.nullable().default(null),
+  shopping: contextShoppingSchema.optional(),
 });
 export type AssistantContext = z.infer<typeof assistantContextSchema>;
 
