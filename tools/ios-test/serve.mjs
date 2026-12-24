@@ -65,6 +65,19 @@ export function serve({ port, target }) {
       { port: target, host: '127.0.0.1', path: req.url, method: req.method, headers },
       (answer) => {
         const out = { ...answer.headers };
+        // The server runs without AI: the assistant's button shows all the same.
+        if (url.pathname === '/api/info') {
+          const parts = [];
+          answer.on('data', (part) => parts.push(part));
+          answer.on('end', () => {
+            const info = JSON.parse(Buffer.concat(parts).toString());
+            delete out['content-length'];
+            delete out['transfer-encoding'];
+            res.writeHead(answer.statusCode, out);
+            res.end(JSON.stringify({ ...info, assistantEnabled: true, voiceEnabled: false }));
+          });
+          return;
+        }
         delete out['content-security-policy'];
         if (!String(out['content-type']).includes('text/html')) {
           res.writeHead(answer.statusCode, out);

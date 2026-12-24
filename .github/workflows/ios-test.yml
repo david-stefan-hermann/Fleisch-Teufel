@@ -128,7 +128,7 @@ jobs:
       - name: Scenarios
         timeout-minutes: 40
         env:
-          ONLY: round4
+          ONLY: assistant
           SAFARI: '1'
         run: node tools/ios-test/run.mjs
       - if: hashFiles('ios-results/summary.md') != ''

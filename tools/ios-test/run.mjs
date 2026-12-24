@@ -143,6 +143,67 @@ async function rest(note, name) {
 const PLACE = `({ list: Math.round(probe.shell().scrollTop), scrollY: Math.round(scrollY), vvTop: Math.round(visualViewport.offsetTop), root: document.getElementById('root').offsetHeight, visible: Math.round(visualViewport.height), kb: document.documentElement.style.getPropertyValue('--kb-height') })`;
 
 const SCENARIOS = {
+  /** The assistant put aside while the page scrolls, and swipes on it above menus, rows and circles. */
+  async assistant(note) {
+    const go = async (path, aside) => {
+      await page(
+        `(localStorage.setItem('ft.assistant.aside', '${aside}'), localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: 'right', y: 330 })), void setTimeout(() => location.assign(${JSON.stringify(path)}), 50))`,
+      );
+      await sleep(2000);
+      await until(`document.readyState === 'complete' && !!document.querySelector('.ai-btn')`, 30_000);
+      await sleep(1200);
+    };
+    const WATCH = `(() => { const w = window.__tab = { seen: {}, frames: 0 }; const look = () => { if (window.__tab !== w) return; w.frames++; const r = document.querySelector('.ai-tab')?.getBoundingClientRect(); const k = r ? [r.left, r.top, r.width].map((n) => n.toFixed(1)).join(' ') : 'gone'; w.seen[k] = (w.seen[k] ?? 0) + 1; requestAnimationFrame(look); }; look(); })()`;
+    for (const path of ['/', '/more', list]) {
+      await go(path, 1);
+      await picture(`aside-${path === list ? 'list' : path.slice(1) || 'diary'}`);
+      await page(WATCH);
+      const m = onScreen(await page('({ x: innerWidth / 3, y: innerHeight / 2 })'));
+      for (const [by, ms] of [[-220, 80], [-220, 60], [260, 70], [260, 70], [260, 300]]) {
+        await device.drag({ x: m.x, y: m.y - by / 2 }, { x: m.x, y: m.y + by / 2 }, ms);
+        await sleep(900);
+      }
+      note(`${path === list ? 'list' : path}: places of the tab and frames`, await page('window.__tab'));
+    }
+    const STATE = `JSON.stringify({ path: location.pathname, open: [...document.querySelectorAll('main [aria-expanded]')].map((e) => e.getAttribute('aria-expanded')), ticks: [...document.querySelectorAll('[role=checkbox]')].filter((e) => e.getAttribute('aria-checked') === 'true').length, menus: document.querySelectorAll('[role=menu]').length, y: scrollY })`;
+    for (const [path, selector] of [
+      ['/', 'main button[aria-label^="Aktionen für"]'],
+      ['/', 'main button[aria-expanded]:not([aria-haspopup])'],
+      [list, 'main [role=checkbox]'],
+    ])
+      for (const [name, dx, dy, ms] of [
+        ['fast', 32, 0, 60],
+        ['short', 14, 0, 60],
+        ['slow', 32, 4, 500],
+        ['diagonal', 28, -24, 150],
+      ]) {
+        await go(path, 0);
+        if (path === list) await tap(named('Assistent ausklappen'));
+        await sleep(700);
+        await page(`(() => { window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push(e.target.closest('button, a, [role]')?.getAttribute('aria-label') ?? e.target.tagName), true);
+          const b = document.querySelector('.ai-btn').getBoundingClientRect(), el = document.querySelector(${JSON.stringify(selector)}), r = el.getBoundingClientRect();
+          el.style.translate = (r.width > innerWidth / 2 ? 0 : b.left + b.width / 2 - r.left - r.width / 2) + 'px ' + (b.top + b.height / 2 - r.top - r.height / 2) + 'px'; })()`);
+        const before = await page(STATE);
+        const p = await where(`document.querySelector('.ai-btn')`);
+        step(`swipe ${name} above ${selector}`);
+        await device.drag(p, { x: p.x + dx, y: p.y + dy }, ms);
+        await sleep(900);
+        const after = await page(STATE);
+        note(`${name} above ${selector}`, {
+          clicks: await page('window.__clicks'),
+          ...(before === after ? { below: 'unchanged' } : { before, after }),
+        });
+        if (before !== after) await picture(`changed-${name}-${steps.length}`);
+      }
+    await go('/', 0);
+    await tap(`document.querySelector('.ai-btn')`);
+    await sleep(2500);
+    await picture('typing');
+    note('a tap opens the text layer with the keyboard', {
+      layer: await page(`!!document.querySelector('.ai-typing')`),
+      keyboard: await keyboardOpen(),
+    });
+  },
   /** The round field right above the bar, the ground behind the bar, names saved by the return key. */
   async round4(note) {
     const FOOT = `(() => { const b = (q) => document.querySelector(q)?.getBoundingClientRect(); const [f, g, t] = [b('[data-page-footer]'), b('[data-keyboard-ground]'), b('[data-composer-field]')]; return { under: f.bottom - t.bottom, visible: visualViewport.height, foot: f.bottom, ground: [g.top, g.bottom], shrinks: document.documentElement.hasAttribute('data-keyboard-shrinks'), motion: typeof DeviceMotionEvent?.requestPermission }; })()`;
