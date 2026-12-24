@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { tapFooter } from './footer';
 import { addFoodTo } from './headMenu';
 import { nameTitle, pageTitle } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
@@ -216,7 +217,7 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   await expect(picker(page)).toContainText('Frühstück');
   await expectPickerBeforeMenu(page);
   await pick(page, 'Abendessen');
-  await page.getByRole('button', { name: 'Änderungen übernehmen' }).tap();
+  await tapFooter(page, 'Änderungen übernehmen');
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Abendessen').getByText('Hafer Flocken', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
