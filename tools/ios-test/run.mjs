@@ -143,6 +143,35 @@ async function rest(note, name) {
 const PLACE = `({ list: Math.round(probe.shell().scrollTop), scrollY: Math.round(scrollY), vvTop: Math.round(visualViewport.offsetTop), root: document.getElementById('root').offsetHeight, visible: Math.round(visualViewport.height), kb: document.documentElement.style.getPropertyValue('--kb-height') })`;
 
 const SCENARIOS = {
+  /** The list gives way beyond its ends, by iOS; what else moves meanwhile. */
+  async rubber(note) {
+    const WATCH = `(() => { const w = window.__give = { frames: 0, list: [0, 0], head: [0, 0], foot: [1e6, 0], tab: [1e6, 0], page: [0, 0] }; const look = () => { if (window.__give !== w) return; w.frames++; const box = probe.shell(); const rect = (q) => document.querySelector(q)?.getBoundingClientRect(); const put = (k, v) => { if (v !== undefined) w[k] = [Math.min(w[k][0], Math.round(v)), Math.max(w[k][1], Math.round(v))]; }; const rows = document.querySelectorAll('[data-entry]'); const first = rows[0].getBoundingClientRect().top - rect('[data-page-head]').bottom; const last = rect('[data-page-footer]').top - rows[rows.length - 1].getBoundingClientRect().bottom; w.first = Math.max(w.first ?? -1e6, Math.round(first)); w.last = Math.max(w.last ?? -1e6, Math.round(last)); put('list', box.scrollTop); put('head', rect('[data-page-head]').top); put('foot', rect('[data-page-footer]').bottom); put('tab', rect('.ai-tab')?.top); put('page', scrollY); requestAnimationFrame(look); }; look(); })()`;
+    const pull = async (name) => {
+      const m = await middleOf();
+      for (const [end, by, ms] of [['top', 180, 700], ['end', -180, 700], ['end, a flick', -160, 80]]) {
+        await toList(end === 'top' ? 0 : 1e6);
+        await sleep(400);
+        await page(WATCH);
+        step(`${name}: beyond the ${end}`);
+        await device.drag({ x: m.x, y: m.y - by / 2 }, { x: m.x, y: m.y + by / 2 }, ms);
+        await sleep(900);
+        note(`${name}: beyond the ${end}`, await page('window.__give'));
+      }
+    };
+    await pull('long list');
+    await openKeyboard();
+    await toList(0);
+    await pull('keyboard open');
+    note('keyboard open after it', await keyboardOpen());
+    await page('document.activeElement.blur()');
+    await sleep(1000);
+    // A list shorter than the screen.
+    await page(`[...document.querySelectorAll('[data-entry]')].slice(3).forEach((e) => (e.style.display = 'none'))`);
+    await page(`document.querySelectorAll('[data-entry]').forEach((e, i) => i > 2 && e.removeAttribute('data-entry'))`);
+    await sleep(400);
+    await pull('short list');
+    await picture('short');
+  },
   /** The assistant put aside while the page scrolls, and swipes on it above menus, rows and circles. */
   async assistant(note) {
     const go = async (path, aside) => {
