@@ -108,6 +108,17 @@ export function buildShoppingList(listId: string, records: ShoppingRecords): Sho
   return { ungrouped, groups, hidden, allGroups };
 }
 
+/**
+ * The group of this name (in any case) the list does not show, because nothing stands in it: what "a new group"
+ * of that name means when last week's was emptied. Of several, one that still has entries under "Erledigt", then
+ * the first, so every device takes the same. Null: there is none.
+ */
+export function emptiedGroup(view: ShoppingListView, name: string): ShoppingGroup | null {
+  const shown = new Set(view.groups.map((g) => g.group.id));
+  const found = view.allGroups.filter((g) => !shown.has(g.id) && nameKey(g.name) === nameKey(name));
+  return found.find((g) => view.hidden.some((e) => e.item.groupId === g.id)) ?? found[0] ?? null;
+}
+
 export interface ShoppingCounts {
   open: number;
   done: number;

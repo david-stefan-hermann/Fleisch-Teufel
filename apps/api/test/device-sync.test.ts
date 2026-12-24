@@ -3,6 +3,7 @@
  * SyncEngine and write helpers) talk to the real API backed by PostgreSQL.
  */
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import {
   dayId,
   groupPicture,
@@ -1297,6 +1298,74 @@ describe('device ↔ server sync', () => {
       // Between two equal positions there is no room: the next move numbers the section again.
       await moveShoppingRows(a.db, list, [ia, ic, ib, id], [ib]);
       expect(await converge(a, b, list)).toEqual(['a', 'c', 'b', 'd', 'von a', 'von b']);
+    });
+
+    it('ends up with one group when both make the emptied one of last week again', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier\nQuark');
+      const { id: group } = await createShoppingGroup(a.db, list, 'Kühlregal', [ids[0]!]);
+      await deleteShoppingEntries(a.db, [ids[0]!]);
+      expect(await converge(a, b, list)).toEqual(['Eier', 'Quark']);
+      // Also an entry a program adds to the group by its id meets them there.
+      await createShoppingGroup(a.db, list, 'Kühlregal', [ids[1]!]);
+      await later();
+      const second = await createShoppingGroup(b.db, list, 'kühlregal', [ids[2]!]);
+      expect(second.id).toBe(group);
+      const rows = await converge(a, b, list);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatch(/^kühlregal: (Eier, Quark|Quark, Eier)$/);
+      await runUndo(b.db, second.undo);
+      expect(await converge(a, b, list)).toEqual(['Quark', 'Kühlregal: Eier']);
+      expect(await b.db.shoppingItems.get(ids[0]!)).toMatchObject({ deleted: true });
+    });
+
+    it('a deleted entry stays deleted everywhere, on the server and on a new device too', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await deleteShoppingEntries(a.db, [ids[0]!]);
+      expect(await converge(a, b, list)).toEqual(['Eier']);
+      // The restored server gets everything again, tombstones included and without the device's own mark.
+      const bodies: string[] = [];
+      const again = new SyncEngine(b.db, {
+        fetch: (path, init) => {
+          if (path === '/api/sync/push') bodies.push(init!.body as string);
+          return server(path, init);
+        },
+      });
+      await b.db.kv.put({ key: 'sync.epoch', value: 'old' });
+      await again.sync();
+      expect(bodies.join()).toContain(ids[0]!);
+      expect(bodies.join()).not.toContain('"gone"');
+      const fresh = device('shop-fresh');
+      await fresh.engine.sync();
+      expect(await shown(fresh.db, list)).toEqual(['Eier']);
+      expect(await fresh.db.shoppingItems.where('[listId+gone]').equals([list, 1]).primaryKeys()).toEqual([
+        ids[0],
+      ]);
+    });
+
+    it('shows what an older app version wrote, on its own device after the update and on the other', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier');
+      await deleteShoppingEntries(b.db, [ids[1]!]);
+      expect(await converge(a, b, list)).toEqual(['Milch']);
+      // The older app writes past the mark: a record as it came with the sync.
+      const name = a.db.name;
+      const old = (await a.db.shoppingItems.get(ids[1]!))!;
+      a.db.close();
+      const raw = new Dexie(name);
+      raw.version(10).stores({ shoppingItems: 'id, listId', outbox: 'key, table' });
+      const back = { ...old, deleted: false, updatedAt: old.updatedAt + 1 };
+      await raw.table('shoppingItems').put(back);
+      await raw.table('outbox').put({
+        key: `shoppingItems:${old.id}`,
+        table: 'shoppingItems',
+        id: old.id,
+        updatedAt: back.updatedAt,
+      });
+      raw.close();
+      const updated = device('shop-updated', { db: new UserDb(name) });
+      expect(await shown(updated.db, list)).toEqual(['Milch', 'Eier']);
+      expect(await converge(updated, b, list)).toEqual(['Milch', 'Eier']);
+      for (const { db } of [updated, b])
+        expect(await db.shoppingItems.where('[listId+gone]').equals([list, 0]).count()).toBe(2);
     });
 
     it('shows an entry without a group when its group was dissolved on the other device', async () => {

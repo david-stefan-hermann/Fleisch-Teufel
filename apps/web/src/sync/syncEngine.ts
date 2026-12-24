@@ -36,7 +36,7 @@ import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
-import { pruneShoppingDrafts } from '../db/shopping';
+import { markOldEntries, pruneShoppingDrafts } from '../db/shopping';
 import {
   dropPurgedMedia,
   dropSentFulls,
@@ -301,6 +301,7 @@ export class SyncEngine {
         await this.pruneDaily();
         // What waits for a shopping list that is gone.
         await pruneShoppingDrafts(this.db);
+        await markOldEntries(this.db);
         // Progress images whose photo was removed for good.
         await dropPurgedMedia(this.db);
         if (this.opts.afterSync) void this.opts.afterSync().catch(() => {});

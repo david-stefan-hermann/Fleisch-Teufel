@@ -33,6 +33,7 @@ import { useSelection } from '@/hooks/useSelection';
 import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useUnfolded } from '@/hooks/useUnfolded';
 import { today } from '@/lib/day';
+import { setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto } from '@/lib/into';
@@ -145,6 +146,8 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     if (!made?.id) return;
     end();
     void finish();
+    // One that came back may have been closed when it was emptied.
+    setGroupExpanded(made.id, false, SHOPPING_CLOSED);
     setAdded(made.id);
     remember(db, listId, `„${text.trim()}“ angelegt`, made.undo);
   }
@@ -380,6 +383,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
         view={view}
         editing={editing}
         naming={naming}
+        made={addedIsGroup ? field.added : null}
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}

@@ -48,6 +48,9 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Shopping lists are written only in `db/shopping.ts`; what moves where is decided by the pure functions in
   `packages/shared/src/shopping.ts`. Deleting a list writes one tombstone, for the list: its entries stay alive and come
   back with it. Only `purgeRecords` deletes them, in the same transaction.
+- Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every
+  entry ever deleted. They tell them apart by the device-only mark `gone`, and check that no entry lacks it: an index on
+  a mark must never be what decides alone whether a record is seen, an older app version may have written it.
 - **A table that names pictures of `photos`** must be known to both cleanups, `pruneLocalPhotos` (`db/photos.ts`) and
   `cleanupPhotos` (`apps/api/src/maintenance.ts`), in the same change: a picture nobody is known to name is deleted
   30 days after its upload, without a trace. Test both.

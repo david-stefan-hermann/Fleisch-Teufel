@@ -6,6 +6,7 @@ import {
   buildShoppingList,
   byPosition,
   countShoppingLists,
+  emptiedGroup,
   MAX_SHOPPING_TEXT,
   nextPosition,
   normalizeSort,
@@ -133,6 +134,30 @@ describe('buildShoppingList', () => {
     expect(
       allEntries(buildShoppingList('L', { ...gone, items: [{ ...auto, autoNamed: null }] })),
     ).toHaveLength(1);
+  });
+});
+
+describe('emptiedGroup', () => {
+  it('finds a group nothing stands in by its name, the same one on every device', () => {
+    const view = buildShoppingList(
+      'L',
+      records({
+        groups: [
+          group('g3', 3, { name: 'Obst' }),
+          group('g1', 1, { name: 'Obst' }),
+          group('g2', 2, { name: 'obst' }),
+          group('g4', 4, { name: 'Kühlregal' }),
+          group('g5', 5, { name: 'Brot', deleted: true }),
+        ],
+        items: [item('a', 1, 'g4'), item('b', 2, 'g3')],
+        checks: [tick('b', 5, 5)],
+      }),
+    );
+    // Of several, the one with entries under "Erledigt".
+    expect(emptiedGroup(view, ' OBST')?.id).toBe('g3');
+    expect(emptiedGroup({ ...view, hidden: [] }, 'Obst')?.id).toBe('g1');
+    // In sight, deleted, unknown.
+    for (const name of ['Kühlregal', 'Brot', 'Käse']) expect(emptiedGroup(view, name)).toBeNull();
   });
 });
 

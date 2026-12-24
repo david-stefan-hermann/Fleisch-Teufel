@@ -25,6 +25,7 @@ import {
   editShoppingEntry,
   hideDoneShoppingEntries,
   leaveShoppingList,
+  markOldEntries,
   moveShoppingLists,
   moveShoppingPhotos,
   moveShoppingRows,
@@ -282,6 +283,44 @@ describe('groups', () => {
     await dissolveShoppingGroup(db, one.id!);
   });
 
+  it('a name whose group was emptied brings that group back, to its old place; undo empties it again', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'Milch\nSeife\nQuark');
+    const [milk, soap, curd] = ids as [string, string, string];
+    const cold = (await createShoppingGroup(db, id, 'Kühlregal', [milk])).id!;
+    await createShoppingGroup(db, id, 'Drogerie', [soap]);
+    const removed = await deleteShoppingEntries(db, [milk]);
+    expect(await shown(db, id)).toEqual(['Quark', 'Drogerie: Seife']);
+
+    const again = await createShoppingGroup(db, id, ' kühlregal ', [curd]);
+    expect(again.id).toBe(cold);
+    expect(await shown(db, id)).toEqual(['kühlregal: Quark', 'Drogerie: Seife']);
+    expect(await db.shoppingGroups.count()).toBe(2);
+    await runUndo(db, again.undo);
+    expect(await shown(db, id)).toEqual(['Quark', 'Drogerie: Seife']);
+    // The group itself is still there: last week's entries come back into it, under its old name.
+    await runUndo(db, removed);
+    expect(await shown(db, id)).toEqual(['Quark', 'Kühlregal: Milch', 'Drogerie: Seife']);
+
+    // One in sight stays what it is, the same name makes another; so does a dissolved one.
+    expect((await createShoppingGroup(db, id, 'Kühlregal', [curd])).id).not.toBe(cold);
+    await dissolveShoppingGroup(db, cold);
+    const [bread] = (await addShoppingEntries(db, id, 'Brot')).ids;
+    await deleteShoppingEntries(db, [curd]);
+    expect((await createShoppingGroup(db, id, 'Kühlregal', [bread!])).id).not.toBe(cold);
+  });
+
+  it('a group with entries only under "Erledigt" comes back too, and they return to it', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'Milch\nQuark');
+    const cold = (await createShoppingGroup(db, id, 'Kühlregal', [ids[0]!])).id!;
+    await setShoppingDone(db, [ids[0]!], true);
+    await hideDoneShoppingEntries(db, id);
+    expect((await createShoppingGroup(db, id, 'Kühlregal', [ids[1]!])).id).toBe(cold);
+    await setShoppingDone(db, [ids[0]!], false);
+    expect(await shown(db, id)).toEqual(['Kühlregal: Milch, Quark']);
+  });
+
   it('applies the answer of the AI in one step and takes it back in one', async () => {
     const db = open();
     const { id, ids } = await listWith(db, 'Milch\nApfel\nQuark\nBirne');
@@ -453,6 +492,16 @@ const V9 = {
   pins: 'id, kind',
 };
 
+/** With the shopping lists, before the mark of deleted entries. */
+const V10 = {
+  ...V9,
+  shoppingLists: 'id',
+  shoppingGroups: 'id, listId',
+  shoppingItems: 'id, listId',
+  shoppingChecks: 'id',
+  shoppingPhotos: 'id, itemId, photoId',
+};
+
 describe('the upgrade from the version before (Dexie v9)', () => {
   it('keeps every record of every table, and an older version still opens the database afterwards', async () => {
     const name = `upgrade-${uuidv7()}`;
@@ -477,7 +526,7 @@ describe('the upgrade from the version before (Dexie v9)', () => {
 
     const db = new UserDb(name);
     await db.open();
-    expect(db.verno).toBe(10);
+    expect(db.verno).toBe(11);
     for (const table of Object.keys(V9))
       expect(await db.table(table).toArray(), table).toEqual(before[table]);
     // Nothing is queued by the upgrade itself, and the new tables work at once.
@@ -495,6 +544,194 @@ describe('the upgrade from the version before (Dexie v9)', () => {
     const again = new UserDb(name);
     expect(await shown(again, id)).toEqual(['Milch']);
     await again.delete();
+  });
+});
+
+describe('deleted entries', () => {
+  /** Rows of the entries and ticks that leave the database while `run` runs. */
+  async function rowsRead(run: () => Promise<unknown>): Promise<number> {
+    let rows = 0;
+    const undo = (['get', 'getAll', 'openCursor'] as const).flatMap((name) =>
+      [IDBObjectStore.prototype, IDBIndex.prototype].map((proto) => {
+        const target = proto as unknown as Record<string, unknown>;
+        const before = target[name] as (...a: unknown[]) => IDBRequest;
+        target[name] = function (this: IDBObjectStore | IDBIndex, ...a: unknown[]) {
+          const request = before.apply(this, a);
+          const table = 'objectStore' in this ? this.objectStore.name : this.name;
+          if (/^shopping(Items|Checks)$/.test(table))
+            request.addEventListener('success', () => {
+              const { result } = request as { result: unknown };
+              rows += Array.isArray(result) ? result.length : result ? 1 : 0;
+            });
+          return request;
+        };
+        return () => (target[name] = before);
+      }),
+    );
+    try {
+      await run();
+    } finally {
+      undo.forEach((u) => u());
+    }
+    return rows;
+  }
+
+  it('cost nothing any more: nothing a list does reads them', async () => {
+    const reads = async (dead: number) => {
+      const db = open();
+      const { id, ids } = await listWith(db, 'a\nb\nc\nd');
+      if (dead > 0) {
+        const old = await addShoppingEntries(
+          db,
+          id,
+          Array.from({ length: dead }, (_, i) => `alt ${i}`).join('\n'),
+        );
+        await setShoppingDone(db, old.ids, true);
+        await deleteShoppingEntries(db, old.ids);
+      }
+      const steps: [string, () => Promise<unknown>][] = [
+        ['read', () => view(db, id)],
+        ['count', () => readShoppingCounts(db)],
+        ['tick', () => setShoppingDone(db, [ids[0]!], true)],
+        ['add', () => addShoppingEntries(db, id, 'neu')],
+        ['group', () => createShoppingGroup(db, id, 'Obst', [ids[1]!])],
+        ['move', () => moveShoppingRows(db, id, [ids[3]!, ids[2]!], [ids[3]!])],
+        ['hide', () => hideDoneShoppingEntries(db, id)],
+        ['delete', () => deleteDoneShoppingEntries(db, id)],
+      ];
+      const out: Record<string, number> = {};
+      for (const [name, run] of steps) out[name] = await rowsRead(run);
+      return out;
+    };
+    const without = await reads(0);
+    expect(without.read).toBeGreaterThan(3);
+    const withMany = await reads(60);
+    // The last position may be that of a deleted one: then the same single row is read.
+    expect(withMany).toEqual(without);
+  });
+
+  it('are told apart by a mark nobody else sees, whoever wrote them', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'Milch\nBrot');
+    const marked = () => db.shoppingItems.where('gone').equals(0).primaryKeys();
+    const undo = await deleteShoppingEntries(db, [ids[0]!]);
+    expect(await marked()).toEqual([ids[1]]);
+    const gone = (await db.shoppingItems.get(ids[0]!))!;
+    expect(gone.deleted).toBe(true);
+    expect(gone).not.toHaveProperty('gone');
+    expect(await db.shoppingItems.get(ids[1]!)).not.toHaveProperty('gone');
+    expect((await createBackup(db, 'test')).shoppingItems).toContainEqual(gone);
+    await runUndo(db, undo);
+    expect(await marked()).toEqual(ids);
+    expect(await shown(db, id)).toEqual(['Milch', 'Brot']);
+    // As a pull writes: the record of the server, over the one of the device.
+    await db.syncTable('shoppingItems').put(gone);
+    expect(await marked()).toEqual([ids[1]]);
+    expect(await shown(db, id)).toEqual(['Brot']);
+    await db.syncTable('shoppingItems').bulkPut([{ ...gone, deleted: false }]);
+    expect(await shown(db, id)).toEqual(['Milch', 'Brot']);
+    // A new entry never shares its place with a deleted one that may come back.
+    await deleteShoppingEntries(db, [ids[1]!]);
+    const [next] = (await addShoppingEntries(db, id, 'Eier')).ids;
+    expect((await db.shoppingItems.get(next!))!.position).toBeGreaterThan(
+      (await db.shoppingItems.get(ids[1]!))!.position,
+    );
+  });
+
+  it('from before the mark (Dexie v10) get it with the upgrade, which changes no record and sends nothing', async () => {
+    const name = `upgrade-${uuidv7()}`;
+    const old = new Dexie(name);
+    old.version(10).stores(V10);
+    const item = (id: string, position: number, deleted: boolean) => ({
+      ...{ id, listId: 'L', groupId: null, text: id, autoNamed: null, position },
+      ...{ deleted, updatedAt: 7 },
+    });
+    const items = [item('a', 1, false), item('b', 5000, true), item('c', 2, false)];
+    await old
+      .table('shoppingLists')
+      .put({ id: 'L', name: 'Markt', position: 1, deleted: false, updatedAt: 7 });
+    await old.table('shoppingItems').bulkPut(items);
+    old.close();
+
+    const db = new UserDb(name);
+    expect(await shown(db, 'L')).toEqual(['a', 'c']);
+    expect(await db.shoppingItems.where('gone').equals(0).primaryKeys()).toEqual(['a', 'c']);
+    expect(await db.shoppingItems.toArray()).toEqual(items);
+    expect(await db.outbox.count()).toBe(0);
+    const [d] = (await addShoppingEntries(db, 'L', 'd')).ids;
+    expect((await db.shoppingItems.get(d!))!.position).toBeGreaterThan(5000);
+    await db.delete();
+  });
+});
+
+describe('entries an older app version wrote after the upgrade (Dexie v10)', () => {
+  /** The database as the version before opens it: its own stores, no mark. */
+  const older = (name: string) => {
+    const old = new Dexie(name);
+    old.version(10).stores(V10);
+    return old;
+  };
+  const item = (id: string, listId: string, over: object = {}) => ({
+    ...{ id, listId, groupId: null, text: id, autoNamed: null, position: 9000 },
+    ...{ deleted: false, updatedAt: Date.now() + 1000, ...over },
+  });
+  /** Opens a list of two entries, one deleted, lets the older version do `run`, and opens it again. */
+  async function afterRollback(run: (items: Dexie.Table, id: string, ids: string[]) => Promise<unknown>) {
+    const first = open();
+    const { id, ids } = await listWith(first, 'Milch\nBrot\nweg');
+    await deleteShoppingEntries(first, [ids[2]!]);
+    first.close();
+    const old = older(first.name);
+    await run(old.table('shoppingItems'), id, ids);
+    old.close();
+    return { db: new UserDb(first.name), id, ids };
+  }
+
+  it.each<[string, (items: Dexie.Table, id: string, ids: string[]) => Promise<unknown>, string[]]>([
+    ['a new one', (t, id) => t.put(item('neu', id)), ['Milch', 'Brot', 'neu']],
+    [
+      'a deleted one that came back by sync or from a backup',
+      (t, id, ids) => t.put(item(ids[2]!, id, { text: 'zurück' })),
+      ['Milch', 'Brot', 'zurück'],
+    ],
+    [
+      'a living one it changed (it keeps fields it does not know)',
+      async (t, _, ids) => t.put({ ...(await t.get(ids[0]!)), text: 'Sahne' }),
+      ['Sahne', 'Brot'],
+    ],
+    [
+      'a living one it deleted',
+      async (t, _, ids) => t.put({ ...(await t.get(ids[0]!)), deleted: true }),
+      ['Brot'],
+    ],
+  ])(
+    '%s: the list and its number are right at once, and after a sync all are marked',
+    async (_, run, expected) => {
+      const { db, id } = await afterRollback(run);
+      const right = async () => {
+        expect((await shown(db, id)).sort()).toEqual([...expected].sort());
+        expect((await readShoppingCounts(db)).get(id)).toEqual({ open: expected.length, done: 0 });
+      };
+      await right();
+      const [records, queued] = [await db.shoppingItems.toArray(), await db.outbox.count()];
+      await markOldEntries(db);
+      await right();
+      expect(await db.shoppingItems.orderBy('gone').count()).toBe(records.length);
+      expect(await db.shoppingItems.toArray()).toEqual(records);
+      expect(await db.outbox.count()).toBe(queued);
+    },
+  );
+
+  it('a backup of the older version comes back whole, also over a deleted entry', async () => {
+    const db = open();
+    const { id, ids } = await listWith(db, 'Milch\nBrot');
+    const backup = await createBackup(db, 'alt');
+    expect(JSON.stringify(backup)).not.toContain('"gone"');
+    const fresh = open();
+    await fresh.shoppingItems.put({ ...(await db.shoppingItems.get(ids[0]!))!, deleted: true, updatedAt: 1 });
+    await restoreBackup(fresh, backup);
+    expect(await shown(fresh, id)).toEqual(['Milch', 'Brot']);
+    expect(await fresh.shoppingItems.where('gone').equals(0).count()).toBe(2);
   });
 });
 

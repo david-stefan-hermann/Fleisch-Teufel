@@ -5,6 +5,7 @@ import { uuidv7 } from '@ft/shared';
 import { UserDb } from '@/db/dexie';
 import {
   createShoppingGroup,
+  deleteShoppingEntries,
   hideDoneShoppingEntries,
   readShoppingDraft,
   readShoppingList,
@@ -263,6 +264,26 @@ describe('selecting', () => {
 
   const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
+  it('a group that was closed when it was emptied stands open when it is made again', async () => {
+    const { id } = await group('Kühlregal', ['Milch']);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /^Kühlregal/ }));
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
+    await deleteShoppingEntries(db, [await idOf('Milch')]);
+    await waitFor(() => expect(screen.queryByText('Kühlregal')).toBeNull());
+    fireEvent.click(within(await openMenu(document.body, 'Aktionen für die Liste')).getByText('Auswählen'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: '„Eier“ auswählen' }));
+    fireEvent.click(
+      within(await openMenu(document.body, 'Aktionen für die Auswahl')).getByText('Gruppieren'),
+    );
+    type('Kühlregal');
+    send();
+    await expectShown({ 'Ohne Gruppe': ['Brot'], Kühlregal: ['Eier'] });
+    expect((await readShoppingList(db, listId))!.view.groups.map((g) => g.group.id)).toEqual([id]);
+    await undo('„Kühlregal“ angelegt');
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
+  });
+
   it('has two buttons in place of the field; without a choice they and grouping wait', async () => {
     await open();
     await start();
@@ -482,6 +503,7 @@ describe('taking back', () => {
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
     fireEvent.click(circle('Brot'));
     await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
+    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('true'));
     shake();
     let dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
     expect(dialog.textContent).toContain('„Brot“ abgehakt');
