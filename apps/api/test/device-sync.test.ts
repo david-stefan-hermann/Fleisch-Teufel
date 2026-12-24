@@ -51,6 +51,7 @@ import {
   shoppingDraftPhotosKey,
   startNewShoppingList,
 } from '../../web/src/db/shopping';
+import { keepDeletion, readKeptDeletions, undoDeletion } from '../../web/src/db/shoppingUndo';
 import { purgeTrash, trashedShoppingLists } from '../../web/src/db/trash';
 import { runUndo } from '../../web/src/db/undo';
 import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
@@ -1281,6 +1282,21 @@ describe('device ↔ server sync', () => {
       await later();
       await moveShoppingRows(b.db, list, [ids[1]!, ids[0]!], [ids[0]!]);
       expect(await converge(a, b, list)).toEqual(['Eier', 'Milch']);
+    });
+
+    it('taking back a deletion of yesterday leaves what the other device did with it since', async () => {
+      const { a, b, list, ids } = await pair('Milch\nEier\nBrot');
+      const undo = await deleteShoppingEntries(a.db, ids);
+      await keepDeletion(a.db, { key: 'k', scope: list, label: 'gelöscht' }, undo);
+      await converge(a, b, list);
+      // The other one brings two back, changes one and deletes the other again.
+      await runUndo(b.db, [{ kind: 'restore', table: 'shoppingItems', ids: ids.slice(0, 2) }]);
+      await editShoppingEntry(b.db, ids[0]!, 'Hafermilch');
+      await deleteShoppingEntries(b.db, [ids[1]!]);
+      expect(await converge(a, b, list)).toEqual(['Hafermilch']);
+      const [kept] = await readKeptDeletions(a.db);
+      await undoDeletion(a.db, kept!);
+      expect(await converge(a, b, list)).toEqual(['Hafermilch', 'Brot']);
     });
 
     it('orders the same on both when they move and add rows to the same place', async () => {

@@ -7,6 +7,8 @@ export interface ComposerChange<K extends string> {
   kind: K;
   id: string | null;
   text: string;
+  /** The text it began with. */
+  base: string;
 }
 
 const isSame = <K extends string>(a: ComposerChange<K> | null, kind: K, id: string | null) =>
@@ -18,34 +20,50 @@ const isSame = <K extends string>(a: ComposerChange<K> | null, kind: K, id: stri
  * it. `save` writes a change: `finish` (the arrow) calls it, so does opening another one and leaving the page; only
  * `cancel` (the X) drops it. A `finish` that worked closes the keyboard; `save` answering `false` (a failed write) keeps
  * the change, the field and the keyboard. `cancel` leaves the keyboard as it was before: closed when `open` opened it.
- * The functions are stable while `save` is.
+ * `keep` hears of every step (null: nothing is changed any more), so the page can hold the text on the device; `start` is
+ * what it held when the app was ended: it stands in the field again, without the keyboard. Leaving the page before anything
+ * was done with it writes nothing, it waits on. The functions are stable while `save` and `keep` are.
  */
 export function useComposerChange<K extends string>(
   composer: RefObject<EntryComposerHandle | null>,
   save: (change: ComposerChange<K>) => void | boolean | Promise<boolean | void>,
+  {
+    start = null,
+    keep,
+  }: { start?: ComposerChange<K> | null; keep?: (change: ComposerChange<K> | null) => void } = {},
 ) {
-  const [change, setChange] = useState<ComposerChange<K> | null>(null);
+  const [change, setChange] = useState(start);
+  const [held] = useState(start);
   /** For the stable functions, written with every `put`. */
-  const latest = useRef<ComposerChange<K> | null>(null);
+  const latest = useRef(start);
   const wasTyping = useRef(false);
 
-  const put = useCallback((next: ComposerChange<K> | null) => {
-    latest.current = next;
-    setChange(next);
-  }, []);
+  const put = useCallback(
+    (next: ComposerChange<K> | null) => {
+      latest.current = next;
+      setChange(next);
+      keep?.(next);
+    },
+    [keep],
+  );
   const store = useCallback(() => {
     if (latest.current) save(latest.current);
   }, [save]);
 
   // Leaving the page keeps what was typed into a change.
-  useEffect(() => store, [store]);
+  useEffect(
+    () => () => {
+      if (latest.current !== held) store();
+    },
+    [store, held],
+  );
 
   const open = useCallback(
     (kind: K, id: string | null, text: string) => {
       if (!isSame(latest.current, kind, id)) {
         if (!latest.current) wasTyping.current = composer.current?.isFocused() ?? false;
         store();
-        flushSync(() => put({ kind, id, text }));
+        flushSync(() => put({ kind, id, text, base: text }));
       }
       composer.current?.focus();
     },

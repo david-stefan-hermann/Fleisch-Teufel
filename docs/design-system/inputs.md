@@ -213,7 +213,7 @@ keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons
   new: `useComposerChange` (`hooks/useComposerChange.ts`). `open(kind, id, text)` brings the text into the field and the
   focus with it inside the tap (iOS opens the keyboard only then); `finish` writes (a failed write keeps everything) and closes the keyboard, `cancel` drops and leaves the keyboard as it
   was before. Every send that worked closes it: the page calls the handle's `sent()` (`finish` does it itself); an empty or
-  failed send changes nothing. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
+  failed send changes nothing. `keep` and `start` hold an unfinished change over an app that was ended. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
 - A name has one line: `singleLine` (the return key, a tick on iOS, saves like the arrow) and `maxLength`. Entries have neither.
 - `useKeepVisible({ editing, added })` (`hooks/useKeepVisible.ts`) brings the row with that `data-entry` between head and
   field, never moves the list while the person types and puts it back where it stood when the change ends.

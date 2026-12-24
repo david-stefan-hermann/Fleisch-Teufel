@@ -1,4 +1,4 @@
-import { splitEntries, type ShoppingEntry } from '@ft/shared';
+import { splitEntries, uuidv7, type ShoppingEntry } from '@ft/shared';
 import type { UndoStep, UserDb } from '@/db/dexie';
 import {
   deleteShoppingEntries,
@@ -6,6 +6,7 @@ import {
   moveShoppingPhotos,
   setShoppingDone,
 } from '@/db/shopping';
+import { forgetDeletion, isDeletion, keepDeletion, readKeptDeletions, undoDeletion } from '@/db/shoppingUndo';
 import { runUndo } from '@/db/undo';
 import { errorMessage } from '@/lib/api';
 import { fmt0, fmtPhotos, fmtShoppingEntries, shorten } from '@/lib/format';
@@ -13,15 +14,20 @@ import { offerShake } from '@/lib/shakeOffer';
 import { UndoHistory, type UndoEntry } from '@/lib/undoHistory';
 import { showProblem } from './problem';
 
-/** Runs a write that nothing waits for; a failure (storage full) is said by `report` and gives undefined. */
+/**
+ * Runs a write that nothing waits for; a failure (storage full) gives undefined and is said by `report`: on the page with
+ * this scope (a list's id, `ALL_LISTS`), or by a function of its own.
+ */
 export async function attempt<T>(
+  report: string | ((message: string) => void),
   write: () => Promise<T>,
-  report: (message: string) => void = showProblem,
 ): Promise<T | undefined> {
   try {
     return await write();
   } catch (e) {
-    report(errorMessage(e));
+    const message = errorMessage(e);
+    if (typeof report === 'string') showProblem(report, message);
+    else report(message);
     return undefined;
   }
 }
@@ -31,10 +37,35 @@ export const ALL_LISTS = 'lists';
 
 const histories = new WeakMap<UserDb, UndoHistory>();
 
-/** What the shopping pages can take back (`useShoppingUndo`), kept until the app is closed or signed out. */
+/** The deletions kept from before this start are in the history. */
+const loaded = new WeakMap<UserDb, Promise<void>>();
+
+/**
+ * What the shopping pages can take back (`useShoppingUndo`), until the app is closed or signed out; deletions for a day
+ * (`db/shoppingUndo.ts`).
+ */
 export function historyOf(db: UserDb): UndoHistory {
-  let history = histories.get(db);
-  if (!history) histories.set(db, (history = new UndoHistory()));
+  const known = histories.get(db);
+  if (known) return known;
+  const history = new UndoHistory();
+  histories.set(db, history);
+  loaded.set(
+    db,
+    readKeptDeletions(db).then(
+      (kept) => {
+        for (const scope of new Set(kept.map((k) => k.scope)))
+          history.putBack(
+            scope,
+            kept
+              .filter((k) => k.scope === scope)
+              .map((k) => ({ label: k.label, undo: () => undoDeletion(db, k) })),
+          );
+      },
+      () => {
+        // Unreadable, or signed out meanwhile: the history begins empty.
+      },
+    ),
+  );
   return history;
 }
 
@@ -46,8 +77,27 @@ export function remember(
   undo: readonly UndoStep[] | undefined,
 ): UndoEntry | null {
   if (!undo?.length) return null;
-  const entry: UndoEntry = { label, undo: () => runUndo(db, undo) };
-  historyOf(db).add(scope, entry);
+  const history = historyOf(db);
+  if (!isDeletion(undo)) {
+    const entry: UndoEntry = { label, undo: () => runUndo(db, undo) };
+    history.add(scope, entry);
+    return entry;
+  }
+  const key = uuidv7();
+  // Behind the reading of what was kept, or it would come twice. Not kept (the device is full): it lasts as long as the app.
+  const kept = loaded
+    .get(db)!
+    .then(() => keepDeletion(db, { key, scope, label }, undo))
+    .catch(() => {});
+  const entry: UndoEntry = {
+    label,
+    undo: async () => {
+      await kept;
+      await runUndo(db, undo);
+      await forgetDeletion(db, key);
+    },
+  };
+  history.add(scope, entry);
   return entry;
 }
 
@@ -66,7 +116,7 @@ export async function removeEntries(
   entries: readonly ShoppingEntry[],
 ): Promise<void> {
   offerShake();
-  const undo = await attempt(() =>
+  const undo = await attempt(listId, () =>
     deleteShoppingEntries(
       db,
       entries.map((e) => e.item.id),
@@ -83,7 +133,7 @@ export async function tickEntries(
   done: boolean,
 ): Promise<void> {
   const changed = entries.filter((e) => (e.doneAt !== null) !== done);
-  const undo = await attempt(() =>
+  const undo = await attempt(listId, () =>
     setShoppingDone(
       db,
       changed.map((e) => e.item.id),
@@ -96,7 +146,7 @@ export async function tickEntries(
 /** Deletes photos of entries (ids of `shoppingPhotos`). */
 export async function removePhotos(db: UserDb, listId: string, ids: readonly string[]): Promise<void> {
   offerShake();
-  const undo = await attempt(() => deleteShoppingPhotos(db, ids));
+  const undo = await attempt(listId, () => deleteShoppingPhotos(db, ids));
   remember(db, listId, `${ids.length === 1 ? 'Foto' : fmtPhotos(ids.length)} gelöscht`, undo);
 }
 
@@ -107,7 +157,7 @@ export async function movePhotos(
   ids: readonly string[],
   target: { id: string; text: string },
 ): Promise<void> {
-  const undo = await attempt(() => moveShoppingPhotos(db, ids, target.id));
+  const undo = await attempt(listId, () => moveShoppingPhotos(db, ids, target.id));
   const what = ids.length === 1 ? 'Foto' : fmtPhotos(ids.length);
   remember(db, listId, `${what} zu ${shorten(target.text)} verschoben`, undo);
 }

@@ -5,15 +5,19 @@ import {
   type ShoppingListView,
   UNNAMED_SHOPPING_LIST,
 } from '@ft/shared';
-import { useCallback, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useDb } from '@/app/session';
 import type { EntryComposerHandle } from '@/components/EntryComposer';
 import {
   editShoppingEntry,
+  finishShoppingChange,
   renameShoppingGroup,
   renameShoppingList,
   sendShoppingDraft,
+  writeShoppingDraftChange,
   writeShoppingDraftText,
+  type ShoppingDraftChange,
+  type ShoppingFieldStart,
 } from '@/db/shopping';
 import { useComposerChange, type ComposerChange } from '@/hooks/useComposerChange';
 import { fmt0 } from '@/lib/format';
@@ -51,15 +55,22 @@ export function changeProps(
 
 /**
  * Changing entries and the names of groups and lists in the page's field, each written with its undo (`scope`: the page's,
- * `useShoppingUndo`).
+ * `useShoppingUndo`). On the page of a list (`onList`) a change that is not finished waits on the device, in case iOS ends
+ * the app: `start`, what waited there. Never the name of a new group, whose selection would be gone.
  */
-export function useShoppingChange(composer: RefObject<EntryComposerHandle | null>, scope: string) {
+export function useShoppingChange(
+  composer: RefObject<EntryComposerHandle | null>,
+  scope: string,
+  onList?: { start: ShoppingDraftChange | null },
+) {
   const db = useDb();
   const save = useCallback(
     ({ kind, id, text }: ComposerChange<ShoppingChange>) => {
       if (id === null) return true;
       if (kind === 'entry')
-        return attempt(() => editShoppingEntry(db, id, text)).then((done) => {
+        return attempt(scope, () =>
+          finishShoppingChange(db, scope, () => editShoppingEntry(db, id, text)),
+        ).then((done) => {
           if (!done) return false;
           remember(
             db,
@@ -71,8 +82,10 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
           );
           return true;
         });
-      return attempt(() =>
-        kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
+      return attempt(scope, () =>
+        finishShoppingChange(db, scope, () =>
+          kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
+        ),
       ).then((undo) => {
         if (!undo) return false;
         remember(db, scope, kind === 'group' ? 'Gruppe umbenannt' : 'Liste umbenannt', undo);
@@ -81,7 +94,19 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
     },
     [db, scope],
   );
-  return useComposerChange<ShoppingChange>(composer, save);
+  const keeps = onList !== undefined;
+  const keep = useCallback(
+    (change: ComposerChange<ShoppingChange> | null) => {
+      if (!keeps) return;
+      const waits =
+        change && change.kind !== 'newGroup' && change.id !== null && change.text !== change.base
+          ? { kind: change.kind, id: change.id, text: change.text, base: change.base }
+          : null;
+      void attempt(scope, () => writeShoppingDraftChange(db, scope, waits));
+    },
+    [db, scope, keeps],
+  );
+  return useComposerChange<ShoppingChange>(composer, save, { start: onList?.start, keep });
 }
 
 function isThere({ kind, id }: ComposerChange<ShoppingChange>, view: ShoppingListView): boolean {
@@ -102,15 +127,20 @@ export function useEntryField({
 }: {
   composer: RefObject<EntryComposerHandle | null>;
   listId: string;
-  /** The draft as the page opened. */
-  start: string;
+  /** What waited as the page opened. */
+  start: ShoppingFieldStart;
   view: ShoppingListView;
 }) {
   const db = useDb();
-  const [draft, setDraft] = useState(start);
+  const [draft, setDraft] = useState(start.text);
   /** The entry or group added last: the page brings it into sight. */
   const [added, setAdded] = useState<string | null>(null);
-  const changing = useShoppingChange(composer, listId);
+  const changing = useShoppingChange(composer, listId, { start: start.change });
+  // The text of a change that lost its entry is a draft from now on.
+  const { moved, text: startText } = start;
+  useEffect(() => {
+    if (moved) void attempt(listId, () => writeShoppingDraftText(db, listId, startText));
+  }, [db, listId, moved, startText]);
   // Deleted on another device meanwhile: the field is for new entries again.
   const change = changing.change && isThere(changing.change, view) ? changing.change : null;
 
@@ -121,7 +151,7 @@ export function useEntryField({
     sending.current = true;
     const text = draft;
     setDraft('');
-    const sent = await attempt(() => sendShoppingDraft(db, listId, text)).finally(() => {
+    const sent = await attempt(listId, () => sendShoppingDraft(db, listId, text)).finally(() => {
       sending.current = false;
     });
     // Not stored: the text comes back, unless something new is being typed.
@@ -140,7 +170,7 @@ export function useEntryField({
     draft,
     onDraft: (text: string) => {
       setDraft(text);
-      void attempt(() => writeShoppingDraftText(db, listId, text));
+      void attempt(listId, () => writeShoppingDraftText(db, listId, text));
     },
     send,
   };

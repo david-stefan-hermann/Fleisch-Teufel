@@ -13,7 +13,10 @@ export function useShoppingUndo(scope: string) {
   const db = useDb();
   const history = historyOf(db);
   const last = useSyncExternalStore(history.subscribe, () => history.last(scope));
-  const undo = useCallback((entry: UndoEntry) => attempt(() => history.run(scope, entry)), [history, scope]);
+  const undo = useCallback(
+    (entry: UndoEntry) => attempt(scope, () => history.run(scope, entry)),
+    [history, scope],
+  );
   const item: HeadMenuItem = {
     kind: 'undo',
     label: 'Rückgängig',

@@ -58,7 +58,7 @@ export function ShoppingListsPage() {
   async function remove(gone: readonly ShoppingList[]) {
     offerShake();
     field.forget(gone.map((l) => l.id));
-    const undo = await attempt(() =>
+    const undo = await attempt(ALL_LISTS, () =>
       deleteShoppingLists(
         db,
         gone.map((l) => l.id),
@@ -120,7 +120,7 @@ export function ShoppingListsPage() {
       }
       footer={
         <>
-          <ProblemNote />
+          <ProblemNote scope={ALL_LISTS} />
           {selecting ? (
             <SelectionActions
               disabled={selected.length === 0}
@@ -142,7 +142,7 @@ export function ShoppingListsPage() {
               busy={busy}
               onClick={() =>
                 void run(async () => {
-                  const listId = await attempt(() => startNewShoppingList(db));
+                  const listId = await attempt(ALL_LISTS, () => startNewShoppingList(db));
                   if (listId) await navigate({ to: '/shopping/$listId', params: { listId } });
                 })
               }
@@ -158,7 +158,7 @@ export function ShoppingListsPage() {
         sections={sections}
         chosen={selecting ? chosen : undefined}
         onMove={async ({ order, moved }) => {
-          const undo = await attempt(() => moveShoppingLists(db, order, moved));
+          const undo = await attempt(ALL_LISTS, () => moveShoppingLists(db, order, moved));
           remember(db, ALL_LISTS, 'Reihenfolge geändert', undo);
           if (moved.length > 1) end();
         }}

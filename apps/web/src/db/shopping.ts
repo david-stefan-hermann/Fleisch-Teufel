@@ -113,7 +113,16 @@ export interface ShoppingDraft {
   isNew: boolean;
 }
 
+/** A change that is not finished: an entry or the name of a group or the list, and the text it began with. */
+export interface ShoppingDraftChange {
+  kind: 'entry' | 'group' | 'list';
+  id: string;
+  text: string;
+  base: string;
+}
+
 const draftKey = (listId: string) => `shoppingDraft:${listId}`;
+const draftChangeKey = (listId: string) => `shoppingDraftChange:${listId}`;
 /** `kv` key of the photos waiting to be sent, for `readDraftPhotos` and `removeDraftPhoto`. */
 export const shoppingDraftPhotosKey = (listId: string) => `shoppingDraftPhotos:${listId}`;
 
@@ -132,9 +141,60 @@ export async function startNewShoppingList(db: UserDb): Promise<string> {
 export async function writeShoppingDraftText(db: UserDb, listId: string, text: string): Promise<void> {
   await db.transaction('rw', db.kv, async () => {
     const isNew = (await readShoppingDraft(db, listId))?.isNew ?? false;
+    // The field is for new entries: nothing is being changed.
+    await db.kv.delete(draftChangeKey(listId));
     if (text || isNew) await db.kv.put({ key: draftKey(listId), value: { text, isNew } });
     else await db.kv.delete(draftKey(listId));
   });
+}
+
+/** Keeps a change that is not finished, in case the app is ended meanwhile; null: there is none any more. */
+export async function writeShoppingDraftChange(
+  db: UserDb,
+  listId: string,
+  change: ShoppingDraftChange | null,
+): Promise<void> {
+  const key = draftChangeKey(listId);
+  if (change) await db.kv.put({ key, value: change });
+  else await db.kv.delete(key);
+}
+
+/** Runs the write of a change and ends its draft in the same transaction, so no line of it is ever written twice. */
+export async function finishShoppingChange<T>(
+  db: UserDb,
+  listId: string,
+  change: () => Promise<T>,
+): Promise<T> {
+  return write(db, async () => {
+    const done = await change();
+    await db.kv.delete(draftChangeKey(listId));
+    return done;
+  });
+}
+
+/** What the field of a list begins with. */
+export interface ShoppingFieldStart {
+  /** The text of new entries. */
+  text: string;
+  /** The change that was not finished when the app was ended. */
+  change: ShoppingDraftChange | null;
+  /** `text` holds that of a change whose entry was changed or deleted elsewhere meanwhile: it is not written over it. */
+  moved: boolean;
+}
+
+/** What waits in the field of a list as its page opens (only reads). */
+export async function readShoppingField(db: UserDb, listId: string): Promise<ShoppingFieldStart> {
+  const text = (await readShoppingDraft(db, listId))?.text ?? '';
+  const change = (await db.kv.get(draftChangeKey(listId)))?.value as ShoppingDraftChange | undefined;
+  if (!change) return { text, change: null, moved: false };
+  if (change.kind === 'entry') {
+    const item = await db.shoppingItems.get(change.id);
+    if (item && !item.deleted && item.text === change.base) return { text, change, moved: false };
+    return { text: [text, change.text].filter((t) => t.trim()).join('\n'), change: null, moved: true };
+  }
+  const named = await (change.kind === 'group' ? db.shoppingGroups : db.shoppingLists).get(change.id);
+  const same = named ? !named.deleted && named.name === change.base : change.kind === 'list';
+  return { text, change: same ? change : null, moved: false };
 }
 
 /**
@@ -153,7 +213,7 @@ export async function addShoppingDraftPhoto(db: UserDb, listId: string, image: B
 export async function leaveShoppingList(db: UserDb, listId: string): Promise<void> {
   await db.transaction('rw', [db.kv, db.shoppingLists], async () => {
     if (!(await readShoppingDraft(db, listId))?.isNew || (await db.shoppingLists.get(listId))) return;
-    await db.kv.bulkDelete([draftKey(listId), shoppingDraftPhotosKey(listId)]);
+    await db.kv.bulkDelete([draftKey(listId), draftChangeKey(listId), shoppingDraftPhotosKey(listId)]);
   });
 }
 

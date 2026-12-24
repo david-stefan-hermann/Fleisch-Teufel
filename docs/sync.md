@@ -229,7 +229,8 @@ lebendes Foto nur nicht gezeigt, ohne Grabstein: ein spät ankommendes Foto brin
 
 **Ältere App-Versionen** überspringen die Tabellen („App-Update nötig“) und holen sie nach dem Update nach. Nur auf dem
 Gerät liegt, was im Feld einer Liste wartet: `kv` `shoppingDraft:<listId>` (Text; `isNew`, solange die Liste noch keinen
-Datensatz hat) und `shoppingDraftPhotos:<listId>` (Bytes, `apps/web/src/db/draftPhotos.ts`).
+Datensatz hat), `shoppingDraftChange:<listId>` (eine angefangene Änderung und der Text, mit dem sie begann) und `shoppingDraftPhotos:<listId>` (Bytes, `apps/web/src/db/draftPhotos.ts`),
+dazu `shoppingUndo` (Löschungen des letzten Tages mit der Version jedes Grabsteins, `apps/web/src/db/shoppingUndo.ts`).
 
 **Zurück auf ein Image davor**: Die Datenbanken bleiben nutzbar (nur neue Tabellen). Zwei Grenzen: Ein Gerät, in dessen
 Outbox noch Änderungen an Einkaufslisten warten, synchronisiert mit der alten App gar nicht, bis wieder ein neues Image läuft

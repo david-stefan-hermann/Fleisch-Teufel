@@ -34,17 +34,17 @@ export function useShoppingPick(listId: string | null): ShoppingPick | null {
       if (before) {
         added.current.delete(foodId);
         mark();
-        void attempt(async () => {
+        void attempt(tell, async () => {
           const entry = await before;
           if (entry) await historyOf(db).run(listId, entry);
-        }, tell);
+        });
         return;
       }
-      const write = attempt(async () => {
+      const write = attempt(tell, async () => {
         const { ids, undo } = await addShoppingEntries(db, listId, name);
         if (ids.length === 0) throw new MessageError('Die Einkaufsliste gibt es nicht mehr');
         return remember(db, listId, addedLabel(name, ids.length), undo);
-      }, tell);
+      });
       added.current.set(foodId, write);
       mark();
       void write.then((entry) => {

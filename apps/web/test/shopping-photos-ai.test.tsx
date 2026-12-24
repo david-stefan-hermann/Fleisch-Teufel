@@ -17,7 +17,6 @@ import {
   startNewShoppingList,
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
-import { showProblem } from '@/features/shopping/problem';
 import { ApiError, endpoints, OfflineError, TimeoutError } from '@/lib/api';
 import { closeMenu, itemDisabled, openMenu, pickItem } from './headMenu';
 import { lastUndo, takeBack } from './shoppingUndo';
@@ -57,7 +56,6 @@ const sortCall = vi.spyOn(endpoints, 'sortShopping');
 beforeEach(async () => {
   localStorage.clear();
   toast.mockClear();
-  showProblem(null);
   decoding.most = 0;
   route.navigate.mockClear();
   status.mockReset().mockResolvedValue({ enabled: true, model: 'test' });

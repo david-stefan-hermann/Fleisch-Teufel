@@ -111,7 +111,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   }, [view, closed]);
 
   async function move({ order, moved, head }: SortDrop) {
-    const undo = await attempt(() => moveShoppingRows(db, listId, order, moved));
+    const undo = await attempt(listId, () => moveShoppingRows(db, listId, order, moved));
     if (moved.length > 1) onEndSelection();
     const rows = moved.flatMap((key) => entries.get(key) ?? []);
     const group = head === null ? undefined : groups.get(head);
@@ -122,7 +122,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
 
   async function dissolve(group: ShoppingGroup) {
     onForget([group.id]);
-    const undo = await attempt(() => dissolveShoppingGroup(db, group.id));
+    const undo = await attempt(listId, () => dissolveShoppingGroup(db, group.id));
     remember(db, listId, `„${group.name}“ aufgelöst`, undo);
   }
 
@@ -243,13 +243,15 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             if (!group) return <div key="none">{rows(own, 'Ohne Gruppe', true)}</div>;
             const { id, name } = group;
             const isClosed = closed.has(id);
+            // What is left to get, as with a list in the overview; nothing: no number.
+            const left = own.filter((e) => e.doneAt === null).length;
             return (
               <Collapsible key={id} open={!isClosed} onOpenChange={(open) => setOpen(id, open)}>
                 <SortableHead id={shoppingGroupKey(id)} name={name} closed={isClosed}>
                   <SectionToggle
                     onPage
                     data-entry={id}
-                    count={isClosed ? own.length : undefined}
+                    count={isClosed && left > 0 ? left : undefined}
                     editing={editing === id}
                     action={
                       selecting ? (

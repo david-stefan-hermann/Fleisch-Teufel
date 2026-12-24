@@ -22,6 +22,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - Both pages are `Page followKeyboard`: they scroll in a box of their own ([`app-shell.md`](app-shell.md)), nothing on them
   can be marked but the text in the field.
 - `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
+- The head of a closed group shows how many entries are still open, no number when none is.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
 - No toasts on the overview and the lists, they were in the way. `actions.ts` keeps every write with its undo
@@ -32,10 +33,13 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - `useShoppingUndo(scope)`: "Rückgängig" in the ⋯ (says what goes back) and shaking the phone, which asks first (`ShakeUndo`,
   [design system](../design-system/messages-and-loading.md)). The scope is the list, or `ALL_LISTS` for the overview; a
   deleted list belongs to the overview. In memory until the app is closed, 50 steps each.
+- Deletions alone survive an app that iOS has ended (`db/shoppingUndo.ts`, `kv` `shoppingUndo`), for one day. Only what still is
+  exactly that deletion comes back, by the version kept with each record: what was written since, on whatever device, stays.
+  Never keep other steps: they write old values and would overwrite newer ones.
 - Shaking needs https. Before iOS asks, the app asks once per device, at the first deletion; after each new start of the
   app iOS asks again by itself, also at the first deletion.
 - What the person has to know (a failed sorting, a full device, an unreadable picture) is a note over the field or buttons
-  until it is closed (`ProblemNote`, `showProblem`). Only the food search, which is no shopping page, says it in a toast.
+  until it is closed (`ProblemNote`, `showProblem`), on the page it happened on (`scope`), also when that was left meanwhile. Only the food search, which is no shopping page, says it in a toast.
 - "Zugänge" is a page about the server: errors and "kopiert" are toasts there as on the other settings.
 
 ### The one field
@@ -59,6 +63,11 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   behind it, all with one undo.
 - A change is written by the arrow, by changing something else, the start of a selection and by leaving the page. Only
   the X drops it. An emptied text changes nothing.
+- A change that is not finished waits in `kv` (`shoppingDraftChange:<listId>`, with the text it began with) in case iOS ends the app.
+  Never write the entry instead: with the field still open every further line would become an entry again with every write.
+  `finishShoppingChange` ends the draft in the transaction of the write. After a start it stands in the field, without the
+  keyboard; left untouched it waits on. Was the entry changed or deleted elsewhere meanwhile, the text becomes one for new entries.
+  The name of a new group is not kept (its selection is gone), nor a name changed in the overview.
 - When a change ends, the list is where it was before it (`useKeepVisible`); the keyboard is closed by a save, as it was
   before by the X. The newest entry of a send is brought into sight (`added`) after the keyboard has gone.
 - If sending fails, the text comes back into the field.
