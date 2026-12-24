@@ -203,7 +203,7 @@ button as its child
 ### The field at the foot of a page that writes its texts
 
 `EntryComposer` (`components/EntryComposer.tsx`) as the `footer` of a `Page followKeyboard`: it stands on the iOS
-keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons beside it. One field for everything the page writes, always the same element, so the keyboard stays open; the page owns
+keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons beside it. One field for everything the page writes, always the same element; the page owns
 `value` and clears it. The plus (`menu`) and the arrow stand beside the field.
 
 - New entries: the return key breaks the line, only the arrow sends (`onSubmit`, `canSubmit`, its name `submitLabel`), every
@@ -211,8 +211,9 @@ keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons
   being read).
 - Changing something (`onCancel`: the X in the place of the plus; the thing is `editing` meanwhile) and naming something
   new: `useComposerChange` (`hooks/useComposerChange.ts`). `open(kind, id, text)` brings the text into the field and the
-  focus with it inside the tap (iOS opens the keyboard only then); `finish` writes, `cancel` drops; afterwards the
-  keyboard is as it was before. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
+  focus with it inside the tap (iOS opens the keyboard only then); `finish` writes (a failed write keeps everything) and closes the keyboard, `cancel` drops and leaves the keyboard as it
+  was before. Every send that worked closes it: the page calls the handle's `sent()` (`finish` does it itself); an empty or
+  failed send changes nothing. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
 - A name has one line: `singleLine` (the return key, a tick on iOS, saves like the arrow) and `maxLength`. Entries have neither.
 - `useKeepVisible({ editing, added })` (`hooks/useKeepVisible.ts`) brings the row with that `data-entry` between head and
   field, never moves the list while the person types and puts it back where it stood when the change ends.

@@ -43,8 +43,13 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 `useEntryField.ts`: new entries, or a change of an `entry`, a `group`, the `list` or the name of a `newGroup`
 (`useShoppingChange` on the library's `useComposerChange`). No other field is on the page.
 
-- The return key makes a line, only the arrow sends, every line is an entry. The keyboard stays open. In a name (list,
+- The return key makes a line, only the arrow sends, every line is an entry. In a name (list,
   group) the return key saves.
+- Every send that worked closes the keyboard: new entries, photos, a changed entry, a group or list name, a new group
+  (`EntryComposer`'s `sent`). A send that does nothing (empty) or fails keeps field, text and keyboard (a failed change
+  stays in the field). Right after, the arrow ignores a second tap, `send` and `finish` run only once at a time, and while
+  the footer moves away no click gets through for a moment (`closeKeyboardAfterSend`). The X (cancel) is no send: the
+  keyboard is as it was before the change.
 - The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
   waiting photos.
 - Changing an entry starts with its pencil (`EditButton`), never with a tap on the text: that happened by accident. A group is
@@ -54,7 +59,8 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   behind it, all with one undo.
 - A change is written by the arrow, by changing something else, the start of a selection and by leaving the page. Only
   the X drops it. An emptied text changes nothing.
-- When a change ends, the keyboard and the list are as they were before it (`useKeepVisible`).
+- When a change ends, the list is where it was before it (`useKeepVisible`); the keyboard is closed by a save, as it was
+  before by the X. The newest entry of a send is brought into sight (`added`) after the keyboard has gone.
 - If sending fails, the text comes back into the field.
 - An entry, group or list deleted while it is in the field gives the field back.
 

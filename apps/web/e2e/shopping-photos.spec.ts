@@ -320,10 +320,14 @@ test('the keyboard with waiting photos: head and field stand', async ({ page }) 
   await touch(page, field(page));
   await expectOnKeyboard(page, covered);
   await touch(page, page.getByRole('button', { name: 'Eintrag anlegen' }));
-  await expect(field(page)).toBeFocused();
+  // Sending, photos too, closes the keyboard.
   await expect(picture(page, 'Eine Zeile')).toHaveText('6');
+  await expect(field(page)).not.toBeFocused();
+  await expectNoKeyboard(page);
+  await touch(page, field(page));
   await expectOnKeyboard(page, covered);
   // A photo opened while typing: the keyboard goes and does not come back by itself.
+  await picture(page, 'Eine Zeile').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await touch(page, picture(page, 'Eine Zeile'));
   await expect(field(page)).toBeFocused();
   await touch(page, thumb(page, 'Eine Zeile', 1));

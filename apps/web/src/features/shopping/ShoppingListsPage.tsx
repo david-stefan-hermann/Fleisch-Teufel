@@ -73,7 +73,7 @@ export function ShoppingListsPage() {
   }
 
   function select() {
-    field.finish();
+    void field.finish();
     start();
   }
 
@@ -130,7 +130,12 @@ export function ShoppingListsPage() {
               }}
             />
           ) : change ? (
-            <EntryComposer ref={composer} {...changeProps(change, field)} onSubmit={field.finish} canSubmit />
+            <EntryComposer
+              ref={composer}
+              {...changeProps(change, field)}
+              onSubmit={() => void field.finish()}
+              canSubmit
+            />
           ) : (
             <Button
               size="lg"

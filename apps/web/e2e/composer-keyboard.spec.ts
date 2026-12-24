@@ -307,7 +307,9 @@ for (const phone of PHONES) {
     await expect(pencil(page, 'Neu 1')).toHaveCount(0);
 
     await touch(page, arrow(page));
-    await expect(field(page)).toBeFocused();
+    // Sending closes the keyboard.
+    await expect(field(page)).not.toBeFocused();
+    await expectNoKeyboard(page);
     await expect(field(page)).toHaveValue('');
     await expect(pencil(page, 'Neu 1')).toHaveCount(1);
     await expect(pencil(page, 'Neu 12')).toHaveCount(1);
@@ -381,7 +383,7 @@ for (const phone of PHONES) {
     await openPage(page, phone);
     await openKeyboard(page, phone);
     await page.waitForTimeout(300);
-    // Open before: it stays open afterwards.
+    // The X leaves the keyboard as it was before the change: open stays open.
     await touch(page, pencil(page, 'Eintrag 2'));
     await page.keyboard.type('00');
     await touch(page, pencil(page, 'Eintrag 3'));
@@ -391,12 +393,13 @@ for (const phone of PHONES) {
     await expect(field(page)).toBeFocused();
     await expectOnKeyboard(page, phone.keyboard);
 
-    // Names have one line: the return key saves like the arrow, and the keyboard is as before the change.
+    // Names have one line: the return key saves like the arrow, and every save closes the keyboard.
     await touch(page, listName(page, 'Beispielliste'));
     await page.keyboard.type(' zwei');
     await page.keyboard.press('Enter');
     await expect(listName(page, 'Beispielliste zwei')).toBeVisible();
-    await expectOnKeyboard(page, phone.keyboard);
+    await expectNoKeyboard(page);
+    await expect(field(page)).not.toBeFocused();
     const group = row(page, 'g1');
     await group.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await touch(page, page.getByRole('button', { name: 'Aktionen für Kühlregal' }));
@@ -406,7 +409,6 @@ for (const phone of PHONES) {
     await page.keyboard.type(' links');
     await touch(page, arrow(page));
     await expect(page.getByRole('heading', { name: 'Kühlregal links' })).toBeVisible();
-    // The menu had closed it already.
     await expectNoKeyboard(page);
   });
 

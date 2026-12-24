@@ -214,7 +214,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
         onHold={(id) => {
           onToggle([id], true);
           if (selecting) return;
-          onFinish();
+          void onFinish();
           onSelect();
           return onEndSelection;
         }}
@@ -229,7 +229,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
           onHold: (photo) => {
             onPick([photo], true);
             if (picking) return;
-            onFinish();
+            void onFinish();
             onStartPicking();
             return onEndPicking;
           },

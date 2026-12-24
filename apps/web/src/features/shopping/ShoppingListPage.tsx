@@ -140,9 +140,11 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   const ticked = [...tickedPlaced, ...view.hidden];
 
   async function newGroup(text: string) {
-    endSelection();
     const made = await attempt(() => createShoppingGroup(db, listId, text, selectedIds));
+    // Failed: the selection, the name and the keyboard stay.
     if (!made?.id) return;
+    end();
+    void finish();
     setAdded(made.id);
     remember(db, listId, `„${text.trim()}“ angelegt`, made.undo);
   }
@@ -262,7 +264,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                 icon: IconSelect,
                 disabled: entries.length === 0,
                 onSelect: () => {
-                  finish();
+                  void finish();
                   start();
                 },
               },
@@ -271,7 +273,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                 label: 'Fotos auswählen',
                 icon: IconLibrary,
                 onSelect: () => {
-                  finish();
+                  void finish();
                   unfoldAll(withPhotos.map((e) => e.item.id));
                   startPicking();
                 },
@@ -333,7 +335,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
               {...(change
                 ? {
                     ...changeProps(change, field),
-                    onSubmit: naming ? () => void newGroup(change.text) : finish,
+                    onSubmit: naming ? () => void newGroup(change.text) : () => void finish(),
                     // A change that was emptied is sent as well: it changes nothing and closes.
                     canSubmit: !naming || (change.text.trim() !== '' && selected.length > 0),
                   }

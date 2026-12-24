@@ -16,12 +16,13 @@ const isSame = <K extends string>(a: ComposerChange<K> | null, kind: K, id: stri
  * Changing something of the page in its one `EntryComposer`: an entry, the name of a group or a list. `open` brings a text
  * into the field and the focus with it, inside the tap (iOS opens the keyboard only then); the composer may appear with
  * it. `save` writes a change: `finish` (the arrow) calls it, so does opening another one and leaving the page; only
- * `cancel` (the X) drops it. Afterwards the keyboard is as it was before: closed when `open` opened it.
+ * `cancel` (the X) drops it. A `finish` that worked closes the keyboard; `save` answering `false` (a failed write) keeps
+ * the change, the field and the keyboard. `cancel` leaves the keyboard as it was before: closed when `open` opened it.
  * The functions are stable while `save` is.
  */
 export function useComposerChange<K extends string>(
   composer: RefObject<EntryComposerHandle | null>,
-  save: (change: ComposerChange<K>) => void,
+  save: (change: ComposerChange<K>) => void | boolean | Promise<boolean | void>,
 ) {
   const [change, setChange] = useState<ComposerChange<K> | null>(null);
   /** For the stable functions, written with every `put`. */
@@ -61,10 +62,20 @@ export function useComposerChange<K extends string>(
     if (!wasTyping.current) composer.current?.blur();
     put(null);
   }, [composer, put]);
-  const finish = useCallback(() => {
-    store();
-    cancel();
-  }, [store, cancel]);
+  const finishing = useRef(false);
+  const finish = useCallback(async () => {
+    const mine = latest.current;
+    // A second tap while the first is still writing sends nothing twice.
+    if (!mine || finishing.current) return;
+    finishing.current = true;
+    try {
+      if ((await save(mine)) === false || latest.current !== mine) return;
+    } finally {
+      finishing.current = false;
+    }
+    put(null);
+    composer.current?.sent();
+  }, [save, put, composer]);
   /** What is being changed is deleted. */
   const forget = useCallback(
     (ids: readonly string[]) => {

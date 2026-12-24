@@ -92,7 +92,8 @@ What the app does about it:
 - Toasts and menus keep clear of the keyboard and of a bar standing on it (`bottomBarsNow`, `bottomBarsInset`).
 - A tap on a control of the page, beside the field or on a toast leaves the keyboard open (`keepFocus` on `mousedown`, never
   on `pointerdown`: WebKit then sends no click). Closing under the finger, the page would move away between the press and
-  the click, and the click be lost. A menu and the big photo close it for good.
+  the click, and the click be lost. A menu and the big photo close it for good, so does every send that worked (`closeKeyboardAfterSend`: for 450 ms no
+  click gets through, a second tap on the arrow hits nothing that moves into its place).
 - No browser of Playwright has the keyboard: `e2e/keyboard.ts` does what is listed above and measures every frame.
 
 ## No zoom

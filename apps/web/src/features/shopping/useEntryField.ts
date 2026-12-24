@@ -5,7 +5,7 @@ import {
   type ShoppingListView,
   UNNAMED_SHOPPING_LIST,
 } from '@ft/shared';
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState, type RefObject } from 'react';
 import { useDb } from '@/app/session';
 import type { EntryComposerHandle } from '@/components/EntryComposer';
 import {
@@ -57,26 +57,27 @@ export function useShoppingChange(composer: RefObject<EntryComposerHandle | null
   const db = useDb();
   const save = useCallback(
     ({ kind, id, text }: ComposerChange<ShoppingChange>) => {
-      if (id === null) return;
+      if (id === null) return true;
       if (kind === 'entry')
-        void attempt(() => editShoppingEntry(db, id, text)).then(
-          (done) =>
-            done &&
-            remember(
-              db,
-              scope,
-              done.ids.length > 0
-                ? `Eintrag geändert, ${fmt0(done.ids.length)} hinzugefügt`
-                : 'Eintrag geändert',
-              done.undo,
-            ),
-        );
-      else
-        void attempt(() =>
-          kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
-        ).then((undo) =>
-          remember(db, scope, kind === 'group' ? 'Gruppe umbenannt' : 'Liste umbenannt', undo),
-        );
+        return attempt(() => editShoppingEntry(db, id, text)).then((done) => {
+          if (!done) return false;
+          remember(
+            db,
+            scope,
+            done.ids.length > 0
+              ? `Eintrag geändert, ${fmt0(done.ids.length)} hinzugefügt`
+              : 'Eintrag geändert',
+            done.undo,
+          );
+          return true;
+        });
+      return attempt(() =>
+        kind === 'group' ? renameShoppingGroup(db, id, text) : renameShoppingList(db, id, text),
+      ).then((undo) => {
+        if (!undo) return false;
+        remember(db, scope, kind === 'group' ? 'Gruppe umbenannt' : 'Liste umbenannt', undo);
+        return true;
+      });
     },
     [db, scope],
   );
@@ -113,12 +114,20 @@ export function useEntryField({
   // Deleted on another device meanwhile: the field is for new entries again.
   const change = changing.change && isThere(changing.change, view) ? changing.change : null;
 
+  const sending = useRef(false);
   async function send() {
+    // A second tap while the first is still writing sends nothing twice.
+    if (sending.current) return;
+    sending.current = true;
     const text = draft;
     setDraft('');
-    const sent = await attempt(() => sendShoppingDraft(db, listId, text));
+    const sent = await attempt(() => sendShoppingDraft(db, listId, text)).finally(() => {
+      sending.current = false;
+    });
     // Not stored: the text comes back, unless something new is being typed.
     if (!sent) return setDraft((now) => now || text);
+    // Closed first: the newest entry is then brought into sight above the footer where it will stand.
+    if (sent.ids.length > 0) composer.current?.sent();
     setAdded(sent.ids.at(-1) ?? null);
     if (sent.ids.length > 0) remember(db, listId, addedLabel(text, sent.ids.length), sent.undo);
   }

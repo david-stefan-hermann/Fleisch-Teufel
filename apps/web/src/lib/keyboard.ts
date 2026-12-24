@@ -209,6 +209,26 @@ export function closeKeyboard(): void {
   measure();
 }
 
+/** How long the page holds still for taps after a send closed the keyboard: the footer moves away meanwhile. */
+const HOLD_MS = 450;
+
+/**
+ * Closes the keyboard after something was sent. The footer moves down with it, so a second tap on the arrow (or a
+ * further one beside it) lands on what moves into its place: for a moment no click gets through. Without a keyboard
+ * (nothing moves) nothing is held.
+ */
+export function closeKeyboardAfterSend(): void {
+  const moves = written > 0 && isTyping();
+  closeKeyboard();
+  if (!moves) return;
+  const swallow = (e: Event) => {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  };
+  document.addEventListener('click', swallow, true);
+  setTimeout(() => document.removeEventListener('click', swallow, true), HOLD_MS);
+}
+
 /**
  * For the `mousedown` of a press beside the field: the focus stays in it, so the keyboard does not close under the finger.
  * `mousedown` moves the focus, also after a touch; a prevented `pointerdown` would take the click away in WebKit. Not for

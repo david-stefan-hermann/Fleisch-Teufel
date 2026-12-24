@@ -18,7 +18,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { closeKeyboard, expectKeyboard, keepFocus, onKeyboardRest } from '@/lib/keyboard';
+import {
+  closeKeyboard,
+  closeKeyboardAfterSend,
+  expectKeyboard,
+  keepFocus,
+  onKeyboardRest,
+} from '@/lib/keyboard';
 
 export interface EntryComposerHandle {
   /**
@@ -28,6 +34,8 @@ export interface EntryComposerHandle {
   focus: () => void;
   /** Ends typing: the keyboard goes. */
   blur: () => void;
+  /** Something was sent: the keyboard goes, and the taps that follow it do not reach what moves into the arrow's place. */
+  sent: () => void;
   isFocused: () => boolean;
 }
 
@@ -70,7 +78,7 @@ const TAP_PX = 10;
 /**
  * The field at the foot of a page that writes its texts, like the one of a messenger: it goes into the `footer` of a
  * `Page followKeyboard`, so it stands on the keyboard. One field for everything the page writes (new entries, changing
- * one, the name of a group or a list): it stays the same element, so the keyboard stays open. The plus (or the X) and
+ * one, the name of a group or a list): it stays the same element, so a change never flickers. Every send that worked closes the keyboard (`sent`); one that did nothing or failed leaves field, text and keyboard. The plus (or the X) and
  * the arrow stand beside it. The return key breaks the line, only the arrow sends (a name has one line: there it saves); the field grows with its lines to
  * about six (less above a keyboard on a small phone), then it scrolls.
  *
@@ -108,6 +116,9 @@ export function EntryComposer({
     isFocused,
     blur: () => {
       if (isFocused()) closeKeyboard();
+    },
+    sent: () => {
+      if (isFocused()) closeKeyboardAfterSend();
     },
   }));
 

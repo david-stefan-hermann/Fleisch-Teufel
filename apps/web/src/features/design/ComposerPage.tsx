@@ -145,12 +145,13 @@ export function ComposerPage() {
     setLast(added.at(-1)!.id);
     setDraft('');
     setPhotos([]);
+    composer.current?.sent();
   }
 
   function addGroup(name: string) {
     const id = newId('group');
     const ids = new Set(chosen.map((e) => e.id));
-    cancel();
+    void finish();
     setGroups((all) => [...all, { id, name: oneLine(name) }]);
     setEntries((all) => all.map((e) => (ids.has(e.id) ? { ...e, group: id } : e)));
     setLast(id);
@@ -425,7 +426,7 @@ export function ComposerPage() {
                 label: 'Auswählen',
                 icon: IconSelect,
                 onSelect: () => {
-                  finish();
+                  void finish();
                   selection.start();
                 },
               },
@@ -434,7 +435,7 @@ export function ComposerPage() {
                 label: 'Fotos auswählen',
                 icon: IconLibrary,
                 onSelect: () => {
-                  finish();
+                  void finish();
                   unfoldAll(entries.filter((e) => e.photos.length > 0).map((e) => e.id));
                   picking.start();
                 },
@@ -488,7 +489,7 @@ export function ComposerPage() {
                   singleLine: change.kind !== 'entry',
                   value: change.text,
                   onChange: setText,
-                  onSubmit: naming ? () => addGroup(change.text) : finish,
+                  onSubmit: naming ? () => addGroup(change.text) : () => void finish(),
                   canSubmit: change.text.trim() !== '' || !naming,
                   onCancel: cancel,
                 }
@@ -524,7 +525,7 @@ export function ComposerPage() {
           if (!entries.some((e) => e.id === id)) return;
           selection.toggle([id], true);
           if (selection.active) return;
-          finish();
+          void finish();
           selection.start();
           return selection.end;
         }}
@@ -535,7 +536,7 @@ export function ComposerPage() {
           onHold: (photo) => {
             picking.toggle([photo], true);
             if (picking.active) return;
-            finish();
+            void finish();
             picking.start();
             return picking.end;
           },

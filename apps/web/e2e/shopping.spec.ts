@@ -60,12 +60,13 @@ test('a purchase from the row under "Mehr" to the trash', async ({ page }) => {
     await field(page).pressSequentially(text);
     await send(page);
     await expect(entry(page, text)).toBeVisible();
-    await expect(field(page)).toBeFocused();
+    // Sending closes the keyboard.
+    await expect(field(page)).not.toBeFocused();
     await expect(field(page)).toHaveValue('');
   }
   await field(page).pressSequentially('Eier');
   await page.getByRole('button', { name: 'Eintrag anlegen' }).tap();
-  await expect(field(page)).toBeFocused();
+  await expect(field(page)).not.toBeFocused();
   await field(page).fill(
     'Quark\n\nHähnchenbrust, die große Packung, wenn sie im Angebot ist, sonst zwei kleine\nReis',
   );
@@ -271,9 +272,12 @@ test('the keyboard: head and field stand, an entry is changed where it is', asyn
     await field(page).pressSequentially(`Eintrag ${i}`);
     await send(page);
     await inSight(row(page, `Eintrag ${i}`));
-    await expect(field(page)).toBeFocused();
+    // Sending closes the keyboard, the newest entry stays in sight.
+    await expect(field(page)).not.toBeFocused();
+    await expectNoKeyboard(page);
+    await touch(page, field(page));
+    await expectOnKeyboard(page, covered);
   }
-  await expectOnKeyboard(page, covered);
   await field(page).evaluate((el) => (el as HTMLElement).blur());
   await expectNoKeyboard(page);
 
@@ -295,7 +299,9 @@ test('the keyboard: head and field stand, an entry is changed where it is', asyn
   await expectHeadStill(page);
 });
 
-test('a second tap on the arrow leaves the keyboard open; the return key saves a name', async ({ page }) => {
+test('sending closes the keyboard, a second tap on the arrow does nothing; the return key saves a name', async ({
+  page,
+}) => {
   await fakeKeyboard(page);
   await register(page);
   await newList(page, []);
@@ -303,16 +309,18 @@ test('a second tap on the arrow leaves the keyboard open; the return key saves a
   await field(page).fill('Brot\nMilch');
   await expectOnKeyboard(page, 335.67);
   const arrow = page.getByRole('button', { name: 'Eintrag anlegen' });
+  const { x, y } = await middle(arrow);
   await touch(page, arrow);
   await expect(entry(page, 'Milch')).toBeVisible();
   await expect(arrow).toBeDisabled();
-  const { x, y } = await middle(arrow);
-  await page.touchscreen.tap(x, y);
-  await expect(field(page)).toBeFocused();
-  await expectOnKeyboard(page, 335.67);
-  await expect(toasts(page)).toHaveCount(0);
-  await field(page).evaluate((el) => (el as HTMLElement).blur());
+  await expect(field(page)).not.toBeFocused();
   await expectNoKeyboard(page);
+  // The second tap lands where the arrow was: it sends nothing twice and hits nothing that moved into its place.
+  await page.touchscreen.tap(x, y);
+  await expect(toasts(page)).toHaveCount(0);
+  await expect(field(page)).not.toBeFocused();
+  await expect(entry(page, 'Milch')).toHaveCount(1);
+  await expect(entry(page, 'Brot')).toHaveCount(1);
   // An entry gets another line, a name is done.
   await touch(page, listName(page, 'Neue Liste'));
   await field(page).fill('Samstag');
