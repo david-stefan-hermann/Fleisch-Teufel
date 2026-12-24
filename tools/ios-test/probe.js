@@ -38,6 +38,7 @@
       // What the eye sees: distance from the top edge of the visible part.
       headOnScreen: head && round(head.top - shift()),
       footOnScreen: foot && round(foot.bottom - shift()),
+      footTop: foot && round(foot.top - shift()),
       firstRow: box('[data-entry]') && round(box('[data-entry]').top - shift()),
       fieldHeight: field && round(field.getBoundingClientRect().height),
       fieldScroll: field && round(field.scrollTop),

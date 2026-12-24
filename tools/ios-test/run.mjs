@@ -142,7 +142,94 @@ async function rest(note, name) {
 }
 const PLACE = `({ list: Math.round(probe.shell().scrollTop), scrollY: Math.round(scrollY), vvTop: Math.round(visualViewport.offsetTop), root: document.getElementById('root').offsetHeight, visible: Math.round(visualViewport.height), kb: document.documentElement.style.getPropertyValue('--kb-height') })`;
 
+/** A list as after a week: these were bought and deleted. Written without a keyboard. */
+const BOUGHT = [
+  'Butter',
+  'Mandeln',
+  `Mineralwasser ${'still, der Sechserpack aus dem Angebot, '.repeat(8)}`.trim(),
+  'Milch',
+];
+async function buy() {
+  await page(`probe.fill(${JSON.stringify(BOUGHT.join('\n'))})`);
+  await sleep(300);
+  await page(`${named('Eintrag anlegen')}.click()`);
+  await until(`!!${row('Milch')}`);
+  for (const text of BOUGHT) {
+    await page(`${named(`„${text}“ erledigt`)}.click()`);
+    await sleep(300);
+  }
+  await tap(named('Aktionen für die Liste'));
+  await sleep(600);
+  await tap(named('Alle abgehakten Einträge löschen'));
+  await until(`!${row('Milch')}`);
+  await sleep(500);
+  await openList();
+}
+const CHIPS = `(() => { const foot = document.querySelector('[data-page-footer]').getBoundingClientRect(); const row = document.querySelector('[data-suggestions]'); return { row: row && Math.round(row.getBoundingClientRect().height), foot: [Math.round(foot.top), Math.round(foot.bottom)], visible: Math.round(visualViewport.height), chips: [...document.querySelectorAll('[data-suggestions] button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.slice(0, 20), Math.round(r.left), Math.round(r.right), Math.round(r.top)]; }) }; })()`;
+const chip = (text) =>
+  `[...document.querySelectorAll('[data-suggestions] button')].find((b) => b.textContent.startsWith(${JSON.stringify(text)}))`;
+const LAST = `[...document.querySelectorAll('[data-entry]')].slice(-4).map((e) => e.innerText.trim().slice(0, 40))`;
+
 const SCENARIOS = {
+  /** Suggestions over the real keyboard: the row, taps on it with a word half typed, and what is on the list already. */
+  async suggest(note) {
+    await buy();
+    await openKeyboard();
+    await picture('open');
+    note('open', { ...(await page(CHIPS)), ...(await page(PLACE)) });
+    for (const letter of 'mi') {
+      await type(letter);
+      await sleep(400);
+      note(`after ${letter}`, await page(CHIPS));
+    }
+    await picture('typed');
+    await tap(chip('Milch'));
+    await sleep(900);
+    await picture('taken');
+    note('taken with a word half typed', { ...(await page(FIELD)), open: await keyboardOpen(), ...(await page(CHIPS)) });
+    // What the system still had in mind for the half word must not come back.
+    await type('but');
+    await sleep(600);
+    await tap(chip('Butter'));
+    await sleep(600);
+    await type('brot');
+    await sleep(600);
+    await picture('typed-on');
+    note('typed on', await page(FIELD));
+    await type('xyx');
+    await sleep(400);
+    await picture('none');
+    note('nothing fits', { ...(await page(CHIPS)), ...(await page(PLACE)) });
+    for (let i = 0; i < 3; i++) await type('\n');
+    await type('min');
+    await sleep(500);
+    await tap(chip('Mineralwasser'));
+    await sleep(900);
+    await picture('long');
+    note('a long one', { ...(await page(FIELD)), ...(await page(CHIPS)) });
+    await tap(named('Eintrag anlegen'));
+    await sleep(1500);
+    await picture('sent');
+    note('sent', { entries: await page(LAST), open: await keyboardOpen(), field: await page('probe.field().value') });
+    // The same again: shown first, added the second time.
+    await toList(0);
+    await openKeyboard();
+    await type('milch');
+    await sleep(400);
+    await tap(named('Eintrag anlegen'));
+    await sleep(1500);
+    await picture('twin');
+    note('there already', {
+      ...(await page(FIELD)),
+      open: await keyboardOpen(),
+      row: await page(`Math.round(probe.at(${row('Milch')}).y)`),
+      ...(await page(CHIPS)),
+    });
+    await tap(named('Eintrag anlegen'));
+    await sleep(1500);
+    note('sent again', { entries: await page(LAST), open: await keyboardOpen() });
+    await rest(note, 'after it');
+  },
   /** The list gives way beyond its ends, by iOS; what else moves meanwhile. */
   async rubber(note) {
     const WATCH = `(() => { const w = window.__give = { frames: 0, list: [0, 0], head: [0, 0], foot: [1e6, 0], tab: [1e6, 0], page: [0, 0] }; const look = () => { if (window.__give !== w) return; w.frames++; const box = probe.shell(); const rect = (q) => document.querySelector(q)?.getBoundingClientRect(); const put = (k, v) => { if (v !== undefined) w[k] = [Math.min(w[k][0], Math.round(v)), Math.max(w[k][1], Math.round(v))]; }; const rows = document.querySelectorAll('[data-entry]'); const first = rows[0].getBoundingClientRect().top - rect('[data-page-head]').bottom; const last = rect('[data-page-footer]').top - rows[rows.length - 1].getBoundingClientRect().bottom; w.first = Math.max(w.first ?? -1e6, Math.round(first)); w.last = Math.max(w.last ?? -1e6, Math.round(last)); put('list', box.scrollTop); put('head', rect('[data-page-head]').top); put('foot', rect('[data-page-footer]').bottom); put('tab', rect('.ai-tab')?.top); put('page', scrollY); requestAnimationFrame(look); }; look(); })()`;
@@ -675,6 +762,7 @@ async function runScenario(mode, name, scenario) {
   for (const key of [
     'headOnScreen',
     'footOnScreen',
+    'footTop',
     'toastGap',
     'list',
     'vvTop',
