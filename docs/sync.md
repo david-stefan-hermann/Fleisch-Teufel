@@ -191,7 +191,7 @@ führt das Gerät aus.
 
 ## Einkaufslisten
 
-Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
+Fünf Tabellen (Migrationen `0029` und `0031`, Dexie v10, Index v11): `shoppingLists` (`name`, `position`, `purgedAt`), `shoppingGroups` (`listId`,
 `name`, `position`), `shoppingItems` (`listId`, `groupId`, `text`, `autoNamed`, `position`), `shoppingChecks` (`itemId`,
 `doneAt`, `hiddenAt`, Id `sc:<itemId>`) und `shoppingPhotos` (`itemId`, `photoId`, `position`). `SYNC_SCHEMAS` führt sie in dieser
 Reihenfolge, Eltern zuerst, wegen der JSON-Sicherung. Was eine Liste zeigt, entsteht beim Lesen (`buildShoppingList` in
@@ -218,6 +218,7 @@ Feld (alte Datensätze, alte Sicherungen), gilt es als `null`.
 | eines ändert den Text, das andere verschiebt denselben               | der spätere Datensatz gilt ganz (bekannte Grenze)                                                  |
 | eines löst eine Gruppe auf, das andere legt etwas hinein             | der Eintrag zeigt auf eine gelöschte Gruppe und steht ohne Gruppe                                  |
 | beide ziehen dasselbe Foto auf verschiedene Einträge                 | der spätere Zug gilt, das Foto ist nie doppelt                                                     |
+| beide legen die Gruppe der letzten Woche, die leer ist, wieder an    | eine Gruppe: beide nehmen dieselbe wieder (`emptiedGroup`)                                         |
 | ein Foto kommt auf einen inzwischen gelöschten Eintrag               | mit ihm verborgen, kommt mit Rückgängig                                                            |
 | ein Eintrag kommt in eine inzwischen gelöschte Liste                 | verborgen, kommt mit dem Wiederherstellen der Liste                                                |
 | eines löscht eine Liste endgültig, das andere holt sie später zurück | die Liste lebt, aber leer: ihr Inhalt wurde mit dem endgültigen Löschen gelöscht (bekannte Grenze) |
@@ -226,6 +227,12 @@ Feld (alte Datensätze, alte Sicherungen), gilt es als `null`.
 Grabstein; ihr Inhalt lebt weiter und kommt aus dem Papierkorb mit ihr zurück. Erst `purgeRecords` löscht Gruppen, Einträge
 und Fotos der Liste, in derselben Transaktion. Der Eintrag „Fotos“ (`autoNamed`, aus Fotos ohne Text entstanden) wird ohne
 lebendes Foto nur nicht gezeigt, ohne Grabstein: ein spät ankommendes Foto bringt ihn zurück.
+
+**Gelöschte Einträge** bleiben wie jeder Grabstein für immer auf dem Gerät und werden mit den Monaten viel mehr als die
+lebenden. Damit eine Liste sie nicht bei jeder Änderung liest, trägt jeder gespeicherte Eintrag auf dem Gerät die Marke
+`gone` (0 oder 1, `db/dexie.ts`): gesetzt bei jedem Schreiben, egal von wem, und beim Lesen entfernt, sie erreicht also weder
+Server noch Sicherung. Eine fehlende Marke bedeutet nichts: Läuft zwischendurch eine App vor Dexie v11, schreibt sie Einträge
+ohne Marke; solange es einen gibt, liest `livingItems` alle, und nach dem nächsten Sync ist er markiert (`markOldEntries`).
 
 **Ältere App-Versionen** überspringen die Tabellen („App-Update nötig“) und holen sie nach dem Update nach. Nur auf dem
 Gerät liegt, was im Feld einer Liste wartet: `kv` `shoppingDraft:<listId>` (Text; `isNew`, solange die Liste noch keinen
@@ -319,6 +326,16 @@ die Outbox), was noch da liegt, ist also neu, und 0,8 s später folgt ein weiter
 Fotos und Fortschrittsbilder, die der Lauf noch nicht versucht hat. Ein fehlgeschlagener Push und ein
 fehlgeschlagener Foto-Upload planen nichts: beide warten auf den nächsten Auslöser, sonst liefen sie im Kreis.
 
+**Zeitgrenze** (`sync/timeLimit.ts`): Eine Anfrage, bei der sich 30 Sekunden nichts bewegt, wird aufgegeben, der Status ist
+dann „offline“ und der nächste Auslöser versucht es neu. Gezählt wird ab dem letzten Lebenszeichen: Eine Antwort, die langsam,
+aber stetig kommt, darf länger dauern, und ein Upload bekommt zusätzlich Zeit für seine Größe. Wiederholen ist gefahrlos
+(Last-Write-Wins, Fotos unter fester Id).
+
+**Aufräumen nach einem Lauf** darf keine Bilder lesen, sonst kostet jede kleine Änderung den ganzen Fotobestand: Bilder tragen ihre
+Bytes im Datensatz, jedes `toArray()` und jeder Filter auf `photos` oder `progressMedia` lädt sie mit. Deshalb über Schlüssel
+arbeiten (`primaryKeys`, `uniqueKeys`; `apps/web/test/sync-pictures.test.ts` misst es). Was mehr lesen muss, läuft höchstens einmal
+am Tag (`pruneDaily`, `kv` `sync.prunedAt`): `pruneLocalPhotos` und `dropSentFulls`.
+
 ## Fotos
 
 Meal-Fotos laufen nicht über den Datensatz-Sync, sondern über `PUT/GET /api/photos/:id` (Tabelle
@@ -335,7 +352,8 @@ Server endgültig abgelehnt, Bild als `bytes`/`type`, ältere Datensätze noch a
 lädt offene Fotos **vor** dem Push hoch, damit ein Meal nie vor seinem Foto auf einem anderen Gerät
 ankommt. Schlägt ein Upload fehl (Netz, 5xx, 429), werden die übrigen Fotos trotzdem versucht und die
 Datensätze trotzdem gepusht; der Fehler erscheint danach im Sync-Status und der Upload wird beim nächsten
-Lauf wiederholt. Andere Geräte laden ein Foto beim ersten Anzeigen und behalten es lokal.
+Lauf wiederholt. Nur ein Foto, das in die Zeitgrenze läuft, beendet die Uploads dieses Laufs (die Datensätze warten
+dahinter); beim nächsten Lauf kommt es nach den anderen dran, damit keines dauerhaft im Weg steht. Andere Geräte laden ein Foto beim ersten Anzeigen und behalten es lokal.
 
 ## Fortschrittsfotos
 
@@ -351,7 +369,7 @@ Dexie-Tabelle `progressMedia` (`uploaded` 0 wartend / 1 hochgeladen / 2 endgült
 `SyncEngine` lädt nach den Meal-Fotos und **vor** dem Push hoch, je Foto erst das Vorschaubild, dann das große
 Bild; ein 401 bricht ab, ein 413/415/400 lehnt endgültig ab. „Gesichert“ heißt: beide Bilder hochgeladen und
 der Datensatz nicht mehr in der Outbox. Das Gerät behält das große Bild noch 14 Tage nach dem Hochladen
-(`pruneProgressMedia`), danach nur das Vorschaubild; andere Geräte holen das Vorschaubild einmal und zeigen das
+(`dropSentFulls`), danach nur das Vorschaubild; andere Geräte holen das Vorschaubild einmal und zeigen das
 große Bild direkt vom Server (Cache des Browsers). `GET /api/progress-media/archive.zip` liefert alle lebenden
 Fotos als ZIP (Ordner je Monat, Dateinamen wie beim einzelnen Herunterladen).
 

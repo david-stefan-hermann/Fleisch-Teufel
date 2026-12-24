@@ -18,6 +18,7 @@ import {
   buildShoppingList,
   byPosition,
   countShoppingLists,
+  emptiedGroup,
   nextPosition,
   oneLine,
   placeBehind,
@@ -33,13 +34,15 @@ import {
   type ItemPlacement,
   type PositionChange,
   type ShoppingCounts,
+  type ShoppingItem,
   type ShoppingList,
   type ShoppingListView,
   type ShoppingRecords,
   type ShoppingSortGroup,
   type SyncTable,
 } from '@ft/shared';
-import type { UndoStep, UserDb } from './dexie';
+import Dexie from 'dexie';
+import { markStoredEntries, type UndoStep, type UserDb } from './dexie';
 import { appendDraftPhotos, readDraftPhotos, readImage } from './draftPhotos';
 import { storePhotoBytes } from './photos';
 import { deleteRecord, patchRecord, saveRecord } from './write';
@@ -67,17 +70,51 @@ function write<T>(db: UserDb, fn: () => Promise<T>): Promise<T> {
 
 // ---------------------------------------------------------------- reading
 
-async function recordsOf(db: UserDb, listId: string): Promise<ShoppingRecords> {
-  const [groups, items] = await Promise.all([
-    db.shoppingGroups.where('listId').equals(listId).toArray(),
-    db.shoppingItems.where('listId').equals(listId).toArray(),
-  ]);
+/**
+ * The entries of a list, or of all, without the deleted ones: those stay on the device for good, so nothing a
+ * list does reads them (`gone`, `dexie.ts`). As soon as one entry has no mark (an older app version wrote it)
+ * all are read: slower, but none is ever missing. `markOldEntries` ends that.
+ */
+async function livingItems(db: UserDb, listId?: string): Promise<ShoppingItem[]> {
+  const t = db.shoppingItems;
+  const all = () => (listId === undefined ? t.toCollection() : t.where('listId').equals(listId));
+  const [living, marked, count] = await Promise.all(
+    listId === undefined
+      ? [t.where('gone').equals(0).toArray(), t.orderBy('gone').count(), all().count()]
+      : [
+          t.where('[listId+gone]').equals([listId, 0]).toArray(),
+          t.where('[listId+gone]').between([listId, 0], [listId, 1], true, true).count(),
+          all().count(),
+        ],
+  );
+  return (marked === count ? living : await all().toArray()).filter((i) => !i.deleted);
+}
+
+/** Marks what an older app version wrote after this one had been here (`livingItems`). Runs after every sync. */
+export async function markOldEntries(db: UserDb): Promise<void> {
+  const t = db.shoppingItems;
+  await db.transaction('rw', t, async () => {
+    if ((await t.orderBy('gone').count()) !== (await t.count())) await markStoredEntries(db.table(t.name));
+  });
+}
+
+/** The ticks and photos of entries. */
+async function extrasOf(db: UserDb, items: readonly ShoppingItem[]) {
   const ids = items.map((i) => i.id);
   const [checks, photos] = await Promise.all([
     db.shoppingChecks.bulkGet(ids.map(shoppingCheckId)),
     db.shoppingPhotos.where('itemId').anyOf(ids).toArray(),
   ]);
-  return { groups, items, checks: checks.filter((c) => c !== undefined), photos };
+  return { checks: checks.filter((c) => c !== undefined), photos };
+}
+
+/** What a list is made of, without its deleted entries. */
+async function recordsOf(db: UserDb, listId: string): Promise<ShoppingRecords> {
+  const [groups, items] = await Promise.all([
+    db.shoppingGroups.where('listId').equals(listId).toArray(),
+    livingItems(db, listId),
+  ]);
+  return { groups, items, ...(await extrasOf(db, items)) };
 }
 
 /** The list (also a deleted one: check `deleted`) and what it shows; null when this device does not have it. */
@@ -96,12 +133,8 @@ export async function readShoppingLists(db: UserDb): Promise<ShoppingList[]> {
 
 /** Open and ticked entries of every list, deleted lists included (the trash shows them too). */
 export async function readShoppingCounts(db: UserDb): Promise<Map<string, ShoppingCounts>> {
-  const [items, checks, photos] = await Promise.all([
-    db.shoppingItems.toArray(),
-    db.shoppingChecks.toArray(),
-    db.shoppingPhotos.toArray(),
-  ]);
-  return countShoppingLists({ items, checks, photos });
+  const items = await livingItems(db);
+  return countShoppingLists({ items, ...(await extrasOf(db, items)) });
 }
 
 // ---------------------------------------------------------------- the draft (device only)
@@ -286,6 +319,15 @@ export interface AddedEntries {
 
 const NOTHING_ADDED: AddedEntries = { ids: [], undo: [] };
 
+/** The position behind every entry of a list, deleted ones too: one that comes back never ties with a new one. */
+async function nextEntryPosition(db: UserDb, listId: string): Promise<number> {
+  const last = await db.shoppingItems
+    .where('[listId+position]')
+    .between([listId, Dexie.minKey], [listId, Dexie.maxKey])
+    .last();
+  return nextPosition(last ? [last] : []);
+}
+
 /** New entries at the end of the entries without a group (runs in the caller's transaction). */
 async function insertEntries(
   db: UserDb,
@@ -294,7 +336,7 @@ async function insertEntries(
   autoNamed: true | null = null,
 ): Promise<AddedEntries> {
   if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
-  let position = nextPosition(await db.shoppingItems.where('listId').equals(listId).toArray());
+  let position = await nextEntryPosition(db, listId);
   const ids: string[] = [];
   for (const text of texts) {
     const id = uuidv7();
@@ -471,7 +513,7 @@ async function appendToGroup(
   const rows = items
     .filter((i) => wanted.has(i.id) && !i.deleted && rankOf(i.groupId) !== rankOf(groupId))
     .sort((a, b) => rankOf(a.groupId) - rankOf(b.groupId) || byPosition(a, b));
-  const first = nextPosition(items);
+  const first = await nextEntryPosition(db, listId);
   return patchWithUndo(
     db,
     'shoppingItems',
@@ -479,7 +521,12 @@ async function appendToGroup(
   );
 }
 
-/** A new group behind the others with these entries. A blank name makes none (`id: null`). */
+/**
+ * A group with these entries, behind the others. One of this name that went out of sight with its last entry
+ * (`emptiedGroup`) comes back instead, at its old place and spelled as typed now; undo empties it again. So the
+ * groups of last week are not there twice, two devices that do this at once end up with one, and a program that
+ * knows the group's id keeps its target. A blank name makes none (`id: null`).
+ */
 export async function createShoppingGroup(
   db: UserDb,
   listId: string,
@@ -489,6 +536,11 @@ export async function createShoppingGroup(
   const label = oneLine(name);
   if (!label) return { id: null, undo: [] };
   return write(db, async () => {
+    const known = emptiedGroup(buildShoppingList(listId, await recordsOf(db, listId)), label);
+    if (known) {
+      const renamed = await patchWithUndo(db, 'shoppingGroups', [{ id: known.id, name: label }]);
+      return { id: known.id, undo: [...renamed, ...(await appendToGroup(db, listId, itemIds, known.id))] };
+    }
     const id = uuidv7();
     const position = nextPosition(await db.shoppingGroups.where('listId').equals(listId).toArray());
     await saveRecord(db, 'shoppingGroups', { id, listId, name: label, position });
@@ -509,7 +561,7 @@ export async function dissolveShoppingGroup(db: UserDb, groupId: string): Promis
   return write(db, async () => {
     const group = await db.shoppingGroups.get(groupId);
     if (!group || group.deleted) return [];
-    const items = await db.shoppingItems.where('listId').equals(group.listId).toArray();
+    const items = await livingItems(db, group.listId);
     const inside = items.filter((i) => i.groupId === groupId).map((i) => i.id);
     return [
       ...(await appendToGroup(db, group.listId, inside, null)),
@@ -561,7 +613,10 @@ export async function applyShoppingSort(
 ): Promise<{ sorted: number; undo: UndoStep[] }> {
   return write(db, async () => {
     if ((await db.shoppingLists.get(listId))?.deleted !== false) return { sorted: 0, undo: [] };
-    const changes = applySort(listId, await recordsOf(db, listId), answer, sent, uuidv7);
+    // With the deleted entries: what is sorted goes behind those of its group too.
+    const items = await db.shoppingItems.where('listId').equals(listId).toArray();
+    const records = { ...(await recordsOf(db, listId)), items };
+    const changes = applySort(listId, records, answer, sent, uuidv7);
     for (const g of changes.newGroups) await saveRecord(db, 'shoppingGroups', { ...g, listId });
     const moved = await patchWithUndo(db, 'shoppingItems', itemChanges(changes.items));
     const created: UndoStep[] = changes.newGroups.length

@@ -72,7 +72,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   "Gruppieren" and "Alle auswählen". Chosen photos have "Löschen" and "Verschieben", chosen lists "Löschen". A group's head
   and "Erledigt" show "Alle" or "Keine".
 - Back ends the selection while something is chosen (`useSelectionBack`), also the choice of photos and in the overview.
-- "Gruppieren" always makes a new group: it brings the empty field with the keyboard inside the same tap (`toField`). Sending
+- "Gruppieren" makes a new group (or brings back an emptied one of that name, "What a list shows"): it brings the empty field with the keyboard inside the same tap (`toField`). Sending
   the name closes the keyboard, the X leads back into the selection. Into an existing group, or out of one, entries are
   dragged.
 
@@ -118,6 +118,10 @@ again after every attempt to make one, so an access whose answer got lost can st
   away, the last ticked first (`hidden`). A group without an entry in its place is not shown; `allGroups` holds it too
   (targets for the AI and the API). An entry of a deleted group stands without a
   group.
+- A group stays when its last entry goes, out of sight. Making a group of that name (in any case) brings it back
+  (`emptiedGroup`, `createShoppingGroup`): at its old place, spelled as typed now, open even if it was closed. So the weekly
+  "Kühlregal" stays one group, on two devices and for a program that adds to it by its id. Undo empties it again. While a
+  group is in sight, the same name makes another.
 - An entry taken back stands at its old place: group and position stay while it is put away.
 - `autoNamed` marks the entry "Fotos" made for photos without a text. It is hidden while it has no photo, without a
   tombstone, and becomes an ordinary entry when its text is changed.

@@ -32,7 +32,7 @@ that pose, trash included, in one transaction; undo `restorePoseRename`) and del
 - Stored in Dexie `progressMedia`; uploaded in `SyncEngine.push` before the records (`uploadPendingProgressMedia`,
   thumbnail first; API `apps/api/src/routes/progressMedia.ts`, quota `MEDIA_QUOTA_MB`, toast "Speicher für Fotos
   voll" via `onMediaQuota`).
-- The big image stays on the device for 14 days (`pruneProgressMedia`); other devices fetch thumbnails once and show
+- The big image stays on the device for 14 days (`dropSentFulls`); other devices fetch thumbnails once and show
   the big image from the server (`ProgressImage`).
 - "Gesichert" = both images uploaded and the record out of the outbox (`progressPhotoSaved`).
 - Downloads are named `downloadName` and carry the photo's current time in EXIF (`writeExifDate`).

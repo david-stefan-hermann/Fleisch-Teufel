@@ -39,6 +39,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   view,
   editing,
   naming,
+  made,
   onEdit,
   onForget,
   onFinish,
@@ -61,6 +62,8 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   editing: string | null;
   /** The chosen entries wait for the name of their group: nothing is dragged. */
   naming: boolean;
+  /** The group made last, while it is shown: it stands open. */
+  made: string | null;
   onEdit: Field['open'];
   onForget: Field['forget'];
   onFinish: Field['finish'];
@@ -81,6 +84,11 @@ export const ShoppingEntries = memo(function ShoppingEntries({
 }) {
   const db = useDb();
   const [closed, setClosed] = useState(() => readExpanded(SHOPPING_CLOSED));
+  const [seen, setSeen] = useState(made);
+  if (seen !== made) {
+    setSeen(made);
+    setClosed(readExpanded(SHOPPING_CLOSED));
+  }
   const [big, setBig] = useState<{ entry: string; photo: string } | null>(null);
   const viewed = big && allEntries(view).find((e) => e.item.id === big.entry);
   const doneKey = `done:${listId}`;
