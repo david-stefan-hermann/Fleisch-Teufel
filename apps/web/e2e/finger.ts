@@ -194,8 +194,8 @@ export async function fingers(page: Page) {
 
 /**
  * A swipe as iOS plays it to the page: touch and pointer events on the element first touched and, when none of its touches was
- * prevented, the click afterwards on whatever lies where the finger went down (WebKit forgives a finger up to 45 px before
- * a tap is none; Playwright's engines know nothing of that). `gliding`: the page still scrolls, so its touches cannot be
+ * prevented, the click afterwards on whatever lies where the finger went down (on iOS 26.2 a finger that moved 37 px still gave one,
+ * seen in the simulator; Playwright's engines know nothing of that). `gliding`: the page still scrolls, so its touches cannot be
  * prevented. Returns what the click hit, null without one.
  */
 export const iosSwipe = (page: Page, from: At, way: readonly At[], { gliding = false, stepMs = 16 } = {}) =>

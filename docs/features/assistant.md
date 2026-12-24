@@ -49,7 +49,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   it the page keeps its taps and scrolls. Never give it an invisible area that depends on what lies below.
 - A finger that begins on the button, open or put aside, belongs to it alone: `ownTouch` prevents the `touchstart`, so iOS
   neither scrolls nor goes back nor sends a click to what lies there once the button has left (it still counts a finger that
-  moved up to 45 px as a tap). While the page glides a touch cannot be prevented, then its click is dropped. The small
+  moved 37 px as a tap, seen on iOS 26.2). While the page glides a touch cannot be prevented, then its click is dropped. The small
   buttons, the bubble and the text layer do not scroll the page either (`touch-action: none`).
 
 ## Behaviour on the device
