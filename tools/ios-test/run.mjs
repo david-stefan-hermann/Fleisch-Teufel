@@ -150,6 +150,9 @@ const BOUGHT = [
   'Milch',
 ];
 async function buy() {
+  // What an earlier round left open would be there already.
+  await page(`[...document.querySelectorAll('[data-entry]')].filter((e) => !e.textContent.startsWith('Artikel')).forEach((e) => e.querySelector('[role=checkbox][aria-checked=false]')?.click())`);
+  await sleep(1000);
   await page(`probe.fill(${JSON.stringify(BOUGHT.join('\n'))})`);
   await sleep(300);
   await page(`${named('Eintrag anlegen')}.click()`);
@@ -171,6 +174,44 @@ const chip = (text) =>
 const LAST = `[...document.querySelectorAll('[data-entry]')].slice(-4).map((e) => e.innerText.trim().slice(0, 40))`;
 
 const SCENARIOS = {
+  /** The app ended while an entry is changed: the next start by the icon leads back into the list, the text in the field. */
+  async resume(note) {
+    if (!state.standalone) return;
+    await tap(pencil('Artikel 12'));
+    await sleep(1500);
+    await type('x');
+    await type('\n');
+    await type('neu');
+    await sleep(500);
+    await picture('changing');
+    const { bundleId } = await device.mobile('activeAppInfo');
+    const end = async () => {
+      // As a person leaves it: to the home screen first, iOS ends it there.
+      await device.mobile('pressButton', { name: 'home' });
+      await sleep(1500);
+      await device.mobile('terminateApp', { bundleId });
+      await sleep(1000);
+      await reopen();
+      await until(`document.readyState === 'complete'`, 60_000);
+      await sleep(3000);
+    };
+    await end();
+    await picture('back');
+    note('after the start', { path: await page('location.pathname'), ...(await page(FIELD)), open: await keyboardOpen() });
+    await openKeyboard();
+    await picture('keyboard');
+    note('keyboard after the start', await page(PLACE));
+    await tap(named('Speichern'));
+    await sleep(1500);
+    note('written once', await page(`[...document.querySelectorAll('[data-entry]')].map((e) => e.innerText.trim()).slice(10, 15)`));
+    await tap(named('Zurück'));
+    await sleep(1200);
+    note('back leads to', await page('location.pathname'));
+    await end();
+    await picture('left');
+    note('after leaving it', await page('location.pathname'));
+    note('wake lock', await page(`navigator.wakeLock ? navigator.wakeLock.request('screen').then((l) => (l.release(), 'given'), (e) => String(e)) : 'none'`));
+  },
   /** Suggestions over the real keyboard: the row, taps on it with a word half typed, and what is on the list already. */
   async suggest(note) {
     await buy();
