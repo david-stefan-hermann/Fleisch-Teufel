@@ -104,11 +104,15 @@ const swipeAway = async (text: string) => {
   const content = button.closest('li')!.querySelector('[data-slot=swipe-content]')!;
   const at = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number) =>
     fireEvent[type](content, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: x, clientY: 300 });
-  at('pointerDown', 300);
-  at('pointerMove', 270);
-  at('pointerMove', 180);
-  at('pointerUp', 180);
-  await waitFor(() => expect(button.tabIndex).toBe(0));
+  // The page comes with a read of the device database, so outside `act`: its rows are drawn a moment before their effects
+  // listen for the finger. Until then a gesture does nothing.
+  await waitFor(() => {
+    at('pointerDown', 300);
+    at('pointerMove', 270);
+    at('pointerMove', 180);
+    at('pointerUp', 180);
+    expect(button.tabIndex).toBe(0);
+  });
   fireEvent.click(button);
 };
 const ALL: Record<string, string[]> = { 'Ohne Gruppe': ['Brot', 'Milch', 'Eier'] };
