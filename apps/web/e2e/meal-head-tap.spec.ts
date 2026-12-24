@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { mealHeadLink, mealNameButton } from './mealName';
+import { expectMealPage, mealHeadLink, mealNameButton } from './mealName';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /**
@@ -87,14 +87,14 @@ test('tap on the name opens the picker, beside it the page, the icons neither', 
   const headBox = (await head.boundingBox())!;
   expect(actionBox.x - (linkBox.x + linkBox.width)).toBeGreaterThan(20);
   await page.touchscreen.tap((linkBox.x + linkBox.width + actionBox.x) / 2, headBox.y + headBox.height / 2);
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await expect(page.getByRole('menu')).toHaveCount(0);
   await page.goBack();
   await expect(mealHeadLink(page, 'Mittagessen')).toBeVisible();
 
   // On the kcal: the page as well.
   await tapAt(page, mealHeadLink(meal, 'Mittagessen'));
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
 
   // On the meal's page the name stands in the content; a tap opens the same picker and renames.
   const title = page.locator('main [data-record-title]');
