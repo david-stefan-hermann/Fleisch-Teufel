@@ -18,6 +18,7 @@ import {
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
+import { Awake } from '@/lib/wakeLock';
 import { showProblem } from '@/features/shopping/problem';
 import { closeMenu, openMenu, pickItem } from './headMenu';
 import { lastUndo, takeBack } from './shoppingUndo';
@@ -31,7 +32,8 @@ const route = vi.hoisted(() => ({
   navigate: vi.fn(),
   blocker: {} as { disabled?: boolean; shouldBlockFn?: (o: { action: string }) => boolean },
 }));
-vi.mock('@/app/session', () => ({ useDb: () => db }));
+const sync = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('@/app/session', () => ({ useDb: () => db, useSession: () => ({ db, sync }) }));
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
@@ -324,6 +326,45 @@ it('a closed group counts what is left to get, and nothing when all is ticked', 
   await screen.findByRole('button', { name: 'Kühlregal, 1' });
   await setShoppingDone(db, [await idOf('Eier')], true);
   await screen.findByRole('button', { name: 'Kühlregal' });
+});
+
+it('an open list is fetched as it opens, then once a minute while it is in front, and is marked for the next start', async () => {
+  sync.refresh.mockClear();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await open();
+    expect(sync.refresh.mock.calls).toEqual([[0]]);
+    vi.advanceTimersByTime(20_000);
+    // The engine leaves out what is less than a minute old.
+    expect(sync.refresh.mock.calls.slice(1)).toEqual([[60_000], [60_000]]);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.advanceTimersByTime(60_000);
+    expect(sync.refresh).toHaveBeenCalledTimes(3);
+    expect(localStorage.getItem('ft.shopping.open')).toContain(listId);
+    cleanup();
+    expect(localStorage.getItem('ft.shopping.open')).toBeNull();
+    vi.advanceTimersByTime(60_000);
+    expect(sync.refresh).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+});
+
+it('a tick and a scroll keep the screen on, a mere touch does not', async () => {
+  const renew = vi
+    .spyOn(Awake.prototype as unknown as { ask: () => Promise<void> }, 'ask')
+    .mockResolvedValue();
+  await open();
+  const before = renew.mock.calls.length;
+  fireEvent.touchStart(circle('Brot'));
+  fireEvent.touchEnd(circle('Brot'));
+  expect(renew).toHaveBeenCalledTimes(before);
+  fireEvent.click(circle('Brot'));
+  expect(renew).toHaveBeenCalledTimes(before + 1);
+  fireEvent.scroll(document.querySelector('[data-page-shell]')!);
+  expect(renew).toHaveBeenCalledTimes(before + 2);
+  renew.mockRestore();
 });
 
 describe('selecting', () => {

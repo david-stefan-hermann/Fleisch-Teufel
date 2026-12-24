@@ -184,6 +184,18 @@ export async function finishShoppingChange<T>(
   });
 }
 
+/** Whether there is still something to do on a list: an open entry, or something waiting in its field. */
+export async function isShoppingUnfinished(db: UserDb, listId: string): Promise<boolean> {
+  const list = await db.shoppingLists.get(listId);
+  if (list?.deleted) return false;
+  const waits = [draftKey(listId), draftChangeKey(listId), shoppingDraftPhotosKey(listId)];
+  const draft = await readShoppingDraft(db, listId);
+  if (!list && !draft?.isNew) return false;
+  const [text, ...others] = await db.kv.bulkGet(waits);
+  if ((text?.value as ShoppingDraft | undefined)?.text || others.some((o) => o !== undefined)) return true;
+  return allEntries(buildShoppingList(listId, await recordsOf(db, listId))).some((e) => e.doneAt === null);
+}
+
 /** What the field of a list begins with. */
 export interface ShoppingFieldStart {
   /** The text of new entries. */

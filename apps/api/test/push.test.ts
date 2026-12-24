@@ -206,7 +206,7 @@ describe('sending reminders', () => {
     });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.target.endpoint).toBe(sub('a-phone').endpoint);
-    expect(JSON.parse(sent[0]!.payload)).toMatchObject({ title: 'Fleisch-Teufel', url: '/' });
+    expect(JSON.parse(sent[0]!.payload)).toMatchObject({ title: 'Fleisch-Teufel', url: '/?reminder=1' });
     expect(sent[0]!.payload).toBe(REMINDER_PAYLOAD);
     expect(await sendReminders(ctx.db, sender, at('22:00', '2026-10-20'))).toEqual({
       sent: 0,

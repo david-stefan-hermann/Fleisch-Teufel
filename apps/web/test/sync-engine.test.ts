@@ -259,3 +259,38 @@ describe('SyncEngine: no repeated uploads', () => {
     expect(all()).toHaveLength(sent);
   });
 });
+
+describe('SyncEngine.refresh', () => {
+  it('runs only when the last run began long enough ago, a failed one too, and never after a 401', async () => {
+    let answer: Response | undefined;
+    const db = new UserDb(`sync-${uuidv7()}`);
+    let pulls = 0;
+    const engine = new SyncEngine(db, {
+      fetch: async () => {
+        pulls++;
+        return (
+          answer ??
+          Response.json({ changes: [], cursor: 0, hasMore: false, epoch: 'e', serverTime: Date.now() })
+        );
+      },
+    });
+    engines.push(engine);
+    engine.refresh(60_000);
+    await vi.waitFor(() => expect(engine.getState().lastSyncAt).not.toBeNull(), WAIT);
+    engine.refresh(60_000);
+    await quiet();
+    expect(pulls).toBe(1);
+    answer = new Response(null, { status: 500 });
+    engine.refresh(0);
+    await vi.waitFor(() => expect(engine.getState().status).toBe('error'), WAIT);
+    engine.refresh(60_000);
+    await quiet();
+    expect(pulls).toBe(2);
+    answer = new Response(null, { status: 401 });
+    engine.refresh(0);
+    await vi.waitFor(() => expect(engine.getState().status).toBe('unauthorized'), WAIT);
+    engine.refresh(0);
+    await quiet();
+    expect(pulls).toBe(3);
+  });
+});

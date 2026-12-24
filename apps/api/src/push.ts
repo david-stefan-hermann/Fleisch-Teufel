@@ -121,7 +121,8 @@ export const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 export const REMINDER_PAYLOAD = JSON.stringify({
   title: 'Fleisch-Teufel',
   body: 'Heute noch nichts eingetragen. Ein Foto oder zwei Wörter reichen.',
-  url: '/',
+  // Not the address the app itself starts at: that may lead back into an open shopping list (`resumeList.ts`).
+  url: '/?reminder=1',
   tag: 'reminder',
 });
 

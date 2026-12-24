@@ -33,6 +33,7 @@ import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
 import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useUnfolded } from '@/hooks/useUnfolded';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { today } from '@/lib/day';
 import { fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -55,6 +56,7 @@ import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
 import { changeProps, useEntryField } from './useEntryField';
 import { useLeaveShoppingList, useShoppingList, type OpenShoppingList } from './useShoppingList';
+import { useOpenList } from './useOpenList';
 import { useSuggestions } from './useSuggestions';
 import { useShoppingUndo } from './useShoppingUndo';
 import { useWaitingPhotos } from './useWaitingPhotos';
@@ -98,6 +100,8 @@ function ListView({
     end: endPicking,
     toggle: pick,
   } = useSelection();
+  useOpenList(listId);
+  const stayAwake = useWakeLock();
   const waiting = useWaitingPhotos(listId);
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -321,6 +325,7 @@ function ListView({
                 label: untick ? 'Haken entfernen' : 'Abhaken',
                 onSelect: () => {
                   endSelection();
+                  stayAwake();
                   void tickEntries(db, listId, selected, !untick);
                 },
               }}
@@ -395,6 +400,7 @@ function ListView({
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}
+        onTick={stayAwake}
         selecting={selecting}
         chosen={chosen}
         onSelect={start}

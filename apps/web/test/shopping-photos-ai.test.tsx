@@ -26,7 +26,8 @@ import { lastUndo, takeBack } from './shoppingUndo';
 let db: UserDb;
 let listId: string;
 const route = vi.hoisted(() => ({ params: {} as Record<string, string>, navigate: vi.fn() }));
-vi.mock('@/app/session', () => ({ useDb: () => db }));
+const sync = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('@/app/session', () => ({ useDb: () => db, useSession: () => ({ db, sync }) }));
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,

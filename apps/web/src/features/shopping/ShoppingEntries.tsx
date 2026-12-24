@@ -43,6 +43,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onEdit,
   onForget,
   onFinish,
+  onTick,
   selecting,
   chosen,
   onSelect,
@@ -67,6 +68,8 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onEdit: Field['open'];
   onForget: Field['forget'];
   onFinish: Field['finish'];
+  /** An entry was ticked, or a tick taken back. */
+  onTick: () => void;
   selecting: boolean;
   chosen: ReadonlySet<string>;
   onSelect: () => void;
@@ -164,7 +167,10 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             sortKey={sortable ? id : undefined}
             text={text}
             done={e.doneAt !== null}
-            onDone={(done) => void tickEntries(db, listId, [e], done)}
+            onDone={(done) => {
+              onTick();
+              void tickEntries(db, listId, [e], done);
+            }}
             onEdit={() => onEdit('entry', id, text)}
             editing={editing === id}
             resting={picking}

@@ -37,6 +37,7 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 - Needs `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` on the server (`pnpm --filter @ft/api push:keys`). On iOS only as an
   installed app.
 - Signing out removes the device's subscription. `apps/web/src/sw.ts` shows the notification and opens the diary on
-  tap.
+  tap, by an address of its own (`/?reminder=1`): the one the app starts at may lead back into an open shopping list
+  ([`shopping.md`](shopping.md)).
 - Endpoints only of known push services (`knownPushEndpoint`, else 400 `push_endpoint`). 404/410 drop a subscription
   at once; other errors retry each minute and drop it after a week without success (`failingSince`).

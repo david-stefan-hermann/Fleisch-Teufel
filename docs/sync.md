@@ -309,7 +309,7 @@ LWW anwenden, Cursor speichern, bis hasMore = false
 ## Auslöser
 
 App-Start, App wird sichtbar **oder unsichtbar** (iOS: beim Wegwischen wird sofort hochgeladen),
-`online`-Event, 0,8 s nach lokalen Änderungen, alle 5 Minuten im Vordergrund und manuell. iOS kennt
+`online`-Event, 0,8 s nach lokalen Änderungen, alle 5 Minuten im Vordergrund und manuell; dazu beim Öffnen einer Einkaufsliste und danach höchstens einmal in der Minute, solange sie sichtbar ist (`refresh`). iOS kennt
 kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
 Eine lokale Änderung erkennt die `SyncEngine` daran, dass die Outbox wächst. Was während eines Laufs geschrieben

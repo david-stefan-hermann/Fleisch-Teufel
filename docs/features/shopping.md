@@ -25,6 +25,14 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - The head of a closed group shows how many entries are still open, no number when none is.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
+- While a list is open (`useOpenList`) it is fetched as it opens and then once a minute at most, runs for any other reason counted
+  (`SyncEngine.refresh`). Outside the lists nothing asks more often.
+- The screen stays on (`useWakeLock`): three minutes from opening the list, from every tick, every scroll and every return to the app.
+  Never from a mere touch, it would stay on in a pocket. Needs https; iOS 18.4 in the installed app.
+- A cold start of the installed app leads back into the list that was open (`lib/resumeList.ts`, `app/useResumeList.ts`,
+  `localStorage` `ft.shopping.open`), when it was in front within the last hour and something is left on it: an open entry or something
+  in its field. Back leads to the overview. Leaving the list ends it, whichever way. The reminder opens `/?reminder=1`, never the
+  address the app starts at.
 - No toasts on the overview and the lists, they were in the way. `actions.ts` keeps every write with its undo
   (`remember`), ticks and new entries too, so "the last" is always the last. Below, "undo" means this.
 
