@@ -48,7 +48,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - Every send that worked closes the keyboard: new entries, photos, a changed entry, a group or list name, a new group
   (`EntryComposer`'s `sent`). A send that does nothing (empty) or fails keeps field, text and keyboard (a failed change
   stays in the field). Right after, the arrow ignores a second tap, `send` and `finish` run only once at a time, and while
-  the footer moves away no click gets through for a moment (`closeKeyboardAfterSend`). The X (cancel) is no send: the
+  the footer moves away no click at the place of the sending tap gets through for a moment (`closeKeyboardAfterSend`). The X (cancel) is no send: the
   keyboard is as it was before the change.
 - The text of a new entry is the draft in `kv`; it waits while something is changed and comes back afterwards, with the
   waiting photos.

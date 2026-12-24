@@ -72,6 +72,9 @@ const RoundButton = (props: ComponentProps<typeof Button>) => (
   <Button size="icon" className="mb-0.5 rounded-full" {...props} />
 );
 
+/** The longest a send may take after the tap that started it, to count as sent by that tap. */
+const SEND_MS = 3000;
+
 /** A finger that moved further is no tap. One that rested is: iOS itself does nothing then. */
 const TAP_PX = 10;
 
@@ -105,6 +108,8 @@ export function EntryComposer({
   const id = useId();
   const field = useRef<ComposerFieldHandle>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
+  /** Where and when a finger last lifted in the composer: a send it started can be told from the return key. */
+  const lifted = useRef<{ x: number; y: number; at: number } | null>(null);
 
   const focus = () => {
     expectKeyboard();
@@ -118,7 +123,10 @@ export function EntryComposer({
       if (isFocused()) closeKeyboard();
     },
     sent: () => {
-      if (isFocused()) closeKeyboardAfterSend();
+      if (!isFocused()) return;
+      const tap = lifted.current;
+      // The write that follows the tap may take a moment.
+      closeKeyboardAfterSend(tap && performance.now() - tap.at < SEND_MS ? tap : undefined);
     },
   }));
 
@@ -139,7 +147,11 @@ export function EntryComposer({
 
   return (
     // Everything beside the field, also the arrow that is disabled right after sending (it lets the press through).
-    <div className="min-w-0" onMouseDown={keepFocus}>
+    <div
+      className="min-w-0"
+      onMouseDown={keepFocus}
+      onPointerUpCapture={(e) => (lifted.current = { x: e.clientX, y: e.clientY, at: performance.now() })}
+    >
       <Label htmlFor={id} className="sr-only">
         {label}
       </Label>

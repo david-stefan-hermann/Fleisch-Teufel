@@ -209,19 +209,22 @@ export function closeKeyboard(): void {
   measure();
 }
 
-/** How long the page holds still for taps after a send closed the keyboard: the footer moves away meanwhile. */
+/** How long a second tap on the place of the first one is refused after a send closed the keyboard. */
 const HOLD_MS = 450;
+/** A second tap this close to the first one is the same place. */
+const SAME_PLACE_PX = 30;
 
 /**
- * Closes the keyboard after something was sent. The footer moves down with it, so a second tap on the arrow (or a
- * further one beside it) lands on what moves into its place: for a moment no click gets through. Without a keyboard
- * (nothing moves) nothing is held.
+ * Closes the keyboard after something was sent. The footer moves down with it, so a second tap on the arrow lands on what
+ * moves into its place: for a moment no click at the place `tap` of the sending finger gets through. Sent by the return
+ * key (no finger) or without a keyboard (nothing moves) nothing is held.
  */
-export function closeKeyboardAfterSend(): void {
+export function closeKeyboardAfterSend(tap?: { x: number; y: number }): void {
   const moves = written > 0 && isTyping();
   closeKeyboard();
-  if (!moves) return;
-  const swallow = (e: Event) => {
+  if (!moves || !tap) return;
+  const swallow = (e: MouseEvent) => {
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > SAME_PLACE_PX) return;
     e.stopImmediatePropagation();
     e.preventDefault();
   };
