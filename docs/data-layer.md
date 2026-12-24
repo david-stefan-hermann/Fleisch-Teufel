@@ -51,6 +51,9 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - **A table that names pictures of `photos`** must be known to both cleanups, `pruneLocalPhotos` (`db/photos.ts`) and
   `cleanupPhotos` (`apps/api/src/maintenance.ts`), in the same change: a picture nobody is known to name is deleted
   30 days after its upload, without a trace. Test both.
+- **Never read `photos` or `progressMedia` as a whole** in anything that runs after a sync or a change: the bytes are part of
+  the record. Use `primaryKeys()` / `uniqueKeys()` and `get` for the one you need; what has to look at more runs once a day
+  (`pruneDaily` in the sync engine).
 - **Never rebuild a stored record from form fields when saving.** A device with an older app version
   does not know fields a newer version added; a record rebuilt from its form sets them to `null` on the
   server (the upsert writes every column). Change fields with `patchRecord`, or save a form with
