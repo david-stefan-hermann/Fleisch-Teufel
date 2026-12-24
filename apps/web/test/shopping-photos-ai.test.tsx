@@ -131,7 +131,7 @@ describe('waiting photos', () => {
     fireEvent.click(screen.getByRole('button', { name: '„Milch“ ändern' }));
     expect(waitingXs()).toHaveLength(0);
     send();
-    expect(waitingXs()).toHaveLength(2);
+    await waitFor(() => expect(waitingXs()).toHaveLength(2));
     cleanup();
     await open();
     await waitFor(() => expect(waitingXs()).toHaveLength(2));

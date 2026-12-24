@@ -172,7 +172,8 @@ describe('the field of a shopping list', () => {
     edit('Milch');
     type('  ');
     send();
-    expect(field().value).toBe('');
+    // The change is written (nothing), then the field is for new entries again.
+    await waitFor(() => expect(field().value).toBe(''));
     await expectShown(ALL);
     edit('Milch');
     type('Sahne');
@@ -429,7 +430,7 @@ describe('lists', () => {
     edit('Samstag');
     type('Sonntag');
     send();
-    expect(screen.getByRole('button', { name: 'Neue Liste' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Neue Liste' })).toBeTruthy();
     await screen.findByText('Sonntag');
     await undo('Liste umbenannt');
     await screen.findByText('Samstag');
