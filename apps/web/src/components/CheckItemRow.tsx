@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 /**
  * An entry that is ticked off (a shopping list): an `ItemRow` with the whole text, a round check at its end on the
  * end line, the pencil (`EditButton`) one column left of it and, with `leading`, a control of its own before the text (its
- * photo). The circle ticks off (then a tick on red, the text grey and crossed out), the square `Checkbox` of `select` only chooses: while selecting circle and pencil are
+ * photo). The circle ticks off (then a tick on red, the text grey and crossed out, its photos grey through `data-done`), the square `Checkbox` of `select` only chooses: while selecting circle and pencil are
  * gone. The text keeps its width, so no row changes its height and slips away under the finger that rests on it. The pencil (`onEdit`) brings the text into the page's `EntryComposer`, a tap on the text does nothing;
  * `editing` marks the row meanwhile like a chosen one. While the photos of the entries are chosen the rows are
  * `resting`: neither pencil nor circle. Put rows into an `ItemList onPage lines="all"`.
@@ -38,6 +38,7 @@ export function CheckItemRow({
   return (
     <ItemRow
       onPage
+      data-done={done ? '' : undefined}
       {...row}
       title={text}
       multiline

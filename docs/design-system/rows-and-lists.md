@@ -81,7 +81,7 @@ the last part
 ### An entry that is ticked off (a shopping list)
 
 `CheckItemRow` (`components/CheckItemRow.tsx`, on `ItemRow`): the whole `text` (it wraps), a round check on the end
-line (`done`, `onDone`; done a tick on a ground in `primary`, the text grey and crossed out, `ItemRow struck`), left of it the pencil (`onEdit`, `EditButton`) that
+line (`done`, `onDone`; done a tick on a ground in `primary`, the text grey and crossed out, `ItemRow struck`, its photos grey too), left of it the pencil (`onEdit`, `EditButton`) that
 brings the text into the `EntryComposer`; `editing` marks the row
 meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,

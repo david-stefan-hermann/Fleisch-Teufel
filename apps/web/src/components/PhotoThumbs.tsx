@@ -8,6 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { closeKeyboard } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
+/** The photos of a ticked entry (`CheckItemRow data-done`) are grey like its text; the big view keeps their colours. */
+const doneClass = 'in-data-done:opacity-60 in-data-done:grayscale';
+
 /**
  * The first photo of an entry before its text (`CheckItemRow leading`), as a saved meal shows its own, with their number
  * from two on; a tap unfolds `PhotoThumbs` under the entry.
@@ -38,14 +41,16 @@ export function PhotoThumbsToggle({
       // The number stands on the picture's corner and past it.
       className="overflow-visible"
     >
-      <SavedPicture
-        kind="shopping"
-        photoId={first.photoId}
-        blob={first.blob}
-        blobKey={first.key}
-        count={photos.length}
-        alt=""
-      />
+      <span className={cn('block', doneClass)}>
+        <SavedPicture
+          kind="shopping"
+          photoId={first.photoId}
+          blob={first.blob}
+          blobKey={first.key}
+          count={photos.length}
+          alt=""
+        />
+      </span>
     </PhotoButton>
   );
 }
@@ -148,7 +153,7 @@ function Thumb({
             ? { blob: photo.blob, blobKey: photo.key }
             : { photoId: photo.photoId })}
           alt=""
-          className="size-12"
+          className={cn('size-12', doneClass)}
         />
       </PhotoButton>
       {/* The square of a selection, at the corner where it covers least of the picture: the photo's button says it. */}

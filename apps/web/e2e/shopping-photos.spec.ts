@@ -246,6 +246,58 @@ test('eight large photos and a broken file: the page stays usable', async ({ pag
   expect(Math.max(...sizes)).toBeLessThan(400_000);
 });
 
+for (const colorScheme of ['dark', 'light'] as const)
+  test(`the photos of a ticked entry are grey, the big one keeps its colours (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await register(page);
+    await newList(page, ['Milch']);
+    await pick(page, await pictures(page, 2));
+    await field(page).fill('Käse');
+    await send(page);
+    await expect(picture(page, 'Käse')).toHaveText('2');
+    await picture(page, 'Käse').tap();
+    await expect(thumb(page, 'Käse', 2)).toBeVisible();
+    /** The looks of the picture in the row, of its number and of the photos under it. */
+    const looks = () =>
+      row(page, 'Käse').evaluate((el) =>
+        [...el.querySelectorAll('img, [role=img]')].map((img) => {
+          let [grey, opacity] = [false, 1];
+          for (let e: Element | null = img; e && e !== el; e = e.parentElement) {
+            const s = getComputedStyle(e);
+            grey ||= s.filter === 'grayscale(1)';
+            opacity *= Number(s.opacity);
+          }
+          return `${grey} ${opacity}`;
+        }),
+      );
+    await expect.poll(looks).toEqual(Array(4).fill('false 1'));
+    await page.getByRole('checkbox', { name: '„Käse“ erledigt' }).tap();
+    await expect.poll(looks).toEqual(Array(4).fill('true 0.6'));
+    await shot(page, `ticked-${colorScheme}`);
+    await thumb(page, 'Käse', 1).tap();
+    const big = page.getByRole('dialog').getByRole('img').first();
+    await expect(big).toBeVisible();
+    expect(
+      await big.evaluate((el) => {
+        for (let e: Element | null = el; e; e = e.parentElement)
+          if (getComputedStyle(e).filter.includes('grayscale')) return 'grey';
+        return 'colour';
+      }),
+    ).toBe('colour');
+    await page.keyboard.press('Escape');
+    // Also under "Erledigt".
+    await choose(page, 'Aktionen für die Liste', 'Abgehakte ausblenden');
+    const done = page.getByRole('button', { name: /^Erledigt/ });
+    if ((await done.getAttribute('aria-expanded')) === 'false') await done.tap();
+    await expect(row(page, 'Käse')).toBeVisible();
+    expect(new Set(await looks())).toEqual(new Set(['true 0.6']));
+    await shot(page, `hidden-${colorScheme}`);
+    await page.getByRole('checkbox', { name: '„Käse“ erledigt' }).tap();
+    await expect.poll(async () => new Set(await looks())).toEqual(new Set(['false 1']));
+  });
+
 test('the keyboard with waiting photos: head and field stand', async ({ page }) => {
   await fakeKeyboard(page);
   await register(page);
