@@ -51,6 +51,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
               const date = (loc.search as { date?: unknown }).date;
               return loc.pathname === '/' && typeof date === 'string' ? (date as ISODate) : today();
             },
+            shownListId: () =>
+              router.state.matches
+                .flatMap(({ params }) => ('listId' in params ? [params.listId] : []))
+                .at(-1),
             openPhoto: (search) => void router.navigate({ to: '/photo', search }),
           })
         : null,

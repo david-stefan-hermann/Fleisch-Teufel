@@ -213,12 +213,14 @@ export function assistantRoutes(deps: Deps) {
         transcript = t.text;
         usage = add(usage, t.usage);
       }
+      // The shopping lists are only for the tools of this turn: the history does not keep them.
+      const { shopping: _lists, ...kept } = context;
       await db
         .insert(assistantTurns)
-        .values({ userId: user.id, id: requestId, source, transcript, context })
+        .values({ userId: user.id, id: requestId, source, transcript, context: kept })
         .onConflictDoUpdate({
           target: [assistantTurns.userId, assistantTurns.id],
-          set: { transcript, context, status: 'pending', error: null },
+          set: { transcript, context: kept, status: 'pending', error: null },
         });
 
       const finish = async (result: AssistantTurnResult) => {

@@ -224,6 +224,8 @@ export interface AssistantTurn {
   text?: string;
   /** The day the diary showed when the person spoke. */
   shownDate: string;
+  /** The shopping list that was on screen when the person spoke. */
+  shownListId?: string;
   status: 'waiting' | 'sending' | 'asking' | 'done' | 'failed' | 'discarded';
   /** Sent later than spoken (it waited for a connection): no open microphone, the camera asks first. */
   late?: boolean;

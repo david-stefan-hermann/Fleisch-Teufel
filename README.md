@@ -63,6 +63,8 @@ tools/bls-import  BLS-4.0-XLSX → JSON (voll für den Server, kompakt für die 
   Eintrag mehr verwendet, gelöscht; Etikettenfotos werden nicht gespeichert. Zu jeder Analyse speichert der
   Server Tokenverbrauch, Kosten und das Ergebnis (erkannte Lebensmittel bzw. abgelesene Werte, für das
   KI-Budget und die Genauigkeitsauswertung).
+  Sätze an den Assistenten gehen mit dem Tagebuch der gezeigten Tage an Anthropic, Einkaufslisten nur, wenn
+  der Satz sie braucht (abhaken, vorlesen); der Server speichert sie nicht mit dem Satz.
 
 ## Datenquellen & Lizenzen
 
