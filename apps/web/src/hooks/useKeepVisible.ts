@@ -1,16 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { scrollIntoBody } from '@/hooks/useVisualViewport';
 import { onKeyboardMove } from '@/lib/keyboard';
-import { pageShell } from '@/lib/pageShell';
+import { fitPageShell, pageShell } from '@/lib/pageShell';
 
 /**
  * Scrolls the page just as far as the row needs to stand whole between the page's head and its footer.
  */
 function show(shell: HTMLElement, key: string) {
   const row = shell.querySelector(`[data-entry="${CSS.escape(key)}"]`);
-  const head = shell.querySelector('[data-page-head]');
-  const foot = shell.querySelector('[data-page-footer]');
+  const head = document.querySelector('[data-page-head]');
+  const foot = document.querySelector('[data-page-footer]');
   if (!row || !head || !foot) return;
+  fitPageShell(shell);
   const box = row.getBoundingClientRect();
   const top = head.getBoundingClientRect().bottom;
   const bottom = foot.getBoundingClientRect().top;

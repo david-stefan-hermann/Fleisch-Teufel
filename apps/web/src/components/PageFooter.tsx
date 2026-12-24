@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils';
  * `followKeyboard` (through `Page`): the page's box ends at the keyboard while one is open (`PageShell`), then the footer
  * goes without the room for the home indicator the keyboard covers: only 4 px stay
  * under it (the bar iOS lays over the keyboard brings its own space), and `PageShell` goes on with the same ground
- * (`FOOT_GROUND`) behind that bar. Its line lies on the last line of the list above it
- * (`-mt-px`), so the two never show as a double one. While the whole page fits nothing scrolls behind the footer and it
+ * (`FOOT_GROUND`) behind that bar. It stands over the box the list scrolls in, its line on the last line of the list
+ * (`fitPageShell`), so the two never show as a double one. While the whole page fits nothing scrolls behind the footer and it
  * draws no line: a list may end a few pixels above it.
  */
 export function PageFooter({
@@ -26,8 +26,8 @@ export function PageFooter({
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
-    const page = el?.parentElement;
-    const box = el?.closest(PAGE_SHELL);
+    const box = el?.parentElement?.querySelector(PAGE_SHELL);
+    const page = box?.firstElementChild;
     if (!followKeyboard || !el || !page || !box || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       el.toggleAttribute('data-page-fits', box.scrollHeight <= box.clientHeight + 1);
@@ -44,11 +44,11 @@ export function PageFooter({
       ref={bar}
       data-page-footer
       className={cn(
-        'sticky bottom-0 z-20 border-t border-border/70 pt-3',
+        'z-20 border-t border-border/70 pt-3',
         FOOT_GROUND,
         followKeyboard
-          ? '-mt-px data-page-fits:border-transparent data-page-fits:bg-clip-padding pb-[max(0.25rem,calc(var(--safe-bottom)+0.75rem-var(--kb-height,0px)))] in-data-keyboard-shrinks:pb-1'
-          : 'pb-[calc(var(--safe-bottom)+0.75rem)]',
+          ? 'absolute inset-x-0 bottom-0 data-page-fits:border-transparent data-page-fits:bg-clip-padding pb-[var(--foot-pad)]'
+          : 'sticky bottom-0 pb-[calc(var(--safe-bottom)+0.75rem)]',
       )}
     >
       <div className={cn('mx-auto grid w-full max-w-xl gap-2 px-4', className)}>{children}</div>

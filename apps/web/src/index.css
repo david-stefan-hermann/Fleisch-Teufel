@@ -314,7 +314,7 @@
   /* A page that scrolls in a box of its own (`components/PageShell.tsx`): the app is as high as what the keyboard
      leaves (`lib/keyboard.ts`), a banner above the page keeps its height. Not positioned: a stacking context here
      would put the toasts under the dialogs. */
-  #root:has(> [data-page-shell]) {
+  #root:has(> [data-page-box]) {
     display: flex;
     flex-direction: column;
     height: calc(100dvh - var(--kb-height, 0px));

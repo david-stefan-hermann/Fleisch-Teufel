@@ -198,6 +198,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
       onBack={back}
       withTabBar={false}
       followKeyboard
+      rubberBand
       actions={
         selecting ? (
           !naming && (

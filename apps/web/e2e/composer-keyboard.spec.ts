@@ -546,7 +546,7 @@ test('nothing on the page can be marked but the text in the field, and a selecti
       return s.webkitUserSelect || s.userSelect;
     };
     const out: string[] = [];
-    for (const el of document.querySelectorAll('[data-page-shell], [data-page-shell] *'))
+    for (const el of document.querySelectorAll('[data-page-box], [data-page-box] *'))
       if (!el.matches('[data-composer-field]') && style(el) !== 'none') out.push(el.outerHTML.slice(0, 80));
     return { out, field: style(document.querySelector('[data-composer-field]')!) };
   });

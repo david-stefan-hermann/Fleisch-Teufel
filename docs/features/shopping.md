@@ -79,6 +79,7 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - The row shows the first photo; a tap unfolds all, for this visit, and folds those of another
   entry (`useUnfolded`). Big: `PhotoViewerOverlay`, only to look at. Photos are deleted
   by choosing them: "Fotos auswählen" in the ⋯ of the list (it unfolds all of them meanwhile) or by holding a photo.
+- The photos of a ticked entry are grey like its text, in place and under "Erledigt"; big they keep their colours.
 - Choosing photos ("Fotos auswählen" or a press) and choosing entries exclude each other; the rows rest meanwhile. Only
   entries in their place take photos, dragged or through "Verschieben"; from "Erledigt" they go only through the dialog.
 

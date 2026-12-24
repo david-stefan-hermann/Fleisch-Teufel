@@ -70,6 +70,8 @@ What the app does about it:
 
 - A page with a field at its foot (`Page followKeyboard`) scrolls inside `PageShell`, never the document. `#root` is as high as
   what the keyboard leaves (`--kb-height`, `index.css`).
+- Head and footer stand over that box, not in it, so nothing in it can carry them along. `fitPageShell` leaves their room at its
+  top and bottom; what the footer gives up for the keyboard follows in CSS on both sides (`--foot-pad`).
 - `EntryComposer` answers the tap that opens the keyboard itself: `expectKeyboard()` makes the room first, with the height the
   keyboard had last time on this device (`localStorage` `ft.keyboard.upright` / `.side`), then the field gets the focus
   without scrolling. What `visualViewport` reports corrects it; without a report (a connected keyboard) the room goes after
@@ -102,7 +104,10 @@ What the app does about it:
 - No scrollbars: one rule in the base layer of `index.css` hides the bar of every scrolling box, the page included
   (`test/scrollbars.test.ts`, `e2e/desktop-scrollbars.spec.ts`); touch, wheel and keys scroll as before.
 - `overscroll-behavior: none` on `html` (the viewport reads it from the root only) and `body`: the page never
-  rubber-bands; scrolling layers inside take `overscroll-contain` (`DialogBody`, `FullscreenOverlay`, the side panel
+  rubber-bands. The one exception is the page of a shopping list (`Page followKeyboard rubberBand`, not the overview): iOS itself
+  lets the list give way beyond its ends, a short one too (its box has one pixel to scroll), and `overscroll-contain` keeps it
+  from the page; head, footer, pattern and assistant stand still. Never a scripted bounce, never a `sticky` bar in that box (it
+  would swing along). Scrolling layers inside take `overscroll-contain` (`DialogBody`, `FullscreenOverlay`, the side panel
   of the big photo view), sideways strips `overscroll-x-contain` (`SuggestionRow`, `PhotoStrip`, the photo strips of
   `/progress` and the big photo view). `e2e/overscroll.spec.ts` (both engines, 390 x 844 with the iPhone's safe
   areas) checks that short pages do not scroll, `html` has `overscroll-behavior: none` and an open dialog has no

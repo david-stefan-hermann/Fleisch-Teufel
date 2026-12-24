@@ -30,7 +30,8 @@ the footer without a gap; while the whole page fits on the screen the footer dra
 the last line of the list. While the field is typed into the footer keeps only 4 px under it, and its ground (`FOOT_GROUND`)
 goes on below the page, behind the see-through bar iOS lays over the keyboard. The first block, rows or a group's head,
 starts at the head's line. What scrolls or measures such a page takes `pageShell()` (`lib/pageShell.ts`), never `window`
-(`e2e/composer-keyboard.spec.ts`, `e2e/keyboard.ts` plays the keyboard)
+(`e2e/composer-keyboard.spec.ts`, `e2e/keyboard.ts` plays the keyboard).
+`rubberBand` lets the list give way beyond its ends as iOS does it: only the page of a shopping list has it (`docs/features/app-shell.md`)
 
 ### A card
 

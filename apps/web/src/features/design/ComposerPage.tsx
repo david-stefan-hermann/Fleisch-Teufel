@@ -363,6 +363,7 @@ export function ComposerPage() {
       onBack={back}
       withTabBar={false}
       followKeyboard
+      rubberBand
       actions={
         selection.active ? (
           !naming && (
