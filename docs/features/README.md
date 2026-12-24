@@ -20,6 +20,7 @@ Paths in these files are relative to `apps/web/src` unless they start with `apps
 | [`trainings.md`](trainings.md)                       | Sports, saved trainings, the training card                                                                |
 | [`shopping.md`](shopping.md)                         | Shopping lists: pages, the entry field, selection, data, order, photos, trash                             |
 | [`shopping-api.md`](shopping-api.md)                 | Shopping lists for other programs: accesses, routes, examples                                             |
+| [`shopping-mcp.md`](shopping-mcp.md)                 | Shopping lists in Claude: connecting, tools, rules of the MCP server                                      |
 | [`steps.md`](steps.md)                               | Steps from Apple Health and Health Connect                                                                |
 | [`weight-and-energy.md`](weight-and-energy.md)       | Goals, need calculation, expenditure from own data                                                        |
 | [`forecasts.md`](forecasts.md)                       | The weight model and the forecast chart                                                                   |

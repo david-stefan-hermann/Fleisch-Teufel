@@ -9,7 +9,8 @@ import {
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiTokens, shoppingItems } from '../src/db/schema.js';
-import { API_REQUESTS_PER_HOUR, MAX_API_LIST_ENTRIES } from '../src/routes/shopping.js';
+import { API_REQUESTS_PER_HOUR } from '../src/shopping/access.js';
+import { MAX_API_LIST_ENTRIES } from '../src/shopping/service.js';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
 let ctx: TestCtx;

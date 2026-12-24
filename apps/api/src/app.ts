@@ -12,12 +12,14 @@ import { aiRoutes } from './routes/ai.js';
 import { assistantRoutes } from './routes/assistant.js';
 import { authRoutes, registrationOpen } from './routes/auth.js';
 import { foodRoutes } from './routes/foods.js';
+import { mcpRoutes } from './routes/mcp.js';
 import { photoRoutes } from './routes/photos.js';
 import { progressMediaRoutes } from './routes/progressMedia.js';
 import { pushRoutes } from './routes/push.js';
 import { shoppingRoutes } from './routes/shopping.js';
 import { stepsRoutes } from './routes/steps.js';
 import { syncRoutes } from './routes/sync.js';
+import { createShoppingAccess } from './shopping/access.js';
 import type { AppEnv, Deps } from './types.js';
 
 export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
@@ -122,8 +124,12 @@ export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
   app.route('/api/progress-media', progressMediaRoutes(deps));
   app.route('/api/push', pushRoutes(deps));
   app.route('/api/steps', stepsRoutes(deps));
-  app.route('/api/shopping', shoppingRoutes(deps));
+  const shoppingAccess = createShoppingAccess(deps.db);
+  app.route('/api/shopping', shoppingRoutes(deps, shoppingAccess));
+  app.route('/api/mcp', mcpRoutes(deps, shoppingAccess));
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
+  // MCP clients look here for a sign-in this server does not have; the page of the app would confuse them.
+  app.all('/.well-known/*', (c) => c.json({ error: 'not_found' }, 404));
 
   const dist = opts.webDist;
   if (dist && existsSync(join(dist, 'index.html'))) {
