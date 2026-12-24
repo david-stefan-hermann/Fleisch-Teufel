@@ -20,3 +20,12 @@ export async function openMealNameMenu(page: Page, name: string, scope: Page | L
   await (touch ? button.tap() : button.click());
   await expect(page.getByRole('menu')).toBeVisible();
 }
+
+/**
+ * Waits until the page of a diary meal is drawn. The address changes first: until the page has loaded, the diary
+ * with rows and buttons of the same names still shows, and what is measured or tapped then is gone a moment later.
+ */
+export async function expectMealPage(page: Page) {
+  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mahlzeit', exact: true })).toBeVisible();
+}

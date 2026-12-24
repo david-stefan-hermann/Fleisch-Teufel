@@ -3,6 +3,7 @@ import { appDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
 import { pageTitle, rename, shownName } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
+import { expectMealPage } from './mealName';
 
 /** Registers a fresh account and leaves the onboarding (lands on the diary). */
 async function register(page: Page) {
@@ -21,7 +22,7 @@ async function register(page: Page) {
 async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await page.goto('/');
   await page.getByRole('link', { name: new RegExp(`^${mealName}`) }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Meal speichern' });

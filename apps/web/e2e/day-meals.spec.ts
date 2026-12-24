@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { addFoodTo, menuItems, pasteInto } from './headMenu';
-import { mealHeadLink, openMealNameMenu } from './mealName';
+import { expectMealPage, mealHeadLink, openMealNameMenu } from './mealName';
 
 const MINUTE = 60_000;
 
@@ -235,6 +235,7 @@ test('deleting a meal takes its entries, undo brings it back with name and time'
   // On the meal's own page deleting ends on the diary.
   await page.getByRole('link', { name: 'Mittagessen, 500 kcal' }).click();
   await expect(page).toHaveURL(/\/diary-meal\?.*dm=/);
+  await expectMealPage(page);
   await page.getByRole('button', { name: 'Aktionen für Mittagessen' }).click();
   await page.getByRole('menuitem', { name: 'Mahlzeit löschen' }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
@@ -487,7 +488,7 @@ test('the last entry swiped away on the meal page leaves the page open, undo fil
   await openFoodPage(page);
   await logQuick(page, 'Haferbrei', 300);
   await page.getByRole('link', { name: 'Frühstück, 300 kcal' }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
 
   const entry = page.getByRole('link', { name: /^Haferbrei/ });
   const box = (await entry.boundingBox())!;
@@ -521,7 +522,7 @@ test('the name of a meal: picker, own names on a second device, settings', async
 
   // The head row beside the name (kcal and arrow) is the link: a tap opens the page of the meal.
   await page.getByRole('link', { name: 'Mittagessen, 300 kcal' }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await page.goBack();
 
   // A tap on the name opens the picker: the four names and "Eigener Name"; the current one is marked,

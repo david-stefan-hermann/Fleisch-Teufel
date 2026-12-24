@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pageMenuItems, pickFromPage } from './headMenu';
 import { nameTitle, rename, saveNamed, shownName } from './rename';
+import { expectMealPage } from './mealName';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -18,7 +19,7 @@ async function register(page: Page) {
 async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await page.goto('/');
   await page.getByRole('link', { name: new RegExp(`^${mealName}`) }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Meal speichern' });

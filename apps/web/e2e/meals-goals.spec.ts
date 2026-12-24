@@ -3,6 +3,7 @@ import { shiftDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pasteInto, pickFromHead, pickFromPage } from './headMenu';
 import { nameTitle, pageTitle, rename, shownName } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
+import { expectMealPage } from './mealName';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -55,7 +56,7 @@ async function swipeRight(page: Page, target: string | ReturnType<Page['getByTex
 async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await page.goto('/');
   await page.getByRole('link', { name: new RegExp(`^${mealName}`) }).click();
-  await expect(page).toHaveURL(/\/diary-meal\?/);
+  await expectMealPage(page);
   await page.getByRole('button', { name: `Aktionen für ${mealName}` }).click();
   await page.getByRole('menuitem', { name: 'Als Meal speichern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
