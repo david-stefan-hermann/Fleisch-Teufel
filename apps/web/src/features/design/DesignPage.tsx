@@ -1100,6 +1100,18 @@ export function DesignPage() {
             {chipHint || 'Noch kein Hinweis'}
           </p>
         </Piece>
+        <Piece
+          name="ActionChips · eine Zeile"
+          use="Vorschläge über dem Feld einer Liste, lange Texte gekürzt"
+        >
+          <ActionChips
+            oneLine
+            label="Vorschläge"
+            items={['Milch 3,5 %', 'Mineralwasser, still, der Sechserpack aus dem Angebot', 'Mandeln'].map(
+              (text) => ({ label: text, onClick: () => setChipHint(text) }),
+            )}
+          />
+        </Piece>
         <Piece name="ChoiceList · zwei" use="zwei Wege, einen Dialog abzuschließen">
           <ChoiceList
             label="Speichern als"

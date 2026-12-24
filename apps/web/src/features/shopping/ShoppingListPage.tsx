@@ -25,13 +25,15 @@ import {
   deleteDoneShoppingEntries,
   deleteShoppingLists,
   hideDoneShoppingEntries,
-  readShoppingDraft,
+  readShoppingField,
+  type ShoppingFieldStart,
 } from '@/db/shopping';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { useKeepVisible } from '@/hooks/useKeepVisible';
 import { useSelection } from '@/hooks/useSelection';
 import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useUnfolded } from '@/hooks/useUnfolded';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import { today } from '@/lib/day';
 import { setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { fmtShoppingEntries } from '@/lib/format';
@@ -55,6 +57,8 @@ import { ShoppingEntries } from './ShoppingEntries';
 import { sortableItems, sortWithAi } from './sortWithAi';
 import { changeProps, useEntryField } from './useEntryField';
 import { useLeaveShoppingList, useShoppingList, type OpenShoppingList } from './useShoppingList';
+import { useOpenList } from './useOpenList';
+import { useSuggestions } from './useSuggestions';
 import { useShoppingUndo } from './useShoppingUndo';
 import { useWaitingPhotos } from './useWaitingPhotos';
 
@@ -67,11 +71,11 @@ export function ShoppingListPage() {
   const db = useDb();
   useLeaveShoppingList(listId);
   const found = useShoppingList(listId);
-  const draft = useLiveQuery(async () => (await readShoppingDraft(db, listId))?.text ?? '', [db, listId]);
+  const start = useLiveQuery(() => readShoppingField(db, listId), [db, listId]);
   // Read from the device: nothing while it reads.
-  if (found === undefined || draft === undefined) return null;
+  if (found === undefined || start === undefined) return null;
   if (!found) return <NotFoundPage title="Einkaufsliste" what="Einkaufsliste nicht gefunden" />;
-  return <ListView key={listId} listId={listId} {...found} draft={draft} />;
+  return <ListView key={listId} listId={listId} {...found} waiting={start} />;
 }
 
 /**
@@ -80,7 +84,12 @@ export function ShoppingListPage() {
  * group. While selecting the field gives way to "Löschen" and "Abhaken", the ⋯ beside the X holds the other actions;
  * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`).
  */
-function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: string; draft: string }) {
+function ListView({
+  listId,
+  list,
+  view,
+  waiting: waitingText,
+}: OpenShoppingList & { listId: string; waiting: ShoppingFieldStart }) {
   const db = useDb();
   const router = useRouter();
   const navigate = useNavigate();
@@ -92,6 +101,8 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
     end: endPicking,
     toggle: pick,
   } = useSelection();
+  useOpenList(listId);
+  const stayAwake = useWakeLock();
   const waiting = useWaitingPhotos(listId);
   const library = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -113,8 +124,9 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   /** The one entry that holds all picked photos: no target for them. */
   const source = holders.length === 1 ? holders[0]!.item.id : null;
   const composer = useRef<EntryComposerHandle>(null);
-  const field = useEntryField({ composer, listId, start: draft, view });
+  const field = useEntryField({ composer, listId, start: waitingText, view });
   const { change, open, cancel, finish, setAdded } = field;
+  const suggest = useSuggestions(view, field.draft, waitingText.known);
   const naming = change?.kind === 'newGroup';
   const editing = change?.id ?? null;
   const addedIsPlaced = placed.some((e) => e.item.id === field.added);
@@ -141,7 +153,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   const ticked = [...tickedPlaced, ...view.hidden];
 
   async function newGroup(text: string) {
-    const made = await attempt(() => createShoppingGroup(db, listId, text, selectedIds));
+    const made = await attempt(listId, () => createShoppingGroup(db, listId, text, selectedIds));
     // Failed: the selection, the name and the keyboard stay.
     if (!made?.id) return;
     end();
@@ -155,19 +167,19 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
   async function removeDone() {
     offerShake();
     field.forget(ticked.map((e) => e.item.id));
-    const undo = await attempt(() => deleteDoneShoppingEntries(db, listId));
+    const undo = await attempt(listId, () => deleteDoneShoppingEntries(db, listId));
     remember(db, listId, `${fmtShoppingEntries(ticked.map((e) => e.item.text))} gelöscht`, undo);
   }
 
   async function hideDone() {
-    const undo = await attempt(() => hideDoneShoppingEntries(db, listId));
+    const undo = await attempt(listId, () => hideDoneShoppingEntries(db, listId));
     remember(db, listId, movedMessage(tickedPlaced, 'Erledigt'), undo);
   }
 
   async function removeList() {
     offerShake();
     cancel();
-    const undo = await attempt(() => deleteShoppingLists(db, [listId]));
+    const undo = await attempt(listId, () => deleteShoppingLists(db, [listId]));
     if (!undo) return;
     remember(db, ALL_LISTS, `„${name}“ gelöscht`, undo);
     goBackOr(router.history, 1, () => void navigate({ to: '/shopping', replace: true }));
@@ -184,8 +196,10 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
       onSelect: () => {
         if (only) endSelection();
         setSorting(true);
-        showProblem(null);
-        void attempt(() => sortWithAi(db, listId, only && new Set(only))).finally(() => setSorting(false));
+        showProblem(listId, null);
+        void attempt(listId, () => sortWithAi(db, listId, only && new Set(only))).finally(() =>
+          setSorting(false),
+        );
       },
     };
 
@@ -302,7 +316,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
       }
       footer={
         <>
-          <ProblemNote />
+          <ProblemNote scope={listId} />
           {selecting && !naming ? (
             <SelectionActions
               disabled={selected.length === 0}
@@ -314,6 +328,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                 label: untick ? 'Haken entfernen' : 'Abhaken',
                 onSelect: () => {
                   endSelection();
+                  stayAwake();
                   void tickEntries(db, listId, selected, !untick);
                 },
               }}
@@ -350,6 +365,7 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
                     onChange: field.onDraft,
                     onSubmit: () => void field.send(),
                     canSubmit: !waiting.reading && (field.draft.trim() !== '' || waiting.photos.length > 0),
+                    suggest,
                     // Unsent photos wait aside while something is changed.
                     photos: waiting.photos,
                     onRemovePhoto: waiting.remove,
@@ -381,12 +397,13 @@ function ListView({ listId, list, view, draft }: OpenShoppingList & { listId: st
       <ShoppingEntries
         listId={listId}
         view={view}
-        editing={editing}
+        editing={editing ?? field.twin}
         naming={naming}
-        made={addedIsGroup ? field.added : null}
+        made={addedIsPlaced || addedIsGroup ? field.added : null}
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}
+        onTick={stayAwake}
         selecting={selecting}
         chosen={chosen}
         onSelect={start}

@@ -506,9 +506,9 @@ test('the field is round and stands close to the keyboard, on a ground that goes
         '[data-keyboard-ground]',
       ].map(box);
       const style = (q: string) => getComputedStyle(document.querySelector(q)!);
-      const buttons = [...document.querySelectorAll('[data-page-footer] button')].map((b) =>
-        b.getBoundingClientRect(),
-      );
+      const buttons = [
+        ...document.querySelectorAll('[data-page-footer] button:not([data-suggestions] *)'),
+      ].map((b) => b.getBoundingClientRect());
       return {
         under: foot!.bottom - field!.bottom,
         gap: Math.abs(ground!.top - foot!.bottom),

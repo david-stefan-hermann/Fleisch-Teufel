@@ -43,6 +43,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   onEdit,
   onForget,
   onFinish,
+  onTick,
   selecting,
   chosen,
   onSelect,
@@ -58,15 +59,17 @@ export const ShoppingEntries = memo(function ShoppingEntries({
 }: {
   listId: string;
   view: ShoppingListView;
-  /** The entry or group in the field. */
+  /** The entry or group in the field, or the entry a line in it is the same as. */
   editing: string | null;
   /** The chosen entries wait for the name of their group: nothing is dragged. */
   naming: boolean;
-  /** The group made last, while it is shown: it stands open. */
+  /** The entry or group made or shown last, while it is there: its group stands open. */
   made: string | null;
   onEdit: Field['open'];
   onForget: Field['forget'];
   onFinish: Field['finish'];
+  /** An entry was ticked, or a tick taken back. */
+  onTick: () => void;
   selecting: boolean;
   chosen: ReadonlySet<string>;
   onSelect: () => void;
@@ -119,7 +122,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
   }, [view, closed]);
 
   async function move({ order, moved, head }: SortDrop) {
-    const undo = await attempt(() => moveShoppingRows(db, listId, order, moved));
+    const undo = await attempt(listId, () => moveShoppingRows(db, listId, order, moved));
     if (moved.length > 1) onEndSelection();
     const rows = moved.flatMap((key) => entries.get(key) ?? []);
     const group = head === null ? undefined : groups.get(head);
@@ -130,7 +133,7 @@ export const ShoppingEntries = memo(function ShoppingEntries({
 
   async function dissolve(group: ShoppingGroup) {
     onForget([group.id]);
-    const undo = await attempt(() => dissolveShoppingGroup(db, group.id));
+    const undo = await attempt(listId, () => dissolveShoppingGroup(db, group.id));
     remember(db, listId, `„${group.name}“ aufgelöst`, undo);
   }
 
@@ -164,7 +167,10 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             sortKey={sortable ? id : undefined}
             text={text}
             done={e.doneAt !== null}
-            onDone={(done) => void tickEntries(db, listId, [e], done)}
+            onDone={(done) => {
+              onTick();
+              void tickEntries(db, listId, [e], done);
+            }}
             onEdit={() => onEdit('entry', id, text)}
             editing={editing === id}
             resting={picking}
@@ -251,13 +257,15 @@ export const ShoppingEntries = memo(function ShoppingEntries({
             if (!group) return <div key="none">{rows(own, 'Ohne Gruppe', true)}</div>;
             const { id, name } = group;
             const isClosed = closed.has(id);
+            // What is left to get, as with a list in the overview; nothing: no number.
+            const left = own.filter((e) => e.doneAt === null).length;
             return (
               <Collapsible key={id} open={!isClosed} onOpenChange={(open) => setOpen(id, open)}>
                 <SortableHead id={shoppingGroupKey(id)} name={name} closed={isClosed}>
                   <SectionToggle
                     onPage
                     data-entry={id}
-                    count={isClosed ? own.length : undefined}
+                    count={isClosed && left > 0 ? left : undefined}
                     editing={editing === id}
                     action={
                       selecting ? (

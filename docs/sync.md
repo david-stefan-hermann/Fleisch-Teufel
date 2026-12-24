@@ -236,7 +236,8 @@ ohne Marke; solange es einen gibt, liest `livingItems` alle, und nach dem nächs
 
 **Ältere App-Versionen** überspringen die Tabellen („App-Update nötig“) und holen sie nach dem Update nach. Nur auf dem
 Gerät liegt, was im Feld einer Liste wartet: `kv` `shoppingDraft:<listId>` (Text; `isNew`, solange die Liste noch keinen
-Datensatz hat) und `shoppingDraftPhotos:<listId>` (Bytes, `apps/web/src/db/draftPhotos.ts`).
+Datensatz hat), `shoppingDraftChange:<listId>` (eine angefangene Änderung und der Text, mit dem sie begann) und `shoppingDraftPhotos:<listId>` (Bytes, `apps/web/src/db/draftPhotos.ts`),
+dazu `shoppingUndo` (Löschungen des letzten Tages mit der Version jedes Grabsteins, `apps/web/src/db/shoppingUndo.ts`).
 
 **Zurück auf ein Image davor**: Die Datenbanken bleiben nutzbar (nur neue Tabellen). Zwei Grenzen: Ein Gerät, in dessen
 Outbox noch Änderungen an Einkaufslisten warten, synchronisiert mit der alten App gar nicht, bis wieder ein neues Image läuft
@@ -315,7 +316,7 @@ LWW anwenden, Cursor speichern, bis hasMore = false
 ## Auslöser
 
 App-Start, App wird sichtbar **oder unsichtbar** (iOS: beim Wegwischen wird sofort hochgeladen),
-`online`-Event, 0,8 s nach lokalen Änderungen, alle 5 Minuten im Vordergrund und manuell. iOS kennt
+`online`-Event, 0,8 s nach lokalen Änderungen, alle 5 Minuten im Vordergrund und manuell; dazu beim Öffnen einer Einkaufsliste und danach höchstens einmal in der Minute, solange sie sichtbar ist (`refresh`). iOS kennt
 kein Background Sync, deshalb gibt es keinen Service-Worker-Sync.
 
 Eine lokale Änderung erkennt die `SyncEngine` daran, dass die Outbox wächst. Was während eines Laufs geschrieben

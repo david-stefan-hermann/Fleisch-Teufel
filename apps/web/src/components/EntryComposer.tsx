@@ -3,10 +3,14 @@ import {
   useId,
   useImperativeHandle,
   useRef,
+  useState,
+  useSyncExternalStore,
   type ComponentProps,
   type Ref,
   type TouchEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
+import { ActionChips } from '@/components/ChoiceChips';
 import { ComposerField, type ComposerFieldHandle } from '@/components/ComposerField';
 import { IconAdd, IconClose, IconSend, type IconType } from '@/components/icons';
 import { PhotoStrip, type StripPhoto } from '@/components/PhotoStrip';
@@ -23,7 +27,9 @@ import {
   closeKeyboardAfterSend,
   expectKeyboard,
   keepFocus,
+  isWritingEntry,
   onKeyboardRest,
+  subscribeTyping,
 } from '@/lib/keyboard';
 
 export interface EntryComposerHandle {
@@ -63,6 +69,12 @@ export interface EntryComposerProps {
   /** The photos waiting to be sent, above the text. */
   photos?: StripPhoto[];
   onRemovePhoto?: (key: string) => void;
+  /**
+   * What may be meant by the line the cursor is in (three at most fit), as chips above the text. A tap puts it in the place
+   * of the line and goes on to the next. Their row stands as long as somebody types, also while there are none: the footer
+   * must not move with every letter. Leave it out where there can never be any.
+   */
+  suggest?: (line: string) => readonly string[];
   /** The items of the plus menu; none: no plus. */
   menu?: { label: string; icon: IconType; onSelect: () => void }[];
 }
@@ -71,6 +83,13 @@ export interface EntryComposerProps {
 const RoundButton = (props: ComponentProps<typeof Button>) => (
   <Button size="icon" className="mb-0.5 rounded-full" {...props} />
 );
+
+/** The line of `text` the cursor is in. */
+function lineAt(text: string, caret: number) {
+  const start = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+  const next = text.indexOf('\n', caret);
+  return { start, end: next < 0 ? text.length : next };
+}
 
 /** The longest a send may take after the tap that started it, to count as sent by that tap. */
 const SEND_MS = 3000;
@@ -103,6 +122,7 @@ export function EntryComposer({
   onCancel,
   photos = [],
   onRemovePhoto,
+  suggest,
   menu = [],
 }: EntryComposerProps) {
   const id = useId();
@@ -110,6 +130,22 @@ export function EntryComposer({
   const press = useRef<{ x: number; y: number } | null>(null);
   /** Where and when a finger last lifted in the composer: a send it started can be told from the return key. */
   const lifted = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  const [caret, setCaret] = useState(value.length);
+  const typing = useSyncExternalStore(subscribeTyping, isWritingEntry, () => false);
+  const line = lineAt(value, Math.min(caret, value.length));
+  const suggestions = typing && suggest ? suggest(value.slice(line.start, line.end)) : [];
+  /** Takes a suggestion: the line is written, the cursor goes to the next one, a new one behind the last. */
+  const take = (text: string) => {
+    const before = value.slice(0, line.start) + text;
+    const after = value.slice(line.end) || '\n';
+    const next = before + after;
+    flushSync(() => onChange(next));
+    const at = lineAt(next, before.length + 1).end;
+    field.current?.place(at);
+    // WebKit does not tell of a cursor set by a script.
+    setCaret(at);
+  };
 
   const focus = () => {
     expectKeyboard();
@@ -155,6 +191,22 @@ export function EntryComposer({
       <Label htmlFor={id} className="sr-only">
         {label}
       </Label>
+      {typing && suggest && (
+        // Sideways a phone has no room for it.
+        <div
+          className="-mt-2 mb-1.5 flex h-11 items-center pointer-coarse:landscape:hidden"
+          data-suggestions=""
+        >
+          {suggestions.length > 0 && (
+            <ActionChips
+              oneLine
+              label="Vorschläge"
+              className="min-w-0 flex-1"
+              items={suggestions.map((text) => ({ label: text, onClick: () => take(text) }))}
+            />
+          )}
+        </div>
+      )}
       <PhotoStrip
         tone="composer"
         photos={photos}
@@ -196,6 +248,7 @@ export function EntryComposer({
           onEnter={() => {
             if (canSubmit) onSubmit();
           }}
+          onCaret={setCaret}
           maxLength={maxLength}
           onTouchStart={(e) => {
             const t = e.touches[0]!;

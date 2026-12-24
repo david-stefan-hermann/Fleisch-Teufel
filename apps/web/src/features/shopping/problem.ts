@@ -1,9 +1,14 @@
-/** What went wrong on the shopping pages and the person has to know (`ProblemNote`); one at a time, the newest. */
-let problem: string | null = null;
+/**
+ * What went wrong on a shopping page and the person has to know (`ProblemNote`): one at a time per page, the newest. A page
+ * is a list's id or `ALL_LISTS`, so a note stands where it happened, also when the person has left meanwhile.
+ */
+const problems = new Map<string, string>();
 const listeners = new Set<() => void>();
 
-export function showProblem(message: string | null): void {
-  problem = message;
+/** Null: nothing is wrong any more. */
+export function showProblem(scope: string, message: string | null): void {
+  if (message === null) problems.delete(scope);
+  else problems.set(scope, message);
   listeners.forEach((l) => l());
 }
 
@@ -12,5 +17,5 @@ export const problemStore = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  get: () => problem,
+  get: (scope: string) => problems.get(scope) ?? null,
 };

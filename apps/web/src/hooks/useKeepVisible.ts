@@ -19,6 +19,9 @@ function show(shell: HTMLElement, key: string) {
   if (by !== 0) shell.scrollTop += by;
 }
 
+/** How long the list may still be growing after an entry was added. */
+const SETTLE_MS = 600;
+
 /** Whether the list still stands at `put`, or at its end when it cannot reach that far any more. */
 const standsAt = (shell: HTMLElement, put: number) =>
   Math.abs(shell.scrollTop - Math.min(put, shell.scrollHeight - shell.clientHeight)) <= 1;
@@ -28,7 +31,8 @@ const standsAt = (shell: HTMLElement, put: number) =>
  *
  * - `editing`, what is being changed in the field: shown when the change begins and when the keyboard has moved the
  *   footer. When it ends, the list goes back to where it stood before, unless the person scrolled meanwhile.
- * - `added`, the entry written last: shown once when it appears.
+ * - `added`, the entry written last: shown when it appears, and again when the list grows in the moment after (its group opens for
+ *   it, other new rows arrive above it), unless the person has scrolled.
  */
 export function useKeepVisible({ editing, added }: { editing: string | null; added: string | null }) {
   /** Where the list stood when the change began, and where it was put since. */
@@ -58,6 +62,20 @@ export function useKeepVisible({ editing, added }: { editing: string | null; add
 
   useEffect(() => {
     const shell = pageShell();
-    if (added !== null && shell) show(shell, added);
+    if (added === null || !shell) return;
+    show(shell, added);
+    if (typeof ResizeObserver === 'undefined') return;
+    let put = shell.scrollTop;
+    const observer = new ResizeObserver(() => {
+      if (!standsAt(shell, put)) return;
+      show(shell, added);
+      put = shell.scrollTop;
+    });
+    observer.observe(shell.firstElementChild!);
+    const timer = setTimeout(() => observer.disconnect(), SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [added]);
 }

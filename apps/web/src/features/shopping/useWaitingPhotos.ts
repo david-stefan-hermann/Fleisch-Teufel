@@ -30,7 +30,9 @@ export function useWaitingPhotos(listId: string) {
           const image = await compressImage(file, IMAGE_PRESETS.mealPhoto).catch(() => null);
           if (!image) unreadable++;
           // Not stored (the device is full): the others would not fit either.
-          else if (!(await attempt(async () => (await addShoppingDraftPhoto(db, listId, image), true))))
+          else if (
+            !(await attempt(listId, async () => (await addShoppingDraftPhoto(db, listId, image), true)))
+          )
             break;
           left--;
           setReading((n) => n - 1);
@@ -38,6 +40,7 @@ export function useWaitingPhotos(listId: string) {
         setReading((n) => n - left);
         if (unreadable > 0)
           showProblem(
+            listId,
             unreadable === 1
               ? 'Ein Bild konnte nicht gelesen werden'
               : `${unreadable} Bilder konnten nicht gelesen werden`,
@@ -48,8 +51,8 @@ export function useWaitingPhotos(listId: string) {
     [db, listId],
   );
   const remove = useCallback(
-    (photo: string) => void attempt(() => removeDraftPhoto(db, key, Number(photo))),
-    [db, key],
+    (photo: string) => void attempt(listId, () => removeDraftPhoto(db, key, Number(photo))),
+    [db, key, listId],
   );
 
   const waiting = useMemo(

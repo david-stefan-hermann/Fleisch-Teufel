@@ -191,6 +191,114 @@ export const oneLine = (text: string): string =>
     .filter(Boolean)
     .join(' ');
 
+// ---------------------------------------------------------------- the same entry again
+
+/** Two texts with the same key are the same thing to buy: only case and the space around them differ. */
+export const shoppingTextKey = (text: string) => text.trim().toLocaleLowerCase('de');
+
+/**
+ * Which group each text belongs into (null: none), by its key, from every entry of a list, deleted ones included: the entry
+ * made last decides, where it stands now, so dragging it elsewhere is learned. Made last and not written last: deleting
+ * writes all of them at once. A group that is gone counts as none.
+ */
+export function formerGroups(
+  listId: string,
+  { groups, items }: Pick<ShoppingRecords, 'groups' | 'items'>,
+): Map<string, string | null> {
+  const living = new Set(groups.filter((g) => !g.deleted && g.listId === listId).map((g) => g.id));
+  const last = new Map<string, ShoppingItem>();
+  for (const item of items) {
+    if (item.listId !== listId || item.autoNamed) continue;
+    const key = shoppingTextKey(item.text);
+    const before = last.get(key);
+    // Ids are UUIDs v7: the greater one is the younger.
+    if (!before || item.id > before.id) last.set(key, item);
+  }
+  return new Map(
+    [...last].map(([key, { groupId }]) => [key, groupId !== null && living.has(groupId) ? groupId : null]),
+  );
+}
+
+export interface HeldBack {
+  /** What is sent now. */
+  now: string;
+  /** The lines that stand open on the list already, for the field; empty when there are none. */
+  rest: string;
+  /** Their keys. */
+  keys: string[];
+  /** The entry the first of them is the same as. */
+  twin: string | null;
+  /** The first line is one of them: photos wait with it. */
+  first: boolean;
+}
+
+/** Splits what is about to be sent: lines that are already open on the list stay back, unless `anyway` has their key. */
+export function holdBackTwins(
+  view: ShoppingListView,
+  text: string,
+  anyway: ReadonlySet<string> = new Set(),
+): HeldBack {
+  const open = new Map<string, string>();
+  for (const { item, doneAt } of allEntries(view))
+    if (doneAt === null && !item.autoNamed) open.set(shoppingTextKey(item.text), item.id);
+  const lines = splitEntries(text);
+  const isTwin = (line: string) => open.has(shoppingTextKey(line)) && !anyway.has(shoppingTextKey(line));
+  const held = lines.filter(isTwin);
+  if (held.length === 0) return { now: text, rest: '', keys: [], twin: null, first: false };
+  return {
+    now: lines.filter((l) => !isTwin(l)).join('\n'),
+    rest: held.join('\n'),
+    keys: held.map(shoppingTextKey),
+    twin: open.get(shoppingTextKey(held[0]!))!,
+    first: isTwin(lines[0]!),
+  };
+}
+
+/** Something that was bought before. */
+export interface KnownEntry {
+  key: string;
+  /** As it was written last. */
+  text: string;
+}
+
+/**
+ * What was bought before, on any list, the most frequent first, then the latest. Only what was ticked at least once: a
+ * typing error that was deleted would come back for good otherwise.
+ */
+export function knownEntries({ items, checks }: Pick<ShoppingRecords, 'items' | 'checks'>): KnownEntry[] {
+  const ticked = new Set(checks.map((c) => c.itemId));
+  const found = new Map<string, { id: string; text: string; count: number }>();
+  for (const { id, text, autoNamed } of items) {
+    if (autoNamed || !ticked.has(id)) continue;
+    const key = shoppingTextKey(text);
+    const same = found.get(key);
+    if (!same) found.set(key, { id, text, count: 1 });
+    else {
+      same.count++;
+      if (id > same.id) Object.assign(same, { id, text });
+    }
+  }
+  return [...found]
+    .sort(([, a], [, b]) => b.count - a.count || (a.id < b.id ? 1 : -1))
+    .map(([key, { text }]) => ({ key, text }));
+}
+
+/** At most `max` known entries for a line being typed: those that begin with it, then those with a word that does. */
+export function suggestEntries(
+  known: readonly KnownEntry[],
+  line: string,
+  taken: ReadonlySet<string>,
+  max = 3,
+): string[] {
+  const typed = shoppingTextKey(line);
+  const free = known.filter((k) => k.key !== typed && !taken.has(k.key));
+  const begins = free.filter((k) => k.key.startsWith(typed));
+  const inside = (key: string) =>
+    !key.startsWith(typed) && key.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(typed));
+  const more = typed && begins.length < max ? free.filter((k) => inside(k.key)) : [];
+  return [...begins, ...more].slice(0, max).map((k) => k.text);
+}
+
 // ---------------------------------------------------------------- order
 
 /** Smallest distance of two positions; below it the section is numbered again. */

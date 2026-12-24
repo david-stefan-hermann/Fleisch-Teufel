@@ -146,6 +146,8 @@ export class SyncEngine {
   private listeners = new Set<(s: SyncState) => void>();
   private running: Promise<SyncSummary> | null = null;
   private again = false;
+  /** When the last run began (`refresh`). */
+  private lastRunAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private subs: Subscription[] = [];
   /** The photo takeovers (`db/groupPhotos.ts`) ran in this session. */
@@ -257,12 +259,22 @@ export class SyncEngine {
     }, delayMs);
   }
 
+  /**
+   * Syncs unless a run began less than `maxAgeMs` ago (failed ones count, so nobody asks an unreachable server more often).
+   * Not after a 401: that waits for the sign-in.
+   */
+  refresh(maxAgeMs: number): void {
+    if (this.running || this.state.status === 'unauthorized') return;
+    if (Date.now() - this.lastRunAt >= maxAgeMs) this.schedule(0);
+  }
+
   /** Push then pull until both are drained. */
   sync(): Promise<SyncSummary> {
     if (this.running) {
       this.again = true;
       return this.running;
     }
+    this.lastRunAt = Date.now();
     this.running = (async () => {
       const total: SyncSummary = { pushed: 0, pulled: 0, rejected: 0 };
       let photoError: Error | null = null;

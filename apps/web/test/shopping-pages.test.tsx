@@ -14,9 +14,12 @@ import {
   sendShoppingDraft,
   setShoppingDone,
   startNewShoppingList,
+  writeShoppingDraftChange,
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
+import { Awake } from '@/lib/wakeLock';
+import { showProblem } from '@/features/shopping/problem';
 import { closeMenu, openMenu, pickItem } from './headMenu';
 import { lastUndo, takeBack } from './shoppingUndo';
 
@@ -29,7 +32,8 @@ const route = vi.hoisted(() => ({
   navigate: vi.fn(),
   blocker: {} as { disabled?: boolean; shouldBlockFn?: (o: { action: string }) => boolean },
 }));
-vi.mock('@/app/session', () => ({ useDb: () => db }));
+const sync = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('@/app/session', () => ({ useDb: () => db, useSession: () => ({ db, sync }) }));
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
@@ -251,6 +255,116 @@ describe('ticking and groups', () => {
     expect(screen.getByRole('button', { name: 'Kühlregal, 2' })).toBeTruthy();
     await expectShown({ 'Ohne Gruppe': ['Brot'] });
   });
+});
+
+describe('after the app was ended', () => {
+  it('an unfinished change stands in the field again: X drops it, the arrow writes it once', async () => {
+    const change = { kind: 'entry', id: await idOf('Milch'), text: 'Sahne\nQuark', base: 'Milch' } as const;
+    await writeShoppingDraftChange(db, listId, change);
+    await open();
+    expect(field().value).toBe('Sahne\nQuark');
+    expect(document.activeElement).not.toBe(field());
+    // Left without a touch it waits on, and nothing is written.
+    cleanup();
+    await open();
+    expect(field().value).toBe('Sahne\nQuark');
+    expect(shown()).toEqual(ALL);
+    fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten abbrechen' }));
+    expect(field().value).toBe('');
+    await waitFor(async () => expect(await db.kv.count()).toBe(0));
+    cleanup();
+
+    await writeShoppingDraftChange(db, listId, change);
+    await open();
+    send();
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Sahne', 'Quark', 'Eier'] });
+    expect(await db.kv.count()).toBe(0);
+  });
+
+  it('typing into a change keeps it on the device, never in the entry', async () => {
+    await open();
+    edit('Milch');
+    expect(await db.kv.count()).toBe(0);
+    type('Mil\nch');
+    await waitFor(async () =>
+      expect((await db.kv.get(`shoppingDraftChange:${listId}`))?.value).toMatchObject({ text: 'Mil\nch' }),
+    );
+    expect(shown()).toEqual(ALL);
+  });
+
+  it('the text of a change whose entry is gone waits as a new entry', async () => {
+    const id = await idOf('Milch');
+    await writeShoppingDraftChange(db, listId, { kind: 'entry', id, text: 'Sahne', base: 'Milch' });
+    await deleteShoppingEntries(db, [id]);
+    await open();
+    expect(field().value).toBe('Sahne');
+    await waitFor(async () => expect((await readShoppingDraft(db, listId))?.text).toBe('Sahne'));
+    send();
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier', 'Sahne'] });
+  });
+});
+
+it('a note about a failure stands on its own list only', async () => {
+  showProblem('another list', 'Nichts sortiert');
+  await open();
+  expect(screen.queryByRole('alert')).toBeNull();
+  act(() => showProblem(listId, 'Kein Platz'));
+  expect(screen.getByRole('alert').textContent).toContain('Kein Platz');
+  cleanup();
+  render(<ShoppingListsPage />);
+  await screen.findByText('Samstag');
+  expect(screen.queryByRole('alert')).toBeNull();
+  showProblem(listId, null);
+});
+
+it('a closed group counts what is left to get, and nothing when all is ticked', async () => {
+  await group('Kühlregal', ['Milch', 'Eier']);
+  await open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Kühlregal' }));
+  expect(screen.getByRole('button', { name: 'Kühlregal, 2' })).toBeTruthy();
+  await setShoppingDone(db, [await idOf('Milch')], true);
+  await screen.findByRole('button', { name: 'Kühlregal, 1' });
+  await setShoppingDone(db, [await idOf('Eier')], true);
+  await screen.findByRole('button', { name: 'Kühlregal' });
+});
+
+it('an open list is fetched as it opens, then once a minute while it is in front, and is marked for the next start', async () => {
+  sync.refresh.mockClear();
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    await open();
+    expect(sync.refresh.mock.calls).toEqual([[0]]);
+    vi.advanceTimersByTime(20_000);
+    // The engine leaves out what is less than a minute old.
+    expect(sync.refresh.mock.calls.slice(1)).toEqual([[60_000], [60_000]]);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.advanceTimersByTime(60_000);
+    expect(sync.refresh).toHaveBeenCalledTimes(3);
+    expect(localStorage.getItem('ft.shopping.open')).toContain(listId);
+    cleanup();
+    expect(localStorage.getItem('ft.shopping.open')).toBeNull();
+    vi.advanceTimersByTime(60_000);
+    expect(sync.refresh).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+});
+
+it('a tick and a scroll keep the screen on, a mere touch does not', async () => {
+  const renew = vi
+    .spyOn(Awake.prototype as unknown as { ask: () => Promise<void> }, 'ask')
+    .mockResolvedValue();
+  await open();
+  const before = renew.mock.calls.length;
+  fireEvent.touchStart(circle('Brot'));
+  fireEvent.touchEnd(circle('Brot'));
+  expect(renew).toHaveBeenCalledTimes(before);
+  fireEvent.click(circle('Brot'));
+  expect(renew).toHaveBeenCalledTimes(before + 1);
+  fireEvent.scroll(document.querySelector('[data-page-shell]')!);
+  expect(renew).toHaveBeenCalledTimes(before + 2);
+  renew.mockRestore();
 });
 
 describe('selecting', () => {

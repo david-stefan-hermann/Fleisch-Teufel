@@ -22,8 +22,17 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - Both pages are `Page followKeyboard`: they scroll in a box of their own ([`app-shell.md`](app-shell.md)), nothing on them
   can be marked but the text in the field.
 - `ShoppingEntries` is memoised: the page draws itself with every letter typed. What goes into it has to be stable.
+- The head of a closed group shows how many entries are still open, no number when none is.
 - Closed groups and a closed "Erledigt" (`done:<listId>`) are remembered on the device (`lib/expandedGroups.ts`,
   `localStorage` `ft.shopping.closed`).
+- While a list is open (`useOpenList`) it is fetched as it opens and then once a minute at most, runs for any other reason counted
+  (`SyncEngine.refresh`). Outside the lists nothing asks more often.
+- The screen stays on (`useWakeLock`): three minutes from opening the list, from every tick, every scroll and every return to the app.
+  Never from a mere touch, it would stay on in a pocket. Needs https; iOS 18.4 in the installed app.
+- A cold start of the installed app leads back into the list that was open (`lib/resumeList.ts`, `app/useResumeList.ts`,
+  `localStorage` `ft.shopping.open`), when it was in front within the last hour and something is left on it: an open entry or something
+  in its field. Back leads to the overview. Leaving the list ends it, whichever way. The reminder opens `/?reminder=1`, never the
+  address the app starts at.
 - No toasts on the overview and the lists, they were in the way. `actions.ts` keeps every write with its undo
   (`remember`), ticks and new entries too, so "the last" is always the last. Below, "undo" means this.
 
@@ -32,10 +41,13 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 - `useShoppingUndo(scope)`: "Rückgängig" in the ⋯ (says what goes back) and shaking the phone, which asks first (`ShakeUndo`,
   [design system](../design-system/messages-and-loading.md)). The scope is the list, or `ALL_LISTS` for the overview; a
   deleted list belongs to the overview. In memory until the app is closed, 50 steps each.
+- Deletions alone survive an app that iOS has ended (`db/shoppingUndo.ts`, `kv` `shoppingUndo`), for one day. Only what still is
+  exactly that deletion comes back, by the version kept with each record: what was written since, on whatever device, stays.
+  Never keep other steps: they write old values and would overwrite newer ones.
 - Shaking needs https. Before iOS asks, the app asks once per device, at the first deletion; after each new start of the
   app iOS asks again by itself, also at the first deletion.
 - What the person has to know (a failed sorting, a full device, an unreadable picture) is a note over the field or buttons
-  until it is closed (`ProblemNote`, `showProblem`). Only the food search, which is no shopping page, says it in a toast.
+  until it is closed (`ProblemNote`, `showProblem`), on the page it happened on (`scope`), also when that was left meanwhile. Only the food search, which is no shopping page, says it in a toast.
 - "Zugänge" is a page about the server: errors and "kopiert" are toasts there as on the other settings.
 
 ### The one field
@@ -59,8 +71,21 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
   behind it, all with one undo.
 - A change is written by the arrow, by changing something else, the start of a selection and by leaving the page. Only
   the X drops it. An emptied text changes nothing.
+- A change that is not finished waits in `kv` (`shoppingDraftChange:<listId>`, with the text it began with) in case iOS ends the app.
+  Never write the entry instead: with the field still open every further line would become an entry again with every write.
+  `finishShoppingChange` ends the draft in the transaction of the write. After a start it stands in the field, without the
+  keyboard; left untouched it waits on. Was the entry changed or deleted elsewhere meanwhile, the text becomes one for new entries.
+  The name of a new group is not kept (its selection is gone), nor a name changed in the overview.
 - When a change ends, the list is where it was before it (`useKeepVisible`); the keyboard is closed by a save, as it was
   before by the X. The newest entry of a send is brought into sight (`added`) after the keyboard has gone.
+- A line with the text of an entry that is ticked (case and outer space aside, `shoppingTextKey`) opens that entry again, in its place, with its
+  group and photos, spelled as typed (`reopenEntry`). The entry is written as well as its tick: another device may have deleted it.
+- A line with the text of an open entry is not sent at first (`holdBackTwins`): that entry comes into sight, marked, the line stays in
+  the field with the keyboard, the other lines go. The next send adds it. Waiting photos stay with a first line that stays. No
+  words for it.
+- Suggestions while new entries are typed (`useSuggestions`, `EntryComposer suggest`): three at most, for the line the cursor is in; for
+  an empty one what was bought most often. Only what was ticked at least once (`knownEntries`), on any list, never what is open
+  here or in the field. Read once when typing begins. Without a tick on this device there is no row.
 - If sending fails, the text comes back into the field.
 - An entry, group or list deleted while it is in the field gives the field back.
 
@@ -139,6 +164,13 @@ again after every attempt to make one, so an access whose answer got lost can st
   `shoppingGroupKey` of the heads) and the dragged ones. The group of an entry is the head before it; behind an open head
   it comes first, in a collapsed group last. A head moves alone in the data, its entries keep their records.
 - Only dragged rows are written. Rows the page did not show (put away, collapsed, just arrived) keep their place.
+
+## Back into its group
+
+A new entry goes to the end of the group the same text had last in this list (`formerGroups`, in `insertEntries`, so the food
+search too). The entry made last decides, deleted ones included, also when it stood without a group; a group that is gone counts as none.
+Dragging is learned by itself, the record holds the group. The page opens a closed group for it. The API does not do this: a
+program names the group.
 
 ## A new list
 

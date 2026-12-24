@@ -20,6 +20,7 @@ import { recordError } from '@/lib/errorLog';
 import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
 import { useSessionContext } from './session';
+import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { CalendarPage } from '@/features/diary/calendar/CalendarPage';
@@ -115,7 +116,9 @@ function RootLayout() {
 function AuthedLayout() {
   const { session } = useSessionContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const resuming = useResumeList(session?.db ?? null);
   if (!session) return <Navigate to="/login" />;
+  if (resuming) return null;
   const showTabs = ['/', '/progress', '/reports', '/more'].includes(path);
   return (
     <AssistantProvider>
