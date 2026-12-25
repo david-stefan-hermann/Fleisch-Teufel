@@ -118,4 +118,6 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   their ⋯ stays: it pins the food or the meal for the searches and adds nothing.
 - `into=training:<id>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
   router accepts them only on `/exercise` and `/sport`, the food search parses with `parseFoodInto`.
+- `into=shopping:<id>` puts names on a shopping list and exists on `/add` alone ([`shopping.md`](shopping.md)); the pages
+  behind the search drop it, so nobody takes it for an AI review.
 - AI review state lives in `aiQueue.draft`; the open review is `/photo?review=`.

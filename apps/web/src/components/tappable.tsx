@@ -3,6 +3,7 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';
 import { CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
+import { MarqueeText } from '@/components/MarqueeText';
 import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
@@ -36,6 +37,16 @@ export const diaryRowClass =
 
 /** A row lifted by a long press while it is dragged into another order (training card): over the others. */
 export const liftedRowClass = 'relative z-10 bg-card shadow-lg select-none [-webkit-touch-callout:none]';
+
+/** What is being changed in the field of the page (an entry, the name of a group or list): marked like a chosen row. */
+export const editingClass = 'bg-accent';
+
+/**
+ * What takes the thing being dragged when it is let go (an entry for a photo, a closed group for an entry): a tint and a
+ * 2 px inset frame in `primary`.
+ */
+export const dropTargetClass =
+  'relative bg-primary/12 after:pointer-events-none after:absolute after:inset-0 after:inset-ring-2 after:inset-ring-primary';
 
 /**
  * A setting that is on or off and takes effect at once: the whole row is the tap target (design
@@ -228,8 +239,16 @@ export function DisclosureRow({ children, className }: { children: ReactNode; cl
 /**
  * Head of a collapsible section: the card title is the switch, the whole head row is tappable. The
  * heading holds the button (a heading inside a button is invalid and missing from the headings list).
+ *
+ * `onPage`: the head of a group of a list on the page ground (`ItemList lines="all"`), edge to edge, on a red that
+ * comes in towards its line (`--group-head`); `plain` grey and without it, for what is no group of the person's ("Erledigt").
+ * Its `action` (a `HeadMenu`, "Alle") stands on the end line; the switch is a stretched area under it, from the line above the head to its own line, so a
+ * press darkens the whole row. The room above the name is part of the head, never a margin. `count` stands behind the
+ * arrow.
  */
-export function SectionToggle({ children, className }: { children: ReactNode; className?: string }) {
+export function SectionToggle(props: SectionHeadProps | ListHeadProps) {
+  if (props.onPage) return <ListHead {...props} />;
+  const { children, className } = props;
   return (
     <h2 className="text-base font-semibold">
       <CollapsibleTrigger
@@ -243,6 +262,76 @@ export function SectionToggle({ children, className }: { children: ReactNode; cl
         <Arrow icon="down" />
       </CollapsibleTrigger>
     </h2>
+  );
+}
+
+interface SectionHeadProps {
+  children: ReactNode;
+  className?: string;
+  onPage?: false;
+}
+
+type ListHeadProps = {
+  /** The group's name. */
+  children: string;
+  onPage: true;
+  className?: string;
+  count?: number;
+  /** Without the red ground of a group. */
+  plain?: boolean;
+  action?: ReactNode;
+  /** The name is being changed in the field of the page. */
+  editing?: boolean;
+} & { [key: `data-${string}`]: string | undefined };
+
+function ListHead({
+  children: name,
+  onPage: _,
+  className,
+  count,
+  plain = false,
+  action,
+  editing = false,
+  ...data
+}: ListHeadProps) {
+  return (
+    <div
+      data-row-foot=""
+      data-list-head=""
+      className={cn(
+        'relative -mx-4 flex min-h-13 items-center gap-2 border-b border-border/70 pt-2 pr-3 pl-4 text-sm',
+        // Grey is too weak on the red with the pattern behind it.
+        plain ? 'text-muted-foreground' : 'text-foreground',
+        editing ? editingClass : !plain && 'bg-linear-to-b from-transparent to-group-head',
+        className,
+      )}
+      {...data}
+    >
+      <CollapsibleTrigger
+        aria-label={count === undefined ? name : `${name}, ${count}`}
+        className="peer absolute inset-0 transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none focus-visible:ring-inset active:bg-accent"
+      />
+      {/* What stands on the switch lets taps through to it, except the action. */}
+      <h2 className="pointer-events-none relative flex min-w-0 font-semibold">
+        <MarqueeText text={name} replay={false} />
+      </h2>
+      <span className="pointer-events-none relative ml-1 transition-transform peer-data-[state=open]:rotate-180 motion-reduce:transition-none">
+        <IconExpand className="size-4" aria-hidden />
+      </span>
+      {count !== undefined && <span className="tabular pointer-events-none relative">{count}</span>}
+      {action && (
+        <div
+          // A short word ("Alle") is 44 px wide to hit: beside it lies the switch.
+          className={cn(
+            'head-icons relative ml-auto [&>button:not([data-size])]:min-w-11 [&>button:not([data-size])]:text-right',
+            !plain && '[&>button:not([data-size])]:text-foreground',
+          )}
+          data-head-cluster=""
+        >
+          {action}
+        </div>
+      )}
+    </div>
   );
 }
 

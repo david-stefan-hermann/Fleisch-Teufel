@@ -104,6 +104,9 @@ the area file named above each group.
 - Which weekday a form below edits: `WeekdayPicker`
 - Macro split (protein per kg, fat share): `MacroPlanPicker`
 - Searching a list: `SearchField`
+- The field at the foot of a page that writes its texts (new entries, a changed one, the name of a group or list):
+  `EntryComposer` in `Page followKeyboard`
+- Suggestions for the line being typed in that field: `EntryComposer suggest` (`ActionChips oneLine`)
 - A file from the device (photo library, camera app, backup, pack): `FileInput` behind a `Button`, `UsernameHint`
 - A button next to a field (manual barcode): `Button size="field"`
 - A name asked in a dialog: `NameDialog`, `NameField`
@@ -125,11 +128,15 @@ the area file named above each group.
   `Button variant="ghost-destructive"`, `SectionTextAction`
 - Actions behind ⋯, a pick from a short list in a header: `DropdownMenu`, `DropdownMenuLabel`
 - Two or more actions in a head (page head, card head): `HeadMenu`
+- The X that ends a selection, beside the menu of the selection: `SelectionClose`, `useSelection`, `useSelectionBack`
+- What is done with the chosen things, at the foot of the page: `SelectionActions`
 - Saving for reuse: `HeadMenu` item `save` (`SaveRule`, `saveItems`)
 - The day a form is for, the state of a page, marks over the content: `PageMeta`, `DayNote`
 - The title of a record page (every record page, see "A page"): `RecordTitle`
 - Numbered steps of a setup (shortcut, Android webhook): `StepList`, `InlineCode`
 - A record's name that is renamed by a tap on it: `NameTitle`
+- The name of a list as the title of its page head, renamed by a tap: `HeadName`
+- Changing a text in the page's `EntryComposer` (an entry, a list in the overview): `EditButton`
 - The frame of the signed-in app: `TabBar`, `AddSheet`, `Page footer`
 - The sync state in the diary head: `SyncIndicator`
 
@@ -141,6 +148,8 @@ the area file named above each group.
 - A word as the action at the end of a row ("Wiederherstellen", "Abmelden"): `RowAction` in `ItemRow trailing`
 - Removing a part (a second way to a swipe on a row without a page of its own): the red trash
   (`Button variant="ghost" size="icon-lg"`, `IconDelete`), the grey X `IconRemove`, `useRemoveWithUndo`
+- An entry that is ticked off (a shopping list): `CheckItemRow` in `ItemList lines="all"`
+- The head of a group in a list on the page ground: `SectionToggle onPage`
 - How often something was logged: `Badge variant="secondary"`, `UsageSubtitle`, `UsageMeta`
 - An editable list of names (poses, meal names): `EditableNamesPage`, `EditableNameList`
 - A diary row for entries logged together (a meal group, a training package): `GroupRow`, `GroupPart`,
@@ -159,12 +168,16 @@ the area file named above each group.
 - The name of a list row (food, meal, ingredient, sport, training, activity, every `ItemRow`): `RowTitle`
 - A row dragged into another order (a diary meal's rows, the training card's rows, the rows on `/diary-meal`):
   `SortableRows`, `SortableRow`, `SortableDndContext`
+- Dragging in a list with groups (into and between groups, a group, several rows, a photo onto an entry):
+  `SortableList`, `SortableHead`, `ItemRow sortKey` (an own `DndContext` hands its state on with `DragStateProvider`)
 
 ### Photos, pictures and icons: [`design-system/photos-and-pictures.md`](design-system/photos-and-pictures.md)
 
 - A saved thing in a list (a meal, a training): `SavedPicture`
 - A photo that is tapped: `PhotoButton`
 - The number of photos on a thumbnail (a group with several): `PhotoCount`
+- The photos of an entry in a list: `PhotoThumbsToggle`, `PhotoThumbs`
+- One of several photos big: `PhotoViewerOverlay`, `PhotoStack`, `PhotoViewer`
 - A photo with one or two lines under it (photo days on the progress page, the gallery): `PhotoTile`
 - A big tile with an icon that starts something (plus sheet, "Foto aufnehmen" / "Aus Mediathek", "Etikett
   fotografieren"): `ActionTile`
@@ -174,6 +187,7 @@ the area file named above each group.
 - Two photos on top of each other with a divider (history comparison): `PhotoCompare`
 - The bar under a camera picture; no camera: `CameraControls`, `CameraUnavailable`
 - Photos taken so far over a camera picture: `PhotoStrip tone="onPhoto"`
+- Photos waiting to be sent with an entry: `PhotoStrip tone="composer"` (drawn by `EntryComposer`)
 - The shutter on a camera picture: `ShutterButton`
 - The photo of a saved meal or training in its editor: `DraftPhoto`, `RecordPhoto`
 - Logo and app name (About, login): `BrandHeader`
@@ -198,6 +212,7 @@ the area file named above each group.
 - A note inside a page (info, warning, failure): `Callout`
 - A banner above every page (session expired, update, install): `Banner`, `BannerPlace`
 - A toast: `notify`, `notifyCopied`, `Toaster`
+- Taking back on a page without toasts, by shaking the phone: `ShakeUndo` with the `HeadMenu` item `undo`
 - A record this device lacks: `NotFoundPage`, `ErrorPage`
 - A grey line about the data (source, model and cost, per 100 g, online state, when a day was closed): `Footnote`
 - An analysis running over a photo (meal, label); without a photo under it (a typed description):
@@ -234,11 +249,11 @@ the area file named above each group.
   (`ConfirmDialog destructive`, deleting the account), `destructive-outline`, `ghost-destructive`, `on-photo`, `on-photo-destructive`; sizes `default`, `sm`,
   `lg`, `icon`, `icon-sm`, `icon-lg`, `icon-xl` (48 px, the arrows of the big photo view), `field`. `Badge` without a variant is `secondary`. There is no Button `link`,
   `xs` or `icon-xs`.
-- **Deleting**: what can be undone is deleted at once with an undo toast, never asked about. `ConfirmDialog` only when
+- **Deleting**: what can be undone is deleted at once with an undo toast (or `ShakeUndo`), never asked about. `ConfirmDialog` only when
   there is no way back (final deletion, access tokens, the account). A swipe needs a visible second way: the opened
   record has the red delete item in its head's ⋯ (`HeadMenu`; a lone trash where it is the head's one action); a row without a page of its own keeps a visible trash icon (with undo;
   models: `IngredientCard`, the portions of the custom food editor, `PosesPage` and `MealNamesPage` with the trash next
-  to the pencil).
+  to the pencil). `EditButton`, the pencil of a text that is changed in the page's `EntryComposer`, is released the same way.
 - **Chosen and focused**: the chosen option of a toggle group is its area plus a 2 px inset ring in `primary`
   (`ui/toggle.tsx`, `data-[state=on]`); keyboard focus on a row is `bg-accent` plus a 2 px inset `ring-ring`
   (`rowClass`, `rowWithLinkClass`, `SwitchRow`, `footerRowClass`). Every keyboard focus mark takes the token
@@ -256,7 +271,7 @@ the area file named above each group.
   training or a logged package ("Aktivität", never "Übung"/"Teil"); a footer that adds there reads exactly
   "Hinzufügen" (no count, no noun); the one named exception is "Mahlzeit hinzufügen" under the diary's meals. A dialog that keeps something for reuse says "<Ding> speichern" ("Meal speichern", "Training speichern",
   "Portion speichern", "Lebensmittel speichern"); a form of a page or a settings dialog says "Speichern".
-- **Toasts**: everything that can be taken back is `notify.undo` (neutral, "Rückgängig", 10 s), never a success toast
+- **Toasts**: everything that can be taken back is `notify.undo` (on the shopping pages `ShakeUndo` instead: no toasts there) (neutral, "Rückgängig", 10 s), never a success toast
   with an action; success without undo green; a mistake in a field is shown under the field, not in a toast. The name
   of the record the toast is about stands in „…“ („„Frühstück“ gelöscht“, „„Apfel“ in neue Mahlzeit „Abendessen“
   verschoben“); a target is named without „…“ („„Apfel“ zu Mittagessen verschoben“, „… in Mittagessen

@@ -341,6 +341,87 @@ describe('sync', () => {
           purgedAt: null,
         },
       },
+      {
+        table: 'shoppingLists',
+        // Deleted and removed from the trash for good.
+        data: { id: 'list-1', updatedAt: 5, deleted: true, name: 'Wochenmarkt', position: 1024, purgedAt: 6 },
+      },
+      // A list without a name.
+      {
+        table: 'shoppingLists',
+        data: { id: 'list-2', updatedAt: 5, deleted: false, name: '', position: 2048, purgedAt: null },
+      },
+      {
+        table: 'shoppingGroups',
+        data: {
+          id: 'group-1',
+          updatedAt: 5,
+          deleted: false,
+          listId: 'list-1',
+          name: 'Kühlregal',
+          position: -1024,
+        },
+      },
+      {
+        table: 'shoppingItems',
+        data: {
+          id: 'item-1',
+          updatedAt: 5,
+          deleted: false,
+          listId: 'list-1',
+          groupId: 'group-1',
+          text: '2 × Eiklar, „Bio“ 🥚',
+          autoNamed: null,
+          // Halved again and again by moves to the same place: every digit counts for the order.
+          position: 1024 + 1 / 2 ** 30,
+        },
+      },
+      {
+        table: 'shoppingItems',
+        data: {
+          id: 'item-2',
+          updatedAt: 5,
+          deleted: false,
+          listId: 'list-1',
+          groupId: null,
+          text: 'Fotos',
+          autoNamed: true,
+          position: 2048,
+        },
+      },
+      {
+        table: 'shoppingChecks',
+        data: {
+          id: 'sc:item-1',
+          updatedAt: 5,
+          deleted: false,
+          itemId: 'item-1',
+          doneAt: 1_797_000_000_000,
+          hiddenAt: 1_797_000_000_001,
+        },
+      },
+      {
+        table: 'shoppingChecks',
+        data: {
+          id: 'sc:item-2',
+          updatedAt: 5,
+          deleted: false,
+          itemId: 'item-2',
+          doneAt: null,
+          hiddenAt: null,
+        },
+      },
+      {
+        table: 'shoppingPhotos',
+        data: {
+          id: 'item-photo-1',
+          updatedAt: 5,
+          deleted: false,
+          itemId: 'item-2',
+          photoId: 'photo-abc123',
+          position: 1024,
+        },
+      },
     ];
     const r = await alice.post('/api/sync/push', { records });
     expect(r.status).toBe(200);
@@ -541,6 +622,33 @@ describe('sync', () => {
     expect(r.json.applied).toBe(1);
     const a = await pullAll(alice);
     expect(a.changes.find((c) => c.table === 'weightEntries')!.data.kg).toBe(82.4);
+  });
+
+  it('keeps the shopping lists of two accounts apart, also under the same ids', async () => {
+    const list = (name: string, updatedAt: number) => ({
+      table: 'shoppingLists',
+      data: { id: 'shared-id', updatedAt, deleted: false, name, position: 1, purgedAt: null },
+    });
+    await alice.post('/api/sync/push', { records: [list('Alice', 1)] });
+    // Newer than Alice's: it would win if the accounts were not apart.
+    expect((await bob.post('/api/sync/push', { records: [list('Bob', 9)] })).json.applied).toBe(1);
+    const names = async (c: TestClient) =>
+      (await pullAll(c)).changes.filter((x) => x.data.id === 'shared-id').map((x) => x.data.name);
+    expect(await names(alice)).toEqual(['Alice']);
+    expect(await names(bob)).toEqual(['Bob']);
+    expect((await pullAll(bob)).changes.some((c) => c.data.id === 'item-1')).toBe(false);
+  });
+
+  it('refuses a tick under another id than the one of its entry', async () => {
+    const r = await alice.post('/api/sync/push', {
+      records: [
+        {
+          table: 'shoppingChecks',
+          data: { id: uuidv7(), updatedAt: 1, deleted: false, itemId: 'item-1', doneAt: 1 },
+        },
+      ],
+    });
+    expect(r.json).toMatchObject({ applied: 0, rejected: [{ error: 'id must be sc:item-1' }] });
   });
 
   it('applies last-write-wins: newer replaces, older is stale', async () => {

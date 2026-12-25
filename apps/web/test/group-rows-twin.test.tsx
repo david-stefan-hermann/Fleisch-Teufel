@@ -14,7 +14,7 @@ import { setPinned } from '@/db/pins';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { ExerciseCard } from '@/features/diary/ExerciseCard';
 import { DiaryRows } from '@/features/diary/MealCard';
-import { SortableDndContext } from '@/features/diary/DiarySortable';
+import { SortableDndContext } from '@/components/Sortable';
 import { diaryRowClass } from '@/components/tappable';
 
 /**

@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TimeField } from '@/components/DateField';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { placeToasts, TOAST_GAP, TOASTER_PROPS, toastBottomPx } from '@/lib/notify';
+import { bottomBarsPx } from '@/lib/bottomBars';
+import { placeToasts, TOAST_GAP, TOASTER_PROPS } from '@/lib/notify';
 
 const CENTRED =
   ':not(:has(textarea,input:not([type=checkbox],[type=radio],[type=file],[type=date],[type=time],[type=hidden])))';
@@ -49,24 +50,24 @@ describe('toast floor', () => {
 
   it('sits above the tab bar when it shows', () => {
     // 800 px screen, tab bar 60 px plus 34 px home indicator.
-    expect(toastBottomPx(800, 34, [{ top: 706, height: 94 }])).toBe(94 + TOAST_GAP);
+    expect(bottomBarsPx(800, 34, [{ top: 706, height: 94 }])).toBe(94);
   });
 
   it('sits above a page footer', () => {
-    expect(toastBottomPx(800, 34, [{ top: 680, height: 120 }])).toBe(120 + TOAST_GAP);
+    expect(bottomBarsPx(800, 34, [{ top: 680, height: 120 }])).toBe(120);
   });
 
   it('sits above the home indicator only on a page without a bar', () => {
-    expect(toastBottomPx(800, 34, [])).toBe(34 + TOAST_GAP);
+    expect(bottomBarsPx(800, 34, [])).toBe(34);
   });
 
   it('ignores bars that are hidden or stand in the upper half (a footer scrolled away)', () => {
     expect(
-      toastBottomPx(800, 34, [
+      bottomBarsPx(800, 34, [
         { top: 0, height: 0 },
         { top: 200, height: 90 },
       ]),
-    ).toBe(34 + TOAST_GAP);
+    ).toBe(34);
   });
 
   it('the Toaster reads the measured offset', () => {

@@ -157,6 +157,26 @@ export function assistantTools(): Tool[] {
       input_schema: obj({ date, meal, hint: str, replaceEntryIds: ids }, ['date', 'hint']),
     },
     {
+      name: 'read_shopping_list',
+      description:
+        'Read the open entries (ids s1) and groups of a shopping list, and the names of the other lists. list: only when the person names one.',
+      input_schema: obj({ list: str }),
+    },
+    {
+      name: 'add_to_shopping_list',
+      description:
+        'Put entries on a shopping list, one per product, in the words of the person with the amount ("zwei Packungen Milch"). list, group: only when the person names one; "die Liste" is no name. newList: the person wants a new list with that name. An entry that is open on the list already is not added again, the answer says so; again: true only when the person asks for one more ("noch eine Milch dazu").',
+      input_schema: obj(
+        { entries: ids, list: str, group: str, newList: { type: 'boolean' }, again: { type: 'boolean' } },
+        ['entries'],
+      ),
+    },
+    {
+      name: 'tick_shopping_entries',
+      description: 'Tick entries as bought, by their ids from read_shopping_list.',
+      input_schema: obj({ entryIds: ids }, ['entryIds']),
+    },
+    {
       name: 'ask',
       description:
         'Ask the person one question when it is really needed. Give two to four short answer options when they exist. Ends your turn.',
@@ -165,4 +185,4 @@ export function assistantTools(): Tool[] {
   ];
 }
 
-export const READ_TOOLS = new Set(['search_foods', 'search_trainings', 'get_day']);
+export const READ_TOOLS = new Set(['search_foods', 'search_trainings', 'get_day', 'read_shopping_list']);

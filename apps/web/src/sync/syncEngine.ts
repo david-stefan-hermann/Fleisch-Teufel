@@ -36,7 +36,14 @@ import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
-import { MediaHttpError, pruneProgressMedia, uploadPendingProgressMedia } from '../db/progressMedia';
+import { markOldEntries, pruneShoppingDrafts } from '../db/shopping';
+import {
+  dropPurgedMedia,
+  dropSentFulls,
+  MediaHttpError,
+  uploadPendingProgressMedia,
+} from '../db/progressMedia';
+import { withTimeLimit } from './timeLimit';
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error' | 'unauthorized';
 
@@ -66,6 +73,8 @@ export interface SyncEngineOptions {
   /** Debounce after local writes (ms). */
   writeDebounceMs?: number;
   pullPageSize?: number;
+  /** A request is given up when nothing moves for this long (ms), see `withTimeLimit`. */
+  timeLimitMs?: number;
   /**
    * Version of the running app. When changes were skipped as unknown (`needsUpdate`), the flag is
    * stored with this version; after an app update the next pull loads everything again.
@@ -102,6 +111,9 @@ const NEEDS_UPDATE_KEY = 'sync.needsUpdate';
 /** Epoch of the server database this device last synced with (see `resetForEpoch`). */
 const EPOCH_KEY = 'sync.epoch';
 const MAX_REJECTED = 50;
+/** When the pictures nobody needs were last looked for (see `pruneDaily`). */
+const PRUNED_KEY = 'sync.prunedAt';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 class HttpError extends Error {
   constructor(public readonly status: number) {
@@ -134,10 +146,14 @@ export class SyncEngine {
   private listeners = new Set<(s: SyncState) => void>();
   private running: Promise<SyncSummary> | null = null;
   private again = false;
+  /** When the last run began (`refresh`). */
+  private lastRunAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private subs: Subscription[] = [];
   /** The photo takeovers (`db/groupPhotos.ts`) ran in this session. */
   private photosAdopted = false;
+  /** Pictures whose upload ran into the time limit in this session: tried behind the others. */
+  private readonly slow = new Set<string>();
   private cleanup: (() => void)[] = [];
   private readonly doFetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** The next pull starts at cursor 0 (after a rejected record, an app update or on request). */
@@ -148,7 +164,10 @@ export class SyncEngine {
     private readonly db: UserDb,
     private readonly opts: SyncEngineOptions = {},
   ) {
-    this.doFetch = opts.fetch ?? ((path, init) => fetch(path, { credentials: 'same-origin', ...init }));
+    this.doFetch = withTimeLimit(
+      opts.fetch ?? ((path, init) => fetch(path, { credentials: 'same-origin', ...init })),
+      opts.timeLimitMs,
+    );
   }
 
   getState(): SyncState {
@@ -240,12 +259,22 @@ export class SyncEngine {
     }, delayMs);
   }
 
+  /**
+   * Syncs unless a run began less than `maxAgeMs` ago (failed ones count, so nobody asks an unreachable server more often).
+   * Not after a 401: that waits for the sign-in.
+   */
+  refresh(maxAgeMs: number): void {
+    if (this.running || this.state.status === 'unauthorized') return;
+    if (Date.now() - this.lastRunAt >= maxAgeMs) this.schedule(0);
+  }
+
   /** Push then pull until both are drained. */
   sync(): Promise<SyncSummary> {
     if (this.running) {
       this.again = true;
       return this.running;
     }
+    this.lastRunAt = Date.now();
     this.running = (async () => {
       const total: SyncSummary = { pushed: 0, pulled: 0, rejected: 0 };
       let photoError: Error | null = null;
@@ -281,10 +310,12 @@ export class SyncEngine {
           await adoptTrainingPhotos(this.db).catch(() => 0);
           this.photosAdopted = true;
         }
-        // Uploaded photos nothing references any more (deleted on another device) leave this device too.
-        await pruneLocalPhotos(this.db);
-        // Big progress images on the server for two weeks keep only their thumbnail here.
-        await pruneProgressMedia(this.db);
+        await this.pruneDaily();
+        // What waits for a shopping list that is gone.
+        await pruneShoppingDrafts(this.db);
+        await markOldEntries(this.db);
+        // Progress images whose photo was removed for good.
+        await dropPurgedMedia(this.db);
         if (this.opts.afterSync) void this.opts.afterSync().catch(() => {});
         const now = Date.now();
         await this.db.kv.put({ key: LAST_SYNC_KEY, value: now });
@@ -341,6 +372,20 @@ export class SyncEngine {
       this.schedule(this.opts.writeDebounceMs ?? 800);
   }
 
+  /**
+   * Once a day, for it reads much: uploaded photos nothing references any more (deleted on another device)
+   * leave this device too, and big progress images on the server for two weeks keep only their thumbnail.
+   */
+  private async pruneDaily(): Promise<void> {
+    const now = Date.now();
+    const last = (await this.db.kv.get(PRUNED_KEY))?.value as number | undefined;
+    // A clock that was set back must not put it off.
+    if (last !== undefined && last <= now && now - last < DAY_MS) return;
+    await pruneLocalPhotos(this.db, now);
+    await dropSentFulls(this.db, now);
+    await this.db.kv.put({ key: PRUNED_KEY, value: now });
+  }
+
   private async request<T extends { serverTime?: number }>(path: string, init?: RequestInit): Promise<T> {
     const res = await this.doFetch(path, init);
     if (!res.ok) throw new HttpError(res.status);
@@ -363,10 +408,10 @@ export class SyncEngine {
   async push(): Promise<{ pushed: number; rejected: number; photoError: Error | null }> {
     // Photos first, so a meal never arrives on another device before its photo. A failed upload
     // (429 after many analyses, 5xx) is reported after the records went through, not instead.
-    const photos = await uploadPendingPhotos(this.db, this.doFetch);
+    const photos = await uploadPendingPhotos(this.db, this.doFetch, this.slow);
     if (photos.error instanceof PhotoHttpError && photos.error.status === 401) throw new HttpError(401);
     // Progress photos the same way: their media before the records that name them.
-    const media = await uploadPendingProgressMedia(this.db, this.doFetch);
+    const media = await uploadPendingProgressMedia(this.db, this.doFetch, this.slow);
     if (media.error instanceof MediaHttpError && media.error.status === 401) throw new HttpError(401);
     let pushed = 0;
     let rejectedCount = 0;

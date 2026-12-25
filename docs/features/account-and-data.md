@@ -26,7 +26,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 
 ## Trash (`/settings/trash`, `db/trash.ts`)
 
-- Covers weights, steps, meals, saved trainings and progress photos; search via `matchesTrash`.
+- Covers weights, steps, meals, saved trainings, shopping lists and progress photos; search via `matchesTrash`.
+- Only whole shopping lists are here, never single entries. The row says what the list holds (`fmtShoppingCounts`);
+  restoring brings everything back, "Endgültig löschen" also deletes its groups, entries and photos
+  ([`shopping.md`](shopping.md)).
 - "Endgültig löschen" ("Alle löschen" per section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones
   with the synced `purgedAt` (`purgeRecords`).
 - A trash row (`TrashLines`) has two grey lines: what the record held (cut off when too long), then "gelöscht am

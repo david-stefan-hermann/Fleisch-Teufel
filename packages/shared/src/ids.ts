@@ -24,6 +24,17 @@ export function uuidv7(now: number = Date.now()): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/;
+
+/**
+ * Whether the record of id `a` was made after that of `b`. Programs may choose ids of their own, which say nothing about
+ * their time: such a record counts as made before every one of the app (among themselves only the same on every device).
+ */
+export function madeAfter(a: string, b: string): boolean {
+  const known = V7.test(a);
+  return known === V7.test(b) ? a > b : known;
+}
+
 export function uuidv7Timestamp(id: string): number {
   return Number.parseInt(id.replace(/-/g, '').slice(0, 12), 16);
 }

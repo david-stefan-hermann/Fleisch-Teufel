@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
 import { UserDb } from '@/db/dexie';
 import { DiaryRows } from '@/features/diary/MealCard';
-import { SortableDndContext } from '@/features/diary/DiarySortable';
+import { SortableDndContext } from '@/components/Sortable';
 import { readExpanded } from '@/lib/expandedGroups';
 
 /** The library's group row (`GroupRow`, `GroupPart`, `GroupRowBody`) and the diary's meal group row on it. */

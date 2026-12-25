@@ -87,15 +87,35 @@ test.describe('room below the camera', () => {
   });
 });
 
-test('on a short screen the camera step has no floating button, the form has it again', async ({ page }) => {
+test('on a short screen the camera step puts the button aside, opened it stays, the form has it again', async ({
+  page,
+}) => {
   await register(page);
   await page.goto('/photo');
   await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeVisible();
+  const tab = page.getByRole('button', { name: 'Assistent ausklappen' });
+  await expect(tab).toBeVisible();
+  // Scrolling the camera away does not bring it out, nor does what comes to the page meanwhile.
+  const place = await buttonBox(tab);
+  await page.evaluate(async () => {
+    const more = document.createElement('div');
+    more.style.height = '1200px';
+    document.querySelector('main')!.append(more);
+    scrollTo(0, 1e6);
+    await new Promise((r) => setTimeout(r, 100));
+    more.append('x');
+  });
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+  expect(await buttonBox(tab)).toEqual(place);
+  await page.evaluate(() => scrollTo(0, 0));
+  await tab.tap();
   await page.waitForTimeout(600);
-  await expect(button(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Assistent: sprechen' })).toBeVisible();
+  await page.reload();
+  await expect(tab).toBeVisible();
   await page.getByRole('button', { name: 'Eingeben' }).click();
   await expect(page.getByLabel('Was hast du gegessen?')).toBeVisible();
-  await expect(button(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Assistent: sprechen' })).toBeVisible();
 });
 
 test.describe('analysis off on the server', () => {

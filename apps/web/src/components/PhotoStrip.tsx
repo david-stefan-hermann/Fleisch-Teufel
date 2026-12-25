@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { choiceHoverClass } from '@/components/tappable';
 import { MealPhoto } from '@/components/MealPhoto';
 import { PhotoBadge } from '@/components/PhotoBadge';
+import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
 /** One photo of the strip: a local blob (with a stable `key`) or a stored photo (`photoId`). */
@@ -14,6 +15,8 @@ export interface StripPhoto {
   /** Short chip on the thumbnail, e.g. "Neu" for a photo not analysed yet. */
   badge?: string;
   removable?: boolean;
+  /** Still being read and compressed: the spinner in its place, without an X (the small strips). */
+  loading?: boolean;
 }
 
 /**
@@ -23,7 +26,8 @@ export interface StripPhoto {
  *
  * `tone="onPhoto"`: the photos taken so far over a camera picture (the photo sheet): only the 64 px
  * thumbnails with a white rim, each with its X; no large photo, no "+" (the camera bar adds). Its
- * place over the picture is `className`.
+ * place over the picture is `className`. `tone="composer"`: the same small thumbnails (56 px) above the field of
+ * an `EntryComposer`, waiting to be sent.
  */
 export function PhotoStrip(props: {
   photos: StripPhoto[];
@@ -37,11 +41,11 @@ export function PhotoStrip(props: {
   onAdd?: () => void;
   onRemove?: (key: string) => void;
   children?: ReactNode;
-  tone?: 'default' | 'onPhoto';
+  tone?: 'default' | 'onPhoto' | 'composer';
   className?: string;
 }) {
-  if (props.tone === 'onPhoto') return <CameraThumbs {...props} />;
-  return <AnalysisStrip {...props} />;
+  if (props.tone === undefined || props.tone === 'default') return <AnalysisStrip {...props} />;
+  return <SmallThumbs {...props} tone={props.tone} />;
 }
 
 function AnalysisStrip({
@@ -164,7 +168,20 @@ function RemoveX({ index, rim, onClick }: { index: number; rim: string; onClick:
   );
 }
 
-function CameraThumbs({ photos, busy = false, onRemove, className }: Parameters<typeof PhotoStrip>[0]) {
+const SMALL_TONE = {
+  onPhoto: { size: 'size-16', photo: 'border-2 border-on-photo shadow-lg', rim: 'border-on-photo' },
+  composer: { size: 'size-14', photo: 'border border-border/70', rim: 'border-background' },
+} as const;
+
+/** Only the thumbnails, each with its X: over a camera picture, or waiting in an `EntryComposer`. */
+function SmallThumbs({
+  photos,
+  busy = false,
+  onRemove,
+  className,
+  tone,
+}: Parameters<typeof PhotoStrip>[0] & { tone: keyof typeof SMALL_TONE }) {
+  const look = SMALL_TONE[tone];
   const list = useRef<HTMLUListElement>(null);
   const removed = useFocusAfterRemove(list, photos);
   if (photos.length === 0) return null;
@@ -176,21 +193,33 @@ function CameraThumbs({ photos, busy = false, onRemove, className }: Parameters<
       aria-label="Fotos"
     >
       {photos.map((p, i) => (
-        <li key={p.key} data-index={i} className="relative size-16 shrink-0">
-          <MealPhoto
-            {...(p.blob !== undefined ? { blob: p.blob, blobKey: p.key } : { photoId: p.photoId })}
-            alt={`Foto ${i + 1}`}
-            className="size-16 rounded-lg border-2 border-on-photo shadow-lg"
-          />
+        <li key={p.key} data-index={i} className={cn('relative shrink-0', look.size)}>
+          {p.loading ? (
+            <span
+              className={cn(
+                'grid place-items-center rounded-lg bg-muted text-muted-foreground',
+                look.size,
+                look.photo,
+              )}
+            >
+              <Spinner size={5} label="Foto wird gelesen" />
+            </span>
+          ) : (
+            <MealPhoto
+              {...(p.blob !== undefined ? { blob: p.blob, blobKey: p.key } : { photoId: p.photoId })}
+              alt={`Foto ${i + 1}`}
+              className={cn('rounded-lg', look.size, look.photo)}
+            />
+          )}
           {p.badge && (
             <PhotoBadge size="sm" className="pointer-events-none absolute bottom-1 left-1">
               {p.badge}
             </PhotoBadge>
           )}
-          {p.removable !== false && onRemove && !busy && (
+          {p.removable !== false && !p.loading && onRemove && !busy && (
             <RemoveX
               index={i}
-              rim="border-on-photo"
+              rim={look.rim}
               onClick={() => {
                 removed(p.key, i);
                 onRemove(p.key);

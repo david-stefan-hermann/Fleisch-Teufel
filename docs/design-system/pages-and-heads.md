@@ -17,7 +17,21 @@ bearbeiten" (changes logged entries: an entry, a group, a package), "Meal", "Tra
 editors), "Mahlzeit" (`/diary-meal`). The ways into logging are worded the same: the camera page (`/photo`) and the
 training search (`/exercise`) are "Eintragen", the food search "Suchen", a search that adds into a meal or a
 training "Zutat hinzufügen" / "Aktivität hinzufügen"; the record page's name stands on the page ground above the
-first card (`RecordTitle`), never in the head and never with a day line above it
+first card (`RecordTitle`), never in the head and never with a day line above it. The one exception is a page that is
+one list on the page ground (a shopping list): its own name is the title of the head (`HeadName`)
+
+### A page with a text field in its footer
+
+`Page followKeyboard` with an `EntryComposer` as `footer`: the page scrolls inside a box of its own (`PageShell`) that
+ends at the iOS keyboard, never the document, so iOS has nothing to push away and the head stands still
+([app shell](../features/app-shell.md#the-ios-keyboard-libkeyboardts)). A pull downwards ends typing: when the finger
+reaches the keyboard, or from the top of the list. Nothing in it can be marked but the text in the field. The list ends at
+the footer without a gap; while the whole page fits on the screen the footer draws no line, so none stands close under
+the last line of the list. While the field is typed into the footer keeps only 4 px under it, and its ground (`FOOT_GROUND`)
+goes on below the page, behind the see-through bar iOS lays over the keyboard. The first block, rows or a group's head,
+starts at the head's line. What scrolls or measures such a page takes `pageShell()` (`lib/pageShell.ts`), never `window`
+(`e2e/composer-keyboard.spec.ts`, `e2e/keyboard.ts` plays the keyboard).
+`rubberBand` lets the list give way beyond its ends as iOS does it: only the page of a shopping list has it (`docs/features/app-shell.md`)
 
 ### A card
 
@@ -97,23 +111,43 @@ only when the card is the page's main thing, deleting ones `Button variant="dest
 `DropdownMenu`: no width class (one width: at least 256 px, at most the screen), rows 44 px, the chosen row
 `bg-accent`; a head with what the menu is about `DropdownMenuLabel` (`overline`, `subtitle`); a finger outside
 closes it and nothing else (the click of that tap does not reach the row below, `swallowNextClick` in
-`ui/focusReturn.ts`); a menu near the bottom stays above the tab bar and the safe area (`collisionPadding` from
+`ui/focusReturn.ts`); it lies above the toasts; a menu near the bottom stays above the tab bar and the safe area (`collisionPadding` from
 `bottomBarsInset()`, `lib/bottomBars.ts`, the same bars toasts keep clear of)
 
 ### Two or more actions in a head (page head, card head)
 
-`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: add, yesterday,
-paste, restore, refresh, edit, copy, save, pin, view, then a separator and the red destructive item last), one icon
+`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: undo, add, yesterday,
+paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
 per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
 `ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
 items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule
-(`saveItems`, row "Saving for reuse"), `group` puts a labelled part after the plain items behind a separator (the
+(`saveItems`, row "Saving for reuse"), `note` one word under the label that says why an item waits
+("Offline"), `undo` "Rückgängig" on a page without toasts (`note`: what it takes back; [`ShakeUndo`](messages-and-loading.md)), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
 clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
 disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
-toasts stay with the callers. `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
+toasts stay with the callers. `working`: an item runs for a while and the page goes on (sorting with the AI): the ⋯ is
+the `Spinner`, the menu still opens and the item says it runs (`disabled`, `note`). `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
 action stays an icon, from two on they go into `HeadMenu`; status signs and values (`SyncIndicator`,
 `BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) carry `data-head-indicator` and stand visible left
 of it (lint `design/one-head-action`, `headActionViolations`)
+
+### The X that ends a selection
+
+`SelectionClose` (`components/SelectionClose.tsx`) last in `Page actions`, right of the `HeadMenu` with the actions of the
+selection: it ends a state and does not count as an action (`data-head-indicator`). The state is `useSelection`
+(`hooks/useSelection.ts`: `active`, `chosen`, `start`, `end`, `toggle(ids, on)`), the rows `ItemRow select`.
+`useSelectionBack(chosen, end)` (`hooks/useSelectionBack.ts`, its result as `Page onBack`): back only ends the selection
+while something is chosen, by the head's arrow, the browser and the swipe from the edge alike; with nothing chosen it
+leaves at once
+
+### What is done with the chosen things
+
+`SelectionActions` (`components/SelectionActions.tsx`) as the `Page footer` while a selection runs, in place of what stands
+there otherwise: "Löschen" (outline) and, where there is one, the main action right of it (`main`: "Abhaken", "Verschieben",
+"Datum ändern (3)"). It stands there from the start of the selection, `disabled` until something is chosen. Deleting can
+be taken back. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `HeadMenu`
+
+**Never:** more than two buttons, a red "Löschen" (it can be undone), the same action in the menu as well
 
 ### Saving for reuse
 
@@ -154,6 +188,23 @@ the page ground (it wraps), labelled „<Name>, Name ändern“; the tap opens `
 dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern" of a record without a name opens
 the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
 saves
+
+### The name of a list as the title of its page head
+
+`HeadName` (`components/HeadName.tsx`) as `Page title`, with `docTitle`: the name on one line, cut at its end, labelled
+„<Name>, Name ändern“ like `NameTitle`; the tap brings it into the page's `EntryComposer` (`editing` marks it meanwhile).
+While the page selects it is only the text (no `onRename`)
+
+**Never:** the name once more in the content, a pencil beside it
+
+### Changing a text in the page's `EntryComposer`
+
+`EditButton` (`components/EditButton.tsx`, `name` the text): the grey pencil of an entry (`CheckItemRow`) and of a
+list in the overview (`ItemRow trailing`). It opens the change (`useComposerChange`); a tap on the text itself does nothing.
+While selecting it is gone. A group is renamed in its `HeadMenu` ("Umbenennen", `kind: 'edit'`, `toField`), an open list by
+its name in the head (`HeadName`)
+
+**Never:** a dialog for the name where the page has the field, a tap on the text
 
 ### The frame of the signed-in app
 

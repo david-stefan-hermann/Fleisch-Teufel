@@ -120,6 +120,7 @@ export function MealPhoto({
   className,
   placeholder = true,
   icon: Icon = IconFood,
+  onLoad,
 }: {
   photoId?: string | null;
   /** A local blob (e.g. the photo being analysed) instead of a stored photo. */
@@ -131,6 +132,8 @@ export function MealPhoto({
   placeholder?: boolean;
   /** The placeholder's icon while there is no photo (`IconTraining` for a saved training). */
   icon?: IconType;
+  /** The picture is there, with its size (`PhotoStack`). */
+  onLoad?: (img: HTMLImageElement) => void;
 }) {
   const stored = usePhotoBlob(blob ? null : (photoId ?? null));
   const key = blob ? blobKey : (photoId ?? undefined);
@@ -153,6 +156,7 @@ export function MealPhoto({
         alt={alt}
         className={cn('object-cover', className)}
         draggable={false}
+        onLoad={onLoad && ((e) => onLoad(e.currentTarget))}
         onError={() => setFailed({ key, n: failures + 1 })}
       />
     );
@@ -178,15 +182,19 @@ export function MealPhoto({
 
 /**
  * Number of photos in the corner of a thumbnail (diary rows of an analysis with several photos).
- * Place it inside the thumbnail's `relative` box; nothing shows for one photo or none.
+ * Place it inside the thumbnail's `relative` box; nothing shows for one photo or none. `onPage`: the rim of the page
+ * ground instead of a card's.
  */
-export function PhotoCount({ count }: { count: number }) {
+export function PhotoCount({ count, onPage = false }: { count: number; onPage?: boolean }) {
   if (count < 2) return null;
   return (
     <span
       role="img"
       aria-label={`${count} Fotos`}
-      className="tabular absolute -right-1 -bottom-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 text-micro leading-none font-semibold text-background ring-2 ring-card"
+      className={cn(
+        'tabular absolute -right-1 -bottom-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-foreground px-1 text-micro leading-none font-semibold text-background ring-2',
+        onPage ? 'ring-background' : 'ring-card',
+      )}
     >
       {count}
     </span>

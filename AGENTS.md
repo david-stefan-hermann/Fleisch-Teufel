@@ -39,7 +39,7 @@ Serve the production web build through the API (same origin, service worker acti
 `WEB_DIST=$PWD/apps/web/dist pnpm --filter @ft/api dev` after `pnpm --filter @ft/web build`.
 
 E2E projects (`apps/web/playwright.config.ts`): `chromium-iphone` (every spec but `ios-layout` and `desktop-*`),
-`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`; needs
+`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`, `composer-keyboard`, `sortable-touch`, `shopping`; needs
 `playwright install webkit`; its tests run fully parallel), `chromium-desktop` (`desktop-*.spec.ts`). One project:
 `pnpm e2e --project=<name>`; `E2E_PART=gallery` (only `design-system`) or `E2E_PART=rest` (all other specs) splits
 an iPhone project. `E2E_PORT` and `E2E_DB_PORT` (3100, 54399) let two worktrees run side by side.
@@ -165,7 +165,7 @@ Read the note of the area you change ([`docs/features/README.md`](docs/features/
 [navigation](docs/features/navigation.md), [food search](docs/features/food-search.md),
 [amounts](docs/features/amounts.md), [meals and foods](docs/features/meals-and-foods.md),
 [AI analysis](docs/features/ai-analysis.md), [assistant](docs/features/assistant.md),
-[trainings](docs/features/trainings.md), [steps](docs/features/steps.md),
+[trainings](docs/features/trainings.md), [shopping lists](docs/features/shopping.md) ([API](docs/features/shopping-api.md)), [steps](docs/features/steps.md),
 [goals and expenditure](docs/features/weight-and-energy.md), [forecasts](docs/features/forecasts.md),
 [creatine](docs/features/creatine.md), [bolus](docs/features/bolus.md),
 [progress photos](docs/features/progress-photos.md), [charts and nutrients](docs/features/charts-and-nutrients.md),

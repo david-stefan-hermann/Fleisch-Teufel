@@ -85,12 +85,12 @@ function noMenu(e: Event) {
 const CLICK_AFTER_HOLD_MS = 1000;
 
 /**
- * Drops the click that follows the release of a hold: the first click, until the next press begins or
+ * Drops the click that follows the release of a hold (also a drag): the first click, until the next press begins or
  * `CLICK_AFTER_HOLD_MS` passed. WebKit can deliver that click well after the release (iOS holds it back
  * while it watches the page change; a loaded engine takes its time), and a fixed 100 ms let such a late
  * click act on what lies under the finger. A new press ends the swallowing, so the next tap acts.
  */
-function swallowClick() {
+export function swallowClick() {
   const swallow = (e: Event) => {
     e.preventDefault();
     e.stopPropagation();

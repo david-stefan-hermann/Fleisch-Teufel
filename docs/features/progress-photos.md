@@ -32,7 +32,7 @@ that pose, trash included, in one transaction; undo `restorePoseRename`) and del
 - Stored in Dexie `progressMedia`; uploaded in `SyncEngine.push` before the records (`uploadPendingProgressMedia`,
   thumbnail first; API `apps/api/src/routes/progressMedia.ts`, quota `MEDIA_QUOTA_MB`, toast "Speicher für Fotos
   voll" via `onMediaQuota`).
-- The big image stays on the device for 14 days (`pruneProgressMedia`); other devices fetch thumbnails once and show
+- The big image stays on the device for 14 days (`dropSentFulls`); other devices fetch thumbnails once and show
   the big image from the server (`ProgressImage`).
 - "Gesichert" = both images uploaded and the record out of the outbox (`progressPhotoSaved`).
 - Downloads are named `downloadName` and carry the photo's current time in EXIF (`writeExifDate`).
@@ -54,7 +54,8 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's �
   placeholders, sections by day with one row per photo ("wartet", upload bar, "Gesichert" for this session's and
   unsaved ones, "N von M gesichert"; `clearSessionPhotos` when the page is left with all saved). A swipe deletes one;
   footer "Fotos hochladen".
-- Head: ⋯ "Aktionen für Fotos" ["Auswählen", "Fotos zeigen"]; while selecting only the X.
+- Head: ⋯ "Aktionen für Fotos" ["Auswählen", "Fotos zeigen"]; while selecting only the X
+  (`SelectionClose`, `useSelection`).
 - Selecting: "Auswählen" of the ⋯ or a long press on a row (`usePressSelect`, 400 ms; moving on while pressed marks
   the rows passed, the page does not scroll, the release click is dropped; rows keep their elements while selecting)
   turns rows into checkboxes (`ItemRow select`; "Alle" / "Keine" per day). Footer "Löschen" and "Datum ändern (N)".
@@ -83,6 +84,6 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's �
 - **Zeitraffer**: `TimelapseView` (preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
   `RangeSwitch` "Tempo", `Scrubber`).
 - **Galerie**: `GalleryView` (months, `PhotoTile`, "Alle herunterladen").
-- **Big view**: `Lightbox` (`on-photo` buttons, the red trash `on-photo-destructive`; the date opens "Tag und
+- **Big view**: `Lightbox` on the library's `PhotoViewer` (`on-photo` buttons, the red trash `on-photo-destructive`; the date opens "Tag und
   Uhrzeit"; the trash deletes at once with undo).
 - E2E: project `chromium-desktop` (`desktop-*.spec.ts`, seeded with `apps/web/e2e/historySeed.ts`).

@@ -88,6 +88,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   (`placeMovedEntry`, as the diary's drag). Never a "Mahlzeit" field. With `into` the title is "Zutat hinzufügen"
   and there is no picker, on the pages behind it neither (no diary meal involved). Reached from the camera page (pushed; back returns to the
   camera); `test/log-target-twin.test.tsx`, `e2e/log-target.spec.ts`.
+- For a shopping list (`into=shopping:<id>`, only on `/add`) the title is "Eintrag hinzufügen": a tap puts the name on the
+  list; no picker, no amounts, no "+", no swipe, no Meals, no way to another page ([`shopping.md`](shopping.md)).
 - Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in
   `foods/foodService.ts`); the barcode lookup prefers own foods anyway.
 

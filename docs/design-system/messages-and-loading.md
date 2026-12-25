@@ -13,8 +13,8 @@ line, the next step as a `TextLink` under it) inside a card or under a heading
 
 ### A note inside a page (info, warning, failure)
 
-`Callout` (`tone` neutral, warn, error; `title` for a heading over a longer note; buttons in `actions`); never a
-hand-tinted box
+`Callout` (`tone` neutral, warn, error; `title` for a heading over a longer note; buttons in `actions`; `onClose` an X, for a failure over the
+footer of a page without toasts); never a hand-tinted box
 
 ### A banner above every page (session expired, update, install)
 
@@ -27,11 +27,22 @@ hand-tinted box
 `notifyCopied(name)` („„…“ kopiert“, everywhere the same); never `sonner` directly. The one `Toaster` (`main.tsx`,
 config `TOASTER_PROPS`): card surface at the bottom, 56 px with or without an action; "Rückgängig" is a quiet
 underlined word (ghost `Button size="sm"`, 46 px hit area); no X (it leaves by itself or by a swipe down or
-sideways); keyboard focus inside holds toasts with an action; a toast takes a finger also while a dialog is open or
+sideways); keyboard focus inside holds toasts with an action; a tap never takes the focus from the field one types into; a toast takes a finger also while a dialog is open or
 closing (`index.css` gives visible toasts `pointer-events: auto` against the dialog's lock on `body`;
 `DialogContent` does not count a tap on a toast as outside, `e2e/toast-over-dialog.spec.ts`); its floor
-`--toast-bottom` (`placeToasts`) lies 12 px above the tab bar or a page footer (`BOTTOM_BARS`), else above the home
-indicator
+`--toast-bottom` (`placeToasts`) lies 12 px above the tab bar or a page footer (`BOTTOM_BARS`), also one that stands on the
+keyboard, else above the home indicator
+
+### Taking back without a toast (a page where toasts are in the way)
+
+`ShakeUndo` (`components/ShakeUndo.tsx`, `last`, `onUndo`): shaking the phone asks "Rückgängig machen?" and names what
+goes back. Always together with the item `undo` of the page's `HeadMenu`, for phones without motion or permission. What was
+done stands in an `UndoHistory` (`lib/undoHistory.ts`, a scope per list). `offerShake()` (`lib/shakeOffer.ts`) in the tap
+of a deletion asks for the permission iOS wants. The shake itself, for anything else: `useShake` (`lib/shake.ts`, how
+long iOS keeps the permission stands there). A failure on such a page is a `Callout tone="error" onClose` in the footer.
+At work: the shopping lists, so far only there
+
+**Never:** taking back by a shake without asking, a shake as the only way
 
 ### A record this device lacks
 

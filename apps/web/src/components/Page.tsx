@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { MarqueeText } from '@/components/MarqueeText';
 import { PageFooter } from '@/components/PageFooter';
+import { PageShell } from '@/components/PageShell';
 import { Button } from '@/components/ui/button';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { goBackOr } from '@/lib/history';
@@ -37,6 +38,13 @@ interface PageProps {
   pattern?: boolean;
   /** A page for a wide screen (the history view on a computer): header and content up to `max-w-7xl`. */
   wide?: boolean;
+  /**
+   * A page with a text field in its `footer` (`EntryComposer`): it scrolls inside a box of its own (`PageShell`) that
+   * ends at the iOS keyboard, so its head never moves, and the list ends directly at the footer.
+   */
+  followKeyboard?: boolean;
+  /** With `followKeyboard`: the list gives way beyond its ends like a native one (`PageShell`), nothing else moves. */
+  rubberBand?: boolean;
 }
 
 export function Page({
@@ -52,6 +60,8 @@ export function Page({
   onBack,
   pattern = true,
   wide = false,
+  followKeyboard = false,
+  rubberBand = false,
 }: PageProps) {
   const width = wide ? 'max-w-7xl' : 'max-w-xl';
   const router = useRouter();
@@ -74,76 +84,94 @@ export function Page({
     // Only this app's history counts: a deep link in a tab with other pages must not leave the app.
     goBackOr(router.history, 1, () => void router.navigate({ to: typeof back === 'string' ? back : '/' }));
   };
+  const behind = pattern && <div ref={patternRef} aria-hidden className="page-pattern" />;
+  const head = (
+    <header
+      ref={headerRef}
+      data-page-head=""
+      className={cn(
+        // Nothing in a head is selected: a press near it would open the text menu of iOS over it.
+        'z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md select-none [-webkit-touch-callout:none] supports-[backdrop-filter]:bg-background/70',
+        followKeyboard ? 'absolute inset-x-0 top-0' : 'sticky top-0',
+      )}
+    >
+      <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
+        {back ? (
+          // z-10: the title's marquee reaches 6 px to the left for its fade and, while it runs, paints above
+          // the back button's hit area; the button stays on top so its 44 px still take the tap.
+          <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück" className="z-10">
+            <IconBack className="size-6" aria-hidden />
+          </Button>
+        ) : (
+          <span className="w-2" />
+        )}
+        <h1
+          className={cn(
+            'min-w-0 flex-1 text-lg font-semibold tracking-tight',
+            // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
+            // `MarqueeText` (a tap runs it once more); a title that is a control (the diary's date) brings
+            // its own cut (`truncate` inside) and its focus mark. The h1 clips only sideways
+            // (`overflow-x-clip`; `overflow-hidden` would also cut the mark above and below the control) and
+            // keeps room for the 3 px mark: 11 px to the left (the control's 8 px overhang plus the mark),
+            // 3 px to the right (the control ends at the title's edge). The negative margins keep the
+            // title's own box where it was. A record page names only its kind here ("Eintragen", "Meal");
+            // the record's name stands in the content (`RecordTitle`).
+            typeof title !== 'string' &&
+              '-mr-0.75 -ml-2.75 overflow-x-clip pr-0.75 pl-2.75 whitespace-nowrap',
+          )}
+        >
+          {typeof title === 'string' ? <MarqueeText text={title} /> : title}
+        </h1>
+        {actions && (
+          // The head cluster (`head-icons` in index.css, H6): icon buttons one `--head-icon-pitch` wide,
+          // their 44 px areas touching. Header icons are 24 px (the button default is 16 px); an explicit
+          // size- class still wins. `data-head-cluster`: the head checks of `e2e/tapTargets.ts`.
+          <div data-head-cluster="" className="head-icons [&_:is(button,a)_svg:not([class*='size-'])]:size-6">
+            {actions}
+          </div>
+        )}
+      </div>
+      {headerExtra && <div className={cn('mx-auto w-full px-4 pb-3', width)}>{headerExtra}</div>}
+    </header>
+  );
+  const content = (
+    <main
+      id="main"
+      className={cn(
+        'mx-auto w-full flex-1 px-4 pt-4',
+        // A flush list (`ItemList onPage` with rows) as the first thing starts at the head's line: its first
+        // row brings the same inner space as every other row, so the page's top space would double it.
+        // `data-flush-host`: the one wrapper of a page with tab panels around the list.
+        'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
+        width,
+        // The same for a list with groups, whatever its first block is: rows, a group's head, "Erledigt".
+        followKeyboard && 'has-[[data-flush-list],[data-list-head]]:pt-0',
+        footer
+          ? !followKeyboard && 'pb-4'
+          : withTabBar
+            ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+1.5rem)]'
+            : 'pb-[calc(var(--safe-bottom)+1.5rem)]',
+        className,
+      )}
+    >
+      {children}
+    </main>
+  );
+  const foot = footer && <PageFooter followKeyboard={followKeyboard}>{footer}</PageFooter>;
+  if (followKeyboard)
+    return (
+      <PageShell behind={behind} head={head} foot={foot} rubberBand={rubberBand}>
+        {content}
+      </PageShell>
+    );
   return (
     // `relative` without a z-index: no stacking context, or everything in the page (also the diary's
     // DragOverlay) would sit under the tab bar.
     <div className="relative flex min-h-dvh flex-col">
-      {pattern && <div ref={patternRef} aria-hidden className="page-pattern" />}
-      <header
-        ref={headerRef}
-        className="sticky top-0 z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md supports-[backdrop-filter]:bg-background/70"
-      >
-        <div className={cn('mx-auto flex min-h-14 w-full items-center gap-1 px-2', width)}>
-          {back ? (
-            // z-10: the title's marquee reaches 6 px to the left for its fade and, while it runs, paints above
-            // the back button's hit area; the button stays on top so its 44 px still take the tap.
-            <Button variant="ghost" size="icon" onClick={goBack} aria-label="Zurück" className="z-10">
-              <IconBack className="size-6" aria-hidden />
-            </Button>
-          ) : (
-            <span className="w-2" />
-          )}
-          <h1
-            className={cn(
-              'min-w-0 flex-1 text-lg font-semibold tracking-tight',
-              // One line (plan 2026-12-koepfe-ein-menue, H5): a text title that does not fit runs in
-              // `MarqueeText` (a tap runs it once more); a title that is a control (the diary's date) brings
-              // its own cut (`truncate` inside) and its focus mark. The h1 clips only sideways
-              // (`overflow-x-clip`; `overflow-hidden` would also cut the mark above and below the control) and
-              // keeps room for the 3 px mark: 11 px to the left (the control's 8 px overhang plus the mark),
-              // 3 px to the right (the control ends at the title's edge). The negative margins keep the
-              // title's own box where it was. A record page names only its kind here ("Eintragen", "Meal");
-              // the record's name stands in the content (`RecordTitle`).
-              typeof title !== 'string' &&
-                '-mr-0.75 -ml-2.75 overflow-x-clip pr-0.75 pl-2.75 whitespace-nowrap',
-            )}
-          >
-            {typeof title === 'string' ? <MarqueeText text={title} /> : title}
-          </h1>
-          {actions && (
-            // The head cluster (`head-icons` in index.css, H6): icon buttons one `--head-icon-pitch` wide,
-            // their 44 px areas touching. Header icons are 24 px (the button default is 16 px); an explicit
-            // size- class still wins. `data-head-cluster`: the head checks of `e2e/tapTargets.ts`.
-            <div
-              data-head-cluster=""
-              className="head-icons [&_:is(button,a)_svg:not([class*='size-'])]:size-6"
-            >
-              {actions}
-            </div>
-          )}
-        </div>
-        {headerExtra && <div className={cn('mx-auto w-full px-4 pb-3', width)}>{headerExtra}</div>}
-      </header>
-      <main
-        id="main"
-        className={cn(
-          'mx-auto w-full flex-1 px-4 pt-4',
-          // A flush list (`ItemList onPage` with rows) as the first thing starts at the head's line: its first
-          // row brings the same inner space as every other row, so the page's top space would double it.
-          // `data-flush-host`: the one wrapper of a page with tab panels around the list.
-          'has-[>[data-flush-list]:first-child]:pt-0 has-[>[data-flush-host]:first-child>[data-flush-list]:first-child]:pt-0',
-          width,
-          footer
-            ? 'pb-4'
-            : withTabBar
-              ? 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+1.5rem)]'
-              : 'pb-[calc(var(--safe-bottom)+1.5rem)]',
-          className,
-        )}
-      >
-        {children}
-      </main>
-      {footer && <PageFooter>{footer}</PageFooter>}
+      {behind}
+      {head}
+      {content}
+      {foot}
     </div>
   );
 }

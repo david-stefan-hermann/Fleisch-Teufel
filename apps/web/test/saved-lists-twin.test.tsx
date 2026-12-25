@@ -1,5 +1,6 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
 import { headItems } from './headMenu';
+import { takeBack } from './shoppingUndo';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { markBeforeTitle, pinMark, rowName } from './fixtures/pin-mark';
 import type { ReactNode } from 'react';
@@ -21,6 +22,8 @@ import { MealItemCard } from '@/features/meals/IngredientCard';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
+import { ALL_LISTS } from '@/features/shopping/actions';
+import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 
@@ -304,7 +307,7 @@ function FoodSearchMeal({ meal }: { meal: Meal }) {
 }
 
 describe('the lists under "Mehr" delete alike', () => {
-  it('Meals, Trainings and own foods: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
+  it('Meals, Trainings, own foods and shopping lists: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
     // Plan 2026-12-angleichung, D1: the own foods list deletes like the two lists of saved things.
     await saveRecord(sessionDb, 'customFoods', {
       id: 'cf1',
@@ -315,6 +318,7 @@ describe('the lists under "Mehr" delete alike', () => {
       nutrients: { ENERCC: 67 },
       portions: [],
     } as never);
+    await saveRecord(sessionDb, 'shoppingLists', { id: 'sl1', name: 'Wocheneinkauf', position: 1 });
     const lists = [
       { page: <MealsPage />, title: 'Apfelmus', table: 'meals' as const, id: ids.otherMeal },
       {
@@ -324,6 +328,7 @@ describe('the lists under "Mehr" delete alike', () => {
         id: ids.otherTraining,
       },
       { page: <CustomFoodsPage />, title: 'Magerquark', table: 'customFoods' as const, id: 'cf1' },
+      { page: <ShoppingListsPage />, title: 'Wocheneinkauf', table: 'shoppingLists' as const, id: 'sl1' },
     ];
     const seen = [];
     for (const l of lists) {
@@ -340,17 +345,19 @@ describe('the lists under "Mehr" delete alike', () => {
       m('pointerMove', 270);
       m('pointerMove', 180);
       m('pointerUp', 180);
-      const del = li.querySelector<HTMLButtonElement>(`button[aria-label="${l.title} löschen"]`)!;
+      const del = li.querySelector<HTMLButtonElement>(`button[aria-label$="löschen"]`)!;
       await waitFor(() => expect(del.tabIndex).toBe(0));
       await act(async () => fireEvent.click(del));
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(true));
-      const toast = toasts.undo.map((t) => t.message);
-      await act(async () => toasts.undo[0]!.onUndo());
+      const said = toasts.undo.map((t) => t.message);
+      // The shopping lists show no toast: the same words stand in the ⋯ (`ShakeUndo`).
+      if (l.table === 'shoppingLists') await takeBack(sessionDb, ALL_LISTS, '„Wocheneinkauf“ gelöscht');
+      else await act(async () => toasts.undo[0]!.onUndo());
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(false));
-      seen.push(toast);
+      seen.push(said);
       view.unmount();
     }
-    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht']]);
+    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht'], []]);
   });
 });
 

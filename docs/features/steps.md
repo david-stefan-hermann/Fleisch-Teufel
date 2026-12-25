@@ -11,12 +11,13 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 ## Import (server)
 
 - An iOS shortcut sends the last 7 days of steps and walking distance (grouped by day, dates `yyyy-MM-dd`) with a
-  personal token to `POST /api/steps/import` (`apps/api/src/routes/steps.ts`). Tokens: table `api_tokens` (server
-  only, kind `steps`, sha256 like sessions). A session is refused there; the token is refused everywhere else.
+  personal token to `POST /api/steps/import` (`apps/api/src/routes/steps.ts`). Tokens: `apps/api/src/auth/apiToken.ts`,
+  shared with the shopping lists ([`shopping-api.md`](shopping-api.md)); table `api_tokens` (server only, sha256 like
+  sessions), kind `steps`, one per account. A session is refused there; the token is refused everywhere else.
 - Parsing is pure and tolerant (`steps/parse.ts`: text or arrays, day-first dates, decimal commas, units;
   `steps/import.ts`: today and the six days before, `stepsRecord`).
 - The server writes one `exerciseEntries` record per day, id `s:<date>` (`dayId.steps`, enforced by `requiredId` for
-  `typeKey: 'steps'`), through `push(tx, …)` under `lockUser`, with `nextVersion`:
+  `typeKey: 'steps'`), through `serverWrite` (`apps/api/src/sync/serverWrite.ts`):
   - new days only from `settings.stepsMinimum` (null means `DEFAULT_STEPS_MINIMUM`, 1 000);
   - existing days always updated, tombstones never revived;
   - typed kcal and notes kept (`isAutoTrainingKcal`); unchanged days not written.

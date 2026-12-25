@@ -10,23 +10,26 @@ import {
   MAX_LABEL_PHOTOS,
   N,
   normalize,
+  shoppingSortRequestSchema,
   type AiAnalysisResult,
   type AiCandidate,
   type AiItem,
   type AiLabelResult,
   type Food,
   type NutrientMap,
+  type ShoppingSortResult,
 } from '@ft/shared';
 import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { type ImageMediaType } from '../ai/analyze.js';
+import { AiCallError, AiOutputError, type ImageMediaType } from '../ai/analyze.js';
 import { aiError, aiGate, isUniqueViolation, requestIdOf } from '../ai/admit.js';
 import { readingHasContent, sanitizeReading } from '../ai/label.js';
 import { createFoodSearch } from '../ai/foodSearch.js';
 import { matchItem, type LocalSearch } from '../ai/match.js';
+import { prepareSort } from '../ai/shoppingSort.js';
 import { requireUser } from '../auth/session.js';
 import { customFoods } from '../db/schema.js';
 import { sniffImage } from './photos.js';
@@ -121,6 +124,9 @@ export function candidatesFor(
  * person gets a clear answer instead of a client timeout while the server still pays for rounds.
  */
 export const ANALYSIS_BUDGET_MS = 100_000;
+
+/** The same for sorting a shopping list, which takes a few seconds. The device waits a little longer. */
+export const SORT_BUDGET_MS = 30_000;
 
 /** Reads the uploaded images; the format comes from the bytes, not from the declared type. */
 async function readImages(files: File[]): Promise<{ base64: string; mediaType: ImageMediaType }[] | null> {
@@ -429,6 +435,64 @@ export function aiRoutes(deps: Deps) {
           model: out.model,
           usage: out.usage,
         };
+        return c.json(result);
+      } catch (e) {
+        return aiError(c, e);
+      }
+    },
+  );
+
+  /**
+   * Groups and orders the entries of a shopping list. Reads and writes no list: the device sends the entries
+   * and applies the answer, which names only ids it sent. Neither texts nor group names are kept or logged.
+   */
+  app.post(
+    '/shopping-sort',
+    bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
+    async (c) => {
+      if (!analyzer) return c.json({ error: 'ai_disabled' }, 503);
+      const user = c.get('user');
+      const body = await parseJson(c, shoppingSortRequestSchema);
+      if (!body.ok) return body.response;
+      const { input, resolve } = prepareSort(body.data);
+      const counts = { kind: 'shoppingSort', items: input.entries.length, groups: input.groups.length };
+      const started = Date.now();
+      try {
+        await admit(user.id);
+        let out;
+        let groups;
+        try {
+          out = await analyzer.sortShopping(input, AbortSignal.timeout(SORT_BUDGET_MS));
+          groups = resolve(out.answer);
+          if (groups.length === 0)
+            throw new AiCallError(new AiOutputError('no entry placed'), out.usage, out.model, 1);
+        } catch (e) {
+          await logFailure(
+            e,
+            { userId: user.id, model: deps.env.AI_SHOPPING_MODEL, userText: null, started },
+            counts,
+          );
+          throw e;
+        }
+        const placed = groups.reduce((n, g) => n + g.items.length, 0);
+        await db.insert(aiAnalyses).values({
+          userId: user.id,
+          model: out.model,
+          inputTokens: out.usage.inputTokens,
+          outputTokens: out.usage.outputTokens,
+          costUsd: out.usage.costUsd,
+          durationMs: Date.now() - started,
+          result: { ...counts, placed },
+        });
+        log.info('ai shopping sort', {
+          user: user.id,
+          model: out.model,
+          ...out.usage,
+          ms: Date.now() - started,
+          ...counts,
+          placed,
+        });
+        const result: ShoppingSortResult = { groups, model: out.model, usage: out.usage };
         return c.json(result);
       } catch (e) {
         return aiError(c, e);

@@ -12,6 +12,8 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 - Logins: 10 failures per 15 min lock the IP and the account from that IP (429). Failures from anywhere only slow the
   account down (`LOGIN_SLOWDOWN_MS`); the right password never gets 429 from elsewhere.
 - Password change and account deletion share the limiter per user id.
+- Tokens for programs (steps import, shopping lists): 20 wrong ones in 15 min lock the IP for that kind; 60 imports
+  or 600 shopping requests per token and hour, routes and MCP server together ([`shopping-api.md`](shopping-api.md)).
 - Refused sync records and failed logins are logged as `warn` (ids, no contents).
 
 ## Housekeeping (`maintenance.ts`, at start and daily)
@@ -35,6 +37,7 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 - Needs `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` on the server (`pnpm --filter @ft/api push:keys`). On iOS only as an
   installed app.
 - Signing out removes the device's subscription. `apps/web/src/sw.ts` shows the notification and opens the diary on
-  tap.
+  tap, by an address of its own (`/?reminder=1`): the one the app starts at may lead back into an open shopping list
+  ([`shopping.md`](shopping.md)).
 - Endpoints only of known push services (`knownPushEndpoint`, else 400 `push_endpoint`). 404/410 drop a subscription
   at once; other errors retry each minute and drop it after a week without success (`failingSince`).

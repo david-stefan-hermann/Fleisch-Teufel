@@ -14,7 +14,7 @@ import { useOffline } from '@/hooks/useOffline';
 import { NO_VALUE } from '@/lib/format';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
-import { useDiaryDrag } from './DiaryDnd';
+import { useRowDrag } from '@/components/Sortable';
 
 /**
  * A photo that is not analysed yet, shown in its diary meal so it is visibly safe while offline:
@@ -28,7 +28,7 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
   const db = useDb();
   const photos = useAiImages(item);
   const first = photos?.[0];
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   const rememberStart = useRememberLogStart();
   const failed = item.status === 'failed';
   const offline = useOffline();

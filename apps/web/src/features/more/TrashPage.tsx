@@ -1,5 +1,12 @@
-import type { ExerciseEntry, ExerciseTemplate, Meal, ProgressPhoto, WeightEntry } from '@ft/shared';
-import { trainingItemsOf, trainingSummary, type ISODate } from '@ft/shared';
+import type {
+  ExerciseEntry,
+  ExerciseTemplate,
+  Meal,
+  ProgressPhoto,
+  ShoppingList,
+  WeightEntry,
+} from '@ft/shared';
+import { shoppingListName, trainingItemsOf, trainingSummary, type ISODate } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
@@ -15,16 +22,27 @@ import {
   purgeRecords,
   trashedMeals,
   trashedProgressPhotos,
+  trashedShoppingLists,
   trashedSteps,
   trashedTrainings,
   trashedWeights,
   type TrashItem,
 } from '@/db/trash';
+import { readShoppingCounts } from '@/db/shopping';
 import type { PurgeableTable } from '@/db/write';
 import { restoreRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useToday } from '@/hooks/data';
-import { fmt0, fmt2, fmtDate, fmtDateOf, fmtIngredients, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
+import {
+  fmt0,
+  fmt2,
+  fmtDate,
+  fmtDateOf,
+  fmtIngredients,
+  fmtPhotoWhen,
+  fmtShoppingCounts,
+  fmtWeekdayDot,
+} from '@/lib/format';
 import { ProgressImage } from '@/features/progress/photos/ProgressImage';
 import { revealItem } from '@/features/progress/photos/parts';
 import { useRevealed } from '@/features/progress/photos/reveal';
@@ -75,6 +93,8 @@ export function TrashPage() {
   const allTrainings = useLiveQuery(() => trashedTrainings(db), [db]);
   const allSteps = useLiveQuery(() => trashedSteps(db), [db]);
   const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
+  const allLists = useLiveQuery(() => trashedShoppingLists(db), [db]);
+  const listCounts = useLiveQuery(() => readShoppingCounts(db), [db]);
   const revealed = useRevealed();
   const today = useToday();
   const { run, busy, active } = useSubmitting();
@@ -102,11 +122,13 @@ export function TrashPage() {
       p.pose ?? '',
     ]),
   );
+  const lists = allLists?.filter((l) => matchesTrash(query, [shoppingListName(l)]));
   const visible = [
     ...itemsOf('weightEntries', weights),
     ...itemsOf('exerciseEntries', steps),
     ...itemsOf('meals', meals),
     ...itemsOf('exerciseTemplates', trainings),
+    ...itemsOf('shoppingLists', lists),
     ...itemsOf('progressPhotos', photos),
   ];
   const searching = query.trim() !== '';
@@ -126,6 +148,10 @@ export function TrashPage() {
   async function restoreTraining(t: ExerciseTemplate) {
     await restoreRecord(db, 'exerciseTemplates', t.id);
     notify.success(`„${t.name}“ wiederhergestellt`);
+  }
+  async function restoreList(l: ShoppingList) {
+    await restoreRecord(db, 'shoppingLists', l.id);
+    notify.success(`„${shoppingListName(l)}“ wiederhergestellt`);
   }
   async function restorePhoto(p: ProgressPhoto) {
     await restoreRecord(db, 'progressPhotos', p.id);
@@ -264,6 +290,27 @@ export function TrashPage() {
                   />
                 }
                 trailing={restoreAction(`${t.name} wiederherstellen`, () => restoreTraining(t))}
+              />
+            ))}
+          </ItemList>
+        )}
+      </Section>
+
+      <Section title="Einkaufslisten" action={purgeSection('shoppingLists', lists, 'Einkaufslisten')}>
+        {lists && listCounts && (
+          <ItemList empty={empty('Keine gelöschten Einkaufslisten')}>
+            {lists.slice(0, LIMIT).map((l) => (
+              <ItemRow
+                key={l.id}
+                title={shoppingListName(l)}
+                subtitle={
+                  <TrashLines
+                    detail={fmtShoppingCounts(listCounts.get(l.id))}
+                    updatedAt={l.updatedAt}
+                    today={today}
+                  />
+                }
+                trailing={restoreAction(`${shoppingListName(l)} wiederherstellen`, () => restoreList(l))}
               />
             ))}
           </ItemList>

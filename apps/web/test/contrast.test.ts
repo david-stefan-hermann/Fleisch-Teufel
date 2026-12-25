@@ -75,7 +75,7 @@ function ratio(a: Rgba, b: Rgba): number {
 }
 
 /**
- * A week strip field over `below`: the tokens are `color-mix(in oklch, var(--x) N%, transparent)`,
+ * A week strip field or the head of a group over `below`: the tokens are `color-mix(in oklch, var(--x) N%, transparent)`,
  * which is `--x` at N % opacity.
  */
 function stripField(name: string, below: string, theme: Theme): Rgba {
@@ -158,6 +158,12 @@ const PAIRS: Pair[] = [
       4.5,
     ]),
     ['primary', below, 4.5],
+  ]),
+  // The head of a group (`SectionToggle onPage`) where its red is strongest, on the page ground and lifted (card).
+  ...(['background', 'card'] as const).map((below): Pair => [
+    'foreground',
+    (t) => stripField('group-head', below, t),
+    4.5,
   ]),
   ['muted-foreground', 'secondary', 4.5],
   // `Callout` (`components/Callout.tsx`) brings a tint over the ground it sits on: the page ground

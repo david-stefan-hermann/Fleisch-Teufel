@@ -11,6 +11,7 @@ import {
   EXERCISE_TYPES,
   rescaleItem,
   sameMealName,
+  shoppingListName,
   trainingItemsOf,
   trainingWeight,
   type AssistantOp,
@@ -41,11 +42,12 @@ import {
   saveMealFromEntries,
   type TrainingToLog,
 } from '@/db/entries';
+import { addShoppingEntries, setShoppingDone, shoppingTables, shoppingTarget } from '@/db/shopping';
 import { setWeight } from '@/db/weights';
 import { deleteRecord, patchRecord } from '@/db/write';
 import { rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 import { rememberFood } from '@/foods/foodService';
-import { fmt0, fmt2, fmtWeight, fmtRelativeDay } from '@/lib/format';
+import { fmt0, fmt2, fmtRelativeDay, fmtShoppingEntries, fmtWeight } from '@/lib/format';
 import { logTargetFor } from '@/lib/meals';
 
 export interface ApplyEnv {
@@ -65,6 +67,8 @@ export type CameraOp = Extract<AssistantOp, { kind: 'openCamera' }>;
 export interface ApplyResult {
   applied: AppliedOp[];
   undo: UndoStep[];
+  /** What was done on which shopping list, for "Rückgängig" on its page. */
+  shopping: { listId: string; label: string; undo: UndoStep[] }[];
   /** Operations left out (their records are not on this device). */
   skipped: number;
   /** "Ich hab Fotos": the caller opens the camera (or asks first). */
@@ -259,7 +263,7 @@ export async function applyOps(
     date === env.today ? '' : `${fmtRelativeDay(date, env.today, true)}, `;
   const where = (r: Resolved) => `${dayLabel(r.target.date)}${r.name}`;
 
-  const result: ApplyResult = { applied: [], undo: [], skipped: 0, camera: null };
+  const result: ApplyResult = { applied: [], undo: [], shopping: [], skipped: 0, camera: null };
   const liveEntries = async (ids: readonly string[]) =>
     (await db.foodEntries.bulkGet([...ids])).filter((e): e is FoodEntry => !!e && !e.deleted);
 
@@ -279,6 +283,7 @@ export async function applyOps(
       db.weightEntries,
       db.outbox,
       db.assistantTurns,
+      ...(ops.some((o) => o.kind === 'addShopping' || o.kind === 'tickShopping') ? shoppingTables(db) : []),
     ],
     async () => {
       for (const op of ops) {
@@ -575,6 +580,45 @@ export async function applyOps(
               kcal: rows.reduce((s, r) => s + r.kcal, 0),
               entryIds: ids,
             });
+            break;
+          }
+          case 'addShopping': {
+            const list = await shoppingTarget(db, op.listId, op.listName);
+            const added = await addShoppingEntries(db, list.id, op.entries.join('\n'), op.groupId);
+            // Without a group named, each goes where it stood before: one is said only when all are in it.
+            const groupIds = new Set((await db.shoppingItems.bulkGet(added.ids)).map((i) => i?.groupId));
+            const [groupId] = groupIds;
+            const group = groupIds.size === 1 && groupId ? await db.shoppingGroups.get(groupId) : undefined;
+            result.undo.push(...added.undo);
+            result.applied.push({
+              kind: op.kind,
+              text: `Liste „${shoppingListName(list)}“${group?.deleted === false ? `, ${group.name}` : ''}: ${op.entries.join(', ')}`,
+            });
+            result.shopping.push({
+              listId: list.id,
+              label: `${fmtShoppingEntries(op.entries)} hinzugefügt`,
+              undo: added.undo,
+            });
+            break;
+          }
+          case 'tickShopping': {
+            const items = (await db.shoppingItems.bulkGet([...op.itemIds])).filter((i) => i && !i.deleted);
+            const ticked: string[] = [];
+            for (const listId of new Set(items.map((i) => i!.listId))) {
+              const texts: string[] = [];
+              const undo: UndoStep[] = [];
+              for (const item of items.filter((i) => i!.listId === listId)) {
+                const step = await setShoppingDone(db, [item!.id], true);
+                if (step.length) texts.push(item!.text);
+                undo.push(...step);
+              }
+              if (!undo.length) continue;
+              ticked.push(...texts);
+              result.undo.push(...undo);
+              result.shopping.push({ listId, label: `${fmtShoppingEntries(texts)} abgehakt`, undo });
+            }
+            if (ticked.length) result.applied.push({ kind: op.kind, text: `Abgehakt: ${ticked.join(', ')}` });
+            else result.skipped++;
             break;
           }
           case 'openCamera':

@@ -46,9 +46,8 @@ import { fmt0, fmtActivities } from '@/lib/format';
 import { useRememberLogStart } from '@/lib/logFlow';
 import { useStepsRefreshAvailable } from '@/lib/steps';
 import { cn } from '@/lib/utils';
-import { useDiaryDrag } from './DiaryDnd';
 import { TrainingCardMenu } from './TrainingCardMenu';
-import { SortableDndContext, SortableRow, SortableRows } from './DiarySortable';
+import { SortableDndContext, SortableRow, SortableRows, useRowDrag } from '@/components/Sortable';
 
 /**
  * The diary's training card, like a diary meal: header with the total, [footprints: fetch steps] and the
@@ -93,7 +92,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   const weightKg = useTrainingWeight(date)?.kg ?? DEFAULT_WEIGHT_KG;
   const yesterday = useDayExercises(addDays(date, -1));
   const { busy, run } = useSubmitting();
-  const { dragging } = useDiaryDrag();
+  const { dragging } = useRowDrag();
   // Fetching steps only where the shortcut runs (an iPhone with the access set up).
   const canFetchSteps = useStepsRefreshAvailable();
   /** Swipe right: copies a row (a training or a package). */

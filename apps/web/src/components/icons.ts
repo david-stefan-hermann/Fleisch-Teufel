@@ -30,9 +30,14 @@ export {
   RotateCcw as IconReanalyze,
   // Bringing back the removed parts of a page ("Wiederherstellen" in its ⋯, `HeadMenu` kind `restore`).
   Undo2 as IconRestore,
+  // Taking back what was done last (`HeadMenu` kind `undo`): the same arrow back.
+  Undo2 as IconUndo,
   Search as IconSearch,
   ArrowUp as IconSend,
   ListChecks as IconSelect,
+  // Putting chosen things into a group or moving them elsewhere (`HeadMenu` kind `arrange`), and the way back.
+  Group as IconArrange,
+  Ungroup as IconUngroup,
   Eye as IconShow,
   EyeOff as IconHide,
   Play as IconPlay,
@@ -42,6 +47,8 @@ export {
   Mic as IconMic,
   Camera as IconCamera,
   Images as IconLibrary,
+  // Picking files (the Files app), beside the camera and the photo library.
+  File as IconFile,
   ImagePlus as IconPhotoAdd,
   ScanBarcode as IconBarcode,
   ScanText as IconLabel,
@@ -59,6 +66,8 @@ export {
   ChevronUpIcon as IconCollapse,
   Check as IconCheck,
   CheckCircle2 as IconDone,
+  // The open counterpart of `IconDone`: an entry that is not ticked off yet (`CheckItemRow`).
+  Circle as IconNotDone,
   CircleIcon as IconDot,
   LoaderCircle as IconBusy,
   TriangleAlert as IconWarning,
@@ -94,6 +103,9 @@ export {
   Syringe as IconBolus,
   Droplet as IconCreatine,
   Target as IconGoal,
+  ShoppingBasket as IconShopping,
+  // The accesses of other programs (a token each).
+  KeyRound as IconAccess,
   Sparkles as IconAi,
   ImageIcon as IconPhoto,
   ImageOff as IconPhotoMissing,

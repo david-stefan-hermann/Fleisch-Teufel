@@ -3,8 +3,9 @@ import { Children, type ComponentProps, type MouseEvent, type ReactNode, type Re
 import { IconError, IconWarning } from '@/components/icons';
 import { EmptyState } from '@/components/Page';
 import { RowTitle } from '@/components/RowTitle';
+import { SortableRow, useRowDrag } from '@/components/Sortable';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
-import { FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
+import { editingClass, FooterRow, rowClass, RowButton, RowEnd } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
@@ -66,14 +67,24 @@ function RowValue({ value, unit, delta, sub, tone }: ItemValue) {
  * `select` turns the row into one of a selection: a checkbox before `leading`, a click anywhere on the
  * row toggles it, a checked row is `bg-accent`. The link or button stays the same element (resting,
  * out of the tab order), so a long press that starts the selection keeps its finger on it.
+ *
+ * `leadingAction` is a control of its own before the link or button (the photo of an entry that unfolds): never
+ * a button inside the button; while selecting it rests, a tap on it toggles the row too. `editing` marks the row whose text is being changed elsewhere on the page.
+ *
+ * `resting`: the row neither opens nor swipes while something else on the page is being chosen (the photos of entries).
+ *
+ * `sortKey` lets a long press drag the row (inside a `SortableList`, its key there); what hangs on the finger is the row
+ * without its `details`.
  */
 export function ItemRow({
   title,
   subtitle,
   lines,
   multiline = false,
+  struck = false,
   badges,
   leading,
+  leadingAction,
   value,
   to,
   onOpen,
@@ -94,6 +105,9 @@ export function ItemRow({
   pinned = false,
   onPage = false,
   select,
+  editing = false,
+  resting: rests = false,
+  sortKey,
   className,
   ...data
 }: {
@@ -104,10 +118,14 @@ export function ItemRow({
   lines?: { text: ReactNode; tone: 'error' | 'warn' }[];
   /** Title and subtitle wrap, the subtitle in 14 px with its line breaks (error log, assistant turns). */
   multiline?: boolean;
+  /** The title is crossed out (a ticked entry). */
+  struck?: boolean;
   /** `Badge`s right after the title. */
   badges?: ReactNode;
   /** An icon (`size-5` in a 28 px place), a `MealPhoto` `size-12` (keeps the row at 56 px), a progress photo 48 x 64. */
   leading?: ReactNode;
+  /** A control before the link or button (48 px at most), instead of `leading`. */
+  leadingAction?: ReactNode;
   value?: ItemValue;
   /** Opens a page: the row up to `trailing` is the link. */
   to?: LinkProps;
@@ -155,8 +173,15 @@ export function ItemRow({
   onPage?: boolean;
   /** A selection mode: while `active` the row toggles `checked` instead of opening. */
   select?: { active: boolean; checked: boolean; onCheck: (on: boolean) => void; label: string };
+  /** The row's text is being changed in the field of the page (`EntryComposer`). */
+  editing?: boolean;
+  /** The row does nothing for now: no opening, no swipe. */
+  resting?: boolean;
+  /** The row's key in the `SortableList` around it: a long press drags it. */
+  sortKey?: string;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
+  const { dragging } = useRowDrag();
   const interactive = Boolean(to || onOpen);
   const reserved = Boolean(trailingSign) && interactive && !trailing;
   const sel = select?.active ? select : undefined;
@@ -174,13 +199,19 @@ export function ItemRow({
     <Checkbox checked={sel.checked} onCheckedChange={(v) => sel.onCheck(v === true)} aria-label={sel.label} />
   );
   // The link or button rests while selecting (same element, so a running press keeps it).
-  const resting = selecting && 'pointer-events-none';
+  const still = selecting || rests;
+  const resting = still && 'pointer-events-none';
   const text = (
     <span className="min-w-0 flex-1">
       {/* Badges wrap under a long title instead of squeezing it to a few letters. */}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
         {/* The name through the one row title: pin first, a long name runs (`MarqueeText`). */}
-        <RowTitle text={title} pinned={pinned} lines={multiline} className="text-base font-medium" />
+        <RowTitle
+          text={title}
+          pinned={pinned}
+          lines={multiline}
+          className={cn('text-base font-medium', struck && 'line-through')}
+        />
         {badges && <span className="flex max-w-full min-w-0 items-center gap-1">{badges}</span>}
       </span>
       {subtitle && (
@@ -241,13 +272,27 @@ export function ItemRow({
     </span>
   );
   // Before an action the link or button keeps 8 px, like a plain row (`pr-2`): the title gets the room.
-  const openClass = cn('min-w-0 flex-1', (trailing || reserved) && 'pr-2', check && 'pl-3');
-  const lead = check && <span className="flex shrink-0 items-center pl-4">{check}</span>;
+  const openClass = cn(
+    'min-w-0 flex-1',
+    (trailing || reserved) && 'pr-2',
+    (check || leadingAction) && 'pl-3',
+  );
+  const lead = (check || leadingAction) && (
+    <span className="flex shrink-0 items-center gap-3 pl-4">
+      {check}
+      {leadingAction && (
+        <span data-row-leading="" inert={selecting}>
+          {leadingAction}
+        </span>
+      )}
+    </span>
+  );
   const wrapClass = cn(
     'flex items-stretch',
     trailing && 'pr-2',
     selecting && 'cursor-pointer',
     marked && 'bg-accent',
+    editing && editingClass,
     className,
   );
   let row: ReactNode;
@@ -258,9 +303,9 @@ export function ItemRow({
         <Link
           {...to}
           aria-label={openLabel}
-          tabIndex={selecting ? -1 : undefined}
-          // A row that can be selected by a long press: no native drag of the link under the finger.
-          draggable={select ? false : undefined}
+          tabIndex={still ? -1 : undefined}
+          // A row that can be selected by a long press (or dragged): no native drag of the link under the finger.
+          draggable={select || sortKey ? false : undefined}
           className={cn(rowClass, openClass, resting)}
         >
           {body}
@@ -274,9 +319,10 @@ export function ItemRow({
         {lead}
         <RowButton
           className={cn(openClass, expanded !== undefined && 'group', resting)}
-          onClick={selecting ? undefined : onOpen}
-          tabIndex={selecting ? -1 : undefined}
+          onClick={still ? undefined : onOpen}
+          tabIndex={still ? -1 : undefined}
           aria-label={openLabel}
+          aria-disabled={rests || undefined}
           aria-expanded={expanded}
           aria-controls={controls}
         >
@@ -293,11 +339,18 @@ export function ItemRow({
           trailing ? 'pr-2' : 'pr-4',
           selecting && 'cursor-pointer',
           marked && 'bg-accent',
+          editing && editingClass,
           className,
         )}
         onClick={onRowClick}
       >
         {check}
+        {/* A 48 px control (a photo) hangs into the padding like `leading`: the row keeps its 56 px. */}
+        {leadingAction && (
+          <span data-row-leading="" inert={selecting} className="-my-1 flex shrink-0 items-center">
+            {leadingAction}
+          </span>
+        )}
         {body}
         {/* The action hangs into the row's 8 px padding, as it does beside a link or button (where it
             stands outside the padded element): a 44 px button keeps both kinds of rows at 56 px. */}
@@ -319,6 +372,7 @@ export function ItemRow({
       </>
     );
   }
+  const lifted = row;
   if (details) {
     row = (
       <>
@@ -329,42 +383,54 @@ export function ItemRow({
   }
   if (onDelete || onCopy) {
     const leftWord = leftKind === 'leaveOut' ? 'weglassen' : 'löschen';
-    return (
-      <li {...data}>
-        <SwipeRow
-          onDelete={onDelete}
-          deleteLabel={
-            deleteLabel ??
-            (typeof title === 'string'
-              ? `„${title}“ ${leftWord}`
-              : leftKind === 'leaveOut'
-                ? 'Weglassen'
-                : 'Löschen')
-          }
-          leftKind={leftKind}
-          onCopy={onCopy}
-          copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
-          pin={pin}
-          onPage={onPage}
-          disabled={selecting}
-        >
-          {row}
-        </SwipeRow>
-      </li>
+    row = (
+      <SwipeRow
+        onDelete={onDelete}
+        deleteLabel={
+          deleteLabel ??
+          (typeof title === 'string'
+            ? `„${title}“ ${leftWord}`
+            : leftKind === 'leaveOut'
+              ? 'Weglassen'
+              : 'Löschen')
+        }
+        leftKind={leftKind}
+        onCopy={onCopy}
+        copyLabel={copyLabel ?? (typeof title === 'string' ? `„${title}“ kopieren` : undefined)}
+        pin={pin}
+        onPage={onPage}
+        disabled={still || dragging}
+      >
+        {row}
+      </SwipeRow>
     );
   }
+  if (sortKey !== undefined)
+    return (
+      <SortableRow
+        id={sortKey}
+        data={{ name: typeof title === 'string' ? title : (openLabel ?? 'Eintrag') }}
+        lifted={lifted}
+        {...data}
+      >
+        {row}
+      </SortableRow>
+    );
   return <li {...data}>{row}</li>;
 }
 
 /**
  * The list around `ItemRow`s: borderless, a hairline between rows. `onPage` for a list on the page
  * ground (edge to edge; as the first thing of the page it starts at the head's line, `Page` drops its top
- * space for it), `empty` the grey line while there are no rows, `more` a footer row that
- * loads or shows more ("Ältere laden").
+ * space for it), `lines="all"` a hairline under every row, the last one too, for lists that follow each other on
+ * the page ground: what stands before the list (`RecordTitle onList`, `SectionToggle onPage`, the page head) brings the
+ * line above its first row, so no two lines ever stand side by side. `empty` the grey line
+ * while there are no rows, `more` a footer row that loads or shows more ("Ältere laden").
  */
 export function ItemList({
   label,
   onPage = false,
+  lines = 'between',
   empty,
   more,
   className,
@@ -375,6 +441,7 @@ export function ItemList({
   /** The accessible name of the list. */
   label?: string;
   onPage?: boolean;
+  lines?: 'between' | 'all';
   /** Shown (`EmptyState compact`) while there are no rows. */
   empty?: string;
   more?: { label: string; onClick: () => void };
@@ -388,7 +455,13 @@ export function ItemList({
   return (
     <div className={cn(onPage && '-mx-4', className)} data-flush-list={onPage && hasRows ? '' : undefined}>
       {hasRows ? (
-        <ul ref={listRef} role="list" className="divide-y divide-border/70" aria-label={label} {...data}>
+        <ul
+          ref={listRef}
+          role="list"
+          className={lines === 'all' ? '*:border-b *:border-border/70' : 'divide-y divide-border/70'}
+          aria-label={label}
+          {...data}
+        >
           {children}
         </ul>
       ) : (

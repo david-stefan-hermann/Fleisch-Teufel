@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { watchKeyboard } from '@/lib/keyboard';
 
 /** What `useVisualViewport` last wrote: `--vvh` and `--vvt` in whole pixels. */
 export interface ViewportVarValues {
@@ -38,6 +39,8 @@ export function scrollIntoBody(
  * variables on `<html>`. iOS keeps the layout viewport (and `100dvh`) when the keyboard opens and only
  * shrinks and shifts the visual viewport; dialogs use the variables to stay above the keyboard.
  * Without `visualViewport` the CSS fallbacks (`100dvh`, `0px`) apply.
+ *
+ * The keyboard's own variables (`--kb-height`, for `Page followKeyboard`): `lib/keyboard.ts`.
  */
 export function useVisualViewport(): void {
   useEffect(() => {
@@ -66,9 +69,13 @@ export function useVisualViewport(): void {
     update();
     vv.addEventListener('resize', resize);
     vv.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    const unwatch = watchKeyboard();
     return () => {
+      unwatch();
       vv.removeEventListener('resize', resize);
       vv.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
       style.removeProperty('--vvh');
       style.removeProperty('--vvt');
     };

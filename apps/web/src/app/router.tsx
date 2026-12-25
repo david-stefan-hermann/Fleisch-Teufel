@@ -17,9 +17,10 @@ import { ViewportVars } from '@/hooks/useVisualViewport';
 import { isMonth } from '@/lib/calendar';
 import { today } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
-import { intoParam, trainingIntoParam } from '@/lib/into';
+import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
 import { useSessionContext } from './session';
+import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { CalendarPage } from '@/features/diary/calendar/CalendarPage';
@@ -115,7 +116,9 @@ function RootLayout() {
 function AuthedLayout() {
   const { session } = useSessionContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const resuming = useResumeList(session?.db ?? null);
   if (!session) return <Navigate to="/login" />;
+  if (resuming) return null;
   const showTabs = ['/', '/progress', '/reports', '/more'].includes(path);
   return (
     <AssistantProvider>
@@ -159,7 +162,7 @@ export const routes = {
         tab: strParam(s.tab),
         q: strParam(s.q),
         scope: SEARCH_SCOPES.find((v) => v === s.scope),
-        into: intoParam(s.into),
+        into: searchIntoParam(s.into),
       }),
     }),
     component: AddFoodPage,
@@ -257,6 +260,19 @@ export const routes = {
       () => import('@/features/exercise/TrainingEditorPage'),
       'TrainingEditorPage',
     ),
+  }),
+  shoppingLists: createRoute({
+    ...r('/shopping'),
+    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+  }),
+  // Before the lists by id: the accesses of other programs.
+  shoppingAccess: createRoute({
+    ...r('/shopping/access'),
+    component: lazyRouteComponent(() => import('@/features/shopping/AccessPage'), 'AccessPage'),
+  }),
+  shoppingList: createRoute({
+    ...r('/shopping/$listId'),
+    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
   }),
   meal: createRoute({
     ...r('/meals/$mealId'),
@@ -429,10 +445,14 @@ export const routes = {
     ...r('/about'),
     component: lazyRouteComponent(() => import('@/features/more/AboutPage'), 'AboutPage'),
   }),
-  // The design gallery: not linked from the app, opened by its address.
+  // The design gallery and its page with the entry field: not linked from the app, opened by their address.
   design: createRoute({
     ...r('/design'),
     component: lazyRouteComponent(() => import('@/features/design/DesignPage'), 'DesignPage'),
+  }),
+  designComposer: createRoute({
+    ...r('/design/composer'),
+    component: lazyRouteComponent(() => import('@/features/design/ComposerPage'), 'ComposerPage'),
   }),
 };
 

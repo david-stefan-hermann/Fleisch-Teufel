@@ -11,7 +11,7 @@ import {
   type MacroPlan,
   type StripMark,
 } from '@ft/shared';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
@@ -23,6 +23,11 @@ import { ActionChips, ChoiceChips } from '@/components/ChoiceChips';
 import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
+import { CheckItemRow } from '@/components/CheckItemRow';
+import { EntryComposer } from '@/components/EntryComposer';
+import { ShakeUndo } from '@/components/ShakeUndo';
+import { SelectionActions } from '@/components/SelectionActions';
+import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Banner, BannerPlace } from '@/components/Banner';
@@ -47,6 +52,7 @@ import { CopyField } from '@/components/CopyField';
 import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
+import { HeadName } from '@/components/HeadName';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
 import { Stepper } from '@/components/Stepper';
@@ -88,6 +94,16 @@ import { Link } from '@tanstack/react-router';
 import { PhotoButton } from '@/components/PhotoButton';
 import { PhotoCompare } from '@/components/PhotoCompare';
 import { PhotoStrip } from '@/components/PhotoStrip';
+import { PhotoThumbs, PhotoThumbsToggle } from '@/components/PhotoThumbs';
+import { PhotoViewer, PhotoViewerOverlay } from '@/components/PhotoViewer';
+import {
+  SortableDndContext,
+  SortableHead,
+  SortableList,
+  SortableRow,
+  SortableRows,
+} from '@/components/Sortable';
+import { sectionsAfter, type SortSection } from '@/components/sortOrder';
 import { RecordTitle } from '@/components/RecordTitle';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { SearchField } from '@/components/SearchField';
@@ -155,6 +171,8 @@ import {
   type TeufelIconName,
 } from '@/lib/teufelIcons';
 import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
+import { usePictures } from './pictures';
+import type { UndoEntry } from '@/lib/undoHistory';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /**
@@ -172,6 +190,7 @@ const {
   IconCamera,
   IconCheck,
   IconPinned,
+  IconFile,
   IconFood,
   IconForward,
   IconHistory,
@@ -183,9 +202,11 @@ const {
   IconRemove,
   IconSaveForReuse,
   IconSaved,
+  IconSelect,
   IconShare,
   IconSteps,
   IconTraining,
+  IconUngroup,
   IconWeight,
 } = icons;
 
@@ -411,6 +432,286 @@ function Swatches({ tokens }: { tokens: readonly string[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** A list whose entries are ticked off, its group heads and its field; whole at work on `/design/composer`. */
+function EntryListPieces() {
+  const [done, setDone] = useState<readonly string[]>(['Bananen']);
+  const [value, setValue] = useState('');
+  const [changed, setChanged] = useState('Eiklar');
+  const [photos, setPhotos] = useState(['a', 'b']);
+  const add = () => setPhotos((all) => [...all, `${all.length}${all.at(-1) ?? ''}`]);
+  const row = (text: string, editing = false) => (
+    <CheckItemRow
+      key={text}
+      text={text}
+      done={done.includes(text)}
+      onDone={(on) => setDone((all) => (on ? [...all, text] : all.filter((t) => t !== text)))}
+      onEdit={() => setChanged(text)}
+      editing={editing}
+      onDelete={() => notify.undo(`„${text}“ gelöscht`, () => {})}
+    />
+  );
+  return (
+    <Section title="Liste zum Abhaken">
+      <Piece
+        name='HeadName, ItemList lines="all", CheckItemRow, SectionToggle onPage, EditButton'
+        use="Einträge auf dem Seitengrund: der Name im Seitenkopf benennt um, Kreis hakt ab, der Stift ändert, „editing“ markiert; Gruppenkopf auf Rot klappt, ⋯ für sich, „plain“ ohne Rot"
+      >
+        <div className="mb-3 text-lg font-semibold">
+          <HeadName
+            name="Wocheneinkauf"
+            editing={changed === 'Wocheneinkauf'}
+            onRename={() => setChanged('Wocheneinkauf')}
+          />
+        </div>
+        <ItemList onPage lines="all" label="Beispiel Abhaken">
+          {row('Hähnchenbrust, die große Packung, wenn sie im Angebot ist')}
+          {row('Bananen')}
+        </ItemList>
+        <Collapsible defaultOpen>
+          <SectionToggle
+            onPage
+            count={2}
+            editing={changed === 'Kühlregal'}
+            action={
+              <HeadMenu
+                label="Aktionen für Kühlregal"
+                items={[
+                  {
+                    kind: 'edit',
+                    label: 'Umbenennen',
+                    toField: true,
+                    onSelect: () => setChanged('Kühlregal'),
+                  },
+                  {
+                    kind: 'arrange',
+                    label: 'Gruppe auflösen',
+                    icon: IconUngroup,
+                    onSelect: () => notify.undo('Gruppe aufgelöst', () => {}),
+                  },
+                ]}
+              />
+            }
+          >
+            Kühlregal
+          </SectionToggle>
+          <CollapsibleContent>
+            <ItemList onPage lines="all" label="Beispiel Kühlregal">
+              {row('Eiklar', changed === 'Eiklar')}
+              {row('Magerquark')}
+            </ItemList>
+          </CollapsibleContent>
+        </Collapsible>
+        <Collapsible>
+          <SectionToggle onPage plain count={3}>
+            Erledigt
+          </SectionToggle>
+        </Collapsible>
+      </Piece>
+      <Piece
+        name='EntryComposer, PhotoStrip tone="composer"'
+        use="das Feld im Fuß einer Seite mit followKeyboard: jede Zeile ein Eintrag, nur der Pfeil sendet (ein Name auch mit der Eingabetaste), Wartendes über dem Text; beim Ändern wird das Plus zum X"
+      >
+        <div className="grid gap-4">
+          <EntryComposer
+            label="Neuer Eintrag"
+            placeholder="Neuer Eintrag"
+            submitLabel="Eintrag anlegen"
+            value={value}
+            onChange={setValue}
+            onSubmit={() => {
+              setValue('');
+              setPhotos([]);
+            }}
+            canSubmit={value.trim() !== '' || photos.length > 0}
+            // The last one is still being read, like a picture just picked from the phone.
+            photos={[
+              ...photos.map((key) => ({ key, blob: null })),
+              ...(photos.length > 0 ? [{ key: 'reading', loading: true }] : []),
+            ]}
+            onRemovePhoto={(key) => setPhotos((all) => all.filter((k) => k !== key))}
+            menu={[
+              { label: 'Fotos', icon: IconLibrary, onSelect: add },
+              { label: 'Kamera', icon: IconCamera, onSelect: add },
+              { label: 'Dateien', icon: IconFile, onSelect: add },
+            ]}
+          />
+          <EntryComposer
+            label="Eintrag ändern"
+            placeholder="Eintrag ändern"
+            submitLabel="Speichern"
+            value={changed}
+            onChange={setChanged}
+            onSubmit={() => notify.success('Gespeichert')}
+            canSubmit={changed.trim() !== ''}
+            onCancel={() => setChanged('')}
+          />
+          <TextLink asChild>
+            <Link to="/design/composer">Seite mit dem Feld öffnen</Link>
+          </TextLink>
+        </div>
+      </Piece>
+    </Section>
+  );
+}
+
+const SHAKEN: UndoEntry = {
+  label: '„Milch“ gelöscht',
+  undo: async () => void notify.success('Rückgängig gemacht'),
+};
+/** What a phone reports while it is shaken. */
+function shakeOnce() {
+  for (const x of [25, -25, 25, -25]) {
+    const motion = { acceleration: { x, y: 0, z: 0 }, accelerationIncludingGravity: null };
+    window.dispatchEvent(Object.assign(new Event('devicemotion'), motion));
+  }
+}
+
+const SORT_SECTIONS: SortSection[] = [
+  { head: null, rows: ['Kaffee', 'Küchenrolle'] },
+  { head: 'Obst', rows: ['Äpfel', 'Trauben'] },
+];
+
+/** Dragging: one list in the order of its keys, and a list with a group whose entries have photos. */
+function SortPieces() {
+  const [keys, setKeys] = useState(['Aufwärmen', 'Kniebeuge', 'Ausfallschritt']);
+  const [sections, setSections] = useState(SORT_SECTIONS);
+  const [open, setOpen] = useState(true);
+  const [unfolded, setUnfolded] = useState(true);
+  const [photos, setPhotos] = useState<Record<string, string[]>>({ Kaffee: ['p1', 'p2', 'p3'] });
+  const [big, setBig] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
+  const picture = usePictures();
+  const strip = (photos.Kaffee ?? []).map(picture);
+  return (
+    <Section title="Ziehen und Fotos">
+      <Piece
+        name="SortableRows, SortableRow, SortableDndContext"
+        use="Zeilen einer Liste, durch Halten und Ziehen geordnet (Tagebuch, Trainings)"
+      >
+        <SortableDndContext>
+          <ul role="list" aria-label="Beispiel Reihenfolge" className="-mx-4 divide-y divide-border/70">
+            <SortableRows
+              keys={keys}
+              reorder={(next) => {
+                setKeys(next);
+                return Promise.resolve(keys);
+              }}
+            >
+              {keys.map((key) => (
+                <SortableRow key={key} id={key} data={{ name: key }}>
+                  <div className="px-4 py-3">{key}</div>
+                </SortableRow>
+              ))}
+            </SortableRows>
+          </ul>
+        </SortableDndContext>
+      </Piece>
+      <Piece
+        name="SortableList, SortableHead, PhotoThumbsToggle, PhotoThumbs, PhotoViewerOverlay, PhotoStack"
+        use="Liste mit Gruppen: Eintrag in eine Gruppe, Gruppe mit ihren Einträgen, Foto auf einen Eintrag; Halten wählt aus, Weiterziehen verschiebt"
+      >
+        <SortableList
+          sections={sections.map((s) => ({ ...s, closed: s.head !== null && !open }))}
+          onMove={({ order }) => {
+            const before = sections;
+            setSections(sectionsAfter(sections, order));
+            notify.undo('Reihenfolge geändert', () => setSections(before));
+          }}
+          onHold={(key) => void notify(`„${key}“ ausgewählt`)}
+          photos={{
+            entryOf: (photo) => Object.keys(photos).find((key) => photos[key]!.includes(photo)),
+            onDrop: ([photo], entry) => {
+              const before = photos;
+              setPhotos({ Kaffee: strip.map((p) => p.key).filter((p) => p !== photo) });
+              notify.undo(`Foto zu „${entry}“ verschoben`, () => setPhotos(before));
+            },
+          }}
+        >
+          {(parts) =>
+            parts.map(({ head, rows }) => {
+              const list = (
+                <ItemList onPage lines="all" label={head ?? 'Beispiel Ziehen'}>
+                  {rows.map((text) => (
+                    <CheckItemRow
+                      key={text}
+                      sortKey={text}
+                      text={text}
+                      done={false}
+                      onDone={() => {}}
+                      onEdit={() => {}}
+                      leading={
+                        text === 'Kaffee' && (
+                          <PhotoThumbsToggle
+                            photos={strip}
+                            name={text}
+                            open={unfolded}
+                            onToggle={() => setUnfolded(!unfolded)}
+                            controls="design-photos"
+                          />
+                        )
+                      }
+                      details={
+                        text === 'Kaffee' &&
+                        unfolded &&
+                        strip.length > 0 && (
+                          <PhotoThumbs
+                            id="design-photos"
+                            photos={strip}
+                            name={text}
+                            onOpen={setBig}
+                            draggable
+                          />
+                        )
+                      }
+                    />
+                  ))}
+                </ItemList>
+              );
+              if (head === null) return <Fragment key="none">{list}</Fragment>;
+              return (
+                <Collapsible key={head} open={open} onOpenChange={setOpen}>
+                  <SortableHead id={head} name={head} closed={!open}>
+                    <SectionToggle onPage>{head}</SectionToggle>
+                  </SortableHead>
+                  <CollapsibleContent>{list}</CollapsibleContent>
+                </Collapsible>
+              );
+            })
+          }
+        </SortableList>
+        {big && (
+          <PhotoViewerOverlay
+            title="Kaffee"
+            photos={strip}
+            shown={big}
+            onShow={setBig}
+            onClose={() => setBig(null)}
+          />
+        )}
+      </Piece>
+      <Piece name="PhotoViewer" use="ein Foto von mehreren groß, mit Pfeilen (Verlauf am Computer)">
+        <PhotoViewer
+          index={shown}
+          count={3}
+          onShow={setShown}
+          className="h-60 rounded-lg bg-photo-bg"
+          picture={(i) => {
+            const { key, blob } = picture(`p${i + 1}`);
+            return (
+              <MealPhoto
+                blob={blob}
+                blobKey={key}
+                alt={`Foto ${i + 1}`}
+                className="size-full object-contain"
+              />
+            );
+          }}
+        />
+      </Piece>
+    </Section>
   );
 }
 
@@ -798,6 +1099,18 @@ export function DesignPage() {
           <p aria-live="polite" className="mt-2 text-sm text-muted-foreground">
             {chipHint || 'Noch kein Hinweis'}
           </p>
+        </Piece>
+        <Piece
+          name="ActionChips · eine Zeile"
+          use="Vorschläge über dem Feld einer Liste, lange Texte gekürzt"
+        >
+          <ActionChips
+            oneLine
+            label="Vorschläge"
+            items={['Milch 3,5 %', 'Mineralwasser, still, der Sechserpack aus dem Angebot', 'Mandeln'].map(
+              (text) => ({ label: text, onClick: () => setChipHint(text) }),
+            )}
+          />
         </Piece>
         <Piece name="ChoiceList · zwei" use="zwei Wege, einen Dialog abzuschließen">
           <ChoiceList
@@ -1503,6 +1816,9 @@ export function DesignPage() {
           </CollapsibleContent>
         </Section>
       </Collapsible>
+
+      <EntryListPieces />
+      <SortPieces />
 
       <Section title="Seitenzustände">
         <Piece name="NotFoundPage" use="Datensatz fehlt (unbekannt, gelöscht, noch nicht synchronisiert)">
@@ -2702,7 +3018,44 @@ export function DesignPage() {
                 { kind: 'refresh', label: 'Neu analysieren', onSelect: () => notify.success('Analysiert') },
               ]}
             />
+            {/* An item runs for a while and the page goes on: the ⋯ is the spinner. */}
+            <HeadMenu
+              label="Aktionen für die Liste"
+              working
+              items={[
+                { kind: 'undo', label: 'Rückgängig', note: SHAKEN.label, onSelect: SHAKEN.undo },
+                { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Läuft' },
+                {
+                  kind: 'view',
+                  label: 'Auswählen',
+                  icon: IconSelect,
+                  onSelect: () => notify.success('Auswählen'),
+                },
+              ]}
+            />
+            {/* A selection: `ai` waits and says why (`note`), `arrange` groups, the X ends it (no action of its own). */}
+            <div className="head-icons ml-auto" data-head-cluster="">
+              <HeadMenu
+                label="Aktionen für die Auswahl"
+                size="page"
+                items={[
+                  { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Offline' },
+                  { kind: 'arrange', label: 'Gruppieren', onSelect: () => notify.success('Gruppieren') },
+                ]}
+              />
+              <SelectionClose onClose={() => notify.success('Auswahl beendet')} />
+            </div>
           </div>
+        </Piece>
+        <Piece
+          name="SelectionActions"
+          use="Fuß der Seite, solange ausgewählt wird: „Löschen“ und die Hauptaktion daneben, gesperrt ohne Auswahl"
+        >
+          <SelectionActions
+            disabled={false}
+            onDelete={() => notify.undo('2 Einträge gelöscht', () => {})}
+            main={{ label: 'Abhaken', onSelect: () => notify.undo('2 Einträge abgehakt', () => {}) }}
+          />
         </Piece>
         <Piece
           name="DropdownMenu"
@@ -2797,6 +3150,9 @@ export function DesignPage() {
             Auf einem anderen Gerät geändert
           </Callout>
           <Callout tone="error">E-Mail oder Passwort falsch</Callout>
+          <Callout tone="error" onClose={() => {}}>
+            Das Sortieren hat zu lange gedauert und wurde abgebrochen
+          </Callout>
           <Callout title="Icon auf dem Home-Bildschirm">
             iOS übernimmt das Icon einmal beim Hinzufügen zum Home-Bildschirm.
           </Callout>
@@ -2949,6 +3305,15 @@ export function DesignPage() {
           <Button variant="outline" onClick={() => setDialog('confirm')}>
             Endgültig löschen
           </Button>
+        </Piece>
+        <Piece
+          name="ShakeUndo"
+          use="Schütteln macht rückgängig, auf Seiten ohne Meldungen; fragt vorher, dasselbe steht als „Rückgängig“ im ⋯"
+        >
+          <Button variant="outline" onClick={shakeOnce}>
+            Handy schütteln
+          </Button>
+          <ShakeUndo last={SHAKEN} onUndo={SHAKEN.undo} />
         </Piece>
         <Piece name="notify" use="undo: 10 s mit Rückgängig · success · error">
           <div className="flex flex-wrap gap-2">

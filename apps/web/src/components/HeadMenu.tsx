@@ -1,8 +1,11 @@
 import { Link, type LinkProps } from '@tanstack/react-router';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { NameDialog } from '@/components/NameDialog';
 import {
   IconAdd,
+  IconAi,
+  IconArrange,
   IconCopy,
   IconDelete,
   IconEdit,
@@ -14,10 +17,12 @@ import {
   IconRestore,
   IconSaved,
   IconSaveForReuse,
+  IconUndo,
   IconUnpin,
   type IconType,
 } from '@/components/icons';
 import type { SwipePin } from '@/components/SwipeRow';
+import { Spinner } from '@/components/Spinner';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -32,9 +37,11 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 /**
  * The kinds of a head menu in their one order (plan 2026-12-koepfe-ein-menue, H1): whatever order a caller
  * passes, the menu shows them like this, the destructive ones last after a separator. `restore` brings back
- * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in.
+ * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in. `ai`
+ * lets Claude work on the content, `undo` takes back what was done last on a page without toasts (`ShakeUndo`), `arrange` groups or moves what is chosen.
  */
 export const HEAD_MENU_ORDER = [
+  'undo',
   'add',
   'yesterday',
   'paste',
@@ -44,6 +51,8 @@ export const HEAD_MENU_ORDER = [
   'copy',
   'save',
   'pin',
+  'ai',
+  'arrange',
   'view',
   'destructive',
 ] as const;
@@ -51,6 +60,7 @@ export type HeadMenuKind = (typeof HEAD_MENU_ORDER)[number];
 
 /** The icon of each kind; `view` names its own (share, show, select), `pin` follows its state. */
 const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
+  undo: IconUndo,
   add: IconAdd,
   yesterday: IconHistory,
   paste: IconPaste,
@@ -59,6 +69,8 @@ const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
   edit: IconEdit,
   copy: IconCopy,
   save: IconSaveForReuse,
+  ai: IconAi,
+  arrange: IconArrange,
   destructive: IconDelete,
 };
 
@@ -76,9 +88,16 @@ interface ActionItem {
   icon?: IconType;
   /** Waits for something (save without an ingredient); a kind the place lacks is left out instead. */
   disabled?: boolean;
+  /** Under the label: one word that says why the item waits ("Offline"), what `undo` takes back; else nothing. */
+  note?: string;
   /** Acts at once; the caller writes and toasts (copy `notifyCopied`, delete `notify.undo`). With `link`: runs
    *  as the link's click, before it navigates (the camera warm up of "Essen eintragen"). */
   onSelect?: () => unknown;
+  /**
+   * `onSelect` hands the focus to a field of the page (naming a group): the menu closes first and never takes the focus
+   * back, and all of it happens inside the tap, or iOS leaves the keyboard closed.
+   */
+  toField?: boolean;
   /** Or a page the item opens: a real link (preloaded on intent, like the "+" it replaces in the diary). */
   link?: LinkProps;
   /** Or a dialog the menu opens and controls (save, "Neu analysieren", a `ConfirmDialog` for what has no way back). */
@@ -143,6 +162,7 @@ export function HeadMenu({
   items,
   group,
   size = 'card',
+  working = false,
 }: {
   /** The trigger's name: „Aktionen für <Ding>“. */
   label: string;
@@ -151,11 +171,17 @@ export function HeadMenu({
   group?: HeadMenuGroup | null;
   /** 20 px glyph in a card head, 24 px in a page head. */
   size?: 'card' | 'page';
+  /**
+   * An item started something long that the page goes on without (sorting with the AI): the ⋯ is the spinner until it
+   * is done. The menu still opens; the item itself says that it runs (`disabled`, `note`).
+   */
+  working?: boolean;
 }) {
   const { busy, run } = useSubmitting();
   const [openDialog, setOpenDialog] = useState<string | null>(null);
   // Controlled, so a link item closes it at once (the link's own click keeps Radix from doing so).
   const [open, setOpen] = useState(false);
+  const toField = useRef(false);
   const main = orderHeadItems(items);
   const grouped = group ? orderHeadItems(group.items) : [];
   // A key per item by its kind and place among its kind, never by its words: a save item that turns from
@@ -213,10 +239,23 @@ export function HeadMenu({
         disabled={item.disabled || busy}
         onSelect={() => {
           if (item.dialog) setOpenDialog(key);
-          else if (act) void run(async () => void (await act()));
+          else if (item.toField) {
+            toField.current = true;
+            // Closed at once: an open menu keeps the focus inside itself.
+            flushSync(() => setOpen(false));
+            act?.();
+          } else if (act) void run(async () => void (await act()));
         }}
       >
-        {Icon && <Icon aria-hidden />} {item.label}
+        {Icon && <Icon aria-hidden />}{' '}
+        {item.note ? (
+          <span className="min-w-0">
+            <span className="block">{item.label}</span>
+            <span className="block text-xs text-muted-foreground">{item.note}</span>
+          </span>
+        ) : (
+          item.label
+        )}
       </DropdownMenuItem>
     );
   };
@@ -225,14 +264,24 @@ export function HeadMenu({
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={label}>
-            <IconMore
-              className={size === 'card' ? 'size-5 text-muted-foreground' : 'text-muted-foreground'}
-              aria-hidden
-            />
+          <Button variant="ghost" size="icon" aria-label={label} aria-busy={working || undefined}>
+            {working ? (
+              <Spinner size={size === 'card' ? 5 : 6} />
+            ) : (
+              <IconMore
+                className={size === 'card' ? 'size-5 text-muted-foreground' : 'text-muted-foreground'}
+                aria-hidden
+              />
+            )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(e) => {
+            if (toField.current) e.preventDefault();
+            toField.current = false;
+          }}
+        >
           {plain.map(row)}
           {/* The group after the plain items (plan 2026-12-angleichung, E), so a red item of it stays last. */}
           {group && grouped.length > 0 && (

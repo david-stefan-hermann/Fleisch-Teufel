@@ -22,6 +22,8 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
 - The calendar (`/calendar`, opened by the diary's date) is replaced by the day picked in it, so back from that day
   leads to the diary before, never into the calendar; "Jahre" goes back to the months ([`diary.md`](diary.md),
   "Calendar").
+- A shopping list goes back to the overview (`/shopping`), which goes back to `/more`; a new list left empty leaves no
+  record ([`shopping.md`](shopping.md)). Its food search (`/add?into=shopping:<id>`) goes back to the list.
 - Report choices navigate with `resetScroll: false`.
 
 ## Editing from where you log

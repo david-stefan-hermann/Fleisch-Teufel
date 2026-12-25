@@ -14,17 +14,23 @@ import {
   get,
   indexItem,
   isISODate,
+  MAX_SHOPPING_LIST_NAME,
+  MAX_SHOPPING_TEXT,
   N,
   normalize,
+  oneLine,
   portionsFor,
   sameMealName,
   search,
+  shoppingListName,
+  shoppingTextKey,
   slotForNewMeal,
   STEPS_TYPE_KEY,
   trainingItemsOf,
   type AssistantContext,
   type AssistantOp,
   type AssistantQuestion,
+  type ContextShopping,
   type DiaryMeal,
   type Food,
   type FoodEntry,
@@ -68,6 +74,15 @@ interface OpMeal {
   diaryMealId: string | null;
   mealName: string | null;
 }
+
+type ContextList = ContextShopping['lists'][number];
+
+/** The name of a list without the word "Liste" around it, normalized; empty when nothing else was said. */
+const bareListName = (said: string) =>
+  normalize(said)
+    .replace(/^(einkaufs)?liste\b/, '')
+    .replace(/[\s-]*(einkaufs)?liste$/, '')
+    .trim();
 
 class ToolInputError extends Error {}
 
@@ -142,6 +157,8 @@ export async function createTurnHost(
     }
   }
   const seenMeals = new Set<string>();
+  /** Entries of shopping lists the model has read. */
+  const knownShopping = new Set<string>();
 
   /**
    * Meals of the days, when the device lists them (newer app versions): today and yesterday as the
@@ -415,6 +432,62 @@ export async function createTurnHost(
     return `Diary ${d}:\n${dayText(day, ctx.mealNames, aliases)}`;
   };
 
+  // ------------------------------------------------------------------ shopping lists (as the device sent them)
+  const quoted = (names: readonly string[]) => names.map((n) => JSON.stringify(n)).join(', ') || '(none)';
+  const shopping = (): ContextShopping => {
+    if (!ctx.shopping)
+      throw new ToolInputError(
+        'this version of the app has no shopping list for you; reply "Dafür muss die App aktualisiert werden." and do nothing else',
+      );
+    return ctx.shopping;
+  };
+  /** The name of a list as said, null for "die Liste" or "die Einkaufsliste" when none is called that. */
+  const saidList = (v: unknown): string | null => {
+    const said = optText(v, MAX_SHOPPING_LIST_NAME);
+    return said && (listsCalled(said).length || bareListName(said)) ? oneLine(said) : null;
+  };
+  /** Lists of that name, else of the name without the word: "Baumarktliste" is the list "Baumarkt". */
+  const listsCalled = (said: string): ContextList[] => {
+    const called = (name: string) =>
+      shopping().lists.filter((l) => normalize(shoppingListName(l)) === name && name !== '');
+    const same = called(normalize(said));
+    return same.length ? same : called(bareListName(said));
+  };
+  /** The list the model names, without a name the one on screen or used last; null when there is no list at all. */
+  const shoppingList = (v: unknown): ContextList | null => {
+    const { lists, currentId } = shopping();
+    const current = lists.find((l) => l.id === currentId) ?? lists[0] ?? null;
+    const said = saidList(v);
+    if (!said || !current) return current;
+    const same = listsCalled(said);
+    if (same.length === 0)
+      throw new ToolInputError(`no list ${quoted([said])}; lists: ${quoted(lists.map(shoppingListName))}`);
+    return same.includes(current) ? current : same[0]!;
+  };
+  const readShopping = (input: Input): string => {
+    const list = shoppingList(input.list);
+    if (!list) return 'There is no shopping list yet.';
+    const lines = (groupId: string | null) =>
+      list.entries
+        .filter((e) => e.groupId === groupId)
+        .map((e) => {
+          knownShopping.add(e.id);
+          return `  ${aliases.alias('s', e.id)}: ${JSON.stringify(e.text)}`;
+        });
+    const more = list.open - list.entries.length;
+    const others = shopping().lists.filter((l) => l !== list);
+    return [
+      `List ${quoted([shoppingListName(list)])}, ${list.open} open:`,
+      ...lines(null),
+      ...list.groups.flatMap((g) => {
+        const rows = lines(g.id);
+        return rows.length ? [`  Group ${quoted([g.name])}:`, ...rows] : [];
+      }),
+      ...(more > 0 ? [`  (${more} more, not shown)`] : []),
+      ...(others.length ? [`Other lists: ${quoted(others.map(shoppingListName))}`] : []),
+    ].join('\n');
+  };
+
   // ------------------------------------------------------------------ write tools
   const write: Record<string, (input: Input) => string | Promise<string>> = {
     async log_food(input) {
@@ -575,6 +648,54 @@ export async function createTurnHost(
             : entryIds(input.replaceEntryIds),
       }).replace('ok', 'camera opens; the analysis logs the food');
     },
+    add_to_shopping_list(input) {
+      const { lists } = shopping();
+      const entries = (Array.isArray(input.entries) ? input.entries : [input.entries]).flatMap((e) => {
+        const line = typeof e === 'string' ? oneLine(e).slice(0, MAX_SHOPPING_TEXT).trim() : '';
+        return line ? [line] : [];
+      });
+      if (entries.length === 0) throw new ToolInputError('entries missing');
+      const said = saidList(input.list);
+      // A new list by its name: wanted as one, or the person has none yet.
+      const isNew = said && !listsCalled(said).length && (input.newList === true || lists.length === 0);
+      const listName = isNew ? said : null;
+      const list = listName ? null : shoppingList(said);
+      const group = optText(input.group);
+      const found = group ? list?.groups.find((g) => normalize(g.name) === normalize(group)) : undefined;
+      if (group && list && !found)
+        throw new ToolInputError(
+          `no group ${quoted([group])} on that list; groups: ${quoted(list.groups.map((g) => g.name))}. Pass the one that is meant or leave group out`,
+        );
+      // What stands open on the list already is not added again, unless the person asked for one more (the rule of the
+      // entry field, `shoppingTextKey`); the model says so. The device sends its open entries, so this is all there is to ask.
+      const open = new Set((list?.entries ?? []).map((e) => shoppingTextKey(e.text)));
+      const twins = input.again === true ? [] : entries.filter((e) => open.has(shoppingTextKey(e)));
+      const fresh = entries.filter((e) => !twins.includes(e));
+      const target = listName || list ? quoted([listName ?? shoppingListName(list!)]) : 'a new list';
+      const already = twins.length
+        ? `${quoted(twins)} already ${twins.length === 1 ? 'stands' : 'stand'} open on that list and was not added again; tell the person so. Only when they want one more, call again with again: true`
+        : '';
+      if (fresh.length === 0) return `nothing added: ${already}`;
+      add({
+        kind: 'addShopping',
+        listId: list?.id ?? null,
+        listName,
+        groupId: found?.id ?? null,
+        entries: fresh,
+      });
+      return `ok, ${fresh.length} put on ${target}${already ? `. ${already}` : ''}`;
+    },
+    tick_shopping_entries(input) {
+      shopping();
+      const list = Array.isArray(input.entryIds) ? input.entryIds : [input.entryIds];
+      const itemIds = list.map((x) => {
+        const real = typeof x === 'string' ? aliases.real(x) : null;
+        if (!real || !knownShopping.has(real))
+          throw new ToolInputError(`unknown entry id ${String(x)}: only ids from read_shopping_list`);
+        return real;
+      });
+      return add({ kind: 'tickShopping', itemIds });
+    },
   };
 
   const host: ToolHost = {
@@ -584,6 +705,7 @@ export async function createTurnHost(
         if (READ_TOOLS.has(name)) {
           if (name === 'search_foods') return { result: await searchFoods(input) };
           if (name === 'search_trainings') return { result: searchTrainings(input) };
+          if (name === 'read_shopping_list') return { result: readShopping(input) };
           return { result: await getDay(input) };
         }
         if (name === 'ask') {

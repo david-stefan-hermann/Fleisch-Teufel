@@ -64,6 +64,9 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
   { name: 'Kartenkopf Aktionen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Aktionen für den Tag', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Aktionen für Haferflocken', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  // An item that says why it waits, and the plus of the `EntryComposer`.
+  { name: 'Aktionen für die Auswahl', role: 'button', within: '[data-slot=dropdown-menu-content]' },
+  { name: 'Hinzufügen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Frühstück, Name ändern', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Mahlzeit wählen', role: 'button', within: '[data-slot=dropdown-menu-content]' },
   { name: 'Der Tag beginnt um', role: 'combobox', within: '[data-slot=select-content]' },
@@ -81,6 +84,8 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
     'Pose hinzufügen',
     // `FullscreenOverlay`: a full-screen layer with its own header, X and footer.
     'Vollbild-Layer öffnen',
+    // The big photo over the dimmed page (`PhotoViewerOverlay`).
+    'Foto 1 groß anzeigen',
   ].map((name) => ({ name, role: 'button' as const, within: '[role=dialog]' })),
   // The "Eintragen" sheet of the tab bar's "+".
   { name: 'Eintragen-Menü öffnen', role: 'button', within: '[data-slot=drawer-content]' },

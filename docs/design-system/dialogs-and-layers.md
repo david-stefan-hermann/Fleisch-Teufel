@@ -23,6 +23,11 @@ dialog has no transition (`transition-none`; `duration-200` is only the open ani
 `--vvh`/`--vvt` in whole pixels and only on a change of more than 1 px (`viewportVars`), and keeps a focused field
 visible by scrolling only the `DialogBody` (`scrollIntoBody`), never the viewport
 
+### Something that floats over the dimmed page without a box (the big photo)
+
+`DialogLayer` in a `Dialog` (`ui/dialog`): the page is dimmed and held as behind every dialog, the content has the whole
+screen; only `PhotoViewerOverlay` is built on it
+
 ### A yes/no question
 
 `ConfirmDialog` (`title`, `description` and `confirmLabel` may change while it is open, `busy`, `destructive` a red

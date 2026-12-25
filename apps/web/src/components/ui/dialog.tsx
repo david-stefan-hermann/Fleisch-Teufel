@@ -98,6 +98,38 @@ function DialogContent({
 }
 
 /**
+ * A layer over the whole dimmed page without a box of its own (`PhotoViewerOverlay`). Its content lies inside the
+ * overlay, so `overlayRef` fades both at once.
+ */
+function DialogLayer({
+  overlayRef,
+  children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
+}: Pick<
+  React.ComponentProps<typeof DialogPrimitive.Content>,
+  'children' | 'onOpenAutoFocus' | 'onCloseAutoFocus'
+> & { overlayRef?: React.Ref<HTMLDivElement> }) {
+  const focusReturn = useFocusReturn(onOpenAutoFocus, onCloseAutoFocus);
+  return (
+    <DialogPortal>
+      <DialogOverlay ref={overlayRef} className="bg-scrim/60">
+        <DialogPrimitive.Content
+          data-slot="dialog-layer"
+          aria-describedby={undefined}
+          className="absolute inset-0 outline-none"
+          {...focusReturn}
+          // Only a toast lies outside.
+          onInteractOutside={(e) => e.preventDefault()}
+        >
+          {children}
+        </DialogPrimitive.Content>
+      </DialogOverlay>
+    </DialogPortal>
+  );
+}
+
+/**
  * Title (always left-aligned, plan V23) and description. `action` sits at the right of the title: the red
  * trash of a dialog that edits a record (weight, creatine phase), deleting at once with undo.
  */
@@ -170,7 +202,7 @@ function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-body"
       className={cn(
-        '-mx-6 -my-1 grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain px-6 py-1',
+        '-mx-6 -my-1 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain px-6 py-1',
         className,
       )}
       {...props}
@@ -213,6 +245,7 @@ export {
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogLayer,
   DialogOverlay,
   DialogPortal,
   DialogTitle,

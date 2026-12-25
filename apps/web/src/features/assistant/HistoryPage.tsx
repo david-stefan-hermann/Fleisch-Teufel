@@ -80,6 +80,10 @@ export function describeOps(ops: readonly AssistantOp[], mealNames: readonly str
         return [`${meal(op.meal, op.mealName)}Meal eingetragen`];
       case 'saveMeal':
         return [`Meal gespeichert: ${op.name}`];
+      case 'addShopping':
+        return [`${op.listName ? `Liste „${op.listName}“` : 'Einkaufsliste'}: ${op.entries.join(', ')}`];
+      case 'tickShopping':
+        return ['Einträge abgehakt'];
       case 'openCamera':
         return ['Kamera geöffnet'];
     }

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { finger } from './finger';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /**
@@ -11,9 +12,7 @@ import { expectQuickEntrySaved } from './quickEntry';
  * rows stay inside their card or the screen (a page that grows sideways makes iOS resize the window,
  * and dnd-kit drops a drag on every `resize`).
  *
- * Chromium sends real touch events (CDP). WebKit gets no touch moves from Playwright, so there the same
- * finger is a sequence of `TouchEvent`s on the element under it: the touch sensor and the layout of the
- * iPhone's engine, without the system's own gestures.
+ * The finger is `finger.ts`: real touch events in Chromium, `TouchEvent`s in WebKit.
  */
 
 async function register(page: Page) {
@@ -72,57 +71,6 @@ async function sport(page: Page, query: string, name: string) {
 
 const mealCard = (page: Page, name: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name }) });
-
-type Finger = {
-  down: (x: number, y: number) => Promise<void>;
-  move: (x: number, y: number) => Promise<void>;
-  up: (x: number, y: number) => Promise<void>;
-};
-
-/** One finger: CDP touch in Chromium, `TouchEvent`s on the touched element in WebKit. */
-async function finger(page: Page): Promise<Finger> {
-  if (test.info().project.name.startsWith('chromium')) {
-    const cdp = await page.context().newCDPSession(page);
-    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
-      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-    return {
-      down: (x, y) => send('touchStart', x, y).then(() => undefined),
-      move: (x, y) => send('touchMove', x, y).then(() => undefined),
-      up: (x, y) => send('touchEnd', x, y).then(() => undefined),
-    };
-  }
-  const fire = (type: 'touchstart' | 'touchmove' | 'touchend', x: number, y: number) =>
-    page.evaluate(
-      ([type, x, y]) => {
-        type TouchDoc = Document & {
-          createTouch(...a: unknown[]): Touch;
-          createTouchList(...t: Touch[]): TouchList;
-        };
-        const doc = document as TouchDoc;
-        const w = window as unknown as { __finger?: Element };
-        // Touch events stay with the element first touched, as on the device.
-        if (type === 'touchstart') w.__finger = document.elementFromPoint(x, y)!;
-        const target = w.__finger!;
-        const t = doc.createTouch(window, target, 1, x + scrollX, y + scrollY, x, y);
-        const touches = type === 'touchend' ? doc.createTouchList() : doc.createTouchList(t);
-        target.dispatchEvent(
-          new TouchEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            touches: touches as unknown as Touch[],
-            targetTouches: touches as unknown as Touch[],
-            changedTouches: doc.createTouchList(t) as unknown as Touch[],
-          }),
-        );
-      },
-      [type, x, y] as const,
-    );
-  return {
-    down: (x, y) => fire('touchstart', x, y),
-    move: (x, y) => fire('touchmove', x, y),
-    up: (x, y) => fire('touchend', x, y),
-  };
-}
 
 /** A long press on `handle` (resting past the 300 ms of the drag), then along to `y1` over time. */
 async function longPressDrag(

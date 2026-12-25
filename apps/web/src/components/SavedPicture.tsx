@@ -1,4 +1,4 @@
-import { IconFood, IconTraining } from '@/components/icons';
+import { IconFood, IconPhoto, IconTraining } from '@/components/icons';
 import { MealPhoto, PhotoCount } from '@/components/MealPhoto';
 import { cn } from '@/lib/utils';
 
@@ -11,11 +11,16 @@ const SIZE = {
   tile: 'size-8 shrink-0 rounded-md',
 } as const;
 
+type SavedKind = 'meal' | 'training' | 'shopping';
+
 /**
  * The picture of a saved meal or a saved training (D7), on `MealPhoto`: its photo, or the placeholder on
  * `bg-muted` (cutlery for a meal, a dumbbell for a training). It says that a row is a saved thing, so the
  * rows carry no badge for it. `alt` names it for screen readers ("Meal", "Training" in a search; empty
  * beside a title that says it already).
+ *
+ * `kind="shopping"`: the first photo of an entry of a shopping list, which stands on the page ground (through
+ * `PhotoThumbsToggle`).
  *
  * `count` (a diary group with several photos) puts `PhotoCount` on its corner. `src` is a data URL that
  * stands in for the stored photo where nothing may load (the shared day image, rasterized off screen);
@@ -27,14 +32,19 @@ const SIZE = {
 export function SavedPicture({
   kind,
   photoId,
+  blob,
+  blobKey,
   size = 'row',
   alt,
   count = 0,
   src,
   className,
 }: {
-  kind: 'meal' | 'training';
+  kind: SavedKind;
   photoId: string | null | undefined;
+  /** A local picture instead of a stored one, with its stable key (`MealPhoto`). */
+  blob?: Blob | null;
+  blobKey?: string;
   size?: keyof typeof SIZE;
   alt: string;
   /** Photos of the thing; from 2 on the number shows on the picture's corner. */
@@ -63,6 +73,8 @@ export function SavedPicture({
     ) : (
       <MealPhoto
         photoId={photoId ?? null}
+        blob={blob}
+        blobKey={blobKey}
         alt={alt}
         icon={iconOf(kind)}
         className={cn(SIZE[size], className)}
@@ -72,9 +84,10 @@ export function SavedPicture({
   return (
     <div className={cn('relative', size === 'row' ? 'size-12 shrink-0' : 'w-full')}>
       {picture}
-      <PhotoCount count={count} />
+      <PhotoCount count={count} onPage={kind === 'shopping'} />
     </div>
   );
 }
 
-const iconOf = (kind: 'meal' | 'training') => (kind === 'training' ? IconTraining : IconFood);
+const ICON = { meal: IconFood, training: IconTraining, shopping: IconPhoto } as const;
+const iconOf = (kind: SavedKind) => ICON[kind];

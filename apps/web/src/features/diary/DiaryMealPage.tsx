@@ -20,7 +20,7 @@ import {
 import { fmtRelativeDay } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { DiaryRows, useStartLogging } from './MealCard';
-import { SortableDndContext } from './DiarySortable';
+import { SortableDndContext } from '@/components/Sortable';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';

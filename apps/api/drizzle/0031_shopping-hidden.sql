@@ -1,0 +1,1 @@
+ALTER TABLE "shopping_checks" ADD COLUMN "hidden_at" bigint;

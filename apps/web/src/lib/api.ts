@@ -6,6 +6,8 @@ import {
   type UserFeatures,
   type ServerInfo,
   type SessionInfo,
+  type ShoppingSortRequest,
+  type ShoppingSortResult,
 } from '@ft/shared';
 
 export class ApiError extends Error {
@@ -89,6 +91,14 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** One access of another program to the shopping lists. The token itself is only in the answer that makes it. */
+export interface ShoppingAccess {
+  id: string;
+  name: string | null;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
 export const endpoints = {
   info: () => api<ServerInfo>('/api/info', { timeoutMs: 5000 }),
   me: () => api<{ user: PublicUser; features?: UserFeatures }>('/api/auth/me', { timeoutMs: 5000 }),
@@ -120,6 +130,14 @@ export const endpoints = {
   /** The hint given with an analysis (prefills "Neu analysieren" of a logged group). */
   aiHint: (analysisId: string) =>
     api<{ text: string }>(`/api/ai/analyses/${encodeURIComponent(analysisId)}/hint`, { timeoutMs: 5000 }),
+  /** Groups and order for the entries of a shopping list; the server itself gives up after 30 s. */
+  sortShopping: (request: ShoppingSortRequest) =>
+    api<ShoppingSortResult>('/api/ai/shopping-sort', { ...json(request), timeoutMs: 40_000 }),
+  shoppingAccesses: () => api<{ tokens: ShoppingAccess[] }>('/api/shopping/tokens'),
+  createShoppingAccess: (name: string) =>
+    api<{ id: string; token: string; name: string }>('/api/shopping/tokens', json({ name })),
+  deleteShoppingAccess: (id: string) =>
+    api<{ ok: true }>(`/api/shopping/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** 1 to 3 photos of a food label in one multipart request (field `image` repeated). */
   readLabel: (images: Blob[], signal?: AbortSignal) => {
     const form = new FormData();
@@ -164,15 +182,15 @@ export function errorMessage(e: unknown): string {
         return 'Der externe Dienst antwortet nicht. Versuche es später erneut';
       case 'ai_disabled':
       case 'ai_misconfigured':
-        return 'Die Foto-Analyse ist auf dem Server nicht eingerichtet';
+        return 'Die KI ist auf dem Server nicht eingerichtet';
       case 'refused':
         return 'Das Foto konnte nicht analysiert werden. Versuche ein anderes Foto oder trage das Essen manuell ein';
       case 'too_large':
         return 'Das Foto ist zu groß';
       case 'ai_budget':
         return budgetScope(e.body) === 'month'
-          ? 'Das Monatsbudget für die Foto-Analyse ist aufgebraucht'
-          : 'Das Tagesbudget für die Foto-Analyse ist aufgebraucht. Morgen geht es weiter';
+          ? 'Das Monatsbudget für die KI ist aufgebraucht'
+          : 'Das Tagesbudget für die KI ist aufgebraucht. Morgen geht es weiter';
       case 'ai_timeout':
         return 'Die Analyse hat zu lange gedauert und wurde abgebrochen';
       case 'no_result':
@@ -187,6 +205,8 @@ export function errorMessage(e: unknown): string {
       case 'unsupported_audio_type':
       case 'audio_missing':
         return 'Die Aufnahme konnte nicht gelesen werden. Versuche es noch einmal';
+      case 'token_limit':
+        return 'Mehr als 20 Zugänge gehen nicht. Widerrufe zuerst einen';
       case 'push_disabled':
         return 'Erinnerungen sind auf dem Server nicht eingerichtet';
       case 'push_endpoint':

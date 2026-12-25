@@ -1,4 +1,4 @@
-# AI: meal photo analysis, review, waiting analyses, label reading
+# AI: meal photo analysis, review, waiting analyses, label reading, sorting a shopping list
 
 A photo of a plate (or a typed description) is sent to Claude, which names the foods and their grams by searching
 the app's own food database; nutrients always come from the database, never from the model (the one exception is
@@ -42,6 +42,25 @@ documentation (for Claude Code: the `claude-api` skill) before changing anything
 `POST /api/ai/label` (`ai/label.ts`) works differently: the model only copies the printed values and never
 estimates; the barcode is kept only with a valid check digit (`cleanGtin`); the person checks the filled form before
 saving. Up to `MAX_LABEL_PHOTOS` (5) photos.
+
+## Sorting a shopping list
+
+`POST /api/ai/shopping-sort` (session only; `ai/shoppingSort.ts`, shapes `shoppingSortRequestSchema` and
+`ShoppingSortResult` in `packages/shared/src/schemas.ts`):
+
+- The device sends the entries to sort (with a selection only those, at most `MAX_SORT_ITEMS`) and all groups of the list.
+  The server reads and writes no list; the device applies the answer with `applyShoppingSort`
+  ([`shopping.md`](shopping.md)).
+- The model can only place entries: it sees keys (`e1`, `g1`) instead of ids, and its answer has no field for a text.
+  `prepareSort().resolve` checks it: unknown entries and groups fall away, of a repeated entry the first counts, a missing
+  one is not in the answer and stays where it is, a new group named like an existing one is that one. Nothing placed at
+  all is `no_result`.
+- Texts and names are JSON data in the user message, never part of the instructions. An entry that reads like an order is
+  sorted like any other.
+- `AI_SHOPPING_MODEL` (`claude-haiku-5-5`) at `AI_SHOPPING_EFFORT` (`low`): 26 entries took 5 s and $0.0007.
+  `pnpm --filter @ft/api ai:eval-shopping` shows how a model groups invented lists.
+- Budget, hourly limit, errors and the row in `ai_analyses` as for every AI call; the row holds counts, no texts. The server
+  gives up after `SORT_BUDGET_MS` (30 s) with 504 `ai_timeout`, so the device waits longer than that.
 
 ## Images
 

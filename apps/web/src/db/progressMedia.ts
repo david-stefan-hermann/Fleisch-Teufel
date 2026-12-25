@@ -8,6 +8,7 @@
  * Free of `@/` aliases on purpose: the API test suite runs this against the real server.
  */
 import type { UserDb } from './dexie';
+import { isTimeout, slowLast } from './photos';
 
 export interface LocalProgressMedia {
   id: string;
@@ -85,11 +86,16 @@ export interface MediaUploadResult {
 /**
  * Uploads every medium not on the server yet, thumbnails before big images (other devices see
  * something early), oldest photos first. Errors like `uploadPendingPhotos`: 413/415/400 refuse for
- * good, 401 stops, anything else goes on with the next and is reported.
+ * good, 401 and the time limit stop (`slow` as there), anything else goes on with the next and is reported.
  */
-export async function uploadPendingProgressMedia(db: UserDb, fetchFn: Fetch): Promise<MediaUploadResult> {
+export async function uploadPendingProgressMedia(
+  db: UserDb,
+  fetchFn: Fetch,
+  slow: Set<string> = new Set(),
+): Promise<MediaUploadResult> {
   const pending = (await db.progressMedia.where('uploaded').equals(0).toArray()).sort(
     (a, b) =>
+      slowLast(slow, a.id, b.id) ||
       (a.role === b.role ? 0 : a.role === 'thumb' ? -1 : 1) ||
       a.createdAt - b.createdAt ||
       a.id.localeCompare(b.id),
@@ -124,6 +130,10 @@ export async function uploadPendingProgressMedia(db: UserDb, fetchFn: Fetch): Pr
         }
       } catch (e) {
         error ??= e instanceof Error ? e : new Error(String(e));
+        if (isTimeout(e)) {
+          slow.add(m.id);
+          break;
+        }
         if (e instanceof MediaHttpError && e.status === 401) break;
       }
     }
@@ -134,31 +144,45 @@ export async function uploadPendingProgressMedia(db: UserDb, fetchFn: Fetch): Pr
 }
 
 /**
- * Drops the bytes of big images that are on the server since `LOCAL_FULL_KEEP_MS` (the row stays,
- * the thumbnail always), and every medium of a photo removed from the trash for good or no longer on
- * this device. Media still waiting are never touched. Returns the number of media changed.
+ * Removes every medium of a photo removed from the trash for good or no longer on this device; one still
+ * waiting for its upload only with a photo removed for good. Works on keys, so it can run after every sync.
+ * Returns the number removed.
  */
-export async function pruneProgressMedia(db: UserDb, now = Date.now()): Promise<number> {
+export async function dropPurgedMedia(db: UserDb): Promise<number> {
   return db.transaction('rw', [db.progressMedia, db.progressPhotos], async () => {
-    const all = await db.progressMedia.toArray();
-    if (all.length === 0) return 0;
+    if ((await db.progressMedia.count()) === 0) return 0;
     const photos = new Map((await db.progressPhotos.toArray()).map((p) => [p.id, p]));
+    const waiting = new Set(await db.progressMedia.where('uploaded').equals(0).primaryKeys());
+    const gone: string[] = [];
+    for (const photoId of (await db.progressMedia.orderBy('photoId').uniqueKeys()) as string[]) {
+      const photo = photos.get(photoId);
+      if (photo && photo.purgedAt == null) continue;
+      const media = await db.progressMedia.where('photoId').equals(photoId).primaryKeys();
+      gone.push(...(photo ? media : media.filter((id) => !waiting.has(id))));
+    }
+    await db.progressMedia.bulkDelete(gone);
+    return gone.length;
+  });
+}
+
+/**
+ * Drops the bytes of big images that are on the server since `LOCAL_FULL_KEEP_MS` (the row stays, the
+ * thumbnail always). Has to look at the big images themselves, one by one: the sync engine runs it once a
+ * day (`pruneDaily`). Media still waiting are never touched. Returns the number changed.
+ */
+export async function dropSentFulls(db: UserDb, now = Date.now()): Promise<number> {
+  return db.transaction('rw', [db.progressMedia, db.progressPhotos], async () => {
+    const sent = await db.progressMedia.where('uploaded').equals(1).primaryKeys();
+    if (sent.length === 0) return 0;
+    const thumbs = new Set((await db.progressPhotos.toArray()).map((p) => p.thumbId));
     let changed = 0;
-    for (const m of all) {
-      const photo = photos.get(m.photoId);
-      if (photo?.purgedAt != null || (!photo && m.uploaded !== 0)) {
-        await db.progressMedia.delete(m.id);
-        changed++;
-      } else if (
-        m.role === 'full' &&
-        m.uploaded === 1 &&
-        m.bytes &&
-        m.uploadedAt !== undefined &&
-        m.uploadedAt < now - LOCAL_FULL_KEEP_MS
-      ) {
-        await db.progressMedia.update(m.id, { bytes: undefined });
-        changed++;
-      }
+    for (const id of sent) {
+      if (thumbs.has(id)) continue;
+      const m = await db.progressMedia.get(id);
+      if (m?.role !== 'full' || !m.bytes || m.uploadedAt === undefined) continue;
+      if (m.uploadedAt >= now - LOCAL_FULL_KEEP_MS) continue;
+      await db.progressMedia.update(id, { bytes: undefined });
+      changed++;
     }
     return changed;
   });

@@ -73,12 +73,14 @@ export function ChoiceChips<T extends string | number>({
 
 /**
  * Chips that do something instead of choosing (hint words of the photo analysis, "+ Öl 10 g"): the
- * look of `ChoiceChips`, no pressed state.
+ * look of `ChoiceChips`, no pressed state. `oneLine`: they never wrap; the longest texts are cut and the short ones stay whole, so the row keeps its height
+ * whatever it holds (the suggestions of `EntryComposer`).
  */
 export function ActionChips({
   label,
   items,
   disabled,
+  oneLine = false,
   className,
   children,
 }: {
@@ -86,12 +88,21 @@ export function ActionChips({
   label: string;
   items: readonly { label: string; icon?: ReactNode; onClick: () => void }[];
   disabled?: boolean;
+  oneLine?: boolean;
   className?: string;
   /** Grey 14 px text before the chips in the same row ("Kein Bratfett dabei?"). */
   children?: ReactNode;
 }) {
   return (
-    <div className={cn(GROUP, 'items-center', className)} role="group" aria-label={label}>
+    <div
+      className={cn(
+        oneLine ? 'grid auto-cols-[minmax(0,max-content)] grid-flow-col gap-x-2' : GROUP,
+        'items-center',
+        className,
+      )}
+      role="group"
+      aria-label={label}
+    >
       {children && <span className="text-sm text-muted-foreground">{children}</span>}
       {items.map((item) => (
         <Button
@@ -99,11 +110,11 @@ export function ActionChips({
           type="button"
           variant="secondary"
           disabled={disabled}
-          className={CHIP}
+          className={cn(CHIP, oneLine && 'min-w-0')}
           onClick={item.onClick}
         >
           {item.icon}
-          {item.label}
+          {oneLine ? <span className="truncate">{item.label}</span> : item.label}
         </Button>
       ))}
     </div>

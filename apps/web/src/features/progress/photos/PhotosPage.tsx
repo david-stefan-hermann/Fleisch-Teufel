@@ -1,10 +1,12 @@
 import { photoDays, type PhotoDay, type ProgressPhoto } from '@ft/shared';
-import { IconClose, IconPhoto, IconSelect } from '@/components/icons';
+import { IconPhoto, IconSelect } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
 import { EmptyState, Page, PageMeta, Section } from '@/components/Page';
+import { SelectionActions } from '@/components/SelectionActions';
+import { SelectionClose } from '@/components/SelectionClose';
 import { RowArrow, TextLink } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { currentUpload, subscribeUploading } from '@/db/progressMedia';
 import { removePhotos, restorePhotos } from '@/db/progressPhotos';
+import { useSelection } from '@/hooks/useSelection';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
@@ -43,8 +46,7 @@ export function PhotosPage() {
   const uploading = useSyncExternalStore(subscribeUploading, currentUpload, () => null);
   const trendOn = useTrendOn();
   const days = useMemo(() => (photos ? photoDays(photos) : undefined), [photos]);
-  const [selecting, setSelecting] = useState(false);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
+  const { active: selecting, chosen, start, end: endSelection, toggle } = useSelection();
   const [dayOpen, setDayOpen] = useState(false);
   const { run, busy } = useSubmitting();
 
@@ -74,22 +76,6 @@ export function PhotosPage() {
   // A photo deleted meanwhile (another device, undo) drops out of the selection by itself.
   const selected = useMemo(() => photos?.filter((p) => chosen.has(p.id)) ?? [], [photos, chosen]);
 
-  function endSelection() {
-    setSelecting(false);
-    setChosen(new Set());
-  }
-
-  function toggle(ids: readonly string[], on: boolean) {
-    setChosen((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) {
-        if (on) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
-  }
-
   async function remove(ids: string[]) {
     await removePhotos(db, ids);
     notify.undo(
@@ -108,7 +94,7 @@ export function PhotosPage() {
   const press = usePressSelect({
     onStart: (id) => {
       const on = !(selecting && chosenNow.current.has(id));
-      setSelecting(true);
+      start();
       toggle([id], on);
       return on;
     },
@@ -122,16 +108,14 @@ export function PhotosPage() {
       withTabBar={false}
       actions={
         selecting ? (
-          <Button variant="ghost" size="icon" aria-label="Auswahl beenden" onClick={endSelection}>
-            <IconClose aria-hidden />
-          </Button>
+          <SelectionClose onClose={endSelection} />
         ) : (
           hasPhotos && (
             <HeadMenu
               label="Aktionen für Fotos"
               size="page"
               items={[
-                { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: () => setSelecting(true) },
+                { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: start },
                 revealItem(revealed),
               ]}
             />
@@ -140,25 +124,20 @@ export function PhotosPage() {
       }
       footer={
         selecting ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              size="lg"
-              variant="outline"
-              disabled={selected.length === 0}
-              busy={busy}
-              onClick={() =>
-                void run(async () => {
-                  await remove(selected.map((p) => p.id));
-                  endSelection();
-                })
-              }
-            >
-              Löschen
-            </Button>
-            <Button size="lg" disabled={selected.length === 0 || busy} onClick={() => setDayOpen(true)}>
-              {selected.length > 0 ? `Datum ändern (${selected.length})` : 'Datum ändern'}
-            </Button>
-          </div>
+          <SelectionActions
+            disabled={selected.length === 0}
+            busy={busy}
+            onDelete={() =>
+              void run(async () => {
+                await remove(selected.map((p) => p.id));
+                endSelection();
+              })
+            }
+            main={{
+              label: selected.length > 0 ? `Datum ändern (${selected.length})` : 'Datum ändern',
+              onSelect: () => setDayOpen(true),
+            }}
+          />
         ) : (
           <Button size="lg" onClick={() => pickProgressPhotos(db)}>
             Fotos hochladen

@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { IconError, IconInfo, IconWarning } from '@/components/icons';
+import { IconClose, IconError, IconInfo, IconWarning } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 type Tone = 'neutral' | 'warn' | 'error';
@@ -23,6 +24,7 @@ export function Callout({
   icon,
   title,
   actions,
+  onClose,
   className,
   children,
   ...props
@@ -32,6 +34,8 @@ export function Callout({
   /** A short heading in the text colour; the text below it turns grey. */
   title?: ReactNode;
   actions?: ReactNode;
+  /** The X of a note about something that happened (a failure over the footer): it stays until it is closed. */
+  onClose?: () => void;
 } & Omit<ComponentProps<'div'>, 'children' | 'title'> & { children: ReactNode }) {
   const mark = icon === undefined ? TONE[tone].icon : icon;
   return (
@@ -57,6 +61,17 @@ export function Callout({
         {/* Wrapped rows 14 px apart: the hit areas of small buttons reach 7 px above and below them. */}
         {actions && <div className="flex flex-wrap gap-x-2 gap-y-3.5">{actions}</div>}
       </div>
+      {onClose && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="-my-1.5 -mr-1.5"
+          onClick={onClose}
+          aria-label="Hinweis schließen"
+        >
+          <IconClose aria-hidden />
+        </Button>
+      )}
     </div>
   );
 }

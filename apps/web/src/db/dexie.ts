@@ -6,7 +6,7 @@
  * Keep this file free of `@/` aliases: the API test suite imports it to run real
  * device ↔ server sync tests.
  */
-import Dexie, { type EntityTable, type Table } from 'dexie';
+import Dexie, { type DBCore, type EntityTable, type PromiseExtended, type Table } from 'dexie';
 import type { LocalPhoto } from './photos';
 import type { LocalProgressMedia } from './progressMedia';
 import type {
@@ -31,6 +31,11 @@ import type {
   Portion,
   ProgressPhoto,
   Settings,
+  ShoppingCheck,
+  ShoppingGroup,
+  ShoppingItem,
+  ShoppingList,
+  ShoppingPhoto,
   SyncTable,
   WeightEntry,
 } from '@ft/shared';
@@ -219,6 +224,8 @@ export interface AssistantTurn {
   text?: string;
   /** The day the diary showed when the person spoke. */
   shownDate: string;
+  /** The shopping list that was on screen when the person spoke. */
+  shownListId?: string;
   status: 'waiting' | 'sending' | 'asking' | 'done' | 'failed' | 'discarded';
   /** Sent later than spoken (it waited for a connection): no open microphone, the camera asks first. */
   late?: boolean;
@@ -254,6 +261,45 @@ export interface KvItem {
   value: unknown;
 }
 
+/**
+ * A shopping entry as stored: `gone` says on this device only whether it is deleted (IndexedDB cannot index
+ * `deleted`). Deleted entries stay for good, for the sync, and become far more than those a list shows; with
+ * this index they need not be read. An app version before v11 writes entries without it: a missing mark means
+ * nothing, readers have to notice it (`livingItems` in `shopping.ts`), never leave the entry out.
+ */
+type StoredShoppingItem = ShoppingItem & { gone?: 0 | 1 };
+
+const markGone = (item: StoredShoppingItem): StoredShoppingItem => ({
+  ...item,
+  gone: item.deleted ? 1 : 0,
+});
+
+/** Sets `gone` with every write of an entry, whoever writes it (the app, a pull, a backup). */
+const markEntries = (core: DBCore): DBCore => ({
+  ...core,
+  table: (name) => {
+    const table = core.table(name);
+    if (name !== 'shoppingItems') return table;
+    return {
+      ...table,
+      mutate: (req) =>
+        table.mutate(
+          req.type === 'add' || req.type === 'put'
+            ? { ...req, values: (req.values as StoredShoppingItem[]).map(markGone) }
+            : req,
+        ),
+    };
+  },
+});
+
+/** Gives the entries without a right mark theirs. No record changes for the sync, nothing is queued. */
+export const markStoredEntries = (items: Table<StoredShoppingItem, string>): PromiseExtended<number> =>
+  items
+    .filter((i) => i.gone !== (i.deleted ? 1 : 0))
+    .modify((i) => {
+      i.gone = i.deleted ? 1 : 0;
+    });
+
 export class UserDb extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   goals!: EntityTable<Goal, 'id'>;
@@ -269,6 +315,11 @@ export class UserDb extends Dexie {
   dayNotes!: EntityTable<DayNote, 'id'>;
   progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
   pins!: EntityTable<Pin, 'id'>;
+  shoppingLists!: EntityTable<ShoppingList, 'id'>;
+  shoppingGroups!: EntityTable<ShoppingGroup, 'id'>;
+  shoppingItems!: EntityTable<ShoppingItem, 'id'>;
+  shoppingChecks!: EntityTable<ShoppingCheck, 'id'>;
+  shoppingPhotos!: EntityTable<ShoppingPhoto, 'id'>;
   outbox!: EntityTable<OutboxItem, 'key'>;
   foodCache!: EntityTable<CachedFood, 'id'>;
   aiQueue!: EntityTable<AiQueueItem, 'localId'>;
@@ -325,6 +376,26 @@ export class UserDb extends Dexie {
     // v9: pins (synced, one record per pinned food, meal or sport; `db/pins.ts`). `exerciseTemplates.photoId`
     // needs no index.
     this.version(9).stores({ pins: 'id, kind' });
+    // v10: shopping lists (synced, `db/shopping.ts`). New tables only, nothing stored is touched.
+    this.version(10).stores({
+      shoppingLists: 'id',
+      shoppingGroups: 'id, listId',
+      shoppingItems: 'id, listId',
+      shoppingChecks: 'id',
+      shoppingPhotos: 'id, itemId, photoId',
+    });
+    // v11: the living entries of a list (`StoredShoppingItem`) and its last position, without reading the
+    // deleted ones.
+    this.version(11)
+      .stores({ shoppingItems: 'id, listId, gone, [listId+gone], [listId+position]' })
+      .upgrade((tx) => markStoredEntries(tx.table('shoppingItems')));
+    this.use({ stack: 'dbcore', name: 'markEntries', create: markEntries });
+    // Nobody sees the mark: a record goes to the server and into a backup as it came.
+    this.shoppingItems.hook('reading', (item: StoredShoppingItem | undefined) => {
+      if (item?.gone === undefined) return item;
+      const { gone: _, ...record } = item;
+      return record;
+    });
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {

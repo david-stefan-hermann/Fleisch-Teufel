@@ -104,6 +104,8 @@
   --strip-over-2: color-mix(in oklch, var(--over) 32%, transparent);
   --strip-over-3: color-mix(in oklch, var(--over) 56%, transparent);
   --strip-over-num: oklch(0.45 0.18 27);
+  /* The head of a group on the page ground (`SectionToggle onPage`): this red at its line, nothing at its top. */
+  --group-head: color-mix(in oklch, var(--primary) 14%, transparent);
 
   /* The side space of the calendar page: 16 px like every page, less under 342 px, so seven days keep 44 px each. */
   --calendar-side: max(4px, min(1rem, calc((100vw - 310px) / 2)));
@@ -184,6 +186,7 @@
   --strip-over-2: color-mix(in oklch, var(--over) 36%, transparent);
   --strip-over-3: color-mix(in oklch, var(--over) 64%, transparent);
   --strip-over-num: oklch(0.84 0.1 27);
+  --group-head: color-mix(in oklch, var(--primary) 20%, transparent);
   --ai-face: oklch(0.5 0.16 25);
   --ai-face-hi: oklch(0.64 0.17 30);
   --ai-rim: oklch(0.88 0.02 50);
@@ -210,6 +213,9 @@
   --radius-*: initial;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
+  /* Only the field of the `EntryComposer`: half the height of its one line, so that line is fully round and a
+     field of several lines keeps the same corners. */
+  --radius-composer: 1.375rem;
   /* Type steps beside Tailwind's xs (12), sm (14), base (16) and lg (18, page and card titles) (E15, E16,
      corrected 2026-12-18 so nothing is smaller than before): the smallest label (micro), a number in a
      small round mark (caption; a meal's time is text-base 16 px like production), a name as a heading in the content (title), a figure
@@ -270,6 +276,7 @@
   --color-over-good: var(--over-good);
   --color-strip-track: var(--strip-track);
   --color-strip-ok: var(--strip-ok);
+  --color-group-head: var(--group-head);
   --color-strip-over-ring-1: var(--strip-over-ring-1);
   --color-strip-over-ring-3: var(--strip-over-ring-3);
   --color-strip-over-1: var(--strip-over-1);
@@ -303,6 +310,14 @@
     overscroll-behavior: none;
     /* Own stacking context: the page pattern (z-index -1) paints above the body's background, not under it. */
     isolation: isolate;
+  }
+  /* A page that scrolls in a box of its own (`components/PageShell.tsx`): the app is as high as what the keyboard
+     leaves (`lib/keyboard.ts`), a banner above the page keeps its height. Not positioned: a stacking context here
+     would put the toasts under the dialogs. */
+  #root:has(> [data-page-box]) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--kb-height, 0px));
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -613,6 +628,42 @@ input[type='time']::-webkit-datetime-edit {
 .ai-btn[data-dragging] .ai-pic.pixel {
   scale: none;
 }
+/* Put aside: a tab at the edge, the same for every figure. The button is its hit area (its size comes from
+   AssistantButton.tsx), `.ai-tab` what is seen of it. It stands still: it takes its place at once, never gliding. */
+.ai-btn[data-aside] {
+  border-radius: 0;
+  transition: none;
+}
+.ai-btn .ai-tab {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--ai-face);
+  border: 1px solid var(--ai-rim);
+  box-shadow: 0 2px 8px oklch(0 0 0 / 0.28);
+  font-family: var(--font-sans);
+  font-size: var(--text-micro);
+  font-weight: 700;
+}
+.ai-btn[data-edge='right'] .ai-tab {
+  right: 0;
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+}
+.ai-btn[data-edge='left'] .ai-tab {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+.ai-btn[data-aside]:focus-visible {
+  outline: none;
+}
+.ai-btn[data-aside]:focus-visible .ai-tab {
+  outline: 3px solid var(--focus-ring);
+}
 /* The state ring: the same for every skin in a circle. */
 .ai-btn .ai-ring {
   position: absolute;
@@ -863,6 +914,7 @@ input[type='time']::-webkit-datetime-edit {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  touch-action: none;
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
 .ai-side[data-dragging] {
@@ -899,6 +951,7 @@ input[type='time']::-webkit-datetime-edit {
   border-radius: 16px;
   padding: 12px 12px 12px 14px;
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.22);
+  touch-action: none;
   animation: ai-pop 0.2s ease-out;
 }
 .ai-hear {
@@ -931,6 +984,7 @@ input[type='time']::-webkit-datetime-edit {
   inset: 0;
   z-index: 44;
   background: oklch(0.1 0.01 40 / 0.78);
+  touch-action: none;
   animation: ai-fade 0.2s;
 }
 @keyframes ai-fade {

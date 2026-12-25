@@ -47,7 +47,7 @@ the edge), a `value` on the 16 px padding; a glyph of its own at a row's end goe
 `GroupRow`, `EditableNameList` and `SuggestionRow`: Safari drops the list role of a `ul` without bullets; a new
 list of the library does the same): `onPage` edge to edge on the page ground (as the first thing of a page it starts at the head's line: `Page` drops its
 top space for a list with rows, so the first row's own space is the only one, as in every other row; a page with tab
-panels marks the one wrapper `data-flush-host`; cards, headings and empty states keep the space), `empty` the grey line, `more` "Ältere
+panels marks the one wrapper `data-flush-host`; cards, headings and empty states keep the space), `empty` the grey line, `lines="all"` a line under every row (`CheckItemRow`), `more` "Ältere
 laden" / "N ältere", `listRef` the `ul` for a page that measures its rows, `data-*` passed to the `ul`
 
 ### A word as the action at the end of a row ("Wiederherstellen", "Abmelden")
@@ -77,6 +77,33 @@ head trash
 
 **Never:** a disabled trash or X on the last part, a message "Mindestens eine Zutat bleibt", deleting or leaving on
 the last part
+
+### An entry that is ticked off (a shopping list)
+
+`CheckItemRow` (`components/CheckItemRow.tsx`, on `ItemRow`): the whole `text` (it wraps), a round check on the end
+line (`done`, `onDone`; done a tick on a ground in `primary`, the text grey and crossed out, `ItemRow struck`, its photos grey too), left of it the pencil (`onEdit`, `EditButton`) that
+brings the text into the `EntryComposer`; `editing` marks the row
+meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
+control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
+`onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no pencil, no circle, no
+swipe). While selecting a tap anywhere on the row chooses, also on the photo; the text keeps its width, so no row changes
+its height under a finger that rests on it.
+A done row changes only its look, it stays where it is: the page moves nothing by itself.
+Rows stand in `ItemList onPage lines="all"`: a line under every row, the last one too; the line above the first is that of
+what stands before it (`SectionToggle onPage`, the page head), and at the end of the page the last
+one lies under the line of the footer (`Page followKeyboard`), so two lines never stand side by side
+
+**Never:** a `Checkbox` for "done" (the square means chosen), the circle while selecting, a margin between such lists
+
+### The head of a group in a list on the page ground
+
+`SectionToggle onPage` (`components/tappable.tsx`) in a `Collapsible`, the group's name as text: edge to edge, with
+its own line below, on a red that comes in from nothing at its top to `--group-head` at its line (`plain`, grey and without it, for
+what is no group of the person's: "Erledigt"). A press (`bg-accent`) covers the red; lifted, the head keeps it. The whole row is the switch, from the line above to its own line (a press darkens all of it); above
+it stand `count` behind the arrow, the `action` on the end line (a `HeadMenu`; "Alle" / "Keine" as
+a `TextLink` while selecting); `editing` while the name is changed in the field (grey, without the red)
+
+**Never:** a margin above the head (its room is its own padding), a button inside the switch, a colour per group
 
 ### How often something was logged
 
@@ -213,7 +240,7 @@ log, assistant turns). Every row draws its name through it (`test/row-title-twin
 
 ### A row dragged into another order (a diary meal's rows, the training card's rows, the rows on `/diary-meal`)
 
-`SortableRows` with `SortableRow` (`features/diary/DiarySortable.tsx`, one implementation for meals and trainings:
+`SortableRows` with `SortableRow` (`components/Sortable.tsx`, one implementation for meals and trainings:
 `reorder(keys)` writes and returns the old order, the new order shows at once until the data follows, toast
 "Reihenfolge geändert" with "Rückgängig"; a group or package moves as one `li` with its opened parts;
 `test/diary-sort-twin.test.tsx`). Inside the diary's `DiaryDnd` (the same drag moves a row to another meal) the
@@ -222,3 +249,27 @@ lifted row is the overlay (`Section` with `DiaryRowBody still`) and the row stay
 (`components/tappable.tsx`: opaque card with a shadow, no text selection or iOS magnifier). The dragged row gives
 its names `namesHeld` (`components/MarqueeText.tsx`): a running name stops at once and rests after the drop, so no
 copy of it shows
+
+### Dragging in a list with groups (entries into and between groups, a group, several chosen rows, a photo onto an entry)
+
+`SortableList` (`components/Sortable.tsx`, the arithmetic in `components/sortOrder.ts`) around the lists of a page:
+`sections` (the rows without a group first, `head: null`; then each group with the key of its head, `closed` when folded),
+`children` draws the sections it hands back (after a drop at once the new ones, until the data follows; a group without
+rows draws nothing). Entries are `ItemRow` / `CheckItemRow` with `sortKey`, the heads `SortableHead` around
+`SectionToggle onPage`; a list without groups is one section. `onMove({ order, moved, head })` writes and can be taken
+back; `order` is the flat sequence on the screen, a row belongs to the head before it.
+
+- Swipe and scroll right away as in the diary. A resting finger (250 ms) is `onHold`: the page chooses the row at once, still
+  under the finger, and nothing is lifted yet. Moving on drags: then the function `onHold` returned takes back a selection
+  this press began. A row pressed while others are chosen joins them and all go along. Never `pressHold` on such a row, never
+  a sweep over the boxes (it would take the scrolling away). What the page changes at `onHold` must not move the rows.
+- The lifted row hangs on the finger, opaque; its pale place and the rows around it show where it will stand. Over a closed
+  group nothing makes room: the head gets the frame (`dropTargetClass`, tint and 2 px inset ring in `primary`), the row
+  goes to the end of the group. A group moves with its rows. One of the `chosen` rows takes all along, their number stands
+  on the lifted one.
+- `photos` for `PhotoThumbs draggable`: only another entry takes a photo and gets the frame; no place shows for it, and
+  anywhere else it flies back. A chosen photo takes all chosen ones along. `disabled` keeps the rows still while photos are
+  being chosen.
+- Near the edge the page scrolls; a cancelled touch (or Escape) puts everything back.
+
+**Never:** a second `DndContext` for such a list, an insertion line, a photo dropped between entries

@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "ai:eval": "tsx scripts/ai-eval.ts",
+    "ai:eval-shopping": "tsx scripts/shopping-sort-eval.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "user:reset-password": "tsx scripts/reset-password.ts",
     "push:keys": "tsx scripts/vapid-keys.ts",
@@ -20,6 +21,7 @@
     "@anthropic-ai/sdk": "^1.13.0",
     "@ft/shared": "workspace:*",
     "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@node-rs/argon2": "^2.2.2",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.13",
@@ -28,6 +30,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.5",
     "@types/web-push": "^3.6.4",
     "dexie": "^4.4.7",

@@ -68,7 +68,7 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
   waits on a state of its own; rows, tiles, chips, menu items and text links are not checked.
   One action per head (`design/one-head-action`, a rule of the local plugin): `Page actions` and `Section action`
   hold at most one action (a `HeadMenu` counts as one, a conditional child as its larger side); the status signs
-  `SyncIndicator`, `BolusSyringeButton`, `HeaderMealPicker`, `StepsRefreshButton` and every element with
+  `SyncIndicator`, `BolusSyringeButton`, `HeaderMealPicker`, `StepsRefreshButton`, `SelectionClose` and every element with
   `data-head-indicator` do not count. Message: "One action per head: put them into HeadMenu".
   Existing offenders are listed in `GUARD_EXCEPTIONS` (`eslint.config.js`); that list only shrinks. No page is excepted from this rule.
 - Every ESLint message ends with "See docs/design-system.md", the path of the core document.

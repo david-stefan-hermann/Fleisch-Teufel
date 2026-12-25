@@ -12,6 +12,7 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, ty
 import { useSession, useSessionContext } from '@/app/session';
 import { ASSISTANT_SCALE, useAppearance } from '@/lib/appearance';
 import { today } from '@/lib/day';
+import { useAside } from './aside';
 import { AssistantButton } from './AssistantButton';
 import { AssistantController } from './controller';
 import { useSkin } from './skins/useSkin';
@@ -50,6 +51,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
               const date = (loc.search as { date?: unknown }).date;
               return loc.pathname === '/' && typeof date === 'string' ? (date as ISODate) : today();
             },
+            shownListId: () =>
+              router.state.matches
+                .flatMap(({ params }) => ('listId' in params ? [params.listId] : []))
+                .at(-1),
             openPhoto: (search) => void router.navigate({ to: '/photo', search }),
           })
         : null,
@@ -68,6 +73,7 @@ function FloatingAssistant({ controller }: { controller: AssistantController }) 
   const { db } = useSession();
   const { assistantButton, assistantSize } = useAppearance();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const aside = useAside(path);
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const dialog = useSyncExternalStore(subscribeDialogs, dialogOpen);
   const waiting = useLiveQuery(() => db.assistantTurns.where('status').equals('waiting').count(), [db]) ?? 0;
@@ -77,5 +83,7 @@ function FloatingAssistant({ controller }: { controller: AssistantController }) 
   if (path === '/onboarding') return null;
   if (!assistantButton && state.phase === 'idle') return null;
   if (dialog && !busy) return null;
-  return <AssistantButton controller={controller} waiting={waiting} skin={skin} scale={scale} />;
+  return (
+    <AssistantButton controller={controller} waiting={waiting} skin={skin} scale={scale} aside={aside} />
+  );
 }

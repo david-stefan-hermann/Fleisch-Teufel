@@ -3,13 +3,21 @@
  * bubble (question or reply) and the text layer. It is carried by dragging and snaps to the left or
  * right edge; the wanted position is kept per device (`ft.assistant.pos`). Whatever sits at the
  * bottom (tab bar, page footer, toasts) pushes it up; areas marked `[data-ai-avoid]` (the camera
- * picture, the buttons under it) are left free: the button takes the free spot nearest to the wanted
- * one (`placeButton`) and stays away while there is none and nothing runs. Its size is a setting
- * (`scale`); the gap to the screen edge counts from what is visible (ring, figure).
+ * picture, the buttons under it) are left free: the button takes the free spot of its edge nearest to the wanted
+ * one (`placeButton`). It never changes the edge by itself.
+ *
+ * At rest it can be put aside (`aside.ts`): a swipe towards its edge leaves only a narrow tab there, at the same height
+ * and the same for every figure; a tap or a pull brings it out. The tab stands still: nothing that scrolls, comes or goes
+ * in the page moves it. Some pages put it aside by themselves, also one without a free spot: it is never lost. A running
+ * utterance always shows the button. Its size is a setting (`scale`); the gap to the screen edge counts from what is
+ * visible (ring, figure).
+ *
+ * A finger that begins on it belongs to it alone (`ownTouch`): the page below gets no scroll and no click of it.
  */
 import { RECORD_WARN_MS } from '@ft/shared';
-import { IconClose, IconKeyboard } from '@/components/icons';
+import { IconBack, IconClose, IconForward, IconKeyboard } from '@/components/icons';
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -17,11 +25,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { isWritingEntry, subscribeTyping } from '@/lib/keyboard';
 import { isComposingKey } from '@/lib/keys';
 import { BOTTOM_BARS } from '@/lib/notify';
+import { PAGE_SHELL, pageShell } from '@/lib/pageShell';
+import { swallowClick } from '@/components/hold';
+import type { Aside } from './aside';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
-import { placeButton } from './place';
+import { isDroppedAside, placeButton, PULL_PX } from './place';
 import { SkinFace, skinOverhang, type SkinView } from './skins/SkinFace';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -33,6 +45,11 @@ const BASE = 56;
 const GAP = 16;
 /** Gap between the visible button and an area it leaves free. */
 const AVOID_GAP = 8;
+/**
+ * The tab of a button put aside. It takes a finger only where it is seen, so what lies beside it keeps its taps and scrolls;
+ * an area reaching further would have to change with what scrolls below it.
+ */
+const TAB = { width: 16, height: 64 };
 const POS_KEY = 'ft.assistant.pos';
 
 interface Pos {
@@ -74,52 +91,82 @@ function measure(size: number) {
   // Without anything at the bottom the home indicator is the floor.
   let floor = top + height - (parseFloat(root.getPropertyValue('--safe-bottom')) || 0);
   // The bars a toast keeps free (`BOTTOM_BARS`) and the toasts themselves.
-  const obstacles = document.querySelectorAll(`${BOTTOM_BARS}, [data-sonner-toast]`);
-  for (const el of obstacles) {
-    const r = el.getBoundingClientRect();
-    if (r.height > 0 && r.top > top + height / 2) floor = Math.min(floor, r.top);
-  }
+  const lower = (selector: string) => {
+    for (const el of document.querySelectorAll(selector)) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top > top + height / 2) floor = Math.min(floor, r.top);
+    }
+  };
+  lower(BOTTOM_BARS);
+  const tabMaxY = floor - 12 - size;
+  lower('[data-sonner-toast]');
   const avoid: DOMRect[] = [];
   for (const el of document.querySelectorAll('[data-ai-avoid]')) {
     const r = el.getBoundingClientRect();
     if (r.height > 0 && r.width > 0) avoid.push(r);
   }
+  const scrolled = window.scrollY + (pageShell()?.scrollTop ?? 0);
   const safeTop = parseFloat(root.getPropertyValue('--safe-top')) || 0;
-  return { top, width, height, minY: top + safeTop + 60, maxY: floor - 12 - size, avoid };
+  return { top, width, height, minY: top + safeTop + 60, maxY: floor - 12 - size, tabMaxY, avoid, scrolled };
 }
 
-/** Re-measures when the viewport, the page or the toasts change. */
-function useLayoutTick(): number {
-  const [tick, setTick] = useState(0);
+/**
+ * Re-measures when the viewport, the page or the toasts change. `scrolling`: also while the page scrolls; the tab stands
+ * still then.
+ */
+function useLayoutTick(scrolling: boolean): void {
+  const [, setTick] = useState(0);
   useEffect(() => {
     let frame = 0;
     let settle: ReturnType<typeof setTimeout> | undefined;
+    const settled = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => setTick((t) => t + 1), 450);
+    };
     const bump = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setTick((t) => t + 1));
       // Toasts and sheets slide in: measure again once they are in place.
-      clearTimeout(settle);
-      settle = setTimeout(() => setTick((t) => t + 1), 450);
+      settled();
     };
+    // The visible area over a keyboard was pushed: the tab follows once it rests.
+    const pushed = scrolling ? bump : settled;
     window.addEventListener('resize', bump);
-    // Avoided areas move with the page (open analyses below the camera make it scroll). Only the
-    // document: wheels and strips scroll inside and must not measure on every frame.
-    window.addEventListener('scroll', bump, { passive: true });
+    // Avoided areas move with the page (open analyses below the camera make it scroll): the document, or the
+    // box of a `Page followKeyboard`. Wheels and strips scroll inside and must not measure on every frame.
+    const scrolled = (e: Event) => {
+      if (e.target === document || (e.target instanceof Element && e.target.matches(PAGE_SHELL))) bump();
+    };
+    if (scrolling) window.addEventListener('scroll', scrolled, { passive: true, capture: true });
     window.visualViewport?.addEventListener('resize', bump);
-    window.visualViewport?.addEventListener('scroll', bump);
+    window.visualViewport?.addEventListener('scroll', pushed);
     const mo = new MutationObserver(bump);
     mo.observe(document.body, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(settle);
       window.removeEventListener('resize', bump);
-      window.removeEventListener('scroll', bump);
+      window.removeEventListener('scroll', scrolled, { capture: true });
       window.visualViewport?.removeEventListener('resize', bump);
-      window.visualViewport?.removeEventListener('scroll', bump);
+      window.visualViewport?.removeEventListener('scroll', pushed);
       mo.disconnect();
     };
-  }, []);
-  return tick;
+  }, [scrolling]);
+}
+
+/**
+ * Ref for what floats over the page: a finger that begins there never scrolls, clicks or goes back in what lies below, also
+ * when the button leaves from under it. Pointer events come all the same. A touch that cannot be prevented any more (the page
+ * still glides) loses its click instead.
+ */
+function ownTouch(el: HTMLElement | null) {
+  if (!el) return;
+  const start = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault();
+    else el.addEventListener('touchend', swallowClick, { once: true });
+  };
+  el.addEventListener('touchstart', start, { passive: false });
+  return () => el.removeEventListener('touchstart', start);
 }
 
 /** Re-renders every `ms` while `on` (the recording time). */
@@ -138,16 +185,24 @@ export function AssistantButton({
   waiting,
   skin,
   scale,
+  aside,
 }: {
   controller: AssistantController;
   waiting: number;
   skin: SkinView;
   scale: number;
+  aside: Aside;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const buttonRef = useCallback((el: HTMLButtonElement | null) => {
+    button.current = el;
+    return ownTouch(el);
+  }, []);
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const [pos, setPos] = useState(readPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const press = useRef<{
+    id: number;
     sx: number;
     sy: number;
     ox: number;
@@ -156,7 +211,6 @@ export function AssistantButton({
     long: boolean;
   } | null>(null);
   const longTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useLayoutTick();
   const recording = state.phase === 'recording';
   useTicker(recording || state.phase === 'listening', 250);
 
@@ -165,28 +219,46 @@ export function AssistantButton({
   const over = overhang.x * scale;
   const m = measure(S);
   const typing = state.phase === 'typing';
-  let x = pos.edge === 'left' ? GAP + over : m.width - GAP - over - S;
   // The free spot nearest to the wanted one; the figure reaches `overTop` above its box.
   const overTop = overhang.top * scale;
-  const placed = placeButton({
-    want: pos.y,
-    size: S,
-    min: m.minY,
-    max: Math.max(m.minY, m.maxY),
-    zones: m.avoid
-      .filter((r) => r.right > x - over && r.left < x + S + over)
-      .map((r) => ({ top: r.top, bottom: r.bottom + overTop })),
-    gap: AVOID_GAP,
-  });
-  // No free spot: at rest the button stays away, a running utterance keeps it where it can be reached.
-  const hidden = placed === null && state.phase === 'idle' && !drag;
+  const sideX = pos.edge === 'left' ? GAP + over : m.width - GAP - over - S;
+  const place = (scrolled: number) =>
+    placeButton({
+      want: pos.y,
+      size: S,
+      min: m.minY,
+      max: Math.max(m.minY, m.maxY),
+      zones: m.avoid
+        .filter((r) => r.right > sideX - over && r.left < sideX + S + over)
+        .map((r) => ({ top: r.top + scrolled, bottom: r.bottom + overTop + scrolled })),
+      gap: AVOID_GAP,
+    });
+  const placed = place(0);
+  // Also a page without room at its top: scrolling the areas away does not bring the button out.
+  const noRoom = placed === null || (m.scrolled > 0 && place(m.scrolled) === null);
+  const resting = state.phase === 'idle' && !state.keys && !state.bubble;
+  const isAside = resting && aside.is(noRoom);
+  // Beside the entry field of a list and its keyboard there is no place for it.
+  const writing = useSyncExternalStore(subscribeTyping, isWritingEntry);
+  const hidden = writing && state.phase === 'idle' && !drag;
+  let x = sideX;
   let y = placed ?? clamp(pos.y, m.minY, Math.max(m.minY, m.maxY));
+  // The tab keeps its height whatever scrolls or comes beside it: areas left free and toasts end before it.
+  if (isAside) y = clamp(pos.y, m.minY, Math.max(m.minY, m.tabMaxY));
   // Text mode: the button is "Senden" right above the keyboard.
   if (typing) y = m.top + m.height - S - 12;
   let edge = pos.edge;
+  /** Where the button lies while it is put aside: only as much as the tab looks into the screen. */
+  const asideX = edge === 'left' ? TAB.width - S : m.width - TAB.width;
+  const pull = drag ? (drag.x - asideX) * (edge === 'left' ? 1 : -1) : 0;
+  const isTab = isAside && pull < PULL_PX;
+  useLayoutTick(!isAside);
   if (drag) {
-    ({ x, y } = drag);
-    edge = x + S / 2 < m.width / 2 ? 'left' : 'right';
+    y = drag.y;
+    if (!isTab) {
+      x = drag.x;
+      edge = x + S / 2 < m.width / 2 ? 'left' : 'right';
+    }
   }
 
   const elapsed = controller.recordedMs;
@@ -194,11 +266,20 @@ export function AssistantButton({
   const warn = recording && remaining <= RECORD_WARN_MS;
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
+    // A second finger changes nothing.
+    if (e.button !== 0 || (press.current && !e.isPrimary)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    press.current = { sx: e.clientX, sy: e.clientY, ox: x, oy: y, moved: false, long: false };
-    // "Senden" has no long press: every tap on it sends.
-    if (typing) return;
+    press.current = {
+      id: e.pointerId,
+      sx: e.clientX,
+      sy: e.clientY,
+      ox: isTab ? asideX : x,
+      oy: y,
+      moved: false,
+      long: false,
+    };
+    // "Senden" has no long press: every tap on it sends. The tab only opens.
+    if (typing || isTab) return;
     longTimer.current = setTimeout(() => {
       const p = press.current;
       if (!p || p.moved) return;
@@ -208,7 +289,7 @@ export function AssistantButton({
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     const p = press.current;
-    if (!p || typing) return;
+    if (!p || p.id !== e.pointerId || typing) return;
     const dx = e.clientX - p.sx;
     const dy = e.clientY - p.sy;
     if (!p.moved && Math.hypot(dx, dy) > DRAG_PX) {
@@ -216,28 +297,47 @@ export function AssistantButton({
       if (longTimer.current) clearTimeout(longTimer.current);
       if (state.phase === 'idle') controller.mood('carried');
     }
-    if (p.moved)
-      setDrag({ x: clamp(p.ox + dx, 0, m.width - S), y: clamp(p.oy + dy, m.top, m.top + m.height - S) });
+    // Sideways it follows the finger beyond the edge: that is how it is put aside.
+    if (p.moved) setDrag({ x: p.ox + dx, y: clamp(p.oy + dy, m.top, m.top + m.height - S) });
   };
-  const end = (tap: boolean) => () => {
+  /** `lifted`: the finger was lifted; else the browser took the gesture. */
+  const end = (lifted: boolean) => (e: ReactPointerEvent<HTMLButtonElement>) => {
     const p = press.current;
+    if (!p || p.id !== e.pointerId) return;
     press.current = null;
     if (longTimer.current) clearTimeout(longTimer.current);
-    if (!p) return;
     if (p.moved && drag) {
-      const next: Pos = { edge: drag.x + S / 2 < m.width / 2 ? 'left' : 'right', y: drag.y - m.top };
+      const gone = isAside
+        ? isTab
+        : lifted &&
+          resting &&
+          isDroppedAside({
+            edge: pos.edge,
+            x: drag.x,
+            size: S,
+            width: m.width,
+            dx: e.clientX - p.sx,
+            dy: e.clientY - p.sy,
+          });
+      const next: Pos = { edge, y: drag.y - m.top };
       setPos(next);
       writePos(next);
       setDrag(null);
+      if (gone !== isAside) aside.choose(gone, noRoom);
       controller.mood('carried', 500);
       return;
     }
     if (p.moved) return;
-    if (tap && !p.long) controller.tap();
+    if (lifted && !p.long) activate();
+  };
+  const activate = () => {
+    if (isTab) aside.choose(false, noRoom);
+    else controller.tap();
   };
 
-  const label =
-    state.phase === 'recording'
+  const label = isTab
+    ? 'Assistent ausklappen'
+    : state.phase === 'recording'
       ? 'Aufnahme beenden und senden'
       : typing
         ? 'Senden'
@@ -265,6 +365,9 @@ export function AssistantButton({
   const above = y - m.minY > sideH + 8;
 
   if (hidden) return null;
+  // The tab stands at the middle of the button it stands for.
+  const tabY = y + (S - TAB.height) / 2;
+  const Inward = edge === 'left' ? IconForward : IconBack;
   return (
     <>
       {typing && <TextLayer controller={controller} state={state} />}
@@ -297,17 +400,28 @@ export function AssistantButton({
         </div>
       )}
       <button
+        ref={buttonRef}
         type="button"
         className="ai-btn"
         aria-label={label}
+        data-aside={isTab ? '' : undefined}
         data-state={state.phase}
         data-skin={skin.id}
         data-style={skin.style}
         data-edge={edge}
         data-warn={warn ? '' : undefined}
         data-dragging={drag ? '' : undefined}
-        style={{ translate: `${x}px ${y}px`, scale: scale === 1 ? undefined : String(scale) }}
+        style={
+          isTab
+            ? {
+                ...TAB,
+                translate: `${edge === 'left' ? 0 : m.width - TAB.width}px ${tabY}px`,
+              }
+            : { translate: `${x}px ${y}px`, scale: scale === 1 ? undefined : String(scale) }
+        }
         onPointerDown={onPointerDown}
+        // Carried with the mouse: else Safari would drag the link that lies under the place it left.
+        onMouseDown={(e) => e.preventDefault()}
         onPointerMove={onPointerMove}
         onPointerUp={end(true)}
         onPointerCancel={end(false)}
@@ -315,19 +429,38 @@ export function AssistantButton({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            controller.tap();
+            activate();
           }
         }}
       >
-        <span className="ai-ring" />
-        <SkinFace skin={skin} state={state} warn={warn} />
-        {waiting > 0 && <span className="ai-badge">{waiting}</span>}
+        {isTab ? (
+          <span className="ai-tab">{waiting > 0 ? waiting : <Inward className="size-4" aria-hidden />}</span>
+        ) : (
+          <>
+            <span className="ai-ring" />
+            <SkinFace skin={skin} state={state} warn={warn} />
+          </>
+        )}
+        {!isTab && waiting > 0 && <span className="ai-badge">{waiting}</span>}
         {recording && (
           <span className="ai-time" aria-live="off">
             {warn ? `noch ${Math.max(0, Math.ceil(remaining / 1000))} s` : clock(elapsed)}
           </span>
         )}
       </button>
+      {resting && !isTab && (
+        // The swipe for those who cannot swipe.
+        <button
+          type="button"
+          className="sr-only"
+          onClick={() => {
+            aside.choose(true, noRoom);
+            button.current?.focus();
+          }}
+        >
+          Assistent einklappen
+        </button>
+      )}
     </>
   );
 }

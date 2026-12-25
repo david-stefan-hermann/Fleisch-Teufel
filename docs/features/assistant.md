@@ -2,7 +2,7 @@
 
 The assistant is a floating button on every signed-in page: a tap records speech, a long press opens a keyboard.
 What the person says ("zwei Eier zum Frühstück", "das Brot war Vollkorn") goes to the server, where Claude turns it
-into operations on the diary; the device applies them in one transaction and shows a toast with undo. The server
+into operations on the diary; the device applies them in one transaction and shows a toast with undo (also on the shopping pages: it is its answer). The server
 never writes synced tables itself.
 
 Paths are relative to `apps/web/src` unless they start with `apps/` or `docs/`. Plan:
@@ -13,7 +13,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 ## The button
 
 - One controller per session (`AssistantProvider` around `AddSheetProvider` in `AuthedLayout`, `useAssistant()`).
-- A floating button on every signed-in page (`features/assistant`, `z-[45]`), hidden while a `[role=dialog]` is open
+- A floating button on every signed-in page (`features/assistant`, `z-[45]`), hidden while a `[role=dialog]` is open and while the entry field of a list (`EntryComposer`) has the focus
   unless busy, not on `/onboarding`, only with `ServerInfo.assistantEnabled`; recordings only with `voiceEnabled`.
 - The same button always stands above the tiles of the add sheet (`SheetAssistantButton`: a tap records, a long press
   types; both close the sheet).
@@ -27,10 +27,30 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - Dragging snaps to an edge (`ft.assistant.pos`, the wanted spot). The button stays above the tab bar,
   `[data-page-footer]`, toasts and the home indicator, and keeps areas marked `[data-ai-avoid]` free (the camera
   picture of `BarcodeScanner`, its fallback, "Eingeben"/"Suchen", the note "KI-Analyse auf dem Server
-  ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot nearest to the wanted one; with none it is hidden at
-  rest and keeps its old place while an utterance runs.
+  ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot of its edge nearest to the wanted one. It never changes
+  the edge by itself. The open button measures again when the page scrolls, also the box of a `Page followKeyboard`.
 - Text mode is a dark layer; the button becomes "Senden".
 - The button is the one exception to the page lint rules (`AssistantButton.tsx`, see the design system, "Enforced").
+
+### Put aside (`aside.ts`)
+
+- At rest the button can be a narrow tab at its edge, 16 px to see, at the height of the button and the same for every figure. A
+  swipe towards the edge, or carrying it over an edge, puts it aside (`isDroppedAside`); a tap or a pull brings it out, along
+  the edge it moves. For screen readers and keys: "Assistent einklappen" / "Assistent ausklappen".
+- The person's choice (`ft.assistant.aside`) holds on every page. The page of one shopping list puts it aside by itself, so
+  does a page without a free spot (the camera on a short screen). Opened there it stays open for this visit, and
+  neither changes the choice for the other pages: leaving brings back what was there before.
+- While an utterance runs, a question or a reply is open or the keyboard is offered, it is always the whole button. So it is
+  never lost: it hides only under a dialog, while the entry field of a list is typed into, and with "Schwebender Knopf" off.
+- The tab stands still while the page scrolls, grows or shrinks: it does not measure on a scroll, has no transition, and only
+  the bars at the bottom limit its height (toasts and `[data-ai-avoid]` areas end before it). Whether a page has room for the
+  button is judged by its layout, not by how far it is scrolled.
+- The tab takes a finger only where it is seen, 16 by 64 px (narrower than the 44 px of the design system, on purpose): beside
+  it the page keeps its taps and scrolls. Never give it an invisible area that depends on what lies below.
+- A finger that begins on the button, open or put aside, belongs to it alone: `ownTouch` prevents the `touchstart`, so iOS
+  neither scrolls nor goes back nor sends a click to what lies there once the button has left (it still counts a finger that
+  moved 37 px as a tap, seen on iOS 26.2). While the page glides a touch cannot be prevented, then its click is dropped. The small
+  buttons, the bubble and the text layer do not scroll the page either (`touch-action: none`).
 
 ## Behaviour on the device
 
@@ -60,6 +80,8 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   tools are only checked and returned as `AssistantOp`s; entry ids go out as short aliases `e1`, trainings `x1`.
   - A swap of foods is `replace_entry` (op `replaceEntry`: the entry keeps day, meal, group and position, and the old
     amount unless a new one is said; never log beside the old one). `delete_trainings` fixes a training.
+  - Shopping lists: `add_to_shopping_list` (op `addShopping`), `tick_shopping_entries` (op `tickShopping`, entries `s1`) and
+    the read tool `read_shopping_list`, see below.
   - Meals: the device sends `days[].meals` of today, yesterday and an older shown day. The tools' `meal` is a free
     string, a short id `m1` or a name; a name the day lacks starts a new meal with it. Ops carry `diaryMealId` and
     `mealName` next to the index, which `execute.ts` resolves before its transaction (id, name, index, then
@@ -81,6 +103,35 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - A closed shown day is asked about first with `ask` ("Der <Wochentag> ist abgeschlossen. Trotzdem dort
   eintragen?", "Ja"/"Nein"; "Nein" replies "Nicht eingetragen."), never when the day is named or for a follow-up.
 - The date checks of `host.ts` count from `ctx.today`; `get_day` answers "in the prompt" for every sent day.
+
+## Shopping lists
+
+"Setz Milch und Eier auf die Liste", "Milch kaufen", "die Milch ist leer", "Schrauben auf die Baumarktliste", "Tomaten zu
+Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
+
+- To buy or run out goes on a list; eaten, drunk or a food named alone goes into the diary, on the page of a list too. The
+  page never decides that, so the model is not told about it. Rules in `ASSISTANT_SYSTEM` ("Shopping lists").
+- The target: the list named, else the one on screen when it was said (`AssistantTurn.shownListId`, also a new one without a
+  record), else the one used last (`readShoppingByUse`: the newest change in it, deleting what was bought too), else a new one. `shoppingTarget` settles
+  it again on the device, so what was said is not lost when the list is gone meanwhile. A named list that does not exist is
+  made only when a new one is wanted or there is none at all; an unknown group makes none: the tool names those there are.
+- The device sends its lists as `context.shopping` (`shoppingOf`; at most `MAX_CONTEXT_SHOPPING`): the sync can lag. The model
+  does not get them with the utterance, only from `read_shopping_list` (open entries of one list, names of the others), and
+  the server does not store them with the turn. What was added or ticked is in the turn's operations like everything else.
+- Names and texts go to the model as quoted JSON strings, and the prompt calls them data.
+- A context without `shopping` is an older app: the tools answer with an error and write no operation.
+- What stands ticked on the list is opened again and what was in a group before goes back into it, as when typed
+  ([`shopping.md`](shopping.md)); The answer names a group only when all are in it.
+- An entry that stands open on the list already (the comparison of the entry field, `shoppingTextKey`, against the open entries
+  the device sent) is not added: the tool says so and the model tells the person; the other entries of the request are added.
+  An explicit wish ("noch eine Milch dazu") passes `again: true` and adds it. Beyond `MAX_CONTEXT_SHOPPING.entries` open entries
+  the server cannot see a twin.
+- Nothing is deleted or changed by voice.
+- Undo: the toast and the history as always, and "Rückgängig" or shaking on the page of the list (`rememberShopping`).
+  There only what is on the list goes back, not what the same utterance wrote into the diary. A list made for the
+  entries stays, as on its page.
+- The tools and rules are part of the cached prefix, the same for everyone: about 650 tokens (Haiku 5.5: 0.000007 $ per
+  request from the cache, 0.00008 $ when it is written).
 
 ## History and figures
 

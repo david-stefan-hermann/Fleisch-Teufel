@@ -117,7 +117,8 @@ strip looks); arrow keys move
 
 ### A few frequent values next to a field (durations, factors)
 
-`ChoiceChips`; chips that do something instead of choosing (hint words) `ActionChips`
+`ChoiceChips`; chips that do something instead of choosing (hint words) `ActionChips`; with `oneLine` they
+stay in one row of the same height and cut a long text (the suggestions of `EntryComposer`)
 
 ### Search scopes
 
@@ -196,9 +197,46 @@ button as its child
 
 ### Searching a list
 
-`SearchField` (`components/SearchField.tsx`) in `headerExtra`
+`SearchField` (`components/SearchField.tsx`, its `label` a visually hidden `Label`) in `headerExtra`
 
 **Never:** an `Input type="search"` with a hand-placed magnifier
+
+### The field at the foot of a page that writes its texts
+
+`EntryComposer` (`components/EntryComposer.tsx`) as the `footer` of a `Page followKeyboard`: it stands on the iOS
+keyboard, fully round with one line (`rounded-composer`), 12 px from the buttons beside it. One field for everything the page writes, always the same element; the page owns
+`value` and clears it. The plus (`menu`) and the arrow stand beside the field.
+
+- New entries: the return key breaks the line, only the arrow sends (`onSubmit`, `canSubmit`, its name `submitLabel`), every
+  line is an entry. The field grows to about six lines, then scrolls. `photos` waits above it (a `loading` one is still
+  being read).
+- `suggest` (what may be meant by the line the cursor is in) draws one row of chips above the field: a tap puts it in the place
+  of that line and goes on to the next, the keyboard stays. The row stands from the first moment somebody types to the last,
+  also empty, so nothing moves with a letter; it is part of the footer and covers nothing. Never a list over the page or
+  under the field.
+- Changing something (`onCancel`: the X in the place of the plus; the thing is `editing` meanwhile) and naming something
+  new: `useComposerChange` (`hooks/useComposerChange.ts`). `open(kind, id, text)` brings the text into the field and the
+  focus with it inside the tap (iOS opens the keyboard only then); `finish` writes (a failed write keeps everything) and closes the keyboard, `cancel` drops and leaves the keyboard as it
+  was before. Every send that worked closes it: the page calls the handle's `sent()` (`finish` does it itself); an empty or
+  failed send changes nothing. `keep` and `start` hold an unfinished change over an app that was ended. Opened by an `EditButton`, or by a `HeadMenu` item with `toField` (the menu closes first).
+- A name has one line: `singleLine` (the return key, a tick on iOS, saves like the arrow) and `maxLength`. Entries have neither.
+- `useKeepVisible({ editing, added })` (`hooks/useKeepVisible.ts`) brings the row with that `data-entry` between head and
+  field, never moves the list while the person types and puts it back where it stood when the change ends.
+- The editable element is `ComposerField` (`components/ComposerField.tsx`), the only file that knows which element it is.
+
+At work: `/design/composer`, a shopping list, the overview of the lists
+
+**Never:** a field inside the list, a second field on the page, "Name" in its label or placeholder (Safari offers
+contacts), a `form` around it, `ComposerField` alone, a tap on a text that starts changing it
+
+### No autofill offer over the keyboard
+
+Every field with `autoComplete="off"` (the default of `TextField` and `TextAreaField`) gets `name="search"` from
+`ui/input` and `ui/textarea` (`lib/autofill.ts`): Safari ignores `off` for contacts and passwords. A field with a purpose
+sets its own `autoComplete` (`username`, `current-password`, `new-password`, `email`, `bday`) and stays untouched
+(`test/autofill.test.tsx`)
+
+**Never:** a field named only by `aria-label` (Safari then reads the text near it): a visually hidden `Label`
 
 ### A file from the device (photo library, camera app, backup, pack)
 

@@ -27,6 +27,8 @@ export interface SeedRefs {
   /** A single training (running) of today. */
   exerciseEntryId: string;
   progressPhotoId: string;
+  /** A shopping list with open entries, a group and a ticked one. */
+  shoppingListId: string;
 }
 
 export interface RouteCase {
@@ -61,6 +63,11 @@ export const ROUTES: RouteCase[] = [
   },
   { name: 'add', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1` },
   { name: 'add-search', pattern: '/add', url: (s) => `/add?date=${s.today}&meal=1&q=Apfel` },
+  {
+    name: 'add-shopping',
+    pattern: '/add',
+    url: (s) => `/add?date=${s.today}&meal=0&into=shopping:${s.shoppingListId}`,
+  },
   { name: 'food-own', pattern: '/food/$foodId', url: (s) => `/food/${s.ownFoodId}?date=${s.today}&meal=1` },
   { name: 'food-bls', pattern: '/food/$foodId', url: (s) => `/food/${s.blsFoodId}?date=${s.today}&meal=1` },
   { name: 'entry', pattern: '/entry/$entryId', url: (s) => `/entry/${s.entryId}` },
@@ -81,6 +88,9 @@ export const ROUTES: RouteCase[] = [
     pattern: '/trainings/$templateId',
     url: (s) => `/trainings/${s.templateId}?date=${s.today}`,
   },
+  { name: 'shopping-lists', pattern: '/shopping', url: () => '/shopping' },
+  { name: 'shopping-access', pattern: '/shopping/access', url: () => '/shopping/access' },
+  { name: 'shopping-list', pattern: '/shopping/$listId', url: (s) => `/shopping/${s.shoppingListId}` },
   {
     name: 'diary-meal',
     pattern: '/diary-meal',
@@ -135,6 +145,7 @@ export const ROUTES: RouteCase[] = [
   { name: 'settings-assistant', pattern: '/settings/assistant', url: () => '/settings/assistant' },
   { name: 'settings-trash', pattern: '/settings/trash', url: () => '/settings/trash' },
   { name: 'about', pattern: '/about', url: () => '/about' },
+  { name: 'design-composer', pattern: '/design/composer', url: () => '/design/composer' },
 ];
 
 /** The dialogs, sheets and menus the route run opens (plan section 7), by name. */

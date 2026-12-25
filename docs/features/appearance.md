@@ -46,6 +46,7 @@ Plan: [`../plans/2026-12-teufel-icons.md`](../plans/2026-12-teufel-icons.md).
 - `TeufelIcon` (`components/TeufelIcon.tsx`, a mask over `currentColor`) with `lib/teufelIcons.ts` is the one place
   that shows a drawing (every drawing is a file of its own, imported with `?url&no-inline`; a URL in CSS always in
   double quotes).
+- "Einkaufslisten" on `/more` has the drawing `kette-1`.
 - Drawings appear only on `/more` and in the pattern; no drawings in empty states.
 
 ## Page pattern

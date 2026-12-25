@@ -8,7 +8,8 @@ import { cn } from '@/lib/utils';
  * needs (never a marquee); under it one grey line with `detail` (a brand, the day of a diary meal), the
  * source (a `Badge`) and the group. The page head names only the kind of page ("Eintragen", "Meal").
  * A name that is renamed by a tap is `NameTitle`; another target in its place (the name picker of
- * `/diary-meal`) is an `InlineTarget inTitle` passed as `name`.
+ * `/diary-meal`) is an `InlineTarget inTitle` passed as `name`. A list on the page ground has its name in the head
+ * instead (`HeadName`).
  */
 export function RecordTitle({
   name,

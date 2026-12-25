@@ -48,7 +48,7 @@ export default defineConfig({
       // Real WebKit engine for iOS-specific layout checks (`playwright install webkit`).
       name: 'webkit-iphone',
       testMatch:
-        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec/,
+        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec|composer-keyboard|assistant-aside|sortable-touch|shopping.*\.spec/,
       // The tests of one file go to every worker, not one file to one worker: in WebKit
       // `design-system.spec.ts` takes about 19 minutes one after the other, `routes.spec.ts` 11. Each
       // test opens its own account (`routes.spec.ts`: one per worker), so none depends on another.

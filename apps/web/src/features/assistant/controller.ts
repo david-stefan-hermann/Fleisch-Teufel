@@ -42,6 +42,8 @@ export interface ControllerDeps {
   voice: boolean;
   /** The day the diary shows now (today on other pages). */
   shownDate: () => ISODate;
+  /** The shopping list on screen now. */
+  shownListId: () => string | undefined;
   openPhoto: (search: { date: ISODate; meal: number; dm?: string }) => void;
 }
 
@@ -336,11 +338,13 @@ export class AssistantController {
     const bubble = this.state.bubble;
     this.dispatch({ type: 'send', typed });
     let localId: number;
+    const shownListId = this.deps.shownListId();
     try {
       const audio = input.recording && !input.text ? await input.recording.blob.arrayBuffer() : undefined;
       localId = await enqueueTurn(db, {
         source: input.source,
         shownDate: this.deps.shownDate(),
+        ...(shownListId && { shownListId }),
         ...(input.text && { text: input.text }),
         ...(audio && {
           audio,
