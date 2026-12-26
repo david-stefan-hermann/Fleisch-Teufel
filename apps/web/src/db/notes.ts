@@ -1,5 +1,6 @@
 import { dayId, type DayNote, type ISODate } from '@ft/shared';
 import type { UserDb } from './dexie';
+import { uniqueKeysOf } from './uniqueKeys';
 import { upsertRecord } from './write';
 
 /**
@@ -38,7 +39,7 @@ export function openDays(
  */
 export async function openPastDays(db: UserDb, before: ISODate): Promise<ISODate[]> {
   const [dates, notes] = await Promise.all([
-    db.foodEntries.where('date').below(before).uniqueKeys(),
+    uniqueKeysOf(db.foodEntries, (t) => t.where('date').below(before)),
     db.dayNotes.where('date').below(before).toArray(),
   ]);
   const candidates = openDays(dates as ISODate[], notes, before);

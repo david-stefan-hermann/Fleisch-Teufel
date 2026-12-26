@@ -9,6 +9,7 @@
  */
 import type { UserDb } from './dexie';
 import { isTimeout, slowLast } from './photos';
+import { uniqueKeysOf } from './uniqueKeys';
 
 export interface LocalProgressMedia {
   id: string;
@@ -154,7 +155,7 @@ export async function dropPurgedMedia(db: UserDb): Promise<number> {
     const photos = new Map((await db.progressPhotos.toArray()).map((p) => [p.id, p]));
     const waiting = new Set(await db.progressMedia.where('uploaded').equals(0).primaryKeys());
     const gone: string[] = [];
-    for (const photoId of (await db.progressMedia.orderBy('photoId').uniqueKeys()) as string[]) {
+    for (const photoId of (await uniqueKeysOf(db.progressMedia, (t) => t.orderBy('photoId'))) as string[]) {
       const photo = photos.get(photoId);
       if (photo && photo.purgedAt == null) continue;
       const media = await db.progressMedia.where('photoId').equals(photoId).primaryKeys();
