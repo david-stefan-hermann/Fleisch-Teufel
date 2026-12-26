@@ -51,7 +51,7 @@ async def async_setup_entry(
             async_add_entities(FleischTeufelTodoList(coordinator, lid) for lid in new)
         registry = dr.async_get(hass)
         for lid in list(known):
-            device = registry.async_get_device(identifiers={_identifier(entry, lid)})
+            device = _find_device(registry, entry, lid)
             if lid not in lists:
                 known.discard(lid)
                 if device:
@@ -61,6 +61,16 @@ async def async_setup_entry(
 
     _sync()
     entry.async_on_unload(coordinator.async_add_listener(_sync))
+
+
+def _find_device(
+    registry: dr.DeviceRegistry, entry: FleischTeufelConfigEntry, list_id: str
+) -> dr.DeviceEntry | None:
+    """The device of one list; `async_get_device` is deprecated since 2026.12 (removed 2027.8)."""
+    identifier = _identifier(entry, list_id)
+    if hasattr(registry, "async_get_device_by_identifier"):
+        return registry.async_get_device_by_identifier(identifier, entry.entry_id)
+    return registry.async_get_device(identifiers={identifier})  # Home Assistant before 2026.12
 
 
 def _identifier(entry: FleischTeufelConfigEntry, list_id: str) -> tuple[str, str]:
@@ -116,7 +126,7 @@ class FleischTeufelTodoList(CoordinatorEntity[FleischTeufelCoordinator], TodoLis
             for e in shopping_list.entries
         ]
 
-    async def _run(self, call):  # noqa: ANN001
+    async def _run(self, call):
         """Runs one write and turns the client's errors into messages for the person."""
         try:
             return await call

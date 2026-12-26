@@ -6,10 +6,7 @@ from datetime import timedelta
 
 import aiohttp
 import pytest
-from custom_components.fleisch_teufel.api import FleischTeufelClient
-from custom_components.fleisch_teufel.const import CONF_TOKEN, CONF_URL, DOMAIN
-from custom_components.fleisch_teufel.coordinator import poll_interval
-from homeassistant.config_entries import ConfigEntryState, SOURCE_REAUTH
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -18,6 +15,10 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.fleisch_teufel.api import FleischTeufelClient
+from custom_components.fleisch_teufel.const import CONF_TOKEN, CONF_URL, DOMAIN
+from custom_components.fleisch_teufel.coordinator import poll_interval
 from tests.conftest import Api
 
 TODO = "todo"

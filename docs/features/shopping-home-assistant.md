@@ -4,7 +4,7 @@ A custom integration shows every shopping list as a to-do list (`todo` entity), 
 and voice commands ("setze Milch auf die Einkaufsliste") work with it. It uses the access routes of
 [`shopping-api.md`](shopping-api.md); the server is unchanged. The lists themselves: [`shopping.md`](shopping.md).
 
-Code: `tools/home-assistant/custom_components/fleisch_teufel/`. Tested with Home Assistant 2026.2.3 (Python 3.13).
+Code: `tools/home-assistant/custom_components/fleisch_teufel/`. Tested with Home Assistant 2026.2.3 (Python 3.13) and 2026.12.2 (Python 3.14); 2026.2 is the minimum. From 2026.12 the device lookup uses `async_get_device_by_identifier` (`async_get_device` is deprecated and removed in 2027.8).
 
 ## Install
 
