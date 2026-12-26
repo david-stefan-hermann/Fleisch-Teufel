@@ -18,7 +18,7 @@
     "off:import": "tsx scripts/off-import.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.13.0",
+    "@anthropic-ai/sdk": "^1.24.0",
     "@ft/shared": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "@modelcontextprotocol/server": "^2.6.0",
@@ -31,7 +31,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.8",
     "@types/web-push": "^3.6.4",
     "dexie": "^4.4.7",
     "drizzle-kit": "^0.31.11",
