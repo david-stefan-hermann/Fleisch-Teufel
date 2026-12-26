@@ -129,7 +129,21 @@ const FIELD = `(({ value, selectionStart, scrollTop, clientHeight }) => ({ value
 const middleOf = async (up = 0) =>
   onScreen(await page(`({ x: innerWidth / 3, y: visualViewport.height / 2 - ${up} })`));
 const edge = async () => onScreen(await page('({ x: innerWidth / 3, y: visualViewport.height })'));
+/** The ⋯ item (its text goes on with what it takes back). */
+const UNDO_ITEM = `[...document.querySelectorAll('[role=menuitem]')].find((el) => el.textContent.trim().startsWith('Rückgängig') && el.getBoundingClientRect().width > 0)`;
 const pencil = (name) => named(`„${name}“ ändern`);
+/** Scrolls the list until the row lies clear of the head and the footer (in the home screen app the head is taller). */
+async function freeView(code) {
+  await page(`(() => {
+    const el = ${code};
+    const shell = probe.shell();
+    const head = document.querySelector('[data-page-head]').getBoundingClientRect().bottom;
+    const foot = document.querySelector('[data-page-footer]').getBoundingClientRect().top;
+    const box = el.getBoundingClientRect();
+    shell.scrollTop += box.top + box.height / 2 - (head + (foot - head) / 2);
+  })()`);
+  await sleep(600);
+}
 const toList = (y) => page(`probe.shell().scrollTo(0, ${y})`);
 
 /** Whether anything still moves by itself: the changes of the layout in four seconds without a finger. */
@@ -647,6 +661,7 @@ const SCENARIOS = {
         await page(`({ row: Math.round(probe.at(${row('Artikel 12')}).y), list: probe.shell().scrollTop })`),
       );
     await at('at rest');
+    await freeView(row('Artikel 12'));
     await tap(pencil('Artikel 12'));
     await sleep(1500);
     await at('while changing');
@@ -661,6 +676,7 @@ const SCENARIOS = {
     await sleep(1500);
     await at('cancelled');
     note('keyboard open', await keyboardOpen());
+    await freeView(row('Artikel 12'));
     await tap(pencil('Artikel 12'));
     await sleep(1200);
     await type('\n');
@@ -675,8 +691,12 @@ const SCENARIOS = {
       ),
     );
     await picture('sent');
-    await tap(named('Rückgängig'));
+    // The lists show no toasts: "Rückgängig" stands in the ⋯ of the page.
+    await tap(named('Aktionen für die Liste'));
+    await sleep(500);
+    await tap(UNDO_ITEM);
     await sleep(800);
+    note('undone', await page(`!${row('eile')}`));
   },
   /** Rows, the head and the title held. */
   async 'hold-row'(note) {
@@ -808,6 +828,20 @@ const SCENARIOS = {
   },
 };
 
+/** WebDriverAgent is gone (port 8100 refuses): nothing after this can be played. */
+const LOST = /ECONNREFUSED|WebDriverAgent|8100/i;
+let wdaLost = false;
+async function runAll(mode, chosen) {
+  let ok = true;
+  for (const [name, scenario] of chosen) {
+    if (wdaLost) {
+      say(`\nStopped before "${mode}: ${name}" and the scenarios after it: the connection to WebDriverAgent (port 8100) was lost.`);
+      return false;
+    }
+    ok = (await runScenario(mode, name, scenario)) && ok;
+  }
+  return ok;
+}
 let reopen = () => device.mobile('activateApp', { bundleId: 'com.apple.mobilesafari' });
 
 async function runScenario(mode, name, scenario) {
@@ -818,6 +852,8 @@ async function runScenario(mode, name, scenario) {
   let failure = null;
   let film;
   try {
+    // Every scenario on a list of its own: one that broke off cannot spoil the next.
+    await seedList();
     await openList();
     film = await device.film(join(folder, 'film.mp4'));
     await page('probe.start()');
@@ -830,9 +866,11 @@ async function runScenario(mode, name, scenario) {
     try {
       await picture('failed');
       writeFileSync(join(folder, 'failed.xml'), (await device.elements()).xml);
-    } catch {
+    } catch (e2) {
       /* the screen is gone as well */
+      if (LOST.test(e2.message) || LOST.test(failure)) wdaLost = true;
     }
+    if (LOST.test(failure)) wdaLost = true;
   }
   await film?.stop();
   const { samples = [], events = [] } = await page('probe.stop()').catch(() => ({}));
@@ -866,6 +904,21 @@ async function runScenario(mode, name, scenario) {
   ])
     say(`- ${key}: ${range(key)}`);
   return !failure;
+}
+
+/** A list of its own with `ENTRIES`, made in the page; `list` is its address. Every scenario starts on one. */
+async function seedList() {
+  await page(`void setTimeout(() => location.assign('/shopping'), 50)`);
+  await sleep(2000);
+  await until(`!!${named('Neue Liste')}`, 30_000);
+  await page(`${named('Neue Liste')}.click()`);
+  await until('!!probe.field()');
+  await page(`probe.fill(${JSON.stringify(ENTRIES.join('\n'))})`);
+  await sleep(300);
+  await page(`${named('Eintrag anlegen')}.click()`);
+  await until(`!!${row('Artikel 24')}`);
+  list = await page('location.pathname');
+  await sleep(1000);
 }
 
 /** Signs in inside the page and measures where the page lies on the screen. */
@@ -984,14 +1037,7 @@ try {
     if (await page('1', 40_000).catch(() => 0)) break;
   }
   await prepare();
-  await page(`${named('Neue Liste')}.click()`);
-  await until('!!probe.field()');
-  await page(`probe.fill(${JSON.stringify(ENTRIES.join('\n'))})`);
-  await sleep(300);
-  await page(`${named('Eintrag anlegen')}.click()`);
-  await until(`!!${row('Artikel 24')}`);
-  list = await page('location.pathname');
-  await sleep(1000);
+  await seedList();
   // Safari's bubble about its new menu takes the first touch.
   const bubble = await device.find(/^(close|schließen)$/i, { timeout: 5000 });
   if (bubble) await device.tap(bubble);
@@ -1003,7 +1049,7 @@ try {
   await readKeys();
   // The installed app is what counts (`SAFARI=1`: both).
   if (process.env.SAFARI)
-    for (const [name, scenario] of chosen) ok = (await runScenario('safari', name, scenario)) && ok;
+    ok = (await runAll('safari', chosen)) && ok;
 
   try {
     await openList();
@@ -1023,7 +1069,7 @@ try {
     await openList();
     await calibrate();
     reopen = openFromHomeScreen;
-    for (const [name, scenario] of chosen) ok = (await runScenario('standalone', name, scenario)) && ok;
+    ok = (await runAll('standalone', chosen)) && ok;
   } catch (e) {
     ok = false;
     say(`\n### Home screen app: not opened\n\n- ${e.message}`);

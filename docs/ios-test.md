@@ -50,4 +50,4 @@ largest value of each measurement. Each folder `<safari or standalone>/<scenario
 `serve.mjs` stands in front of the app's server and puts `probe.js` into every page. The probe measures in
 every frame and evaluates what `run.mjs` asks for, so Safari and the home screen app are driven alike. Fingers
 and keys are real touches on the screen (`device.mjs`, Appium with XCUITest). A new scenario is a function in
-`SCENARIOS` of `run.mjs`; they run in the home screen app, with `SAFARI=1` in Safari as well; `ONLY=focus-field,hold-row` in the workflow's step runs only these.
+`SCENARIOS` of `run.mjs`; every scenario starts on a list of its own with 24 entries (`seedList`, called by `runScenario`), so one that broke off spoils no other. The lists show no toasts: a step that takes something back taps "Rückgängig" in the ⋯ of the page (`UNDO_ITEM`). If WebDriverAgent is lost (port 8100 refuses), the remaining scenarios are not played and the summary says so in one line; they run in the home screen app, with `SAFARI=1` in Safari as well; `ONLY=focus-field,hold-row` in the workflow's step runs only these.
