@@ -54,7 +54,7 @@ jobs:
           - { runner: macos-15, ios: '26.2', xcode: /Applications/Xcode_26.3.app }
     name: iOS ${{ matrix.ios }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
       DEVICE: iPhone 17
@@ -126,9 +126,9 @@ jobs:
           curl --retry 60 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:4723/status
           xcrun simctl bootstatus "$UDID"
       - name: Scenarios
-        timeout-minutes: 40
+        timeout-minutes: 90
         env:
-          ONLY: tab,assistant
+          ONLY: ''
           SAFARI: '1'
         run: node tools/ios-test/run.mjs
       - if: hashFiles('ios-results/summary.md') != ''
