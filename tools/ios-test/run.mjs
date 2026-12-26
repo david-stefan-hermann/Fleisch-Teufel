@@ -37,6 +37,13 @@ const until = async (code, timeout = 15_000) => {
     await sleep(100);
   }
 };
+/** Opens an address and waits for its document: the old page looks the same and would take the next click. */
+async function visitPage(path, ready, timeout = 30_000) {
+  await page(`void (window.leaving = true, setTimeout(() => location.assign(${JSON.stringify(path)}), 50))`);
+  await sleep(1500);
+  await until(`!window.leaving && document.readyState === 'complete' && !!(${ready})`, timeout);
+  await sleep(700);
+}
 const step = (name) => steps.push({ t: Date.now(), name });
 const picture = async (name) => {
   step(`picture ${name}`);
@@ -110,10 +117,7 @@ async function openKeyboard() {
 }
 
 async function openList() {
-  await page(`void setTimeout(() => location.assign(${JSON.stringify(list)}), 50)`);
-  await sleep(1500);
-  await until(`!!probe.field() && !!document.querySelector('[data-entry]')`);
-  await sleep(700);
+  await visitPage(list, `probe.field() && document.querySelector('[data-entry]')`, 15_000);
 }
 
 /** One native element on the screen, for the text menu and the bar above the keyboard. */
@@ -908,9 +912,7 @@ async function runScenario(mode, name, scenario) {
 
 /** A list of its own with `ENTRIES`, made in the page; `list` is its address. Every scenario starts on one. */
 async function seedList() {
-  await page(`void setTimeout(() => location.assign('/shopping'), 50)`);
-  await sleep(2000);
-  await until(`!!${named('Neue Liste')}`, 30_000);
+  await visitPage('/shopping', named('Neue Liste'));
   await page(`${named('Neue Liste')}.click()`);
   await until('!!probe.field()');
   await page(`probe.fill(${JSON.stringify(ENTRIES.join('\n'))})`);
@@ -939,9 +941,7 @@ async function prepare() {
   await page(`fetch('/api/auth/login', ${login}).then((r) => r.json())
     .then(({ user }) => localStorage.setItem('ft.user', JSON.stringify(user)))`);
   await page(`localStorage.setItem('ft.installHintDismissed', '1')`);
-  await page(`void setTimeout(() => location.assign('/shopping'), 50)`);
-  await sleep(2500);
-  await until(`!!${named('Neue Liste')}`, 30_000);
+  await visitPage('/shopping', named('Neue Liste'));
 }
 async function calibrate() {
   const p = { x: 200, y: 400 };
@@ -1079,6 +1079,8 @@ try {
 } catch (e) {
   ok = false;
   say(`\nStopped: ${e.message}`);
+  const seen = await page('({ path: location.pathname, errors: probe.errors() })').catch(() => null);
+  if (seen) say(`- the page then: ${JSON.stringify(seen)}`);
   folder = OUT;
   await picture('failed');
 } finally {
