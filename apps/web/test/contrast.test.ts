@@ -174,6 +174,10 @@ const PAIRS: Pair[] = [
     ['foreground', (t) => over(token('warn', t), token(below, t), 0.1), 4.5],
     ['warn-text', (t) => over(token('warn', t), token(below, t), 0.1), 3],
   ]),
+  // The assistant's tab (`AssistantTab`): the microphone and the light line on its fill, the line on the ground beside it.
+  ['ai-icon', 'ai-face', 4.5],
+  ['ai-icon', 'ai-face-hi', 3],
+  ['muted-foreground', (t) => stripField('group-head', 'background', t), 3],
   // Borders and marks of controls: 3:1.
   ...GROUNDS.map((g): Pair => ['input', g, 3]),
   ['ring', 'card', 3],

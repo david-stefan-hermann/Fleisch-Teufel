@@ -214,6 +214,14 @@ tab pages only; a page without it sets `Page withTabBar={false}`); `AddSheet` th
 "Training eintragen" as `ActionTile`s); the primary action of a page `Page footer` (renders `PageFooter`, sticky,
 `data-page-footer`)
 
+### The assistant put aside
+
+`AssistantTab` (the tab at the edge of the screen, about 16 by 63 px, with the microphone or the number of waiting utterances;
+`tone="card"` for a figure, `"red"` for the round button). Only the look: `AssistantButton` puts it into a button of 18 by
+104 px with its name ([`../features/assistant.md`](../features/assistant.md), "Put aside")
+
+**Never:** as a control of its own, another tab at the edge
+
 ### The sync state in the diary head
 
 `SyncIndicator` (the cloud; a tap syncs, spins at least `MIN_SPIN_MS`)

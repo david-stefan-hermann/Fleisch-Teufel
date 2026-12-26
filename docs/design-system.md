@@ -138,6 +138,7 @@ the area file named above each group.
 - The name of a list as the title of its page head, renamed by a tap: `HeadName`
 - Changing a text in the page's `EntryComposer` (an entry, a list in the overview): `EditButton`
 - The frame of the signed-in app: `TabBar`, `AddSheet`, `Page footer`
+- The assistant put aside, a tab at the edge (only in `AssistantButton`): `AssistantTab`
 - The sync state in the diary head: `SyncIndicator`
 
 ### Rows and lists: [`design-system/rows-and-lists.md`](design-system/rows-and-lists.md)

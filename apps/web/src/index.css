@@ -628,41 +628,71 @@ input[type='time']::-webkit-datetime-edit {
 .ai-btn[data-dragging] .ai-pic.pixel {
   scale: none;
 }
-/* Put aside: a tab at the edge, the same for every figure. The button is its hit area (its size comes from
-   AssistantButton.tsx), `.ai-tab` what is seen of it. It stands still: it takes its place at once, never gliding. */
+/* Put aside: the button is only the hit area of its tab (its size comes from AssistantButton.tsx). It stands still: it
+   takes its place at once, never gliding. */
 .ai-btn[data-aside] {
   border-radius: 0;
   transition: none;
 }
-.ai-btn .ai-tab {
+.ai-btn[data-aside]:focus-visible {
+  outline-offset: 2px;
+}
+/* What is seen of it (AssistantTab.tsx), drawn for the right edge. The dark line outside the light one keeps the shape
+   clear on photos, the pattern and the red of a group. */
+.ai-tab {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  width: 16px;
+  top: 50%;
+  right: 0;
+  height: 68px;
+  translate: 0 -50%;
   display: grid;
   place-items: center;
-  background: var(--ai-face);
-  border: 1px solid var(--ai-rim);
-  box-shadow: 0 2px 8px oklch(0 0 0 / 0.28);
+  color: var(--foreground);
+  --rim: var(--muted-foreground);
+}
+.ai-tab[data-tone='red'] {
+  color: var(--ai-icon);
+  --rim: var(--ai-rim);
+}
+.ai-tab[data-edge='left'] {
+  right: auto;
+  left: 0;
+}
+.ai-tab > * {
+  grid-area: 1 / 1;
+}
+/* Over the shape, also where that is mirrored (a scaled box lies above what is not positioned). */
+.ai-tab > :last-child {
+  position: relative;
+}
+.ai-tab > svg:first-child {
+  overflow: visible;
+}
+.ai-tab[data-edge='left'] > svg:first-child {
+  scale: -1 1;
+}
+.ai-tab-shade {
+  fill: none;
+  stroke: var(--scrim);
+  stroke-opacity: 0.45;
+  stroke-width: 3.4px;
+}
+.ai-tab-shape {
+  stroke: var(--rim);
+  stroke-width: 1.4px;
+}
+.ai-tab-count {
+  min-width: 15px;
+  height: 18px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 0 0 1px var(--background);
   font-family: var(--font-sans);
   font-size: var(--text-micro);
   font-weight: 700;
-}
-.ai-btn[data-edge='right'] .ai-tab {
-  right: 0;
-  border-right: 0;
-  border-radius: 8px 0 0 8px;
-}
-.ai-btn[data-edge='left'] .ai-tab {
-  left: 0;
-  border-left: 0;
-  border-radius: 0 8px 8px 0;
-}
-.ai-btn[data-aside]:focus-visible {
-  outline: none;
-}
-.ai-btn[data-aside]:focus-visible .ai-tab {
-  outline: 3px solid var(--focus-ring);
+  line-height: 18px;
+  text-align: center;
 }
 /* The state ring: the same for every skin in a circle. */
 .ai-btn .ai-ring {
