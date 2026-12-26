@@ -334,7 +334,7 @@ aber stetig kommt, darf länger dauern, und ein Upload bekommt zusätzlich Zeit 
 
 **Aufräumen nach einem Lauf** darf keine Bilder lesen, sonst kostet jede kleine Änderung den ganzen Fotobestand: Bilder tragen ihre
 Bytes im Datensatz, jedes `toArray()` und jeder Filter auf `photos` oder `progressMedia` lädt sie mit. Deshalb über Schlüssel
-arbeiten (`primaryKeys`, `uniqueKeys`; `apps/web/test/sync-pictures.test.ts` misst es). Was mehr lesen muss, läuft höchstens einmal
+arbeiten (`primaryKeys`, `uniqueKeysOf`; `apps/web/test/sync-pictures.test.ts` misst es). Was mehr lesen muss, läuft höchstens einmal
 am Tag (`pruneDaily`, `kv` `sync.prunedAt`): `pruneLocalPhotos` und `dropSentFulls`.
 
 ## Fotos

@@ -55,8 +55,11 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `cleanupPhotos` (`apps/api/src/maintenance.ts`), in the same change: a picture nobody is known to name is deleted
   30 days after its upload, without a trace. Test both.
 - **Never read `photos` or `progressMedia` as a whole** in anything that runs after a sync or a change: the bytes are part of
-  the record. Use `primaryKeys()` / `uniqueKeys()` and `get` for the one you need; what has to look at more runs once a day
+  the record. Use `primaryKeys()` / `uniqueKeysOf()` and `get` for the one you need; what has to look at more runs once a day
   (`pruneDaily` in the sync engine).
+- **Distinct keys of an index only through `uniqueKeysOf`** (`db/uniqueKeys.ts`), never `uniqueKeys()` or `eachUniqueKey()`
+  directly: up to iOS 26 WebKit fails on a unique cursor over a range without records ("Unable to open cursor", WebKit
+  bug 319640), and the page that reads it shows the route error. The helper counts the range first.
 - **Never rebuild a stored record from form fields when saving.** A device with an older app version
   does not know fields a newer version added; a record rebuilt from its form sets them to `null` on the
   server (the upsert writes every column). Change fields with `patchRecord`, or save a form with
