@@ -129,6 +129,7 @@ jobs:
         timeout-minutes: 40
         env:
           ONLY: tab,assistant
+          SAFARI: '1'
         run: node tools/ios-test/run.mjs
       - if: hashFiles('ios-results/summary.md') != ''
         run: cat "$OUT/summary.md" >> "$GITHUB_STEP_SUMMARY"
