@@ -366,6 +366,59 @@ const SCENARIOS = {
       keyboard: await keyboardOpen(),
     });
   },
+  /** The tab of the assistant: tap, pull, up and down on it, a circle beside it, the way back of iOS beside it and on it. */
+  async tab(note) {
+    const go = async (edge) => {
+      await page(
+        `(localStorage.setItem('ft.assistant.aside', '1'), localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge: '${edge}', y: 330 })), void setTimeout(() => location.assign(${JSON.stringify(list)}), 50))`,
+      );
+      await sleep(2000);
+      await until(`document.readyState === 'complete' && !!document.querySelector('.ai-btn[data-aside]')`, 30_000);
+      await sleep(1200);
+      await page(`(() => { window.__clicks = []; document.addEventListener('click', (e) => window.__clicks.push(e.target.closest('button, a, [role]')?.getAttribute('aria-label') ?? e.target.tagName), true); const w = window.__tab = { seen: {} }; const look = () => { if (window.__tab !== w) return; const r = document.querySelector('.ai-tab')?.getBoundingClientRect(); const k = r ? [r.left, r.top, r.width].map((n) => n.toFixed(1)).join(' ') : 'gone'; w.seen[k] = (w.seen[k] ?? 0) + 1; requestAnimationFrame(look); }; look(); })()`);
+    };
+    const TAB = `document.querySelector('.ai-btn')`;
+    const NOW = `({ path: location.pathname, aside: !!document.querySelector('.ai-btn[data-aside]'), edge: document.querySelector('.ai-btn')?.dataset.edge, top: Math.round(probe.shell()?.scrollTop ?? -1), ticks: [...document.querySelectorAll('[role=checkbox][aria-checked=true]')].map((e) => e.getAttribute('aria-label')), clicks: window.__clicks, tab: window.__tab?.seen })`;
+    for (const edge of ['right', 'left']) {
+      const inward = edge === 'right' ? -1 : 1;
+      await go(edge);
+      await picture(`tab-${edge}`);
+      let p = await where(TAB);
+      for (const [name, dy, ms] of [['up fast', -160, 90], ['down slow', 60, 600]]) {
+        await device.drag({ x: p.x, y: p.y + 40 }, { x: p.x + inward * 8, y: p.y + 40 + dy }, ms);
+        const soon = await page(`Math.round(probe.shell().scrollTop)`);
+        await sleep(2500);
+        note(`${edge}, ${name}`, { soon, ...(await page(NOW)) });
+      }
+      const beside = await page(`(() => { const t = document.querySelector('.ai-btn').getBoundingClientRect(); const c = [...document.querySelectorAll('main [role=checkbox]')].map((e) => e.getBoundingClientRect()).find((r) => r.top + r.height / 2 > t.top + 20 && r.bottom < t.bottom); return c && { x: ${edge === 'right'} ? t.left - 3 : c.left + c.width / 2, y: c.top + c.height / 2 }; })()`);
+      if (beside) await device.tap(onScreen(beside));
+      await sleep(900);
+      note(`${edge}, tap on the circle beside the tab`, await page(NOW));
+      await go(edge);
+      p = await where(TAB);
+      await device.tap(p);
+      await sleep(1000);
+      note(`${edge}, tap on the tab`, await page(NOW));
+      await picture(`open-${edge}`);
+      const b = await where(TAB);
+      await device.drag(b, { x: b.x - inward * 36, y: b.y }, 80);
+      await sleep(1000);
+      note(`${edge}, swiped away`, await page(NOW));
+      await go(edge);
+      await device.drag(p, { x: p.x + inward * 70, y: p.y + 5 }, 250);
+      await sleep(1000);
+      note(`${edge}, pulled out`, await page(NOW));
+    }
+    for (const [name, dy] of [['on the tab', 0], ['above the tab', -110]]) {
+      await openList();
+      await go('left');
+      const p = await where(TAB);
+      await device.drag({ x: 2, y: p.y + dy }, { x: 300, y: p.y + dy }, 250);
+      await sleep(2500);
+      await picture(`back-${dy ? 'beside' : 'on'}`);
+      note(`left, way back begun ${name}`, await page(NOW));
+    }
+  },
   /** The round field right above the bar, the ground behind the bar, names saved by the return key. */
   async round4(note) {
     const FOOT = `(() => { const b = (q) => document.querySelector(q)?.getBoundingClientRect(); const [f, g, t] = [b('[data-page-footer]'), b('[data-keyboard-ground]'), b('[data-composer-field]')]; return { under: f.bottom - t.bottom, visible: visualViewport.height, foot: f.bottom, ground: [g.top, g.bottom], shrinks: document.documentElement.hasAttribute('data-keyboard-shrinks'), motion: typeof DeviceMotionEvent?.requestPermission }; })()`;
