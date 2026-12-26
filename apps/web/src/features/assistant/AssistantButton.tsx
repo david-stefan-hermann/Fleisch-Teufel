@@ -6,16 +6,17 @@
  * picture, the buttons under it) are left free: the button takes the free spot of its edge nearest to the wanted
  * one (`placeButton`). It never changes the edge by itself.
  *
- * At rest it can be put aside (`aside.ts`): a swipe towards its edge leaves only a narrow tab there, at the same height
- * and the same for every figure; a tap or a pull brings it out. The tab stands still: nothing that scrolls, comes or goes
- * in the page moves it. Some pages put it aside by themselves, also one without a free spot: it is never lost. A running
+ * At rest it can be put aside (`aside.ts`): a swipe towards its edge leaves only a narrow tab there (`AssistantTab`), at the
+ * same height and in the same shape for every figure; a tap or a pull brings it out. The tab stands still: nothing that
+ * scrolls, comes or goes in the page moves it, and a finger that moves up or down on it scrolls the page (`pageScroll.ts`). Some pages put it aside by themselves, also one without a free spot: it is never lost. A running
  * utterance always shows the button. Its size is a setting (`scale`); the gap to the screen edge counts from what is
  * visible (ring, figure).
  *
- * A finger that begins on it belongs to it alone (`ownTouch`): the page below gets no scroll and no click of it.
+ * A finger that begins on it belongs to it alone (`ownTouch`): the page below gets no touch and no click of it.
  */
 import { RECORD_WARN_MS } from '@ft/shared';
-import { IconBack, IconClose, IconForward, IconKeyboard } from '@/components/icons';
+import { IconClose, IconKeyboard } from '@/components/icons';
+import { AssistantTab, TAB_WIDTH } from '@/components/AssistantTab';
 import {
   useCallback,
   useEffect,
@@ -33,6 +34,7 @@ import { swallowClick } from '@/components/hold';
 import type { Aside } from './aside';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
+import { scrollPage, type PageScroll } from './pageScroll';
 import { isDroppedAside, placeButton, PULL_PX } from './place';
 import { SkinFace, skinOverhang, type SkinView } from './skins/SkinFace';
 import { Textarea } from '@/components/ui/textarea';
@@ -46,10 +48,10 @@ const GAP = 16;
 /** Gap between the visible button and an area it leaves free. */
 const AVOID_GAP = 8;
 /**
- * The tab of a button put aside. It takes a finger only where it is seen, so what lies beside it keeps its taps and scrolls;
- * an area reaching further would have to change with what scrolls below it.
+ * Where the tab of a button put aside takes a finger: a little more than is seen of it, always the same. An area that
+ * depended on what lies below would change while the page scrolls.
  */
-const TAB = { width: 16, height: 64 };
+const TAB_HIT = { width: 18, height: 104 };
 const POS_KEY = 'ft.assistant.pos';
 
 interface Pos {
@@ -209,6 +211,8 @@ export function AssistantButton({
     oy: number;
     moved: boolean;
     long: boolean;
+    /** Begun on the tab and moved up or down: the page follows the finger. */
+    scroll: PageScroll | null;
   } | null>(null);
   const longTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recording = state.phase === 'recording';
@@ -249,7 +253,7 @@ export function AssistantButton({
   if (typing) y = m.top + m.height - S - 12;
   let edge = pos.edge;
   /** Where the button lies while it is put aside: only as much as the tab looks into the screen. */
-  const asideX = edge === 'left' ? TAB.width - S : m.width - TAB.width;
+  const asideX = edge === 'left' ? TAB_WIDTH - S : m.width - TAB_WIDTH;
   const pull = drag ? (drag.x - asideX) * (edge === 'left' ? 1 : -1) : 0;
   const isTab = isAside && pull < PULL_PX;
   useLayoutTick(!isAside);
@@ -277,6 +281,7 @@ export function AssistantButton({
       oy: y,
       moved: false,
       long: false,
+      scroll: null,
     };
     // "Senden" has no long press: every tap on it sends. The tab only opens.
     if (typing || isTab) return;
@@ -292,8 +297,13 @@ export function AssistantButton({
     if (!p || p.id !== e.pointerId || typing) return;
     const dx = e.clientX - p.sx;
     const dy = e.clientY - p.sy;
+    if (p.scroll) return p.scroll.move(e.clientY, e.timeStamp);
     if (!p.moved && Math.hypot(dx, dy) > DRAG_PX) {
       p.moved = true;
+      if (isTab && Math.abs(dy) > Math.abs(dx)) {
+        p.scroll = scrollPage(e.clientY, e.timeStamp);
+        return;
+      }
       if (longTimer.current) clearTimeout(longTimer.current);
       if (state.phase === 'idle') controller.mood('carried');
     }
@@ -301,11 +311,15 @@ export function AssistantButton({
     if (p.moved) setDrag({ x: p.ox + dx, y: clamp(p.oy + dy, m.top, m.top + m.height - S) });
   };
   /** `lifted`: the finger was lifted; else the browser took the gesture. */
-  const end = (lifted: boolean) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const end = (e: ReactPointerEvent<HTMLButtonElement>, lifted: boolean) => {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
     if (longTimer.current) clearTimeout(longTimer.current);
+    if (p.scroll) {
+      if (lifted) p.scroll.release(e.timeStamp);
+      return;
+    }
     if (p.moved && drag) {
       const gone = isAside
         ? isTab
@@ -336,7 +350,7 @@ export function AssistantButton({
   };
 
   const label = isTab
-    ? 'Assistent ausklappen'
+    ? `Assistent ausklappen${waiting > 0 ? `, ${waiting} warten` : ''}`
     : state.phase === 'recording'
       ? 'Aufnahme beenden und senden'
       : typing
@@ -365,9 +379,12 @@ export function AssistantButton({
   const above = y - m.minY > sideH + 8;
 
   if (hidden) return null;
-  // The tab stands at the middle of the button it stands for.
-  const tabY = y + (S - TAB.height) / 2;
-  const Inward = edge === 'left' ? IconForward : IconBack;
+  // The tab stands at the middle of the button it stands for; a small button's reaches neither into the head nor the bars.
+  const tabY = clamp(
+    y + (S - TAB_HIT.height) / 2,
+    m.minY,
+    Math.max(m.minY, m.tabMaxY + S + 12 - TAB_HIT.height),
+  );
   return (
     <>
       {typing && <TextLayer controller={controller} state={state} />}
@@ -414,8 +431,8 @@ export function AssistantButton({
         style={
           isTab
             ? {
-                ...TAB,
-                translate: `${edge === 'left' ? 0 : m.width - TAB.width}px ${tabY}px`,
+                ...TAB_HIT,
+                translate: `${edge === 'left' ? 0 : m.width - TAB_HIT.width}px ${tabY}px`,
               }
             : { translate: `${x}px ${y}px`, scale: scale === 1 ? undefined : String(scale) }
         }
@@ -423,8 +440,8 @@ export function AssistantButton({
         // Carried with the mouse: else Safari would drag the link that lies under the place it left.
         onMouseDown={(e) => e.preventDefault()}
         onPointerMove={onPointerMove}
-        onPointerUp={end(true)}
-        onPointerCancel={end(false)}
+        onPointerUp={(e) => end(e, true)}
+        onPointerCancel={(e) => end(e, false)}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -434,7 +451,12 @@ export function AssistantButton({
         }}
       >
         {isTab ? (
-          <span className="ai-tab">{waiting > 0 ? waiting : <Inward className="size-4" aria-hidden />}</span>
+          <AssistantTab
+            edge={edge}
+            tone={skin.kind === 'standard' ? 'red' : 'card'}
+            waiting={waiting}
+            pull={Math.max(0, pull)}
+          />
         ) : (
           <>
             <span className="ai-ring" />

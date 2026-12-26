@@ -34,8 +34,9 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 
 ### Put aside (`aside.ts`)
 
-- At rest the button can be a narrow tab at its edge, 16 px to see, at the height of the button and the same for every figure. A
-  swipe towards the edge, or carrying it over an edge, puts it aside (`isDroppedAside`); a tap or a pull brings it out, along
+- At rest the button can be a narrow tab at its edge (`AssistantTab`), about 16 by 63 px to see, at the height of the button and in
+  the same shape for every figure: a card with the microphone like the small sign of a figure, red for the round button. Waiting
+  utterances show as their number in place of the microphone. A swipe towards the edge, or carrying it over an edge, puts it aside (`isDroppedAside`); a tap or a pull brings it out, along
   the edge it moves. For screen readers and keys: "Assistent einklappen" / "Assistent ausklappen".
 - The person's choice (`ft.assistant.aside`) holds on every page. The page of one shopping list puts it aside by itself, so
   does a page without a free spot (the camera on a short screen). Opened there it stays open for this visit, and
@@ -45,8 +46,13 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - The tab stands still while the page scrolls, grows or shrinks: it does not measure on a scroll, has no transition, and only
   the bars at the bottom limit its height (toasts and `[data-ai-avoid]` areas end before it). Whether a page has room for the
   button is judged by its layout, not by how far it is scrolled.
-- The tab takes a finger only where it is seen, 16 by 64 px (narrower than the 44 px of the design system, on purpose): beside
-  it the page keeps its taps and scrolls. Never give it an invisible area that depends on what lies below.
+- The tab takes a finger on 18 by 104 px (`TAB_HIT`; narrower than the 44 px of the design system, on purpose), always the same:
+  beside it the page keeps its taps and scrolls. Of the 44 px of a circle in a shopping list it takes 10. Never give it an area
+  that depends on what lies below. It ends before the head and the bars at the bottom.
+- A finger that moves mostly up or down on the tab scrolls the page (`pageScroll.ts`: it follows the finger and glides on after a
+  flick, without the bounce of iOS at the ends), mostly sideways it pulls the tab, which grows with it. The page is scrolled by
+  code because the touch stays the assistant's: given to the system, a pull on the left tab would go back a page. The height is
+  changed with the whole button.
 - A finger that begins on the button, open or put aside, belongs to it alone: `ownTouch` prevents the `touchstart`, so iOS
   neither scrolls nor goes back nor sends a click to what lies there once the button has left (it still counts a finger that
   moved 37 px as a tap, seen on iOS 26.2). While the page glides a touch cannot be prevented, then its click is dropped. The small

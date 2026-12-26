@@ -78,6 +78,7 @@ import {
   SectionTextAction,
 } from '@/components/Page';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
+import { AssistantTab } from '@/components/AssistantTab';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Chart, xOf, type ChartSeries } from '@/components/Chart';
 import { ChartFrame } from '@/components/ChartFrame';
@@ -2083,6 +2084,20 @@ export function DesignPage() {
             },
           ]}
         />
+      </Section>
+
+      <Section title="Eingeklappter Assistent">
+        <Piece name="AssistantTab" use="Lasche am Rand: Figur oder runder Knopf, mit wartenden Aufnahmen">
+          <div className="flex gap-4">
+            {(['left', 'right'] as const).flatMap((edge) =>
+              (['card', 'red'] as const).map((tone) => (
+                <div key={edge + tone} className="relative h-24 flex-1 overflow-hidden bg-background">
+                  <AssistantTab edge={edge} tone={tone} waiting={edge === 'left' ? 2 : 0} />
+                </div>
+              )),
+            )}
+          </div>
+        </Piece>
       </Section>
 
       <ListHeading>ListHeading über einer Liste</ListHeading>

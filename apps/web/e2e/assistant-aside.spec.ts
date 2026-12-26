@@ -62,10 +62,11 @@ test('a swipe puts it aside at its height, a tap and a pull bring it out, at bot
   await expect(tab(page)).toBeVisible();
   const aside = await rest(page);
   expect(aside.x + aside.width).toBeCloseTo(390, 0);
-  expect(aside.y + aside.height / 2).toBeCloseTo(before.y + before.height / 2, 0);
-  expect(aside.height).toBeGreaterThanOrEqual(44);
-  // Beside what is seen the finger is the page's.
-  expect(aside.width).toBe(16);
+  // At the bottom the taller tab of a small button ends above the bar.
+  const bar = (await page.getByRole('navigation').last().boundingBox())!;
+  expect(aside.y + aside.height).toBeCloseTo(bar.y, 0);
+  expect(before.y + before.height).toBeCloseTo(bar.y - 12, 0);
+  expect([aside.width, aside.height]).toEqual([18, 104]);
   expect((await page.locator('.ai-tab').boundingBox())!.width).toBeLessThanOrEqual(16);
   await shot(page, 'aside-diary');
   // The person's own choice: on every page, also after a start.
@@ -80,18 +81,28 @@ test('a swipe puts it aside at its height, a tap and a pull bring it out, at bot
   await pull(page, -40);
   await expect(whole(page)).toBeVisible();
 
-  // Along its edge the tab only changes its height; carried across it stays whole at the other edge.
-  await pull(page, 32);
-  await rest(page);
+  // The whole button changes the height, the tab takes it over; carried across it stays whole at the other edge.
   await pull(page, 0, -200);
+  const higher = await rest(page);
+  await pull(page, 32);
   await expect(tab(page)).toBeVisible();
-  expect((await rest(page)).y).toBeLessThan(aside.y - 150);
+  const high = await rest(page);
+  expect(high.y).toBeLessThan(aside.y - 150);
+  expect(high.y + high.height / 2).toBeCloseTo(higher.y + higher.height / 2, 0);
   await tab(page).tap();
   await pull(page, -300);
   await expect(whole(page)).toHaveAttribute('data-edge', 'left');
   await pull(page, -32);
   await expect(tab(page)).toHaveAttribute('data-edge', 'left');
-  expect((await rest(page)).x).toBe(0);
+  const left = await rest(page);
+  expect(left.x).toBe(0);
+  // The microphone lies over the mirrored shape.
+  expect(
+    await page.evaluate(
+      (y) => !!document.elementFromPoint(7, y)?.closest('.ai-tab > :last-child'),
+      left.y + left.height / 2,
+    ),
+  ).toBe(true);
   await shot(page, 'aside-left');
   await pull(page, 40);
   await expect(whole(page)).toHaveAttribute('data-edge', 'left');
@@ -178,7 +189,10 @@ for (const size of ['small', 'large'])
     await expect(tab(page)).toBeVisible();
     const box = await rest(page);
     expect(box.x + box.width).toBeCloseTo(390, 0);
-    expect(box.height).toBeCloseTo(64, 0);
+    expect([box.width, box.height]).toEqual([18, 104]);
+    // Above the bar at the bottom, whose last place stays free.
+    const bar = (await page.getByRole('navigation').last().boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
     await pull(page, -60);
     await expect(whole(page)).toBeVisible();
     await shot(page, `figure-${size}`);
@@ -411,17 +425,11 @@ test('beside the tab the finger is the page’s: it scrolls and taps', async ({ 
   ).toBe(false);
   if (test.info().project.name.startsWith('chromium')) {
     const f = await finger(page);
-    // On the tab nothing scrolls, beside it the page does.
-    for (const [from, scrolls] of [
-      [box.x + 8, false],
-      [x, true],
-    ] as const) {
-      await f.down(from, y);
-      for (let i = 1; i <= 10; i++) await f.move(from, y - i * 15);
-      await f.up(from, y - 150);
-      await page.waitForTimeout(300);
-      expect((await page.evaluate(() => scrollY)) > 50).toBe(scrolls);
-    }
+    await f.down(x, y);
+    for (let i = 1; i <= 10; i++) await f.move(x, y - i * 15);
+    await f.up(x, y - 150);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(50);
   }
   await page.goto('/');
   await rest(page);
@@ -438,3 +446,92 @@ test('beside the tab the finger is the page’s: it scrolls and taps', async ({ 
   await page.touchscreen.tap(m.x + m.width - 2, m.y + m.height / 2);
   await expect(page.getByRole('menu')).toBeVisible();
 });
+
+for (const edge of ['left', 'right'] as const)
+  test(`up and down on the tab scrolls the page, the tab stands still and opens nothing (${edge})`, async ({
+    page,
+  }) => {
+    await start(page);
+    await page.evaluate((edge) => {
+      localStorage.setItem('ft.assistant.aside', '1');
+      localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge, y: 380 }));
+    }, edge);
+    await newList(
+      page,
+      Array.from({ length: 30 }, (_, i) => `Eintrag ${i + 1}`),
+    );
+    const list = new URL(page.url()).pathname;
+    const top = () =>
+      page.evaluate(
+        () => (document.querySelector('[data-page-shell]') ?? document.scrollingElement!).scrollTop,
+      );
+    for (const url of [list, '/more']) {
+      await page.goto(url);
+      await expect(tab(page)).toBeVisible();
+      const box = await rest(page);
+      await page.evaluate(() =>
+        (document.querySelector('[data-page-shell]') ?? document.scrollingElement!).scrollTo(0, 0),
+      );
+      const before = await below(page);
+      const stop = await watchTab(page);
+      // At the very end of the strip, also where nothing is seen of the tab; a little askew.
+      const from: At = [box.x + 9, box.y + box.height - 4];
+      await iosSwipe(page, from, line(from, edge === 'left' ? 20 : -20, -120, 12));
+      const lifted = await top();
+      expect(lifted).toBeGreaterThan(90);
+      // It glides on after the flick and comes to rest; a rested finger leaves it where it is.
+      await page.waitForTimeout(1500);
+      const glided = await top();
+      expect(glided).toBeGreaterThan(lifted);
+      await iosSwipe(page, from, [
+        ...line(from, 0, 60),
+        ...Array.from({ length: 10 }, () => [from[0], from[1] + 60] as const),
+      ]);
+      const held = await top();
+      expect(held).toBeLessThan(glided);
+      await page.waitForTimeout(300);
+      expect(await top()).toBeCloseTo(held, 0);
+      const { seen } = await stop();
+      expect(seen, url).toHaveLength(1);
+      expect({ ...(await below(page)), scrolled: null }).toEqual({ ...before, scrolled: null });
+    }
+  });
+
+for (const edge of ['left', 'right'] as const)
+  test(`every circle beside the tab ticks, at every height of the tab (${edge})`, async ({ page }) => {
+    await start(page);
+    await newList(
+      page,
+      Array.from({ length: 14 }, (_, i) => `Eintrag ${i + 1}`),
+    );
+    for (let y = 80; y <= 680; y += 75) {
+      await page.evaluate(
+        ([edge, y]) => localStorage.setItem('ft.assistant.pos', JSON.stringify({ edge, y })),
+        [edge, y] as const,
+      );
+      await page.reload();
+      await expect(tab(page)).toBeVisible();
+      const t = await rest(page);
+      const beside = await page.evaluate(
+        ([top, bottom]) => {
+          const at = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+          return [...document.querySelectorAll('main [role=checkbox]')].flatMap((el, i) => {
+            const r = el.getBoundingClientRect();
+            const y = r.top + r.height / 2;
+            const shown = y > at('[data-page-head]').bottom && y < at('[data-page-footer]').top;
+            return shown && y > top && y < bottom ? [{ i, x: r.left + r.width / 2, y }] : [];
+          });
+        },
+        [t.y, t.y + t.height] as const,
+      );
+      expect(beside.length).toBeGreaterThan(0);
+      for (const { i, x, y } of beside) {
+        const box = page.getByRole('checkbox').nth(i);
+        const was = await box.getAttribute('aria-checked');
+        // The last pixel the circle has beside the tab.
+        await page.touchscreen.tap(edge === 'right' ? t.x - 1 : x, y);
+        await expect(box).toHaveAttribute('aria-checked', was === 'true' ? 'false' : 'true');
+      }
+      await expect(tab(page)).toBeVisible();
+    }
+  });
