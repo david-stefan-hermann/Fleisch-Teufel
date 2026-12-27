@@ -20,8 +20,13 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
 
 ## The model (shared `weightModel.ts`)
 
-- `buildWeightModel`, `modelDays`; `useWeightModel` reads from the first weigh-in to today, only while the
+- `buildWeightModel`, `modelDays`; `useWeightModel` reads from the start of the model to today, only while the
   disclosure is open.
+- The model starts at the first weigh-in after the last gap of more than `MODEL_GAP_DAYS` (60) days between two
+  weigh-ins (`modelStart`), without such a gap at the first one of all. Nothing before the start counts: no
+  weigh-in, no diary day; the formula of the starting maintenance takes the weight and the day of the start, and the
+  chart begins there also under "Alle". With a single weigh-in since the start there is no model ("Zu wenig Daten
+  für eine Prognose").
 - A Kalman filter with level, maintenance (kcal, starting at the profile formula) and a weekday effect. The net kcal
   of complete days (credited training and steps off) move the level by (kcal − maintenance) / 7 700; weigh-ins correct
   all three.
@@ -29,7 +34,7 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
   the last `EAT_DAYS` (28) logged days; a longer gap as maintenance with `MISSING_SD`.
 - Parameters by maximum likelihood on a small grid over `FIT_DAYS` (180). They are the only thing fitted on all data;
   the state of day D uses nothing after D.
-- The forecast of day D eats like the 28 days before D, from `FIRST_FORECAST_DAYS` (21) after the first weigh-in;
+- The forecast of day D eats like the 28 days before D, from `FIRST_FORECAST_DAYS` (21) after the start;
   none with a weigh-in older than 14 days.
 - Back-test: every weigh-in 1 to 14 days after each day of the last 180 against that day's forecast; the outer band's
   factor is the 80th percentile of the z values (`Calibration`; `weighInHalf` is never narrower than the level band).

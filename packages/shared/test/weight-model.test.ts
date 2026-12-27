@@ -8,7 +8,9 @@ import {
   buildWeightModel,
   CHECK_DAYS,
   FIRST_FORECAST_DAYS,
+  MODEL_GAP_DAYS,
   modelDays,
+  modelStart,
   type ModelDay,
   type ModelParams,
 } from '../src/weightModel.js';
@@ -203,5 +205,46 @@ describe('modelDays', () => {
       // The running day counts only once closed.
       { date: '2026-06-03', kg: 79, kcal: null },
     ]);
+  });
+});
+
+describe('modelStart', () => {
+  const at = (...dates: string[]) => dates.map((date, i) => ({ date, kg: 80 + i }));
+  const TODAY = '2026-12-27';
+
+  it('is the first weigh-in without a gap', () => {
+    expect(modelStart(at('2026-10-01', '2026-10-08', '2026-12-01'), TODAY)).toEqual({
+      date: '2026-10-01',
+      kg: 80,
+    });
+  });
+
+  it('is the first weigh-in after the last gap', () => {
+    const weights = at('2016-11-18', '2017-01-30', '2017-02-05', '2024-08-21', '2026-11-10', '2026-11-12');
+    expect(modelStart(weights, TODAY)).toEqual({ date: '2026-11-10', kg: 84 });
+  });
+
+  it(`takes ${MODEL_GAP_DAYS} days as no gap, one more as one`, () => {
+    const first = '2026-08-01';
+    const kept = addDays(first, MODEL_GAP_DAYS);
+    const cut = addDays(first, MODEL_GAP_DAYS + 1);
+    expect(modelStart(at(first, kept), TODAY)?.date).toBe(first);
+    expect(modelStart(at(first, cut), TODAY)?.date).toBe(cut);
+  });
+
+  it('takes the weigh-ins in any order and leaves out those after today', () => {
+    expect(modelStart(at('2026-12-01', '2016-11-18', '2026-11-10', '2027-06-01'), TODAY)).toEqual({
+      date: '2026-11-10',
+      kg: 82,
+    });
+  });
+
+  it('counts only gaps between weigh-ins, not the time since the last one', () => {
+    expect(modelStart(at('2026-01-01', '2026-01-08'), TODAY)?.date).toBe('2026-01-01');
+  });
+
+  it('is null without a weigh-in up to today', () => {
+    expect(modelStart([], TODAY)).toBeNull();
+    expect(modelStart(at('2027-01-01'), TODAY)).toBeNull();
   });
 });

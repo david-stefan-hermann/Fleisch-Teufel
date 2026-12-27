@@ -68,7 +68,7 @@ export interface Calibration {
 export interface WeightModel {
   mode: ModelMode;
   params: ModelParams;
-  /** Every day from the first weigh-in to the last input day. */
+  /** Every day from the first weigh-in of the input to its last day. */
   dates: ISODate[];
   /** Filtered level per day of `dates`. */
   level: number[];
@@ -97,6 +97,8 @@ export const MAX_WEIGH_AGE_DAYS = 14;
 export const FIT_DAYS = 180;
 /** Distances (days) the back-test checks. */
 export const CHECK_DAYS = 14;
+/** More days than this between two weigh-ins and the model starts anew at the later one (`modelStart`). */
+export const MODEL_GAP_DAYS = 60;
 /** z of the 80 % band of a normal distribution. */
 export const BAND_Z = 1.28;
 const MIN_CHECKS = 20;
@@ -112,6 +114,18 @@ const GRID: Record<ModelMode, Record<keyof ModelParams, number[]>> = {
     qg: [0.005, 0.02, 0.05],
   },
 };
+
+/**
+ * The weigh-in the model starts at: the first one after the last gap of more than `MODEL_GAP_DAYS` without a
+ * weigh-in, so a body and a diary of years ago say nothing about today; without such a gap the first one of
+ * all. Any order; weigh-ins after `today` do not count. Null without one.
+ */
+export function modelStart(weights: readonly WeightPoint[], today: ISODate): WeightPoint | null {
+  const sorted = weights.filter((w) => w.date <= today).sort((a, b) => a.date.localeCompare(b.date));
+  const gap = sorted.findLastIndex((w, i) => i > 0 && diffDays(sorted[i - 1]!.date, w.date) > MODEL_GAP_DAYS);
+  const start = sorted[Math.max(0, gap)];
+  return start ? { date: start.date, kg: start.kg } : null;
+}
 
 /** The input of the model: weigh-ins (mean per day) and net kcal of complete days, from `from` to `to`. */
 export function modelDays(params: {
