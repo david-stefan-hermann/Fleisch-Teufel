@@ -1,24 +1,42 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useDb } from '@/app/session';
 import { IconCamera } from '@/components/icons';
 import { PhotoCaptureSheet } from '@/components/PhotoCaptureSheet';
 import { PhotoStrip } from '@/components/PhotoStrip';
 import { DashedAddButton } from '@/components/tappable';
-import { addDraftPhotos, removeDraftPhoto } from '@/db/draftPhotos';
+import type { UserDb } from '@/db/dexie';
+import {
+  addDraftPhotos,
+  readDraftPhotos,
+  readImage,
+  removeDraftPhoto,
+  type DraftPhoto,
+} from '@/db/draftPhotos';
 import { IMAGE_PRESETS } from '@/features/ai/image';
+import type { PhotoUndo } from '@/hooks/usePhotoUndo';
 import type { GroupPhotosState } from './useGroupPhotos';
+
+/** Puts a removed new photo back among those of the draft, at its place (they stand in the order of `at`). */
+async function restoreDraftPhoto(db: UserDb, key: string, photo: DraftPhoto): Promise<void> {
+  await db.transaction('rw', db.kv, async () => {
+    const others = (await readDraftPhotos(db, key)).filter((p) => p.at !== photo.at);
+    await db.kv.put({ key, value: [...others, photo].sort((a, b) => a.at - b.at) });
+  });
+}
 
 /**
  * The photo area of a logged thing's page, the same for a meal group (`DiaryGroupPage`) and a training
  * package (`DiaryTrainingPage`): the photos with X and "+", without one the dashed "Foto aufnehmen oder
  * wählen", and the photo sheet. New photos join the draft at once, a removed stored one goes through
- * `onRemoveStored` into the page's draft; nothing is stored before "Änderungen übernehmen".
+ * `onRemoveStored` into the page's draft, both with "Rückgängig" (`undo`); nothing is stored before "Änderungen übernehmen".
  */
 export function GroupPhotos({
   photos,
   name,
   onRemoveStored,
+  onRestoreStored,
+  undo,
   busy = false,
   overlay,
   onAnalyse,
@@ -27,6 +45,10 @@ export function GroupPhotos({
   /** The name of the group, for the alt text. */
   name: string;
   onRemoveStored: (photoId: string) => void;
+  /** Takes `onRemoveStored` back. */
+  onRestoreStored: (photoId: string) => void;
+  /** The page's `usePhotoUndo`: it closes the toasts before it saves, discards, deletes or analyses. */
+  undo: PhotoUndo;
   /** Locks adding and removing (analysis running), with `overlay` over the large photo. */
   busy?: boolean;
   overlay?: ReactNode;
@@ -35,6 +57,23 @@ export function GroupPhotos({
 }) {
   const db = useDb();
   const { draftKey, stored, added, count, sheet } = photos;
+  // The page's draft of the newest render, for an undo that comes after further edits.
+  const latest = useRef(onRestoreStored);
+  useEffect(() => {
+    latest.current = onRestoreStored;
+  });
+  function remove(key: string) {
+    const photo = added.find((p) => key === `${draftKey}:${p.at}`);
+    if (!photo) {
+      onRemoveStored(key);
+      undo.removed(() => latest.current(key));
+      return;
+    }
+    void removeDraftPhoto(db, draftKey, photo.at);
+    undo.removed(async () =>
+      restoreDraftPhoto(db, draftKey, { ...(await readImage(photo.blob)), at: photo.at }),
+    );
+  }
   return (
     <>
       {count > 0 ? (
@@ -55,11 +94,7 @@ export function GroupPhotos({
             busy={busy}
             addLabel="Foto aufnehmen oder wählen"
             onAdd={() => photos.openSheet()}
-            onRemove={(key) => {
-              const at = added.find((p) => key === `${draftKey}:${p.at}`)?.at;
-              if (at !== undefined) void removeDraftPhoto(db, draftKey, at);
-              else onRemoveStored(key);
-            }}
+            onRemove={remove}
           >
             {overlay}
           </PhotoStrip>

@@ -22,7 +22,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 
 - Lists the signed-in devices (`GET`/`DELETE /api/auth/sessions`; "Abmelden" of another device asks first).
 - Changes the password in a dialog (row "Passwort ändern").
-- Deletes the account (`DELETE /api/auth/account`, with the password).
+- Deletes the account (`DELETE /api/auth/account`, with the password). While it runs the dialog cannot be closed; after a
+  failure it stays open and usable.
 - Signing out removes the device's push subscription ([`server.md`](server.md), "Reminder").
 
 ## Trash (`/settings/trash`, `db/trash.ts`)

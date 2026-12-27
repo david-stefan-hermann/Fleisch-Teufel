@@ -55,6 +55,7 @@ import {
   customToFood,
   type FoodTabRow,
   type FoodUsage,
+  type MealUsage,
   type RecentFood,
   type SearchRow,
 } from '@/foods/foodService';
@@ -309,7 +310,7 @@ export function AddFoodPage() {
   const searchEverywhere = () =>
     void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
 
-  const { run } = useSubmitting();
+  const { busy, run, active } = useSubmitting();
   /** After logging into a new meal this page stays open: the next "+" belongs to the meal that has just begun. */
   async function followNewMeal(target: Awaited<ReturnType<typeof prepareFlowTarget>>) {
     if (dm === 'new')
@@ -421,10 +422,12 @@ export function AddFoodPage() {
     swipe,
     pins: pinIndex,
     usage: history?.usage,
+    mealUsage: history?.mealUsage,
     userPortions,
-    onRecent: (r) => void run(() => quickRelog(r)),
-    onFood: (f) => void run(() => quickLogFood(f)),
-    onMeal: (m) => void run(() => quickLogMeal(m)),
+    quick: (row) => ({ busy: active === row.id, disabled: busy }),
+    onRecent: (r, key) => void run(() => quickRelog(r), key),
+    onFood: (f, key) => void run(() => quickLogFood(f), key),
+    onMeal: (m, key) => void run(() => quickLogMeal(m), key),
   };
 
   return (
@@ -481,6 +484,7 @@ export function AddFoodPage() {
                     key={r.id}
                     row={r}
                     usage={history?.usage}
+                    mealUsage={history?.mealUsage}
                     userPortions={userPortions}
                     search={linkSearch}
                     swipe={swipe}
@@ -524,7 +528,7 @@ export function AddFoodPage() {
               <>
                 <ListHeading>Meals ({own.meals.length})</ListHeading>
                 <div className="mb-4">
-                  <MealList meals={own.meals} search={linkSearch} swipe={swipe} />
+                  <MealList meals={own.meals} usage={history?.mealUsage} search={linkSearch} swipe={swipe} />
                 </div>
               </>
             )}
@@ -565,7 +569,12 @@ export function AddFoodPage() {
                 <Collapsible open={mealsOpen} onOpenChange={toggleMeals} className="mb-4">
                   <DisclosureRow>Meals{meals ? ` (${meals.length})` : ''}</DisclosureRow>
                   <CollapsibleContent>
-                    <MealList meals={own?.meals} search={linkSearch} swipe={swipe} />
+                    <MealList
+                      meals={own?.meals}
+                      usage={history?.mealUsage}
+                      search={linkSearch}
+                      swipe={swipe}
+                    />
                   </CollapsibleContent>
                 </Collapsible>
                 <ListHeading>Eigene Lebensmittel</ListHeading>
@@ -653,10 +662,23 @@ function mealRowKcal(m: Meal): number {
   return m.items.reduce((s, i) => s + get(i.nutrients, N.kcal), 0);
 }
 
+/** The "+" of a tab row while one of them runs: the pressed one shows the spinner, the others wait. */
+interface QuickState {
+  busy: boolean;
+  disabled: boolean;
+}
+
 /** The "+" of a tab row: logs it again at once (with undo), or adds it to the target. */
-function QuickAddButton({ label, onClick }: { label: string; onClick: () => void }) {
+function QuickAddButton({ label, onClick, ...state }: { label: string; onClick: () => void } & QuickState) {
   return (
-    <Button variant="ghost" size="icon-lg" className="text-primary" onClick={onClick} aria-label={label}>
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      className="text-primary"
+      onClick={onClick}
+      aria-label={label}
+      {...state}
+    >
       <IconAdd aria-hidden />
     </Button>
   );
@@ -664,28 +686,31 @@ function QuickAddButton({ label, onClick }: { label: string; onClick: () => void
 
 /**
  * A saved meal as a row of the food search: its photo or the placeholder at the start says it is a meal (no
- * badge); the picture is named "Meal" for screen readers, like the mark of a saved training. `swipe`
- * copies it at 1× and pins it (`useRowSwipe().meal`); `onQuick` is the "+" of the tab "Häufig".
+ * badge for that); the picture is named "Meal" for screen readers, like the mark of a saved training. `swipe`
+ * copies it at 1× and pins it (`useRowSwipe().meal`); `quick` is the "+" of the tab "Häufig"; `count` how
+ * often it was logged (`UsageSubtitle`, as every row of both searches).
  */
 export function MealRow({
   meal: m,
+  count = 0,
   search,
   swipe,
-  onQuick,
+  quick,
 }: {
   meal: Meal;
+  count?: number;
   search: FoodLinkSearch;
   swipe?: RowSwipe;
-  onQuick?: () => void;
+  quick?: QuickState & { onClick: () => void };
 }) {
   return (
     <ItemRow
       to={{ to: '/meals/$mealId', params: { mealId: m.id }, search }}
       leading={<SavedPicture kind="meal" photoId={m.photoId} alt="Meal" />}
       title={m.name}
-      subtitle={m.items.map((i) => i.name).join(', ')}
+      subtitle={<UsageSubtitle count={count} parts={[m.items.map((i) => i.name).join(', ')]} />}
       value={{ value: fmt0(mealRowKcal(m)), unit: 'kcal' }}
-      trailing={onQuick && <QuickAddButton label={`${m.name} eintragen`} onClick={onQuick} />}
+      trailing={quick && <QuickAddButton label={`${m.name} eintragen`} {...quick} />}
       onPage
       {...swipe}
     />
@@ -695,6 +720,7 @@ export function MealRow({
 function SearchResultRow({
   row,
   usage,
+  mealUsage,
   userPortions,
   search,
   swipe,
@@ -702,12 +728,21 @@ function SearchResultRow({
 }: {
   row: SearchRow;
   usage: FoodUsage | undefined;
+  mealUsage: MealUsage | undefined;
   userPortions: Map<string, Portion[]>;
   search: FoodLinkSearch;
   swipe: Swipe;
   pick: ShoppingPick | null;
 }) {
-  if (row.kind === 'meal') return <MealRow meal={row.meal} search={search} swipe={swipe.meal(row.meal)} />;
+  if (row.kind === 'meal')
+    return (
+      <MealRow
+        meal={row.meal}
+        count={mealUsage?.get(row.meal.id)?.count}
+        search={search}
+        swipe={swipe.meal(row.meal)}
+      />
+    );
   return (
     <FoodRow
       food={row.food}
@@ -752,7 +787,7 @@ function FoodRow({
   usage,
   userPortions,
   swipe,
-  onQuick,
+  quick,
   pick,
 }: {
   food: Food;
@@ -760,7 +795,7 @@ function FoodRow({
   usage?: FoodUsage;
   userPortions?: Portion[];
   swipe: Swipe;
-  onQuick?: () => void;
+  quick?: QuickState & { onClick: () => void };
   pick: ShoppingPick | null;
 }) {
   const unit = food.unit === 'ml' ? 'ml' : 'g';
@@ -779,7 +814,7 @@ function FoodRow({
         // "/100 g" small under the figure: one line "219 kcal/100 g" took the name's room.
         sub: amount ? undefined : `/100\u00a0${unit}`,
       }}
-      trailing={onQuick && <QuickAddButton label={`${food.name} eintragen`} onClick={onQuick} />}
+      trailing={quick && <QuickAddButton label={`${food.name} eintragen`} {...quick} />}
       onPage
       {...swipe.food(food, rowFoodAmount(food, usage, userPortions))}
     />
@@ -788,10 +823,12 @@ function FoodRow({
 
 function MealList({
   meals,
+  usage,
   search,
   swipe,
 }: {
   meals: Meal[] | undefined;
+  usage: MealUsage | undefined;
   search: FoodLinkSearch;
   swipe: Swipe;
 }) {
@@ -799,7 +836,7 @@ function MealList({
   return (
     <ItemList onPage label="Meals" empty="Noch keine Meals">
       {meals.map((m) => (
-        <MealRow key={m.id} meal={m} search={search} swipe={swipe.meal(m)} />
+        <MealRow key={m.id} meal={m} count={usage?.get(m.id)?.count} search={search} swipe={swipe.meal(m)} />
       ))}
     </ItemList>
   );
@@ -813,10 +850,13 @@ interface TabActions {
   swipe: Swipe;
   pins: PinIndex | undefined;
   usage: FoodUsage | undefined;
+  mealUsage: MealUsage | undefined;
   userPortions: Map<string, Portion[]>;
-  onRecent: (r: RecentFood) => void;
-  onFood: (food: Food) => void;
-  onMeal: (meal: Meal) => void;
+  /** The state of a row's "+"; the handlers take the row's id as the key of the running one. */
+  quick: (row: FoodTabRow) => QuickState;
+  onRecent: (r: RecentFood, key: string) => void;
+  onFood: (food: Food, key: string) => void;
+  onMeal: (meal: Meal, key: string) => void;
 }
 
 /**
@@ -847,9 +887,10 @@ function TabList({
             <MealRow
               key={row.id}
               meal={row.meal}
+              count={actions.mealUsage?.get(row.meal.id)?.count}
               search={search}
               swipe={swipe.meal(row.meal)}
-              onQuick={() => actions.onMeal(row.meal)}
+              quick={{ ...actions.quick(row), onClick: () => actions.onMeal(row.meal, row.id) }}
             />
           );
         if (row.kind === 'food')
@@ -861,7 +902,7 @@ function TabList({
               usage={actions.usage}
               userPortions={actions.userPortions.get(row.food.id)}
               swipe={swipe}
-              onQuick={() => actions.onFood(row.food)}
+              quick={{ ...actions.quick(row), onClick: () => actions.onFood(row.food, row.id) }}
               pick={pick}
             />
           );
@@ -896,7 +937,8 @@ function TabList({
             trailing={
               <QuickAddButton
                 label={`${r.name} mit gleicher Menge eintragen`}
-                onClick={() => actions.onRecent(r)}
+                onClick={() => actions.onRecent(r, row.id)}
+                {...actions.quick(row)}
               />
             }
             onPage

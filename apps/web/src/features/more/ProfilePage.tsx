@@ -31,6 +31,7 @@ import { useCurrentWeight, useSettings, useToday } from '@/hooks/data';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtFixed } from '@/lib/format';
+import { LIMITS, rangeError } from '@/lib/limits';
 
 export function ProfilePage() {
   const settings = useSettings();
@@ -69,6 +70,9 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
   const age = s.birthDate ? ageOn(s.birthDate, today) : null;
   const dirty = JSON.stringify(profileFields(s)) !== JSON.stringify(profileFields(initial));
   const { blocker, close } = useSettingsForm(dirty, '/more');
+  const heightError = rangeError(s.heightCm, LIMITS.heightCm, 'cm');
+  const targetWeightError = rangeError(s.targetWeightKg, LIMITS.targetWeightKg, 'kg');
+  const valid = heightError === null && targetWeightError === null;
 
   async function save() {
     await saveSettings(db, profileFields(s));
@@ -83,7 +87,7 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
       footer={
         <Button
           size="lg"
-          disabled={!dirty}
+          disabled={!dirty || !valid}
           busy={busy}
           onClick={() =>
             void run(async () => {
@@ -122,6 +126,8 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
               unit="cm"
               value={s.heightCm}
               onValueChange={(v) => set({ heightCm: v })}
+              error={heightError}
+              deferError
               integer
             />
           </div>
@@ -159,6 +165,8 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
               unit="kg"
               value={s.targetWeightKg}
               onValueChange={(v) => set({ targetWeightKg: v })}
+              error={targetWeightError}
+              deferError
             />
           </div>
         </SectionBody>
@@ -195,6 +203,7 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
         name="das Profil"
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={() => blocker.proceed?.()}
+        canSave={valid}
         onSave={async () => {
           await save();
           blocker.proceed?.();

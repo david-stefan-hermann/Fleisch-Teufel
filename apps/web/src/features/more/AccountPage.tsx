@@ -69,6 +69,12 @@ export function AccountPage() {
   const [deviceOut, setDeviceOut] = useState<SessionInfo | null>(null);
   const [deviceOutOpen, setDeviceOutOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  /** Closed and emptied, but never while the account is being deleted. */
+  const closeDelete = () => {
+    if (leaving) return;
+    setDeleteOpen(false);
+    setDeletePassword('');
+  };
   if (!session) return null;
 
   async function signOutDevice(s: SessionInfo) {
@@ -190,13 +196,7 @@ export function AccountPage() {
           </Button>
         </CardActions>
       </Section>
-      <Dialog
-        open={deleteOpen}
-        onOpenChange={(o) => {
-          setDeleteOpen(o);
-          if (!o) setDeletePassword('');
-        }}
-      >
+      <Dialog open={deleteOpen} onOpenChange={(o) => !o && closeDelete()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Konto löschen?</DialogTitle>
@@ -226,7 +226,7 @@ export function AccountPage() {
             </DialogBody>
           </form>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
+            <Button variant="outline" disabled={leaving} onClick={closeDelete}>
               Abbrechen
             </Button>
             <Button

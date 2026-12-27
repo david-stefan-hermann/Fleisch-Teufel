@@ -12,7 +12,7 @@ import {
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DashedAddButton } from '@/components/tappable';
+import { DashedAddButton, TextLink } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { SavedPicture } from '@/components/SavedPicture';
 import { useDb } from '@/app/session';
@@ -130,6 +130,15 @@ export function TrainingSearchPage() {
     });
   };
 
+  const searchEverywhere = () =>
+    void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
+  /** Typed text without a hit under "Häufig" or "Kürzlich", as in the food search. */
+  const nothingIn = (t: Tab) => (
+    <EmptyState compact title={`Nichts in „${TABS.find((x) => x.id === t)?.label}“ für „${q}“`}>
+      <TextLink onClick={searchEverywhere}>Überall suchen</TextLink>
+    </EmptyState>
+  );
+
   const { busy, run } = useSubmitting();
   const newTraining = () =>
     run(async () => {
@@ -138,8 +147,16 @@ export function TrainingSearchPage() {
     });
 
   const linkSearch = { date, ...(search.into ? { into: search.into } : {}) };
-  const list = (rowsOf: Row[], caption?: string, add?: ReactNode) => (
-    <RowList caption={caption} rows={rowsOf} search={linkSearch} swipe={swipe} options={options} add={add} />
+  const list = (rowsOf: Row[], caption?: string, add?: ReactNode, empty?: string) => (
+    <RowList
+      caption={caption}
+      rows={rowsOf}
+      search={linkSearch}
+      swipe={swipe}
+      options={options}
+      add={add}
+      empty={empty}
+    />
   );
   const matches = (r: Row) =>
     r.kind === 'training'
@@ -160,7 +177,7 @@ export function TrainingSearchPage() {
       const found = rows.pinnedFirst(rows.all.filter(matches).sort(byUse));
       body = (
         <>
-          {list(found)}
+          {found.length > 0 ? list(found) : <EmptyState compact title={`Nichts gefunden für „${q}“`} />}
           {createRow}
         </>
       );
@@ -171,16 +188,34 @@ export function TrainingSearchPage() {
         <>
           {frequent.length > 0 && list(frequent)}
           {rest.length > 0 && list(rest, 'Alle Sportarten')}
-          {typing && frequent.length + rest.length === 0 && <Nothing />}
+          {typing && frequent.length + rest.length === 0 && nothingIn('frequent')}
         </>
       );
     } else if ((filter ?? tab) === 'recent') {
       const recent = shown(rows.recent);
-      body = recent.length > 0 ? list(recent) : <Nothing typing={typing} />;
+      body =
+        recent.length > 0 ? (
+          list(recent)
+        ) : typing ? (
+          nothingIn('recent')
+        ) : (
+          <EmptyState compact title="Noch keine Einträge" />
+        );
     } else {
       const saved = into ? [] : shown(rows.saved);
       const own = shown(custom);
-      body = (
+      // Typed text shows only the sections with a hit; the "anlegen" areas belong to the whole list.
+      body = typing ? (
+        <>
+          {saved.length > 0 && list(saved, 'Trainings')}
+          {own.length > 0 && list(own, 'Eigene Sportarten')}
+          {saved.length + own.length === 0 && (
+            <EmptyState compact title="Nichts Eigenes gefunden">
+              <TextLink onClick={() => setCustomName(q)}>Eigene Sportart anlegen</TextLink>
+            </EmptyState>
+          )}
+        </>
+      ) : (
         <>
           {!into &&
             list(
@@ -189,13 +224,13 @@ export function TrainingSearchPage() {
               <DashedAddButton busy={busy} onClick={() => void newTraining()}>
                 Neues Training
               </DashedAddButton>,
+              'Noch keine Trainings',
             )}
           {list(
             own,
             'Eigene Sportarten',
-            <DashedAddButton onClick={() => setCustomName(typing ? q : '')}>
-              Eigene Sportart anlegen
-            </DashedAddButton>,
+            <DashedAddButton onClick={() => setCustomName('')}>Eigene Sportart anlegen</DashedAddButton>,
+            'Noch keine eigenen Sportarten',
           )}
         </>
       );
@@ -244,10 +279,6 @@ export function TrainingSearchPage() {
 /** Most used first, then by name (a typed search). */
 const byUse = (a: Row, b: Row) => b.count - a.count || rowName(a).localeCompare(rowName(b), 'de');
 const rowName = (r: Row) => (r.kind === 'training' ? r.training.name : r.type.name);
-
-function Nothing({ typing }: { typing?: boolean }) {
-  return <EmptyState compact title={typing ? 'Nichts gefunden' : 'Noch nichts eingetragen'} />;
-}
 
 /**
  * The lists of the search from the history and the pins as the list was shown (`pins`, plan D12):
@@ -347,6 +378,7 @@ function RowList({
   swipe,
   options,
   add,
+  empty,
 }: {
   caption?: string;
   rows: Row[];
@@ -356,12 +388,14 @@ function RowList({
   options: readonly TypeOption[];
   /** The dashed "anlegen" area under the caption, above the rows (like "Eigenes Lebensmittel anlegen"). */
   add?: ReactNode;
+  /** The grey line while there are no rows. */
+  empty?: string;
 }) {
   return (
     <>
       {caption && <ListHeading>{caption}</ListHeading>}
-      {add && <div className={rows.length > 0 ? 'mb-2' : 'mb-4'}>{add}</div>}
-      <ItemList onPage label={caption} className="mb-4">
+      {add && <div className={rows.length > 0 || empty ? 'mb-2' : 'mb-4'}>{add}</div>}
+      <ItemList onPage label={caption} empty={empty} className="mb-4">
         {rows.map((r) => (
           <SearchRow key={r.key} row={r} search={search} swipe={swipe} options={options} />
         ))}

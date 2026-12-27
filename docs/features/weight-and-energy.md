@@ -28,6 +28,13 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - `features/goals/RecalcGoalCard.tsx` ("Neue Bedarfsrechnung") shows in today's diary while `onboardedAt` is set and
   `goalKind` is null. Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
   everywhere.
+- Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
+  `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
+  range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
+  "Speichern" of `DiscardDialog` are disabled. With goals per weekday a refused value of a day that is not shown is named
+  under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
+- "Ziele speichern" of the onboarding needs calories and all three macros. The current weight there is 30 to 300 kg.
+- A changed weight entry says "Änderungen übernommen", a new one "… kg eingetragen".
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 
 ## Expenditure from own data (shared `expenditure.ts`)

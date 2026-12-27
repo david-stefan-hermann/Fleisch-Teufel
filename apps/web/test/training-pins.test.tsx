@@ -23,11 +23,15 @@ import type { TypeOption } from '@/features/exercise/training';
  * editor and of "Training eintragen") plus the header pins ("Training eintragen", the sport page).
  */
 
-const toasts = vi.hoisted(() => ({ plain: [] as string[], undo: [] as [string, () => void][] }));
+const toasts = vi.hoisted(() => ({
+  success: [] as string[],
+  plain: [] as string[],
+  undo: [] as [string, () => void][],
+}));
 vi.mock('@/lib/notify', async (orig) => {
   const real = await orig<typeof import('@/lib/notify')>();
   const notify = Object.assign((m: string) => void toasts.plain.push(m), {
-    success: () => 0,
+    success: (m: string) => void toasts.success.push(m),
     error: (m: string) => void toasts.plain.push(`error: ${m}`),
     undo: (m: string, fn: () => void) => void toasts.undo.push([m, fn]),
     dismiss: () => {},
@@ -58,6 +62,7 @@ const DAY: ISODate = '2026-12-20';
 let sessionDb: UserDb;
 beforeEach(() => {
   sessionDb = new UserDb(`tpins-${uuidv7()}`);
+  toasts.success.length = 0;
   toasts.plain.length = 0;
   toasts.undo.length = 0;
   route.params = {};
@@ -339,6 +344,34 @@ describe('training editor: activity rows copy and pin, the head pin pins the tra
       expect((await sessionDb.exerciseTemplates.get(route.params.templateId!))?.pinned).toBe(true),
     );
     await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
+  });
+});
+
+describe('sport page: the toast', () => {
+  it('a changed entry says "Änderungen übernommen", a new one its kcal', async () => {
+    const [id] = await logTrainings(sessionDb, DAY, [
+      {
+        typeKey: 'yoga',
+        name: 'Yoga',
+        minutes: 30,
+        intensity: 'moderate',
+        met: 3,
+        weightKg: 80,
+        kcal: 120,
+        note: null,
+      },
+    ]);
+    route.params = { entryId: id! };
+    const view = render(<SportPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Änderungen übernehmen' }));
+    await waitFor(() => expect(toasts.success).toEqual(['Änderungen übernommen']));
+    view.unmount();
+
+    route.params = { typeKey: 'yoga' };
+    route.search = { date: DAY };
+    render(<SportPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }));
+    await waitFor(() => expect(toasts.success[1]).toMatch(/^„Yoga“: \d+ kcal$/));
   });
 });
 

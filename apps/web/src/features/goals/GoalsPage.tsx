@@ -16,7 +16,7 @@ import {
   type MicroKey,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { FooterRow, SwitchRow, TextLink } from '@/components/tappable';
 import { CardActions } from '@/components/CardActions';
@@ -24,6 +24,7 @@ import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { MacroPlanPicker } from '@/components/MacroPlanPicker';
 import { WeekdayPicker } from '@/components/WeekdayPicker';
+import { FieldNote } from '@/components/Field';
 import { NumberField } from '@/components/NumberField';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Page, Section, SectionBody } from '@/components/Page';
@@ -34,6 +35,8 @@ import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data'
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtDate } from '@/lib/format';
+import { LIMITS, rangeError } from '@/lib/limits';
+import { dayTargetErrors, firstDayTargetError } from './dayTargetErrors';
 import { cn } from '@/lib/utils';
 
 const MICRO_ROWS: { key: MicroKey; label: string }[] = [
@@ -101,6 +104,16 @@ function GoalsForm({
   const setDay = (patch: Partial<DayTarget>) =>
     setDays((ds) => ds.map((d, i) => (perDay ? (i === idx ? { ...d, ...patch } : d) : { ...d, ...patch })));
   const macroKcal = kcalFromMacros(day);
+  const errors = dayTargetErrors(day);
+  // A refused value of a weekday that is not shown blocks saving too: it is named under the weekdays.
+  const invalidDay = weekDays.findIndex((d) => firstDayTargetError(d) !== null);
+  const otherDayError =
+    perDay && invalidDay >= 0 && firstDayTargetError(day) === null
+      ? `${WEEKDAYS_LONG_DE[invalidDay]}: ${firstDayTargetError(days[invalidDay]!)}`
+      : null;
+  const microError = (key: MicroKey) => rangeError(micros[key] ?? null, LIMITS.micro, 'g');
+  const valid = planValid && invalidDay < 0 && MICRO_ROWS.every((m) => microError(m.key) === null);
+  const weekdayNoteId = useId();
 
   /** Fills protein/carbs/fat from the template for the shown day (or all days) at their calories. */
   function applyPlan() {
@@ -132,7 +145,7 @@ function GoalsForm({
       footer={
         <Button
           size="lg"
-          disabled={!dirty || !planValid}
+          disabled={!dirty || !valid}
           busy={saving}
           onClick={() =>
             void run(async () => {
@@ -160,7 +173,7 @@ function GoalsForm({
         />
         {perDay && (
           // Right under the switch row: no space of its own above.
-          <SectionBody className="pt-0">
+          <SectionBody className="gap-1.5 pt-0">
             <WeekdayPicker
               label="Wochentag"
               value={selected}
@@ -168,6 +181,7 @@ function GoalsForm({
               sub={(i) => fmt0(days[i]!.kcal)}
               subLabel={(i) => `${fmt0(days[i]!.kcal)} kcal`}
             />
+            <FieldNote id={weekdayNoteId} error={otherDayError} />
           </SectionBody>
         )}
       </Section>
@@ -179,6 +193,8 @@ function GoalsForm({
             unit="kcal"
             value={day.kcal}
             onValueChange={(v) => setDay({ kcal: v ?? 0 })}
+            error={errors.kcal}
+            deferError
             integer
           />
           {/* The macro row of every form (quick entry, onboarding): three fields side by side. */}
@@ -188,6 +204,8 @@ function GoalsForm({
               unit="g"
               value={day.proteinG}
               onValueChange={(v) => setDay({ proteinG: v ?? 0 })}
+              error={errors.proteinG}
+              deferError
               integer
             />
             <NumberField
@@ -195,6 +213,8 @@ function GoalsForm({
               unit="g"
               value={day.carbsG}
               onValueChange={(v) => setDay({ carbsG: v ?? 0 })}
+              error={errors.carbsG}
+              deferError
               integer
             />
             <NumberField
@@ -202,6 +222,8 @@ function GoalsForm({
               unit="g"
               value={day.fatG}
               onValueChange={(v) => setDay({ fatG: v ?? 0 })}
+              error={errors.fatG}
+              deferError
               integer
             />
           </div>
@@ -262,6 +284,8 @@ function GoalsForm({
                 unit="g"
                 value={micros[m.key] ?? null}
                 onValueChange={(v) => setMicros({ ...micros, [m.key]: v })}
+                error={microError(m.key)}
+                deferError
                 placeholder={String(microTarget(m.key, day.kcal))}
                 hint={micros[m.key] == null ? MICRO_DEFAULTS[m.key].source.split(':')[0] : undefined}
               />
@@ -292,7 +316,7 @@ function GoalsForm({
         name="die Ziele"
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={() => blocker.proceed?.()}
-        canSave={planValid}
+        canSave={valid}
         onSave={async () => {
           await save();
           blocker.proceed?.();

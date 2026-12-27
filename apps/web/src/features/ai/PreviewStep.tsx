@@ -1,6 +1,6 @@
 import { MAX_ANALYSIS_PHOTOS, MAX_HINT_LENGTH } from '@ft/shared';
 import { useEffect, useState } from 'react';
-import { clearAssistantHint, readAssistantHint } from '@/features/assistant/hint';
+import { clearAssistantHint, readAssistantHint, type AssistantHint } from '@/features/assistant/hint';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { warmUpCamera } from '@/components/cameraWarmup';
 import { HintField } from '@/components/HintField';
@@ -11,7 +11,7 @@ import { IMAGE_PRESETS } from './image';
 import { addLabel, HINT_CHIPS, type CapturedShot } from './types';
 
 /**
- * Taken or picked photos before they go to the AI: the photo strip (X removes one, the last X goes
+ * Taken or picked photos before they go to the AI: the photo strip (X removes one with undo, the last X goes
  * back to the camera, "+" adds more through `PhotoCaptureSheet`) and the optional hint. "Analysieren"
  * (page footer, submits this form) queues and analyzes them.
  */
@@ -19,6 +19,7 @@ export function PhotoPreview({
   shots,
   busy,
   adding,
+  start,
   onAdd,
   onRemove,
   onAnalyze,
@@ -28,13 +29,16 @@ export function PhotoPreview({
   busy: boolean;
   /** Photos being compressed. */
   adding: boolean;
+  /** The hint the preview was left with, when "Rückgängig" brings its last photo back. */
+  start: AssistantHint | null;
   onAdd: (photos: Blob[]) => void;
-  onRemove: (id: number) => void;
+  /** With the hint as it stands: the last photo takes the preview with it. */
+  onRemove: (id: number, hint: AssistantHint) => void;
   /** `replaces`: entries the assistant said these photos replace. */
   onAnalyze: (text: string, replaces: string[]) => void;
 }) {
   // What the person told the assistant about these photos ("die Soße war Kräutersoße").
-  const [carried] = useState(readAssistantHint);
+  const [carried] = useState(() => start ?? readAssistantHint());
   const [text, setText] = useState(carried.hint);
   useEffect(() => clearAssistantHint(), []);
   const [sheet, setSheet] = useState(false);
@@ -59,7 +63,9 @@ export function PhotoPreview({
           warmUpCamera();
           setSheet(true);
         }}
-        onRemove={(key) => onRemove(Number(key.slice('shot:'.length)))}
+        onRemove={(key) =>
+          onRemove(Number(key.slice('shot:'.length)), { hint: text, replaces: carried.replaces })
+        }
       >
         {busy && <AnalyzingOverlay />}
       </PhotoStrip>

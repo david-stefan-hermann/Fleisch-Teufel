@@ -57,6 +57,11 @@ in [`steps.md`](steps.md).
 
 - The mechanics of `/add` ([`food-search.md`](food-search.md)): tabs "Häufig · Kürzlich · Eigene", typing from 2
   characters searches everything, a tab filters, its X lifts the filter.
+- Empty lists say it with the words of `/add` (`test/training-search-empty.test.tsx`): typed text without a hit anywhere
+  "Nichts gefunden für „q“" above "Eigene Sportart „q“ anlegen"; under "Häufig" or "Kürzlich" "Nichts in „Häufig“ für
+  „q“" with "Überall suchen"; "Kürzlich" without a logging "Noch keine Einträge". "Eigene" shows both sections with
+  their "anlegen" areas ("Noch keine Trainings", "Noch keine eigenen Sportarten"); with typed text only the sections
+  with a hit, without one "Nichts Eigenes gefunden" and "Eigene Sportart anlegen".
 - One list of saved trainings (`matchesTraining` on name and sports) and sports (`trainingSearchRows`). "Häufig" =
   every pinned saved training and pinned sport first (also never logged ones; among them `comparePinned`: uses
   within `SUGGESTION_DAYS`, then the last logging, then the name), then the `trainingHistory` suggestions by score
@@ -93,7 +98,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   with `into` "Hinzufügen" (no kcal field: a saved training
   always computes, a package computes on its page; `addActivityToTraining` or `addActivityToTrainingGroup`, then
   `returnFromInto`); editing "Änderungen übernehmen" plus
-  trash.
+  trash. A new entry is reported with its kcal („„Joggen“: 300 kcal“), a changed one with „Änderungen übernommen“, as
+  every changed entry.
 - Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) [save, Anpinnen, separator, "Eintrag
   löschen" for an entry]. The pin item pins the sport; on `/exercise-entry` what the diary row
   pins (`trainingEntryPin`: its saved training while that exists, a deleted one restored first, else the sport; a
@@ -173,7 +179,7 @@ kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
   preset `mealPhoto`) and waits as bytes plus type under `kv` `trainingDraftPhoto:<id>`, the draft says
   `photo: 'pending'` (the X: `remove` for a saved photo, else `keep`); "Speichern" stores it in `photos` (`storePhotoBytes`, in the
   transaction of the record) and names it as `photoId`. A picked photo counts as a change (blocker, conflict,
-  a new training left with only a photo).
+  a new training left with only a photo). The X has "Rückgängig" ([`meals-and-foods.md`](meals-and-foods.md)).
 - Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo, the last one too: the list is empty,
   "Aktivität hinzufügen" stays, "Verbrauch beim aktuellen Gewicht" goes, "Speichern" and the save of `DiscardDialog`
   wait for an activity, as in the meal editor; no left swipe, like the meal editor's ingredient cards; a swipe right
@@ -243,7 +249,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   `test/group-page-photos-twin.test.tsx`. The page shows `packagePhotoIds` (the package's list, else `groupPicture`)
   without the ones removed in the draft (`removedPhotoIds`), then the new ones, which wait as bytes in `kv`
   (`trainingGroupDraftPhotos:<groupId>`, `db/draftPhotos.ts`). Both count as a change (footer, blocker, conflict);
-  discarding drops them. "Änderungen übernehmen" writes one list onto every entry; with none left it is `[]` and stays.
+  discarding drops them. The X has "Rückgängig", as on the meal group page. "Änderungen übernehmen" writes one list onto every entry; with none left it is `[]` and stays.
   The saved training and other packages keep theirs. "Als Training speichern" takes the first photo the page shows, an
   update only when the training has none. Differences to the meal group page, all because they only make sense for
   food: no "Analysieren" / "Neu analysieren" in the ⋯, so no hint dialog, no overlay over the photo and no

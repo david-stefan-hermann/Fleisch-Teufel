@@ -59,6 +59,7 @@ import { patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { useGoals, useToday } from '@/hooks/data';
+import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
@@ -112,6 +113,7 @@ export function ResultEditor({
   const fresh = analyzed ? photoIds.filter((id) => !analyzed.includes(id)) : [];
   const dropped = analyzed ? analyzed.filter((id) => !photoIds.includes(id)) : [];
   const photosChanged = photos !== undefined && (fresh.length > 0 || dropped.length > 0);
+  const photoUndo = usePhotoUndo(photoIds.length >= MAX_ANALYSIS_PHOTOS);
   const [sheet, setSheet] = useState(false);
   const [draft, setDraft] = useState<AiDraft>(() => currentDraft(item));
   // Pinning an estimated row saves an own food and puts it in place of the row's candidate in the stored
@@ -246,6 +248,7 @@ export function ResultEditor({
    */
   async function log() {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
+    photoUndo.dismiss();
     // Entries, photos and the removal of the analysis in one transaction (`logReview`).
     // A saved meal deleted meanwhile is not revived: the entries become a named group without a meal.
     const ids = await logReview(db, {
@@ -365,7 +368,7 @@ export function ResultEditor({
           onRemove={(key) =>
             void removeQueuePhoto(db, Number(key.slice(key.lastIndexOf(':') + 1))).then((row) => {
               if (!row) return;
-              notify.undo('Foto entfernt', () => void restoreQueuePhoto(db, row));
+              photoUndo.removed(() => restoreQueuePhoto(db, row));
             })
           }
         >

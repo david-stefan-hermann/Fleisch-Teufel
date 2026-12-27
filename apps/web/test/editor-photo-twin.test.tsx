@@ -5,8 +5,8 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
-import { draftPhotoKey } from '@/db/mealDraft';
-import { trainingDraftPhotoKey } from '@/db/trainingDraft';
+import { draftKey, draftPhotoKey } from '@/db/mealDraft';
+import { trainingDraftKey, trainingDraftPhotoKey } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
@@ -80,6 +80,17 @@ vi.mock('@/features/ai/image', async (orig) => ({
 }));
 const DAY = '2026-12-20';
 
+const toasts = vi.hoisted(() => ({ undo: [] as { text: string; back: () => void; open: boolean }[] }));
+vi.mock('@/lib/notify', async (orig) => {
+  const notify = Object.assign(() => 0, {
+    success: () => 0,
+    error: () => 0,
+    undo: (text: string, back: () => void) => toasts.undo.push({ text, back, open: true }) - 1,
+    dismiss: (id: number) => void (toasts.undo[id]!.open = false),
+  });
+  return { ...(await orig<typeof import('@/lib/notify')>()), notify };
+});
+
 let sessionDb: UserDb;
 const ids = { meal: '', training: '' };
 const activity = {
@@ -120,6 +131,7 @@ beforeEach(async () => {
   route.params = {};
   route.search = {};
   photoCards.clear();
+  toasts.undo.length = 0;
   ids.meal = '';
   ids.meal = await saveMeal();
   ids.training = await saveTraining(sessionDb, { name: 'Beintag', items: [activity] });
@@ -297,6 +309,101 @@ describe('the meal editor and the training editor: one photo block', () => {
     expect(meal).toEqual(expected);
     expect(training).toEqual(expected);
   }, 20_000);
+});
+
+describe('"Rückgängig" after the X, the same in both editors', () => {
+  const editors = [
+    {
+      name: 'Beintag-Bowl',
+      seed: () => saveMeal('sp'),
+      open: async () => render(<MealEditor meal={(await sessionDb.meals.get(ids.meal))!} />),
+      draftKey: () => draftKey(ids.meal),
+      photoKey: () => draftPhotoKey(ids.meal),
+      saved: async () => (await sessionDb.meals.get(ids.meal))?.photoId,
+    },
+    {
+      name: 'Beintag',
+      seed: () =>
+        saveTraining(sessionDb, { name: 'Beintag', items: [activity], photoId: 'sp' }, ids.training),
+      open: async () => {
+        route.params = { templateId: ids.training };
+        return render(<TrainingEditorPage />);
+      },
+      draftKey: () => trainingDraftKey(ids.training),
+      photoKey: () => trainingDraftPhotoKey(ids.training),
+      saved: async () => (await sessionDb.exerciseTemplates.get(ids.training))?.photoId,
+    },
+  ];
+  const removePhoto = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Foto entfernen' }));
+    await screen.findByRole('button', { name: 'Foto aufnehmen' });
+    await settle();
+  };
+  const undo = async (i: number) => {
+    await act(async () => toasts.undo[i]!.back());
+    await settle();
+  };
+
+  it.each(editors)('$name: a saved photo and a picked one come back as they were', async (e) => {
+    await sessionDb.photos.put({
+      id: 'sp',
+      bytes: new ArrayBuffer(3),
+      type: 'image/jpeg',
+      uploaded: 1,
+      createdAt: 1,
+    });
+    await e.seed();
+    await e.open();
+    await photoShown(e.name);
+    await removePhoto();
+    expect(toasts.undo[0]!.text).toBe('Foto entfernt');
+    expect(saveButton().disabled).toBe(false);
+    await undo(0);
+    await photoShown(e.name);
+    // The saved photo again: nothing changed.
+    expect(saveButton().disabled).toBe(true);
+
+    await pick();
+    await photoShown(e.name);
+    const picked = (await sessionDb.kv.get(e.photoKey()))?.value as { at: number };
+    await removePhoto();
+    expect(await sessionDb.kv.get(e.photoKey())).toBeUndefined();
+    await undo(1);
+    await photoShown(e.name);
+    expect((await sessionDb.kv.get(e.photoKey()))?.value).toMatchObject({ at: picked.at });
+    expect(saveButton().disabled).toBe(false);
+
+    // Another photo takes its place: the toast goes.
+    await removePhoto();
+    await pick();
+    expect(toasts.undo[2]!.open).toBe(false);
+  });
+
+  it.each(editors)('$name: after saving or leaving nothing comes back', async (e) => {
+    const view = await e.open();
+    await screen.findByRole('button', { name: 'Foto aufnehmen' });
+    fireEvent.click(screen.getByRole('button', { name: /, Name ändern$/ }));
+    const field = await screen.findByLabelText('Name');
+    fireEvent.change(field, { target: { value: 'Anders' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.blur(field);
+    await settle();
+    await pick();
+    await removePhoto();
+    fireEvent.click(saveButton());
+    await waitFor(async () => expect(await sessionDb.kv.get(e.draftKey())).toBeUndefined());
+    // The page has not left yet (the router is a stub): the undo is still there and does nothing.
+    await undo(0);
+    expect(await sessionDb.kv.bulkGet([e.draftKey(), e.photoKey()])).toEqual([undefined, undefined]);
+    expect(await e.saved()).toBeNull();
+
+    await pick();
+    await removePhoto();
+    view.unmount();
+    expect(toasts.undo.at(-1)!.open).toBe(false);
+    await undo(toasts.undo.length - 1);
+    expect(await sessionDb.kv.get(e.photoKey())).toBeUndefined();
+  });
 });
 
 describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {

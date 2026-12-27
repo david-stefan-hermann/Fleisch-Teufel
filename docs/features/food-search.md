@@ -47,7 +47,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   loading) and sorted into it when they arrive, but only below the rows that are on the screen at that moment
   (`keptRows`, counted by `rowsOnScreen` when the answer comes): what the person is about to tap never jumps away.
 - Rows show the last logged amount, else a serving (never the whole package), and "N× eingetragen" at the start of
-  the subline (`UsageSubtitle`). A saved meal is recognised by its photo (named "Meal" for screen readers).
+  the subline (`UsageSubtitle`; a saved meal too, before its ingredients: `mealUsage`, one per logging). A saved meal is
+  recognised by its photo (named "Meal" for screen readers).
+- The "+" of a tab row waits for the server when the food needs its full nutrients: the pressed one shows the spinner,
+  the others are disabled until it is done (`run(fn, row.id)`, `test/food-quick-add.test.tsx`).
 - Tabs "Häufig" / "Kürzlich" / "Eigene": typing (2 characters) searches everything and no tab is active. A tap on a
   tab keeps the text and searches only there (search param `scope`, `filterRecent`/`filterOwn`, no online search;
   the active tab carries a small X); a tap on that active tab searches everything again (`scope: 'all'`). Typing on

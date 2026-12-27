@@ -210,7 +210,7 @@ function SportForm({
       // An entry keeps its saved training, or takes the one saved here (as the group pages attach theirs).
       const { templateId: _t, ...changes } = row();
       await saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry);
-      notify.success(`„${trainingTitle(entry, names).title}“: ${fmt0(kcal)} kcal`);
+      notify.success('Änderungen übernommen');
       return leave();
     }
     const ids = await logTrainings(db, date, [row()]);

@@ -1,7 +1,7 @@
 /**
  * Mehr → Assistent: everything said or typed to the assistant and what became of it, newest first,
  * grouped by day (frame D1 of the mockup). This device's turns come first and work offline, with
- * "Rückgängig", "Verwerfen" for waiting ones and "Wiederholen" for failed ones; online the turns of
+ * "Rückgängig", "Verwerfen" (with undo) for waiting ones and "Wiederholen" for failed ones; online the turns of
  * other devices are added from the server (read only). A recording plays while it is there (on the
  * device while it waits, on the server for `ASSISTANT_AUDIO_DAYS`).
  */
@@ -18,10 +18,12 @@ import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/tappable';
 import type { AssistantTurn } from '@/db/dexie';
 import { useSettings } from '@/hooks/data';
-import { api } from '@/lib/api';
+import { useSubmitting } from '@/hooks/useSubmitting';
+import { api, errorMessage, MessageError } from '@/lib/api';
 import { today as todayOf } from '@/lib/day';
 import { fmtRelativeDay, fmtTime, fmtWeight } from '@/lib/format';
-import { discardTurn, retryTurn, undoTurn } from './queue';
+import { notify } from '@/lib/notify';
+import { discardTurn, reportDiscarded, restoreTurn, retryTurn, undoTurn } from './queue';
 
 /** One line of the history, from this device or from the server. */
 interface Line {
@@ -205,6 +207,7 @@ export function AssistantHistoryPage() {
 
 function HistoryRow({ line }: { line: Line }) {
   const { db } = useSession();
+  const { busy, run } = useSubmitting();
   const t = line.local;
   const waiting = t && (t.status === 'waiting' || t.status === 'failed');
   const action =
@@ -213,6 +216,17 @@ function HistoryRow({ line }: { line: Line }) {
       : t?.status === 'failed'
         ? { label: 'Wiederholen', run: () => void retryTurn(db, t.localId!) }
         : null;
+  async function discard(localId: number) {
+    const was = await discardTurn(db, localId);
+    if (!was) return;
+    // The server hears of it when the toast leaves without "Rückgängig".
+    const report = () => void reportDiscarded(db, was);
+    notify.undo(
+      was.source === 'text' ? 'Text verworfen' : 'Aufnahme verworfen',
+      () => void restoreTurn(db, was).catch((e: unknown) => notify.error(errorMessage(e))),
+      { onAutoClose: report, onDismiss: report },
+    );
+  }
   return (
     <ItemRow
       title={line.said}
@@ -233,7 +247,11 @@ function HistoryRow({ line }: { line: Line }) {
         (action || waiting) && (
           <>
             {action && <TextLink onClick={action.run}>{action.label}</TextLink>}
-            {waiting && <TextLink onClick={() => void discardTurn(db, t.localId!)}>Verwerfen</TextLink>}
+            {waiting && (
+              <TextLink disabled={busy} onClick={() => void run(() => discard(t.localId!))}>
+                Verwerfen
+              </TextLink>
+            )}
           </>
         )
       }
@@ -241,10 +259,34 @@ function HistoryRow({ line }: { line: Line }) {
   );
 }
 
+/** Longer than this the server counts as out of reach. */
+const AUDIO_TIMEOUT_MS = 30_000;
+const NOT_PLAYABLE = 'Abspielen nicht möglich';
+
+/** The server's copy of a recording; what fails is said in a word for the person. */
+async function fetchAudio(id: string): Promise<Blob> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
+  try {
+    const res = await fetch(`/api/assistant/turns/${encodeURIComponent(id)}/audio`, {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    });
+    if (res.status === 404) throw new MessageError('Aufnahme nicht mehr vorhanden');
+    if (!res.ok) throw new MessageError(NOT_PLAYABLE);
+    return await res.blob();
+  } catch (e) {
+    throw e instanceof MessageError ? e : new MessageError('Keine Verbindung zum Server');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Plays the recording: the device's copy while it waits, else the server's. */
 function PlayButton({ turn, serverId }: { turn?: AssistantTurn; serverId?: string }) {
   const [fetched, setFetched] = useState<Blob | null>(null);
   const [playing, setPlaying] = useState(false);
+  const { busy, run } = useSubmitting();
   const audio = useRef<HTMLAudioElement>(null);
   const localAudio = turn?.audio;
   const localType = turn?.audioType;
@@ -256,28 +298,26 @@ function PlayButton({ turn, serverId }: { turn?: AssistantTurn; serverId?: strin
   const url = useObjectUrl(blob, turn?.audio ? `local:${turn.requestId}` : serverId);
   if (!localBlob && !serverId) return null;
 
-  const toggle = async () => {
+  const toggle = () => {
     const el = audio.current;
     if (playing && el && !el.paused) {
       el.pause();
       return;
     }
     if (!blob && serverId) {
-      try {
-        const res = await fetch(`/api/assistant/turns/${encodeURIComponent(serverId)}/audio`, {
-          credentials: 'same-origin',
-        });
-        if (!res.ok) return;
-        setFetched(await res.blob());
+      void run(async () => {
+        setFetched(await fetchAudio(serverId));
         // Starts once the element has the new source (`autoPlay`).
         setPlaying(true);
-      } catch {
-        // Offline: nothing to play.
-      }
+      });
       return;
     }
     // In the tap itself (also after a blocked autoplay, which left `playing` set).
-    el?.play().catch(() => setPlaying(false));
+    el?.play().catch((e: unknown) => {
+      setPlaying(false);
+      // Paused before it began is no failure.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) notify.error(NOT_PLAYABLE);
+    });
   };
 
   return (
@@ -287,7 +327,8 @@ function PlayButton({ turn, serverId }: { turn?: AssistantTurn; serverId?: strin
         size="icon-lg"
         aria-label={playing ? 'Anhalten' : 'Aufnahme abspielen'}
         className="rounded-full"
-        onClick={() => void toggle()}
+        busy={busy}
+        onClick={toggle}
       >
         {playing ? <IconPause className="size-4" aria-hidden /> : <IconPlay className="size-4" aria-hidden />}
       </Button>
@@ -299,7 +340,11 @@ function PlayButton({ turn, serverId }: { turn?: AssistantTurn; serverId?: strin
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
-          onError={() => setPlaying(false)}
+          onError={() => {
+            // Only when it was to play: a list with a broken recording says nothing by itself.
+            if (playing) notify.error(NOT_PLAYABLE);
+            setPlaying(false);
+          }}
         />
       )}
     </>

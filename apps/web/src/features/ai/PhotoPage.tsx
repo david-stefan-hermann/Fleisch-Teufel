@@ -162,6 +162,7 @@ export function PhotoPage() {
           shots={shots}
           busy={analyzing}
           adding={adding}
+          start={flow.leftHint}
           onAdd={(blobs) => void flow.addShots(blobs)}
           onRemove={flow.removeShot}
           onAnalyze={(text, replaces) => void flow.analyze(text, replaces)}

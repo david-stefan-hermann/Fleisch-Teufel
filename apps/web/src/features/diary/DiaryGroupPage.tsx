@@ -1,4 +1,5 @@
 import {
+  MAX_ANALYSIS_PHOTOS,
   mealRawGrams,
   groupPicture,
   sumNutrients,
@@ -58,6 +59,7 @@ import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
+import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -191,6 +193,7 @@ function DiaryGroupForm({
   // ones. Saved photos removed in the editor wait in the draft like the added ones.
   const photos = useGroupPhotos(groupDraftPhotosKey(draft.groupId), groupPicture(first, meal).ids, draft);
   const { stored, count: photoCount } = photos;
+  const photoUndo = usePhotoUndo(photoCount >= MAX_ANALYSIS_PHOTOS);
   const dirty = isGroupDirty(draft, entries, data.name, meal) || photos.added.length > 0;
   // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
   // that need an ingredient wait.
@@ -214,6 +217,7 @@ function DiaryGroupForm({
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
   async function save(): Promise<boolean> {
+    photoUndo.dismiss();
     const ok = await saveGroupDraft(db, draft);
     if (!ok) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -243,6 +247,7 @@ function DiaryGroupForm({
   const isSaved = !!savedMeal && !!meal && groupMatchesMeal(draft, meal);
   /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMeal(mealName: string, mode: 'new' | 'update') {
+    photoUndo.dismiss();
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
     if (mealId === null) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -290,6 +295,7 @@ function DiaryGroupForm({
   }
 
   async function remove() {
+    photoUndo.dismiss();
     await clearGroupDraft(db, draft.groupId);
     ingredients.dismiss();
     await removeEntriesWithUndo(db, entries, `„${data.name}“ gelöscht`);
@@ -334,6 +340,8 @@ function DiaryGroupForm({
     if ((photoCount === 0 && taken.length === 0) || busy) return;
     const word = taken.length ? 'Analysieren' : 'Neu analysieren';
     setBusy(true);
+    // It runs without the removed photos, and its result is written on the draft as it is now.
+    photoUndo.dismiss();
     try {
       const fetchFn = (path: string, init?: RequestInit) =>
         fetch(path, { credentials: 'same-origin', ...init });
@@ -474,6 +482,10 @@ function DiaryGroupForm({
         busy={busy}
         overlay={busy && <AnalyzingOverlay />}
         onRemoveStored={(id) => commit({ ...draft, removedPhotoIds: [...(draft.removedPhotoIds ?? []), id] })}
+        onRestoreStored={(id) =>
+          commit({ ...draft, removedPhotoIds: draft.removedPhotoIds?.filter((x) => x !== id) })
+        }
+        undo={photoUndo}
         onAnalyse={(taken) => void analyse(taken)}
       />
       <div className={cn(busy && BUSY)} aria-busy={busy || undefined}>
@@ -524,6 +536,7 @@ function DiaryGroupForm({
         canSave={hasItems}
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={async () => {
+          photoUndo.dismiss();
           await clearGroupDraft(db, draft.groupId);
           ingredients.dismiss();
           blocker.proceed?.();

@@ -43,6 +43,8 @@ import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { today as todayOf } from '@/lib/day';
 import { fmt0, fmt1, fmt2, NO_VALUE } from '@/lib/format';
+import { LIMITS, rangeError } from '@/lib/limits';
+import { dayTargetErrors, firstDayTargetError } from './dayTargetErrors';
 
 const STEPS = ['Profil', 'Aktivität', 'Ziel', 'Ergebnis'] as const;
 
@@ -99,14 +101,14 @@ function OnboardingForm({
   const [planValid, setPlanValid] = useState(true);
 
   const age = birthDate ? ageOn(birthDate, today) : null;
+  const heightError = rangeError(height, LIMITS.heightCm, 'cm');
   const profileValid =
     sex !== null &&
     age !== null &&
     age >= 14 &&
     age <= 110 &&
     height !== null &&
-    height >= 120 &&
-    height <= 230 &&
+    heightError === null &&
     weight !== null &&
     weight >= 30 &&
     weight <= 300;
@@ -142,8 +144,15 @@ function OnboardingForm({
     if (kcal !== null) applyMacros(kcal, p);
   }
 
+  const targetErrors = dayTargetErrors({ kcal, proteinG: protein, fatG: fat, carbsG: carbs });
+  const target =
+    kcal !== null && protein !== null && fat !== null && carbs !== null
+      ? { kcal, proteinG: protein, fatG: fat, carbsG: carbs }
+      : null;
+  const targetValid = target !== null && firstDayTargetError(target) === null;
+
   async function finish() {
-    if (!profileValid || kcal === null || protein === null || fat === null || carbs === null) return;
+    if (!profileValid || target === null) return;
     await saveOnboarding(db, {
       profile: {
         sex,
@@ -155,7 +164,7 @@ function OnboardingForm({
         macroPlan: plan,
       },
       weightKg: weight!,
-      target: { kcal, proteinG: protein, fatG: fat, carbsG: carbs },
+      target,
       today,
     });
     notify.success('Ziele gespeichert');
@@ -167,13 +176,13 @@ function OnboardingForm({
     if (step === 2) computeTargets();
     setStep(step + 1);
   };
-  const canNext = step === 0 ? profileValid : true;
+  const targetWeightError = rangeError(targetWeight, LIMITS.targetWeightKg, 'kg');
+  const canNext = step === 0 ? profileValid : step === 2 ? targetWeightError === null : true;
   // Weeks to the target only when the goal points towards it (losing with a target above = never).
   const toGo = targetWeight !== null && weight !== null ? targetWeight - weight : null;
   const weeks = toGo !== null && rate !== 0 && Math.sign(toGo) === Math.sign(rate) ? toGo / rate : null;
   // Each mistake stands under its field.
   const ageError = age !== null && (age < 14 || age > 110) ? 'Der Rechner gilt für 14 bis 110 Jahre' : null;
-  const heightError = height !== null && (height < 120 || height > 230) ? 'Zwischen 120 und 230 cm' : null;
   const weightError = weight !== null && (weight < 30 || weight > 300) ? 'Zwischen 30 und 300 kg' : null;
 
   return (
@@ -204,7 +213,7 @@ function OnboardingForm({
             <Button
               size="lg"
               className="flex-1"
-              disabled={!planValid}
+              disabled={!planValid || !targetValid}
               busy={busy}
               onClick={() => void run(finish)}
             >
@@ -240,6 +249,7 @@ function OnboardingForm({
                 value={height}
                 onValueChange={setHeight}
                 error={heightError}
+                deferError
                 integer
               />
               <NumberField
@@ -248,6 +258,7 @@ function OnboardingForm({
                 value={weight}
                 onValueChange={setWeight}
                 error={weightError}
+                deferError
               />
             </div>
           </SectionBody>
@@ -302,6 +313,8 @@ function OnboardingForm({
                 unit="kg"
                 value={targetWeight}
                 onValueChange={setTargetWeight}
+                error={targetWeightError}
+                deferError
               />
               {toGo !== null && Math.abs(toGo) >= 0.1 && (
                 <KeyValueList dense>
@@ -362,11 +375,43 @@ function OnboardingForm({
           </Section>
           <Section title="Tagesziele (anpassbar)">
             <SectionBody>
-              <NumberField label="Kalorien" unit="kcal" value={kcal} onValueChange={setKcal} integer />
+              <NumberField
+                label="Kalorien"
+                unit="kcal"
+                value={kcal}
+                onValueChange={setKcal}
+                error={targetErrors.kcal}
+                deferError
+                integer
+              />
               <div className="grid grid-cols-3 gap-3">
-                <NumberField label="Protein" unit="g" value={protein} onValueChange={setProtein} integer />
-                <NumberField label="Kohlenh." unit="g" value={carbs} onValueChange={setCarbs} integer />
-                <NumberField label="Fett" unit="g" value={fat} onValueChange={setFat} integer />
+                <NumberField
+                  label="Protein"
+                  unit="g"
+                  value={protein}
+                  onValueChange={setProtein}
+                  error={targetErrors.proteinG}
+                  deferError
+                  integer
+                />
+                <NumberField
+                  label="Kohlenh."
+                  unit="g"
+                  value={carbs}
+                  onValueChange={setCarbs}
+                  error={targetErrors.carbsG}
+                  deferError
+                  integer
+                />
+                <NumberField
+                  label="Fett"
+                  unit="g"
+                  value={fat}
+                  onValueChange={setFat}
+                  error={targetErrors.fatG}
+                  deferError
+                  integer
+                />
               </div>
               {kcal !== null &&
                 protein !== null &&

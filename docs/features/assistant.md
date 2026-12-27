@@ -142,7 +142,11 @@ Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
 ## History and figures
 
 - History: `/settings/assistant` (device turns first; other devices read only from `GET /api/assistant/turns`;
-  playback while the audio is kept, `ASSISTANT_AUDIO_DAYS` 7, `cleanupAssistantAudio`).
+  playback while the audio is kept, `ASSISTANT_AUDIO_DAYS` 7, `cleanupAssistantAudio`; a recording that cannot be fetched
+  or played says so in a toast).
+- "Verwerfen" of a waiting or failed turn acts at once with `notify.undo`. The recording leaves the database; until the toast
+  is gone its undo holds the turn (`discardTurn` returns it, `restoreTurn` brings it back with its key, a waiting one is
+  sent as late). The server gets the outcome `discarded` only when the toast leaves without "Rückgängig".
 - Figures: Mehr → Aussehen → "Assistent" (`ft.assistant.button`, `ft.assistant.skin`): Standard (icon in a circle,
   `--ai-*` tokens), Teufelchen (own pixel art, built in, `skins/builtin.ts`), and uploaded packs.
 - Packs: a zip with `skin.json` (`SkinManifest`), checked on the device in `skins/pack.ts`, stored in the account

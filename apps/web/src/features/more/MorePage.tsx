@@ -194,9 +194,10 @@ export function MorePage() {
             teufel="fluegel-5"
             label="Schritte"
             hint={
-              steps === undefined
+              // Unknown (never asked the server on this device) says nothing.
+              !steps
                 ? undefined
-                : steps?.configured
+                : steps.configured
                   ? steps.lastUsedAt
                     ? `Zuletzt empfangen ${fmtReceived(steps.lastUsedAt, today)}`
                     : 'Eingerichtet'

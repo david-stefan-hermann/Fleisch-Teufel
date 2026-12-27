@@ -48,6 +48,11 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 - Page `/steps/$date` (`features/steps/StepsPage.tsx`): data, kcal via `TrainingKcal`; the trash deletes at once with
   undo. `/exercise-entry` of a steps entry redirects there. Trash section "Schritte" (`trashedSteps`). Daily CSV
   columns "Schritte" and "Distanz (m)".
+- The status this device remembers (`useStepsStatus`) is null while the server never answered: unknown, never "nicht
+  eingerichtet". Settings then show a `Skeleton`, or "Nur online verfügbar" when the request failed (asked again once
+  online); the row on `/more` has no hint.
+- "Zugang erstellen" asks the server first (`fetchStepsStatus`): an account has one access and a new one ends it. One made
+  on another device leads to the question "Zugang ersetzen?"; without an answer nothing is created.
 - Mehr → Schritte (`StepsSettingsPage`): the token shown once; replace and delete with a dialog; the shortcut's
   actions as numbered steps (`StepList`); "Eintragen ab" (saved when the field is left and when leaving the page;
   follows the record while untouched).

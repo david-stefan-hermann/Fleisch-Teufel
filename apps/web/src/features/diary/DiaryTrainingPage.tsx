@@ -1,5 +1,6 @@
 import {
   formatDuration,
+  MAX_ANALYSIS_PHOTOS,
   metFor,
   trainingItemsOf,
   type CustomExerciseType,
@@ -50,6 +51,7 @@ import { describe, entryTypeOption } from '@/features/exercise/training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { useTrainingWeight } from '@/hooks/data';
+import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
@@ -199,6 +201,7 @@ function DiaryTrainingForm({
     packagePhotoIds(entries, template),
     draft,
   );
+  const photoUndo = usePhotoUndo(photos.count >= MAX_ANALYSIS_PHOTOS);
   const dirty = isTrainingGroupDirty(draft, entries, title, template) || photos.added.length > 0;
   /** The name the title shows: the draft's (renamed by a tap on it), else the package's. */
   const name = draft.name?.trim() || title;
@@ -227,6 +230,7 @@ function DiaryTrainingForm({
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
   async function save(): Promise<boolean> {
+    photoUndo.dismiss();
     const ok = await saveTrainingGroupDraft(db, draft);
     if (!ok) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -259,6 +263,7 @@ function DiaryTrainingForm({
   const isSaved = !!savedTraining && !!template && activitiesMatchSaved(draft.items, template.items);
   /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTraining(name: string, mode: 'new' | 'update') {
+    photoUndo.dismiss();
     const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
     if (templateId === null) {
       notify.error('Den Eintrag gibt es nicht mehr');
@@ -285,6 +290,7 @@ function DiaryTrainingForm({
   }
 
   async function remove() {
+    photoUndo.dismiss();
     await clearTrainingGroupDraft(db, draft.groupId);
     activities.dismiss();
     await removeTrainingsWithUndo(db, entries, `„${title}“`);
@@ -360,6 +366,10 @@ function DiaryTrainingForm({
         photos={photos}
         name={name}
         onRemoveStored={(id) => commit({ ...draft, removedPhotoIds: [...(draft.removedPhotoIds ?? []), id] })}
+        onRestoreStored={(id) =>
+          commit({ ...draft, removedPhotoIds: draft.removedPhotoIds?.filter((x) => x !== id) })
+        }
+        undo={photoUndo}
       />
       <Section
         title="Aktivitäten"
@@ -433,6 +443,7 @@ function DiaryTrainingForm({
         canSave={valid}
         onKeepEditing={() => blocker.reset?.()}
         onDiscard={async () => {
+          photoUndo.dismiss();
           await clearTrainingGroupDraft(db, draft.groupId);
           activities.dismiss();
           blocker.proceed?.();

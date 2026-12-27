@@ -74,6 +74,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   (`hooks/useRemoveWithUndo.ts`, shared with every editor and both log views): gone at once, toast
   „„…“ entfernt“ with undo, which puts it back at its place in the draft as it is then (later edits stay). The undo
   lives as long as the form: saving, deleting, discarding or a remount ("Neu laden") close the toast.
+- The X of the photo (`DraftPhoto`, both editors) says "Foto entfernt" with "Rückgängig" (`usePhotoUndo`): the saved photo
+  shows again (no change), a picked one waits again with its bytes. Picking another photo and leaving close the toast; once
+  the draft is saved or discarded the undo writes nothing (`test/editor-photo-twin.test.tsx`).
 - The last ingredient can be removed too (a photo may wait in the draft while the person goes on): the list is empty,
   "Zutat hinzufügen" stays where it is, no empty state; the card with "Menge gesamt" and "Summe" goes until an
   ingredient is back. "Speichern", "Als Lebensmittel speichern" and the save of `DiscardDialog` are disabled meanwhile

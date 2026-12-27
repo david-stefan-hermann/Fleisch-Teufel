@@ -67,9 +67,17 @@ saving. Up to `MAX_LABEL_PHOTOS` (5) photos.
 Every image is compressed before it is stored or sent:
 `compressImage(blob, IMAGE_PRESETS.analysis | mealPhoto | label)` in `features/ai/image.ts` (a pixel budget and at most 1080p, the stricter wins; size math in `fitSize`).
 
+## The preview
+
+- `PreviewStep.tsx`, state in `usePhotoFlow.ts`: the X of a photo says "Foto entfernt" with "Rückgängig" (`usePhotoUndo`)
+  and the photo comes back at its place. The X of the last one goes back to the camera; its undo opens the preview
+  again with the typed hint and the entries to replace. Back, "Analysieren" and leaving close the toast
+  (`test/photo-flow-undo.test.tsx`).
+
 ## The review
 
-- `ReviewStep.tsx`. The review shows the photos as `PhotoStrip`; "+" adds more (`addQueuePhotos`), X removes one;
+- `ReviewStep.tsx`. The review shows the photos as `PhotoStrip`; "+" adds more (`addQueuePhotos`), X removes one
+  with undo (`usePhotoUndo`; logging, a re-analysis and leaving close the toast);
   photos not in `analyzedPhotoIds` carry "Neu" and wait for „Neu analysieren“ (no automatic re-analysis).
 - The hint stays editable (`HintField`, below). „Neu analysieren“ (⋯) calls `reanalyze` (the same queue item, all its photos, one more
   Claude call; asks first when `draftChanged`). While it runs the review stays visible but locked; a failed run keeps

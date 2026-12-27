@@ -290,7 +290,7 @@ the area file named above each group.
   each only in its place: ⋯ actions (card and page heads, `HeadMenu`: from two actions on, and always on a record page), share (photo page, big photo view; in the diary head an item of its ⋯),
   paste beside "Mahlzeit hinzufügen", syringe bolus (head of a diary meal), cloud sync (diary head), footprints steps
   (training card head, iPhone), barcode (next to the barcode field of
-  an own food), library (camera bar), play (time lapse picture), torch (scanner). Edit ("Bearbeiten"), pin, paste on the
+  an own food), library (camera bar), play (time lapse picture, a recording in the assistant's history), torch (scanner). Edit ("Bearbeiten"), pin, paste on the
   lists under "Mehr" (`ListPasteMenu`, a ⋯ only while the clipboard holds what the list takes,
   `test/saved-lists-paste-twin.test.tsx`), analyse again, save for reuse, "Fotos zeigen" / "Fotos verbergen",
   "Auswählen", "Fotos hochladen" and "Wiederherstellen" (`IconRestore`) are worded items of a ⋯; "Großansicht" is a `FooterRow` of the weight card on

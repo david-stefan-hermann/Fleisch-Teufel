@@ -15,6 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { currentUpload, subscribeUploading } from '@/db/progressMedia';
 import { removePhotos, restorePhotos } from '@/db/progressPhotos';
 import { useSelection } from '@/hooks/useSelection';
+import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt1, fmtPhotoWhen, fmtWeekdayDot } from '@/lib/format';
 import { useProgressPhotos, useSavedStates, useTrendOn } from './hooks';
@@ -35,7 +36,7 @@ const countLabel = (n: number) => (n === 1 ? '1 Foto' : `${n} Fotos`);
  *
  * "Auswählen" (header) or a long press on a photo turns the rows into checkboxes (moving on while
  * pressing marks the rows passed): the chosen photos get a new day and time together ("Datum ändern",
- * `PhotoTimeDialog`) or are deleted, both with undo. Without a selection a swipe deletes one photo.
+ * `PhotoTimeDialog`) or are deleted, both with undo. Back ends the selection first (`useSelectionBack`). Without a selection a swipe deletes one photo.
  */
 export function PhotosPage() {
   const db = useDb();
@@ -75,6 +76,10 @@ export function PhotosPage() {
 
   // A photo deleted meanwhile (another device, undo) drops out of the selection by itself.
   const selected = useMemo(() => photos?.filter((p) => chosen.has(p.id)) ?? [], [photos, chosen]);
+  const back = useSelectionBack(selected.length > 0, () => {
+    setDayOpen(false);
+    endSelection();
+  });
 
   async function remove(ids: string[]) {
     await removePhotos(db, ids);
@@ -105,6 +110,7 @@ export function PhotosPage() {
     <Page
       title="Fotos"
       back="/progress"
+      onBack={back}
       withTabBar={false}
       actions={
         selecting ? (

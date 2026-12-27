@@ -12,15 +12,18 @@ import { CopyField } from '@/components/CopyField';
 import { NumberField } from '@/components/NumberField';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
-import { Page, Section, SectionBody } from '@/components/Page';
+import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
+import { Skeleton } from '@/components/ui/skeleton';
 import { saveSettings } from '@/db/settings';
 import { fetchSteps } from '@/features/steps/StepsRefreshButton';
 import { useSettings, useToday } from '@/hooks/data';
+import { useDelayed } from '@/hooks/useDelayed';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtDateOf } from '@/lib/format';
 import {
+  fetchStepsStatus,
   fmtReceived,
   refreshStepsStatus,
   stepsApi,
@@ -38,7 +41,8 @@ const RECENT_SHOWN = 5;
  * Mehr → Schritte: the personal access for what sends the steps (the iOS shortcut from Apple Health,
  * HC Webhook from Health Connect on Android), the minimum from which a day gets an entry, and the
  * setup as numbered steps (done by hand once, like the iOS install). The token is shown right after
- * it was made, never again.
+ * it was made, never again. An account has one access, so making one ends the one before: it is only made
+ * once the server said that there is none.
  */
 export function StepsSettingsPage() {
   const { db, sync } = useSession();
@@ -53,13 +57,26 @@ export function StepsSettingsPage() {
   const android = isAndroid();
   const sender = android ? 'HC Webhook' : 'Der Kurzbefehl';
 
+  /** The server did not answer; counts only while this device knows no status at all. */
+  const [failed, setFailed] = useState(false);
+  const slow = useDelayed(status === null && !failed);
+
   useEffect(() => {
-    void refreshStepsStatus(db);
+    const load = () => void refreshStepsStatus(db).then((s) => setFailed(s === null));
+    load();
+    window.addEventListener('online', load);
+    return () => window.removeEventListener('online', load);
   }, [db]);
 
   const configured = !!status?.configured;
-  // The guide is open until the access exists (and while its token is on screen), then closed.
-  const open = guideOpen ?? (!configured || token !== null);
+  // The guide is open while there is no access (and while its token is on screen), else closed.
+  const open = guideOpen ?? (status?.configured === false || token !== null);
+
+  /** "Zugang erstellen": what this device remembers may be old, the access may come from another one. */
+  async function createFirst() {
+    if ((await fetchStepsStatus(db)).configured) setConfirm('replace');
+    else await create();
+  }
 
   async function create() {
     const { token: t } = await stepsApi.createToken();
@@ -79,7 +96,7 @@ export function StepsSettingsPage() {
   return (
     <Page title="Schritte" back="/more" withTabBar={false}>
       <Section title={android ? 'Health Connect' : 'Apple Health'}>
-        {status === undefined ? null : token ? (
+        {token ? (
           <SectionBody>
             <CopyField
               label={android ? 'Wert' : 'Zugang'}
@@ -88,14 +105,24 @@ export function StepsSettingsPage() {
             />
             <CopyField label="Adresse" value={android ? stepsHealthConnectUrl() : stepsImportUrl()} />
           </SectionBody>
+        ) : status === undefined ? null : status === null ? (
+          failed ? (
+            <EmptyState compact title="Nur online verfügbar" className="pt-0" />
+          ) : (
+            slow && (
+              <SectionBody aria-busy="true">
+                <Skeleton className="h-11" />
+              </SectionBody>
+            )
+          )
         ) : configured ? (
           <>
             <KeyValueList>
               <KeyValueRow
                 label="Zuletzt empfangen"
-                value={status!.lastUsedAt ? fmtReceived(status!.lastUsedAt, today) : 'noch nie'}
+                value={status.lastUsedAt ? fmtReceived(status.lastUsedAt, today) : 'noch nie'}
               />
-              {status!.createdAt && <KeyValueRow label="Eingerichtet" value={fmtDateOf(status!.createdAt)} />}
+              {status.createdAt && <KeyValueRow label="Eingerichtet" value={fmtDateOf(status.createdAt)} />}
             </KeyValueList>
             <CardActions className="pt-4">
               {ios && (
@@ -118,7 +145,7 @@ export function StepsSettingsPage() {
               <KeyValueRow label="Zugang" value="nicht eingerichtet" />
             </KeyValueList>
             <CardActions className="pt-4">
-              <Button busy={busy} onClick={() => void run(create)}>
+              <Button busy={busy} onClick={() => void run(createFirst)}>
                 Zugang erstellen
               </Button>
             </CardActions>

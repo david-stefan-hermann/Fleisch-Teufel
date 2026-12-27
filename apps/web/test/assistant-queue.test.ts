@@ -11,6 +11,8 @@ import {
   processAssistantQueue,
   queueOptions,
   RECENT_UTTERANCE_MS,
+  reportDiscarded,
+  restoreTurn,
   retryTurn,
   undoTurn,
   type TurnEvent,
@@ -292,5 +294,74 @@ describe('assistant queue', () => {
     expect((await d.assistantTurns.get(id))!.status).toBe('discarded');
     expect(sent.filter((s) => s.url.endsWith('/turn'))).toHaveLength(tries);
     expect(await d.foodEntries.count()).toBe(0);
+  });
+
+  const turnsSent = () => sent.filter((s) => s.url.endsWith('/turn'));
+  const recording = (d: UserDb) =>
+    enqueueTurn(d, {
+      source: 'voice',
+      audio: new Uint8Array([1, 2, 3]).buffer,
+      audioType: 'audio/webm',
+      durationMs: 3000,
+      shownDate: TODAY,
+    });
+
+  it('a discarded recording leaves the database; taken back it is sent with its key', async () => {
+    const d = db();
+    responses = [offline()];
+    const id = await recording(d);
+    await processAssistantQueue(d);
+    const before = (await d.assistantTurns.get(id))!;
+    const was = (await discardTurn(d, id))!;
+    expect(was).toEqual(before);
+    expect(await discardTurn(d, id)).toBeNull();
+    expect((await d.assistantTurns.get(id))!.audio).toBeUndefined();
+    // The queue runs meanwhile (back online): nothing to send.
+    const tries = turnsSent().length;
+    await processAssistantQueue(d);
+    expect(turnsSent()).toHaveLength(tries);
+
+    responses = [json(answer())];
+    expect(await restoreTurn(d, was)).toBe(true);
+    await processAssistantQueue(d);
+    expect(turnsSent()).toHaveLength(tries + 1);
+    const form = turnsSent().at(-1)!.body!;
+    expect(form.get('requestId')).toBe(before.requestId);
+    expect(form.get('audio')).toBeInstanceOf(File);
+    expect((await d.assistantTurns.get(id))!.status).toBe('done');
+    expect(events.at(-1)!.late).toBe(true);
+
+    // A second "Rückgängig" does not send it again, and the server does not hear "discarded".
+    expect(await restoreTurn(d, was)).toBe(false);
+    const reports = sent.length;
+    await reportDiscarded(d, was);
+    expect(sent).toHaveLength(reports);
+    expect((await d.foodEntries.toArray()).filter((e) => !e.deleted)).toHaveLength(1);
+  });
+
+  it('a failed turn taken back is failed again and waits for "Wiederholen"', async () => {
+    const d = db();
+    responses = [json({ error: 'upstream_error' }, 502)];
+    const id = await recording(d);
+    await processAssistantQueue(d);
+    const before = (await d.assistantTurns.get(id))!;
+    expect(before.status).toBe('failed');
+    const was = (await discardTurn(d, id))!;
+    await restoreTurn(d, was);
+    await processAssistantQueue(d);
+    expect(await d.assistantTurns.get(id)).toEqual(before);
+    expect(turnsSent()).toHaveLength(1);
+  });
+
+  it('a turn the queue has taken is not discarded any more', async () => {
+    const d = db();
+    let answerNow!: () => void;
+    responses = [() => new Promise((resolve) => (answerNow = () => void json(answer())().then(resolve)))];
+    const id = await text(d, 'Banane');
+    await vi.waitFor(() => expect(turnsSent()).toHaveLength(1));
+    expect(await discardTurn(d, id)).toBeNull();
+    answerNow();
+    await processAssistantQueue(d);
+    expect((await d.assistantTurns.get(id))!.status).toBe('done');
   });
 });

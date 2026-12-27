@@ -11,6 +11,8 @@ import {
   quickEntryValues,
   type QuickEntryState,
 } from '@/features/foods/QuickEntryFields';
+import type { AssistantHint } from '@/features/assistant/hint';
+import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { errorMessage } from '@/lib/api';
 import { fmt0 } from '@/lib/format';
@@ -52,6 +54,9 @@ export function usePhotoFlow({
   // Photos waiting for "Analysieren" (preview), already compressed. Leaving the page drops them.
   const [shots, setShots] = useState<CapturedShot[]>([]);
   const nextShot = useRef(1);
+  // The X of a photo has "Rückgängig"; with the last one the preview goes, and its hint waits here for it.
+  const photoUndo = usePhotoUndo(shots.length >= MAX_ANALYSIS_PHOTOS);
+  const [leftHint, setLeftHint] = useState<AssistantHint | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [adding, setAdding] = useState(false);
   // "Eingeben": what was typed stays while the person looks at the camera again.
@@ -90,6 +95,7 @@ export function usePhotoFlow({
   /** Compresses taken or picked photos and adds them to the preview. */
   async function addShots(blobs: Blob[]) {
     setAdding(true);
+    setLeftHint(null);
     const added: CapturedShot[] = [];
     for (const blob of blobs) {
       try {
@@ -100,6 +106,24 @@ export function usePhotoFlow({
     }
     setAdding(false);
     setShots((s) => [...s, ...added].slice(0, MAX_ANALYSIS_PHOTOS));
+  }
+
+  /** The X of a photo; "Rückgängig" puts it back at its place (the ids count up). */
+  function removeShot(id: number, hint: AssistantHint) {
+    const shot = shots.find((s) => s.id === id);
+    if (!shot) return;
+    setShots((s) => s.filter((x) => x.id !== id));
+    setLeftHint(hint);
+    photoUndo.removed(() =>
+      setShots((s) => [...s.filter((x) => x.id !== id), shot].sort((a, b) => a.id - b.id)),
+    );
+  }
+
+  /** Back from the preview: its photos are dropped. */
+  function clearShots() {
+    photoUndo.dismiss();
+    setLeftHint(null);
+    setShots([]);
   }
 
   /**
@@ -165,6 +189,8 @@ export function usePhotoFlow({
    */
   async function follow(fromForm: boolean, enqueue: () => Promise<number>) {
     setAnalyzing(true);
+    // The analysis runs without the removed photos.
+    photoUndo.dismiss();
     let id: number;
     try {
       id = await enqueue();
@@ -222,8 +248,10 @@ export function usePhotoFlow({
     entry,
     setEntry,
     addShots,
-    removeShot: (id: number) => setShots((s) => s.filter((x) => x.id !== id)),
-    clearShots: () => setShots([]),
+    removeShot,
+    clearShots,
+    /** The hint of the preview when its last photo was removed. */
+    leftHint,
     analyze,
     describeMeal,
     logEntry: () => void run(logEntry),

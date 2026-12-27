@@ -34,7 +34,10 @@ export const stepsImportUrl = () => `${window.location.origin}/api/steps/import`
 /** Where HC Webhook on Android posts Health Connect's daily values. */
 export const stepsHealthConnectUrl = () => `${window.location.origin}/api/steps/health-connect`;
 
-/** The status last seen on this device (undefined while loading, null when never asked). */
+/**
+ * The status last seen on this device: undefined while loading, null when the server never answered, which is
+ * unknown and not "not configured".
+ */
 export function useStepsStatus(): StepsStatus | null | undefined {
   const db = useDb();
   return useLiveQuery(
@@ -43,12 +46,17 @@ export function useStepsStatus(): StepsStatus | null | undefined {
   );
 }
 
-/** Asks the server and remembers the answer; offline it keeps what it had. */
+/** Asks the server and remembers the answer; throws when there is none (before something that relies on it). */
+export async function fetchStepsStatus(db: UserDb): Promise<StepsStatus> {
+  const s = await stepsApi.status();
+  await db.kv.put({ key: STATUS_KEY, value: s });
+  return s;
+}
+
+/** Asks the server and remembers the answer; offline it keeps what it had (null: no answer). */
 export async function refreshStepsStatus(db: UserDb): Promise<StepsStatus | null> {
   try {
-    const s = await stepsApi.status();
-    await db.kv.put({ key: STATUS_KEY, value: s });
-    return s;
+    return await fetchStepsStatus(db);
   } catch {
     return null;
   }

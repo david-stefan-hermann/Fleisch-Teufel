@@ -640,8 +640,12 @@ async function restoreRun(toast: string) {
   fireEvent.click(partButtons()[0]!);
   await flush();
   await act(async () => fireEvent.click(button('Änderungen übernehmen')));
-  await flush();
-  const applied = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
+  // Until the save has landed: how long it takes depends on the machine.
+  let applied = true;
+  for (let i = 0; applied && i < 40; i++) {
+    await flush();
+    applied = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
+  }
   return {
     before,
     icon: item.icon === lucideOf(<IconRestore />),

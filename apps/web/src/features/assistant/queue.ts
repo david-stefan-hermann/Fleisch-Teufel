@@ -430,16 +430,44 @@ export async function undoTurn(db: UserDb, localId: number): Promise<boolean> {
   return true;
 }
 
-/** "Verwerfen" of a waiting turn (history): it is never sent. */
-export async function discardTurn(db: UserDb, localId: number): Promise<void> {
-  const turn = await db.transaction('rw', db.assistantTurns, async () => {
+/**
+ * "Verwerfen" of a waiting or failed turn (history): it is never sent and its recording leaves the device. Returns
+ * the turn as it was, which is all `restoreTurn` needs; null when there was nothing to discard (a second tap, or the
+ * queue has taken it meanwhile). The server hears of it from `reportDiscarded`, once it can no longer be undone.
+ */
+export async function discardTurn(db: UserDb, localId: number): Promise<AssistantTurn | null> {
+  return db.transaction('rw', db.assistantTurns, async () => {
     const t = await db.assistantTurns.get(localId);
     if (!t || (t.status !== 'waiting' && t.status !== 'failed')) return null;
     await db.assistantTurns.update(localId, { status: 'discarded', audio: undefined, audioType: undefined });
     return t;
   });
-  if (!turn) return;
-  reportOutcome(turn.requestId, 'discarded');
+}
+
+/** Tells the server that a turn was discarded, unless it was brought back. */
+export async function reportDiscarded(db: UserDb, was: AssistantTurn): Promise<void> {
+  if ((await db.assistantTurns.get(was.localId!))?.status === 'discarded')
+    reportOutcome(was.requestId, 'discarded');
+}
+
+/**
+ * "Rückgängig" of "Verwerfen": the turn as `discardTurn` returned it, with its recording and its key. A waiting one is
+ * sent as before, late like everything sent after it was spoken; a failed one waits for "Wiederholen" again.
+ */
+export async function restoreTurn(db: UserDb, was: AssistantTurn): Promise<boolean> {
+  // Only a discarded one: a second call must not send again what was sent meanwhile.
+  const restored = await db.transaction('rw', db.assistantTurns, async () => {
+    if ((await db.assistantTurns.get(was.localId!))?.status !== 'discarded') return false;
+    await db.assistantTurns.update(was.localId!, {
+      status: was.status,
+      audio: was.audio,
+      audioType: was.audioType,
+      ...(was.status === 'waiting' && { late: true }),
+    });
+    return true;
+  });
+  if (restored && was.status === 'waiting') void processAssistantQueue(db);
+  return restored;
 }
 
 /** "Wiederholen" of a failed turn: same key, so the server answers a finished one for free. */

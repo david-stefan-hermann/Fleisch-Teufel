@@ -1273,7 +1273,10 @@ test('steps from Apple Health: access, import by the shortcut, typed kcal stay, 
   await expect(page.getByRole('heading', { name: /^Training/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Schritte abrufen' })).toHaveCount(0);
 
-  // Mehr → Schritte: the access is shown once, with the address to send to.
+  // Mehr → Schritte: the access is shown once, with the address to send to. The row on /more says "Nicht
+  // eingerichtet" only once the server said so.
+  await page.goto('/settings/steps');
+  await expect(page.getByText('nicht eingerichtet', { exact: true })).toBeVisible();
   await page.goto('/more');
   await expect(page.getByRole('link', { name: /Schritte.*Nicht eingerichtet/ })).toBeVisible();
   await page.getByRole('link', { name: /^Schritte/ }).click();

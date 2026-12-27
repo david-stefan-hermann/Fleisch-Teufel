@@ -468,7 +468,7 @@ function WeightDialog({
             onClick={() =>
               void run(async () => {
                 await saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg: round(value!, 2) });
-                notify.success(`${fmt2(value!)} kg eingetragen`);
+                notify.success(entry ? 'Änderungen übernommen' : `${fmt2(value!)} kg eingetragen`);
                 onOpenChange(false);
               })
             }

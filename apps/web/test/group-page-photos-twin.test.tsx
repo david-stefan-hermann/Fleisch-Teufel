@@ -36,12 +36,13 @@ vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn(), location: { state: {} } } }),
   useBlocker: () => blocker,
 }));
+const toasts = vi.hoisted(() => ({ undo: [] as { text: string; back: () => void; open: boolean }[] }));
 vi.mock('@/lib/notify', () => ({
   notify: Object.assign(() => 0, {
     success: () => 0,
     error: () => 0,
-    undo: () => 0,
-    dismiss: () => 0,
+    undo: (text: string, back: () => void) => toasts.undo.push({ text, back, open: true }) - 1,
+    dismiss: (id: number) => void (toasts.undo[id]!.open = false),
   }),
   notifyCopied: () => 0,
   ACTION_MS: 10_000,
@@ -173,6 +174,7 @@ const training: Side = {
 beforeEach(() => {
   blocker.status = 'idle';
   blocker.proceed.mockClear();
+  toasts.undo.length = 0;
   let n = 0;
   // jsdom has no object URLs.
   URL.createObjectURL = vi.fn(() => `blob:test/${++n}`);
@@ -318,6 +320,96 @@ describe('the photo area of a logged meal group and a logged training package', 
       saved: 'p0',
       photos: 1,
     });
+  });
+
+  it('"Rückgängig" puts a stored and a new photo back at their places, with their bytes', async () => {
+    const seen = await both(async (side) => {
+      toasts.undo.length = 0;
+      await open(side);
+      const start = area(side);
+      const undo = async (i: number) => {
+        await act(async () => toasts.undo[i]!.back());
+        await settle();
+      };
+      // The stored one alone: the page is unchanged again.
+      await click('Foto 1 entfernen');
+      const without = area(side);
+      await undo(0);
+      const stored = area(side);
+      // Two new ones; the first of them and the stored one go and come back the other way round.
+      for (let i = 0; i < 2; i++) {
+        await click(ADD);
+        await click('Hinzufügen (1 Foto)');
+      }
+      const before = await readDraftPhotos(db, side.photosKey());
+      await click('Foto 2 entfernen');
+      await click('Foto 1 entfernen');
+      const one = area(side);
+      await undo(1);
+      await undo(2);
+      const back = await readDraftPhotos(db, side.photosKey());
+      return {
+        start,
+        without: [without.buttons, without.canSave],
+        stored,
+        one: one.neu,
+        all: area(side),
+        same: back.map((p) => p.at).join() === before.map((p) => p.at).join(),
+        bytes: back.map((p) => [p.bytes.byteLength, p.type]),
+        texts: toasts.undo.map((t) => t.text),
+      };
+    });
+    expect(seen).toMatchObject({
+      without: [[ADD], true],
+      one: 1,
+      all: { neu: 2, canSave: true },
+      same: true,
+      bytes: [
+        [1, 'image/jpeg'],
+        [1, 'image/jpeg'],
+      ],
+      texts: ['Foto entfernt', 'Foto entfernt', 'Foto entfernt'],
+    });
+    expect(seen.stored).toEqual(seen.start);
+  });
+
+  it('saving, discarding and leaving close the undo: no draft comes back', async () => {
+    await both(async (side) => {
+      const ends: unknown[] = [];
+      for (const end of ['save', 'discard', 'leave'] as const) {
+        toasts.undo.length = 0;
+        const view = await open(side);
+        await click(ADD);
+        await click('Hinzufügen (1 Foto)');
+        await click(ADD);
+        await click('Hinzufügen (1 Foto)');
+        await click('Foto 2 entfernen');
+        await click('Foto 1 entfernen');
+        if (end === 'save') fireEvent.click(footer());
+        if (end === 'discard') {
+          blocker.status = 'blocked';
+          view.rerender(<side.Page />);
+          const dialog = await screen.findByRole('dialog');
+          fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen' }));
+          blocker.status = 'idle';
+        }
+        await settle();
+        if (end === 'leave') view.unmount();
+        const kept = JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]));
+        for (const t of toasts.undo) await act(async () => t.back());
+        await settle();
+        expect(JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]))).toBe(kept);
+        ends.push([end, toasts.undo.map((t) => t.open), end === 'leave' || kept]);
+        view.unmount();
+      }
+      return ends;
+    }).then((ends) =>
+      expect(ends).toEqual([
+        ['save', [false, false], '[null,null]'],
+        ['discard', [false, false], '[null,null]'],
+        ['leave', [false, false], true],
+      ]),
+    );
   });
 
   it('discarding leaves nothing behind', async () => {

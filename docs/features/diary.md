@@ -163,7 +163,9 @@ meal, except through its save item.
   standing in becomes the first own one then). Every shown photo has the X, the standing in one too
   (`removedPhotoIds` in the draft, dropped from every entry on saving); with none left the entries keep
   `photoIds: []`, so the saved meal's photo never comes back, and the editor shows the dashed "Foto aufnehmen oder
-  wählen". The saved meal keeps its photo. Saving a group of a saved meal that has no list of its own writes what it
+  wählen". The X says "Foto entfernt" with "Rückgängig" (`usePhotoUndo`, `hooks/usePhotoUndo.ts`, on every page whose
+  photos wait in a draft): a stored photo leaves `removedPhotoIds`, a new one gets its bytes back at its old place; saving,
+  deleting, discarding, leaving, an analysis and a fifth photo close the toast. The saved meal keeps its photo. Saving a group of a saved meal that has no list of its own writes what it
   shows as its own. "Als Meal speichern" gives a new meal the first photo the group shows.
 - The analysis is always the first item of the ⋯ (`test/group-analyse.test.tsx`): a group with photos (its own or one standing in: what the page shows is what is sent) has "Neu
   analysieren" with all of them (dialog with an optional hint, one more Claude call, online only); a group without
