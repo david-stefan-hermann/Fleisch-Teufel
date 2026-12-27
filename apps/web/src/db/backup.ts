@@ -7,7 +7,7 @@
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
-import { requiredId, SYNC_SCHEMAS, SYNC_TABLES, type AnySyncRecord, type SyncTable } from '@ft/shared';
+import { requiredId, SYNC_SCHEMAS, SYNC_TABLES, type AnySyncRecord } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { importRecord } from './write';
 
@@ -44,25 +44,36 @@ export function parseBackup(text: string): Backup {
   return data as Backup;
 }
 
+/**
+ * Records written in one transaction. Every commit makes the live queries of the open page read again, so a
+ * transaction per record gets slower with every record; one for a whole table would hold up the sync too long.
+ */
+const RESTORE_CHUNK = 500;
+
 export async function restoreBackup(db: UserDb, backup: Backup): Promise<RestoreResult> {
   const result: RestoreResult = { restored: 0, unchanged: 0, invalid: {} };
   for (const table of SYNC_TABLES) {
     const rows = backup[table];
     if (!Array.isArray(rows)) continue;
+    const valid: AnySyncRecord[] = [];
     for (const raw of rows) {
       const parsed = SYNC_SCHEMAS[table].safeParse(raw);
       const expected = parsed.success ? requiredId(table, raw as Record<string, unknown>) : null;
-      if (!parsed.success || (expected !== null && parsed.data.id !== expected)) {
+      if (!parsed.success || (expected !== null && parsed.data.id !== expected))
         result.invalid[table] = (result.invalid[table] ?? 0) + 1;
-        continue;
-      }
       // As written in the backup: fields of a newer app version stay (Zod would strip them).
-      const rec = raw as AnySyncRecord;
-      if (rec.deleted || !(await importRecord(db, table as SyncTable, rec as never))) {
-        result.unchanged++;
-        continue;
-      }
-      result.restored++;
+      else if ((raw as AnySyncRecord).deleted) result.unchanged++;
+      else valid.push(raw as AnySyncRecord);
+    }
+    for (let i = 0; i < valid.length; i += RESTORE_CHUNK) {
+      const chunk = valid.slice(i, i + RESTORE_CHUNK);
+      const restored = await db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
+        let n = 0;
+        for (const rec of chunk) if (await importRecord(db, table, rec as never)) n++;
+        return n;
+      });
+      result.restored += restored;
+      result.unchanged += chunk.length - restored;
     }
   }
   return result;

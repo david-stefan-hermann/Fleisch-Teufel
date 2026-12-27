@@ -1,4 +1,5 @@
 import {
+  addDays,
   dayId,
   dailyRows,
   eatenAtOf,
@@ -1811,6 +1812,29 @@ describe('JSON backup', () => {
     expect(await b.dayNotes.get(n.id)).toMatchObject({ note: 'neu' });
     expect(await b.outbox.count()).toBe(2);
     expect(() => parseBackup('{"app":"other"}')).toThrow();
+  });
+
+  it('writes many records in few transactions, so the live queries of the page do not run once per record', async () => {
+    const b = db();
+    // Dexie binds `transaction` when it opens, so the spy comes first.
+    const opened = vi.spyOn(IDBDatabase.prototype, 'transaction');
+    await b.open();
+    const weightEntries = Array.from({ length: 1200 }, (_, i) => {
+      const date = addDays('2020-01-01', i);
+      return { id: dayId.weight(date), updatedAt: 1, deleted: false, date, kg: 80 };
+    });
+    opened.mockClear();
+    const r = await restoreBackup(b, {
+      app: 'fleisch-teufel',
+      exportedAt: '',
+      version: 'test',
+      weightEntries,
+    });
+    const transactions = opened.mock.calls.length;
+    opened.mockRestore();
+    expect(transactions).toBe(3);
+    expect(r).toEqual({ restored: 1200, unchanged: 0, invalid: {} });
+    expect(await b.outbox.count()).toBe(1200);
   });
 });
 

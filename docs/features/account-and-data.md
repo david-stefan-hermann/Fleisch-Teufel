@@ -13,7 +13,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 - A server restore is detected by the sync epoch ([`../sync.md`](../sync.md), "Epoche"): devices re-upload everything
   by themselves, without a dialog.
 - JSON backup restore (`db/backup.ts`): syncs first, then `importRecord` keeps each record's `updatedAt`, so LWW
-  against device and server brings back only what is missing.
+  against device and server brings back only what is missing. It writes `RESTORE_CHUNK` (500) records per
+  transaction, never one each: every commit makes the live queries of the open page read again.
 - The device error log (`lib/errorLog.ts`, `localStorage`): unhandled errors and rejections; call
   `recordError(e, source)` for anything worth keeping. "Protokoll leeren" with undo (`restoreErrorLog`).
 
