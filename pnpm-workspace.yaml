@@ -7,3 +7,10 @@ allowBuilds:
   esbuild: true
   embedded-postgres: true
   '@embedded-postgres/linux-x64': true
+# Security fixes the parent packages do not allow by their own ranges. Drop an entry once its parent takes the fixed
+# version by itself (`pnpm audit` stays clean without it).
+overrides:
+  'exceljs>unzipper': 0.12.5
+  'exceljs>uuid': 11.1.1
+  'workbox-build>glob': 14.0.8
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
