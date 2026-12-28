@@ -6,23 +6,24 @@ import {
   type ExerciseEntry,
   type ISODate,
 } from '@ft/shared';
-import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { useParams } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { DiscardDialog } from '@/components/DiscardDialog';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
-import { TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
+import { ownKcalChanged, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { useToday } from '@/hooks/data';
+import { useEntryForm } from '@/hooks/useEntryForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, fmtDayLong, fmtRelativeDay, NO_VALUE } from '@/lib/format';
-import { goBackOr } from '@/lib/history';
 import { fmtReceived, useStepsRefreshAvailable, useStepsStatus } from '@/lib/steps';
 import { StepsRefreshButton } from './StepsRefreshButton';
 
@@ -45,30 +46,27 @@ export function StepsPage() {
 
 function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const db = useDb();
-  const navigate = useNavigate();
-  const router = useRouter();
   const today = useToday();
   const status = useStepsStatus();
   const canFetch = useStepsRefreshAvailable();
-  const [own, setOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
+  const [startOwn] = useState<number | null>(isAutoTrainingKcal(entry) ? null : entry.kcal);
+  const [own, setOwn] = useState(startOwn);
   const { busy, run, active } = useSubmitting();
 
   const computed = trainingKcal(STEPS_MET, entry.weightKg, entry.minutes);
   const kcal = own ?? computed;
-  const changed = validOwnKcal(own) && Math.round(kcal) !== entry.kcal;
+  const changed = ownKcalChanged(own, startOwn, computed);
+  const valid = validOwnKcal(own);
   const relative = fmtRelativeDay(entry.date, today);
   const long = fmtDayLong(entry.date);
-
-  const leave = () =>
-    goBackOr(
-      router.history,
-      1,
-      () => void navigate({ to: '/', search: { date: entry.date }, replace: true }),
-    );
 
   async function save() {
     await patchRecord(db, 'exerciseEntries', entry.id, { kcal: Math.round(kcal) });
     notify.success(`Schritte: ${fmt0(kcal)} kcal`);
+  }
+  const { leave, discard } = useEntryForm({ dirty: changed, date: entry.date, save });
+  async function saveAndClose() {
+    await save();
     leave();
   }
 
@@ -98,9 +96,9 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
       footer={
         <Button
           size="lg"
-          disabled={!changed || busy}
+          disabled={!changed || !valid || busy}
           busy={active === 'save'}
-          onClick={() => void run(save, 'save')}
+          onClick={() => void run(saveAndClose, 'save')}
         >
           Änderungen übernehmen
         </Button>
@@ -141,6 +139,7 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
           />
         </SectionBody>
       </Section>
+      <DiscardDialog {...discard} name="die Schritte" canSave={valid} />
     </Page>
   );
 }

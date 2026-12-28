@@ -44,5 +44,5 @@ action; `onConfirm` returning `false` keeps it open to ask again)
 
 ### Unsaved changes
 
-`DiscardDialog` (through `useBlocker` or `useSettingsForm`; `apply` says "Übernehmen", `canSave={false}` while the
-form holds a refused value)
+`DiscardDialog` (through `useBlocker`, `useSettingsForm` or, on the page of one diary entry, `useEntryForm`; `apply` says
+"Übernehmen", `canSave={false}` while the form holds a refused value)

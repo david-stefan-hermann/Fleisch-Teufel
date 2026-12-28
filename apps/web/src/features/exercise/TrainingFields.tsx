@@ -220,6 +220,13 @@ export const validOwnKcal = (own: number | null) =>
   own === null || (Number.isFinite(own) && own >= 0 && own <= MAX_TRAINING_KCAL);
 
 /**
+ * Whether the kcal of a stored training were changed: another typed number, an emptied field, or the computed
+ * value taken instead of a typed one. A number typed back to what the page opened with is no change.
+ */
+export const ownKcalChanged = (own: number | null, start: number | null, computed: number) =>
+  own !== start && Math.round(own ?? computed) !== Math.round(start ?? computed);
+
+/**
  * The kcal of a training: the computed value (with the formula below) until a number is typed (a
  * watch's value). A typed value stays when the duration changes. Without `onOwnChange` (the editor of
  * a saved training) the value is only shown. `marks` are short states next to the label
