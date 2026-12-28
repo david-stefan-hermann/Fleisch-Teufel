@@ -54,6 +54,8 @@ const REFUSED: [string, string, RegExp][] = [
     jsx('<Section title={<span className="flex min-h-11 items-center">Training</span>}>x</Section>'),
     /Section draws its title column/,
   ],
+  ['drop shadow', jsx('<div className="drop-shadow-md" />'), /shadow-card/],
+  ['bare drop shadow', jsx('<div className="drop-shadow" />'), /shadow-card/],
   ['framed box', jsx('<div className="rounded-md border p-4">x</div>'), /Section \(a card\), Callout/],
   ['overlay', jsx('<div className="fixed inset-0 bg-background/80">x</div>'), /FullscreenOverlay/],
   ['palette colour', jsx('<div className="bg-red-500">x</div>'), /tokens/],
@@ -203,6 +205,16 @@ describe('one group row', () => {
     }
     expect(await refused('diaryRowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
     expect(await refused('rowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
+  });
+});
+
+describe('lint messages name building blocks that exist', () => {
+  it('the hand-built row points at GroupRow and GroupPart', async () => {
+    const found = await errors(jsx('<ul><li className="flex gap-3">x</li></ul>'));
+    const message = found.find((m) => /ItemRow in an ItemList/.test(m));
+    expect(message).toMatch(/GroupRow/);
+    expect(message).toMatch(/GroupPart/);
+    expect(message).not.toMatch(/SubRow/);
   });
 });
 

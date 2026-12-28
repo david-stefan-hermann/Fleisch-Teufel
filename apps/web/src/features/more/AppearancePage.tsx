@@ -232,7 +232,7 @@ export function AppearancePage() {
                       width={44}
                       height={44}
                       alt=""
-                      className={n > 0 ? '-ml-4 drop-shadow-md' : 'drop-shadow-sm'}
+                      className={n > 0 ? '-ml-4' : undefined}
                     />
                   ))}
                 </span>
