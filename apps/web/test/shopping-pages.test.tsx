@@ -382,6 +382,16 @@ describe('selecting', () => {
 
   const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
+  it('is not offered for a list without entries, as on the other pages', async () => {
+    await deleteShoppingEntries(db, await Promise.all(['Brot', 'Milch', 'Eier'].map(idOf)));
+    await open();
+    await screen.findByText('Noch keine Einträge');
+    const menu = await openMenu(document.body, 'Aktionen für die Liste');
+    expect(within(menu).getByText('Liste löschen')).toBeTruthy();
+    expect(within(menu).queryByText('Auswählen')).toBeNull();
+    await closeMenu();
+  });
+
   it('a group that was closed when it was emptied stands open when it is made again', async () => {
     const { id } = await group('Kühlregal', ['Milch']);
     await open();
