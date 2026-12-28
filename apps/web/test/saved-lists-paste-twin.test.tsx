@@ -10,6 +10,7 @@ import {
 } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
+import { foodDrafts } from '@/db/foodDraft';
 import { readMealDraft } from '@/db/mealDraft';
 import { readTrainingDraft } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
@@ -33,8 +34,8 @@ import { renameTo, shownName } from './rename';
  * same name; nothing is stored until "Speichern" (which is ready at once), and leaving the untouched copy
  * leaves nothing behind and asks nothing.
  *
- * Left different, with the reason: the own food editor is no device draft but a form behind
- * `/custom-food/new?copy=<id>` (the way of "Werte korrigieren"), so a paste there writes no `kv` draft.
+ * Left different, with the reason: the own food's paste goes through `/custom-food/new?copy=<id>` (the way of
+ * "Werte korrigieren"), which starts the draft and goes on to it; the other two start theirs on the list.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -250,13 +251,27 @@ describe('the paste of the three lists under "Mehr"', () => {
     cleanup();
     route.params = { id: 'new' };
     route.search = { copy: off.id };
-    render(<CustomFoodPage />);
+    await openStarted();
     expect(await shownName(LIVE)).toBe('Skyr Natur');
     // A product's barcode comes along, as with "Werte korrigieren".
     expect((screen.getByLabelText('Barcode (optional)') as HTMLInputElement).value).toBe('4001234567890');
     expect(screen.getByText('Kopie von „Skyr Natur“')).toBeTruthy();
   });
 });
+
+/** `/custom-food/new` starts the draft and goes on to it in place: opens it, as the router would. */
+async function openStarted(): Promise<string> {
+  route.navigate.length = 0;
+  render(<CustomFoodPage />);
+  await waitFor(() => expect(route.navigate).toHaveLength(1), LIVE);
+  const to = route.navigate[0] as { params: { id: string }; search: object; replace: boolean };
+  expect(to.replace).toBe(true);
+  cleanup();
+  route.params = to.params;
+  route.search = { ...to.search };
+  render(<CustomFoodPage />);
+  return to.params.id;
+}
 
 describe('a tap opens the "new" editor prefilled; nothing is stored until "Speichern"', () => {
   /** Taps the list's paste icon and opens the page it navigated to, as the router would. */
@@ -278,7 +293,8 @@ describe('a tap opens the "new" editor prefilled; nothing is stored until "Speic
       '/trainings/$templateId': TrainingEditorPage,
       '/custom-food/$id': CustomFoodPage,
     }[to.to]!;
-    render(<Editor />);
+    if (kind === 'food') to.params = { id: await openStarted() };
+    else render(<Editor />);
     return to;
   }
   const counts = async () => ({
@@ -315,6 +331,8 @@ describe('a tap opens the "new" editor prefilled; nothing is stored until "Speic
         await waitFor(() => expect(readMealDraft(sessionDb, to.params.mealId!)).resolves.toBeNull());
       if (kind === 'training')
         await waitFor(() => expect(readTrainingDraft(sessionDb, to.params.templateId!)).resolves.toBeNull());
+      if (kind === 'food')
+        await waitFor(() => expect(foodDrafts.read(sessionDb, to.params.id!)).resolves.toBeNull());
       expect(await counts()).toEqual(before);
     },
   );

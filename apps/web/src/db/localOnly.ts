@@ -12,7 +12,7 @@ export interface LocalOnly {
   photos: number;
   /** Photo analyses not logged yet (waiting, running, failed or waiting for the review). */
   analyses: number;
-  /** Unsaved meal, diary group, training and training package editors; what waits in the field of a shopping list. */
+  /** Unsaved meal, own food, diary group, training and training package editors; what waits in the field of a shopping list. */
   drafts: number;
   /** Utterances to the assistant not sent yet (waiting for a connection, or failed). */
   utterances: number;
@@ -22,6 +22,7 @@ const DRAFT_PREFIXES = [
   'mealDraft:',
   'groupDraft:',
   'trainingDraft:',
+  'foodDraft:',
   'trainingGroupDraft:',
   'shoppingDraft:',
 ];

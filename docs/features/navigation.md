@@ -37,7 +37,7 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
 - Deleting goes back past the page that opened the editor when `from` says so.
 - The food page stashes its unsaved form (on `/entry` also the picked meal) for the way there and back
   (`features/foods/foodLogDraft.ts`, keyed by the history entry).
-- "Speichern und eintragen" still replaces the editor with the new food's page.
+- "Speichern und eintragen" (with `into`: "Speichern und hinzufügen") replaces the editor with the new food's page.
 
 ## Unsaved changes
 
