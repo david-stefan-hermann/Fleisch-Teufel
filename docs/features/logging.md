@@ -44,7 +44,7 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `/quick-add` of a part of a group (a group moves only as a whole: by dragging its row or on its page).
 - Every footer button that logs reads exactly "Eintragen" (camera form, food page, "Meal eintragen", the review,
   "Training eintragen", the sport page): no kcal, no meal name. Every footer that adds to a meal, a diary group, an
-  analysis or a training (`into`) reads exactly "Hinzufügen". "Speichern und eintragen" (a new own food) and the edit
+  analysis or a training (`into`) reads exactly "Hinzufügen". "Speichern und eintragen" (a new own food; with `into` "Speichern und hinzufügen") and the edit
   footers ("Änderungen übernehmen") stay as they are. `test/log-target-twin.test.tsx` holds them.
 - Under the camera sit two buttons, "Eingeben" and "Suchen" (`/add`, pushed).
 - "Offene Analysen (N)" below the buttons is collapsible (closed by default, `ft:photo:queueOpen`,

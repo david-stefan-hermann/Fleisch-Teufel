@@ -87,7 +87,7 @@ test.describe('food lists copy and pin by swiping', () => {
     await rename(page, 'Omas Apfelkuchen');
     await page.getByLabel('Kalorien', { exact: true }).fill('285');
     await page.getByRole('button', { name: /^Speichern/ }).click();
-    await expect(page).not.toHaveURL(/\/custom-food\/new/);
+    await expect(page).toHaveURL(/\/custom-foods$/);
     await page.goto('/custom-foods');
     const cake = rowOf(main, 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, cake, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);

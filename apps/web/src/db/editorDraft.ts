@@ -1,6 +1,6 @@
 /**
  * The device draft of an editor of a saved thing (saved meal, `mealDraft.ts`; saved training,
- * `trainingDraft.ts`): one store for every kind. Nothing is written to the synced record until "Speichern";
+ * `trainingDraft.ts`; own food, `foodDraft.ts`): one store for every kind. Nothing is written to the synced record until "Speichern";
  * the draft lives on this device in `kv`, so it survives the way through a search and back, and a reload.
  *
  * A draft lies in a slot: `<name>:<slot>` in `kv`. `slotOf` reads the slot from the draft itself. For the
