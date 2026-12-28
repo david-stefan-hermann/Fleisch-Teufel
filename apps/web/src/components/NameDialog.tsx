@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { TextField } from '@/components/Field';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -9,8 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { isComposingKey } from '@/lib/keys';
 
@@ -25,6 +24,11 @@ export interface NameDialogProps {
   defaultName: string;
   maxLength?: number;
   placeholder?: string;
+  /**
+   * Asked with the trimmed name before `onConfirm`; a message refuses the name: it stands under the field,
+   * the dialog stays open with the name (typing clears the message) and `onConfirm` is not called.
+   */
+  refusal?: (name: string) => string | null;
   /** Called with the trimmed name; the dialog closes once it resolves. */
   onConfirm: (name: string) => Promise<void> | void;
 }
@@ -42,6 +46,7 @@ export function NameField({
   placeholder,
   autoFocus = true,
   label = 'Name',
+  error,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -50,30 +55,27 @@ export function NameField({
   placeholder?: string;
   autoFocus?: boolean;
   label?: string;
+  /** Why the name is refused, under the field. */
+  error?: string | null;
 }) {
-  const id = useId();
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        value={value}
-        maxLength={maxLength}
-        autoFocus={autoFocus}
-        autoComplete="off"
-        enterKeyHint="done"
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
-            if (isComposingKey(e)) return;
-            onEnter();
-          }
-        }}
-      />
-    </div>
+    <TextField
+      label={label}
+      value={value}
+      error={error}
+      maxLength={maxLength}
+      autoFocus={autoFocus}
+      placeholder={placeholder}
+      onChange={onChange}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
+          if (isComposingKey(e)) return;
+          onEnter();
+        }
+      }}
+    />
   );
 }
 
@@ -111,15 +113,19 @@ function NameForm({
   defaultName,
   maxLength = 120,
   placeholder,
+  refusal,
   onConfirm,
   onClose,
 }: Omit<NameDialogProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
   const [name, setName] = useState(defaultName);
+  const [error, setError] = useState<string | null>(null);
   const { busy, run } = useSubmitting();
   const valid = name.trim().length > 0;
   // A failure stays open with the typed name (useSubmitting toasts it), so nothing is lost.
   const confirm = () => {
     if (!valid) return;
+    const message = refusal?.(name.trim());
+    if (message) return setError(message);
     void run(async () => {
       await onConfirm(name.trim());
       onClose();
@@ -134,7 +140,11 @@ function NameForm({
       <DialogBody>
         <NameField
           value={name}
-          onChange={setName}
+          error={error}
+          onChange={(value) => {
+            setName(value);
+            setError(null);
+          }}
           onEnter={confirm}
           maxLength={maxLength}
           placeholder={placeholder}

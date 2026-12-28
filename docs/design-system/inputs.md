@@ -252,7 +252,9 @@ sets its own `autoComplete` (`username`, `current-password`, `new-password`, `em
 
 ### A name asked in a dialog
 
-`NameDialog`; inside another dialog `NameField` (same file). Saving for reuse asks only the name through
+`NameDialog`; inside another dialog `NameField` (same file). A name that is refused (a full list) stands under the
+field through `refusal`: the dialog stays open with the name and nothing is saved, as on the pages of
+`EditableNamesPage`; never a toast after the dialog closed. Saving for reuse asks only the name through
 `NameDialog` (title and button "Meal speichern" / "Training speichern", no sentence; the `save` item of `HeadMenu`)
 
 **Never:** a copied name input
