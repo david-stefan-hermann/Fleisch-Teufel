@@ -373,6 +373,44 @@ describe('the save icon of the two group pages: one rule (plan D3)', () => {
   }, 20_000);
 });
 
+describe('updating the saved meal from a logged portion', () => {
+  it('asks before it changes the total amount, with the old and the new one', async () => {
+    const { ei, sosse } = await seedGroup();
+    await pinCreating(db, groupPin(await groupEntries(db, 'g1', DAY), undefined, 'Rührei') as PinSource);
+    const mealId = (await db.foodEntries.get(ei.id))!.mealId!;
+    const grams = async () => (await db.meals.get(mealId))!.items.map((i) => i.grams);
+    await patchRecord(db, 'foodEntries', ei.id, { grams: 50, quantity: 0.5 });
+    await patchRecord(db, 'foodEntries', sosse.id, { grams: 30, quantity: 0.3 });
+    render(<DiaryGroupPage />);
+    await saveReads('„Rührei“ aktualisieren');
+    await tapItem('„Rührei“ aktualisieren');
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading').textContent).toBe('„Rührei“ aktualisieren?');
+    expect(dialog.textContent!.replace(/\u00a0/g, ' ')).toContain(
+      'Die Gesamtmenge ändert sich von 200 g auf 80 g.',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await grams()).toEqual([100, 100]);
+    await tapItem('„Rührei“ aktualisieren');
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Aktualisieren' }));
+    await waitFor(async () => expect(await grams()).toEqual([50, 30]));
+  });
+
+  it('a small change acts at once', async () => {
+    const { ei } = await seedGroup();
+    await pinCreating(db, groupPin(await groupEntries(db, 'g1', DAY), undefined, 'Rührei') as PinSource);
+    const mealId = (await db.foodEntries.get(ei.id))!.mealId!;
+    await patchRecord(db, 'foodEntries', ei.id, { grams: 120, quantity: 1.2 });
+    render(<DiaryGroupPage />);
+    await saveReads('„Rührei“ aktualisieren');
+    await tapItem('„Rührei“ aktualisieren');
+    await waitFor(async () => expect((await db.meals.get(mealId))!.items[0]!.grams).toBe(120));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 /** The visible remove buttons of the parts (ingredient cards, activity rows), not the photos'. */
 const partButtons = () =>
   within(screen.getByRole('main'))

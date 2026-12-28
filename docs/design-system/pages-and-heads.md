@@ -154,11 +154,13 @@ be taken back. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `Head
 The `HeadMenu` item `save` (`IconSaveForReuse`) "Als Meal speichern" / "Als Training speichern" in the ⋯ of a page
 whose thing is not saved yet; when it came from a live saved meal or training and differs from it now two items:
 `IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo: the
-saved thing has none) and "Als neues Meal speichern" / "Als neues Training speichern" asks the name (`NameDialog`);
+saved thing has none; only an update that changes the total amount of a meal by more than 15 % asks first,
+`ConfirmDialog`) and "Als neues Meal speichern" / "Als neues Training speichern" asks the name (`NameDialog`);
 one rule for every place (`SaveRule`, `saveItems` in `components/HeadMenu.tsx`), the diary card menus included;
 when it equals that meal or training (same parts in the same order, amounts in one proportion within 1 % or 0.5 g;
 activities with the same minutes, intensity and note: `itemsMatchSaved`, `activitiesMatchSaved` in
-`db/groupDraft.ts`, `db/trainingGroupDraft.ts`) nothing is offered. No colour of its own (diary group page, package
+`db/groupDraft.ts`, `db/trainingGroupDraft.ts`) and no photo was added to the logged thing (`addedPhotoId`) nothing
+is offered. No colour of its own (diary group page, package
 page, AI review, sport page, which reads the template of its entry; `test/save-offer.test.tsx`,
 `test/save-offer-twin.test.tsx`, `test/group-pages-pins.test.tsx`); never on a page that logs or edits a saved
 thing ("Meal eintragen", "Training eintragen", the editors: "Bearbeiten" or "Speichern" changes it). "Als

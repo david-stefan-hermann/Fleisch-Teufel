@@ -1956,7 +1956,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     expect(await readGroupDraft(d, groupId)).toBeNull();
   });
 
-  it('updates the meal the group came from, keeps its photo and cooked weight', async () => {
+  it('updates the meal the group came from; without an added photo it keeps its own', async () => {
     const d = db();
     const items = [food('Reis', 130), food('Huhn', 110)];
     await saveRecord(d, 'meals', { id: 'm1', name: 'Bowl', items, photoId: 'p1', cookedGrams: 500 });
@@ -1974,6 +1974,67 @@ describe('diary group editor: "Als Meal speichern"', () => {
       ['Reis', 'm1', null],
       ['Mais', 'm1', null],
     ]);
+  });
+
+  /** "Bowl" (100 g each, 500 g cooked, photo `p1`) logged with `factor`, a photo waiting in the editor. */
+  async function bowlWithNewPhoto(factor: number) {
+    const d = db();
+    const items = [food('Reis', 130), food('Huhn', 110)];
+    await saveRecord(d, 'meals', { id: 'm1', name: 'Bowl', items, photoId: 'p1', cookedGrams: 500 });
+    await logItems(d, items, { date: DATE, meal: 1 }, { mealId: 'm1' });
+    const groupId = (await d.foodEntries.toCollection().first())!.groupId!;
+    let entries = await groupEntries(d, groupId, DATE);
+    for (const e of entries) await patchRecord(d, 'foodEntries', e.id, { ...rescaleItem(e, 100 * factor) });
+    entries = await groupEntries(d, groupId, DATE);
+    await addDraftPhotos(d, groupDraftPhotosKey(groupId), [new Blob(['n'], { type: 'image/jpeg' })]);
+    return { d, items, groupId, draft: draftFromEntries(entries, 'Bowl') };
+  }
+
+  it('an added photo replaces the one of the meal; a half portion never writes amounts', async () => {
+    const { d, items, groupId, draft } = await bowlWithNewPhoto(0.5);
+    // Renamed on another device meanwhile: only the photo is written.
+    await patchRecord(d, 'meals', 'm1', { name: 'Schale' });
+    expect(await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl' })).toBe('m1');
+    const after = await groupEntries(d, groupId, DATE);
+    const added = after[0]!.photoIds!.at(-1)!;
+    expect(after.map((e) => [e.grams, e.photoIds])).toEqual([
+      [50, ['p1', added]],
+      [50, ['p1', added]],
+    ]);
+    expect(await d.meals.get('m1')).toMatchObject({
+      name: 'Schale',
+      items,
+      photoId: added,
+      cookedGrams: 500,
+    });
+    // It waits for the upload, which the sync sends before the records.
+    expect((await d.photos.get(added))!.uploaded).toBe(0);
+  });
+
+  it('a photo taken over by the entry first reaches the meal later, a newer one of the meal stays', async () => {
+    const { d, groupId, draft } = await bowlWithNewPhoto(1);
+    expect(await saveGroupDraft(d, draft)).toBe(true);
+    expect((await d.meals.get('m1'))!.photoId).toBe('p1');
+    const entries = await groupEntries(d, groupId, DATE);
+    const added = entries[0]!.photoIds!.at(-1)!;
+    const update = () =>
+      saveGroupAsMeal(d, draftFromEntries(entries, 'Bowl'), { mode: 'update', name: 'Bowl' });
+    await update();
+    expect((await d.meals.get('m1'))!.photoId).toBe(added);
+    const newer = uuidv7();
+    await patchRecord(d, 'meals', 'm1', { photoId: newer });
+    await update();
+    expect((await d.meals.get('m1'))!.photoId).toBe(newer);
+  });
+
+  it('changed ingredients move the cooked weight with their total amount', async () => {
+    const { d, draft } = await bowlWithNewPhoto(0.5);
+    draft.items[1] = { ...food('Mais', 90), entryId: null };
+    await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl' });
+    const meal = (await d.meals.get('m1'))!;
+    // 200 g raw became 150 g: 500 g cooked are 375 g, the same water per gram.
+    expect(meal.items.map((i) => i.grams)).toEqual([50, 100]);
+    expect(meal.cookedGrams).toBe(375);
   });
 
   it('never revives a meal deleted meanwhile: "update" saves a new meal with the photo the group shows', async () => {

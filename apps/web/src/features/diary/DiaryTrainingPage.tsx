@@ -28,7 +28,7 @@ import { ItemList } from '@/components/ItemRow';
 import { NameTitle } from '@/components/NameTitle';
 import { Page, Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { readDraftPhotos } from '@/db/draftPhotos';
+import { addedPhotoId, readDraftPhotos } from '@/db/draftPhotos';
 import { groupVersion } from '@/db/groupDraft';
 import { trainingGroupPin } from '@/db/pins';
 import {
@@ -83,7 +83,7 @@ interface TrainingGroupData {
  * only these diary entries, never the saved training. Nothing is written until "Änderungen
  * übernehmen"; the draft lives in `kv` (see `db/trainingGroupDraft.ts`) and leaving with changes asks
  * first. The save items (`saveItems`) keep what the editor shows as a saved training (updating the one
- * the package came from at once, or a new one with a name) and attach the entries to it.
+ * the package came from at once, also when only a photo was added, or a new one with a name) and attach the entries to it.
  * "Wiederherstellen" brings back the logged activities removed in the draft.
  */
 export function DiaryTrainingPage() {
@@ -260,8 +260,12 @@ function DiaryTrainingForm({
 
   /** The live saved training the package is attached to (its save icon updates it), else null. */
   const savedTraining = template && !template.deleted ? { name: template.name } : null;
-  /** The package is its saved training (same activities and minutes): nothing to save or update (H2). */
-  const isSaved = !!savedTraining && !!template && activitiesMatchSaved(draft.items, template.items);
+  /** The package is its saved training (same activities and minutes, no photo added): nothing to save (H2). */
+  const isSaved =
+    !!savedTraining &&
+    activitiesMatchSaved(draft.items, template!.items) &&
+    photos.added.length === 0 &&
+    addedPhotoId(photos.stored, draft.groupId, { id: templateId!, photoId: template!.photoId }) === null;
   /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTraining(name: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
