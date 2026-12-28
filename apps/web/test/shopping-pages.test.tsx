@@ -337,7 +337,8 @@ it('an open list is fetched as it opens, then once a minute while it is in front
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   try {
     await open();
-    expect(sync.refresh.mock.calls).toEqual([[0]]);
+    // Drawn a moment before its effects run (see `swipeAway`). `vi.waitFor`: the interval of the library's is faked here.
+    await vi.waitFor(() => expect(sync.refresh.mock.calls).toEqual([[0]]));
     vi.advanceTimersByTime(20_000);
     // The engine leaves out what is less than a minute old.
     expect(sync.refresh.mock.calls.slice(1)).toEqual([[60_000], [60_000]]);
