@@ -308,7 +308,8 @@ function TrainingEditorForm({
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
       </Section>
-      {!isNew && hasItems && (
+      {/* The sum goes with the last activity (as the meal editor's "Summe"), also of a new training. */}
+      {hasItems && (
         <Section>
           <SectionBody>
             <ComputedValueField
