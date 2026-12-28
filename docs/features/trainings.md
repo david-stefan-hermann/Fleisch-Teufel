@@ -89,7 +89,8 @@ in [`steps.md`](steps.md).
   within `SUGGESTION_DAYS`, then the last logging, then the name), then the `trainingHistory` suggestions by score
   without them, then "Alle Sportarten" A to Z without what stands above; "Kürzlich" lists a sport or saved training
   exactly when it would without a pin, by last date (`stats`): the pin gives no priority there and removes nothing,
-  the mark still shows; "Eigene" = saved trainings ("Neues Training") and own sports ("Eigene Sportart anlegen",
+  the mark still shows; "Eigene" = the section "Trainings (N)" (`SavedSection`, open state per device) with
+  "Neues Training" and, under their heading, the own sports ("Eigene Sportart anlegen",
   `CustomTypeDialog`), each the pinned first, then by name (a pinned built-in sport is not added). Typed text: the
   pinned matches first, then by use (`byUse`); it ends with "Eigene Sportart „q“ anlegen".
 - The order uses the pins as the list was shown (`usePinSnapshot`, taken again when the tab, the filter or the text
@@ -369,7 +370,8 @@ kind="training"` before the title, in the place of a meal group's photo; the ste
   saved training its saved activities (all as one group; undo deletes all). A saved training with a photo shows it
   small in its tile (`TrainingSuggestion.photoId` through `loggedPhotoIds`, what `logTrainings` would write now; a saved meal's tile
   follows the same rule, [`diary.md`](diary.md)), a
-  sport none; the pin or bookmark (the check of a selecting tile) stays before the name.
+  sport none; the pin or bookmark (the check of a selecting tile) stays before the name, the history sign on
+  "Wie gestern" (`suggestionIcon`, the same for meal tiles).
 - `trainingHistory` (`db/trainingSuggestions.ts`, 60 days, frequency and recency, same weekday higher) counts a saved
   training once per logging (`groupId`); entries of a deleted one count for their sport. `last` per sport (parts
   included), `stats` per key for "N× eingetragen" and "Kürzlich".

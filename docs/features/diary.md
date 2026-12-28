@@ -207,7 +207,9 @@ meal, except through its save item.
   tile and tap; `logSuggestion` reads the meal in the transaction that logs. Entries already logged stay as they are.
 - A tile shows a small picture when a tap would log one: `MealSuggestion.photoId`, the first of `loggedPhotoIds`
   (`db/entries.ts`), the same function `logItems` writes the group's list with. A food has none (a single
-  entry carries no photo), "Wie gestern" keeps its icon. The id comes with the day's one live query; only tiles with a
+  entry carries no photo), "Wie gestern" keeps its icon.
+  Before the name a tile carries the signs of the training tiles (`suggestionIcon`): pin for a pinned food or meal,
+  bookmark for a saved meal that still exists, history for "Wie gestern". The id comes with the day's one live query; only tiles with a
   photo read it (`MealPhoto`, as the rows do). Training twin: [`trainings.md`](trainings.md);
   `test/suggestion-photos.test.tsx`.
 - "Wie gestern" (`copyMealFromDay`) takes yesterday's meal of the same name, else the one nearest in time

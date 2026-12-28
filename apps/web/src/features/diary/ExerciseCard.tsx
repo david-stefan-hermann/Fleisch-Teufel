@@ -114,6 +114,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
       <TrainingChip
         title="Wie gestern"
         detail={yesterdayDetail}
+        history
         disabled={busy}
         ariaLabel={`Wie gestern, ${yesterdayDetail}, eintragen`}
         onClick={() => void logCopies(yesterdayParts, 'Trainings von gestern eingetragen')}
