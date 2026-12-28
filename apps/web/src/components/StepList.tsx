@@ -33,7 +33,11 @@ export function StepList({
   );
 }
 
-/** A literal value inside a step or a sentence (a header name, a field name, a date format). */
+/** A literal value inside a step or a sentence (a header name, a field name, a date format), selectable for copying. */
 export function InlineCode({ children }: { children: string }) {
-  return <code className="rounded-md bg-muted px-1 py-px font-mono text-xs text-foreground">{children}</code>;
+  return (
+    <code className="rounded-md bg-muted px-1 py-px font-mono text-xs text-foreground select-all">
+      {children}
+    </code>
+  );
 }
