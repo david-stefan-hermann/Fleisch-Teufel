@@ -211,7 +211,7 @@ kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
   neither copies nor pins);
   "Aktivität hinzufügen" = the search with `into=training:<id>` (`lib/into.ts`; the router accepts that target only on
   `/exercise` and `/sport`). The sport page appends with `addActivityToTraining` and `returnFromInto`.
-- "Verbrauch beim aktuellen Gewicht". Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
+- "Verbrauch beim aktuellen Gewicht" as soon as an activity is there, also for a new training. Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
   one, the twin of the meal and own food editors (`test/editor-heads-twin.test.tsx`). The pin item (`trainingPin`) acts
   at once with the toast of every pin, never through the draft or "Speichern", so "Verwerfen" keeps it; no pin switch
   in the form. The draft has no `pinned` (a draft of an older app version that still carries it is read without it)

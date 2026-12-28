@@ -1,9 +1,9 @@
 import { uuidv7 } from '@ft/shared';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
-import { readTrainingDraft } from '@/db/trainingDraft';
+import { addActivityToTraining, readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -99,5 +99,28 @@ describe('TrainingEditorPage', () => {
     expect(undos).toHaveLength(1);
     view.unmount();
     expect(dismissed).toContain(1);
+  });
+
+  it('a new training shows its kcal as soon as it has an activity, as the meal editor its sum', async () => {
+    params.templateId = await startNewTraining(sessionDb);
+    const view = render(<TrainingEditorPage />);
+    await screen.findByRole('button', { name: 'Aktivität hinzufügen' });
+    expect(screen.queryByText('Verbrauch beim aktuellen Gewicht')).toBeNull();
+    view.unmount();
+    await addActivityToTraining(sessionDb, params.templateId, {
+      typeKey: 'strength',
+      typeName: 'Krafttraining',
+      minutes: 30,
+      intensity: 'moderate',
+      note: null,
+    });
+    render(<TrainingEditorPage />);
+    expect(await screen.findByText('Verbrauch beim aktuellen Gewicht')).toBeTruthy();
+  });
+
+  it('the activities are a list of the library', async () => {
+    render(<TrainingEditorPage />);
+    const list = await screen.findByRole('list', { name: 'Aktivitäten' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 });

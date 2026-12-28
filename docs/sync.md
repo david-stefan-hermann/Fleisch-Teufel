@@ -57,7 +57,7 @@ Erst „Speichern“ macht daraus einen normalen Schreibvorgang auf `meals` (und
 dann hochgeladen wird). Ein verworfener Entwurf hinterlässt so weder Outbox-Einträge noch verwaiste Fotos.
 Genauso der Editor eines gespeicherten Trainings: `trainingDraft:<id>`, ein neues Foto als Bytes unter
 `trainingDraftPhoto:<id>` (`apps/web/src/db/trainingDraft.ts`); erst „Speichern“ legt es in `photos` an und
-setzt `exerciseTemplates.photoId`.
+setzt `exerciseTemplates.photoId`. Beide liegen im gemeinsamen Speicher `apps/web/src/db/editorDraft.ts`.
 Ein auf `/meals` oder `/trainings` eingefügter neuer Entwurf (`startNewMeal`/`startNewTraining` mit `pasted`)
 merkt sich, womit er begann; sein Foto ist die geteilte Id des kopierten (Fotos sind unveränderlich), erst
 „Speichern“ schreibt sie in `photoId`.
