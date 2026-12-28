@@ -198,6 +198,64 @@ describe('DataPage sync buttons (busy buttons)', () => {
   });
 });
 
+describe('DataPage restore', () => {
+  const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+  const restoreButton = () => button('Aus JSON-Sicherung wiederherstellen');
+  const pickBackup = () =>
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [{ text: async () => 'no backup' } as unknown as File] },
+    });
+  const writing = () => [
+    button('Jetzt synchronisieren'),
+    button('Alles neu vom Server laden'),
+    button('Liste leeren'),
+    button('Protokoll leeren'),
+    button(/^JSON-Sicherung/),
+  ];
+
+  beforeEach(async () => {
+    clearErrorLog();
+    recordError(new Error('boom'), 'window');
+    await db.kv.put({
+      key: 'sync.rejected',
+      value: [{ table: 'foodEntries', id: 'x', error: 'kcal', at: 1, record: null }],
+    });
+  });
+
+  async function renderPage() {
+    render(<DataPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /abgelehnt/ }));
+  }
+
+  it('locks every action that writes, deletes or syncs while it runs', async () => {
+    let fail!: () => void;
+    sync.sync.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error()))));
+    vi.spyOn(await import('@/db/backup'), 'parseBackup').mockReturnValue({} as never);
+    await renderPage();
+    await act(async () => pickBackup());
+    await waitFor(() => expect(sync.sync).toHaveBeenCalledOnce());
+    expect(restoreButton().getAttribute('aria-busy')).toBe('true');
+    for (const b of writing()) expect(b.disabled, b.textContent).toBe(true);
+    await act(async () => fail());
+    for (const b of [...writing(), restoreButton()]) expect(b.disabled, b.textContent).toBe(false);
+  });
+
+  it('does not start while another of these actions runs', async () => {
+    let finish!: () => void;
+    sync.resetAndPull.mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(0))));
+    const parse = vi.spyOn(await import('@/db/backup'), 'parseBackup');
+    await renderPage();
+    fireEvent.click(button('Alles neu vom Server laden'));
+    expect(restoreButton().disabled).toBe(true);
+    // The file picker was opened before and answers only now.
+    await act(async () => pickBackup());
+    expect(parse).not.toHaveBeenCalled();
+    expect(sync.sync).not.toHaveBeenCalled();
+    await act(async () => finish());
+    parse.mockRestore();
+  });
+});
+
 // ---------------------------------------------------------------- refused records
 
 describe('SyncEngine.restoreRejected', () => {

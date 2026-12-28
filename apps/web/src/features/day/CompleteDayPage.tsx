@@ -3,7 +3,6 @@ import {
   bodyProfile,
   currentWeeklyRate,
   dailyDeltaForWeeklyRate,
-  dayId,
   fiveWeekForecast,
   get,
   N,
@@ -19,7 +18,7 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { TextLink } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
-import { upsertRecord } from '@/db/write';
+import { completeDays, reopenDays } from '@/db/notes';
 import {
   useCurrentWeight,
   useDayMeals,
@@ -86,16 +85,20 @@ export function CompleteDayPage() {
       : null;
   const empty = summary.entryCount === 0;
 
-  async function complete(done: boolean) {
-    await upsertRecord(db, 'dayNotes', dayId.note(date), (prev) => ({
-      id: dayId.note(date),
-      date,
-      note: prev && !prev.deleted ? prev.note : '',
-      completedAt: done ? Date.now() : null,
-    }));
-    if (done) notify.success('Tag abgeschlossen');
-    // Back to the diary the page was opened from, not a second diary on top of it.
+  // Back to the diary the page was opened from, not a second diary on top of it.
+  const leave = () =>
     goBackOr(router.history, 1, () => void navigate({ to: '/', search: { date }, replace: true }));
+
+  async function complete() {
+    // Nothing to take back when another device closed the day meanwhile. The toast outlives the page.
+    const closed = await completeDays(db, [date]);
+    if (closed.length > 0) notify.undo('Tag abgeschlossen', () => void reopenDays(db, closed));
+    leave();
+  }
+
+  async function reopen() {
+    await reopenDays(db, [date]);
+    leave();
   }
 
   return (
@@ -104,11 +107,11 @@ export function CompleteDayPage() {
       back
       footer={
         note?.completedAt ? (
-          <Button variant="outline" size="lg" busy={busy} onClick={() => void run(() => complete(false))}>
+          <Button variant="outline" size="lg" busy={busy} onClick={() => void run(reopen)}>
             Tag wieder öffnen
           </Button>
         ) : (
-          <Button size="lg" busy={busy} onClick={() => void run(() => complete(true))}>
+          <Button size="lg" busy={busy} onClick={() => void run(complete)}>
             <IconDone aria-hidden /> Tag abschließen
           </Button>
         )

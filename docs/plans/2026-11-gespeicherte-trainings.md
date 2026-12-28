@@ -349,7 +349,7 @@ id, item)` hängt an den Entwurf an (für die Suche mit Ziel); ein unberührter 
   `MealEditor` `isNew`). Name; Abschnitt „Aktivitäten" mit `TrainingRow` je Aktivität (X je Karte, die letzte
   bleibt: X gesperrt, kein Satz), Knopf „Aktivität hinzufügen" → `rememberIntoStart`, Navigation nach `/exercise`
   mit `into=training:<id>` (ohne Datum, Vorbild `MealEditor.tsx:203-206`); der Blocker lässt diesen Weg durch
-  (`:139`). Schalter „Anpinnen" ohne Text darunter. Kasten „Verbrauch beim aktuellen Gewicht" (nur bestehend).
+  (`:139`). Schalter „Anpinnen" ohne Text darunter. Kasten „Verbrauch beim aktuellen Gewicht" (auch beim neuen, sobald eine Aktivität da ist).
   Kein Hinweistext am Ende (`TrainingEditorPage.tsx:179` entfällt); Kopfzeile: Papierkorb (bestehend). „Speichern"
   ist aus, bis Name und mindestens eine Aktivität da sind und sich etwas geändert hat.
 - Schließen wie `MealEditor.tsx:186-201`: `leaving`-Ref, `goBackOr(router.history, from === 'log' ? 2 : 1, →

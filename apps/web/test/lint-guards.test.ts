@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
+import { getFileInfo } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -53,6 +54,8 @@ const REFUSED: [string, string, RegExp][] = [
     jsx('<Section title={<span className="flex min-h-11 items-center">Training</span>}>x</Section>'),
     /Section draws its title column/,
   ],
+  ['drop shadow', jsx('<div className="drop-shadow-md" />'), /shadow-card/],
+  ['bare drop shadow', jsx('<div className="drop-shadow" />'), /shadow-card/],
   ['framed box', jsx('<div className="rounded-md border p-4">x</div>'), /Section \(a card\), Callout/],
   ['overlay', jsx('<div className="fixed inset-0 bg-background/80">x</div>'), /FullscreenOverlay/],
   ['palette colour', jsx('<div className="bg-red-500">x</div>'), /tokens/],
@@ -202,6 +205,53 @@ describe('one group row', () => {
     }
     expect(await refused('diaryRowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
     expect(await refused('rowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
+  });
+});
+
+describe('lint messages name building blocks that exist', () => {
+  it('the hand-built row points at GroupRow and GroupPart', async () => {
+    const found = await errors(jsx('<ul><li className="flex gap-3">x</li></ul>'));
+    const message = found.find((m) => /ItemRow in an ItemList/.test(m));
+    expect(message).toMatch(/GroupRow/);
+    expect(message).toMatch(/GroupPart/);
+    expect(message).not.toMatch(/SubRow/);
+  });
+});
+
+describe('the assistant figure has its two exceptions', () => {
+  const FIGURE = 'apps/web/src/features/assistant/AssistantButton.tsx';
+  const takes = (name: string) =>
+    `import { ${name} } from '@/components/ui/${name.toLowerCase()}';\n${jsx(`<${name} />`)}`;
+
+  it.each(['Textarea', 'Label'])('may import ui %s, no other page file may', async (name) => {
+    expect(await errors(takes(name), FIGURE)).toEqual([]);
+    expect((await errors(takes(name))).length).toBeGreaterThan(0);
+  });
+
+  it('but no other primitive', async () => {
+    expect((await errors(takes('Input'), FIGURE)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('worktrees of other sessions are not linted or formatted', () => {
+  // The patterns are relative to their own file: inside a worktree (itself under `.claude/worktrees` of the main
+  // checkout) they only hit worktrees nested in it, so its own files are still checked.
+  const NESTED = '.claude/worktrees/other/apps/web/src/features/probe/Probe.tsx';
+  const prettierIgnores = async (path: string) =>
+    (
+      await getFileInfo(join(ROOT, path), {
+        ignorePath: [join(ROOT, '.gitignore'), join(ROOT, '.prettierignore')],
+      })
+    ).ignored;
+
+  it('ESLint skips them and checks the files here', async () => {
+    expect(await eslint.isPathIgnored(NESTED)).toBe(true);
+    expect(await eslint.isPathIgnored(PAGE)).toBe(false);
+  });
+
+  it('Prettier skips them and checks the files here', async () => {
+    expect(await prettierIgnores(NESTED)).toBe(true);
+    expect(await prettierIgnores(PAGE)).toBe(false);
   });
 });
 

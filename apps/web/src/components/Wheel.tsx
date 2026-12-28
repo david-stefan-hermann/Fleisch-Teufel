@@ -298,7 +298,7 @@ export function Wheel({
         onWheel={touch}
         onKeyDown={onKeyDown}
         onBlur={take}
-        className="wheel relative h-[132px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-md py-11 outline-none"
+        className="wheel relative h-33 snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-md py-11 outline-none"
       >
         {items.map((text, i) => (
           <div

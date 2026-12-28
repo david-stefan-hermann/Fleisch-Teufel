@@ -94,6 +94,12 @@ test('the assistant logs a typed sentence; the toast undoes it', async ({ page }
   // Without voice on the server a tap opens the keyboard.
   await page.getByRole('button', { name: 'Assistent: sprechen' }).click();
   const field = page.getByLabel('Was möchtest du eintragen?');
+  // A field of the app like any other: no autofill offer, and a label Safari can read.
+  await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(field).toHaveAttribute('name', 'search');
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.labels?.[0]?.textContent)).toBe(
+    'Was möchtest du eintragen?',
+  );
   await field.fill('200 Gramm Magerquark zum Mittagessen');
   await field.press('Enter');
 

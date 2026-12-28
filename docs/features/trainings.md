@@ -212,7 +212,7 @@ kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
   neither copies nor pins);
   "Aktivität hinzufügen" = the search with `into=training:<id>` (`lib/into.ts`; the router accepts that target only on
   `/exercise` and `/sport`). The sport page appends with `addActivityToTraining` and `returnFromInto`.
-- "Verbrauch beim aktuellen Gewicht". Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
+- "Verbrauch beim aktuellen Gewicht" as soon as an activity is there, also for a new training. Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
   one, the twin of the meal and own food editors (`test/editor-heads-twin.test.tsx`). The pin item (`trainingPin`) acts
   at once with the toast of every pin, never through the draft or "Speichern", so "Verwerfen" keeps it; no pin switch
   in the form. The draft has no `pinned` (a draft of an older app version that still carries it is read without it)
@@ -245,7 +245,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 
 - Edits only the package's entries, never the saved training, except through its save item. Built like the diary
   group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft and the
-  day's weight, nothing while it reads; no live entry: `NotFoundPage` "Eintrag nicht gefunden"; a stale draft without
+  day's weight, nothing while it reads; no live entry: `NotFoundPage` titled "Eintrag", "Eintrag nicht gefunden"; a stale draft without
   changes is dropped, one with changes gets `ConflictBanner`; the form is keyed by the draft's base and writes
   through to `kv` on every change.
 - Title: the saved training's current name (deleted ones included), else the sports (`trainingGroupTitle`); no name

@@ -15,6 +15,7 @@ import { RecordTitle } from '@/components/RecordTitle';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { Page, Section } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
+import { ItemList } from '@/components/ItemRow';
 import { SavedPicture } from '@/components/SavedPicture';
 import { UsageMeta } from '@/components/UsageSubtitle';
 import { Button } from '@/components/ui/button';
@@ -247,7 +248,7 @@ function TrainingLogForm({
         subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}
         meta={kept.length > 0 && <span>{fmt0(total)} kcal</span>}
       >
-        <ul className="divide-y divide-border/70">
+        <ItemList label="Aktivitäten">
           {kept.map((r) => (
             <li key={r.index}>
               <TrainingRow
@@ -294,7 +295,7 @@ function TrainingLogForm({
               </TrainingRow>
             </li>
           ))}
-        </ul>
+        </ItemList>
       </Section>
     </Page>
   );

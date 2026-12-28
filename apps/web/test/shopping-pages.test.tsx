@@ -337,7 +337,8 @@ it('an open list is fetched as it opens, then once a minute while it is in front
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   try {
     await open();
-    expect(sync.refresh.mock.calls).toEqual([[0]]);
+    // Drawn a moment before its effects run (see `swipeAway`). `vi.waitFor`: the interval of the library's is faked here.
+    await vi.waitFor(() => expect(sync.refresh.mock.calls).toEqual([[0]]));
     vi.advanceTimersByTime(20_000);
     // The engine leaves out what is less than a minute old.
     expect(sync.refresh.mock.calls.slice(1)).toEqual([[60_000], [60_000]]);
@@ -381,6 +382,16 @@ describe('selecting', () => {
   const checked = () => screen.getAllByRole('checkbox', { checked: true }).length;
 
   const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+
+  it('is not offered for a list without entries, as on the other pages', async () => {
+    await deleteShoppingEntries(db, await Promise.all(['Brot', 'Milch', 'Eier'].map(idOf)));
+    await open();
+    await screen.findByText('Noch keine Einträge');
+    const menu = await openMenu(document.body, 'Aktionen für die Liste');
+    expect(within(menu).getByText('Liste löschen')).toBeTruthy();
+    expect(within(menu).queryByText('Auswählen')).toBeNull();
+    await closeMenu();
+  });
 
   it('a group that was closed when it was emptied stands open when it is made again', async () => {
     const { id } = await group('Kühlregal', ['Milch']);

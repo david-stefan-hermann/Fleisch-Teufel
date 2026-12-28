@@ -275,7 +275,8 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 - The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
   time and ends with the column "Uhrzeit"; existing columns keep their place.
 - "Tag abschließen" (`CompleteDayPage`) names the standard meals the day lacks in one row with the text link
-  "Schnell schätzen" (begins the next meal, `/photo?dm=new&form=1`).
+  "Schnell schätzen" (begins the next meal, `/photo?dm=new&form=1`). Closing runs `completeDays`, its toast's
+  "Rückgängig" `reopenDays`: only the closed mark is taken back, the note stays.
 - Under the diary note, "Alle vergangenen Tage abschließen" (grey, centred text link in `NoteCard`) shows while a day
   before the shown one has live entries and no `completedAt` (`openPastDays` in `db/notes.ts`,
   `useOpenPastDays`). `completeDays` closes them in one transaction (skips days closed elsewhere, keeps the note);
