@@ -10,10 +10,9 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
-import { useBlocker, useNavigate, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { DashedAddButton } from '@/components/tappable';
-import { useCallback, useRef, useState, useEffect } from 'react';
+import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -28,25 +27,14 @@ import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
-import {
-  clearMealDraft,
-  draftFromMeal,
-  isMealDraftStale,
-  patchMealDraft,
-  isDirty,
-  readMealDraft,
-  readMealDraftPhoto,
-  saveMealDraft,
-  setMealDraftPhoto,
-  writeMealDraft,
-  type MealDraft,
-  type MealDraftPhoto,
-} from '@/db/mealDraft';
+import { draftFromMeal, isDirty, mealDrafts, saveMealDraft, type MealDraft } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
-import { currentItems } from '@/db/currentFood';
+import { currentItems, currentMeals } from '@/db/currentFood';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useToday } from '@/hooks/data';
+import { useDraftLeave } from '@/hooks/useDraftLeave';
+import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -57,6 +45,22 @@ import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { MealItemCard, scaleItems } from './IngredientCard';
 
+/** The meal editor for the shared draft hooks. */
+const mealEditor: EditorKind<Meal, MealDraft> = {
+  drafts: mealDrafts,
+  tables: (db) => [db.meals, db.customFoods, db.foodCache],
+  stored: async (db, id) => {
+    const meal = await db.meals.get(id);
+    return meal && (await currentMeals(db, [meal]))[0];
+  },
+  // The stored draft copied its foods when it was written: they come as they are now, like the meal's.
+  current: async (db, draft) => ({ ...draft, items: await currentItems(db, draft.items) }),
+  start: draftFromMeal,
+  isDirty,
+  version: (meal) => String(meal.updatedAt),
+};
+const isIngredientSearch = (pathname: string) => pathname === '/add';
+
 /**
  * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels,
  * total amount and nutrients. Nothing is logged here and nothing is written until "Speichern"; the
@@ -65,78 +69,36 @@ import { MealItemCard, scaleItems } from './IngredientCard';
  * placeholder) saves once it has an ingredient; "Speichern" without a name asks for it first.
  */
 export function MealEditor({ meal, fromLog = false }: { meal: Meal; fromLog?: boolean }) {
-  const db = useDb();
-  // The stored draft copied its foods when it was written: they come as they are now, like the meal's.
-  const draft = useLiveQuery(async () => {
-    const stored = await readMealDraft(db, meal.id);
-    return stored && { ...stored, items: await currentItems(db, stored.items) };
-  }, [db, meal.id]);
-  const photo = useLiveQuery(() => readMealDraftPhoto(db, meal.id), [db, meal.id]);
-  // The meal changed since the draft started (another device). A draft that does not differ from the
-  // new meal is just old and dropped; one with changes gets the conflict banner in the form.
-  const stale = !!draft && isMealDraftStale(draft, meal);
-  const conflict = stale && (isDirty(draft, meal) || photo !== null);
-  useEffect(() => {
-    if (stale && !conflict) void clearMealDraft(db, meal.id);
-  }, [stale, conflict, db, meal.id]);
-  // Mount only once both answered, or the form would start from the saved meal and miss the draft.
-  // Read from the device: nothing while it reads.
-  if (draft === undefined || photo === undefined || (stale && !conflict)) return null;
-  return (
-    <MealEditorForm
-      // Without a draft the form follows the meal; with one it keeps its base until the person decides.
-      key={`${meal.id}:${draft ? (draft.baseUpdatedAt ?? 'draft') : meal.updatedAt}`}
-      meal={meal}
-      initial={draft ?? draftFromMeal(meal)}
-      photo={photo}
-      fromLog={fromLog}
-      conflict={
-        conflict
-          ? {
-              reload: () => void clearMealDraft(db, meal.id),
-              keep: () => void writeMealDraft(db, { ...draft, baseUpdatedAt: meal.updatedAt }),
-            }
-          : null
-      }
-    />
-  );
+  const editor = useEditorDraft(mealEditor, meal.id, meal);
+  if (!editor) return null;
+  const { key, ...form } = editor;
+  return <MealEditorForm key={key} {...form} fromLog={fromLog} />;
 }
 
 /** An ingredient in the form, with its React key (kept in the device draft, dropped on saving). */
 type KeyedItem = MealItem & { key?: string };
 
 function MealEditorForm({
-  meal,
+  record: meal,
   initial,
   photo,
   fromLog,
   conflict,
-}: {
-  meal: Meal;
-  initial: MealDraft;
-  photo: MealDraftPhoto | null;
-  fromLog: boolean;
-  conflict: { reload: () => void; keep: () => void } | null;
-}) {
+}: EditorFormProps<Meal, MealDraft> & { fromLog: boolean }) {
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
   const goals = useGoals();
   // Every ingredient gets a stable key when the form loads (also the ones added through the search,
   // which arrive in the draft while the editor is closed): removing one keeps the state of the others.
-  const [draft, setDraft] = useState<MealDraft>(() => ({
-    ...initial,
-    items: initial.items.map((it: KeyedItem) => ({ ...it, key: it.key ?? uuidv7() })),
-  }));
-  /**
-   * Write-through: local state for smooth typing, the `kv` draft for surviving navigation. Only the
-   * changed fields go in, on top of the current state and the stored draft: a handler that finishes
-   * late (a photo pick) must not bring back what another change replaced meanwhile.
-   */
-  const commit = (patch: Partial<Omit<MealDraft, 'mealId'>>) => {
-    setDraft((d) => ({ ...d, ...patch }));
-    void patchMealDraft(db, draft, patch);
-  };
+  const { draft, setDraft, commit } = useDraftForm(
+    mealEditor,
+    () => ({
+      ...initial,
+      items: initial.items.map((it: KeyedItem) => ({ ...it, key: it.key ?? uuidv7() })),
+    }),
+    meal,
+  );
   // "Gesamtmenge" scales the amounts of the last manual change (`scaleBase`), like the AI review.
   const [scale, setScale] = useState(1);
   const [scaleBase, setScaleBase] = useState<MealItem[]>(draft.items);
@@ -164,20 +126,6 @@ function MealEditorForm({
   const canSave = canSubmit && named;
   const nameAsk = useNameAsk('Meal speichern');
   const into = `meal:${meal.id}`;
-  // Set right before leaving after a save or delete: the meal prop still shows the old state then.
-  const leaving = useRef(false);
-  // The way through the ingredient search keeps the draft, so it does not count as leaving.
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) => {
-      const toSearch = next.pathname === '/add' && (next.search as { into?: string }).into === into;
-      // A new meal left without any input leaves nothing behind.
-      if (isNew && !dirty && !toSearch && !leaving.current) void clearMealDraft(db, meal.id);
-      return !leaving.current && dirty && !toSearch;
-    },
-    [dirty, into, isNew, db, meal.id],
-  );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
-
   const name = draft.name.trim() || meal.name || 'Neues Meal';
   const totals = sumNutrients(draft.items.map((i) => i.nutrients));
   const today = useToday();
@@ -211,21 +159,32 @@ function MealEditorForm({
     return true;
   }
 
+  const clear = useCallback(() => mealDrafts.clear(db, meal.id), [db, meal.id]);
+  const { leave, dialog } = useDraftLeave({
+    dirty,
+    isNew,
+    into,
+    searches: isIngredientSearch,
+    clear,
+    save,
+    onLeave: ingredients.dismiss,
+  });
+
   /** Saving closes the editor: back to the page that opened it ("Meal eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
   async function saveAndClose(d: MealDraft = draft) {
     if (!(await save(d))) return;
-    leaving.current = true;
+    leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
   }
 
   async function remove() {
     await deleteRecord(db, 'meals', meal.id);
-    await clearMealDraft(db, meal.id);
+    await clear();
     ingredients.dismiss();
     notify.undo(`„${meal.name}“ gelöscht`, () => void restoreRecord(db, 'meals', meal.id));
-    leaving.current = true;
+    leave();
     // From "Meal eintragen" back past that page (it would show a deleted meal), else to the list.
     goBackOr(router.history, fromLog ? 2 : 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
   }
@@ -283,11 +242,11 @@ function MealEditorForm({
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <DraftPhoto
         name={name}
-        draftKey={`mealDraft:${meal.id}`}
+        draftKey={mealDrafts.key(meal.id)}
         savedPhotoId={meal.photoId}
         state={draft.photo}
         pending={photo}
-        store={(p) => setMealDraftPhoto(db, meal.id, p)}
+        store={(p) => mealDrafts.setPhoto(db, meal.id, p)}
         onChange={(photo) => commit({ photo })}
       />
       {draft.items.map((item: KeyedItem, i) => (
@@ -363,23 +322,7 @@ function MealEditorForm({
         maxLength={200}
         onConfirm={saveAsFood}
       />
-      <DiscardDialog
-        open={blocker.status === 'blocked'}
-        name={name}
-        onKeepEditing={() => blocker.reset?.()}
-        canSave={canSave}
-        onDiscard={async () => {
-          await clearMealDraft(db, meal.id);
-          ingredients.dismiss();
-          blocker.proceed?.();
-        }}
-        onSave={async () => {
-          if (await save()) {
-            ingredients.dismiss();
-            blocker.proceed?.();
-          } else blocker.reset?.();
-        }}
-      />
+      <DiscardDialog {...dialog} name={name} canSave={canSave} />
     </Page>
   );
 }

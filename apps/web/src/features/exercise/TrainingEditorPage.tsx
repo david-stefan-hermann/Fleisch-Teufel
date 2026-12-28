@@ -8,16 +8,9 @@ import {
   type ExerciseTemplate,
   type TrainingItem,
 } from '@ft/shared';
-import {
-  useBlocker,
-  useNavigate,
-  useParams,
-  useRouter,
-  useSearch,
-  type ShouldBlockFn,
-} from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -29,25 +22,21 @@ import { HeadMenu } from '@/components/HeadMenu';
 import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
 import {
-  clearTrainingDraft,
   draftFromTraining,
   isNewTrainingDirty,
   isTrainingDirty,
-  isTrainingDraftStale,
+  trainingDrafts,
   trainingFormVersion,
   newTrainingPlaceholder,
-  patchTrainingDraft,
   readTrainingDraft,
-  readTrainingDraftPhoto,
   saveTrainingDraft,
-  setTrainingDraftPhoto,
-  writeTrainingDraft,
   type TrainingDraft,
-  type TrainingDraftPhoto,
 } from '@/db/trainingDraft';
 import { trainingPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useToday, useTrainingWeight } from '@/hooks/data';
+import { useDraftLeave } from '@/hooks/useDraftLeave';
+import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -59,6 +48,18 @@ import { describe, useTypeOptions, type TypeOption } from './training';
 import { TrainingFields } from './TrainingFields';
 import { TrainingLogView } from './TrainingLogView';
 import { TrainingRow } from './TrainingRow';
+
+/** The training editor for the shared draft hooks. */
+const trainingEditor: EditorKind<ExerciseTemplate, TrainingDraft> = {
+  drafts: trainingDrafts,
+  tables: (db) => [db.exerciseTemplates],
+  stored: (db, id) => db.exerciseTemplates.get(id),
+  start: draftFromTraining,
+  isDirty: (draft, t) => (draft.isNew ? isNewTrainingDirty(draft) : isTrainingDirty(draft, t)),
+  // The pin is a field of the record: it changes `updatedAt`, but nothing the form shows.
+  version: trainingFormVersion,
+};
+const isTrainingSearch = (pathname: string) => pathname === '/exercise' || pathname.startsWith('/sport/');
 
 /**
  * A saved training. With a day in the URL (training search, diary) it is logged (`TrainingLogView`);
@@ -88,87 +89,21 @@ export function TrainingEditorPage() {
   return <TrainingEditor template={template} fromLog={search.from === 'log'} />;
 }
 
-/**
- * Waits for the draft, drops one that is only old, and mounts the form with it (see `MealEditor`). The
- * training, its draft and the draft photo are read in one transaction: a pin in the head writes the
- * record and moves the draft's base in one transaction (`followTrainingDraft`), and two separate live
- * queries could show the new record with the old draft for a moment (a conflict that is none).
- */
-function TrainingEditor({
-  template: shown,
-  fromLog = false,
-}: {
-  template: ExerciseTemplate;
-  fromLog?: boolean;
-}) {
-  const db = useDb();
-  const read = useLiveQuery(
-    () =>
-      db.transaction('r', [db.exerciseTemplates, db.kv], async () => ({
-        stored: await db.exerciseTemplates.get(shown.id),
-        draft: await readTrainingDraft(db, shown.id),
-        photo: await readTrainingDraftPhoto(db, shown.id),
-      })),
-    [db, shown.id],
-  );
-  // A new training has no record yet: the page's placeholder stands in.
-  const template = read?.stored && !read.stored.deleted ? read.stored : shown;
-  const draft = read?.draft;
-  const photo = read?.photo;
-  const stale = !!draft && !draft.isNew && isTrainingDraftStale(draft, template);
-  const conflict = stale && (isTrainingDirty(draft, template) || photo !== null);
-  useEffect(() => {
-    if (stale && !conflict) void clearTrainingDraft(db, template.id);
-  }, [stale, conflict, db, template.id]);
-  // The version a form without a draft was mounted on. A pin changes only `updatedAt` (not what the form
-  // shows, `trainingFormVersion`), so the form stays mounted (open activity, focus); its first change
-  // starts the draft with that base as `formBase` (see `commit`), so the key holds. A change from
-  // elsewhere, or a draft that went (reloaded, dropped), mounts the form again on the current version.
-  const version = trainingFormVersion(template);
-  const [mounted, setMounted] = useState({ version, base: template.updatedAt, hadDraft: !!draft });
-  if (read && draft === null && (mounted.hadDraft || mounted.version !== version))
-    setMounted({ version, base: template.updatedAt, hadDraft: false });
-  if (read && draft && !mounted.hadDraft) setMounted({ ...mounted, hadDraft: true });
-  // Mount only once both answered, or the form would start from the saved training and miss the draft.
-  if (!read || draft === undefined || photo === undefined) return null;
-  if (stale && !conflict) return null;
-  return (
-    <TrainingEditorForm
-      // A pin moved the draft's base along (`formBase` keeps the old one), or changed only `updatedAt` of a
-      // training without a draft (`mounted`): the form stays mounted (open activity, focus).
-      key={`${template.id}:${draft ? (draft.formBase ?? draft.baseUpdatedAt ?? 'draft') : mounted.base}`}
-      template={template}
-      initial={draft ?? draftFromTraining(template)}
-      photo={photo}
-      fromDraft={!!draft}
-      fromLog={fromLog}
-      conflict={
-        conflict
-          ? {
-              reload: () => void clearTrainingDraft(db, template.id),
-              keep: () => void writeTrainingDraft(db, { ...draft, baseUpdatedAt: template.updatedAt }),
-            }
-          : null
-      }
-    />
-  );
+function TrainingEditor({ template, fromLog = false }: { template: ExerciseTemplate; fromLog?: boolean }) {
+  const editor = useEditorDraft(trainingEditor, template.id, template);
+  if (!editor) return null;
+  const { key, ...form } = editor;
+  return <TrainingEditorForm key={key} {...form} fromLog={fromLog} />;
 }
 
 function TrainingEditorForm({
-  template,
+  record: template,
   initial,
   photo,
   fromDraft,
   fromLog,
   conflict,
-}: {
-  template: ExerciseTemplate;
-  initial: TrainingDraft;
-  photo: TrainingDraftPhoto | null;
-  fromDraft: boolean;
-  fromLog: boolean;
-  conflict: { reload: () => void; keep: () => void } | null;
-}) {
+}: EditorFormProps<ExerciseTemplate, TrainingDraft> & { fromLog: boolean }) {
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
@@ -179,7 +114,7 @@ function TrainingEditorForm({
   // at once (never through the draft, so "Verwerfen" keeps it), only once it is stored (plan G).
   const pinIndex = usePinIndex();
   const swipe = useRowSwipe(pinIndex, { weightKg: weight });
-  const [draft, setDraft] = useState(initial);
+  const { draft, setDraft, commit } = useDraftForm(trainingEditor, initial, template);
   const headPin = usePinAction(pinIndex)(draft.isNew ? null : trainingPin(template));
   // Back from "Aktivität hinzufügen" the new activity is open, else the first.
   const [open, setOpen] = useState<number | null>(fromDraft ? initial.items.length - 1 : 0);
@@ -189,25 +124,6 @@ function TrainingEditorForm({
   const toggle = (i: number | null) => {
     setOpen(i);
     setBadMinutes(false);
-  };
-  /**
-   * Write-through: local state for smooth typing, the `kv` draft for surviving navigation. Only the
-   * changed fields go in, on top of the current state and the stored draft: a handler that finishes
-   * late (a photo pick) must not bring back what another change replaced meanwhile (as `MealEditor`).
-   */
-  const commit = (patch: Partial<Omit<TrainingDraft, 'templateId'>>) => {
-    setDraft((d) => ({ ...d, ...patch }));
-    // Without a stored draft the first change starts one on the training as it is now: a pin since the
-    // form mounted moved its `updatedAt` (the form stayed mounted), and the older base would be a
-    // conflict. The form's own base goes into `formBase`, the key it is mounted with.
-    const base = draft.baseUpdatedAt;
-    void patchTrainingDraft(
-      db,
-      draft.isNew || base === template.updatedAt
-        ? draft
-        : { ...draft, baseUpdatedAt: template.updatedAt, formBase: draft.formBase ?? base },
-      patch,
-    );
   };
   const commitItems = (items: TrainingItem[]) => commit({ items });
   // The trash of an activity: gone at once, "Rückgängig" puts it back at its place.
@@ -219,7 +135,7 @@ function TrainingEditorForm({
   };
 
   const isNew = draft.isNew === true;
-  const dirty = isNew ? isNewTrainingDirty(draft) : isTrainingDirty(draft, template);
+  const dirty = trainingEditor.isDirty(draft, template);
   // A saved training needs a name and an activity: "Speichern" of a new one without a name asks for it
   // (`useNameAsk`, as `MealEditor`), the leave dialog cannot. The last activity can be removed (a photo may
   // wait in the draft while the person goes on); saving waits for a new one. A new training saves without
@@ -230,21 +146,6 @@ function TrainingEditorForm({
   const canSave = canSubmit && named;
   const nameAsk = useNameAsk('Training speichern');
   const into = formatInto({ kind: 'training', templateId: template.id });
-  // Set right before leaving after a save or delete: the template prop still shows the old state then.
-  const leaving = useRef(false);
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) => {
-      // The way through the training search keeps the draft, so it does not count as leaving.
-      const toSearch =
-        (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
-        (next.search as { into?: string }).into === into;
-      // A new training left without any input leaves nothing behind.
-      if (isNew && !dirty && !toSearch && !leaving.current) void clearTrainingDraft(db, template.id);
-      return !leaving.current && dirty && !toSearch;
-    },
-    [dirty, into, isNew, db, template.id],
-  );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
 
   const typeOf = (key: string): TypeOption | undefined => options.find((o) => o.key === key);
   const kcalOf = (item: TrainingItem) => {
@@ -267,24 +168,35 @@ function TrainingEditorForm({
     return true;
   }
 
+  const clear = useCallback(() => trainingDrafts.clear(db, template.id), [db, template.id]);
+  const { leave, dialog } = useDraftLeave({
+    dirty,
+    isNew,
+    into,
+    searches: isTrainingSearch,
+    clear,
+    save,
+    onLeave: activities.dismiss,
+  });
+
   /** Saving closes the editor: back to the page that opened it ("Training eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
   async function saveAndClose(d: TrainingDraft = draft) {
     if (!(await save(d))) return;
-    leaving.current = true;
+    leave();
     activities.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
   }
 
   async function remove() {
     await deleteRecord(db, 'exerciseTemplates', template.id);
-    await clearTrainingDraft(db, template.id);
+    await clear();
     activities.dismiss();
     notify.undo(
       `„${template.name}“ gelöscht`,
       () => void restoreRecord(db, 'exerciseTemplates', template.id),
     );
-    leaving.current = true;
+    leave();
     // From "Training eintragen" back past that page (it would show a deleted training).
     goBackOr(router.history, fromLog ? 2 : 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
   }
@@ -342,11 +254,11 @@ function TrainingEditorForm({
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
       <DraftPhoto
         name={name}
-        draftKey={`trainingDraft:${template.id}`}
+        draftKey={trainingDrafts.key(template.id)}
         savedPhotoId={template.photoId}
         state={draft.photo}
         pending={photo}
-        store={(p) => setTrainingDraftPhoto(db, template.id, p)}
+        store={(p) => trainingDrafts.setPhoto(db, template.id, p)}
         onChange={(photo) => commit({ photo })}
       />
       <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
@@ -408,24 +320,7 @@ function TrainingEditorForm({
           </SectionBody>
         </Section>
       )}
-      <DiscardDialog
-        open={blocker.status === 'blocked'}
-        name={name}
-        onKeepEditing={() => blocker.reset?.()}
-        canSave={canSave}
-        onDiscard={async () => {
-          await clearTrainingDraft(db, template.id);
-          activities.dismiss();
-          blocker.proceed?.();
-        }}
-        onSave={async () => {
-          if (await save()) {
-            leaving.current = true;
-            activities.dismiss();
-            blocker.proceed?.();
-          } else blocker.reset?.();
-        }}
-      />
+      <DiscardDialog {...dialog} name={name} canSave={canSave} />
     </Page>
   );
 }

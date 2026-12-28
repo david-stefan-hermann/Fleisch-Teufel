@@ -40,6 +40,11 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   that changes entries an open device draft is based on lets that draft follow (`followGroupDraft`,
   `followTrainingGroupDraft`), now and on undo; a pin of a saved training (its own field) moves the base of an open
   editor draft along (`followTrainingDraft`).
+- The device drafts of the editors of saved things (`mealDraft.ts`, `trainingDraft.ts`) go through one store,
+  `draftStore` in `db/editorDraft.ts` (read, write, patch, clear, picked photo, `follow`), and their pages through
+  `useEditorDraft`, `useDraftForm` and `useDraftLeave` (`hooks/`). The names of the keys in `kv` never change (drafts lie
+  on devices); an older shape is read by the kind's `normalize`. A second kind of draft over the same record takes a
+  store with a name of its own (`test/editor-draft-twin.test.tsx`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
   `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a

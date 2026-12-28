@@ -1,19 +1,18 @@
 /**
- * Unsaved edits of a saved meal (meal editor). Nothing is written to the synced `meals` record until
- * "Speichern"; the draft lives on this device in `kv` so it survives the way through the ingredient
- * search (`/add?into=meal:<id>` → food page → back) and a reload.
- *
- * A new photo waits as bytes under its own key: the draft itself is rewritten on every keystroke,
- * and the photo only goes to `photos` (which queues an upload) once the draft is saved.
+ * Unsaved edits of a saved meal (meal editor): the meal's kind of the editor draft (`editorDraft.ts`), under
+ * `mealDraft:<id>` in `kv`. Nothing is written to the synced `meals` record until "Speichern"; the way through
+ * the ingredient search (`/add?into=meal:<id>` → food page → back) keeps the draft.
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import { uuidv7, type Meal, type MealItem } from '@ft/shared';
 import type { UserDb } from './dexie';
+import { draftStore, isDraftStale, type EditorDraftBase } from './editorDraft';
 import { storePhotoBytes } from './photos';
 import { patchRecord, saveRecord } from './write';
 
-export interface MealDraft {
+/** `pasted`: `photo: 'keep'` keeps the copied photo on saving (shared by id, photos are immutable). */
+export interface MealDraft extends EditorDraftBase<MealPaste> {
   mealId: string;
   name: string;
   items: MealItem[];
@@ -21,19 +20,6 @@ export interface MealDraft {
   photo: 'keep' | 'remove' | 'pending';
   /** Recipe mode: weight after cooking (see `Meal.cookedGrams`); missing on older drafts counts as null. */
   cookedGrams?: number | null;
-  /**
-   * `updatedAt` of the meal the draft started from. Differs from the current meal when another device
-   * changed it meanwhile: the editor then asks before the draft overwrites that (older drafts: unset).
-   */
-  baseUpdatedAt?: number;
-  /** "Neues Meal": there is no record yet; saving creates it under `mealId`. */
-  isNew?: true;
-  /**
-   * A new meal pasted on Mehr → Meals: what it started with (name, ingredients and the copied photo,
-   * shared by id as photos are immutable). The editor compares against it, so an untouched paste
-   * leaves without a question and stores nothing; `photo: 'keep'` keeps this photo on saving.
-   */
-  pasted?: MealPaste;
 }
 
 /** The start of a meal pasted from the clipboard (`mealPaste` in `db/clipboard.ts`). */
@@ -43,15 +29,17 @@ export interface MealPaste {
   photoId: string | null;
 }
 
-export interface MealDraftPhoto {
-  bytes: ArrayBuffer;
-  type: string;
-  /** When it was picked; tells a new photo apart from the previous one without comparing bytes. */
-  at: number;
-}
-
-export const draftKey = (mealId: string) => `mealDraft:${mealId}`;
-export const draftPhotoKey = (mealId: string) => `mealDraftPhoto:${mealId}`;
+/** The drafts of the meal editor; the slot is the meal's id. */
+export const mealDrafts = draftStore<MealDraft>({ name: 'mealDraft', slotOf: (d) => d.mealId });
+export const draftKey = mealDrafts.key;
+export const draftPhotoKey = mealDrafts.photoKey;
+export const readMealDraft = mealDrafts.read;
+export const writeMealDraft = mealDrafts.write;
+export const patchMealDraft = mealDrafts.patch;
+export const clearMealDraft = mealDrafts.clear;
+export const readMealDraftPhoto = mealDrafts.readPhoto;
+export const setMealDraftPhoto = mealDrafts.setPhoto;
+export const isMealDraftStale = isDraftStale;
 
 export function draftFromMeal(
   meal: Pick<Meal, 'id' | 'name' | 'items' | 'updatedAt'> & Partial<Pick<Meal, 'cookedGrams'>>,
@@ -66,58 +54,10 @@ export function draftFromMeal(
   };
 }
 
-/** Whether the meal changed since the draft was started (another device, or a pull). */
-export function isMealDraftStale(draft: MealDraft, meal: Pick<Meal, 'updatedAt'>): boolean {
-  return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== meal.updatedAt;
-}
-
 /** Only the item fields (diary entries or other objects may carry more). */
 export function mealItem(i: MealItem): MealItem {
   const { foodId, source, name, brand, grams, portionLabel, portionGrams, quantity, per100, nutrients } = i;
   return { foodId, source, name, brand, grams, portionLabel, portionGrams, quantity, per100, nutrients };
-}
-
-export async function readMealDraft(db: UserDb, mealId: string): Promise<MealDraft | null> {
-  const row = await db.kv.get(draftKey(mealId));
-  return (row?.value as MealDraft | undefined) ?? null;
-}
-
-export async function writeMealDraft(db: UserDb, draft: MealDraft): Promise<void> {
-  await db.kv.put({ key: draftKey(draft.mealId), value: draft });
-}
-
-/**
- * Changes only the given fields of the stored draft, read and written in one transaction: the editor
- * writes from async handlers (a photo pick waits for compression while the amount wheel commits), and
- * a whole draft from an older render would undo the other change. `base` is used while none is stored.
- */
-export async function patchMealDraft(
-  db: UserDb,
-  base: MealDraft,
-  patch: Partial<Omit<MealDraft, 'mealId'>>,
-): Promise<void> {
-  await db.transaction('rw', db.kv, async () => {
-    const current = (await readMealDraft(db, base.mealId)) ?? base;
-    await writeMealDraft(db, { ...current, ...patch });
-  });
-}
-
-export async function readMealDraftPhoto(db: UserDb, mealId: string): Promise<MealDraftPhoto | null> {
-  const row = await db.kv.get(draftPhotoKey(mealId));
-  return (row?.value as MealDraftPhoto | undefined) ?? null;
-}
-
-export async function setMealDraftPhoto(
-  db: UserDb,
-  mealId: string,
-  photo: MealDraftPhoto | null,
-): Promise<void> {
-  if (photo) await db.kv.put({ key: draftPhotoKey(mealId), value: photo });
-  else await db.kv.delete(draftPhotoKey(mealId));
-}
-
-export async function clearMealDraft(db: UserDb, mealId: string): Promise<void> {
-  await db.kv.bulkDelete([draftKey(mealId), draftPhotoKey(mealId)]);
 }
 
 /**
