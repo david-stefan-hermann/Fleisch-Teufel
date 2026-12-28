@@ -81,6 +81,8 @@ const LAYERS: { name: string; role: 'button' | 'combobox'; within: string }[] = 
     'Neu analysieren',
     'Editor verlassen',
     'Endgültig löschen',
+    // `ShakeUndo`: the question after a shake (the button reports one).
+    'Handy schütteln',
     'Pose hinzufügen',
     // `FullscreenOverlay`: a full-screen layer with its own header, X and footer.
     'Vollbild-Layer öffnen',
