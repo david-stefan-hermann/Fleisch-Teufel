@@ -209,6 +209,18 @@ describe('OnboardingPage', () => {
     expect(button('Weiter').disabled).toBe(false);
   });
 
+  it.each([
+    ['19,9', false],
+    ['20', true],
+    ['400', true],
+    ['401', false],
+  ])('takes the body weight the weight record takes (%s)', (kg, ok) => {
+    render(<OnboardingPage />);
+    fill('Aktuelles Gewicht', kg);
+    expect(screen.queryByText('Zwischen 20 und 400 kg') === null).toBe(ok);
+    expect(button('Weiter').disabled).toBe(!ok);
+  });
+
   it('cannot save with an empty or refused daily target', () => {
     render(<OnboardingPage />);
     next();
@@ -225,6 +237,21 @@ describe('OnboardingPage', () => {
       fill(name, before);
       expect(button('Ziele speichern').disabled).toBe(false);
     }
+  });
+});
+
+describe('older weight entries', () => {
+  it('load more through the foot row of the list', () => {
+    weights = Array.from({ length: 70 }, (_, k) => {
+      const date = new Date(Date.UTC(2026, 8, 1 + k)).toISOString().slice(0, 10);
+      return { id: dayId.weight(date), updatedAt: 1, deleted: false, date, kg: 80 } as WeightEntry;
+    });
+    render(<ProgressPage />);
+    fireEvent.click(button('Ältere Einträge (63)'));
+    const more = button('Ältere Einträge laden (3)');
+    expect(more.hasAttribute('data-row-foot')).toBe(true);
+    fireEvent.click(more);
+    expect(screen.queryByRole('button', { name: /^Ältere Einträge laden/ })).toBeNull();
   });
 });
 

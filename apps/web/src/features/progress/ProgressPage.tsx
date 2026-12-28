@@ -45,6 +45,7 @@ import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { LIMITS, rangeError } from '@/lib/limits';
 import { ExpenditureCard } from './ExpenditureCard';
 import { useForecastPref } from './forecastPref';
 import { aheadDaysFor, forecastChartModel } from './forecastChart';
@@ -391,10 +392,11 @@ function WeightDialog({
     setDate(entry?.date ?? today);
     setValue(entry?.kg ?? last);
   }
-  const valid = value !== null && value >= 20 && value <= 400;
+  const error = rangeError(value, LIMITS.weightKg, 'kg');
+  const valid = value !== null && error === null;
   // One weight per day: a new entry overwrites the day's existing one.
   const replaced = entry ? undefined : weights?.find((w) => w.date === date);
-  // The tape starts at the last weight; "Genauer Wert" takes anything from 20 to 400 kg.
+  // The tape starts at the last weight; "Genauer Wert" takes anything within `LIMITS.weightKg`.
   const base = entry?.kg ?? last ?? 80;
   // Raster and visible range of the tape are personal settings (Mehr → Profil → Gewichtseingabe).
   const settings = useSettings();
@@ -436,6 +438,8 @@ function WeightDialog({
           </StatGrid>
           <TapeMeasure
             value={valid ? value : base}
+            min={LIMITS.weightKg.min}
+            max={LIMITS.weightKg.max}
             onChange={setValue}
             step={step}
             visibleRange={range}
@@ -447,7 +451,7 @@ function WeightDialog({
             unit="kg"
             value={value}
             onValueChange={setValue}
-            error={value !== null && !valid ? 'Zwischen 20 und 400 kg' : null}
+            error={error}
           />
           {entry ? (
             // An entry keeps its day (its id is the day): a value to read, not a field.
