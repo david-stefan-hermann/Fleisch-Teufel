@@ -159,6 +159,7 @@ the area file named above each group.
 - "… hinzufügen" / "… anlegen" inside an editor or list (ingredient, activity, own food, new training, a meal of
   the diary): `DashedAddButton`
 - A suggestion one tap logs: `SuggestionTile`, `SuggestionRow`
+- The saved things of an "Eigene" search tab (meals, trainings): `SavedSection`
 - The round mark before a row that is not a food (steps, bolus), the check of a marked glucose row: `RowIcon`
 - One ingredient in an editor (saved meal, diary group, AI review): `IngredientCard`, `MealItemCard`
 - A row at the foot of a card, a disclosure, a collapsing card title: `FooterRow`, `DisclosureRow`, `SectionToggle`

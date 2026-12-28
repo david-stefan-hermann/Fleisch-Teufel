@@ -55,6 +55,11 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   tab keeps the text and searches only there (search param `scope`, `filterRecent`/`filterOwn`, no online search;
   the active tab carries a small X); a tap on that active tab searches everything again (`scope: 'all'`). Typing on
   "Eigene" filters right away.
+- "Eigene" without text: the section "Meals (N)" (`SavedSection`, open state per device) with "Neues Meal" (not
+  while adding to a meal, review or group), then the own foods under their heading with "Eigenes Lebensmittel
+  anlegen". Own foods show "N× eingetragen" and the last amount with its kcal like every food row, and the swipe
+  copies that amount. Foods and meals are ordered by name the German way (`compareByName`). The training search is
+  built the same way.
 - Pins (plan `../plans/2026-12-anpinnen-wischen-suche.md`, D12): "Häufig" shows every pinned food and saved
   meal first (also never logged ones), ordered by `comparePinned` (uses in 90 days, then the last logging, then
   the name), then the frequent foods without them (`frequentRows`). A pinned food keeps the "+" of the tab (its

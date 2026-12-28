@@ -159,10 +159,21 @@ more follows fades out over 24 px, a mask, nothing over the tiles; children are 
 card, training card), "Zuletzt · <Mahlzeit>" below "Mahlzeit hinzufügen". `picture` (`SavedPicture size="tile"`,
 `alt=""`: the title names the tile) only for a thing with a photo, at the start over both lines; the tile stays 44 px
 high and grows from at most 192 to 224 px wide, so the title keeps its room. `icon` (history, check, pin, bookmark)
-stays before the title beside the picture, never on the photo
+stays before the title beside the picture, never on the photo. The sign comes from `suggestionIcon` (same file),
+the same for meals and trainings: check (chosen), history ("Wie gestern"), pin (pinned food, sport, meal or
+training), bookmark (saved meal or training), else none
 
 **Never:** a placeholder or a free space in a tile without a photo, a mark on the picture, a second photo or
 `PhotoCount` in a tile
+
+### The saved things of an "Eigene" search tab (meals, trainings)
+
+`SavedSection` (`components/SavedSection.tsx`): a disclosure row "Meals (N)" / "Trainings (N)", inside it the
+`DashedAddButton` "Neues …" (not while adding to something else) and the list; open at first, remembered per
+device. The own foods or sports follow below it under their `ListHeading`. Food search and training search are
+built this way alike
+
+**Never:** a section of one search that the other builds by hand
 
 ### The round mark before a row that is not a food (steps, bolus), the check of a marked glucose row
 

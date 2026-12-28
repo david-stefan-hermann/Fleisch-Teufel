@@ -17,6 +17,7 @@ import { ItemList, ItemRow } from '@/components/ItemRow';
 import { SavedPicture } from '@/components/SavedPicture';
 import { useDb } from '@/app/session';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
+import { SavedSection } from '@/components/SavedSection';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { pinKey, type PinIndex } from '@/db/pins';
 import { startNewTraining } from '@/db/trainingDraft';
@@ -53,6 +54,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'mine', label: 'Eigene' },
 ];
 const DEFAULT_TAB: Tab = 'frequent';
+
+/** Remembers whether the "Trainings" section under "Eigene" is open (per device, default open). */
+const TRAININGS_OPEN_KEY = 'ft:exercise:trainingsOpen';
 
 /** A row of the search: a saved training or a sport. */
 type Row =
@@ -147,9 +151,10 @@ export function TrainingSearchPage() {
     });
 
   const linkSearch = { date, ...(search.into ? { into: search.into } : {}) };
-  const list = (rowsOf: Row[], caption?: string, add?: ReactNode, empty?: string) => (
+  const list = (rowsOf: Row[], caption?: string, add?: ReactNode, empty?: string, label = caption) => (
     <RowList
       caption={caption}
+      label={label}
       rows={rowsOf}
       search={linkSearch}
       swipe={swipe}
@@ -207,7 +212,7 @@ export function TrainingSearchPage() {
       // Typed text shows only the sections with a hit; the "anlegen" areas belong to the whole list.
       body = typing ? (
         <>
-          {saved.length > 0 && list(saved, 'Trainings')}
+          {saved.length > 0 && list(saved, `Trainings (${saved.length})`, undefined, undefined, 'Trainings')}
           {own.length > 0 && list(own, 'Eigene Sportarten')}
           {saved.length + own.length === 0 && (
             <EmptyState compact title="Nichts Eigenes gefunden">
@@ -217,15 +222,27 @@ export function TrainingSearchPage() {
         </>
       ) : (
         <>
-          {!into &&
-            list(
-              saved,
-              'Trainings',
-              <DashedAddButton busy={busy} onClick={() => void newTraining()}>
-                Neues Training
-              </DashedAddButton>,
-              'Noch keine Trainings',
-            )}
+          {!into && (
+            <SavedSection
+              title="Trainings"
+              count={saved.length}
+              storageKey={TRAININGS_OPEN_KEY}
+              add={
+                <DashedAddButton busy={busy} onClick={() => void newTraining()}>
+                  Neues Training
+                </DashedAddButton>
+              }
+            >
+              <RowList
+                label="Trainings"
+                rows={saved}
+                search={linkSearch}
+                swipe={swipe}
+                options={options}
+                empty="Noch keine Trainings"
+              />
+            </SavedSection>
+          )}
           {list(
             own,
             'Eigene Sportarten',
@@ -373,6 +390,7 @@ type Swipe = ReturnType<typeof useRowSwipe>;
 
 function RowList({
   caption,
+  label = caption,
   rows,
   search,
   swipe,
@@ -381,6 +399,8 @@ function RowList({
   empty,
 }: {
   caption?: string;
+  /** The accessible name of the list. */
+  label?: string;
   rows: Row[];
   search: { date: string; into?: string };
   swipe: Swipe;
@@ -395,7 +415,7 @@ function RowList({
     <>
       {caption && <ListHeading>{caption}</ListHeading>}
       {add && <div className={rows.length > 0 || empty ? 'mb-2' : 'mb-4'}>{add}</div>}
-      <ItemList onPage label={caption} empty={empty} className="mb-4">
+      <ItemList onPage label={label} empty={empty} className="mb-4">
         {rows.map((r) => (
           <SearchRow key={r.key} row={r} search={search} swipe={swipe} options={options} />
         ))}

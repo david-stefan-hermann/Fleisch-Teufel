@@ -14,7 +14,7 @@ import { customToFood, rowFoodAmount } from '@/foods/foodService';
 import { useUserPortions } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
-import { fmt0 } from '@/lib/format';
+import { compareByName, fmt0 } from '@/lib/format';
 
 /**
  * Mehr → Eigene Lebensmittel: pinned first, then by name (as `/meals`); swipe right copies a food at its
@@ -27,7 +27,10 @@ export function CustomFoodsPage() {
   const userPortions = useUserPortions();
   const swipe = useRowSwipe(pinIndex);
   const atShow = usePinSnapshot(pinIndex, 'mount');
-  const byName = useLiveQuery(() => db.customFoods.filter((f) => !f.deleted).sortBy('name'), [db]);
+  const byName = useLiveQuery(
+    async () => (await db.customFoods.filter((f) => !f.deleted).toArray()).sort(compareByName),
+    [db],
+  );
   const foods =
     byName &&
     atShow &&
