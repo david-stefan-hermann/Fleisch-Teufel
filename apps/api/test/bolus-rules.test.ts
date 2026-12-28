@@ -514,3 +514,36 @@ describe('rule versions', () => {
     expect([...from].sort()).toEqual(from);
   });
 });
+
+describe('rules version 8', () => {
+  const v7 = BOLUS_RULES.find((r) => r.version === 7)!;
+  const v8 = BOLUS_RULES.find((r) => r.version === 8)!;
+
+  it('applies from 2026-12-28 and changes only the suggested row and "Baguette"', () => {
+    expect(currentBolusRules('2026-12-27')).toBe(v7);
+    expect(currentBolusRules('2026-12-28')).toBe(v8);
+    const { vorwahl, ...rest } = v8;
+    expect(vorwahl).toBeDefined();
+    expect({ ...rest, version: 7, validFrom: v7.validFrom, fastNames: v7.fastNames }).toEqual(v7);
+    expect(BOLUS_RULES.filter((r) => r.vorwahl)).toEqual([v8]);
+  });
+
+  it('a baguette is fast, as its rules always said', () => {
+    const bread = other('Baguette', { carbs: 55, fat: 1, protein: 9 }, 100);
+    expect(bolusAdvice([bread], v7)).toMatchObject({ kind: 'normal', leadMin: 10 });
+    expect(bolusAdvice([bread], v8)).toMatchObject({ kind: 'fast', leadMin: 15 });
+  });
+
+  it('only the low row reads differently', () => {
+    const rows = (rules: BolusRules) =>
+      bolusGlucoseRows({ carbsG: 50, leadMin: 10, extendedMin: 0, drink: false }, rules);
+    const low = rows(v8).find((r) => r.glucose === 'low')!;
+    expect([low.condition, low.action]).toEqual([
+      'unter 4,3 oder bald unter 3,9',
+      'sofort essen, Bolus ab 5,6 oder steigend',
+    ]);
+    expect(rows(v8).filter((r) => r !== low && r.glucose !== 'low')).toEqual(
+      rows(v7).filter((r) => r.glucose !== 'low'),
+    );
+  });
+});

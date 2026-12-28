@@ -39,7 +39,7 @@ Serve the production web build through the API (same origin, service worker acti
 `WEB_DIST=$PWD/apps/web/dist pnpm --filter @ft/api dev` after `pnpm --filter @ft/web build`.
 
 E2E projects (`apps/web/playwright.config.ts`): `chromium-iphone` (every spec but `ios-layout` and `desktop-*`),
-`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`, `composer-keyboard`, `sortable-touch`, `shopping`; needs
+`webkit-iphone` (`ios-layout`, `design-system`, `design-keyboard`, `routes`, `focus-return`, `overscroll`, `meal-head-tap`, `log-target`, `lists-paste`, `diary-drag-touch`, `row-boxes`, `own-portions`, `calendar`, `bolus`, `composer-keyboard`, `sortable-touch`, `shopping`; needs
 `playwright install webkit`; its tests run fully parallel), `chromium-desktop` (`desktop-*.spec.ts`). One project:
 `pnpm e2e --project=<name>`; `E2E_PART=gallery` (only `design-system`) or `E2E_PART=rest` (all other specs) splits
 an iPhone project. `E2E_PORT` and `E2E_DB_PORT` (3100, 54399) let two worktrees run side by side.
@@ -86,6 +86,10 @@ character in the app is the missing-value placeholder `NO_VALUE` from `apps/web/
 **Medical notes never go into git.** `docs/research/medizinisch/` (gitignored) and the bolus mockup
 (`docs/plans/2026-12-bolus-empfehlung-mockup.html`, excluded locally) hold doctor's notes. Never commit them or quote
 them in tracked files.
+
+**Bolus rules have one source.** Google Sheet → [`docs/bolus-regeln.md`](docs/bolus-regeln.md) →
+`packages/shared/src/bolus.ts`, never the other way. "Aktualisiere die Pumpenregeln" means: follow step 3 of
+[`docs/bolus-regeln-workflow.md`](docs/bolus-regeln-workflow.md). Read that file before touching any of the three.
 
 **Devil drawings.** The files in `apps/web/src/assets/teufel/` are licensed artwork (all rights reserved, own
 `LICENSE`, never MIT): never edit or optimise them; show them only through `TeufelIcon`

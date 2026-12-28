@@ -277,7 +277,8 @@ def row_label(row: str, rules_glucose: dict) -> str:
     high_from = rules_glucose.get("highFromMmol")
     high = None if high_from is None else f"{high_from:.1f}".replace(".", ",")
     if row == "low":
-        return f"unter {low}"
+        soon = rules_glucose.get("vorwahl")
+        return f"unter {low}" if soon is None else f"unter {low} oder bald unter {soon['vorausschau_unter']:.1f}".replace(".", ",")
     if row == "falling":
         return f"{low} bis {steady} oder fallend"
     if row == "steady":
@@ -286,8 +287,8 @@ def row_label(row: str, rules_glucose: dict) -> str:
 
 
 def glucose_row(start_mmol: float | None, start_rate: float | None, rules_glucose: dict) -> str | None:
-    """The glucose row ("low", "falling", "steady", from version 6 "high") that fit at the bolus by the G7; None
-    without a value."""
+    """The glucose row ("low", "falling", "steady", from version 6 "high") that fit at the bolus by the G7 under the
+    rules up to version 7; None without a value. From version 8 the app's own code says it (`preselect_queries`)."""
     if start_mmol is None:
         return None
     if start_mmol < rules_glucose["lowMmol"]:
@@ -297,6 +298,24 @@ def glucose_row(start_mmol: float | None, start_rate: float | None, rules_glucos
         return "falling"
     high_from = rules_glucose.get("highFromMmol")
     return "high" if high_from is not None and start_mmol > high_from else "steady"
+
+
+def preselect_queries(
+    meals: list[Meal], matches: dict[str, Match], cgm: list[Cgm], rules_glucose: dict[int, dict]
+) -> list[dict]:
+    """What advice.ts --preselect needs for every matched meal whose rules suggest a row (from version 8): the
+    readings up to the bolus. How old and how many they must be is for the rules to say, not for this file."""
+    out = []
+    for meal in meals:
+        bolus = matches[meal.id].bolus
+        version = (meal.shown or {}).get("rules", 1)
+        if bolus is None or "vorwahl" not in rules_glucose.get(version, {}):
+            continue
+        readings = [
+            {"at": round(c.at * 1000), "mgdl": c.mgdl} for c in cgm if bolus.at - HOUR <= c.at <= bolus.at
+        ]
+        out.append({"id": meal.id, "rules": version, "now": round(bolus.at * 1000), "readings": readings})
+    return out
 
 
 def row_lead(row: str, lead: float, extended_min: float, rules_glucose: dict) -> float | None:
@@ -310,13 +329,11 @@ def row_lead(row: str, lead: float, extended_min: float, rules_glucose: dict) ->
     return lead
 
 
-def expected_lead(
-    shown: dict, start_mmol: float | None, start_rate: float | None, rules_glucose: dict
-) -> tuple[str, float | None]:
+def expected_lead(shown: dict, fitting: str | None, rules_glucose: dict) -> tuple[str, float | None]:
     """The glucose row to judge by and its lead (None: eat first): the row the meal's start was marked
-    with, else the one that fit at the bolus by the G7 (a bolus of the first panel, one check for all)."""
+    with, else `fitting`, the one that fit at the bolus by the G7 (a bolus of the first panel, one check for all)."""
     lead = shown["leadMin"]
-    row = shown.get("glucose") or glucose_row(start_mmol, start_rate, rules_glucose)
+    row = shown.get("glucose") or fitting
     if row is None:
         return ("unbekannt", lead)
     return (row_label(row, rules_glucose), row_lead(row, lead, shown.get("extendedMin", 0), rules_glucose))
@@ -343,18 +360,22 @@ def judge(
     clock_ok: bool,
     rules_glucose: dict,
     cgm: list[Cgm],
+    suggested: str | None = None,
 ) -> Followed:
+    """`suggested`: the row the app's code gives for the bolus, under rules that suggest one."""
     shown = meal.shown or {}
+    if "vorwahl" in rules_glucose:
+        fitting = suggested
+    else:
+        fitting = glucose_row(metrics.start_mmol, metrics.start_rate, rules_glucose) if metrics else None
     lead = None
     lead_ok = None
     row_fits = None
-    if shown.get("glucose") and metrics and metrics.start_mmol is not None:
-        row_fits = shown["glucose"] == glucose_row(metrics.start_mmol, metrics.start_rate, rules_glucose)
+    if shown.get("glucose") and fitting is not None:
+        row_fits = shown["glucose"] == fitting
     if meal.confirmed_at is not None and clock_ok:
         lead = (meal.confirmed_at - bolus.at) / MIN
-        _, want = expected_lead(
-            shown, metrics.start_mmol if metrics else None, metrics.start_rate if metrics else None, rules_glucose
-        )
+        _, want = expected_lead(shown, fitting, rules_glucose)
         if want is None:
             lead_ok = lead <= LEAD_TOLERANCE_MIN
         elif want < shown["leadMin"]:
@@ -425,7 +446,9 @@ def evaluate(
     rules_glucose: dict[int, dict],
     start: float,
     end: float,
+    suggested: dict[str, str | None] | None = None,
 ) -> tuple[list[Evaluated], ClockCheck]:
+    """`suggested`: the answers to `preselect_queries` by meal id."""
     matches = match_meals(meals, boluses)
     leads = [
         (m.confirmed_at, (m.confirmed_at - matches[m.id].bolus.at) / MIN)
@@ -445,7 +468,7 @@ def evaluate(
                 meal.confirmed_at is not None and clocks.is_suspect(meal.confirmed_at)
             )
             ev.metrics = glucose_metrics(bolus.at, cgm, boluses, basal)
-            ev.judged = judge(meal, bolus, ev.metrics, ev.clock_ok, rules, cgm)
+            ev.judged = judge(meal, bolus, ev.metrics, ev.clock_ok, rules, cgm, (suggested or {}).get(meal.id))
             ev.marks = confounders(meal, bolus, meals, boluses, trainings)
         out.append(ev)
     return out, clocks

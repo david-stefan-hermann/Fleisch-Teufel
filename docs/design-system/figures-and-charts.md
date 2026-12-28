@@ -24,12 +24,13 @@ change in a dialog (the day of a weight being edited) is a `dense` row, not a di
 
 ### The current glucose value (bolus panel)
 
-`GlucoseValue` (`components/GlucoseValue.tsx`: `mmol`, `trend`, `minutes`) as the last child of the `ListHeading inset` that
-names the unit: the value 20 px bold in `--bolus` with one decimal, the trend arrow in the text colour (read by its name; none
-for `unknown`), the age 12 px grey. One line that never wraps; the words of the heading give way (two lines at 320 px)
+`GlucoseValue` (`components/GlucoseValue.tsx`: `mmol`, `trend`) as the `value` of a `Stat` "Blutzucker", its age as the
+`sub` ("vor 2 Min."), `NO_VALUE` without one: the value in `--bolus` with one decimal, the trend arrow in the text colour
+(read by its name; none for `unknown`), the unit only for screen readers. The arrow is an icon, not a letter: Inter has no
+such glyphs, and the letter of another font sits at another height on every system. Its middle is the middle of the digits,
+and value plus arrow stand centred under the label by their ink (measured in `e2e/bolus.spec.ts`)
 
-**Never:** a `Stat` of its own (a second big figure beside the advice), a colour that judges the value, an old value in grey
-(then there is none), a live region
+**Never:** a colour that judges the value, an old value in grey (then there is none), a live region, the unit on the screen
 
 ### Nutrients
 

@@ -34,6 +34,12 @@ export {
   Undo2 as IconUndo,
   Search as IconSearch,
   ArrowUp as IconSend,
+  // The trend of the glucose value (only in `GlucoseValue`).
+  ArrowUp as IconArrowUp,
+  ArrowUpRight as IconArrowSlightUp,
+  ArrowRight as IconArrowFlat,
+  ArrowDownRight as IconArrowSlightDown,
+  ArrowDown as IconArrowDown,
   ListChecks as IconSelect,
   // Putting chosen things into a group or moving them elsewhere (`HeadMenu` kind `arrange`), and the way back.
   Group as IconArrange,

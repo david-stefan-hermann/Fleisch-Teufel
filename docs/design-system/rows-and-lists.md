@@ -19,7 +19,8 @@ it too): a single entry is a `Link` with it around `EntryRowBody` or `ExerciseRo
 ### A row that does something on the page (opens a dialog, logs, picks, expands)
 
 `ItemRow onOpen` (`expanded`, `controls`, `details` for a row that opens its parts); a row of its own make that is
-no `ItemRow` takes `RowButton` (`components/tappable.tsx`): a lone action row (bolus), `TrainingRow`; never a
+no `ItemRow` takes `RowButton` (`components/tappable.tsx`): a lone action row (bolus), `TrainingRow`; `suggested`: the one row the app thinks fits now, on
+`bg-bolus/15` with bolder text and an addition in its label, not a choice (nothing is chosen before the tap); never a
 `RowButton` that opens the parts of a group (`GroupRow`)
 
 ### A row in a card or a list of records

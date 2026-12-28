@@ -1,4 +1,4 @@
-/** Glucose readings of a CGM as the server passes them on (`GET /api/glucose/latest`). */
+/** Glucose readings of a CGM as the server passes them on (`GET /api/glucose/recent`). */
 
 /**
  * Trends of a reading, in the words of the Nightscout protocol. Everything else a program sends ("NONE",
@@ -15,9 +15,6 @@ export const GLUCOSE_TRENDS = [
   'unknown',
 ] as const;
 export type GlucoseTrend = (typeof GLUCOSE_TRENDS)[number];
-
-/** A reading older than this says nothing about now: the app shows none then. The server only names its time. */
-export const GLUCOSE_STALE_MS = 10 * 60_000;
 
 /** The server keeps readings this long and never answers an older one. */
 export const GLUCOSE_KEEP_MS = 24 * 60 * 60_000;
@@ -36,9 +33,9 @@ export interface GlucoseReading {
   trend: GlucoseTrend;
 }
 
-/** `GET /api/glucose/latest`; null: nothing within `GLUCOSE_KEEP_MS`. */
-export interface GlucoseLatest {
-  reading: GlucoseReading | null;
+/** `GET /api/glucose/recent`: the readings of the last `GLUCOSE_RECENT_MS`, oldest first. */
+export interface GlucoseRecent {
+  readings: GlucoseReading[];
 }
 
 /** `GET /api/glucose/status`: whether an access exists, when it was made and last used (epoch ms). */

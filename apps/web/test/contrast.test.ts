@@ -167,6 +167,14 @@ const PAIRS: Pair[] = [
     (t) => stripField('group-head', below, t),
     4.5,
   ]),
+  // `RowButton suggested`: its text at rest (15 %) and under the pointer (20 %), its round check (a graphic) on the tint.
+  ...[0.15, 0.2].flatMap((alpha): Pair[] => {
+    const ground = (t: Theme) => over(token('bolus', t), token('card', t), alpha);
+    return [
+      ['foreground', ground, 4.5],
+      ['bolus', ground, 3],
+    ];
+  }),
   ['muted-foreground', 'secondary', 4.5],
   // `Callout` (`components/Callout.tsx`) brings a tint over the ground it sits on: the page ground
   // (login) and a card. `error`: red text on `bg-destructive/10`; `warn`: the text colour on

@@ -48,7 +48,7 @@ export default defineConfig({
       // Real WebKit engine for iOS-specific layout checks (`playwright install webkit`).
       name: 'webkit-iphone',
       testMatch:
-        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec|composer-keyboard|assistant-aside|sortable-touch|shopping.*\.spec/,
+        /ios-layout|design-system|design-keyboard|routes\.spec|focus-return|overscroll|meal-head-tap|log-target|lists-paste|diary-drag-touch|row-boxes|head-cluster|own-portions|calendar\.spec|bolus\.spec|composer-keyboard|assistant-aside|sortable-touch|shopping.*\.spec/,
       // The tests of one file go to every worker, not one file to one worker: in WebKit
       // `design-system.spec.ts` takes about 19 minutes one after the other, `routes.spec.ts` 11. Each
       // test opens its own account (`routes.spec.ts`: one per worker), so none depends on another.
@@ -92,8 +92,11 @@ export default defineConfig({
       // Every spec registers its own account.
       REGISTER_RATE_LIMIT: '1000',
       AI_ENABLED: 'false',
-      // The accounts of e2e/bolus.spec.ts (bolus advice per diary meal; the glucose access: a new one per try).
-      BOLUS_ACCOUNTS: 'bolus-e2e@example.com,glucose-e2e-0@example.com,glucose-e2e-1@example.com',
+      // The accounts of e2e/bolus.spec.ts (bolus advice per diary meal; the glucose access: a new one per try), own
+      // ones per project: both may run side by side.
+      BOLUS_ACCOUNTS: ['chromium-iphone', 'webkit-iphone']
+        .flatMap((p) => ['bolus', 'glucose-0', 'glucose-1'].map((a) => `${a}-${p}@example.com`))
+        .join(','),
       DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${DB_PORT}/fleisch_teufel`,
     },
   },

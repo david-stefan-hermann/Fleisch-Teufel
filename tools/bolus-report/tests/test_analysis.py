@@ -25,11 +25,13 @@ from analysis import (
     hints,
     judge,
     match_meals,
+    preselect_queries,
     row_label,
     row_lead,
     table,
 )
 from render import render
+from report import glucose_rules, suggested_rows
 
 TZ = ZoneInfo("Europe/Berlin")
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=TZ).timestamp()
@@ -291,3 +293,57 @@ class TestReport:
         text = render(evaluated, clocks, "2026-12-22", "2026-12-22", T0)
         assert "Zeile über 8,0" in text
         assert "| Eiweißreich v6 |" in text
+
+
+class TestSuggestedRow:
+    """From version 8 the app's own code names the row that fits (invented readings)."""
+
+    RULES_V8 = {**RULES_V6, "vorwahl": {"vorausschau_unter": 3.9}}
+    ALL = {**RULES, 6: RULES_V6, 8: RULES_V8}
+
+    def falling(self, last=123.0, step=6.0):
+        """Every 5 minutes, the last one a minute before T0."""
+        return [Cgm(at=T0 - MIN - i * 5 * MIN, mgdl=last + i * step, rate=0.0) for i in range(5)]
+
+    def bolus(self):
+        return Bolus(id=1, at=T0, carbs=40)
+
+    def test_only_meals_with_a_bolus_and_such_rules_are_asked(self):
+        v8 = meal("v8", advice={**NORMAL, "rules": 8})
+        cgm = [*self.falling(), Cgm(at=T0 + MIN, mgdl=60, rate=0.0)]
+        assert preselect_queries([v8], match_meals([v8], []), cgm, self.ALL) == []
+        old = meal("old", advice={**NORMAL, "rules": 6})
+        assert preselect_queries([old], match_meals([old], [self.bolus()]), cgm, self.ALL) == []
+        (query,) = preselect_queries([v8], match_meals([v8], [self.bolus()]), cgm, self.ALL)
+        assert (query["id"], query["rules"], query["now"]) == ("v8", 8, T0 * 1000)
+        # Nothing measured after the bolus counts.
+        assert max(r["at"] for r in query["readings"]) == (T0 - MIN) * 1000
+
+    def test_the_suggested_row_decides_and_older_rules_keep_theirs(self):
+        # The pump's own rate says steady, the computed trend says falling: at most 5 minutes of lead.
+        cgm = [*self.falling(), *flat(T0, 123)]
+        for rules, row, ok in ((8, "falling", False), (8, "steady", True), (6, "falling", True)):
+            m = meal(advice={**NORMAL, "rules": rules}, confirmed=T0 + 12 * MIN)
+            evaluated, _ = evaluate(
+                [m], [self.bolus()], cgm, [], [], [], self.ALL, T0 - HOUR, T0 + HOUR, {"m1": row}
+            )
+            assert evaluated[0].judged.lead_ok is ok, (rules, row)
+
+    def test_a_tapped_row_is_compared_with_the_suggested_one(self):
+        m = meal(advice={**NORMAL, "rules": 8, "glucose": "steady"}, confirmed=T0 + 10 * MIN)
+        for row, fits in (("steady", True), ("low", False), (None, None)):
+            judged = judge(m, self.bolus(), None, True, self.RULES_V8, [], row)
+            assert judged.row_fits is fits
+
+    def test_the_low_row_is_named_as_the_panel_does(self):
+        assert row_label("low", self.RULES_V8) == "unter 4,3 oder bald unter 3,9"
+        assert row_label("low", RULES_V6) == "unter 4,3"
+
+    def test_the_code_of_the_app_answers(self):
+        rules = glucose_rules()
+        assert "vorwahl" in rules[8] and "vorwahl" not in rules[7]
+        queries = []
+        for name, cgm in (("a", self.falling()), ("b", self.falling(step=0.0)), ("c", self.falling(92.0)), ("d", [])):
+            m = meal(name, advice={**NORMAL, "rules": 8})
+            queries += preselect_queries([m], match_meals([m], [self.bolus()]), cgm, rules)
+        assert suggested_rows(queries) == {"a": "falling", "b": "steady", "c": "low", "d": None}

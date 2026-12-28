@@ -165,7 +165,7 @@ import {
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { basePortion } from '@/lib/amounts';
-import { fmt0, fmtDayLong } from '@/lib/format';
+import { fmt0, fmtDayLong, fmtMinutesAgo } from '@/lib/format';
 import {
   AVERNUS_ICON_NAMES,
   PATTERN_ICON_NAMES,
@@ -1328,6 +1328,11 @@ export function DesignPage() {
               </span>
               <span className="tabular text-sm text-muted-foreground">412 kcal</span>
             </RowButton>
+            <RowButton suggested onClick={() => notify.success('Eingetragen')}>
+              <span className="text-sm font-medium">suggested: passt zum aktuellen Wert</span>
+              <span className="ml-auto text-sm font-bold">10 Min.</span>
+              <RowIcon tone="bolus" filled icon={<IconCheck aria-hidden />} />
+            </RowButton>
           </div>
         </Piece>
         <Piece name="FooterRow" use="Fußzeile einer Karte: rechts öffnet eine Seite, unten klappt auf">
@@ -1597,23 +1602,28 @@ export function DesignPage() {
           <ListHeading inset>Zuletzt</ListHeading>
           <p className="text-sm text-muted-foreground">Inhalt der Karte</p>
         </Piece>
-        <Piece
-          name="GlucoseValue"
-          use="der aktuelle Zuckerwert mit Trend und Alter rechts in einer ListHeading (Bolus)"
-        >
-          {(
-            [
-              [6.8, 'Flat', 2],
-              [12, 'DoubleUp', 0],
-              [4.1, 'FortyFiveDown', 10],
-              [7.4, 'unknown', 5],
-            ] as const
-          ).map(([mmol, trend, minutes]) => (
-            <ListHeading key={trend} inset>
-              Zucker in mmol/l und Trend
-              <GlucoseValue mmol={mmol} trend={trend} minutes={minutes} />
-            </ListHeading>
-          ))}
+        <Piece name="GlucoseValue" use="der aktuelle Zuckerwert mit Trend, als value eines Stat (Bolus)">
+          <StatGrid columns={4}>
+            {(
+              [
+                [12.4, 'DoubleUp', 0],
+                [9.1, 'SingleUp', 1],
+                [8, 'FortyFiveUp', 2],
+                [6.8, 'Flat', 3],
+                [5.2, 'FortyFiveDown', 4],
+                [4.4, 'SingleDown', 5],
+                [10.3, 'DoubleDown', 6],
+                [7.4, 'unknown', 7],
+              ] as const
+            ).map(([mmol, trend, minutes]) => (
+              <Stat
+                key={trend}
+                label="Blutzucker"
+                value={<GlucoseValue mmol={mmol} trend={trend} />}
+                sub={fmtMinutesAgo(minutes)}
+              />
+            ))}
+          </StatGrid>
         </Piece>
         <Piece name="EmptyState" use="nichts da, mit dem nächsten Schritt">
           <EmptyState icon={<IconTraining />} title="Noch keine Trainings">

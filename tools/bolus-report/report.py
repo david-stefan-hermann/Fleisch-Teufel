@@ -98,6 +98,21 @@ def glucose_rules() -> dict[int, dict]:
     return {int(k): v for k, v in json.loads(out.stdout).items()}
 
 
+def suggested_rows(queries: list[dict]) -> dict[str, str | None]:
+    """The row the app suggests for each query (shared bolusPreselect.ts, via advice.ts)."""
+    if not queries:
+        return {}
+    out = subprocess.run(
+        ["pnpm", "--silent", "--filter", "@ft/api", "exec", "tsx", str(HERE / "advice.ts"), "--preselect"],
+        input=json.dumps(queries),
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        check=True,
+    )
+    return json.loads(out.stdout)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--since", required=True, help="erster Tag, JJJJ-MM-TT")
@@ -157,8 +172,19 @@ def main() -> None:
     boluses, cgm, basal, clocks = tandem.convert(events)
     print(f"  {len(boluses)} Boli, {len(cgm)} G7-Werte, {len(basal)} Basal-Änderungen, {len(clocks)} Uhr-Änderungen")
 
+    rules = glucose_rules()
+    queries = analysis.preselect_queries(meals, analysis.match_meals(meals, boluses), cgm, rules)
     evaluated, checked = analysis.evaluate(
-        meals, boluses, cgm, basal, clocks, trainings, glucose_rules(), epoch(args.since), epoch(args.until, end=True)
+        meals,
+        boluses,
+        cgm,
+        basal,
+        clocks,
+        trainings,
+        rules,
+        epoch(args.since),
+        epoch(args.until, end=True),
+        suggested_rows(queries),
     )
     text = render.render(evaluated, checked, args.since, args.until, time.time())
     out = args.out or ROOT / "docs" / "research" / "medizinisch" / "auswertungen" / f"bolus-report-{date.today().isoformat()}.md"

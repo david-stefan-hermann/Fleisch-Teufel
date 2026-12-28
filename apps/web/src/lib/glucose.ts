@@ -1,13 +1,17 @@
 /**
  * Glucose readings of a CGM (`/api/glucose/*`, only for accounts with `features.bolus`): the access for the
- * iPhone app Zukka, which uploads them, and the latest reading for the bolus panel. This device remembers the
- * last status it saw in `kv` (`glucose.status`), like the steps. A reading is only held in memory while a panel
- * shows it, never stored.
+ * iPhone app Zukka, which uploads them, and the last readings for the bolus panel. This device remembers the
+ * last status it saw in `kv` (`glucose.status`), like the steps. Readings are only held in memory while a panel
+ * shows them, never stored.
  */
 import {
-  GLUCOSE_STALE_MS,
-  type GlucoseLatest,
+  bolusPreselect,
+  shownTrend,
+  type BolusGlucose,
+  type BolusNoRow,
+  type BolusRules,
   type GlucoseReading,
+  type GlucoseRecent,
   type GlucoseStatus,
   type GlucoseTrend,
 } from '@ft/shared';
@@ -17,14 +21,12 @@ import type { UserDb } from '@/db/dexie';
 import { api } from '@/lib/api';
 
 const STATUS_KEY = 'glucose.status';
-/** How far ahead of the server's clock a reading may be measured (the phones' clocks differ by seconds). */
-const AHEAD_MS = 60_000;
 
 export const glucoseApi = {
   status: () => api<GlucoseStatus>('/api/glucose/status'),
   createToken: () => api<{ token: string }>('/api/glucose/token', { method: 'POST' }),
   deleteToken: () => api<{ ok: true }>('/api/glucose/token', { method: 'DELETE' }),
-  latest: (signal: AbortSignal) => api<GlucoseLatest>('/api/glucose/latest', { signal }),
+  recent: (signal: AbortSignal) => api<GlucoseRecent>('/api/glucose/recent', { signal }),
 };
 
 /** What goes into Zukka's field "URL": the server alone, the program adds the paths. */
@@ -62,38 +64,50 @@ export interface Clocks {
 }
 export const clocksNow = (): Clocks => ({ wall: Date.now(), steady: performance.now() });
 
-/** A reading as it arrived: its age then, by the server's clock, and when that was. */
-export interface HeldReading {
-  reading: GlucoseReading;
-  ageMs: number;
+/** The readings as they arrived, with the server's time then and when that was here. */
+export interface HeldReadings {
+  readings: readonly GlucoseReading[];
+  serverAt: number;
   since: Clocks;
 }
 
 /** `clockOffset`: server clock minus device clock (`UserDb.clockOffset`). */
-export const holdReading = (reading: GlucoseReading, clockOffset: number, now: Clocks): HeldReading => ({
-  reading,
-  ageMs: now.wall + clockOffset - reading.at,
-  since: now,
-});
+export const holdReadings = (
+  readings: readonly GlucoseReading[],
+  clockOffset: number,
+  now: Clocks,
+): HeldReadings => ({ readings, serverAt: now.wall + clockOffset, since: now });
 
-/** What the panel shows of a reading. */
+/** What the panel shows of the readings. */
 export interface LiveGlucose {
-  mmol: number;
-  trend: GlucoseTrend;
-  /** Whole minutes since it was measured. */
-  minutes: number;
+  value: {
+    mmol: number;
+    /** The arrow to show (`shownTrend`): never one that contradicts `row`. */
+    trend: GlucoseTrend;
+    /** Whole minutes since it was measured. */
+    minutes: number;
+  } | null;
+  /** The row the rules suggest now. */
+  row: BolusGlucose | null;
+  /** Why there is none. */
+  reason: BolusNoRow | null;
 }
 
 /**
- * The reading while it says something about now, else null: older than `GLUCOSE_STALE_MS`, or measured more than
- * `AHEAD_MS` in the future. The time since it arrived is the longer one of both clocks, so neither a clock set
- * back nor a device that slept makes it look younger.
+ * Value and row for now (`bolusPreselect`). The time since the readings arrived is the longer one of both clocks,
+ * so neither a clock set back nor a device that slept makes them look younger.
  */
-export function liveGlucose(held: HeldReading | null, now: Clocks): LiveGlucose | null {
-  if (!held) return null;
-  const passed = Math.max(now.wall - held.since.wall, now.steady - held.since.steady, 0);
-  const age = held.ageMs + passed;
-  if (!(age >= -AHEAD_MS && age <= GLUCOSE_STALE_MS)) return null;
-  const { mmol, trend } = held.reading;
-  return { mmol, trend, minutes: Math.max(0, Math.floor(age / 60_000)) };
+export function liveGlucose(held: HeldReadings | null, now: Clocks, rules: BolusRules): LiveGlucose {
+  const passed = held ? Math.max(now.wall - held.since.wall, now.steady - held.since.steady, 0) : 0;
+  const at = (held?.serverAt ?? 0) + passed;
+  const { row, reason, reading, falling } = bolusPreselect(held?.readings ?? [], at, rules);
+  return {
+    value: reading && {
+      mmol: reading.mmol,
+      trend: shownTrend(reading.trend, falling),
+      minutes: Math.max(0, Math.floor((at - reading.at) / 60_000)),
+    },
+    row,
+    reason,
+  };
 }

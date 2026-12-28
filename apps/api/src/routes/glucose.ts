@@ -1,9 +1,9 @@
 /**
  * Glucose readings for the app itself (session): the access for the program that sends them (`nightscout.ts`)
- * and the latest reading. Only for the accounts in `BOLUS_ACCOUNTS`.
+ * and the recent readings. Only for the accounts in `BOLUS_ACCOUNTS`.
  */
-import { GLUCOSE_KEEP_MS, mgdlToMmol, type GlucoseLatest, type GlucoseStatus } from '@ft/shared';
-import { and, desc, eq, gt } from 'drizzle-orm';
+import { GLUCOSE_RECENT_MS, mgdlToMmol, type GlucoseRecent, type GlucoseStatus } from '@ft/shared';
+import { and, asc, eq, gte } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { issueToken, listTokens, revokeTokens } from '../auth/apiToken.js';
 import { requireUser } from '../auth/session.js';
@@ -50,24 +50,26 @@ export function glucoseRoutes(deps: Deps) {
     return c.json({ ok: true });
   });
 
-  /** The latest reading with its time; whether it is too old to show (`GLUCOSE_STALE_MS`) is for the app to say. */
-  app.get('/latest', allowed, async (c) => {
+  /** What the bolus rules read to suggest a row; whether the last one is too old is for the app to say. */
+  app.get('/recent', allowed, async (c) => {
     const now = (deps.clock ?? Date.now)();
-    const [row] = await db
+    const rows = await db
       .select()
       .from(glucoseReadings)
       .where(
         and(
           eq(glucoseReadings.userId, c.get('user').id),
-          gt(glucoseReadings.measuredAt, now - GLUCOSE_KEEP_MS),
+          gte(glucoseReadings.measuredAt, now - GLUCOSE_RECENT_MS),
         ),
       )
-      .orderBy(desc(glucoseReadings.measuredAt))
-      .limit(1);
-    const out: GlucoseLatest = {
-      reading: row
-        ? { at: row.measuredAt, mgdl: row.mgdl, mmol: mgdlToMmol(row.mgdl), trend: row.trend }
-        : null,
+      .orderBy(asc(glucoseReadings.measuredAt));
+    const out: GlucoseRecent = {
+      readings: rows.map((r) => ({
+        at: r.measuredAt,
+        mgdl: r.mgdl,
+        mmol: mgdlToMmol(r.mgdl),
+        trend: r.trend,
+      })),
     };
     return c.json(out);
   });

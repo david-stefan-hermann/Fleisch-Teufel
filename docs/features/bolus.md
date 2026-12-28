@@ -30,6 +30,17 @@ visible.
   2026-12-22, so 5 never applies to a day): `protein` gets 10 minutes of lead; `glucose.highFromMmol` 8.0 adds the row
   `high` (`highLeadMin` 15; fatty and pizza stay direct); sport within 2 hours 33 %. Version 7 (also from 2026-12-22,
   so 6 never applies to a day) is version 6 with a shorter forgotten bolus: `lateBolus` 15 and 40 minutes, an own stricter setting (versions 2 to 6 follow CUH with 30 and 60).
+  Version 8 (from 2026-12-28) adds `vorwahl`, the rules of the suggested glucose row, and the low row names the look
+  ahead ("unter 4,3 oder bald unter 3,9", "sofort essen, Bolus ab 5,6 oder steigend"). It also counts "Baguette" as fast,
+  as the list always said: `searchKey` folds it to "bagutte", which the versions before never matched.
+- The source of every value and text is [`../bolus-regeln.md`](../bolus-regeln.md) (how they get there:
+  [`../bolus-regeln-workflow.md`](../bolus-regeln-workflow.md)). `apps/api/test/bolus-document.test.ts` compares its
+  tables with the newest version key by key and fails when either side changes alone; `apps/web/test/bolus-ui.test.tsx`
+  compares its texts with the panel.
+- `bolusPreselect(readings, now, rules)` (`bolusPreselect.ts`) gives the row that fits the readings (`low`, `falling`,
+  `high`, `steady`), or none with the reason: last reading too old, or trend unknown (then only `low` is possible). Pure,
+  without memory. The trend is the regression line over the window of the rules, never the phone's arrow. Rules without
+  `vorwahl` (up to version 7) suggest nothing.
 - `bolusAdvice` reads the whole diary meal (sums rounded to whole grams; no advice below `minCarbsG`, 10). Classes:
   pizza, fatty, protein, fast, slow, normal (the first match; fast and slow by BLS group and folded names, never by sugar).
   Lead at most `MAX_BOLUS_LEAD_MIN` (15), carbs always 100 %, never insulin units.
@@ -39,6 +50,7 @@ visible.
 - The syringe before ⋯ in the meal header opens the panel under the entries (also on `/diary-meal`); it reports
   `aria-expanded`. It is a sign (`data-head-indicator`) and stays visible beside the one ⋯ (`HeadMenu`), never an
   item of it.
+- Figures: Kohlenhydrate, Aufteilung and, while the rows can be tapped, Blutzucker.
 - The panel has four glucose rows (`bolusGlucoseRows`), highest glucose first: `high` (only under rules with
   `glucose.highFromMmol`, else three rows), `steady`, `falling`, `low`. Each is a row with the round check that marks the meal's start at the first bite (today only, `confirmBolus` in
   `db/bolus.ts`). It freezes the advice with the tapped row (`bolus.glucose`, its lead via `bolusGlucoseLead`) into the
@@ -51,21 +63,25 @@ visible.
   carries the field). It shows `bolusShort` (the lead of the marked row) and "geändert" when `bolusChanged`. A swipe
   left or the panel's last row "Bolus entfernen" (`removeBolus`; the time stays) removes it, with undo.
 
-## Current glucose value (`lib/glucose.ts`, `useLiveGlucose`)
+## Current glucose value and suggested row (`lib/glucose.ts`, `useLiveGlucose`)
 
-- The heading "Zucker in mmol/l und Trend" over the glucose rows carries the latest reading at its right end
-  (`GlucoseValue`: value in `--bolus`, trend arrow with its name for screen readers, "vor 2 Min."), only while its rows
-  can be tapped (`BolusState.canConfirm`: a meal of today, no frozen bolus that still fits). Without a fresh reading the
-  panel looks as if there were no sensor: no placeholder, no message, no toast.
-- `useLiveGlucose(enabled)` asks `GET /api/glucose/latest` when the panel opens, every minute while the app is visible,
+- The third figure "Blutzucker" (`GlucoseValue` in a `Stat`: value in `--bolus`, trend arrow with its name and the unit for
+  screen readers, "vor 2 Min." below) stands only while the rows can be tapped (`BolusState.canConfirm`: a meal of today, no
+  frozen bolus that still fits) and the rules have `vorwahl`. After the tap and on other days the panel has two figures.
+- The row that fits is highlighted (`RowButton suggested`; its label ends with ", passt zum aktuellen Wert"). It is a
+  suggestion: nothing is saved before a tap, any row can be tapped, and the suggested one is not stored.
+- Without a row the line under the figures says why (`BOLUS_NO_ROW_TEXT`); without a value the figure is `NO_VALUE`. Until
+  the first answer (or failure) it says nothing. The line always has its place, so the rows never move under the finger.
+- The arrow never contradicts the row (`shownTrend`): the phone's arrow, but `↘` when the computed trend falls and the phone's
+  does not, `→` when the phone's falls and the computed one does not, none without a computed trend.
+- `useLiveGlucose(rules)` asks `GET /api/glucose/recent` when the panel opens, every minute while the app is visible,
   when it comes back to the foreground and when the device is online again. A new question cancels the one before.
-- A failed request keeps what is held; the age counts on (checked every second) and the value leaves after
-  `GLUCOSE_STALE_MS`. 401 and 403 take it away at once.
-- The age is measured by the server's clock (`db.clockOffset`), and the time since the answer by the longer one of wall
-  clock and `performance.now()`: neither a clock set back nor a phone that slept makes a reading younger. A reading more
-  than a minute in the future is not shown (the server takes at most 5 minutes).
-- The reading lives in the hook only: never in Dexie, `localStorage`, the frozen bolus or a synced record.
-- The value chooses and highlights no row, and `bolus.ts` does not read it.
+- A failed request keeps what is held; value and row are computed anew every second and leave when the last reading is
+  older than the rules allow. 401 and 403 take them away at once.
+- Time is the server's clock (`db.clockOffset`), and the time since the answer the longer one of wall clock and
+  `performance.now()`: neither a clock set back nor a phone that slept makes a reading younger. A reading more than a
+  minute in the future is left out (the server takes at most 5 minutes).
+- The readings live in the hook only: never in Dexie, `localStorage`, the frozen bolus or a synced record.
 
 ## Access for Zukka (`features/glucose/GlucoseSettingsPage.tsx`, `/settings/glucose`)
 
@@ -80,14 +96,15 @@ visible.
 
 ## Glucose readings (server)
 
-The iPhone app Zukka (based on xDrip4iOS) uploads the CGM readings by the Nightscout API; the app reads the latest
-one. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts` (session), `glucose/readings.ts`
+The iPhone app Zukka (based on xDrip4iOS) uploads the CGM readings by the Nightscout API; the app reads the last
+ones. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts` (session), `glucose/readings.ts`
 (parsing), shared `glucose.ts`.
 
 - Only accounts in `BOLUS_ACCOUNTS`, checked on every request: removing an account ends its token at once.
-- Session: `GET /api/glucose/latest` (`GlucoseLatest`), `GET /api/glucose/status`, `POST` and `DELETE /api/glucose/token`.
+- Session: `GET /api/glucose/recent` (`GlucoseRecent`), `GET /api/glucose/status`, `POST` and `DELETE /api/glucose/token`.
   The token is in the answer of the `POST` only; one per account, a new one ends the old.
-- The server names the time of a reading; the app decides whether to show it (`GLUCOSE_STALE_MS`, 10 minutes).
+- `/recent` answers the readings of the last `GLUCOSE_RECENT_MS` (25 minutes: trend window plus maximum age, computed from
+  the rules), oldest first; the app decides what they say.
 - Token kind `glucose`: the program sends the hex SHA-1 of the token in `api-secret`, the server stores the SHA-256 of that.
   It opens `/api/v1` only, and nothing else opens `/api/v1`. The field "Token" in Zukka stays empty (it would be in the URL
   and so in proxy logs).

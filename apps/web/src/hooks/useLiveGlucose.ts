@@ -1,12 +1,13 @@
+import type { BolusRules } from '@ft/shared';
 import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import { ApiError } from '@/lib/api';
 import {
   clocksNow,
   glucoseApi,
-  holdReading,
+  holdReadings,
   liveGlucose,
-  type HeldReading,
+  type HeldReadings,
   type LiveGlucose,
 } from '@/lib/glucose';
 
@@ -15,22 +16,29 @@ const ASK_MS = 60_000;
 const TICK_MS = 1000;
 
 const same = (a: LiveGlucose | null, b: LiveGlucose | null) =>
-  a?.mmol === b?.mmol && a?.trend === b?.trend && a?.minutes === b?.minutes;
+  a?.row === b?.row &&
+  a?.reason === b?.reason &&
+  a?.value?.mmol === b?.value?.mmol &&
+  a?.value?.trend === b?.value?.trend &&
+  a?.value?.minutes === b?.value?.minutes;
 
 /**
- * The current glucose reading while `enabled`, null without a fresh one. Asks the server at once, every minute
- * while the app is visible, when it comes back to the foreground and when the device is online again. A failure
- * says nothing: what is held keeps ageing and leaves when it is stale; a refused account (401, 403) loses it at once.
+ * The current glucose value and the row it suggests by `rules`; null when they are null (off) and until the server
+ * answered or failed for the first time. Asks at once, every minute while the app is visible, when it comes back to
+ * the foreground and when the device is online again. A failure takes nothing away: what is held keeps ageing and
+ * leaves when it is too old; a refused account (401, 403) loses it at once.
  */
-export function useLiveGlucose(enabled: boolean): LiveGlucose | null {
+export function useLiveGlucose(rules: BolusRules | null): LiveGlucose | null {
   const db = useDb();
   const [live, setLive] = useState<LiveGlucose | null>(null);
   useEffect(() => {
-    if (!enabled) return;
-    let held: HeldReading | null = null;
+    if (!rules) return;
+    let held: HeldReadings | null = null;
+    let answered = false;
     let request: AbortController | null = null;
     const show = () => {
-      const next = liveGlucose(held, clocksNow());
+      if (!answered) return;
+      const next = liveGlucose(held, clocksNow(), rules);
       setLive((shown) => (same(shown, next) ? shown : next));
     };
     const ask = async () => {
@@ -38,13 +46,14 @@ export function useLiveGlucose(enabled: boolean): LiveGlucose | null {
       request?.abort();
       const own = (request = new AbortController());
       try {
-        const { reading } = await glucoseApi.latest(own.signal);
+        const { readings } = await glucoseApi.recent(own.signal);
         if (own.signal.aborted) return;
-        held = reading && holdReading(reading, db.clockOffset, clocksNow());
+        held = holdReadings(readings, db.clockOffset, clocksNow());
       } catch (e) {
         if (own.signal.aborted) return;
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) held = null;
       }
+      answered = true;
       show();
     };
     const askVisible = () => {
@@ -67,6 +76,6 @@ export function useLiveGlucose(enabled: boolean): LiveGlucose | null {
       window.removeEventListener('online', askVisible);
       setLive(null);
     };
-  }, [db, enabled]);
+  }, [db, rules]);
   return live;
 }

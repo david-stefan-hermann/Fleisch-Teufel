@@ -145,6 +145,7 @@ the area file named above each group.
 
 - A row that opens a page: `ItemRow to`, `diaryRowClass`
 - A row that does something on the page (opens a dialog, logs, picks, expands): `ItemRow onOpen`, `RowButton`
+- The row the app suggests before anything is chosen (bolus): `RowButton suggested`
 - A row in a card or a list of records: `ItemRow`, `ItemList`
 - A word as the action at the end of a row ("Wiederherstellen", "Abmelden"): `RowAction` in `ItemRow trailing`
 - Removing a part (a second way to a swipe on a row without a page of its own): the red trash
@@ -227,7 +228,7 @@ the area file named above each group.
 
 - A row of figures (week, bolus, progress, reports, a closed day): `StatGrid`, `Stat`
 - Label and value pairs: `KeyValueList`, `KeyValueRow`
-- The current glucose value with trend and age in a list heading (bolus panel): `GlucoseValue` in `ListHeading`
+- The current glucose value with its trend (bolus panel): `GlucoseValue` as the `value` of a `Stat`
 - Nutrients: `NutrientBreakdown`, `NutrientsDisclosure`, `NutrientEditor`, `MacroBars`, `TargetBar`
 - A chart and its legend: `Chart`, `ChartFrame`, `ChartLegend`
 - The controls of an own SVG chart: `ChartSlider`, `ChartMark`, `ChartButton`

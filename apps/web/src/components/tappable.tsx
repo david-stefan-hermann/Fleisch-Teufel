@@ -87,10 +87,22 @@ export function SwitchRow({
 
 /**
  * A row that does something on the page itself (opens a dialog, logs, picks): `rowClass` as a button.
- * A row that opens a page is a link with `rowWithLinkClass`.
+ * A row that opens a page is a link with `rowWithLinkClass`. `suggested`: the row the app thinks fits now (the bolus
+ * rows, `bg-bolus/15`), before anything is chosen; the row says so in its label as well.
  */
-export function RowButton({ className, ...props }: ComponentProps<'button'>) {
-  return <button type="button" className={cn(rowClass, 'w-full text-left', className)} {...props} />;
+export function RowButton({
+  suggested = false,
+  className,
+  ...props
+}: ComponentProps<'button'> & { suggested?: boolean }) {
+  return (
+    <button
+      type="button"
+      data-suggested={suggested || undefined}
+      className={cn(rowClass, 'w-full text-left', suggested && 'bg-bolus/15 hover:bg-bolus/20', className)}
+      {...props}
+    />
+  );
 }
 
 /** The dashed "hinzufügen" areas (only through `DashedAddButton`). */

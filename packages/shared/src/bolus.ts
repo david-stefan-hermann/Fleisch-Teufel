@@ -72,6 +72,40 @@ export interface BolusRules {
    * Sport within `withinMin` after the meal: bolus `reducePct` percent smaller (from version 5; Moser 2025).
    */
   activity?: { withinMin: number; reducePct: number };
+  /** Which glucose row the app suggests (from version 8, `bolusPreselect`); without it none. */
+  vorwahl?: BolusVorwahlRules;
+}
+
+/**
+ * The rules of the suggested row, under the very keys of `docs/bolus-regeln.md` ("Version 8"), which explains each.
+ * `null` and `false`: decided that there is no such rule. The fields typed as a literal describe what
+ * `bolusPreselect` and `bolusGlucoseLead` do; a change of one needs code, not only another value.
+ */
+export interface BolusVorwahlRules {
+  vorausschau_min: number;
+  /** mmol/l. */
+  vorausschau_unter: number;
+  niedrig_nicht_fallend: true;
+  /** mmol/l in 30 minutes. */
+  fallend_ab: number;
+  steigend_verlaengert: false;
+  bolus_gerade_gegeben: null;
+  kh_nach_erst_essen: 'lateBolus';
+  trend_unbekannt: 'keine Vorwahl';
+  hoch_obergrenze: null;
+  trend_fenster_min: number;
+  trend_mindestwerte: number;
+  trend_mindestspanne_min: number;
+  /** mg/dl per minute. */
+  knick_ab: number;
+  hoechstalter_min: number;
+  /** Decimals in mmol/l. */
+  rundung: 1;
+  grenzwerte: 'fest';
+  /** The first row that fits. */
+  vorrang: readonly BolusGlucose[];
+  verzoegerte_klassen: 'fest';
+  wechselsperre: false;
 }
 
 /** The lead never goes above this, whatever the glucose (the user's rule: 20 min led to lows). */
@@ -130,6 +164,15 @@ const RULES_V6: BolusRules = {
   activity: { withinMin: 120, reducePct: 33 },
 };
 
+const RULES_V7: BolusRules = {
+  // Version 7: forgotten bolus with shorter windows (all carbs up to 15 min, half up to 40 min), an own setting
+  // stricter than the CUH source of versions 2 to 6 (30 and 60 min), so more cautious about lows.
+  ...RULES_V6,
+  version: 7,
+  validFrom: '2026-12-22',
+  lateBolus: { allMaxMin: 15, halfMaxMin: 40 },
+};
+
 export const BOLUS_RULES: readonly BolusRules[] = [
   {
     version: 1,
@@ -171,9 +214,37 @@ export const BOLUS_RULES: readonly BolusRules[] = [
   },
   RULES_V5,
   RULES_V6,
-  // Version 7: forgotten bolus with shorter windows (all carbs up to 15 min, half up to 40 min), an own setting
-  // stricter than the CUH source of versions 2 to 6 (30 and 60 min), so more cautious about lows.
-  { ...RULES_V6, version: 7, validFrom: '2026-12-22', lateBolus: { allMaxMin: 15, halfMaxMin: 40 } },
+  RULES_V7,
+  // Version 8 (`docs/bolus-regeln.md`): the app suggests the glucose row from the readings of the sensor, and the
+  // low row also counts for a value that is about to fall below `vorausschau_unter`.
+  {
+    ...RULES_V7,
+    version: 8,
+    validFrom: '2026-12-28',
+    // "Baguette" is on the document's list, but `searchKey` folds it to "bagutte", which versions 1 to 7 never match.
+    fastNames: new RegExp(`${RULES_V7.fastNames.source}|bagutte`),
+    vorwahl: {
+      vorausschau_min: 20,
+      vorausschau_unter: 3.9,
+      niedrig_nicht_fallend: true,
+      fallend_ab: 1.7,
+      steigend_verlaengert: false,
+      bolus_gerade_gegeben: null,
+      kh_nach_erst_essen: 'lateBolus',
+      trend_unbekannt: 'keine Vorwahl',
+      hoch_obergrenze: null,
+      trend_fenster_min: 15,
+      trend_mindestwerte: 3,
+      trend_mindestspanne_min: 9.5,
+      knick_ab: 2,
+      hoechstalter_min: 10,
+      rundung: 1,
+      grenzwerte: 'fest',
+      vorrang: ['low', 'falling', 'high', 'steady'],
+      verzoegerte_klassen: 'fest',
+      wechselsperre: false,
+    },
+  },
 ];
 
 /** The version that applies on `date` (the oldest for days before it). */
@@ -460,13 +531,16 @@ function mmol(v: number): string {
   return v.toFixed(1).replace('.', ',');
 }
 
-/** One row of the list by glucose and trend; nothing is highlighted (the app knows no glucose). */
+/** The trend arrows behind the condition of a row (`docs/bolus-regeln.md`, "Texte in der App"). */
+export const BOLUS_ARROWS = { steady: '→↗', falling: '↘' } as const;
+
+/** One row of the list by glucose and trend. */
 export interface BolusGlucoseRow {
   /** The row's band, for the rows the meal's start can be marked with; null for notes below them. */
   glucose: BolusGlucose | null;
   condition: string;
-  /** Dexcom arrows after the condition. */
-  arrows: 'falling' | 'steady' | null;
+  /** Trend arrows after the condition (`BOLUS_ARROWS`). */
+  arrows: keyof typeof BOLUS_ARROWS | null;
   action: string;
 }
 
@@ -481,6 +555,7 @@ export function bolusGlucoseRows(
 ): BolusGlucoseRow[] {
   const g = rules.glucose;
   const falling = bolusGlucoseLead('falling', b, rules);
+  const soon = rules.vorwahl;
   const rows: BolusGlucoseRow[] = [];
   if (g.highFromMmol !== undefined)
     rows.push({
@@ -507,12 +582,14 @@ export function bolusGlucoseRows(
     },
     {
       glucose: 'low',
-      condition: `unter ${mmol(g.lowMmol)}`,
+      condition: `unter ${mmol(g.lowMmol)}${soon ? ` oder bald unter ${mmol(soon.vorausschau_unter)}` : ''}`,
       arrows: null,
       action:
         g.lowBolusFromMmol === undefined
           ? 'erst essen, dann bolen'
-          : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
+          : soon
+            ? `sofort essen, Bolus ab ${mmol(g.lowBolusFromMmol)} oder steigend`
+            : `erst essen, bolen ab ${mmol(g.lowBolusFromMmol)} oder steigend`,
     },
   );
   if (b.extendedMin > 0)
