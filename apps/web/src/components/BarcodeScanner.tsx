@@ -397,7 +397,7 @@ export function BarcodeScanner({
       <video
         ref={video}
         className={cn(
-          'relative aspect-[3/4] w-full object-cover opacity-0 transition-opacity duration-150 motion-reduce:transition-none',
+          'relative aspect-3/4 w-full object-cover opacity-0 transition-opacity duration-150 motion-reduce:transition-none',
           ready && 'opacity-100',
         )}
         playsInline
@@ -419,7 +419,7 @@ export function BarcodeScanner({
       )}
       {frame === 'barcode' ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
-          <div className="h-1/3 w-4/5 rounded-lg border-2 border-on-photo/80 shadow-[0_0_0_9999px_rgb(0_0_0/0.35)]" />
+          <div className="h-1/3 w-4/5 rounded-lg border-2 border-on-photo/80 shadow-[0_0_0_9999px] shadow-scrim/35" />
         </div>
       ) : (
         <div className="pointer-events-none absolute inset-6 bottom-28" aria-hidden>

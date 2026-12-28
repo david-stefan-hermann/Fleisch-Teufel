@@ -62,6 +62,7 @@ interface ChartProps {
 }
 
 function cssVar(name: string, el: Element): string {
+  // The canvas needs a literal colour: #888 only stands in where a token is missing (no stylesheet, tests).
   return getComputedStyle(el).getPropertyValue(name).trim() || '#888';
 }
 

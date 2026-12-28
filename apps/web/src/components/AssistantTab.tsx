@@ -43,6 +43,7 @@ export function AssistantTab({
       {waiting > 0 ? (
         <span className="ai-tab-count">{waiting}</span>
       ) : (
+        // Smaller and bolder than the icon steps: it has to read inside the 16 px of the tab (drawn to the figure).
         <IconMic className="size-3" strokeWidth={2.6} aria-hidden />
       )}
     </span>

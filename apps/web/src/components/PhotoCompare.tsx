@@ -53,7 +53,7 @@ export function PhotoCompare({
   return (
     <div
       ref={box}
-      className="relative aspect-[3/4] w-full cursor-ew-resize touch-none overflow-hidden rounded-lg select-none"
+      className="relative aspect-3/4 w-full cursor-ew-resize touch-none overflow-hidden rounded-lg select-none"
       data-testid="compare-slider"
       onPointerDown={(e) => {
         dragging.current = true;
@@ -79,7 +79,7 @@ export function PhotoCompare({
         aria-valuenow={Math.round(at)}
         aria-valuetext={`${Math.round(at)} %`}
         onKeyDown={onKey}
-        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-on-photo shadow-[0_0_0_1px_rgb(0_0_0/0.25)] focus-visible:outline-none [&:focus-visible>span]:ring-[3px] [&:focus-visible>span]:ring-focus-ring-on-photo"
+        className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-on-photo shadow-[0_0_0_1px] shadow-scrim/25 focus-visible:outline-none [&:focus-visible>span]:ring-[3px] [&:focus-visible>span]:ring-focus-ring-on-photo"
         style={{ left: `${at}%` }}
       >
         <span
