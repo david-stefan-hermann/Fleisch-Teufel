@@ -158,6 +158,10 @@ const CARDS = [
     'The one shadow is shadow-card (Section).',
   ),
   ...classRule(
+    `${START}drop-shadow(-(2xs|xs|sm|md|lg|xl|2xl|\\[[^\\]]+\\]))?${END}`,
+    'The one shadow is shadow-card (Section); no drop-shadow.',
+  ),
+  ...classRule(
     `${START}(p-(3|3\\.5|5|6)|px-3|py-2\\.5|py-3\\.5|pb-(2|3|3\\.5)|space-y-[^\\s]+)${END}`,
     'Spacing (docs/design-system/tokens-and-spacing.md): card content is SectionBody (px-4 pb-4, p-4 without a title, gap-4); rows ItemRow; lists ItemList.',
   ),
@@ -315,7 +319,7 @@ const GUARD_ROWS = [
     'JSXOpeningElement[name.name="li"] > JSXAttribute[name.name="className"] TemplateElement[value.raw=/(^|\\s)(flex|inline-flex|grid)(\\s|$)/]',
   ].map((selector) => ({
     selector,
-    message: `A row is ItemRow in an ItemList (RowButton for a row of its own make, SubRow for parts, SwitchRow, CheckboxRow); an li only holds the component.${DOC}`,
+    message: `A row is ItemRow in an ItemList (RowButton for a row of its own make, GroupRow and GroupPart for parts, SwitchRow, CheckboxRow); an li only holds the component.${DOC}`,
   })),
   ...classRule(
     `${has('rounded-(md|lg)')}${has('border(-[0-9])?')}`,
@@ -462,7 +466,6 @@ const FEATURE_ONLY = [
   ui('tabs', 'Use SearchScopeTabs.'),
   ui('input', 'Use TextField, SearchField or NameField.'),
   ui('checkbox', 'Use CheckboxRow.'),
-  ui('label', 'Use TextField, TextAreaField or Field (the label comes with the field).'),
   ui('toggle-group', 'Use RangeSwitch (2 to 5 steps) or ChoiceList.'),
   ui('radio-group', 'Use ChoiceList.'),
   ui('drawer', 'Use AddSheet, Dialog or FullscreenOverlay (docs/design-system.md).'),
@@ -490,7 +493,8 @@ const tappableHelpers = (allowed = []) => ({
   ].filter((n) => !allowed.includes(n)),
   message: 'Use the component: ItemRow, InlineTarget, DashedAddButton, TextLink (docs/design-system.md).',
 });
-const featureImports = ({ textarea = false, helpers = [] } = {}) => [
+const LABEL = ui('label', 'Use TextField, TextAreaField or Field (the label comes with the field).');
+const featureImports = ({ textarea = false, label = false, helpers = [] } = {}) => [
   'error',
   {
     patterns: [
@@ -499,6 +503,7 @@ const featureImports = ({ textarea = false, helpers = [] } = {}) => [
       PRIMITIVES,
       RELATIVE_COMPONENTS,
       ...FEATURE_ONLY,
+      ...(label ? [] : [LABEL]),
       ...(textarea ? [] : [TEXTAREA]),
       tappableHelpers(helpers),
     ],
@@ -547,6 +552,9 @@ export default tseslint.config(
       'apps/api/drizzle/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      // Worktrees of other sessions (their own checkout lints itself). Relative to this file, so a run
+      // inside a worktree still checks that worktree.
+      '.claude/worktrees/**',
     ],
   },
   js.configs.recommended,
@@ -641,7 +649,7 @@ export default tseslint.config(
     // Exceptions of the skill (plan section 7, rule 8), each named in "Enforced" and no others.
     files: [ASSISTANT_BUTTON],
     rules: {
-      'no-restricted-imports': featureImports({ textarea: true }),
+      'no-restricted-imports': featureImports({ textarea: true, label: true }),
       'no-restricted-syntax': ['error', ...TAPPABLE, ...DATE_TIME, ...STYLE, ...UNDO, ...DESTRUCTIVE],
     },
   },

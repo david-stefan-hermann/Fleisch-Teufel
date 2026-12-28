@@ -42,7 +42,7 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
 - Page files, looks: `rounded-lg` with `bg-card`, `shadow-card` or `border-border/70`, also split over the strings of
   one `cn`/`clsx`/`cva`/`twMerge` call ("Use Section"); `bg-card` alone (a dragged row: `liftedRowClass`);
   `bg-muted` with a padding or `rounded-md`/`rounded-lg` (`Callout`, `SectionBody`); `min-h-10` to `min-h-16` with
-  `items-center` and `px-` (`ItemRow`); `bg-foreground/[…]`; shadows other than `shadow-card`; the spacing classes
+  `items-center` and `px-` (`ItemRow`); `bg-foreground/[…]`; shadows other than `shadow-card` (also any `drop-shadow`); the spacing classes
   `p-3`, `p-3.5`, `p-5`, `p-6`, `px-3`, `py-2.5`, `py-3.5`, `pb-2`, `pb-3`, `pb-3.5`, `space-y-*` and any free value
   in a padding, margin or gap class; height and size classes (`h-`, `min-h-`, `max-h-`, `size-`) in the `className`
   of `Button`, `ToggleGroupItem`, `SelectTrigger`, `TextLink`, `InlineTarget`, `RowAction`, `DashedAddButton`,
@@ -75,7 +75,8 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
 - `apps/web/test/lint-guards.test.ts` pins what ESLint refuses in page files (and that the library itself may use raw
   elements).
 - Exceptions, each with a comment in `eslint.config.js`, and no others: `features/assistant/AssistantButton.tsx` (the
-  figure is its own control; it keeps the rules of a component file and may import `ui/textarea`) and
+  figure is its own control; it keeps the rules of a component file and may import `ui/textarea` and
+  `ui/label` for its own text layer) and
   `features/assistant/skins/SkinFace.tsx` (its picture, its free icon sizes and its 26 and 13 px sizes belong to the pixel
   figure: no icon size rule, no image and number guards; every other rule holds).
   The gallery `features/design` is under every rule.

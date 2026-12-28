@@ -14,7 +14,7 @@ export function ShutterButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-[4.5rem] touch-manipulation place-items-center rounded-full border-4 border-on-photo/90 bg-on-photo/20 backdrop-blur-sm transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-focus-ring-on-photo focus-visible:outline-none motion-reduce:transition-none"
+      className="grid size-18 touch-manipulation place-items-center rounded-full border-4 border-on-photo/90 bg-on-photo/20 backdrop-blur-sm transition-transform active:scale-95 disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-focus-ring-on-photo focus-visible:outline-none motion-reduce:transition-none"
     >
       <span className="size-14 rounded-full bg-on-photo" aria-hidden />
     </button>
