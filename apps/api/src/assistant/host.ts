@@ -16,6 +16,7 @@ import {
   isISODate,
   MAX_SHOPPING_LIST_NAME,
   MAX_SHOPPING_TEXT,
+  mealWithCurrentFoods,
   N,
   normalize,
   oneLine,
@@ -27,6 +28,7 @@ import {
   slotForNewMeal,
   STEPS_TYPE_KEY,
   trainingItemsOf,
+  trainingWithCurrentSports,
   type AssistantContext,
   type AssistantOp,
   type AssistantQuestion,
@@ -139,7 +141,10 @@ export async function createTurnHost(
   );
   const mealNameById = new Map(mealRows.map((m) => [m.id, m.name]));
   const lastBySport = new Map(lastRows.map((r) => [r.type_key, r]));
-  const ownTypeIds = new Set(ownTypes.map((t) => t.id));
+  const sportById = new Map(ownTypes.map((t) => [t.id, t]));
+  const ownTypeIds = new Set(sportById.keys());
+  // Saved trainings and meals with the names (and food values) of now, as the app shows and logs them.
+  const currentTemplates = templates.map((t) => trainingWithCurrentSports(t, sportById));
   const templateIds = new Set(templates.map((t) => t.id));
 
   /** Entries the model may name: today and yesterday from the device, other days from `get_day`. */
@@ -335,7 +340,12 @@ export async function createTurnHost(
   const searchFoods = async (input: Input) => {
     const query = text(input.query, 'query', 100);
     const hits = await foodSearch.search(query);
-    const found = search(mealIndex, query, 5).map((h) => savedMeals.find((m) => m.id === h.item.id)!);
+    const found = search(mealIndex, query, 5).map((h) =>
+      mealWithCurrentFoods(
+        savedMeals.find((m) => m.id === h.item.id)!,
+        foodSearch.ownFoods,
+      ),
+    );
     for (const m of found) seenMeals.add(m.id);
     const mealLines = found.map(
       (m) =>
@@ -352,7 +362,7 @@ export async function createTurnHost(
       const r = lastBySport.get(key);
       return r ? ` | zuletzt ${Math.round(r.minutes)} Min. ${r.intensity}` : '';
     };
-    const saved = templates
+    const saved = currentTemplates
       .filter(
         (t) => nameMatches(query, t.name) || trainingItemsOf(t).some((i) => nameMatches(query, i.typeName)),
       )

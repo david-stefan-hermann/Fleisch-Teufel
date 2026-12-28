@@ -68,8 +68,9 @@ in [`steps.md`](steps.md).
   gets another MET value or is deleted. Its page and its package page read the entry, never the sport
   (`entryTypeOption`), also for a changed duration.
 - **What offers a sport shows it as it is now**: saved trainings (`currentTrainings`, `trainingWithCurrentSports` in
-  `db/sports.ts`, the twin of `db/currentFood.ts`; read only, nothing is written back) in `/trainings`, the search, the
-  suggestions, the editor and the trash.
+  `db/sports.ts`, the twin of `db/currentFood.ts`, the rule itself in `packages/shared/src/currentCopies.ts`; read only,
+  nothing is written back) in `/trainings`, the search, the suggestions, the editor, the trash and the assistant's
+  `search_trainings` on the server.
 - A deleted sport leaves the lists, "Häufig", "Kürzlich" and "Zuletzt" without taking a place there; its pin record
   stays, so "Rückgängig" brings back everything. A saved training keeps the activity with its stored name (in the
   editor with the intensity locked); logging or copying it leaves the activity out and says so (`missingSportsText`,
