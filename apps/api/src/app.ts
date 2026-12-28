@@ -12,7 +12,9 @@ import { aiRoutes } from './routes/ai.js';
 import { assistantRoutes } from './routes/assistant.js';
 import { authRoutes, registrationOpen } from './routes/auth.js';
 import { foodRoutes } from './routes/foods.js';
+import { glucoseRoutes } from './routes/glucose.js';
 import { mcpRoutes } from './routes/mcp.js';
+import { nightscoutRoutes } from './routes/nightscout.js';
 import { photoRoutes } from './routes/photos.js';
 import { progressMediaRoutes } from './routes/progressMedia.js';
 import { pushRoutes } from './routes/push.js';
@@ -124,6 +126,9 @@ export function createApp(deps: Deps, opts: { webDist?: string } = {}) {
   app.route('/api/progress-media', progressMediaRoutes(deps));
   app.route('/api/push', pushRoutes(deps));
   app.route('/api/steps', stepsRoutes(deps));
+  app.route('/api/glucose', glucoseRoutes(deps));
+  // Not our own choice of path: programs that speak the Nightscout API ask for it under the bare domain.
+  app.route('/api/v1', nightscoutRoutes(deps));
   const shoppingAccess = createShoppingAccess(deps.db);
   app.route('/api/shopping', shoppingRoutes(deps, shoppingAccess));
   app.route('/api/mcp', mcpRoutes(deps, shoppingAccess));

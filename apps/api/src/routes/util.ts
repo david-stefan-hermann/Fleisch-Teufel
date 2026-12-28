@@ -1,4 +1,4 @@
-import type { Context } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { z } from 'zod';
 
@@ -26,6 +26,12 @@ export async function parseJson<S extends z.ZodType>(c: Context, schema: S): Pro
   }
   return { ok: true, data: r.data };
 }
+
+/** Answers no browser or proxy may keep, the refusals included. */
+export const noStore: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.res.headers.set('cache-control', 'no-store');
+};
 
 /**
  * Client IP: the last X-Forwarded-For hop, which the one trusted proxy in front (Nginx Proxy Manager)

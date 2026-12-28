@@ -102,6 +102,8 @@ export {
   Footprints as IconSteps,
   Scale as IconWeight,
   Syringe as IconBolus,
+  // The glucose readings (the access page under "Mehr"): a pulse line, for the droplet is creatine.
+  Activity as IconGlucose,
   Droplet as IconCreatine,
   Target as IconGoal,
   ShoppingBasket as IconShopping,

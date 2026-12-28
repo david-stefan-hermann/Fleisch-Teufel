@@ -13,6 +13,7 @@ import { stepsApi } from '@/lib/steps';
 let db: UserDb;
 vi.mock('@/app/session', () => ({
   useDb: () => db,
+  useFeatures: () => ({ bolus: false }),
   useSession: () => ({ db, sync: { sync: vi.fn() }, user: { email: 'test@example.com' } }),
   useSessionContext: () => ({ serverInfo: null }),
 }));

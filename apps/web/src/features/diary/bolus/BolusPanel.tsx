@@ -16,6 +16,7 @@ import {
 import { IconBolus, IconCheck, IconDelete } from '@/components/icons';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { GlucoseValue } from '@/components/GlucoseValue';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { ListHeading } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
@@ -23,6 +24,7 @@ import { RowIcon } from '@/components/RowIcon';
 import { RowButton } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { confirmBolus, removeBolus, restoreBolus } from '@/db/bolus';
+import { useLiveGlucose } from '@/hooks/useLiveGlucose';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtTime } from '@/lib/format';
 import type { BolusState } from './useBolusAdvice';
@@ -77,10 +79,13 @@ function frozenTrigger(b: DiaryMealBolus): BolusTrigger {
  * "Letzte Woche" card, and the rows by glucose and trend. On the app's today each glucose row carries a
  * check: a tap marks the meal's start with that row. A confirmed and unchanged bolus shows its frozen
  * values with the check at the row it was marked with; a changed one the new advice with the frozen
- * values above it.
+ * values above it. While the rows can be tapped, their heading carries the current glucose reading, if there
+ * is a fresh one.
  */
 export function BolusPanel({ meal, state }: { meal: DayMeal; state: BolusState }) {
   const { advice, frozen, changed } = state;
+  // `canConfirm`: today, and no bolus frozen that still fits.
+  const live = useLiveGlucose(state.canConfirm);
   const showFrozen = frozen !== null && (!changed || advice === null);
   const shown: (BolusAdvice | DiaryMealBolus) | null = showFrozen ? frozen : advice;
   if (!shown) return null;
@@ -105,6 +110,7 @@ export function BolusPanel({ meal, state }: { meal: DayMeal; state: BolusState }
         </StatGrid>
         <ListHeading inset className="pt-3">
           Zucker in mmol/l und Trend
+          {live && <GlucoseValue {...live} />}
         </ListHeading>
       </div>
       {confirmable ? (

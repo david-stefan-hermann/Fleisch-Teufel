@@ -7,6 +7,7 @@ import {
   IconData,
   IconDayStart,
   IconDelete,
+  IconGlucose,
   IconGoal,
   IconInfo,
   IconMealNames,
@@ -22,10 +23,19 @@ import {
   type IconType,
 } from '@/components/icons';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { DEFAULT_DAY_START_HOUR, dayStartOf, MEAL_COUNT, posesHint, type Settings } from '@ft/shared';
+import { useEffect } from 'react';
+import {
+  DEFAULT_DAY_START_HOUR,
+  dayStartOf,
+  MEAL_COUNT,
+  posesHint,
+  type ISODate,
+  type Settings,
+  type StepsStatus,
+} from '@ft/shared';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { RowArrow, SwitchRow } from '@/components/tappable';
-import { useSession, useSessionContext } from '@/app/session';
+import { useDb, useFeatures, useSession, useSessionContext } from '@/app/session';
 import { Page, Section } from '@/components/Page';
 import { syncLabel, useSyncState } from '@/components/SyncIndicator';
 import { TeufelIcon } from '@/components/TeufelIcon';
@@ -36,6 +46,7 @@ import { useSettings, useToday } from '@/hooks/data';
 import { creatineMoreHint } from '@/features/more/creatine';
 import { dayStartLabel } from '@/features/more/DayStartPage';
 import { DEFAULT_WEEK_MARKS, useAppearance, WEEK_MARKS } from '@/lib/appearance';
+import { refreshGlucoseStatus, useGlucoseStatus } from '@/lib/glucose';
 import { fmtReceived, useStepsStatus } from '@/lib/steps';
 import type { TeufelIconName } from '@/lib/teufelIcons';
 
@@ -92,6 +103,26 @@ function dayStartHint(settings: Settings): string | undefined {
   return hour === DEFAULT_DAY_START_HOUR ? undefined : dayStartLabel(hour);
 }
 
+/** The access of a program that sends data; unknown (never asked the server on this device) says nothing. */
+function accessHint(
+  status: Pick<StepsStatus, 'configured' | 'lastUsedAt'> | null | undefined,
+  today: ISODate,
+): string | undefined {
+  if (!status) return undefined;
+  if (!status.configured) return 'Nicht eingerichtet';
+  return status.lastUsedAt ? `Zuletzt empfangen ${fmtReceived(status.lastUsedAt, today)}` : 'Eingerichtet';
+}
+
+/** Only with the bolus feature. Readings come every few minutes, so what this device remembers is asked anew. */
+function GlucoseRow({ today }: { today: ISODate }) {
+  const db = useDb();
+  const status = useGlucoseStatus();
+  useEffect(() => void refreshGlucoseStatus(db), [db]);
+  return (
+    <Row to="/settings/glucose" icon={IconGlucose} label="Blutzucker" hint={accessHint(status, today)} />
+  );
+}
+
 export function MorePage() {
   const { db, user } = useSession();
   const { serverInfo } = useSessionContext();
@@ -100,6 +131,7 @@ export function MorePage() {
   const trashed = useLiveQuery(() => trashCount(db), [db]);
   const look = useAppearance();
   const steps = useStepsStatus();
+  const { bolus } = useFeatures();
   const today = useToday();
   return (
     <Page title="Mehr">
@@ -195,17 +227,9 @@ export function MorePage() {
             icon={IconSteps}
             teufel="fluegel-5"
             label="Schritte"
-            hint={
-              // Unknown (never asked the server on this device) says nothing.
-              !steps
-                ? undefined
-                : steps.configured
-                  ? steps.lastUsedAt
-                    ? `Zuletzt empfangen ${fmtReceived(steps.lastUsedAt, today)}`
-                    : 'Eingerichtet'
-                  : 'Nicht eingerichtet'
-            }
+            hint={accessHint(steps, today)}
           />
+          {bolus && <GlucoseRow today={today} />}
           <Row
             to="/settings/appearance"
             icon={IconAppearance}

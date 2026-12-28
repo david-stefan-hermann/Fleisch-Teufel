@@ -56,7 +56,7 @@ holds the meal card, the empty meal card and the training card to it); its conte
 ### A heading over a list outside a card
 
 `ListHeading` (`components/Page.tsx`): starts on the page edge, where the text of `ItemList onPage` rows starts; no
-capitals, no action; an `h2`, inside a card's content `inset` (drops its top space, an `h3` under the card's title)
+capitals, no action (a value may stand at its right end: `GlucoseValue`); an `h2`, inside a card's content `inset` (drops its top space, an `h3` under the card's title)
 
 ### A word that does something
 

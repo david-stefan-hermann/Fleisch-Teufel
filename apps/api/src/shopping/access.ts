@@ -8,7 +8,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { every } from 'hono/combine';
 import { requireApiToken, touchToken, type TokenEnv } from '../auth/apiToken.js';
 import type { Db } from '../db/client.js';
-import { log } from '../log.js';
+import { failureCause, log } from '../log.js';
 import { RateLimiter } from '../rate-limit.js';
 
 /** Requests per access and hour. */
@@ -38,8 +38,7 @@ export function createShoppingAccess(db: Db): ShoppingAccess {
   return every(requireApiToken(db, 'shopping', failures), allowance, shoppingBodyLimit);
 }
 
-/** The message of a failed query holds its parameters, so texts: only the cause below it is logged. */
+/** Without the texts of a list, which the message of a failed query holds. */
 export function logShoppingFailure(e: unknown, where: Record<string, string>) {
-  const cause = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.name) : 'unknown';
-  log.error('shopping request failed', { ...where, error: cause });
+  log.error('shopping request failed', { ...where, error: failureCause(e) });
 }

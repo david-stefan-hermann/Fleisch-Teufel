@@ -429,6 +429,13 @@ export const routes = {
     ...r('/settings/steps'),
     component: lazyRouteComponent(() => import('@/features/steps/StepsSettingsPage'), 'StepsSettingsPage'),
   }),
+  glucoseSettings: createRoute({
+    ...r('/settings/glucose'),
+    component: lazyRouteComponent(
+      () => import('@/features/glucose/GlucoseSettingsPage'),
+      'GlucoseSettingsPage',
+    ),
+  }),
   reminder: createRoute({
     ...r('/settings/reminder'),
     component: lazyRouteComponent(() => import('@/features/more/ReminderPage'), 'ReminderPage'),

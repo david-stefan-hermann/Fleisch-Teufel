@@ -1,15 +1,15 @@
 /**
  * Personal access tokens for programs outside the app (table `api_tokens`): the steps shortcut, and programs
- * that work on the shopping lists. A token is good for the routes of its kind only and never a session; a
- * session is no access to those routes. Only the SHA-256 of a token is stored; the token itself is in the
- * answer that creates it and nowhere else.
+ * that work on the shopping lists, and the iPhone app that sends glucose readings. A token is good for the
+ * routes of its kind only and never a session; a session is no access to those routes. Only the SHA-256 of what
+ * the program sends is stored; the token itself is in the answer that creates it and nowhere else.
  */
 import type { ApiTokenInfo } from '@ft/shared';
 import { and, count, desc, eq, isNull, lt, or } from 'drizzle-orm';
-import type { MiddlewareHandler } from 'hono';
+import type { Context, MiddlewareHandler } from 'hono';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/client.js';
-import { apiTokens } from '../db/schema.js';
+import { apiTokens, users } from '../db/schema.js';
 import type { RateLimiter } from '../rate-limit.js';
 import { clientIp } from '../routes/util.js';
 import { lockUser } from '../sync/service.js';
@@ -21,6 +21,7 @@ import { lockUser } from '../sync/service.js';
 export const TOKEN_KINDS = {
   steps: { prefix: 'ftst_', max: 1 },
   shopping: { prefix: 'ftsl_', max: 20 },
+  glucose: { prefix: 'ftgl_', max: 1 },
 } as const;
 export type TokenKind = keyof typeof TOKEN_KINDS;
 
@@ -28,25 +29,45 @@ export type TokenKind = keyof typeof TOKEN_KINDS;
 export type TokenEnv = { Variables: { tokenUser: string; tokenId: string } };
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha1 = (s: string) => createHash('sha1').update(s).digest('hex');
+
+/**
+ * What a program sends for its token. The Nightscout protocol (`glucose`) sends the hex SHA-1 of the secret and
+ * never the secret itself, so that is all the server can compare.
+ */
+const sentFor = (kind: TokenKind, token: string) => (kind === 'glucose' ? sha1(token) : token);
+
+/** What this request sent, from the header of this kind. */
+const sentIn = (c: Context, kind: TokenKind) =>
+  kind === 'glucose' ? c.req.header('api-secret')?.trim() || null : bearer(c.req.header('authorization'));
 
 function bearer(header: string | undefined): string | null {
   return header?.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() || null : null;
 }
 
-/** Accepts only a token of this kind. `failures` counts wrong ones per IP and locks the IP when used up. */
-export function requireApiToken(db: Db, kind: TokenKind, failures: RateLimiter): MiddlewareHandler<TokenEnv> {
+/**
+ * Accepts only a token of this kind. `failures` counts wrong ones per IP and locks the IP when used up.
+ * `allows`: accounts whose token counts, by e-mail; the token of another account is a wrong one.
+ */
+export function requireApiToken(
+  db: Db,
+  kind: TokenKind,
+  failures: RateLimiter,
+  allows: (email: string) => boolean = () => true,
+): MiddlewareHandler<TokenEnv> {
   return async (c, next) => {
     const ipKey = clientIp(c);
     const wait = failures.blocked(ipKey);
     if (wait > 0) return c.json({ error: 'too_many_requests', retryAfterMs: wait }, 429);
-    const token = bearer(c.req.header('authorization'));
-    const [row] = token
+    const sent = sentIn(c, kind);
+    const [row] = sent
       ? await db
-          .select({ id: apiTokens.id, userId: apiTokens.userId })
+          .select({ id: apiTokens.id, userId: apiTokens.userId, email: users.email })
           .from(apiTokens)
-          .where(and(eq(apiTokens.id, sha256(token)), eq(apiTokens.kind, kind)))
+          .innerJoin(users, eq(users.id, apiTokens.userId))
+          .where(and(eq(apiTokens.id, sha256(sent)), eq(apiTokens.kind, kind)))
       : [];
-    if (!row) {
+    if (!row || !allows(row.email)) {
       failures.take(ipKey);
       return c.json({ error: 'unauthorized' }, 401);
     }
@@ -68,7 +89,7 @@ export async function issueToken(
 ): Promise<{ id: string; token: string } | null> {
   const { prefix, max } = TOKEN_KINDS[kind];
   const token = prefix + randomBytes(32).toString('base64url');
-  const id = sha256(token);
+  const id = sha256(sentFor(kind, token));
   return db.transaction(async (tx) => {
     // Two requests at once must not both pass the count.
     await lockUser(tx, userId);

@@ -20,6 +20,7 @@ import {
   verifyPassword,
 } from '../auth/session.js';
 import { sessions, users } from '../db/schema.js';
+import { hasBolus } from '../env.js';
 import { log } from '../log.js';
 import { RateLimiter } from '../rate-limit.js';
 import type { Db } from '../db/client.js';
@@ -131,7 +132,7 @@ export function authRoutes(deps: Deps) {
 
   app.get('/me', requireUser(db), (c) => {
     const user = c.get('user');
-    const features: UserFeatures = { bolus: deps.env.BOLUS_ACCOUNTS.includes(user.email.toLowerCase()) };
+    const features: UserFeatures = { bolus: hasBolus(deps.env, user.email) };
     return c.json({ user: toPublicUser(user), features });
   });
 

@@ -52,6 +52,7 @@ import { CopyField } from '@/components/CopyField';
 import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
 import { ReanalyzeDialog } from '@/components/ReanalyzeDialog';
+import { GlucoseValue } from '@/components/GlucoseValue';
 import { HeadName } from '@/components/HeadName';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NameTitle } from '@/components/NameTitle';
@@ -1595,6 +1596,24 @@ export function DesignPage() {
         <Piece name="ListHeading inset" use="Überschrift einer Liste innerhalb einer Karte">
           <ListHeading inset>Zuletzt</ListHeading>
           <p className="text-sm text-muted-foreground">Inhalt der Karte</p>
+        </Piece>
+        <Piece
+          name="GlucoseValue"
+          use="der aktuelle Zuckerwert mit Trend und Alter rechts in einer ListHeading (Bolus)"
+        >
+          {(
+            [
+              [6.8, 'Flat', 2],
+              [12, 'DoubleUp', 0],
+              [4.1, 'FortyFiveDown', 10],
+              [7.4, 'unknown', 5],
+            ] as const
+          ).map(([mmol, trend, minutes]) => (
+            <ListHeading key={trend} inset>
+              Zucker in mmol/l und Trend
+              <GlucoseValue mmol={mmol} trend={trend} minutes={minutes} />
+            </ListHeading>
+          ))}
         </Piece>
         <Piece name="EmptyState" use="nichts da, mit dem nächsten Schritt">
           <EmptyState icon={<IconTraining />} title="Noch keine Trainings">

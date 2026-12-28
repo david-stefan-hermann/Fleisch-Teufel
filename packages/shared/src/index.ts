@@ -11,6 +11,7 @@ export * from './foods.js';
 export * from './forecast.js';
 export * from './weightModel.js';
 export * from './waterPhases.js';
+export * from './glucose.js';
 export * from './goals.js';
 export * from './ids.js';
 export * from './nutrients.js';

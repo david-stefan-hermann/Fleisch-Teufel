@@ -143,6 +143,8 @@ export const ROUTES: RouteCase[] = [
   { name: 'settings-account', pattern: '/settings/account', url: () => '/settings/account' },
   { name: 'settings-data', pattern: '/settings/data', url: () => '/settings/data' },
   { name: 'settings-steps', pattern: '/settings/steps', url: () => '/settings/steps' },
+  // The seeded account lacks the feature: here the refusal, the page itself is measured in bolus.spec.ts.
+  { name: 'settings-glucose', pattern: '/settings/glucose', url: () => '/settings/glucose' },
   { name: 'settings-reminder', pattern: '/settings/reminder', url: () => '/settings/reminder' },
   { name: 'settings-appearance', pattern: '/settings/appearance', url: () => '/settings/appearance' },
   { name: 'settings-assistant', pattern: '/settings/assistant', url: () => '/settings/assistant' },

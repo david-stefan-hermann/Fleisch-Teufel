@@ -8,13 +8,14 @@ import {
 } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { readDay, type DiaryDayMeal } from '@/db/diaryMeals';
 import { UserDb } from '@/db/dexie';
 import { saveRecord } from '@/db/write';
 import { DiaryDnd } from '@/features/diary/DiaryDnd';
 import { MealCard } from '@/features/diary/MealCard';
 import { setDayStartHour } from '@/lib/day';
+import { glucoseApi } from '@/lib/glucose';
 
 const features = { bolus: true };
 let sessionDb: UserDb;
@@ -213,5 +214,73 @@ describe('bolus advice of a diary meal', () => {
     await renderMeal();
     await screen.findByText('Pizza Margherita');
     expect(screen.queryByRole('button', { name: /Bolus-Empfehlung/ })).toBeNull();
+  });
+});
+
+/** The current reading in the heading over the glucose rows (`useLiveGlucose`; its timing: glucose-live.test.tsx). */
+describe('current glucose value in the panel', () => {
+  const value = () => document.querySelector('[data-glucose-value]');
+  const heading = () => screen.getByRole('heading', { name: /^Zucker in mmol\/l und Trend/ });
+  let latest: MockInstance<typeof glucoseApi.latest>;
+  beforeEach(() => {
+    latest = vi.spyOn(glucoseApi, 'latest').mockImplementation(async () => ({
+      reading: { at: Date.now() - 2 * 60_000, mgdl: 123, mmol: 6.8, trend: 'FortyFiveUp' },
+    }));
+  });
+  afterEach(() => void latest.mockRestore());
+  const openPanel = async () =>
+    fireEvent.click(await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' }));
+
+  it('stands in the heading, marks no row, and nothing of it is stored with the bolus', async () => {
+    await logEntry('Brot', BREAD);
+    await renderMeal();
+    await openPanel();
+    await waitFor(() => expect(value()).not.toBeNull());
+    expect(heading().contains(value())).toBe(true);
+    expect(heading().textContent).toBe('Zucker in mmol/l und Trend6,8↗vor\u00a02\u00a0Min.');
+    fireEvent.click(screen.getByRole('button', { name: /^Essbeginn bei 5,6 bis 8,0/ }));
+    await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
+    const all = await Promise.all(sessionDb.tables.map((t) => t.toArray()));
+    expect(JSON.stringify(all)).not.toMatch(/6\.8|mgdl|mmol|FortyFive/);
+  });
+
+  it('closed it does not ask; without a fresh reading the heading is as before', async () => {
+    latest.mockRejectedValue(new Error('offline'));
+    await logEntry('Brot', BREAD);
+    await renderMeal();
+    await screen.findByRole('button', { name: 'Bolus-Empfehlung für Mittagessen' });
+    expect(latest).not.toHaveBeenCalled();
+    await openPanel();
+    await waitFor(() => expect(latest).toHaveBeenCalled());
+    expect(value()).toBeNull();
+    expect(heading().textContent).toBe('Zucker in mmol/l und Trend');
+  });
+
+  it('a frozen bolus does not ask; once the meal gives other advice it does', async () => {
+    await logEntry('Brot', BREAD);
+    const live = await renderMeal();
+    await openPanel();
+    fireEvent.click(screen.getByRole('button', { name: /^Essbeginn bei 5,6 bis 8,0/ }));
+    await waitFor(async () => expect((await readDay(sessionDb, DATE))[0]!.bolus).not.toBeNull());
+    await live.rerender();
+    latest.mockClear();
+    fireEvent.click(await screen.findByRole('button', { name: /^Bolus ?50 g KH/ }));
+    expect(heading()).toBeTruthy();
+    expect(latest).not.toHaveBeenCalled();
+    expect(value()).toBeNull();
+    await logEntry('Apfelschorle', { CHO: 40 });
+    await live.rerender();
+    await screen.findByText('geändert');
+    await waitFor(() => expect(value()).not.toBeNull());
+  });
+
+  it('another day does not ask', async () => {
+    await logEntry('Brot', BREAD);
+    vi.setSystemTime(new Date('2026-12-23T12:30:00'));
+    await renderMeal();
+    await openPanel();
+    expect(heading()).toBeTruthy();
+    expect(latest).not.toHaveBeenCalled();
+    expect(value()).toBeNull();
   });
 });

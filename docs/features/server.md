@@ -14,10 +14,13 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 - Password change and account deletion share the limiter per user id.
 - Tokens for programs (steps import, shopping lists): 20 wrong ones in 15 min lock the IP for that kind; 60 imports
   or 600 shopping requests per token and hour, routes and MCP server together ([`shopping-api.md`](shopping-api.md)).
+- Glucose receiver (`/api/v1`, [`bolus.md`](bolus.md)): 20 wrong secrets in 15 min lock the IP; 1 000 entries and 512 KB per
+  upload. No limit on requests: the program asks often, and a refused upload would be a gap.
 - Refused sync records and failed logins are logged as `warn` (ids, no contents).
 
 ## Housekeeping (`maintenance.ts`, at start and daily)
 
+- Deletes glucose readings older than 24 hours first (so up to a day later; the API never answers them in between).
 - Deletes photos older than 30 days that no meal, saved training, food entry or training entry (tombstones included) references, expired
   sessions, and cached OFF products fetched more than 90 days ago that no entry, meal, own portion, own barcode, AI
   choice or live pin (`pins`, kind `food`) refers to (`catalog.dropOff`).

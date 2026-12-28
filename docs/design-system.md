@@ -227,6 +227,7 @@ the area file named above each group.
 
 - A row of figures (week, bolus, progress, reports, a closed day): `StatGrid`, `Stat`
 - Label and value pairs: `KeyValueList`, `KeyValueRow`
+- The current glucose value with trend and age in a list heading (bolus panel): `GlucoseValue` in `ListHeading`
 - Nutrients: `NutrientBreakdown`, `NutrientsDisclosure`, `NutrientEditor`, `MacroBars`, `TargetBar`
 - A chart and its legend: `Chart`, `ChartFrame`, `ChartLegend`
 - The controls of an own SVG chart: `ChartSlider`, `ChartMark`, `ChartButton`

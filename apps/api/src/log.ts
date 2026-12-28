@@ -17,6 +17,14 @@ function write(level: Level, msg: string, data?: Record<string, unknown>) {
   (level === 'error' || level === 'warn' ? console.error : console.log)(line);
 }
 
+/**
+ * What went wrong without the data it went wrong with: the message of a failed query holds its parameters,
+ * so only the cause below it may be logged where those are private.
+ */
+export function failureCause(e: unknown): string {
+  return e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.name) : 'unknown';
+}
+
 export const log = {
   debug: (m: string, d?: Record<string, unknown>) => write('debug', m, d),
   info: (m: string, d?: Record<string, unknown>) => write('info', m, d),

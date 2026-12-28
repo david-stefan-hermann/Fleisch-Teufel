@@ -22,6 +22,15 @@ dialog is about; `align="start"` for figures read from the left
 to three fifths of the row), the value wraps (a long one like an e-mail with `wrap-anywhere`). A value that cannot
 change in a dialog (the day of a weight being edited) is a `dense` row, not a disabled field
 
+### The current glucose value (bolus panel)
+
+`GlucoseValue` (`components/GlucoseValue.tsx`: `mmol`, `trend`, `minutes`) as the last child of the `ListHeading inset` that
+names the unit: the value 20 px bold in `--bolus` with one decimal, the trend arrow in the text colour (read by its name; none
+for `unknown`), the age 12 px grey. One line that never wraps; the words of the heading give way (two lines at 320 px)
+
+**Never:** a `Stat` of its own (a second big figure beside the advice), a colour that judges the value, an old value in grey
+(then there is none), a live region
+
 ### Nutrients
 
 `NutrientBreakdown` (the kcal tap switches to the share of the day); an ingredient's collapsed "Nährwerte"

@@ -55,8 +55,8 @@ const envSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
   /**
-   * Accounts (e-mail addresses, comma separated) that see the bolus advice of a diary meal. A tool for
-   * the person's own use only; without an entry nobody sees anything of it.
+   * Accounts (e-mail addresses, comma separated) that see the bolus advice of a diary meal and may send
+   * and read glucose readings. A tool for the person's own use only; without an entry nobody sees anything of it.
    */
   BOLUS_ACCOUNTS: z
     .string()
@@ -78,6 +78,11 @@ const envSchema = z.object({
 });
 
 export type Env = z.infer<typeof envSchema> & { aiEnabled: boolean };
+
+/** Whether this account has the bolus features (`BOLUS_ACCOUNTS`): the advice and the glucose readings. */
+export function hasBolus(env: Env, email: string): boolean {
+  return env.BOLUS_ACCOUNTS.includes(email.toLowerCase());
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);

@@ -105,6 +105,8 @@ const PAIRS: Pair[] = [
     'over-good',
     'exercise-text',
     'strip-over-num',
+    // The current glucose value (`GlucoseValue`) and the time of a meal with a bolus.
+    'bolus',
   ].flatMap((f) => GROUNDS.map((g): Pair => [f, g, 4.5])),
   ...['on-photo', 'on-photo-muted'].flatMap((f) =>
     ['photo-bg', 'photo-surface'].map((g): Pair => [f, g, 4.5]),

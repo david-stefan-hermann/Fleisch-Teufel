@@ -119,6 +119,11 @@ export function fmtAgo(ms: number, now = Date.now()): string {
   return rtf.format(Math.round(h / 24), 'day');
 }
 
+const rtfShort = new Intl.RelativeTimeFormat('de-DE', { style: 'short' });
+/** "gerade eben", "vor 2 Min." (no line break inside): the age of a reading in whole minutes. */
+export const fmtMinutesAgo = (minutes: number) =>
+  minutes < 1 ? 'gerade eben' : rtfShort.format(-minutes, 'minute').replace(/ /g, '\u00a0');
+
 const KB = 1024;
 const MB = 1024 * KB;
 const GB = 1024 * MB;

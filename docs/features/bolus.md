@@ -51,6 +51,54 @@ visible.
   carries the field). It shows `bolusShort` (the lead of the marked row) and "geändert" when `bolusChanged`. A swipe
   left or the panel's last row "Bolus entfernen" (`removeBolus`; the time stays) removes it, with undo.
 
+## Current glucose value (`lib/glucose.ts`, `useLiveGlucose`)
+
+- The heading "Zucker in mmol/l und Trend" over the glucose rows carries the latest reading at its right end
+  (`GlucoseValue`: value in `--bolus`, trend arrow with its name for screen readers, "vor 2 Min."), only while its rows
+  can be tapped (`BolusState.canConfirm`: a meal of today, no frozen bolus that still fits). Without a fresh reading the
+  panel looks as if there were no sensor: no placeholder, no message, no toast.
+- `useLiveGlucose(enabled)` asks `GET /api/glucose/latest` when the panel opens, every minute while the app is visible,
+  when it comes back to the foreground and when the device is online again. A new question cancels the one before.
+- A failed request keeps what is held; the age counts on (checked every second) and the value leaves after
+  `GLUCOSE_STALE_MS`. 401 and 403 take it away at once.
+- The age is measured by the server's clock (`db.clockOffset`), and the time since the answer by the longer one of wall
+  clock and `performance.now()`: neither a clock set back nor a phone that slept makes a reading younger. A reading more
+  than a minute in the future is not shown (the server takes at most 5 minutes).
+- The reading lives in the hook only: never in Dexie, `localStorage`, the frozen bolus or a synced record.
+- The value chooses and highlights no row, and `bolus.ts` does not read it.
+
+## Access for Zukka (`features/glucose/GlucoseSettingsPage.tsx`, `/settings/glucose`)
+
+- Mehr → "Blutzucker", only with `features.bolus` (another account gets no row, and `NotFoundPage` on the address). The twin
+  of Mehr → Schritte (`StepsSettingsPage`): a change of one belongs into the other.
+- Creating shows the password once with the address (the origin, without a path); it is never stored on the device. One made on
+  another device leads to the question "Zugang ersetzen?"; without an answer of the server nothing is created. Replacing and
+  deleting ask first.
+- The device remembers only the status (`kv` `glucose.status`: configured, created, last used). The page asks anew when the app
+  comes back to the foreground, the row on `/more` whenever it is shown.
+- "Zuletzt empfangen" is the last call of the program, also its connection test: it does not prove that a reading came.
+
+## Glucose readings (server)
+
+The iPhone app Zukka (based on xDrip4iOS) uploads the CGM readings by the Nightscout API; the app reads the latest
+one. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts` (session), `glucose/readings.ts`
+(parsing), shared `glucose.ts`.
+
+- Only accounts in `BOLUS_ACCOUNTS`, checked on every request: removing an account ends its token at once.
+- Session: `GET /api/glucose/latest` (`GlucoseLatest`), `GET /api/glucose/status`, `POST` and `DELETE /api/glucose/token`.
+  The token is in the answer of the `POST` only; one per account, a new one ends the old.
+- The server names the time of a reading; the app decides whether to show it (`GLUCOSE_STALE_MS`, 10 minutes).
+- Token kind `glucose`: the program sends the hex SHA-1 of the token in `api-secret`, the server stores the SHA-256 of that.
+  It opens `/api/v1` only, and nothing else opens `/api/v1`. The field "Token" in Zukka stays empty (it would be in the URL
+  and so in proxy logs).
+- `POST /api/v1/entries`: only `type: sgv`, 39 to 600 mg/dl, at most 5 minutes in the future. A bad entry is left out and
+  never refuses the batch: the program would send the same batch again forever. The same time again replaces the value.
+- `DELETE /api/v1/entries.json`: a time range or a list of times, answer `{ n }`. An unknown condition is a 400, never ignored.
+- Treatments, device status and profile: always `[]`, nothing is stored. Never answer a treatment with an id: the program
+  would then miss it in the next list and delete it on the phone.
+- Table `glucose_readings`: health data, server only, not synced, in no export, kept 24 hours (`GLUCOSE_KEEP_MS`).
+  Readings, their times and tokens never go into a log (`logGlucoseFailure`).
+
 ## Evaluation
 
 `tools/bolus-report` evaluates the advice against the pump data (block 6 of the plan).

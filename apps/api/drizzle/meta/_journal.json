@@ -225,6 +225,13 @@
       "when": 1798061695984,
       "tag": "0031_shopping-hidden",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798468772927,
+      "tag": "0032_glucose-readings",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ import type {
   AssistantTurnResult,
   DayTarget,
   DiaryMealBolus,
+  GlucoseTrend,
   MacroPlan,
   MealItem,
   NutrientMap,
@@ -512,20 +513,20 @@ export const pushSubscriptions = pgTable(
 
 /**
  * Personal access tokens for programs outside the app (`auth/apiToken.ts`): the shortcut sending steps, and
- * programs working on the shopping lists. Only good for the routes of their `kind`, never for the rest of the
- * account. One steps token per user (a new one replaces the old), several named shopping tokens. Server only,
- * survives a password change.
+ * programs working on the shopping lists, the iPhone app sending glucose readings. Only good for the routes of
+ * their `kind`, never for the rest of the account. One steps and one glucose token per user (a new one replaces
+ * the old), several named shopping tokens. Server only, survives a password change.
  */
 export const apiTokens = pgTable(
   'api_tokens',
   {
-    /** SHA-256 of the token; the token itself is shown once and never stored. */
+    /** SHA-256 of what the program sends (`auth/apiToken.ts`); the token itself is shown once and never stored. */
     id: text().primaryKey(),
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text({ enum: ['steps', 'shopping'] }).notNull(),
-    /** What the person called it (shopping tokens); null for steps. */
+    kind: text({ enum: ['steps', 'shopping', 'glucose'] }).notNull(),
+    /** What the person called it (shopping tokens); null for the other kinds. */
     name: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastUsedAt: timestamp({ withTimezone: true }),
@@ -535,8 +536,26 @@ export const apiTokens = pgTable(
   (t) => [
     uniqueIndex()
       .on(t.userId, t.kind)
-      .where(sql`kind = 'steps'`),
+      .where(sql`kind in ('steps', 'glucose')`),
   ],
+);
+
+/**
+ * Glucose readings of a CGM (`routes/nightscout.ts`), one per account and time. Health data: server only, not
+ * synced, in no export, kept `GLUCOSE_KEEP_MS` (`cleanupGlucose`).
+ */
+export const glucoseReadings = pgTable(
+  'glucose_readings',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Epoch ms as the program sent it: a repeated or corrected reading has exactly the same. */
+    measuredAt: bigint({ mode: 'number' }).notNull(),
+    mgdl: integer().notNull(),
+    trend: text().$type<GlucoseTrend>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.measuredAt] })],
 );
 
 export const appMeta = pgTable('app_meta', {
