@@ -17,6 +17,7 @@ import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
+import { DiscardDialog } from '@/components/DiscardDialog';
 import { RecordTitle } from '@/components/RecordTitle';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
@@ -31,6 +32,7 @@ import type { TrainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useTrainingHistory, useTrainingWeight } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
+import { useEntryForm } from '@/hooks/useEntryForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
@@ -49,6 +51,7 @@ import {
 import {
   CustomTypeDialog,
   deleteSportWithUndo,
+  ownKcalChanged,
   TrainingFields,
   TrainingKcal,
   validOwnKcal,
@@ -81,7 +84,7 @@ export function SportPage() {
   if (entry === undefined || customTypes === undefined) return null;
   // Before the date check: an unknown entry has no date and would leave the page blank.
   if (params.entryId && (!entry || entry.deleted))
-    return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
+    return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   if (history === undefined || !date || !dayWeight) return null;
   // The day's steps have their own page.
   if (entry && isStepsEntry(entry))
@@ -156,12 +159,13 @@ function SportForm({
   );
   const last = entry ? null : (history.last.get(type.key) ?? null);
   const stats = entry ? null : history.stats.get(type.key);
-  const start = entry ?? last ?? DEFAULT_SPORT_VALUES;
+  const [start] = useState(entry ?? last ?? DEFAULT_SPORT_VALUES);
   const [minutes, setMinutes] = useState<number | null>(start.minutes);
   const startIntensity: Intensity = type.custom ? 'moderate' : start.intensity;
   const [intensity, setIntensity] = useState<Intensity>(startIntensity);
   const [note, setNote] = useState(start.note ?? '');
-  const [own, setOwn] = useState<number | null>(entry && !isAutoTrainingKcal(entry) ? entry.kcal : null);
+  const [startOwn] = useState<number | null>(entry && !isAutoTrainingKcal(entry) ? entry.kcal : null);
+  const [own, setOwn] = useState(startOwn);
   // A saved training made from this page ("Als Training speichern"): the entry is logged from it.
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null);
   /** The saved training this page's thing belongs to: made here, else the entry's own while it lives (H2). */
@@ -193,7 +197,23 @@ function SportForm({
     return own === null ? values : { ...values, kcal: Math.round(own) };
   };
 
+  // What the form of a logged training changed; a new one is left without a question.
+  const dirty =
+    !!entry &&
+    (minutes !== start.minutes ||
+      intensity !== startIntensity ||
+      note.trim() !== (start.note ?? '').trim() ||
+      ownKcalChanged(own, startOwn, computed));
+
   const { busy, run, active } = useSubmitting();
+  async function saveEntry() {
+    if (!entry) return;
+    // An entry keeps its saved training, or takes the one saved here (as the group pages attach theirs).
+    const { templateId: _t, ...changes } = row();
+    await saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry);
+    notify.success('Änderungen übernommen');
+  }
+  const { leave, discard } = useEntryForm({ dirty, date, save: saveEntry });
   async function submit() {
     if (!valid) return;
     if (into) {
@@ -223,20 +243,13 @@ function SportForm({
       return;
     }
     if (entry) {
-      // An entry keeps its saved training, or takes the one saved here (as the group pages attach theirs).
-      const { templateId: _t, ...changes } = row();
-      await saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry);
-      notify.success('Änderungen übernommen');
+      await saveEntry();
       return leave();
     }
     const ids = await logTrainings(db, date, [row()]);
     notify.success(`„${saved?.name ?? type.name}“: ${fmt0(kcal)} kcal`);
     await returnToDiary({ date, focus: { rows: ids } });
   }
-
-  /** Leaves the page of an entry that was changed or deleted: the page before, never this one again. */
-  const leave = () =>
-    goBackOr(router.history, 1, () => void navigate({ to: '/', search: { date }, replace: true }));
 
   async function remove() {
     if (!entry) return;
@@ -331,7 +344,7 @@ function SportForm({
       footer={
         <Button
           size="lg"
-          disabled={!valid || busy}
+          disabled={!valid || busy || (!!entry && !dirty)}
           busy={active === 'save'}
           onClick={() => void run(submit, 'save')}
         >
@@ -381,6 +394,7 @@ function SportForm({
           />
         </SectionBody>
       </Section>
+      <DiscardDialog {...discard} name={type.name} canSave={valid} />
     </Page>
   );
 }

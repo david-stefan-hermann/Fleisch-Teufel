@@ -45,6 +45,14 @@ export function quickEntryFrom(values: Omit<QuickEntryState, 'kcalOwn'>): QuickE
   return { ...values, kcalOwn: own };
 }
 
+/** Whether the form holds something else than `start`; kcal that follow the macros change only with them. */
+export const quickEntryChanged = (s: QuickEntryState, start: QuickEntryState) =>
+  s.text.trim() !== start.text.trim() ||
+  s.protein !== start.protein ||
+  s.carbs !== start.carbs ||
+  s.fat !== start.fat ||
+  ((s.kcalOwn || start.kcalOwn) && s.kcal !== start.kcal);
+
 /** Something was written into the text field. */
 export const quickEntryHasText = (s: QuickEntryState) => s.text.trim().length > 0;
 /** The values can be logged as they are: calories given and plausible. */

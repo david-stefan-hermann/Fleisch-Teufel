@@ -363,7 +363,10 @@ describe('sport page: the toast', () => {
     ]);
     route.params = { entryId: id! };
     const view = render(<SportPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Änderungen übernehmen' }));
+    const duration = await screen.findByLabelText('Dauer');
+    fireEvent.change(duration, { target: { value: '45' } });
+    fireEvent.blur(duration);
+    fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' }));
     await waitFor(() => expect(toasts.success).toEqual(['Änderungen übernommen']));
     view.unmount();
 

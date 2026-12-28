@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tapFooter } from './footer';
-import { addFoodTo } from './headMenu';
+import { addFoodTo, pickFromPage } from './headMenu';
 import { nameTitle, pageTitle } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
 
@@ -221,6 +221,59 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Abendessen').getByText('Hafer Flocken', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
+});
+
+test('leaving a changed entry asks: by the back arrow, by the browser, for a picked meal; pinning keeps the change', async ({
+  page,
+}) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 2, 'Suppe', '200');
+  await page.goto('/');
+  const question = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+  const row = (name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) });
+
+  await row('Joghurt').tap();
+  await page.getByLabel('Kalorien').fill('170');
+  await page.getByRole('button', { name: 'Zurück', exact: true }).tap();
+  await question.getByRole('button', { name: 'Weiter bearbeiten' }).tap();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(/\/quick-add\?/);
+  await expect(page.getByLabel('Kalorien')).toHaveValue('170');
+  await page.goBack();
+  await question.getByRole('button', { name: 'Verwerfen' }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(row('Joghurt')).toContainText('150');
+
+  // Only another meal picked: taken over from the question.
+  await row('Joghurt').tap();
+  await pick(page, 'Abendessen');
+  await page.goBack();
+  await question.getByRole('button', { name: 'Übernehmen' }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /^Joghurt/ })).toBeVisible();
+
+  // Untouched: no question. Pinned with a change in the form: the form stays, the change is still unsaved.
+  await row('Suppe').tap();
+  await expect(page.getByLabel('Kalorien')).toHaveValue('200');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await row('Suppe').tap();
+  await page.getByLabel('Kalorien').fill('210');
+  await pickFromPage(page, 'Anpinnen', { how: 'tap' });
+  await expect(page.getByText(/angepinnt/)).toBeVisible();
+  await expect(page).toHaveURL(/\/quick-add\?/);
+  await expect(page.getByLabel('Kalorien')).toHaveValue('210');
+  await expect(question).toHaveCount(0);
+  await page.goBack();
+  await question.getByRole('button', { name: 'Übernehmen' }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(row('Suppe')).toContainText('210');
+
+  // Taken over into the pinned food's entry: its own page now, with nothing to take over.
+  await row('Suppe').tap();
+  await expect(page).toHaveURL(/\/entry\//);
+  await expect(page.getByRole('button', { name: 'Änderungen übernehmen' })).toBeDisabled();
 });
 
 test.describe('with a mocked analysis', () => {

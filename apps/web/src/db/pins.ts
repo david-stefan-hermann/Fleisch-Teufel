@@ -41,7 +41,7 @@ import {
 } from '@ft/shared';
 import { currentDraft } from './aiDraft';
 import type { AiDraftRow, UserDb } from './dexie';
-import { entriesToMealItems } from './entries';
+import { entriesToMealItems, QUICK_FOOD_PORTION } from './entries';
 import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
 import { followTrainingDraft } from './trainingDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
@@ -200,9 +200,6 @@ export function quickFoodName(entry: Pick<FoodEntry, 'name' | 'note' | 'nutrient
   );
   return `Schnelleingabe ${kcal} kcal`;
 }
-
-/** The own portion of a food made from a quick entry: its values count for an assumed 100 g. */
-export const QUICK_FOOD_PORTION = { label: 'Portion', grams: 100 } as const;
 
 /** Equal values per 100 g (each to 0.01; a missing value counts as 0). */
 function sameValues(a: NutrientMap, b: NutrientMap): boolean {
