@@ -324,18 +324,22 @@ export function ProgressPage() {
                   Ältere Einträge ({newest.length - RECENT_ENTRIES})
                 </DisclosureRow>
                 <CollapsibleContent>
-                  <ItemList label="Ältere Einträge" className="border-t border-border/70">
+                  <ItemList
+                    label="Ältere Einträge"
+                    className="border-t border-border/70"
+                    more={
+                      newest.length > RECENT_ENTRIES + shown
+                        ? {
+                            label: `Ältere Einträge laden (${newest.length - RECENT_ENTRIES - shown})`,
+                            onClick: () => setShown((n) => n + 60),
+                          }
+                        : undefined
+                    }
+                  >
                     {newest
                       .slice(RECENT_ENTRIES, RECENT_ENTRIES + shown)
                       .map((w, k) => entryRow(w, RECENT_ENTRIES + k))}
                   </ItemList>
-                  {newest.length > RECENT_ENTRIES + shown && (
-                    <SectionBody divided>
-                      <Button variant="outline" onClick={() => setShown((n) => n + 60)}>
-                        Ältere Einträge laden ({newest.length - RECENT_ENTRIES - shown})
-                      </Button>
-                    </SectionBody>
-                  )}
                 </CollapsibleContent>
               </Collapsible>
             )}

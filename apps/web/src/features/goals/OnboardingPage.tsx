@@ -431,9 +431,9 @@ function OnboardingForm({
                     </TextLink>
                   </p>
                 )}
-              <p className="text-xs text-muted-foreground">
-                Das sind {fmt1(protein && weight ? protein / weight : 0)} g Eiweiß pro kg Körpergewicht.
-              </p>
+              <Footnote>
+                Das sind {fmt1(protein && weight ? protein / weight : 0)} g Eiweiß pro kg Körpergewicht
+              </Footnote>
             </SectionBody>
           </Section>
         </>
