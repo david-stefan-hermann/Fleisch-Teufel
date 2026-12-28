@@ -244,7 +244,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 
 - Edits only the package's entries, never the saved training, except through its save item. Built like the diary
   group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft and the
-  day's weight, nothing while it reads; no live entry: `NotFoundPage` "Eintrag nicht gefunden"; a stale draft without
+  day's weight, nothing while it reads; no live entry: `NotFoundPage` titled "Eintrag", "Eintrag nicht gefunden"; a stale draft without
   changes is dropped, one with changes gets `ConflictBanner`; the form is keyed by the draft's base and writes
   through to `kv` on every change.
 - Title: the saved training's current name (deleted ones included), else the sports (`trainingGroupTitle`); no name

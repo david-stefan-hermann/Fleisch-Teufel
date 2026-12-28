@@ -135,7 +135,7 @@ export function DiaryTrainingPage() {
   // Read from the device: nothing while it reads.
   if (data === undefined || draft === undefined || draftPhotoCount === undefined) return null;
   if (customTypes === undefined || !dayWeight) return null;
-  if (data.entries.length === 0) return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
+  if (data.entries.length === 0) return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   if (stale && !conflict) return null;
   return (
     <DiaryTrainingForm

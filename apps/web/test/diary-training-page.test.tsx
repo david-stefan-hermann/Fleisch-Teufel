@@ -163,6 +163,8 @@ describe('DiaryTrainingPage', () => {
     params.groupId = 'nope';
     render(<DiaryTrainingPage />);
     expect(await screen.findByText('Eintrag nicht gefunden')).toBeTruthy();
+    // The head names the kind of page, as on the meal group page.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Eintrag');
   });
 
   it('titles a package without a saved training with its sports', async () => {
