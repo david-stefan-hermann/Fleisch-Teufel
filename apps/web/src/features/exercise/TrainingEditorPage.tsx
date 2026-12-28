@@ -18,6 +18,7 @@ import { ComputedValueField } from '@/components/ComputedValueField';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
+import { ItemList } from '@/components/ItemRow';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
@@ -262,7 +263,7 @@ function TrainingEditorForm({
         onChange={(photo) => commit({ photo })}
       />
       <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
-        <ul className="divide-y divide-border/70">
+        <ItemList label="Aktivitäten">
           {draft.items.map((item, i) => {
             const type = typeOf(item.typeKey);
             return (
@@ -303,7 +304,7 @@ function TrainingEditorForm({
               </li>
             );
           })}
-        </ul>
+        </ItemList>
         <div className="px-4 pt-1 pb-4">
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
