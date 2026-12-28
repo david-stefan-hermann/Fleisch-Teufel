@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
+import { getFileInfo } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -202,6 +203,28 @@ describe('one group row', () => {
     }
     expect(await refused('diaryRowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
     expect(await refused('rowClass', 'diary/DiaryTrainingPage.tsx')).toBe(true);
+  });
+});
+
+describe('worktrees of other sessions are not linted or formatted', () => {
+  // The patterns are relative to their own file: inside a worktree (itself under `.claude/worktrees` of the main
+  // checkout) they only hit worktrees nested in it, so its own files are still checked.
+  const NESTED = '.claude/worktrees/other/apps/web/src/features/probe/Probe.tsx';
+  const prettierIgnores = async (path: string) =>
+    (
+      await getFileInfo(join(ROOT, path), {
+        ignorePath: [join(ROOT, '.gitignore'), join(ROOT, '.prettierignore')],
+      })
+    ).ignored;
+
+  it('ESLint skips them and checks the files here', async () => {
+    expect(await eslint.isPathIgnored(NESTED)).toBe(true);
+    expect(await eslint.isPathIgnored(PAGE)).toBe(false);
+  });
+
+  it('Prettier skips them and checks the files here', async () => {
+    expect(await prettierIgnores(NESTED)).toBe(true);
+    expect(await prettierIgnores(PAGE)).toBe(false);
   });
 });
 

@@ -547,6 +547,9 @@ export default tseslint.config(
       'apps/api/drizzle/**',
       '**/playwright-report/**',
       '**/test-results/**',
+      // Worktrees of other sessions (their own checkout lints itself). Relative to this file, so a run
+      // inside a worktree still checks that worktree.
+      '.claude/worktrees/**',
     ],
   },
   js.configs.recommended,
