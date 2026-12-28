@@ -75,7 +75,8 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
 - `apps/web/test/lint-guards.test.ts` pins what ESLint refuses in page files (and that the library itself may use raw
   elements).
 - Exceptions, each with a comment in `eslint.config.js`, and no others: `features/assistant/AssistantButton.tsx` (the
-  figure is its own control; it keeps the rules of a component file and may import `ui/textarea`) and
+  figure is its own control; it keeps the rules of a component file and may import `ui/textarea` and
+  `ui/label` for its own text layer) and
   `features/assistant/skins/SkinFace.tsx` (its picture, its free icon sizes and its 26 and 13 px sizes belong to the pixel
   figure: no icon size rule, no image and number guards; every other rule holds).
   The gallery `features/design` is under every rule.

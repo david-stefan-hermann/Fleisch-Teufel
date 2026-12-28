@@ -466,7 +466,6 @@ const FEATURE_ONLY = [
   ui('tabs', 'Use SearchScopeTabs.'),
   ui('input', 'Use TextField, SearchField or NameField.'),
   ui('checkbox', 'Use CheckboxRow.'),
-  ui('label', 'Use TextField, TextAreaField or Field (the label comes with the field).'),
   ui('toggle-group', 'Use RangeSwitch (2 to 5 steps) or ChoiceList.'),
   ui('radio-group', 'Use ChoiceList.'),
   ui('drawer', 'Use AddSheet, Dialog or FullscreenOverlay (docs/design-system.md).'),
@@ -494,7 +493,8 @@ const tappableHelpers = (allowed = []) => ({
   ].filter((n) => !allowed.includes(n)),
   message: 'Use the component: ItemRow, InlineTarget, DashedAddButton, TextLink (docs/design-system.md).',
 });
-const featureImports = ({ textarea = false, helpers = [] } = {}) => [
+const LABEL = ui('label', 'Use TextField, TextAreaField or Field (the label comes with the field).');
+const featureImports = ({ textarea = false, label = false, helpers = [] } = {}) => [
   'error',
   {
     patterns: [
@@ -503,6 +503,7 @@ const featureImports = ({ textarea = false, helpers = [] } = {}) => [
       PRIMITIVES,
       RELATIVE_COMPONENTS,
       ...FEATURE_ONLY,
+      ...(label ? [] : [LABEL]),
       ...(textarea ? [] : [TEXTAREA]),
       tappableHelpers(helpers),
     ],
@@ -648,7 +649,7 @@ export default tseslint.config(
     // Exceptions of the skill (plan section 7, rule 8), each named in "Enforced" and no others.
     files: [ASSISTANT_BUTTON],
     rules: {
-      'no-restricted-imports': featureImports({ textarea: true }),
+      'no-restricted-imports': featureImports({ textarea: true, label: true }),
       'no-restricted-syntax': ['error', ...TAPPABLE, ...DATE_TIME, ...STYLE, ...UNDO, ...DESTRUCTIVE],
     },
   },

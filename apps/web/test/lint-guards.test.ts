@@ -218,6 +218,21 @@ describe('lint messages name building blocks that exist', () => {
   });
 });
 
+describe('the assistant figure has its two exceptions', () => {
+  const FIGURE = 'apps/web/src/features/assistant/AssistantButton.tsx';
+  const takes = (name: string) =>
+    `import { ${name} } from '@/components/ui/${name.toLowerCase()}';\n${jsx(`<${name} />`)}`;
+
+  it.each(['Textarea', 'Label'])('may import ui %s, no other page file may', async (name) => {
+    expect(await errors(takes(name), FIGURE)).toEqual([]);
+    expect((await errors(takes(name))).length).toBeGreaterThan(0);
+  });
+
+  it('but no other primitive', async () => {
+    expect((await errors(takes('Input'), FIGURE)).length).toBeGreaterThan(0);
+  });
+});
+
 describe('worktrees of other sessions are not linted or formatted', () => {
   // The patterns are relative to their own file: inside a worktree (itself under `.claude/worktrees` of the main
   // checkout) they only hit worktrees nested in it, so its own files are still checked.
