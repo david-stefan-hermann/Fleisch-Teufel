@@ -32,7 +32,8 @@ import {
  * is not analysed afterwards. New quick entries are made on the food page (`/photo?form=1`); a link
  * without an entry goes there. The head shows the entry's diary meal (`HeaderMealPicker`: a pick moves the
  * entry there on "Änderungen übernehmen") and one ⋯: the pin saves the entry as an own food and pins it
- * (`db/pins.ts`; from then on it is a food entry and opens the food page), then the red delete.
+ * (`db/pins.ts`; from then on it is a food entry and opens the food page), then the red delete. Changes not
+ * taken over survive the pin: the form stays and "Änderungen übernehmen" writes them into the food entry.
  */
 export function QuickAddPage() {
   const { date, meal, dm, mn, entryId } = useSearch({ from: '/authed/quick-add' });
@@ -45,10 +46,6 @@ export function QuickAddPage() {
   if (!entryId) return <Navigate to="/photo" search={{ date, meal, dm, mn, form: true }} replace />;
   // Like the food page: an unknown or deleted entry is never edited (and so revived).
   if (!entry || entry.deleted) return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
-  // Pinned (here or on another device): the entry is a food entry now, edited on its food page. That is no
-  // leaving: the editor's blocker is still set when this runs.
-  if (entry.source !== 'quick')
-    return <Navigate to="/entry/$entryId" params={{ entryId: entry.id }} replace ignoreBlocker />;
   return <QuickEntryEditor key={entry.id} entry={entry} />;
 }
 
@@ -64,12 +61,17 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
     }),
   );
   const [state, setState] = useState(start);
+  const [move, setMove] = useState<MealPick | null>(null);
+  const dirty = move !== null || quickEntryChanged(state, start);
+  // Pinned (here or on another device), the entry is a food entry and is edited on its food page. Unless
+  // something was not taken over yet: the food page has no fields for it, so this form stays.
+  const [stays, setStays] = useState(false);
+  if (entry.source !== 'quick' && dirty && !stays) setStays(true);
   const valid = quickEntryValid(state);
 
   const { busy: saving, run, active } = useSubmitting();
   const pin = usePinAction(usePinIndex())(entryPin(entry));
   const entryMeal: MealPick = { meal: entry.meal, dm: mealIdOf(entry) };
-  const [move, setMove] = useState<MealPick | null>(null);
   const pickMove = (pick: MealPick) =>
     setMove(pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   async function save() {
@@ -82,7 +84,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
     notify.success('Änderungen übernommen');
   }
   const { leave, discard } = useEntryForm({
-    dirty: move !== null || quickEntryChanged(state, start),
+    dirty,
     date: entry.date,
     save,
   });
@@ -91,6 +93,10 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
     await save();
     leave();
   }
+
+  // No leaving: the editor's blocker is still set when this runs.
+  if (entry.source !== 'quick' && !dirty && !stays)
+    return <Navigate to="/entry/$entryId" params={{ entryId: entry.id }} replace ignoreBlocker />;
 
   return (
     <Page

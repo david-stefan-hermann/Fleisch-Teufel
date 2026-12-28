@@ -106,6 +106,9 @@ export async function updateFoodEntry(
   });
 }
 
+/** The own portion of a food made from a quick entry: its values count for an assumed 100 g. */
+export const QUICK_FOOD_PORTION = { label: 'Portion', grams: 100 } as const;
+
 /** What the quick entry form holds: the text and the typed values. */
 export interface QuickEntryValues {
   meal: number;
@@ -186,12 +189,29 @@ export async function saveQuickEntry(
   const target = move && (await prepareMealTarget(db, move));
   await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
     const place = target ? await placeMovedEntry(db, entry.id, target) : null;
-    await upsertRecord(db, 'foodEntries', entry.id, (prev) => ({
-      ...(prev ?? entry),
-      ...quickEntryFields(values, keep),
-      ...place,
-    }));
+    await upsertRecord(db, 'foodEntries', entry.id, (prev) => {
+      const stored = prev ?? entry;
+      const fields = quickEntryFields(values, keep);
+      return { ...stored, ...fields, ...(stored.source !== 'quick' && keptFood(stored, fields)), ...place };
+    });
   });
+}
+
+/**
+ * A quick entry pinned while its form held changes is a food entry by now: the values are saved as that
+ * food's one portion, so the entry stays with the pinned food.
+ */
+function keptFood(stored: FoodEntry, fields: ReturnType<typeof quickEntryFields>) {
+  return {
+    source: stored.source,
+    foodId: stored.foodId,
+    brand: stored.brand,
+    name: fields.note ? fields.name : stored.name,
+    grams: QUICK_FOOD_PORTION.grams,
+    portionLabel: QUICK_FOOD_PORTION.label,
+    portionGrams: QUICK_FOOD_PORTION.grams,
+    per100: fields.nutrients,
+  };
 }
 
 /** The text a quick entry shows in its form: the note, else the name the person gave it. */
