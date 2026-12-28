@@ -178,3 +178,7 @@ export function lastLoggedLabel(lastDate: ISODate, today: ISODate): string {
 /** Says the activities whose sport was deleted. */
 export const missingSportsText = (missing: readonly string[]) =>
   missing.length ? `${missing.join(', ')} gibt es nicht mehr` : '';
+
+/** Orders saved things by name the German way ("Äpfel" next to "Apfel", case ignored). */
+export const compareByName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, 'de', { sensitivity: 'base' });

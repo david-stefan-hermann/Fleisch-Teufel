@@ -14,7 +14,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconCheck, IconOffline, IconOnline } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
-import { DashedAddButton, DisclosureRow, TextLink } from '@/components/tappable';
+import { SavedSection } from '@/components/SavedSection';
+import { DashedAddButton, TextLink } from '@/components/tappable';
 import { Footnote } from '@/components/Footnote';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { ItemList, ItemRow } from '@/components/ItemRow';
@@ -23,7 +24,6 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/Spinner';
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
 import { foodItem } from '@/db/clipboard';
@@ -32,7 +32,7 @@ import type { UserDb } from '@/db/dexie';
 import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
 import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
 import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
-import { addItemsToMealDraft, mealItem } from '@/db/mealDraft';
+import { addItemsToMealDraft, mealItem, startNewMeal } from '@/db/mealDraft';
 import { pinFetches, pinKey, type PinIndex } from '@/db/pins';
 import { deleteRecord, saveRecord } from '@/db/write';
 import {
@@ -65,7 +65,7 @@ import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { ApiError, OfflineError } from '@/lib/api';
-import { fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
+import { compareByName, fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
 import { parseFoodInto, parseShoppingInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
@@ -82,23 +82,11 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'mine', label: 'Eigene' },
 ];
 const DEFAULT_TAB: Tab = 'frequent';
+/** The `useSubmitting` key of "Neues Meal", beside the ids of the rows. */
+const NEW_MEAL = 'new-meal';
 
 /** Remembers whether the "Meals" section under "Eigene" is open (per device, default open). */
 const MEALS_OPEN_KEY = 'ft:addfood:mealsOpen';
-function readMealsOpen(): boolean {
-  try {
-    return localStorage.getItem(MEALS_OPEN_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-function writeMealsOpen(open: boolean) {
-  try {
-    localStorage.setItem(MEALS_OPEN_KEY, open ? '1' : '0');
-  } catch {
-    /* private mode: just not remembered */
-  }
-}
 
 export function AddFoodPage() {
   const search = useSearch({ from: '/authed/add' });
@@ -208,12 +196,17 @@ export function AddFoodPage() {
     return () => ctrl.abort();
   }, [qOnline, wantsOnline]);
 
-  const custom = useLiveQuery(() => db.customFoods.filter((f) => !f.deleted).sortBy('name'), [db]);
+  const custom = useLiveQuery(
+    async () => (await db.customFoods.filter((f) => !f.deleted).toArray()).sort(compareByName),
+    [db],
+  );
   const meals = useLiveQuery(
     async () =>
       shopping
         ? []
-        : currentMeals(db, await db.meals.filter((m) => !m.deleted && m.id !== ownMealId).sortBy('name')),
+        : (
+            await currentMeals(db, await db.meals.filter((m) => !m.deleted && m.id !== ownMealId).toArray())
+          ).sort(compareByName),
     [db, ownMealId, shopping],
   );
 
@@ -288,12 +281,6 @@ export function AddFoodPage() {
     [filter, recent, frequent, q],
   );
 
-  const [mealsOpen, setMealsOpen] = useState(readMealsOpen);
-  const toggleMeals = (open: boolean) => {
-    setMealsOpen(open);
-    writeMealsOpen(open);
-  };
-
   /** A tap on a tab. The typed text always stays. */
   const pickTab = (t: Tab) => {
     const tabParam = t === DEFAULT_TAB ? undefined : t;
@@ -311,6 +298,11 @@ export function AddFoodPage() {
     void navigate({ search: (s) => ({ ...s, scope: 'all' as const }), replace: true, resetScroll: false });
 
   const { busy, run, active } = useSubmitting();
+  const newMeal = () =>
+    run(async () => {
+      const mealId = await startNewMeal(db);
+      await navigate({ to: '/meals/$mealId', params: { mealId } });
+    }, NEW_MEAL);
   /** After logging into a new meal this page stays open: the next "+" belongs to the meal that has just begun. */
   async function followNewMeal(target: Awaited<ReturnType<typeof prepareFlowTarget>>) {
     if (dm === 'new')
@@ -541,6 +533,8 @@ export function AddFoodPage() {
                       key={c.id}
                       food={customToFood(c)}
                       search={linkSearch}
+                      usage={history?.usage}
+                      userPortions={userPortions.get(c.id)}
                       swipe={swipe}
                       pick={pick}
                     />
@@ -566,17 +560,24 @@ export function AddFoodPage() {
           <>
             {!shopping && (
               <>
-                <Collapsible open={mealsOpen} onOpenChange={toggleMeals} className="mb-4">
-                  <DisclosureRow>Meals{meals ? ` (${meals.length})` : ''}</DisclosureRow>
-                  <CollapsibleContent>
-                    <MealList
-                      meals={own?.meals}
-                      usage={history?.mealUsage}
-                      search={linkSearch}
-                      swipe={swipe}
-                    />
-                  </CollapsibleContent>
-                </Collapsible>
+                <SavedSection
+                  title="Meals"
+                  count={meals?.length}
+                  storageKey={MEALS_OPEN_KEY}
+                  add={
+                    !into && (
+                      <DashedAddButton
+                        busy={active === NEW_MEAL}
+                        disabled={busy}
+                        onClick={() => void newMeal()}
+                      >
+                        Neues Meal
+                      </DashedAddButton>
+                    )
+                  }
+                >
+                  <MealList meals={own?.meals} usage={history?.mealUsage} search={linkSearch} swipe={swipe} />
+                </SavedSection>
                 <ListHeading>Eigene Lebensmittel</ListHeading>
                 <DashedAddButton asChild className="mb-2">
                   <Link to="/custom-food/$id" params={{ id: 'new' }} search={linkSearch}>
@@ -585,12 +586,21 @@ export function AddFoodPage() {
                 </DashedAddButton>
               </>
             )}
-            {custom && custom.length === 0 && <EmptyState compact title="Noch keine eigenen Lebensmittel" />}
-            <ItemList onPage label="Eigene Lebensmittel">
-              {own?.custom.map((c) => (
-                <FoodRow key={c.id} food={customToFood(c)} search={linkSearch} swipe={swipe} pick={pick} />
-              ))}
-            </ItemList>
+            {own && (
+              <ItemList onPage label="Eigene Lebensmittel" empty="Noch keine eigenen Lebensmittel">
+                {own.custom.map((c) => (
+                  <FoodRow
+                    key={c.id}
+                    food={customToFood(c)}
+                    search={linkSearch}
+                    usage={history?.usage}
+                    userPortions={userPortions.get(c.id)}
+                    swipe={swipe}
+                    pick={pick}
+                  />
+                ))}
+              </ItemList>
+            )}
           </>
         )}
       </div>

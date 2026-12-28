@@ -62,6 +62,10 @@ export interface MealSuggestion {
    * Null without one, and always for a food (a single entry carries no photo).
    */
   photoId: string | null;
+  /** The food or saved meal is pinned (the tile's pin). */
+  pinned: boolean;
+  /** A group of a saved meal that still exists (the tile's bookmark). */
+  saved: boolean;
   /** Times it was logged in this meal within `SUGGESTION_DAYS`. */
   count: number;
   score: number;
@@ -248,11 +252,20 @@ async function rank(
   const bump = (
     key: string,
     e: FoodEntry,
-    build: () => Omit<MealSuggestion, 'key' | 'count' | 'score' | 'lastDate'>,
+    build: () => Omit<MealSuggestion, 'key' | 'count' | 'score' | 'lastDate' | 'pinned' | 'saved'>,
   ) => {
     const w = weight(diffDays(e.date, date), weekday(e.date) === wd);
     const have = byKey.get(key);
-    if (!have) byKey.set(key, { key, ...build(), count: 1, score: w, lastDate: e.date });
+    if (!have)
+      byKey.set(key, {
+        key,
+        ...build(),
+        pinned: pinned.has(key),
+        saved: false,
+        count: 1,
+        score: w,
+        lastDate: e.date,
+      });
     else {
       have.count++;
       have.score += w;
@@ -316,6 +329,7 @@ async function rank(
       continue;
     }
     const meal = s.mealId ? await db.meals.get(s.mealId) : undefined;
+    s.saved = !!meal && !meal.deleted;
     s.photoId = loggedPhotoIds(suggestedPhotoIds(s, meal), meal)?.[0] ?? null;
   }
   return shown;
@@ -340,7 +354,7 @@ function suggestedPhotoIds(
  */
 export async function logSuggestion(
   db: UserDb,
-  s: Omit<MealSuggestion, 'photoId'>,
+  s: Omit<MealSuggestion, 'photoId' | 'pinned' | 'saved'>,
   target: LogTarget,
 ): Promise<string[]> {
   return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.meals, db.outbox], async () => {
