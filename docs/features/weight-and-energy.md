@@ -33,7 +33,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
   "Speichern" of `DiscardDialog` are disabled. With goals per weekday a refused value of a day that is not shown is named
   under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
-- "Ziele speichern" of the onboarding needs calories and all three macros. The current weight there is 30 to 300 kg.
+- "Ziele speichern" of the onboarding needs calories and all three macros. A body weight (there and in the
+  weight dialog) is `LIMITS.weightKg`, 20 to 400 kg.
 - A changed weight entry says "Änderungen übernommen", a new one "… kg eingetragen".
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 

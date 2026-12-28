@@ -102,6 +102,7 @@ function OnboardingForm({
 
   const age = birthDate ? ageOn(birthDate, today) : null;
   const heightError = rangeError(height, LIMITS.heightCm, 'cm');
+  const weightError = rangeError(weight, LIMITS.weightKg, 'kg');
   const profileValid =
     sex !== null &&
     age !== null &&
@@ -110,8 +111,7 @@ function OnboardingForm({
     height !== null &&
     heightError === null &&
     weight !== null &&
-    weight >= 30 &&
-    weight <= 300;
+    weightError === null;
   const profile = profileValid ? { sex: sex!, ageYears: age!, heightCm: height!, weightKg: weight! } : null;
   const rateOf = (kind: GoalKind) => (weight !== null ? weeklyRateForGoal(kind, weight) : 0);
   const goalFor = (kind: GoalKind) =>
@@ -183,7 +183,6 @@ function OnboardingForm({
   const weeks = toGo !== null && rate !== 0 && Math.sign(toGo) === Math.sign(rate) ? toGo / rate : null;
   // Each mistake stands under its field.
   const ageError = age !== null && (age < 14 || age > 110) ? 'Der Rechner gilt für 14 bis 110 Jahre' : null;
-  const weightError = weight !== null && (weight < 30 || weight > 300) ? 'Zwischen 30 und 300 kg' : null;
 
   return (
     <Page
@@ -431,9 +430,9 @@ function OnboardingForm({
                     </TextLink>
                   </p>
                 )}
-              <p className="text-xs text-muted-foreground">
-                Das sind {fmt1(protein && weight ? protein / weight : 0)} g Eiweiß pro kg Körpergewicht.
-              </p>
+              <Footnote>
+                Das sind {fmt1(protein && weight ? protein / weight : 0)} g Eiweiß pro kg Körpergewicht
+              </Footnote>
             </SectionBody>
           </Section>
         </>

@@ -1,4 +1,4 @@
-import { dayTargetSchema, microTargetsSchema, settingsSchema } from '@ft/shared';
+import { dayTargetSchema, microTargetsSchema, settingsSchema, weightEntrySchema } from '@ft/shared';
 import { fmt0 } from '@/lib/format';
 
 export interface Limits {
@@ -18,6 +18,8 @@ const limitsOf = (schema: { minValue: number | null; maxValue: number | null }):
 export const LIMITS = {
   heightCm: limitsOf(settingsSchema.shape.heightCm.unwrap()),
   targetWeightKg: limitsOf(settingsSchema.shape.targetWeightKg.unwrap()),
+  /** A measured body weight (weight entry, onboarding). */
+  weightKg: limitsOf(weightEntrySchema.shape.kg),
   kcal: limitsOf(dayTargetSchema.shape.kcal),
   proteinG: limitsOf(dayTargetSchema.shape.proteinG),
   carbsG: limitsOf(dayTargetSchema.shape.carbsG),

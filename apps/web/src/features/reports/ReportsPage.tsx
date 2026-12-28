@@ -162,91 +162,94 @@ export function ReportsPage() {
         />
       </div>
 
-      {stats && (
-        <Section>
-          <SectionBody>
-            <StatGrid columns={2}>
-              <Stat
-                label="Ø kcal"
-                value={stats.loggedDays ? fmt0(stats.avg.kcal) : NO_VALUE}
-                sub={`Budget Ø ${stats.loggedDays ? fmt0(stats.avgBudgetKcal) : NO_VALUE}`}
-              />
-              <Stat
-                label="Vollständige Tage"
-                value={`${stats.completeDays}/${stats.days}`}
-                sub={`${stats.daysOnTarget} im Ziel (±10 %)`}
-              />
-              <Stat
-                label="Trend"
-                value={
-                  stats.weightTrendKg === null
-                    ? NO_VALUE
-                    : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
-                }
-                unit={stats.weightTrendKg === null ? undefined : 'kg'}
-                sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
-              />
-              <Stat
-                label="Training"
-                value={fmt0(stats.totalExerciseMinutes)}
-                unit="Min."
-                sub={k(stats.totalExerciseKcal)}
-              />
-            </StatGrid>
-          </SectionBody>
-          {stats.loggedDays > 0 && (
-            <SectionBody divided>
-              <NutrientBreakdown
-                variant="day"
-                title="Ø pro Tag"
-                nutrients={stats.avgNutrients}
-                targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
-              />
+      {/* Nothing while the device database is read; another period keeps the old content until then. */}
+      {settings && rows && stats && chart && shown && (
+        <>
+          <Section>
+            <SectionBody>
+              <StatGrid columns={2}>
+                <Stat
+                  label="Ø kcal"
+                  value={stats.loggedDays ? fmt0(stats.avg.kcal) : NO_VALUE}
+                  sub={`Budget Ø ${stats.loggedDays ? fmt0(stats.avgBudgetKcal) : NO_VALUE}`}
+                />
+                <Stat
+                  label="Vollständige Tage"
+                  value={`${stats.completeDays}/${stats.days}`}
+                  sub={`${stats.daysOnTarget} im Ziel (±10 %)`}
+                />
+                <Stat
+                  label="Trend"
+                  value={
+                    stats.weightTrendKg === null
+                      ? NO_VALUE
+                      : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
+                  }
+                  unit={stats.weightTrendKg === null ? undefined : 'kg'}
+                  sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
+                />
+                <Stat
+                  label="Training"
+                  value={fmt0(stats.totalExerciseMinutes)}
+                  unit="Min."
+                  sub={k(stats.totalExerciseKcal)}
+                />
+              </StatGrid>
             </SectionBody>
-          )}
-          <Footnote className="px-4 pb-4">
-            {stats.basis === 'complete'
-              ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
-              : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
-          </Footnote>
-        </Section>
-      )}
-
-      <Section title="Verlauf">
-        <SectionBody>
-          <Field label="Kennzahl">
-            {(labelId) => (
-              <Select value={metric} onValueChange={(v) => set({ metric: v })}>
-                <SelectTrigger id="metric" className="w-full" aria-labelledby={labelId}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {METRICS.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            {stats.loggedDays > 0 && (
+              <SectionBody divided>
+                <NutrientBreakdown
+                  variant="day"
+                  title="Ø pro Tag"
+                  nutrients={stats.avgNutrients}
+                  targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
+                />
+              </SectionBody>
             )}
-          </Field>
-        </SectionBody>
-        <ChartFrame>
-          {chart && chart.hasData && shown ? (
-            <Chart
-              xRange={xRange(shown)}
-              data={chart.data}
-              series={chart.series}
-              title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
-              yRange={Y_FROM_ZERO}
-            />
-          ) : (
-            <EmptyState compact title="Keine Daten in diesem Zeitraum" />
-          )}
-        </ChartFrame>
-      </Section>
+            <Footnote className="px-4 pb-4">
+              {stats.basis === 'complete'
+                ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
+                : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
+            </Footnote>
+          </Section>
 
-      <ExportSection from={p.from} to={p.to > today ? today : p.to} today={today} rows={rows} />
+          <Section title="Verlauf">
+            <SectionBody>
+              <Field label="Kennzahl">
+                {(labelId) => (
+                  <Select value={metric} onValueChange={(v) => set({ metric: v })}>
+                    <SelectTrigger id="metric" className="w-full" aria-labelledby={labelId}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {METRICS.map((m) => (
+                        <SelectItem key={m.id} value={m.id}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
+            </SectionBody>
+            <ChartFrame>
+              {chart.hasData ? (
+                <Chart
+                  xRange={xRange(shown)}
+                  data={chart.data}
+                  series={chart.series}
+                  title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
+                  yRange={Y_FROM_ZERO}
+                />
+              ) : (
+                <EmptyState compact title="Keine Daten in diesem Zeitraum" />
+              )}
+            </ChartFrame>
+          </Section>
+
+          <ExportSection from={p.from} to={p.to > today ? today : p.to} today={today} rows={rows} />
+        </>
+      )}
     </Page>
   );
 }
@@ -260,7 +263,7 @@ function ExportSection({
   from: string;
   to: string;
   today: ISODate;
-  rows: DailyRow[] | null;
+  rows: DailyRow[];
 }) {
   const db = useDb();
   const [scope, setScope] = useState<'period' | 'all'>('period');
@@ -307,7 +310,7 @@ function ExportSection({
         new Map((await db.exerciseTemplates.toArray()).map((t) => [t.id, t.name])),
       );
     else {
-      let r = rows ?? [];
+      let r = rows;
       if (scope === 'all') {
         // Everything: from the first record of any kind up to today, whatever period is shown.
         const first = (await earliestDate(db)) ?? today;
