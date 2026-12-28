@@ -71,7 +71,8 @@ export async function completeDays(
       await upsertRecord(db, 'dayNotes', dayId.note(date), () => ({
         id: dayId.note(date),
         date,
-        note: prev?.note ?? '',
+        // The text of a deleted note stays deleted.
+        note: prev && !prev.deleted ? prev.note : '',
         completedAt: now,
       }));
       closed.push(date);

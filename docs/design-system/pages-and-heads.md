@@ -138,7 +138,7 @@ selection: it ends a state and does not count as an action (`data-head-indicator
 (`hooks/useSelection.ts`: `active`, `chosen`, `start`, `end`, `toggle(ids, on)`), the rows `ItemRow select`.
 `useSelectionBack(chosen, end)` (`hooks/useSelectionBack.ts`, its result as `Page onBack`): back only ends the selection
 while something is chosen, by the head's arrow, the browser and the swipe from the edge alike; with nothing chosen it
-leaves at once
+leaves at once. With nothing to choose the item "Auswählen" is left out, never shown disabled
 
 ### What is done with the chosen things
 
