@@ -388,7 +388,7 @@ export function ResultEditor({
           max={MAX_ANALYSIS_PHOTOS - photoIds.length}
           preset={IMAGE_PRESETS.analysis}
           footerLabel={addLabel}
-          hint={`Weitere Teller, Gänge oder die Nährwerttabelle, bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
+          hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
           onSubmit={(blobs) => {
             setSheet(false);
             void addQueuePhotos(db, item.localId!, blobs);

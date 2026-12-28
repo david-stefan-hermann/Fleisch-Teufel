@@ -241,7 +241,7 @@ describe('labels', () => {
   });
 
   it('turns API errors into actionable German messages', () => {
-    expect(errorMessage(new OfflineError())).toMatch(/WireGuard/);
+    expect(errorMessage(new OfflineError())).toBe('Keine Verbindung zum Server');
     expect(errorMessage(new ApiError(401, 'invalid_credentials'))).toBe('E-Mail oder Passwort stimmt nicht');
     expect(errorMessage(new ApiError(500, 'x'))).toMatch(/500/);
   });
