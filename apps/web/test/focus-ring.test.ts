@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * Keyboard focus marks have one strength, decided by the tokens `--focus-ring` and `--focus-ring-on-photo`
  * in `src/index.css` (3:1 against every ground, test/contrast.test.ts). This test refuses what would bring
  * the weak marks back: a ring, outline or border colour with an opacity inside a focus variant
- * (`focus-visible:ring-ring/50`), the bare `ring-ring/NN` and `outline-ring/NN`, a focus ring in another
+ * (`focus-visible:ring-ring/50`, also the stroke of a mark in an SVG chart), the bare `ring-ring/NN` and `outline-ring/NN`, a focus ring in another
  * colour than the tokens, a ring under `focus:` (a finger would see it), and a `color-mix` of the ring
  * tokens in CSS.
  */
@@ -42,7 +42,7 @@ function splitVariants(token: string): { variants: string[]; utility: string } {
 
 /** Rings a focus variant may use: the tokens, width, inset, offset, and the ink of a filled red action. */
 const FOCUS_RING_OK =
-  /^!?(ring-(focus-ring|focus-ring-on-photo|destructive-foreground|inset|offset-.+|\d+|\[\d+px\])|outline-(focus-ring|none|hidden|\d+)|border-(focus-ring|primary))$/;
+  /^!?(ring-(focus-ring|focus-ring-on-photo|destructive-foreground|inset|offset-.+|\d+|\[\d+px\])|outline-(focus-ring|none|hidden|\d+)|stroke-(focus-ring|\d+)|border-(focus-ring|primary))$/;
 
 /** Problems in one source text. */
 function focusRingFindings(text: string): string[] {
@@ -55,11 +55,11 @@ function focusRingFindings(text: string): string[] {
       continue;
     }
     const focusVariant = variants.some((v) => /focus/.test(v));
-    if (!focusVariant || !/^(ring|outline|border)(-|$)/.test(bare)) continue;
+    if (!focusVariant || !/^(ring|outline|border|stroke)(-|$)/.test(bare)) continue;
     if (variants.includes('focus') && /^(ring|outline)/.test(bare))
       out.push(`${token}: use focus-visible, never focus`);
     else if (/\/\d+$/.test(bare)) out.push(`${token}: focus mark with reduced strength`);
-    else if (/^(ring|outline)-/.test(bare) && !FOCUS_RING_OK.test(bare))
+    else if (/^(ring|outline|stroke)-/.test(bare) && !FOCUS_RING_OK.test(bare))
       out.push(`${token}: focus mark in another colour than --focus-ring`);
   }
   for (const m of text.matchAll(/color-mix\([^)]*var\(--(focus-)?ring\)[^)]*\)/g))
@@ -74,6 +74,7 @@ describe('focus marks keep the strength of --focus-ring', () => {
     expect(focusRingFindings("'has-[:focus-visible]:ring-primary'")).toHaveLength(1);
     expect(focusRingFindings("'[&:focus-visible>span]:ring-on-photo/60'")).toHaveLength(1);
     expect(focusRingFindings("'focus:ring-2 focus:ring-focus-ring'")).toHaveLength(2);
+    expect(focusRingFindings("'[&:focus-visible>circle]:stroke-ring stroke-4'")).toHaveLength(1);
     expect(focusRingFindings("'aria-invalid:focus-visible:ring-destructive/20'")).toHaveLength(1);
     expect(
       focusRingFindings('box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);'),
