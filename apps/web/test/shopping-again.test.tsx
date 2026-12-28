@@ -32,6 +32,22 @@ vi.mock('@/app/session', () => ({
   useDb: () => db,
   useSession: () => ({ db, sync: { refresh: vi.fn() } }),
 }));
+/** How many parts of the page listen for the focus of its field right now. */
+const typing = vi.hoisted(() => ({ listeners: 0 }));
+vi.mock('@/lib/keyboard', async (orig) => {
+  const real = await orig<typeof import('@/lib/keyboard')>();
+  return {
+    ...real,
+    subscribeTyping: (listener: () => void) => {
+      const stop = real.subscribeTyping(listener);
+      typing.listeners++;
+      return () => {
+        typing.listeners--;
+        stop();
+      };
+    },
+  };
+});
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: ReactNode }) => <a href="#">{children}</a>,
@@ -135,6 +151,9 @@ const hasRow = () => document.querySelector('[data-suggestions]') !== null;
 const open = async () => {
   render(<ShoppingListPage />);
   await screen.findByRole('textbox');
+  // The page hears of the focus from an effect on, which may not have run when the field first shows. What was ever
+  // ticked is read before the page draws anything: from here on `hasRow` right after a focus is a real answer.
+  await waitFor(() => expect(typing.listeners).toBeGreaterThan(0));
 };
 
 describe('the field', () => {
@@ -220,6 +239,7 @@ describe('the field', () => {
     const [milk] = await add('Milch\nBrot');
     await open();
     act(() => field().focus());
+    expect(document.activeElement).toBe(field());
     expect(hasRow()).toBe(false);
     cleanup();
     await tick(milk!);

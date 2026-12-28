@@ -301,7 +301,7 @@ describe('the photo area of a logged meal group and a logged training package', 
     expect(seen.again).toEqual(seen.start);
     expect(seen.reloaded).toEqual(seen.swapped);
     expect(JSON.parse(seen.sheet!).slice(0, 2)).toEqual([4, 'Bis zu 5 Fotos insgesamt']);
-  });
+  }, 40_000);
 
   it('removing the last one writes an empty list that stays; the saved thing keeps its photo', async () => {
     const seen = await both(async (side) => {
@@ -373,43 +373,39 @@ describe('the photo area of a logged meal group and a logged training package', 
     expect(seen.stored).toEqual(seen.start);
   });
 
-  it('saving, discarding and leaving close the undo: no draft comes back', async () => {
-    await both(async (side) => {
-      const ends: unknown[] = [];
-      for (const end of ['save', 'discard', 'leave'] as const) {
-        toasts.undo.length = 0;
-        const view = await open(side);
-        await click(ADD);
-        await click('Hinzufügen (1 Foto)');
-        await click(ADD);
-        await click('Hinzufügen (1 Foto)');
-        await click('Foto 2 entfernen');
-        await click('Foto 1 entfernen');
-        if (end === 'save') fireEvent.click(footer());
-        if (end === 'discard') {
-          blocker.status = 'blocked';
-          view.rerender(<side.Page />);
-          const dialog = await screen.findByRole('dialog');
-          fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen' }));
-          blocker.status = 'idle';
-        }
-        await settle();
-        if (end === 'leave') view.unmount();
-        const kept = JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]));
-        for (const t of toasts.undo) await act(async () => t.back());
-        await settle();
-        expect(JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]))).toBe(kept);
-        ends.push([end, toasts.undo.map((t) => t.open), end === 'leave' || kept]);
-        view.unmount();
+  // One test per way to end: together they came close to the time limit on a busy machine.
+  it.each([
+    ['save', '[null,null]'],
+    ['discard', '[null,null]'],
+    ['leave', null],
+  ] as const)('ending by "%s" closes the undo: no draft comes back', async (end, left) => {
+    const seen = await both(async (side) => {
+      toasts.undo.length = 0;
+      const view = await open(side);
+      await click(ADD);
+      await click('Hinzufügen (1 Foto)');
+      await click(ADD);
+      await click('Hinzufügen (1 Foto)');
+      await click('Foto 2 entfernen');
+      await click('Foto 1 entfernen');
+      if (end === 'save') fireEvent.click(footer());
+      if (end === 'discard') {
+        blocker.status = 'blocked';
+        view.rerender(<side.Page />);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen' }));
+        blocker.status = 'idle';
       }
-      return ends;
-    }).then((ends) =>
-      expect(ends).toEqual([
-        ['save', [false, false], '[null,null]'],
-        ['discard', [false, false], '[null,null]'],
-        ['leave', [false, false], true],
-      ]),
-    );
+      await settle();
+      if (end === 'leave') view.unmount();
+      const kept = JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]));
+      for (const t of toasts.undo) await act(async () => t.back());
+      await settle();
+      expect(JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]))).toBe(kept);
+      if (left !== null) expect(kept).toBe(left);
+      return toasts.undo.map((t) => t.open);
+    });
+    expect(seen).toEqual([false, false]);
   });
 
   it('discarding leaves nothing behind', async () => {

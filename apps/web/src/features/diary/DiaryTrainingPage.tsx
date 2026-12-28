@@ -115,7 +115,7 @@ export function DiaryTrainingPage() {
     async () => (await readDraftPhotos(db, trainingGroupDraftPhotosKey(groupId))).length,
     [db, groupId],
   );
-  // Own sports read here: a row's sport (and its MET on an intensity change) needs them.
+  // Own sports read here: whether an activity's own sport still exists (copy, pin).
   const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
   // The weight of the package's day (F3), read before the rows compute with it.
   const dayWeight = useTrainingWeight(date);
@@ -378,8 +378,8 @@ function DiaryTrainingForm({
       >
         <ul className="divide-y divide-border/70">
           {draft.items.map((item, i) => {
-            // The sport as the entry knows it (a deleted own sport keeps its name and MET, intensity locked).
-            const type = entryTypeOption(item, customTypes);
+            // The sport as the entry knows it (an own sport keeps the logged name and MET, intensity locked).
+            const type = entryTypeOption(item);
             const kept = keepsStored(item) ? item.stored : null;
             // A deleted own sport neither copies nor pins (as in the training editor).
             const live = !type.custom || customTypes.some((t) => t.id === type.key);

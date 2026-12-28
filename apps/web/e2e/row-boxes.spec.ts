@@ -27,12 +27,15 @@ async function firstRow(page: Page, url: string) {
   });
 }
 
-test('rows of own foods, meals and trainings are one box', async ({ account }) => {
+test('rows of own foods, own sports, meals and trainings are one box', async ({ account }) => {
   const { page } = account;
   const foods = await firstRow(page, '/custom-foods');
+  const sports = await firstRow(page, '/custom-sports');
   const meals = await firstRow(page, '/meals');
   const trainings = await firstRow(page, '/trainings');
   expect(foods.height).toBe(56);
+  // One line of text (no subtitle), so only the height is the same.
+  expect(sports.height).toBe(foods.height);
   expect(meals).toEqual(foods);
   expect(trainings).toEqual(foods);
 });
@@ -57,6 +60,7 @@ test('the first row of a flush list starts at the line of the sticky head', asyn
     '/meals',
     '/trainings',
     '/custom-foods',
+    '/custom-sports',
     `/add?date=${refs.today}&meal=1`,
     `/add?date=${refs.today}&meal=1&tab=recent`,
     `/add?date=${refs.today}&meal=1&q=Apfel`,

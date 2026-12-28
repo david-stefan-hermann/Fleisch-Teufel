@@ -26,9 +26,15 @@ const row = (
   templateId: null as string | null,
 });
 
+/** Own sports named as their keys: only a sport that exists is suggested. */
+const ownSports = async (d: UserDb, ...keys: string[]) => {
+  for (const key of keys) await saveRecord(d, 'exerciseTypes', { id: key, name: key, met: 6 });
+};
+
 describe('trainingHistory ("Zuletzt")', () => {
   it('ranks by frequency and recency, the same weekday higher, with the values of the last time', async () => {
     const d = db();
+    await ownSports(d, 'gym');
     // Running three times (last one 40 min, intensive), gym once but on a Monday, yoga long ago.
     await logTrainings(d, addDays(TODAY, -20), [row('running', 30)]);
     await logTrainings(d, addDays(TODAY, -10), [row('running', 30)]);
@@ -50,8 +56,9 @@ describe('trainingHistory ("Zuletzt")', () => {
 
   it('leaves out what the day already has and cuts to the limit', async () => {
     const d = db();
-    for (const [i, key] of ['a', 'b', 'c', 'd', 'e', 'f', 'g'].entries())
-      await logTrainings(d, addDays(TODAY, -1 - i), [row(key, 20 + i)]);
+    const keys = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    await ownSports(d, ...keys);
+    for (const [i, key] of keys.entries()) await logTrainings(d, addDays(TODAY, -1 - i), [row(key, 20 + i)]);
     await logTrainings(d, TODAY, [row('a', 20)]);
     const h = await trainingHistory(d, TODAY);
     // 'g' was logged a week ago, on the same weekday, and moves up; 'a' is already logged today.
@@ -71,6 +78,7 @@ describe('trainingHistory ("Zuletzt")', () => {
 
   it('the same weekday counts more than a day nearer in the week', async () => {
     const d = db();
+    await ownSports(d, 'monday', 'wednesday');
     await logTrainings(d, addDays(TODAY, -7), [row('monday', 30)]);
     await logTrainings(d, addDays(TODAY, -5), [row('wednesday', 30)]);
     const h = await trainingHistory(d, TODAY);

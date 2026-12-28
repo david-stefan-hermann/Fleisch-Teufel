@@ -17,6 +17,7 @@ import { EmptyState, Page } from '@/components/Page';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Button } from '@/components/ui/button';
 import { pinKey } from '@/db/pins';
+import { currentTrainings } from '@/db/sports';
 import { startNewTraining } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useToday, useTrainingWeight } from '@/hooks/data';
@@ -42,8 +43,8 @@ export function TrainingsPage() {
   const atShow = usePinSnapshot(pinIndex, 'mount');
   const byName = useLiveQuery(
     async () =>
-      (await db.exerciseTemplates.filter((t) => !t.deleted).toArray()).sort((a, b) =>
-        a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
+      (await currentTrainings(db, await db.exerciseTemplates.filter((t) => !t.deleted).toArray())).sort(
+        (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
       ),
     [db],
   );

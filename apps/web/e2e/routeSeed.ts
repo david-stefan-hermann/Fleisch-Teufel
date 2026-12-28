@@ -88,6 +88,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     today,
     yesterday,
     ownFoodId: 'seed-food-quark',
+    ownSportId: 'seed-sport-sup',
     blsFoodId: 'bls:F110100',
     mealId: 'seed-meal-bowl',
     breakfastId: 'seed-dm-today-0',
@@ -239,6 +240,11 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       nutrients: quark.per100,
       portions: [{ label: 'Becher', grams: 250 }],
     },
+  });
+
+  add({
+    table: 'exerciseTypes',
+    data: { id: refs.ownSportId, deleted: false, name: 'Stand-up-Paddling auf dem See', met: 6 },
   });
 
   const bowlItems = [

@@ -45,9 +45,9 @@ import {
 import { addShoppingEntries, setShoppingDone, shoppingTables, shoppingTarget } from '@/db/shopping';
 import { setWeight } from '@/db/weights';
 import { deleteRecord, patchRecord } from '@/db/write';
-import { rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
+import { ownTypeOption, rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 import { rememberFood } from '@/foods/foodService';
-import { fmt0, fmt2, fmtRelativeDay, fmtShoppingEntries, fmtWeight } from '@/lib/format';
+import { fmt0, fmt2, fmtRelativeDay, fmtShoppingEntries, fmtWeight, missingSportsText } from '@/lib/format';
 import { logTargetFor } from '@/lib/meals';
 
 export interface ApplyEnv {
@@ -213,7 +213,7 @@ const placeOf = ({ target, id, name }: Resolved) => ({
 async function typeOptions(db: UserDb): Promise<TypeOption[]> {
   const own = (await db.exerciseTypes.toArray()).filter((t) => !t.deleted);
   return [
-    ...own.map((t) => ({ key: t.id, name: t.name, met: { moderate: t.met }, custom: true })),
+    ...own.map(ownTypeOption),
     ...EXERCISE_TYPES.map((t) => ({ key: t.key, name: t.name, met: t.met, custom: false })),
   ];
 }
@@ -548,7 +548,9 @@ export async function applyOps(
                 }));
                 const built = rowsToLog(options, items, weightKg, t.id);
                 rows.push(...built.rows);
-                if (built.rows.length) names.push(t.name);
+                // An activity whose own sport was deleted is left out, and said.
+                const gone = missingSportsText(built.missing);
+                if (built.rows.length) names.push(gone ? `${t.name} (${gone})` : t.name);
                 continue;
               }
               const type = options.find((o) => o.key === item.typeKey);

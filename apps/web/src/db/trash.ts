@@ -17,6 +17,7 @@ import {
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { deleteShoppingContent, SHOPPING_CONTENT } from './shopping';
+import { currentTrainings } from './sports';
 import { patchRecord, type PurgeableTable } from './write';
 
 /** A deleted record that is still shown in the trash. */
@@ -43,9 +44,9 @@ export async function trashedMeals(db: UserDb): Promise<Meal[]> {
   return db.meals.filter(inTrash).reverse().sortBy('updatedAt');
 }
 
-/** Deleted saved trainings, most recently deleted first. */
+/** Deleted saved trainings, most recently deleted first, their own sports named as they are now. */
 export async function trashedTrainings(db: UserDb): Promise<ExerciseTemplate[]> {
-  return db.exerciseTemplates.filter(inTrash).reverse().sortBy('updatedAt');
+  return currentTrainings(db, await db.exerciseTemplates.filter(inTrash).reverse().sortBy('updatedAt'));
 }
 
 /** Deleted progress photos, most recently deleted first. */

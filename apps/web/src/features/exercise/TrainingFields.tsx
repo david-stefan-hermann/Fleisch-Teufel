@@ -1,9 +1,10 @@
-import { INTENSITY_LABELS_DE, uuidv7, type Intensity } from '@ft/shared';
+import { INTENSITY_LABELS_DE, uuidv7, type CustomExerciseType, type Intensity } from '@ft/shared';
 import { useState, type ReactNode } from 'react';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { DurationField } from '@/components/DurationField';
 import { useDb } from '@/app/session';
 import { Field, TextAreaField, TextField } from '@/components/Field';
+import { IconDelete } from '@/components/icons';
 import { NumberField } from '@/components/NumberField';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,9 +16,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RangeSwitch } from '@/components/RangeSwitch';
-import { saveRecord } from '@/db/write';
+import type { UserDb } from '@/db/dexie';
+import { deleteSport, updateSport } from '@/db/sports';
+import { restoreRecord, saveRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, NO_VALUE } from '@/lib/format';
+import { notify } from '@/lib/notify';
 
 /**
  * Duration, intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
@@ -78,67 +82,133 @@ export function TrainingFields({
   );
 }
 
-/** "Eigene Sportart": name and MET value; mount it with a `key` per `defaultName` to prefill the name. */
+/** Deletes an own sport at once, with "Rückgängig" (its list, its dialog and its page). */
+export async function deleteSportWithUndo(db: UserDb, sport: Pick<CustomExerciseType, 'id' | 'name'>) {
+  await deleteSport(db, sport.id);
+  notify.undo(`„${sport.name}“ gelöscht`, () => void restoreRecord(db, 'exerciseTypes', sport.id));
+}
+
+const MIN_MET = 1;
+const MAX_MET = 25;
+
+interface CustomTypeProps {
+  /** The own sport to change; without it a new one. */
+  sport?: CustomExerciseType | null;
+  /** The name a new one starts with. */
+  defaultName?: string;
+  /** A new sport was saved. */
+  onCreated?: (id: string, name: string) => void;
+  /** The sport was deleted by the red trash in the head (with undo). */
+  onDeleted?: () => void;
+}
+
+/** "Eigene Sportart": name and MET value of a new own sport, or of one to change (`sport`). */
 export function CustomTypeDialog({
   open,
   onOpenChange,
-  onCreated,
-  defaultName = '',
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  onCreated: (id: string) => void;
-  defaultName?: string;
-}) {
-  const db = useDb();
-  const [name, setName] = useState(defaultName);
-  const [met, setMet] = useState<number | null>(6);
-  const { run, busy } = useSubmitting();
-  const valid = name.trim().length > 0 && met !== null && met >= 1 && met <= 25;
+  ...form
+}: CustomTypeProps & { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>Eigene Sportart</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <TextField
-            label="Name"
-            value={name}
-            onChange={setName}
-            enterKeyHint="next"
-            placeholder="z. B. Stand-up-Paddling…"
-          />
-          <NumberField
-            label="MET-Wert"
-            hint="Gehen 3,5 · Radfahren 7 · Joggen 10"
-            value={met}
-            onValueChange={setMet}
-            error={met !== null && (met < 1 || met > 25) ? 'Zwischen 1 und 25' : null}
-          />
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Abbrechen
-          </Button>
-          <Button
-            disabled={!valid}
-            busy={busy}
-            onClick={() =>
-              void run(async () => {
-                const id = uuidv7();
-                await saveRecord(db, 'exerciseTypes', { id, name: name.trim(), met: met! });
-                onCreated(id);
-                setName('');
-                onOpenChange(false);
-              })
-            }
-          >
-            Speichern
-          </Button>
-        </DialogFooter>
+        {/* Mounted per opening: it starts from the sport it was opened for. */}
+        <CustomTypeForm {...form} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function CustomTypeForm({
+  sport,
+  defaultName = '',
+  onCreated,
+  onDeleted,
+  onClose,
+}: CustomTypeProps & { onClose: () => void }) {
+  const db = useDb();
+  // As it was when the dialog opened: only what differs from it is written (`updateSport`).
+  const [opened] = useState(sport ?? null);
+  const [name, setName] = useState(opened?.name ?? defaultName);
+  const [met, setMet] = useState<number | null>(opened?.met ?? 6);
+  const { run, busy, active } = useSubmitting();
+  const metValid = met !== null && met >= MIN_MET && met <= MAX_MET;
+  const typed = name.trim();
+  const changed = !opened || typed !== opened.name || met !== opened.met;
+  const valid = typed.length > 0 && metValid;
+
+  async function save() {
+    if (!opened) {
+      const id = uuidv7();
+      await saveRecord(db, 'exerciseTypes', { id, name: typed, met: met! });
+      onCreated?.(id, typed);
+      return onClose();
+    }
+    const saved = await updateSport(db, opened.id, {
+      ...(typed !== opened.name && { name: typed }),
+      ...(met !== opened.met && { met: met! }),
+    });
+    if (saved) notify.success(`„${typed}“ gespeichert`);
+    // Deleted on another device while the dialog was open.
+    else notify.error('Die Sportart gibt es nicht mehr');
+    onClose();
+  }
+
+  return (
+    <>
+      <DialogHeader
+        action={
+          opened && (
+            <Button
+              variant="ghost-destructive"
+              size="icon"
+              aria-label={`„${opened.name}“ löschen`}
+              disabled={busy}
+              busy={active === 'delete'}
+              onClick={() =>
+                void run(async () => {
+                  await deleteSportWithUndo(db, opened);
+                  onClose();
+                  onDeleted?.();
+                }, 'delete')
+              }
+            >
+              <IconDelete className="size-5" aria-hidden />
+            </Button>
+          )
+        }
+      >
+        <DialogTitle>Eigene Sportart</DialogTitle>
+      </DialogHeader>
+      <DialogBody>
+        <TextField
+          label="Name"
+          value={name}
+          onChange={setName}
+          maxLength={80}
+          enterKeyHint="next"
+          placeholder="z. B. Stand-up-Paddling…"
+        />
+        <NumberField
+          label="MET-Wert"
+          hint="Gehen 3,5 · Radfahren 7 · Joggen 10"
+          value={met}
+          onValueChange={setMet}
+          error={met !== null && !metValid ? `Zwischen ${MIN_MET} und ${MAX_MET}` : null}
+        />
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Abbrechen
+        </Button>
+        <Button
+          disabled={!valid || !changed || busy}
+          busy={active === 'save'}
+          onClick={() => void run(save, 'save')}
+        >
+          Speichern
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 

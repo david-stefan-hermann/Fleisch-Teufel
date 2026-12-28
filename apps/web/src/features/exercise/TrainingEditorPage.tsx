@@ -377,7 +377,8 @@ function TrainingEditorForm({
                     name={type?.name ?? item.typeName}
                     intensity={item.intensity}
                     onIntensityChange={(intensity) => updateItem(i, { intensity })}
-                    intensityDisabled={type?.custom}
+                    // A deleted own sport is locked as it was.
+                    intensityDisabled={!type || type.custom}
                     minutes={item.minutes}
                     onMinutesChange={(minutes) => {
                       setBadMinutes(minutes === null);

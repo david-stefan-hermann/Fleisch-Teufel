@@ -6,6 +6,7 @@ import {
   packageIdOf,
   trainingItemsOf,
   trainingKcal,
+  type CustomExerciseType,
   type ExerciseEntry,
   type Intensity,
   type ISODate,
@@ -33,18 +34,25 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0 } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
-import { openTarget, returnFromInto, trainingTarget, type TrainingInto } from '@/lib/into';
+import { formatInto, openTarget, returnFromInto, trainingTarget, type TrainingInto } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
 import {
   DEFAULT_SPORT_VALUES,
   describeValues,
   entryTypeOption,
+  ownTypeOption,
   toLog,
   trainingTitle,
   useTrainingNames,
   type TypeOption,
 } from './training';
-import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
+import {
+  CustomTypeDialog,
+  deleteSportWithUndo,
+  TrainingFields,
+  TrainingKcal,
+  validOwnKcal,
+} from './TrainingFields';
 
 /**
  * The page of a sport, like the food page: `/sport/$typeKey?date` logs one training of it (duration
@@ -53,7 +61,8 @@ import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
  * `/exercise-entry/$entryId` edits a logged training ("Änderungen übernehmen"). The head is one ⋯
  * (`HeadMenu`): save makes a saved training of one activity (H2 rule), the pin (the second way beside the
  * swipe) pins the sport, on an entry the thing its diary row pins (its saved training while that exists, a
- * deleted one restored, else the sport; a part of a package its sport), and an entry's red delete.
+ * deleted one restored, else the sport; a part of a package its sport), and an entry's red delete. The page of an
+ * own sport (not an entry) also changes and deletes the sport ("Bearbeiten", "Sportart löschen").
  */
 export function SportPage() {
   const params = useParams({ strict: false }) as { typeKey?: string; entryId?: string };
@@ -78,17 +87,21 @@ export function SportPage() {
   if (entry && isStepsEntry(entry))
     return <Navigate to="/steps/$date" params={{ date: entry.date }} replace />;
   const typeKey = params.typeKey;
-  // An entry whose own sport was deleted keeps its name and MET; a new training needs a sport that exists.
+  // An entry of an own sport keeps its name and MET; a new training needs a sport that exists.
+  const own = entry ? null : (customTypes.find((t) => t.id === typeKey) ?? null);
   const type: TypeOption | null = entry
-    ? entryTypeOption(entry, customTypes)
-    : typeKey && (EXERCISE_TYPE_MAP.has(typeKey) || customTypes.some((t) => t.id === typeKey))
-      ? entryTypeOption({ typeKey, name: '', met: 0 }, customTypes)
-      : null;
+    ? entryTypeOption(entry)
+    : own
+      ? ownTypeOption(own)
+      : typeKey && EXERCISE_TYPE_MAP.has(typeKey)
+        ? entryTypeOption({ typeKey, name: '', met: 0 })
+        : null;
   if (!type) return <NotFoundPage title="Sportart" what="Sportart nicht gefunden" />;
   return (
     <SportForm
       key={`${type.key}:${entry?.id ?? 'new'}`}
       type={type}
+      own={own}
       entry={entry}
       date={date}
       into={entry ? null : trainingTarget(search.into)}
@@ -102,6 +115,7 @@ export function SportPage() {
 
 function SportForm({
   type,
+  own: ownSport,
   entry,
   date,
   into,
@@ -110,6 +124,8 @@ function SportForm({
   inPackage,
 }: {
   type: TypeOption;
+  /** The own sport a new training is of (its head changes and deletes it); null for a built-in one or an entry. */
+  own: CustomExerciseType | null;
   entry: ExerciseEntry | null;
   date: ISODate;
   into: TrainingInto | null;
@@ -230,6 +246,19 @@ function SportForm({
     leave();
   }
 
+  /** The sport is gone: back to the search it was opened from. */
+  const leaveDeleted = () =>
+    goBackOr(
+      router.history,
+      1,
+      () =>
+        void navigate({
+          to: '/exercise',
+          search: { date, ...(into && { into: formatInto(into) }) },
+          replace: true,
+        }),
+    );
+
   // A part of a logged package stays a part: it is saved on the package page.
   // Equal to its saved training (sport, intensity, note, minutes): nothing to save or update (H2).
   const isSaved =
@@ -254,6 +283,12 @@ function SportForm({
           label={`Aktionen für ${type.name}`}
           size="page"
           items={[
+            // Changes the sport, not this entry; what the form holds stays (as "Bearbeiten" of an own food).
+            ownSport && {
+              kind: 'edit',
+              label: 'Bearbeiten',
+              dialog: (state) => <CustomTypeDialog {...state} sport={ownSport} onDeleted={leaveDeleted} />,
+            },
             // The save rule of every page (B): update and save as new, one, or none while it equals its training.
             canSave && {
               kind: 'save',
@@ -281,6 +316,15 @@ function SportForm({
             },
             headPin && { kind: 'pin', pin: headPin },
             entry && { kind: 'destructive', label: 'Eintrag löschen', disabled: busy, onSelect: remove },
+            ownSport && {
+              kind: 'destructive',
+              label: 'Sportart löschen',
+              disabled: busy,
+              onSelect: async () => {
+                await deleteSportWithUndo(db, ownSport);
+                leaveDeleted();
+              },
+            },
           ]}
         />
       }

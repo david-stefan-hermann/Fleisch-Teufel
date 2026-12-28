@@ -13,6 +13,7 @@
 import {
   addDays,
   diffDays,
+  EXERCISE_TYPE_MAP,
   isStepsEntry,
   trainingItemsOf,
   type ExerciseEntry,
@@ -22,6 +23,7 @@ import {
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { loggedPhotoIds } from './entries';
+import { ownSports, trainingWithCurrentSports } from './sports';
 import { SUGGESTION_DAYS } from './suggestions';
 
 /** Weight halves every 14 days: last week's run counts about twice as much as the one 3 weeks ago. */
@@ -32,7 +34,7 @@ const weekday = (date: string) => new Date(`${date}T12:00:00`).getDay();
 /** One activity to log: sport, duration, intensity and note. */
 export interface TrainingValues {
   typeKey: string;
-  /** Name of the sport. */
+  /** Name of the sport (an own one's name of now). */
   name: string;
   minutes: number;
   intensity: Intensity;
@@ -98,7 +100,8 @@ const photoOf = (t: ExerciseTemplate): string | null => loggedPhotoIds(null, t)?
  * trainings of the last `SUGGESTION_DAYS` days up to the date. Entries logged from a saved training
  * count for it (once per logging: the activities of one logging share a `groupId`); all others, and
  * those of a deleted saved training, count for their sport. What is already logged on the date is no
- * suggestion in the diary (the next best moves up before the cut); `withLogged` keeps it.
+ * suggestion in the diary (the next best moves up before the cut); `withLogged` keeps it. A deleted own sport,
+ * and a saved training of deleted ones only, is none either.
  */
 export async function trainingHistory(
   db: UserDb,
@@ -111,8 +114,15 @@ export async function trainingHistory(
     // The day's steps come from Apple Health: never a suggestion, no "last values", no count.
     .filter((e) => !e.deleted && !isStepsEntry(e))
     .toArray();
+  // Own sports by their names of now; one deleted meanwhile is no suggestion and takes no place of one.
+  const own = await ownSports(db);
+  const exists = (i: Pick<TrainingValues, 'typeKey'>) =>
+    EXERCISE_TYPE_MAP.has(i.typeKey) || own.has(i.typeKey);
   const templates = new Map(
-    (await db.exerciseTemplates.filter((t) => !t.deleted).toArray()).map((t) => [t.id, t]),
+    (await db.exerciseTemplates.filter((t) => !t.deleted).toArray()).map((t) => [
+      t.id,
+      trainingWithCurrentSports(t, own),
+    ]),
   );
   const pinnedSports = new Set(
     (await db.pins.where('kind').equals('sport').toArray()).filter((p) => !p.deleted).map((p) => p.ref),
@@ -128,7 +138,7 @@ export async function trainingHistory(
   const newer = (e: ExerciseEntry, have: { lastDate: ISODate; loggedAt: number }) =>
     e.date > have.lastDate || (e.date === have.lastDate && e.loggedAt > have.loggedAt);
   for (const e of entries) {
-    const v = values(e);
+    const v = values({ ...e, name: own.get(e.typeKey)?.name ?? e.name });
     const at = { lastDate: e.date, loggedAt: e.loggedAt };
     const sport = byType.get(e.typeKey);
     if (!sport || newer(e, sport)) byType.set(e.typeKey, { ...v, ...at });
@@ -184,7 +194,7 @@ export async function trainingHistory(
         lastDate: null,
       });
   const suggestions = all
-    .filter((s) => withLogged || !today.has(s.key))
+    .filter((s) => (withLogged || !today.has(s.key)) && s.items.some(exists))
     .sort(compareSuggestions)
     .slice(0, limit);
   return { suggestions, last, stats };

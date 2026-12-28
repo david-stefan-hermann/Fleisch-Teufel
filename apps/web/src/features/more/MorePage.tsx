@@ -13,6 +13,7 @@ import {
   IconMeals,
   IconMic,
   IconOwnFood,
+  IconOwnSport,
   IconProfile,
   IconReminder,
   IconShopping,
@@ -152,6 +153,7 @@ export function MorePage() {
         <ItemList>
           <Row to="/custom-foods" icon={IconOwnFood} teufel="kohle-1" label="Eigene Lebensmittel" />
           <Row to="/meals" icon={IconMeals} teufel="flamme-1" label="Meals" />
+          <Row to="/custom-sports" icon={IconOwnSport} teufel="hoellenhund-1" label="Eigene Sportarten" />
           <Row to="/trainings" icon={IconTraining} teufel="schwert-2" label="Trainings" />
           <Row to="/shopping" icon={IconShopping} teufel="kette-1" label="Einkaufslisten" />
         </ItemList>

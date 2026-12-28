@@ -8,9 +8,9 @@ import { deleteRecord } from '@/db/write';
 import { useTrainingHistory } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { SuggestionRow } from '@/components/SuggestionTile';
-import { fmt0 } from '@/lib/format';
+import { fmt0, missingSportsText } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { describeValues, missingSportsText, rowsToLog, useTypeOptions } from './training';
+import { describeValues, rowsToLog, useTypeOptions } from './training';
 import { TrainingChip } from './TrainingChips';
 
 /**

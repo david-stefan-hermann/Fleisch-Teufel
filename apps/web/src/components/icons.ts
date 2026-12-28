@@ -98,6 +98,7 @@ export {
   Salad as IconOwnFood,
   ListPlus as IconMealGroup,
   Dumbbell as IconTraining,
+  Volleyball as IconOwnSport,
   Footprints as IconSteps,
   Scale as IconWeight,
   Syringe as IconBolus,

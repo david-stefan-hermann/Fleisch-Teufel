@@ -169,3 +169,7 @@ export function lastLoggedLabel(lastDate: ISODate, today: ISODate): string {
   if (days < 7) return `Zuletzt am ${fmtWeekday(lastDate)}`;
   return `Zuletzt am ${fmtDayMonth(lastDate)}`;
 }
+
+/** Says the activities whose sport was deleted. */
+export const missingSportsText = (missing: readonly string[]) =>
+  missing.length ? `${missing.join(', ')} gibt es nicht mehr` : '';

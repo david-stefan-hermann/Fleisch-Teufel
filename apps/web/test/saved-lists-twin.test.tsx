@@ -22,6 +22,7 @@ import { MealItemCard } from '@/features/meals/IngredientCard';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
+import { CustomSportsPage } from '@/features/exercise/CustomSportsPage';
 import { ALL_LISTS } from '@/features/shopping/actions';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { usePinIndex } from '@/hooks/usePins';
@@ -307,7 +308,7 @@ function FoodSearchMeal({ meal }: { meal: Meal }) {
 }
 
 describe('the lists under "Mehr" delete alike', () => {
-  it('Meals, Trainings, own foods and shopping lists: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
+  it('Meals, Trainings, own foods, own sports and shopping lists: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
     // Plan 2026-12-angleichung, D1: the own foods list deletes like the two lists of saved things.
     await saveRecord(sessionDb, 'customFoods', {
       id: 'cf1',
@@ -318,6 +319,7 @@ describe('the lists under "Mehr" delete alike', () => {
       nutrients: { ENERCC: 67 },
       portions: [],
     } as never);
+    await saveRecord(sessionDb, 'exerciseTypes', { id: 'cs1', name: 'Paddeln', met: 6 });
     await saveRecord(sessionDb, 'shoppingLists', { id: 'sl1', name: 'Wocheneinkauf', position: 1 });
     const lists = [
       { page: <MealsPage />, title: 'Apfelmus', table: 'meals' as const, id: ids.otherMeal },
@@ -328,6 +330,7 @@ describe('the lists under "Mehr" delete alike', () => {
         id: ids.otherTraining,
       },
       { page: <CustomFoodsPage />, title: 'Magerquark', table: 'customFoods' as const, id: 'cf1' },
+      { page: <CustomSportsPage />, title: 'Paddeln', table: 'exerciseTypes' as const, id: 'cs1' },
       { page: <ShoppingListsPage />, title: 'Wocheneinkauf', table: 'shoppingLists' as const, id: 'sl1' },
     ];
     const seen = [];
@@ -357,7 +360,13 @@ describe('the lists under "Mehr" delete alike', () => {
       seen.push(said);
       view.unmount();
     }
-    expect(seen).toEqual([['„Apfelmus“ gelöscht'], ['„Armtag“ gelöscht'], ['„Magerquark“ gelöscht'], []]);
+    expect(seen).toEqual([
+      ['„Apfelmus“ gelöscht'],
+      ['„Armtag“ gelöscht'],
+      ['„Magerquark“ gelöscht'],
+      ['„Paddeln“ gelöscht'],
+      [],
+    ]);
   });
 });
 

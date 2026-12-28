@@ -17,7 +17,7 @@ Paths in these files are relative to `apps/web/src` unless they start with `apps
 | [`meals-and-foods.md`](meals-and-foods.md)                 | Saved meals, recipe mode, own food editor                                                                 |
 | [`ai-analysis.md`](ai-analysis.md)                         | Photo analysis on the server, review, waiting analyses, label reading, AI budget                          |
 | [`assistant.md`](assistant.md)                             | The voice and text assistant                                                                              |
-| [`trainings.md`](trainings.md)                             | Sports, saved trainings, the training card                                                                |
+| [`trainings.md`](trainings.md)                             | Sports, own sports, saved trainings, the training card                                                    |
 | [`shopping.md`](shopping.md)                               | Shopping lists: pages, the entry field, selection, data, order, photos, trash                             |
 | [`shopping-api.md`](shopping-api.md)                       | Shopping lists for other programs: accesses, routes, examples                                             |
 | [`shopping-mcp.md`](shopping-mcp.md)                       | Shopping lists in Claude: connecting, tools, rules of the MCP server                                      |

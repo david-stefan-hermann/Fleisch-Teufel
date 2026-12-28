@@ -714,17 +714,10 @@ describe('a package of one', () => {
 
 describe('entryTypeOption', () => {
   const entry = (typeKey: string, name = 'Alt', met = 4) => ({ typeKey, name, met });
-  it('built-in, own sport, own sport deleted meanwhile', () => {
-    expect(entryTypeOption(entry('running'), [])).toMatchObject({ key: 'running', custom: false, met: RUN });
-    const own = { id: uuidv7(), name: 'Klettern', met: 8 };
-    expect(entryTypeOption(entry(own.id), [own])).toEqual({
-      key: own.id,
-      name: 'Klettern',
-      met: { moderate: 8 },
-      custom: true,
-    });
-    expect(entryTypeOption(entry('gone', 'Bouldern', 5.5), [own])).toEqual({
-      key: 'gone',
+  it('a built-in sport; an own sport as it was logged', () => {
+    expect(entryTypeOption(entry('running'))).toMatchObject({ key: 'running', custom: false, met: RUN });
+    expect(entryTypeOption(entry('own-id', 'Bouldern', 5.5))).toEqual({
+      key: 'own-id',
       name: 'Bouldern',
       met: { moderate: 5.5 },
       custom: true,

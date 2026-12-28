@@ -36,6 +36,7 @@ import {
 import { getFood, type RecentFood } from '@/foods/foodService';
 import { usePinAction } from '@/hooks/usePins';
 import { errorMessage } from '@/lib/api';
+import { missingSportsText } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /** What a row passes to `ItemRow` / `IngredientCard`: the right swipe (copy, pin) and the pin mark. */
@@ -79,7 +80,7 @@ export interface TrainingRowValues {
  *
  * - `sport(sport, values)`: a sport with the row's duration and intensity as one training; pins the sport.
  * - `training(template, sports)`: a saved training with all its activities (`sports` resolves their MET;
- *   an activity whose sport is gone is left out, nothing to copy leaves only the pin); pins the training.
+ *   an activity whose sport is gone is left out and named, nothing to copy leaves only the pin); pins the training.
  * - `activity(sport, values)`: one activity with its values as one training; pins its sport.
  *
  * `pins` is the page's live `usePinIndex()` (the same one its order snapshot, `usePinSnapshot`, takes).
@@ -163,9 +164,17 @@ export function useRowSwipe(pins: PinIndex | undefined, { weightKg }: { weightKg
         sports: readonly SportOfRow[],
       ): RowSwipe => {
         const typeOf = (key: string) => sports.find((s) => s.key === key);
-        const copyable = trainingItemsOf(t).some((i) => typeOf(i.typeKey));
+        const items = trainingItemsOf(t);
+        // An activity whose own sport was deleted is left out of the copy, and said.
+        const missing = missingSportsText(items.filter((i) => !typeOf(i.typeKey)).map((i) => i.typeName));
         return {
-          onCopy: copyable ? copy(t.name, () => copySavedTrainingToClipboard(db, t, typeOf, kg)) : undefined,
+          onCopy:
+            missing && !items.some((i) => typeOf(i.typeKey))
+              ? undefined
+              : copy(t.name, async () => {
+                  await copySavedTrainingToClipboard(db, t, typeOf, kg);
+                  if (missing) notify.error(missing);
+                }),
           pin: pinAction(trainingPin(t)),
           pinned: isPinned('training', t.id),
         };

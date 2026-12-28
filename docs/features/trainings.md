@@ -53,6 +53,28 @@ in [`steps.md`](steps.md).
   `removeTrainingsWithUndo` (one transaction, undo restores exactly these). A package reduced to one activity stays a
   package row ("1 Aktivität ⌄") and opens the package page.
 
+## Own sports `/custom-sports` (`features/exercise/CustomSportsPage.tsx`)
+
+- An own sport is a record of `exerciseTypes` (name, MET value). The list is the twin of `/custom-foods`
+  (`test/saved-lists-twin.test.tsx`, `test/custom-sports.test.tsx`): Mehr → "Eigene Sportarten", pinned first then by
+  name (the order settles when the page opens), the MET value at the end of the row; a swipe left deletes with undo,
+  a swipe right copies (30 min, "Mittel") and pins. No paste item in the head: a copied training holds no sport to
+  duplicate.
+- A tap opens `CustomTypeDialog` (`TrainingFields.tsx`), the one dialog for a new sport and a stored one: a stored one
+  has the red trash in its head and "Speichern" only with a valid change. It writes only the changed fields
+  (`updateSport`, `db/sports.ts`); a sport deleted on another device meanwhile is not revived („Die Sportart gibt es
+  nicht mehr“).
+- **What is logged is logged**: an entry of an own sport keeps its name, MET value and kcal when the sport is renamed,
+  gets another MET value or is deleted. Its page and its package page read the entry, never the sport
+  (`entryTypeOption`), also for a changed duration.
+- **What offers a sport shows it as it is now**: saved trainings (`currentTrainings`, `trainingWithCurrentSports` in
+  `db/sports.ts`, the twin of `db/currentFood.ts`; read only, nothing is written back) in `/trainings`, the search, the
+  suggestions, the editor and the trash.
+- A deleted sport leaves the lists, "Häufig", "Kürzlich" and "Zuletzt" without taking a place there; its pin record
+  stays, so "Rückgängig" brings back everything. A saved training keeps the activity with its stored name (in the
+  editor with the intensity locked); logging or copying it leaves the activity out and says so (`missingSportsText`,
+  „Paddeln gibt es nicht mehr“), the assistant in its confirmation.
+
 ## Search `/exercise?date&q&tab&scope[&into]` (`TrainingSearchPage.tsx`)
 
 - The mechanics of `/add` ([`food-search.md`](food-search.md)): tabs "Häufig · Kürzlich · Eigene", typing from 2
@@ -100,8 +122,10 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   `returnFromInto`); editing "Änderungen übernehmen" plus
   trash. A new entry is reported with its kcal („„Joggen“: 300 kcal“), a changed one with „Änderungen übernommen“, as
   every changed entry.
-- Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) [save, Anpinnen, separator, "Eintrag
-  löschen" for an entry]. The pin item pins the sport; on `/exercise-entry` what the diary row
+- Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) ["Bearbeiten" for an own sport, save, Anpinnen,
+  separator, "Eintrag löschen" for an entry or "Sportart löschen" for an own sport]. The two items of an own sport show
+  only while a new training is logged, never on an entry; the form keeps what was typed while the dialog changes the
+  sport, and deleting goes back to the page before, with undo. The pin item pins the sport; on `/exercise-entry` what the diary row
   pins (`trainingEntryPin`: its saved training while that exists, a deleted one restored first, else the sport; a
   part of a package its sport, `trainingPartPin`).
 - Save item (the one save rule `saveItems`): `IconSaveForReuse` "Als Training speichern" asks the name
@@ -219,7 +243,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 ## Logged package `/diary-training/$groupId?date` (`features/diary/DiaryTrainingPage.tsx`, like `DiaryGroupPage`)
 
 - Edits only the package's entries, never the saved training, except through its save item. Built like the diary
-  group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft, own sports and the
+  group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft and the
   day's weight, nothing while it reads; no live entry: `NotFoundPage` "Eintrag nicht gefunden"; a stale draft without
   changes is dropped, one with changes gets `ConflictBanner`; the form is keyed by the draft's base and writes
   through to `kv` on every change.
@@ -259,7 +283,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   last one too: the list is empty, the head's duration and kcal go, and "Änderungen übernehmen", "Als Training
   speichern" and the save of `DiscardDialog` are disabled, so an emptied package is never deleted by saving; the
   ⋯'s "Eintrag löschen" deletes it), one open at a time, the first at the start; in it `TrainingFields` (intensity locked for an
-  own or deleted sport, its MET from `entryTypeOption`) and `TrainingKcal`: an unchanged activity shows its stored kcal,
+  own sport, with the name and MET it was logged with, `entryTypeOption`) and `TrainingKcal`: an unchanged activity shows its stored kcal,
   MET and weight; a changed duration or intensity computes with the weight of the package's day (`itemKcal`); typed
   kcal stay. The mark "Standardgewicht" (a changed activity, no weight at all).
   The head line of each activity swipes right like the training editor's: copy (one training with the row's

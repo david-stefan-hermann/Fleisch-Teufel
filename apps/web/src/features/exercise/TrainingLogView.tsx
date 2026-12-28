@@ -27,9 +27,9 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0 } from '@/lib/format';
+import { fmt0, missingSportsText } from '@/lib/format';
 import { useReturnToDiary } from '@/lib/logFlow';
-import { describe, missingSportsText, toLog, useLoadedTypeOptions, type TypeOption } from './training';
+import { describe, toLog, useLoadedTypeOptions, type TypeOption } from './training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from './TrainingFields';
 import { TrainingRow } from './TrainingRow';
 

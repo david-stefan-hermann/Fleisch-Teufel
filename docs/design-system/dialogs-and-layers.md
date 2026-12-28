@@ -37,7 +37,7 @@ action; `onConfirm` returning `false` keeps it open to ask again)
 
 `ReanalyzeDialog` (one fixed line „Das Ergebnis ersetzt die Zutaten“, `hint` when the page has no hint field)
 
-### Deleting the record a dialog edits (weight, creatine phase)
+### Deleting the record a dialog edits (weight, creatine phase, own sport)
 
 `DialogHeader action`: `Button variant="ghost-destructive" size="icon"` with `IconDelete`, at once with
 `notify.undo`; never a third footer button

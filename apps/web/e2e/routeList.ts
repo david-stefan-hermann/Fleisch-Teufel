@@ -11,6 +11,7 @@ export interface SeedRefs {
   today: string;
   yesterday: string;
   ownFoodId: string;
+  ownSportId: string;
   blsFoodId: string;
   mealId: string;
   /** Today's breakfast (a recorded diary meal holding the saved meal's group and a single entry). */
@@ -78,6 +79,7 @@ export const ROUTES: RouteCase[] = [
   { name: 'custom-foods', pattern: '/custom-foods', url: () => '/custom-foods' },
   { name: 'custom-food', pattern: '/custom-food/$id', url: (s) => `/custom-food/${s.ownFoodId}` },
   { name: 'custom-food-new', pattern: '/custom-food/$id', url: () => '/custom-food/new' },
+  { name: 'custom-sports', pattern: '/custom-sports', url: () => '/custom-sports' },
   { name: 'meals', pattern: '/meals', url: () => '/meals' },
   { name: 'meal-editor', pattern: '/meals/$mealId', url: (s) => `/meals/${s.mealId}` },
   { name: 'meal-log', pattern: '/meals/$mealId', url: (s) => `/meals/${s.mealId}?date=${s.today}&meal=2` },
@@ -123,6 +125,7 @@ export const ROUTES: RouteCase[] = [
   },
   { name: 'exercise', pattern: '/exercise', url: (s) => `/exercise?date=${s.today}` },
   { name: 'sport', pattern: '/sport/$typeKey', url: (s) => `/sport/running?date=${s.today}` },
+  { name: 'sport-own', pattern: '/sport/$typeKey', url: (s) => `/sport/${s.ownSportId}?date=${s.today}` },
   { name: 'steps', pattern: '/steps/$date', url: (s) => `/steps/${s.today}` },
   {
     name: 'exercise-entry',

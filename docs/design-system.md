@@ -204,7 +204,7 @@ the area file named above each group.
 - A dialog with a form: `Dialog`, `DialogHeader`, `DialogBody`, `DialogFooter`
 - A yes/no question: `ConfirmDialog`
 - "Neu analysieren?" before another analysis: `ReanalyzeDialog`
-- Deleting the record a dialog edits (weight, creatine phase): `DialogHeader action`
+- Deleting the record a dialog edits (weight, creatine phase, own sport): `DialogHeader action`
 - Unsaved changes: `DiscardDialog`
 
 ### Messages and loading: [`design-system/messages-and-loading.md`](design-system/messages-and-loading.md)
@@ -235,7 +235,7 @@ the area file named above each group.
 ## Rules code cannot check
 
 - **Primary action**: in `Page footer` (`Button size="lg"`), also "Neues …" on a list page without the tab bar
-  (models: `MealsPage`, `TrainingsPage`, `CreatinePage`, `CustomFoodsPage`). A plus in the header only on tab pages.
+  (models: `MealsPage`, `TrainingsPage`, `CreatinePage`, `CustomFoodsPage`, `CustomSportsPage`). A plus in the header only on tab pages.
   Settings that act at once have no primary action. A setting of **one** value acts at once (day start, reminder
   time, steps minimum) with `notify.success` where the effect is not visible; a form of several dependent values
   (profile, goals) keeps its footer "Speichern" and `DiscardDialog`.

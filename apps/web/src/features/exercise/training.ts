@@ -16,6 +16,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { useDb } from '@/app/session';
 import type { TrainingToLog } from '@/db/entries';
+import { currentTrainings } from '@/db/sports';
 import { fmtDate } from '@/lib/format';
 
 /** A sport to pick: one of the built-in types or an own one (`custom`, single MET value). */
@@ -26,18 +27,22 @@ export interface TypeOption {
   custom: boolean;
 }
 
+/** An own sport as an option: one MET value, the intensity is locked. */
+export const ownTypeOption = (t: Pick<CustomExerciseType, 'id' | 'name' | 'met'>): TypeOption => ({
+  key: t.id,
+  name: t.name,
+  met: { moderate: t.met },
+  custom: true,
+});
+
 /**
- * The sport of a logged training: the built-in type, the own sport, or (own sport deleted meanwhile)
- * one made from the entry's name and MET, so the entry keeps both and its intensity stays locked.
+ * The sport of a logged training: the built-in type, or an own sport as it was logged. What is logged is
+ * logged: the entry keeps its name and MET (also for a changed duration) whatever became of the sport since,
+ * renamed, corrected or deleted, as an entry of an own food keeps its values.
  */
-export function entryTypeOption(
-  entry: Pick<ExerciseEntry, 'typeKey' | 'name' | 'met'>,
-  customTypes: readonly Pick<CustomExerciseType, 'id' | 'name' | 'met'>[],
-): TypeOption {
+export function entryTypeOption(entry: Pick<ExerciseEntry, 'typeKey' | 'name' | 'met'>): TypeOption {
   const builtIn = EXERCISE_TYPE_MAP.get(entry.typeKey);
   if (builtIn) return { key: builtIn.key, name: builtIn.name, met: builtIn.met, custom: false };
-  const own = customTypes.find((t) => t.id === entry.typeKey);
-  if (own) return { key: own.id, name: own.name, met: { moderate: own.met }, custom: true };
   return { key: entry.typeKey, name: entry.name, met: { moderate: entry.met }, custom: true };
 }
 
@@ -97,10 +102,6 @@ export function rowsToLog(
   return { rows, missing };
 }
 
-/** Toast text for activities whose sport was deleted. */
-export const missingSportsText = (missing: readonly string[]) =>
-  missing.length ? `${missing.join(', ')} gibt es nicht mehr` : '';
-
 /** Saved trainings in list order: pinned first, then by name. */
 export function sortTrainings<T extends { name: string; pinned?: boolean | null }>(list: readonly T[]): T[] {
   return [...list].sort(
@@ -113,11 +114,14 @@ export function sortTrainings<T extends { name: string; pinned?: boolean | null 
 /** Values a sport starts with without history: 30 minutes, moderate. */
 export const DEFAULT_SPORT_VALUES = { minutes: 30, intensity: 'moderate' as Intensity, note: null };
 
-/** The saved trainings (not deleted) in list order. */
+/** The saved trainings (not deleted) in list order, their own sports named as they are now. */
 export function useTrainings(): ExerciseTemplate[] | undefined {
   const db = useDb();
   return useLiveQuery(
-    async () => sortTrainings(await db.exerciseTemplates.filter((t) => !t.deleted).toArray()),
+    async () =>
+      sortTrainings(
+        await currentTrainings(db, await db.exerciseTemplates.filter((t) => !t.deleted).toArray()),
+      ),
     [db],
   );
 }
@@ -133,14 +137,7 @@ const BUILT_IN: TypeOption[] = EXERCISE_TYPES.map((t) => ({
 export function useLoadedTypeOptions(): TypeOption[] | undefined {
   const db = useDb();
   const customTypes = useLiveQuery(() => db.exerciseTypes.filter((t) => !t.deleted).toArray(), [db]);
-  return useMemo(
-    () =>
-      customTypes && [
-        ...customTypes.map((t) => ({ key: t.id, name: t.name, met: { moderate: t.met }, custom: true })),
-        ...BUILT_IN,
-      ],
-    [customTypes],
-  );
+  return useMemo(() => customTypes && [...customTypes.map(ownTypeOption), ...BUILT_IN], [customTypes]);
 }
 
 /** Own sports first, then the built-in ones (only the built-in ones until the own sports are read). */
