@@ -133,10 +133,12 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   await page.mouse.up();
   await expect(page).toHaveURL(/a=seed-photo-3/);
   await expect(page.getByTestId('compare-between')).toContainText('in 60 Tagen');
+  await expect(page.getByRole('list', { name: 'Legende' })).toContainText('Trend');
 
   // C: the time lapse plays to the end.
   await page.getByRole('radio', { name: 'Zeitraffer' }).click();
   await expect(page.getByTestId('timelapse-count')).toHaveText('1 / 3');
+  await expect(page.getByRole('list', { name: 'Legende' })).toContainText('Gezeigt');
   await page.getByRole('radiogroup', { name: 'Tempo' }).getByRole('radio', { name: 'schnell' }).click();
   await page.getByRole('button', { name: 'Abspielen' }).click();
   await expect(page.getByTestId('timelapse-count')).toHaveText('3 / 3', { timeout: 5_000 });

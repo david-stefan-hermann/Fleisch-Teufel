@@ -44,6 +44,6 @@ action; `onConfirm` returning `false` keeps it open to ask again)
 
 ### Unsaved changes
 
-`DiscardDialog` (through `useBlocker` or `useSettingsForm`; `apply` says "Übernehmen", `canSave={false}` while the
-form holds a refused value); an editor of a saved thing keeps its draft on the device: `useEditorDraft`,
-`useDraftLeave` (its `dialog` is spread onto `DiscardDialog`)
+`DiscardDialog` (through `useBlocker`, `useSettingsForm` or, on the page of one diary entry, `useEntryForm`; `apply` says
+"Übernehmen", `canSave={false}` while the form holds a refused value); an editor of a saved thing keeps its draft on
+the device: `useEditorDraft`, `useDraftLeave` (its `dialog` is spread onto `DiscardDialog`)

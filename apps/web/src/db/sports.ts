@@ -7,26 +7,19 @@
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
-import type { CustomExerciseType, ExerciseTemplate } from '@ft/shared';
+import {
+  trainingWithCurrentSports,
+  type CustomExerciseType,
+  type ExerciseTemplate,
+  type OwnSports,
+} from '@ft/shared';
 import type { UserDb } from './dexie';
 import { deleteRecord, patchRecord } from './write';
 
-/** The live own sports by id. */
-export type OwnSports = ReadonlyMap<string, Pick<CustomExerciseType, 'id' | 'name' | 'met'>>;
+export { trainingWithCurrentSports, type OwnSports };
 
 export async function ownSports(db: UserDb): Promise<OwnSports> {
   return new Map((await db.exerciseTypes.filter((t) => !t.deleted).toArray()).map((t) => [t.id, t]));
-}
-
-/** A saved training with the names its own sports have now; the same object when nothing differs. */
-export function trainingWithCurrentSports(t: ExerciseTemplate, sports: OwnSports): ExerciseTemplate {
-  const named = <T extends { typeKey: string; typeName: string }>(item: T): T => {
-    const name = sports.get(item.typeKey)?.name;
-    return name === undefined || name === item.typeName ? item : { ...item, typeName: name };
-  };
-  const first = named(t);
-  const extraItems = t.extraItems?.map(named);
-  return extraItems?.some((it, i) => it !== t.extraItems![i]) ? { ...first, extraItems } : first;
 }
 
 /** Saved trainings with the names of now (one read for all of them). */

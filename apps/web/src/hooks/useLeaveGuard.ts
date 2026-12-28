@@ -1,0 +1,38 @@
+import { useBlocker, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
+import { useCallback, useRef } from 'react';
+import { goBackOr } from '@/lib/history';
+
+/** Where a navigation goes, as the blocker hands it over. */
+export type LeaveTarget = Parameters<ShouldBlockFn>[0]['next'];
+
+/**
+ * The blocker below `useLeaveGuard` (forms) and `useDraftLeave` (editors over a device draft): `asks` (from `useCallback`) says whether
+ * a navigation has to wait for the answer. `leave()` right before the page goes by itself (saved, deleted):
+ * the form still differs from the stored values then, and nothing is asked.
+ */
+export function useLeaveBlocker(asks: (next: LeaveTarget) => boolean) {
+  const leaving = useRef(false);
+  const shouldBlockFn = useCallback<ShouldBlockFn>(({ next }) => !leaving.current && asks(next), [asks]);
+  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
+  const leave = useCallback(() => {
+    leaving.current = true;
+  }, []);
+  return { blocker, leave };
+}
+
+/**
+ * Leaving guard of a form: leaving with changes is blocked (render `DiscardDialog` with `blocker`).
+ * `close()` after a save or delete goes back to the page that opened the form (else `fallback`) without
+ * asking. `keeps` (a module function) names a way out that brings the form's state back, so it is no leaving.
+ */
+export function useLeaveGuard(dirty: boolean, fallback: () => void, keeps?: (next: LeaveTarget) => boolean) {
+  const router = useRouter();
+  const { blocker, leave } = useLeaveBlocker(
+    useCallback((next: LeaveTarget) => dirty && !keeps?.(next), [dirty, keeps]),
+  );
+  const close = () => {
+    leave();
+    goBackOr(router.history, 1, fallback);
+  };
+  return { blocker, close };
+}

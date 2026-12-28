@@ -1,6 +1,6 @@
 # Own food draft and the photo of a logged group
 
-**Status (2026-12-21).** Proposal for the owner; P2 implemented (see its status), P1 open. Two findings of the last check:
+**Status (2026-12-21).** Proposal for the owner; P1 and P2 implemented (P2: see its status). Two findings of the last check:
 
 - **P1.** The own food editor (`features/foods/CustomFoodPage.tsx`) keeps its form only in React state. A reload, or
   leaving and coming back, loses the renaming and every change. The meal editor and the training editor keep a draft

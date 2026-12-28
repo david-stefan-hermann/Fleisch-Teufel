@@ -228,6 +228,42 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   await expect(page.getByText('„Omas Apfelkuchen“ gelöscht')).toBeVisible();
 });
 
+test('own food: a new one survives a reload; for an ingredient it is saved and added', async ({ page }) => {
+  await register(page);
+  await page.goto('/meals');
+  await page.getByRole('button', { name: 'Neues Meal' }).tap();
+  await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+  await page.getByRole('tab', { name: 'Eigene' }).tap();
+  await page.getByRole('link', { name: 'Eigenes Lebensmittel anlegen' }).tap();
+  await rename(page, 'Omas Teig');
+  await page.getByLabel('Kalorien', { exact: true }).fill('310');
+  await expect(page).toHaveURL(/\/custom-food\/(?!new)/);
+  await page.reload();
+  await expect.poll(() => shownName(page)).toBe('Omas Teig');
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('310');
+  // The target is a meal: the footer adds, it does not log.
+  await page.getByRole('button', { name: 'Speichern und hinzufügen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/food\//);
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/meals\//);
+  await expect(page.getByText('Omas Teig').first()).toBeVisible();
+
+  // A changed food: leaving asks, "Verwerfen" drops the draft for good.
+  await page.goto('/custom-foods');
+  await page.getByRole('link', { name: /Omas Teig/ }).tap();
+  await page.getByLabel('Kalorien', { exact: true }).fill('320');
+  await page.reload();
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('320');
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await page
+    .getByRole('dialog', { name: 'Änderungen verwerfen?' })
+    .getByRole('button', { name: 'Verwerfen' })
+    .tap();
+  await expect(page).toHaveURL(/\/custom-foods$/);
+  await page.getByRole('link', { name: /Omas Teig/ }).tap();
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('310');
+});
+
 test('own food: kcal from the macros, ten values saved, sticky save, barcode hint', async ({ page }) => {
   await register(page);
   await page.goto('/custom-foods');
@@ -417,7 +453,7 @@ test('own food from a label photo: two photos, one call, form filled and highlig
   await expect(page).toHaveURL(/\/scan\?/);
   await page.getByRole('button', { name: 'Etikett fotografieren' }).click();
   await expect(page.getByRole('dialog', { name: 'Etikett fotografieren' })).toBeVisible();
-  await expect(page).toHaveURL(/\/custom-food\/new\?(?!.*label=)/);
+  await expect(page).toHaveURL(/\/custom-food\/(?!new)[^?]+\?(?!.*label=)/);
   await page.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByLabel('Barcode (optional)')).toHaveValue('4006040123460');
 
@@ -443,7 +479,7 @@ test('pinned foods and meals: first in "Häufig", own ones first in "Eigene", "K
     await rename(page, name);
     await page.getByLabel('Kalorien', { exact: true }).fill('200');
     await page.getByRole('button', { name: /^Speichern/ }).click();
-    await expect(page).not.toHaveURL(/\/custom-food\/new/);
+    await expect(page).toHaveURL(/\/custom-foods$/);
   }
   await page.goto('/add?meal=0&tab=mine');
   await page.getByRole('link', { name: /Zwetschgenkuchen/ }).click();

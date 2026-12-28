@@ -3,6 +3,7 @@ export * from './barcode.js';
 export * from './bolus.js';
 export * from './bolusPreselect.js';
 export * from './csv.js';
+export * from './currentCopies.js';
 export * from './dates.js';
 export * from './dayMeals.js';
 export * from './diary.js';

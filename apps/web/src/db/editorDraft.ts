@@ -1,6 +1,6 @@
 /**
  * The device draft of an editor of a saved thing (saved meal, `mealDraft.ts`; saved training,
- * `trainingDraft.ts`): one store for every kind. Nothing is written to the synced record until "Speichern";
+ * `trainingDraft.ts`; own food, `foodDraft.ts`): one store for every kind. Nothing is written to the synced record until "Speichern";
  * the draft lives on this device in `kv`, so it survives the way through a search and back, and a reload.
  *
  * A draft lies in a slot: `<name>:<slot>` in `kv`. `slotOf` reads the slot from the draft itself. For the
@@ -19,19 +19,25 @@
 import type { UserDb } from './dexie';
 import type { DraftPhoto } from './draftPhotos';
 
+/**
+ * The version of what an editor shows: `updatedAt` of its record, or for an editor over several records a text
+ * that names each with its own (`readOwnFood`; a sum of them could stay the same over two changes).
+ */
+export type RecordVersion = number | string;
+
 /** What every editor draft carries beside its own fields. `Start`: what a new draft can begin with. */
 export interface EditorDraftBase<Start = unknown> {
   /**
-   * `updatedAt` of the record the draft started from. Differs from the current record when another device
+   * The version of the record the draft started from. Differs from the current record when another device
    * changed it meanwhile: the editor then asks before the draft overwrites that (older drafts: unset).
    */
-  baseUpdatedAt?: number;
+  baseUpdatedAt?: RecordVersion;
   /**
    * The base the open editor form was mounted with, kept when a pin moves `baseUpdatedAt` along (`follow`):
    * the form is keyed by it and stays mounted (open row, focus). Only a kind whose pin is a field of the
    * record needs it (training).
    */
-  formBase?: number;
+  formBase?: RecordVersion;
   /** A new thing: there is no record yet, saving creates it. */
   isNew?: true;
   /**
@@ -118,6 +124,6 @@ export function draftStore<D extends EditorDraftBase>({
 }
 
 /** Whether the record changed since the draft was started (another device, or a pull). */
-export function isDraftStale(draft: EditorDraftBase, record: { updatedAt: number }): boolean {
+export function isDraftStale(draft: EditorDraftBase, record: { updatedAt: RecordVersion }): boolean {
   return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== record.updatedAt;
 }

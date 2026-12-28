@@ -5,18 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { draftStore, type DraftStore, type EditorDraftBase } from '@/db/editorDraft';
 import { saveTraining } from '@/db/entries';
+import { foodDrafts, startNewFood } from '@/db/foodDraft';
 import { mealDrafts, startNewMeal } from '@/db/mealDraft';
 import { startNewTraining, trainingDrafts } from '@/db/trainingDraft';
 import { patchRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
+import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
+import { foodStart } from '@/features/foods/customFoodForm';
 import { MealPage } from '@/features/meals/MealPage';
 import { findNameTitle, renameTo, shownName } from './rename';
 
 /**
  * Twins: the editors of saved things keep their unsaved changes the same way (`db/editorDraft.ts`,
  * `hooks/useEditorDraft.ts`, `hooks/useDraftLeave.ts`): a device draft that survives a reload, one leave
- * rule, one conflict rule. What only one editor has (the training's pin, its open duration) is in
- * `editor-heads-twin` and `training-editor-discard`.
+ * rule, one conflict rule. What only one editor has (the training's pin, its open duration; the own food's
+ * portions, its entry route) is in `editor-heads-twin`, `training-editor-discard` and `food-draft`. The own food
+ * has no search that adds a part, so every way out of it is leaving.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -61,6 +65,14 @@ const squats: TrainingItem = {
   note: null,
 };
 
+const quark = {
+  brand: null,
+  barcode: null,
+  unit: 'g' as const,
+  nutrients: { ENERCC: 67 },
+  portions: [{ label: 'Becher', grams: 250 }],
+};
+
 let sessionDb: UserDb;
 beforeEach(() => {
   sessionDb = new UserDb(`editor-draft-${uuidv7()}`);
@@ -78,9 +90,9 @@ interface Kind {
   startNew: (pastedName?: string) => Promise<string>;
   record: (id: string) => Promise<{ name: string; updatedAt: number } | undefined>;
   rename: (id: string, name: string) => Promise<unknown>;
-  search: (id: string) => Next;
+  search?: (id: string) => Next;
 }
-const kinds: Record<'meal' | 'training', Kind> = {
+const kinds: Record<'meal' | 'training' | 'food', Kind> = {
   meal: {
     drafts: mealDrafts as unknown as Kind['drafts'],
     page: () => <MealPage />,
@@ -105,6 +117,19 @@ const kinds: Record<'meal' | 'training', Kind> = {
     record: (id) => sessionDb.exerciseTemplates.get(id),
     rename: (id, name) => patchRecord(sessionDb, 'exerciseTemplates', id, { name }),
     search: (id) => ({ pathname: '/sport/running', search: { into: `training:${id}` } }),
+  },
+  food: {
+    drafts: foodDrafts as unknown as Kind['drafts'],
+    page: () => <CustomFoodPage />,
+    params: (id) => ({ id }),
+    save: async (name) => {
+      const id = uuidv7();
+      await saveRecord(sessionDb, 'customFoods', { id, ...quark, name });
+      return id;
+    },
+    startNew: (name) => startNewFood(sessionDb, foodStart(name ? { ...quark, name } : null), name),
+    record: (id) => sessionDb.customFoods.get(id),
+    rename: (id, name) => patchRecord(sessionDb, 'customFoods', id, { name }),
   },
 };
 
@@ -143,6 +168,7 @@ for (const [name, kind] of Object.entries(kinds))
       await renameTo('Neu');
       await settle();
       expect(route.shouldBlock!({ next: HOME })).toBe(true);
+      if (!kind.search) return;
       expect(route.shouldBlock!({ next: kind.search(id) })).toBe(false);
       expect(route.shouldBlock!({ next: kind.search('other') })).toBe(true);
     });
@@ -151,7 +177,7 @@ for (const [name, kind] of Object.entries(kinds))
       for (const pasted of [undefined, 'Kopie']) {
         const id = await kind.startNew(pasted);
         const view = await open(id);
-        expect(route.shouldBlock!({ next: kind.search(id) })).toBe(false);
+        if (kind.search) expect(route.shouldBlock!({ next: kind.search(id) })).toBe(false);
         await settle();
         expect(await kind.drafts.read(sessionDb, id)).not.toBeNull();
         expect(route.shouldBlock!({ next: HOME })).toBe(false);

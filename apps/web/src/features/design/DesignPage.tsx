@@ -742,7 +742,7 @@ export function DesignPage() {
     notify.undo(`„${r}“ entfernt`, () => setRows(before));
   };
   const [dialog, setDialog] = useState<
-    'form' | 'confirm' | 'record' | 'name' | 'reanalyze' | 'discard' | 'discardInvalid' | null
+    'form' | 'confirm' | 'record' | 'name' | 'nameRefused' | 'reanalyze' | 'discard' | 'discardInvalid' | null
   >(null);
   const [redoHint, setRedoHint] = useState('');
   const [compact, setCompact] = useState<number | null>(12.5);
@@ -2069,7 +2069,7 @@ export function DesignPage() {
               max={6}
               now={markDay}
               valueText={`Tag ${markDay + 1} von 7`}
-              className="[&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-4"
+              className="[&:focus-visible>circle]:stroke-focus-ring [&:focus-visible>circle]:stroke-4"
               onKeyDown={(e) => {
                 const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
                 if (!by) return;
@@ -3323,9 +3323,14 @@ export function DesignPage() {
           </Button>
         </Piece>
         <Piece name="NameDialog / NameField" use="ein Name vor dem Speichern zur Wiederverwendung">
-          <Button variant="outline" onClick={() => setDialog('name')}>
-            Eigener Name
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setDialog('name')}>
+              Eigener Name
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('nameRefused')}>
+              Abgelehnter Name
+            </Button>
+          </div>
         </Piece>
         <Piece name="ReanalyzeDialog" use="Neu analysieren? mit Folge und optionalem Hinweis">
           <Button variant="outline" onClick={() => setDialog('reanalyze')}>
@@ -3504,6 +3509,15 @@ export function DesignPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <NameDialog
+        open={dialog === 'nameRefused'}
+        onOpenChange={(o) => !o && setDialog(null)}
+        title="Neue Pose"
+        confirmLabel="Speichern"
+        defaultName="Von oben"
+        refusal={() => 'Höchstens 30 Posen'}
+        onConfirm={() => setDialog(null)}
+      />
       <NameDialog
         open={dialog === 'name'}
         onOpenChange={(o) => !o && setDialog(null)}

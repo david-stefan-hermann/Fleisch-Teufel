@@ -784,7 +784,7 @@ test('goals: muscle gain after two years starts with the template "Muskelaufbau"
   await page.getByRole('button', { name: 'Weiter' }).click();
   await expect(page.getByRole('radio', { name: /Muskelaufbau/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByLabel('Protein')).toHaveValue('160'); // 2.0 g/kg × 80 kg
-  await expect(page.getByText('Das sind 2 g Eiweiß pro kg Körpergewicht.')).toBeVisible();
+  await expect(page.getByText('Das sind 2 g Eiweiß pro kg Körpergewicht')).toBeVisible();
   await page.getByRole('button', { name: 'Ziele speichern' }).click();
   await expect(page.getByText('Ziele gespeichert')).toBeVisible();
   // A fresh account has its goal: no offer to recalculate.

@@ -72,6 +72,15 @@ function tickLabel(t: { date: ISODate; kind: 'month' | 'day' }): string {
   return t.date.slice(5, 7) === '01' ? `${name} ${t.date.slice(0, 4)}` : name;
 }
 
+/** The legend entry of the days a creatine phase leaves out, also under the time lapse. */
+export const PHASE_LEGEND: LegendEntry = {
+  key: 'phase',
+  swatch: 'region',
+  color: `var(${CHART_REGION.color})`,
+  opacity: CHART_REGION.alpha * 2,
+  label: 'Kreatin-Phase',
+};
+
 /** Whether a change of the trend goes the way of the goal (losing or gaining); maintaining has no direction. */
 export function towardsGoal(change: number, data: VerlaufData): boolean {
   const kind = goalKindOf(data.settings);
@@ -613,17 +622,7 @@ function WeightChart({
             ...(forecast.length > 1
               ? [{ key: 'forecast', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' } as const]
               : []),
-            ...(regions.some((r) => r.to >= from && r.from <= end)
-              ? [
-                  {
-                    key: 'phase',
-                    swatch: 'region',
-                    color: `var(${CHART_REGION.color})`,
-                    opacity: CHART_REGION.alpha * 2,
-                    label: 'Kreatin-Phase',
-                  } as const,
-                ]
-              : []),
+            ...(regions.some((r) => r.to >= from && r.from <= end) ? [PHASE_LEGEND] : []),
             // The mark a photo day leaves on the trend: a ring in the ink colour.
             { key: 'photo', swatch: 'dot', color: 'var(--foreground)', label: 'Foto' },
           ] satisfies LegendEntry[]

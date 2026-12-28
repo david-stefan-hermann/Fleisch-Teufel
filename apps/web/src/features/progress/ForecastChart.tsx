@@ -3,6 +3,7 @@ import { useCallback, useId, useMemo, useRef, useState, type PointerEvent } from
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
 import { ChartLegend } from '@/components/ChartLegend';
+import { Footnote } from '@/components/Footnote';
 import { ChartSlider } from '@/components/ChartControls';
 import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
 
@@ -407,7 +408,9 @@ export function ForecastChart({
               : []),
           ]}
         />
-        <p className="mt-3 text-muted-foreground">Treffer nach Abstand ({cal.checks} Prüfungen)</p>
+        <Footnote size="sm" className="mt-3">
+          Treffer nach Abstand ({cal.checks} Prüfungen)
+        </Footnote>
         <div className="relative mt-1 grid h-11 grid-cols-14 items-end gap-0.5" data-testid="forecast-hits">
           {cal.coverByDays.slice(1).map((c, k) => (
             <i
@@ -427,11 +430,11 @@ export function ForecastChart({
           <span>7 T</span>
           <span>14 T</span>
         </div>
-        <p className="mt-1.5 text-muted-foreground">
-          Mit Kalorien: ungeprüft {fmtPercent(cal.coverModel)} getroffen, Faktor {factorText(cal.factor)}.
+        <Footnote size="sm" className="mt-1.5">
+          Mit Kalorien: ungeprüft {fmtPercent(cal.coverModel)} getroffen, Faktor {factorText(cal.factor)}
           {trendCal &&
-            ` Ohne Kalorien: ${fmtPercent(trendCal.coverModel)}, Faktor ${factorText(trendCal.factor)}.`}
-        </p>
+            `. Ohne Kalorien: ${fmtPercent(trendCal.coverModel)}, Faktor ${factorText(trendCal.factor)}`}
+        </Footnote>
       </figcaption>
       <ScreenReaderTable model={model} title={title} />
     </figure>

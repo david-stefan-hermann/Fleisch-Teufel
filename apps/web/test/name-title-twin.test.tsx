@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { logTrainings, saveTraining } from '@/db/entries';
+import { foodDrafts, startNewFood } from '@/db/foodDraft';
 import { groupEntries, groupName, readGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft, newMealPlaceholder, readMealDraft, startNewMeal } from '@/db/mealDraft';
 import { addActivityToTraining, readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
@@ -14,6 +15,7 @@ import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { trainingGroupTitle } from '@/features/diary/ExerciseCard';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
+import { foodStart } from '@/features/foods/customFoodForm';
 import { MealEditor } from '@/features/meals/MealEditor';
 import { confirmName, findNameTitle, openRename, renameTo, shownName } from './rename';
 
@@ -164,8 +166,8 @@ interface Place {
   open: () => Promise<unknown>;
   /** The footer that stores the page. */
   save: string;
-  /** The name the page's draft holds (null: the page keeps it in its form, the own food). */
-  draft: () => Promise<string | null | undefined>;
+  /** The name the page's draft holds. */
+  draft: () => Promise<string | undefined>;
   /** The name the lists show (the saved record, the diary row). */
   listed: () => Promise<string>;
 }
@@ -198,7 +200,7 @@ const places: Record<'meal' | 'training' | 'food' | 'group' | 'package', Place> 
       return render(<CustomFoodPage />);
     },
     save: 'Speichern',
-    draft: async () => null,
+    draft: async () => (await foodDrafts.read(db, ids.food))?.name,
     listed: async () => (await db.customFoods.get(ids.food))!.name,
   },
   group: {
@@ -285,9 +287,9 @@ describe('the five places rename by a tap on the title in the content', () => {
       await renameTo(`${p.name} neu`);
       await settle();
       expect(await shownName()).toBe(`${p.name} neu`);
-      // The draft follows (the form of the own food), the record and the list still read the old name,
+      // The draft follows, the record and the list still read the old name,
       // and leaving now asks (the blocker counts the name).
-      if (kind !== 'food') expect(await p.draft()).toBe(`${p.name} neu`);
+      expect(await p.draft()).toBe(`${p.name} neu`);
       expect(await p.listed()).toBe(p.name);
       expect(leaving()).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: p.save }));
@@ -394,7 +396,7 @@ describe('a new record asks for its name on "Speichern"', () => {
   });
 
   it('own food: "Lebensmittel speichern" names and stores it', async () => {
-    route.params = { id: 'new' };
+    route.params = { id: await startNewFood(db, foodStart(null)) };
     render(<CustomFoodPage />);
     expect(await shownName()).toBe('Neues Lebensmittel');
     fireEvent.change(screen.getByLabelText('Kalorien'), { target: { value: '120' } });

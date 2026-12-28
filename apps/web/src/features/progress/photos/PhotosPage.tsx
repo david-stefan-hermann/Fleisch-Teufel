@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
-import { EmptyState, Page, PageMeta, Section } from '@/components/Page';
+import { EmptyState, Page, PageMeta, Section, SectionTextAction } from '@/components/Page';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
-import { RowArrow, TextLink } from '@/components/tappable';
+import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -259,13 +259,12 @@ function DaySection({
       subtitle={`${countLabel(day.photos.length)}${trend !== undefined ? ` · ${fmt1(trend)} kg` : ''}`}
       action={
         selecting ? (
-          <TextLink
-            tone="quiet"
+          <SectionTextAction
             onClick={() => onToggle(ids, !all)}
             aria-label={all ? `${label} abwählen` : `${label} auswählen`}
           >
             {all ? 'Keine' : 'Alle'}
-          </TextLink>
+          </SectionTextAction>
         ) : undefined
       }
     >

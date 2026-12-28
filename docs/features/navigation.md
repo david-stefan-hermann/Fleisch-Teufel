@@ -35,14 +35,21 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
 - Saving in the custom food and meal editors closes them (back to the page that opened them, `goBackOr`). The meal
   editor sets a `leaving` ref so its blocker does not ask.
 - Deleting goes back past the page that opened the editor when `from` says so.
-- The food page stashes its unsaved form for the way there and back (`features/foods/foodLogDraft.ts`, keyed by the
-  history entry).
-- "Speichern und eintragen" still replaces the editor with the new food's page.
+- The food page stashes its unsaved form (on `/entry` also the picked meal) for the way there and back
+  (`features/foods/foodLogDraft.ts`, keyed by the history entry).
+- "Speichern und eintragen" (with `into`: "Speichern und hinzufügen") replaces the editor with the new food's page.
 
 ## Unsaved changes
 
 - `useBlocker`: `shouldBlockFn` goes into `useCallback`; navigate with `ignoreBlocker` after deleting.
-- Settings forms (goals, profile) use `useSettingsForm(dirty)`: "Speichern" only with changes, saving closes.
+- Forms with one way in and out share `useLeaveGuard` (`hooks/`): `useSettingsForm(dirty)` for settings forms (goals,
+  profile: "Speichern" only with changes, saving closes), `useEntryForm` for the page of one stored diary entry
+  (`/entry`, `/quick-add`, `/exercise-entry`, `/steps/$date`).
+- `useLeaveGuard` and `useDraftLeave` (editors over a device draft) stand on one blocker, `useLeaveBlocker`.
+- An entry page asks (`DiscardDialog apply`) when a value or the picked diary meal differs from the stored one; a value
+  put back to what it was is no change. Never asked: logging something new, saving, deleting, "Bearbeiten" of the own
+  food (amount and picked meal are stashed) and the redirect of a pinned quick entry to `/entry`
+  (`test/entry-discard-twin.test.tsx`).
 - `DiscardDialog` is the question (see the design system).
 - `MealLogView` is not keyed by the meal's `updatedAt`: a synced change is taken over while untouched, else
   `ConflictBanner` asks.

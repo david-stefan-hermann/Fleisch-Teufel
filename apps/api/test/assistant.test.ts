@@ -388,6 +388,68 @@ describe('assistant', () => {
     expect(understood[0]!.results[2]).toContain('in the prompt');
   });
 
+  it('searches and shows saved trainings and meals with the current names of own sports and foods', async () => {
+    const base = () => ({ id: uuidv7(), updatedAt: 1000, deleted: false });
+    const padel = { ...base(), name: 'Padel', met: 7 };
+    const rope = { ...base(), name: 'Seilspringen', met: 10 };
+    const gone = { ...base(), deleted: true, name: 'Egal', met: 4 };
+    const training = {
+      ...base(),
+      name: 'Dienstagsrunde',
+      typeKey: padel.id,
+      typeName: 'Korbball',
+      minutes: 60,
+      intensity: 'moderate',
+      note: null,
+      extraItems: [
+        { typeKey: rope.id, typeName: 'Hüpfen', minutes: 10, intensity: 'moderate', note: null },
+        { typeKey: gone.id, typeName: 'Tauziehen', minutes: 5, intensity: 'moderate', note: null },
+      ],
+    };
+    const food = {
+      ...base(),
+      name: 'Proteinpudding',
+      brand: null,
+      barcode: null,
+      unit: 'g',
+      nutrients: { ENERCC: 200 },
+      portions: [],
+    };
+    const item = entry({
+      foodId: food.id,
+      source: 'custom',
+      name: 'Grießbrei',
+      grams: 100,
+      per100: { ENERCC: 100 },
+      nutrients: { ENERCC: 100 },
+    });
+    const meal = { ...base(), name: 'Nachtisch', items: [item] };
+    const pushed = await alice.post('/api/sync/push', {
+      records: [
+        { table: 'exerciseTypes', data: padel },
+        { table: 'exerciseTypes', data: rope },
+        { table: 'exerciseTypes', data: gone },
+        { table: 'exerciseTemplates', data: training },
+        { table: 'customFoods', data: food },
+        { table: 'meals', data: meal },
+      ],
+    });
+    expect(pushed.status).toBe(200);
+    script = [
+      { name: 'search_trainings', input: { query: 'Padel' } },
+      { name: 'search_trainings', input: { query: 'Seilspringen' } },
+      { name: 'search_trainings', input: { query: 'Tauziehen' } },
+      { name: 'search_foods', input: { query: 'Nachtisch' } },
+    ];
+    await turn(alice, { text: 'Padel' });
+    const [byFirst, byExtra, byDeleted, meals] = understood[0]!.results;
+    const line = `savedTrainingId=${training.id} | Dienstagsrunde | gespeichertes Training | Padel 60 Min. mittel; Seilspringen 10 Min. mittel; Tauziehen 5 Min. mittel`;
+    expect(byFirst).toContain(line);
+    expect(byExtra).toContain(line);
+    expect(byDeleted).toContain(line);
+    expect(meals).toContain(`mealId=${meal.id} | Nachtisch | gespeichertes Meal | 200 kcal | Proteinpudding`);
+  });
+
   it('ends the turn with a question and drops a repeated one', async () => {
     script = [
       {
