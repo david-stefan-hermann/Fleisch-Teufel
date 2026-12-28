@@ -2,6 +2,8 @@ import { ALL_POSES, photoSeries, round, weightOn, type ISODate, type ProgressPho
 import { IconPause, IconPlay } from '@/components/icons';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CHART_REGION } from '@/components/Chart';
+import { ChartFrame } from '@/components/ChartFrame';
+import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
 import { Field } from '@/components/Field';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { EmptyState, Section } from '@/components/Page';
@@ -15,7 +17,7 @@ import { curvePath, tickStep } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
 import { kg2, PoseFilterChips, signedKg, usePoseFilter } from './parts';
 import type { VerlaufData } from './useVerlaufData';
-import { towardsGoal } from './VerlaufView';
+import { PHASE_LEGEND, towardsGoal } from './VerlaufView';
 import {
   axisTicks,
   CHART_W,
@@ -99,7 +101,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   if (series.length === 0)
     return (
       <Section>
-        <EmptyState compact title="Keine Fotos mit dieser Pose" />
+        <EmptyState compact title="Noch keine Fotos" />
       </Section>
     );
   const photo = series[index]!;
@@ -253,11 +255,17 @@ function TimelapseChart({
     const t = weightOn(trend, d);
     return t !== undefined ? y(t) : null;
   };
-  return (
+  const legend: LegendEntry[] = [
+    { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+    ...(regions.some((r) => r.to >= from && r.from <= today) ? [PHASE_LEGEND] : []),
+    { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
+    { key: 'shown', swatch: 'point', color: 'var(--primary)', label: 'Gezeigt' },
+  ];
+  const svg = (
     <svg
       aria-hidden
       viewBox={`0 0 ${CHART_W} ${WEIGHT_H}`}
-      className="block h-auto w-full px-2 select-none"
+      className="block h-auto w-full select-none"
       data-testid="timelapse-chart"
     >
       <defs>
@@ -272,7 +280,7 @@ function TimelapseChart({
             x={PAD.left - 8}
             y={y(v) + 4}
             textAnchor="end"
-            className="text-xs"
+            className="text-micro"
             fill="var(--muted-foreground)"
           >
             {v.toLocaleString('de-DE')}
@@ -285,7 +293,7 @@ function TimelapseChart({
           x={axis.x(t.date)}
           y={WEIGHT_H - 8}
           textAnchor="middle"
-          className="text-xs"
+          className="text-micro"
           fill="var(--muted-foreground)"
         >
           {t.kind === 'day'
@@ -335,5 +343,11 @@ function TimelapseChart({
         />
       )}
     </svg>
+  );
+  return (
+    <ChartFrame>
+      {svg}
+      <ChartLegend layout="inline" className="mt-1 px-2" items={legend} />
+    </ChartFrame>
   );
 }

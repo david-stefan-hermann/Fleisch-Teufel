@@ -11,6 +11,8 @@ import {
 } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { ChartFrame } from '@/components/ChartFrame';
+import { ChartLegend } from '@/components/ChartLegend';
 import { Field } from '@/components/Field';
 import { Section, SectionBody, EmptyState } from '@/components/Page';
 import { PhotoBadge } from '@/components/PhotoBadge';
@@ -72,7 +74,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
           </Field>
         </div>
         {!a || !b ? (
-          <EmptyState compact title="Keine Fotos mit dieser Pose" />
+          <EmptyState compact title="Noch keine Fotos" />
         ) : (
           <div>
             {mode === 'side' ? (
@@ -80,10 +82,22 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
             ) : (
               <SliderCompare data={data} a={a} b={b} />
             )}
-            <CompareStrip data={data} series={series} a={a} b={b} onChoose={choose} />
           </div>
         )}
       </SectionBody>
+      {a && b && (
+        <ChartFrame>
+          <CompareStrip data={data} series={series} a={a} b={b} onChoose={choose} />
+          <ChartLegend
+            layout="inline"
+            className="mt-1 px-2"
+            items={[
+              { key: 'trend', swatch: 'line', color: 'var(--foreground)', label: 'Trend' },
+              { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
+            ]}
+          />
+        </ChartFrame>
+      )}
     </Section>
   );
 }
@@ -281,7 +295,7 @@ function CompareStrip({
         max={series.length - 1}
         now={series.findIndex((p) => p.id === photo.id)}
         valueText={fmtPhotoWhen(photo)}
-        className="[&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-4"
+        className="[&:focus-visible>circle]:stroke-focus-ring [&:focus-visible>circle]:stroke-4"
         data-testid={`compare-mark-${which}`}
         onKeyDown={(e) => {
           const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -316,7 +330,7 @@ function CompareStrip({
   return (
     <svg
       viewBox={`0 0 ${CHART_W} ${STRIP_H}`}
-      className="mt-4 block h-auto w-full touch-none select-none"
+      className="block h-auto w-full touch-none select-none"
       data-testid="compare-strip"
       onPointerDown={(e) => {
         // A press beside the marks takes the nearer one.

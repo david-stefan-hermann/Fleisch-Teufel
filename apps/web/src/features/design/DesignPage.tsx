@@ -2069,7 +2069,7 @@ export function DesignPage() {
               max={6}
               now={markDay}
               valueText={`Tag ${markDay + 1} von 7`}
-              className="[&:focus-visible>circle]:stroke-ring [&:focus-visible>circle]:stroke-4"
+              className="[&:focus-visible>circle]:stroke-focus-ring [&:focus-visible>circle]:stroke-4"
               onKeyDown={(e) => {
                 const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
                 if (!by) return;
