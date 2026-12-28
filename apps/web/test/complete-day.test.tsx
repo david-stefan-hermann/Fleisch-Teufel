@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { saveDayNote } from '@/db/notes';
+import { completeDays, reopenDays, saveDayNote } from '@/db/notes';
 import { deleteRecord } from '@/db/write';
 import { CompleteDayPage } from '@/features/day/CompleteDayPage';
 
@@ -70,5 +70,13 @@ describe('"Tag abschließen"', () => {
     await saveDayNote(db, date, 'weg');
     await deleteRecord(db, 'dayNotes', dayId.note(date));
     await completeAndUndo('');
+  });
+
+  it('the undo leaves a note deleted meanwhile deleted', async () => {
+    await saveDayNote(db, date, 'weg');
+    const closed = await completeDays(db, [date]);
+    await deleteRecord(db, 'dayNotes', dayId.note(date));
+    await reopenDays(db, closed);
+    expect((await stored())!.deleted).toBe(true);
   });
 });
