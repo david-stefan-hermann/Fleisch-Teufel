@@ -13,7 +13,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 - An ingredient is stored with a copy of its food, and every read of a saved meal lays the food of now over it
   (`currentMeals`, `currentItems` in `db/currentFood.ts`): `/meals`, the food search, "Meal eintragen", the editor and
-  its draft, the assistant's logging. So a changed name, brand or value shows and is logged at once, the amount and the
+  its draft, the assistant's logging and its `search_foods` on the server (own foods; the rule is in
+  `packages/shared/src/currentCopies.ts`). So a changed name, brand or value shows and is logged at once, the amount and the
   weight of its portion stay. The record is not rewritten, and a changed food is no unsaved change of a draft
   (`isDirty`). A deleted food keeps the copy. A new place that reads `db.meals` for its ingredients goes through these
   functions (`test/current-food.test.tsx`).

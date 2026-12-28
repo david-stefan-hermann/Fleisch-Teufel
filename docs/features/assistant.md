@@ -82,7 +82,9 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - `routes/assistant.ts`: `/turn` takes multipart audio or text, the device context and `requestId`; idempotent via
   `assistant_turns`.
 - `assistant/claude.ts`: a manual tool loop (default model `ASSISTANT_MODEL`, a Haiku model), at most 8 rounds.
-- `assistant/host.ts`: read tools `search_foods` (with portions and "zuletzt"), `search_trainings`, `get_day`. Write
+- `assistant/host.ts`: read tools `search_foods` (with portions and "zuletzt"), `search_trainings`, `get_day`. Saved
+  trainings and meals are searched and shown with the current names of own sports and foods (and the food's current
+  values), as the app does (`packages/shared/src/currentCopies.ts`); diary entries in `get_day` keep what was logged. Write
   tools are only checked and returned as `AssistantOp`s; entry ids go out as short aliases `e1`, trainings `x1`.
   - A swap of foods is `replace_entry` (op `replaceEntry`: the entry keeps day, meal, group and position, and the old
     amount unless a new one is said; never log beside the old one). `delete_trainings` fixes a training.
