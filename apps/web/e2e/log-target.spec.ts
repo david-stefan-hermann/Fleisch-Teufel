@@ -270,9 +270,10 @@ test('leaving a changed entry asks: by the back arrow, by the browser, for a pic
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(row('Suppe')).toContainText('210');
 
-  // Taken over into the pinned food's entry: its own page now.
+  // Taken over into the pinned food's entry: its own page now, with nothing to take over.
   await row('Suppe').tap();
   await expect(page).toHaveURL(/\/entry\//);
+  await expect(page.getByRole('button', { name: 'Änderungen übernehmen' })).toBeDisabled();
 });
 
 test.describe('with a mocked analysis', () => {

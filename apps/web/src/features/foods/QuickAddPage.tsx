@@ -106,7 +106,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
       footer={
         <Button
           size="lg"
-          disabled={!valid || saving}
+          disabled={!valid || !dirty || saving}
           busy={active === 'save'}
           onClick={() => void run(saveAndClose, 'save')}
         >

@@ -389,7 +389,7 @@ function FoodLogEditor({
       footer={
         <Button
           size="lg"
-          disabled={!valid || saving}
+          disabled={!valid || saving || (!!entry && !dirty)}
           busy={active === 'save'}
           onClick={() => void run(save, 'save')}
         >

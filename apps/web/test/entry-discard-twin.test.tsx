@@ -447,6 +447,26 @@ describe('pinning keeps what was changed, and does not save it', () => {
   });
 });
 
+describe('"Änderungen übernehmen" waits for a change', () => {
+  const footer = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Änderungen übernehmen' });
+
+  it.each(Object.entries(twins))('%s', async (_name, t) => {
+    await open(t.href());
+    await screen.findByLabelText(t.field);
+    expect(footer().disabled).toBe(true);
+    await type(t.field, t.next);
+    expect(footer().disabled).toBe(false);
+    await type(t.field, t.was);
+    expect(footer().disabled).toBe(true);
+  });
+
+  it.each([`/food/`, `/sport/running`])('logging something new is possible at once: %s', async (href) => {
+    await open(`${href}${href === '/food/' ? ids.food : ''}?date=${DAY}`);
+    const log = await screen.findByRole<HTMLButtonElement>('button', { name: 'Eintragen' });
+    expect(log.disabled).toBe(false);
+  });
+});
+
 describe('titles of the entry pages', () => {
   it('"Eintrag bearbeiten" on the quick entry', async () => {
     await open(twins['/quick-add']!.href());
