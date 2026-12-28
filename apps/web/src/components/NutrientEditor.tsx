@@ -159,7 +159,7 @@ export function NutrientEditor({
                 </Label>
                 <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
                   {field(k)}
-                  <span className="min-w-[6.5rem] text-sm">
+                  <span className="min-w-26 text-sm">
                     · {fmtPercent(m.percent / 100)} · {fmt0(m.kcal)} kcal
                   </span>
                 </span>

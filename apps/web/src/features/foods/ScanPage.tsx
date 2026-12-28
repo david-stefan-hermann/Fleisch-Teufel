@@ -155,7 +155,7 @@ export function ScanPage() {
             }
           >
             {state.kind === 'offline'
-              ? `Offline: ${state.code} ist noch nicht auf dem Gerät. Prüfe die Verbindung (WireGuard)`
+              ? `Offline: ${state.code} ist noch nicht auf dem Gerät`
               : state.kind === 'timeout'
                 ? 'Open Food Facts hat nicht rechtzeitig geantwortet'
                 : 'Open Food Facts antwortet gerade nicht'}

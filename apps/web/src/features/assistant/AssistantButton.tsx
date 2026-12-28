@@ -20,6 +20,7 @@ import { AssistantTab, TAB_WIDTH } from '@/components/AssistantTab';
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -37,6 +38,7 @@ import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } fr
 import { scrollPage, type PageScroll } from './pageScroll';
 import { isDroppedAside, placeButton, PULL_PX } from './place';
 import { SkinFace, skinOverhang, type SkinView } from './skins/SkinFace';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { ActionChips } from '@/components/ChoiceChips';
@@ -562,6 +564,7 @@ function QuestionBubble({
 
 function TextLayer({ controller, state }: { controller: AssistantController; state: MachineState }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const fieldId = useId();
   const text = state.text;
   useEffect(() => {
     const ta = ref.current;
@@ -581,17 +584,22 @@ function TextLayer({ controller, state }: { controller: AssistantController; sta
       <div className="ai-dim" onClick={() => ref.current?.focus()} />
       <div className="ai-typing">
         {text === null && <div className="ai-shimmer" />}
+        {/* A real label, hidden: Safari's autofill reads a label, not an `aria-label` (as `SearchField`). */}
+        <Label htmlFor={fieldId} className="sr-only">
+          Was möchtest du eintragen?
+        </Label>
         <Textarea
           ref={ref}
           autoGrow
           rows={1}
           // The look comes from `.ai-typing textarea` (index.css): no box, ring or minimum height here.
           className="min-h-0 rounded-none shadow-none focus-visible:ring-0"
+          id={fieldId}
+          autoComplete="off"
           hidden={text === null}
           value={text ?? ''}
           enterKeyHint="send"
           maxLength={2000}
-          aria-label="Was möchtest du eintragen?"
           placeholder="Schreib, was du sagen würdest"
           onChange={(e) => controller.textChange(e.target.value)}
           onKeyDown={(e) => {

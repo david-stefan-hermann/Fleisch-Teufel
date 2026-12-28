@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * Where a banner above every page sits (`AppBanners`): under the status bar, centred, never wider than
- * the content, lifted by a light shadow. A warning banner is a `Callout tone="warn"` inside it.
+ * the content, lifted by a light shadow (`shadow-sm`, not `shadow-card`: it floats over the page and has to stand
+ * out from it). A warning banner is a `Callout tone="warn"` inside it.
  */
 export function BannerPlace({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -56,6 +57,8 @@ export function Banner({
 export function AppIcon({ size }: { size: number }) {
   const { iconMode } = useAppearance();
   return (
+    // The inset hairline is a free value on purpose: it only edges the icon picture against a ground of its own
+    // colour, and no token is a translucent border.
     <img
       src={ICON_FILES[iconMode].touch}
       width={size}

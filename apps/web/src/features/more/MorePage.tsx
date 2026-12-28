@@ -241,7 +241,7 @@ export function MorePage() {
             to="/settings/data"
             icon={IconData}
             teufel="wolke-1"
-            label="Daten & Synchronisation"
+            label="Daten & Sync"
             hint={syncLabel(sync)}
           />
           <Row

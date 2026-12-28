@@ -223,6 +223,13 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
     ]);
   });
 
+  it.each(KINDS)('the parts of the %s view are a library list named after their card', async (kind) => {
+    const v = VIEWS[kind];
+    await v.render();
+    const list = await screen.findByRole('list', { name: v.card });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(v.names.length);
+  });
+
   it('adding to a meal (`into`): no picker and no "Bearbeiten", the pin stays', async () => {
     render(
       <MealLogView

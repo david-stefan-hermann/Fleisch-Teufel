@@ -71,7 +71,8 @@ export async function completeDays(
       await upsertRecord(db, 'dayNotes', dayId.note(date), () => ({
         id: dayId.note(date),
         date,
-        note: prev?.note ?? '',
+        // The text of a deleted note stays deleted.
+        note: prev && !prev.deleted ? prev.note : '',
         completedAt: now,
       }));
       closed.push(date);
@@ -80,12 +81,12 @@ export async function completeDays(
   return closed;
 }
 
-/** Undo of `completeDays`: opens exactly these days again, the note texts stay. */
+/** Undo of `completeDays`: opens exactly these days again, the note texts stay, a deleted note stays deleted. */
 export async function reopenDays(db: UserDb, dates: readonly ISODate[]): Promise<void> {
   await db.transaction('rw', [db.dayNotes, db.outbox], async () => {
     for (const date of dates) {
       const prev = await db.dayNotes.get(dayId.note(date));
-      if (!prev?.completedAt) continue;
+      if (!prev?.completedAt || prev.deleted) continue;
       await upsertRecord(db, 'dayNotes', dayId.note(date), () => ({
         id: dayId.note(date),
         date,
