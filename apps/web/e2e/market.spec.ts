@@ -273,7 +273,7 @@ test('"Eingeben" with values: a quick entry titled with the beginning of the tex
   // A tap opens the same fields with the full text; an entry is only changed, not analysed.
   await row.click();
   await expect(page).toHaveURL(/\/quick-add\?/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Schnelleintrag bearbeiten' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Eintrag bearbeiten' })).toBeVisible();
   await expect(page.getByLabel('Was hast du gegessen?')).toHaveValue(text);
   // No meal field here either: the entry stays in its meal.
   await expect(page.getByLabel('Mahlzeit', { exact: true })).toHaveCount(0);

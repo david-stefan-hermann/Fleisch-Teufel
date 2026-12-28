@@ -42,7 +42,7 @@ export function QuickAddPage() {
   if (entry === undefined) return null;
   if (!entryId) return <Navigate to="/photo" search={{ date, meal, dm, mn, form: true }} replace />;
   // Like the food page: an unknown or deleted entry is never edited (and so revived).
-  if (!entry || entry.deleted) return <NotFoundPage title="Schnelleintrag" what="Eintrag nicht gefunden" />;
+  if (!entry || entry.deleted) return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   // Pinned (here or on another device): the entry is a food entry now, edited on its food page.
   if (entry.source !== 'quick')
     return <Navigate to="/entry/$entryId" params={{ entryId: entry.id }} replace />;
@@ -91,7 +91,7 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
 
   return (
     <Page
-      title="Schnelleintrag bearbeiten"
+      title="Eintrag bearbeiten"
       back
       withTabBar={false}
       footer={

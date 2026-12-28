@@ -81,7 +81,7 @@ export function SportPage() {
   if (entry === undefined || customTypes === undefined) return null;
   // Before the date check: an unknown entry has no date and would leave the page blank.
   if (params.entryId && (!entry || entry.deleted))
-    return <NotFoundPage title="Training" what="Eintrag nicht gefunden" />;
+    return <NotFoundPage title="Eintrag" what="Eintrag nicht gefunden" />;
   if (history === undefined || !date || !dayWeight) return null;
   // The day's steps have their own page.
   if (entry && isStepsEntry(entry))
