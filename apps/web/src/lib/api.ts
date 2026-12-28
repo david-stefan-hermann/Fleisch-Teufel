@@ -159,8 +159,7 @@ function budgetScope(body: unknown): unknown {
 
 /** German user-facing message for an error, including the next step. */
 export function errorMessage(e: unknown): string {
-  if (e instanceof OfflineError)
-    return 'Keine Verbindung zum Server. Prüfe WLAN bzw. WireGuard und versuche es erneut';
+  if (e instanceof OfflineError) return 'Keine Verbindung zum Server';
   if (e instanceof TimeoutError) return 'Der Server hat zu lange nicht geantwortet. Versuche es erneut';
   if (e instanceof ApiError) {
     switch (e.code) {
