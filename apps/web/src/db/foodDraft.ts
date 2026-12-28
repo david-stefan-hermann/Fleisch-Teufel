@@ -11,7 +11,7 @@
  */
 import { latestPortions, ownPortions, portionKey, uuidv7, type CustomFood, type Portion } from '@ft/shared';
 import type { UserDb } from './dexie';
-import { draftStore, type EditorDraftBase } from './editorDraft';
+import { draftStore, type EditorDraftBase, type RecordVersion } from './editorDraft';
 import { saveCustomFood } from './portions';
 
 /** The value fields of the form. */
@@ -83,10 +83,11 @@ export const foodDrafts = draftStore<FoodDraft>({ name: 'foodDraft', slotOf: (d)
 
 /**
  * An own food as its editor shows it: with the portions added on the food page (`foodPortions`), which its
- * list holds too. `updatedAt` is the version of all of it (the sum: each of these records only grows), so a
- * portion changed or deleted elsewhere counts as a change of what the draft started from.
+ * list holds too. `updatedAt` is the version of all of it (the food's, then id and version of every portion),
+ * so a portion added, changed or deleted elsewhere counts as a change of what the draft started from.
  */
-export interface OwnFood extends CustomFood {
+export interface OwnFood extends Omit<CustomFood, 'updatedAt'> {
+  updatedAt: RecordVersion;
   added: (Portion & { id: string })[];
 }
 
@@ -103,7 +104,9 @@ export async function readOwnFood(db: UserDb, id: string): Promise<OwnFood | und
   return {
     ...food,
     added,
-    updatedAt: added.reduce((version, p) => version + p.updatedAt, food.updatedAt),
+    updatedAt: added.length
+      ? [food.updatedAt, ...added.map((p) => `${p.id}:${p.updatedAt}`).sort()].join(' ')
+      : food.updatedAt,
   };
 }
 

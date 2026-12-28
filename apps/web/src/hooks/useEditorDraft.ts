@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
 import type { DraftPhoto } from '@/db/draftPhotos';
-import { isDraftStale, type DraftStore, type EditorDraftBase } from '@/db/editorDraft';
+import { isDraftStale, type DraftStore, type EditorDraftBase, type RecordVersion } from '@/db/editorDraft';
 
 /** A saved thing with an editor, as the page has it (a placeholder for a new one). */
 interface EditedRecord {
   id: string;
-  updatedAt: number;
+  updatedAt: RecordVersion;
   deleted: boolean;
 }
 

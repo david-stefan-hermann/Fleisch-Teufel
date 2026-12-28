@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
-import { foodDrafts, startNewFood } from '@/db/foodDraft';
+import { draftFromFood, foodDrafts, readOwnFood, startNewFood } from '@/db/foodDraft';
+import { isDraftStale } from '@/db/editorDraft';
 import { localOnlyData } from '@/db/localOnly';
 import { saveUserPortion } from '@/db/portions';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
@@ -123,6 +124,29 @@ describe('two devices change one own food', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }));
     await waitFor(() => expect(screen.queryByText('Löffel')).toBeNull());
     expect(screen.getByText('Becher')).toBeTruthy();
+  });
+
+  it('two changes that cancel out in the sum of the versions still count as a change', async () => {
+    const id = await onBoth();
+    const at = (await phone.customFoods.get(id))!.updatedAt;
+    const portion = (updatedAt: number) => ({
+      id: uuidv7(),
+      foodId: id,
+      label: 'Löffel',
+      grams: 20,
+      updatedAt,
+      deleted: false,
+    });
+    const old = portion(at);
+    await phone.foodPortions.put(old);
+    const before = (await readOwnFood(phone, id))!;
+    const draft = draftFromFood(before, foodStart(before, before.added));
+    expect(isDraftStale(draft, (await readOwnFood(phone, id))!)).toBe(false);
+    // The food saved later, the portion replaced by one of a device whose clock is behind.
+    await phone.customFoods.update(id, { updatedAt: at + 500 });
+    await phone.foodPortions.put({ ...old, deleted: true, updatedAt: at + 1 });
+    await phone.foodPortions.put(portion(at - 500));
+    expect(isDraftStale(draft, (await readOwnFood(phone, id))!)).toBe(true);
   });
 
   it('a food deleted on the other device is not brought back', async () => {

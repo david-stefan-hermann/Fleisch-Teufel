@@ -1,5 +1,5 @@
-import { useBlocker, type ShouldBlockFn } from '@tanstack/react-router';
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
+import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
 
 /**
  * Leaving an editor over a device draft (`useEditorDraft`): with changes the router waits for the answer of
@@ -28,11 +28,8 @@ export function useDraftLeave({
   /** Right before the page goes after "Verwerfen" or "Speichern" (closes its undo toasts). */
   onLeave: () => void;
 }) {
-  // Set right before leaving after a save or delete: the record still shows the old state then.
-  const leaving = useRef(false);
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) => {
-      if (leaving.current) return false;
+  const asks = useCallback(
+    (next: LeaveTarget) => {
       const toSearch =
         into !== undefined && !!searches?.(next.pathname) && (next.search as { into?: string }).into === into;
       if (toSearch) return false;
@@ -41,10 +38,7 @@ export function useDraftLeave({
     },
     [dirty, into, searches, isNew, clear],
   );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
-  const leave = useCallback(() => {
-    leaving.current = true;
-  }, []);
+  const { blocker, leave } = useLeaveBlocker(asks);
   return {
     /** Call right before the page navigates away by itself (saved, deleted): nothing is asked then. */
     leave,

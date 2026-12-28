@@ -45,6 +45,7 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
 - Forms with one way in and out share `useLeaveGuard` (`hooks/`): `useSettingsForm(dirty)` for settings forms (goals,
   profile: "Speichern" only with changes, saving closes), `useEntryForm` for the page of one stored diary entry
   (`/entry`, `/quick-add`, `/exercise-entry`, `/steps/$date`).
+- `useLeaveGuard` and `useDraftLeave` (editors over a device draft) stand on one blocker, `useLeaveBlocker`.
 - An entry page asks (`DiscardDialog apply`) when a value or the picked diary meal differs from the stored one; a value
   put back to what it was is no change. Never asked: logging something new, saving, deleting, "Bearbeiten" of the own
   food (amount and picked meal are stashed) and the redirect of a pinned quick entry to `/entry`
