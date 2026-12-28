@@ -3,14 +3,13 @@ import type { WeekMarksPref } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 
 /**
- * One day of the week strip and of the calendar (`MonthGrid`) as it is drawn (mockups `2026-11-wochenleiste-tagesurteil-mockup.html` v2 for
- * the shapes, `2026-11-wochenleiste-farben-mockup.html` K5 for the colors): the diary's strip renders
+ * One day of the week strip and of the calendar (`MonthGrid`) as it is drawn: the diary's strip renders
  * its links with it, the calendar its days (without the weekday, which stands above the months), Mehr → Aussehen
  * its example weeks. `dots` is the look before the verdict: a red
  * dot for food, a blue one for training. The others say whether the day kept its budget: a ring
  * around the number (`ring`, `ringArc`) or the tint of the cell (`field`, `fieldFrame`, `fieldFoot`),
  * green within. Over the budget the ring turns light red and carries an arc from 12 o'clock as long as
- * the excess (mockup `2026-12-runde-14-mockup.html` A1); the fields show three reds (`overLevel`).
+ * the excess; the fields show three reds (`overLevel`).
  * Training is a blue dot, an outer arc, a frame or a foot.
  */
 

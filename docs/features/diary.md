@@ -215,11 +215,6 @@ meal, except through its save item.
 
 ## Week strip
 
-Plan [`../plans/2026-11-feedback-runde-12-umsetzung.md`](../plans/2026-11-feedback-runde-12-umsetzung.md); mockups
-[`../plans/2026-11-wochenleiste-tagesurteil-mockup.html`](../plans/2026-11-wochenleiste-tagesurteil-mockup.html)
-(v2, shapes) and [`../plans/2026-11-wochenleiste-farben-mockup.html`](../plans/2026-11-wochenleiste-farben-mockup.html)
-(K5, colours).
-
 - `features/diary/WeekStrip.tsx` shows seven days from `stripDays(date, today, mode)`. Mode `ft.weekStrip`: `week`
   (Monday to Sunday) or `recent` (anchored at today, which is second from the right, moved only by whole weeks, so a
   tap on a day never moves the strip). The arrows move a week in both modes.
