@@ -149,6 +149,9 @@ describe('DiaryTrainingPage', () => {
     render(<DiaryTrainingPage />);
     expect(await screen.findByRole('button', { name: 'Push Day, Name ändern' })).toBeTruthy();
     expect(shownActivities()).toEqual(['Krafttraining entfernen', 'Laufen / Joggen entfernen']);
+    // The library's list (`ItemList`): one list, named after its card, a row per activity.
+    const list = screen.getByRole('list', { name: 'Aktivitäten' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     // Only the open row has fields.
     expect(screen.getAllByLabelText('Dauer')).toHaveLength(1);
     const total = trainingKcal(STRENGTH.moderate, 70, 45) + trainingKcal(RUN.light, 70, 20);

@@ -24,6 +24,7 @@ import { DashedAddButton } from '@/components/tappable';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { HeadMenu } from '@/components/HeadMenu';
+import { ItemList } from '@/components/ItemRow';
 import { NameTitle } from '@/components/NameTitle';
 import { Page, Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
@@ -376,7 +377,7 @@ function DiaryTrainingForm({
         subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}
         meta={draft.items.length > 0 && <span>{fmt0(totalKcal)} kcal</span>}
       >
-        <ul className="divide-y divide-border/70">
+        <ItemList label="Aktivitäten">
           {draft.items.map((item, i) => {
             // The sport as the entry knows it (an own sport keeps the logged name and MET, intensity locked).
             const type = entryTypeOption(item);
@@ -431,7 +432,7 @@ function DiaryTrainingForm({
               </li>
             );
           })}
-        </ul>
+        </ItemList>
         <div className="px-4 pt-1 pb-4">
           <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
         </div>
