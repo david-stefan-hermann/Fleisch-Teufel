@@ -58,6 +58,31 @@ describe('compressImage', () => {
   });
 });
 
+describe('compressImage behind a locked screen', () => {
+  it('the time the app sleeps does not count: the photo is taken when it wakes', async () => {
+    // Asleep no timer runs; awake again every overdue one fires once, before the decoding goes on.
+    const timers: (() => void)[] = [];
+    const later = (fn: () => void) => timers.push(fn);
+    vi.stubGlobal('setTimeout', later);
+    vi.stubGlobal('setInterval', later);
+    let decoded!: (bitmap: unknown) => void;
+    vi.stubGlobal('createImageBitmap', () => new Promise((resolve) => (decoded = resolve)));
+    const canvas = {
+      getContext: () => ({ drawImage: () => {} }),
+      toBlob: (done: (b: Blob) => void) => done(new Blob(['small'])),
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    try {
+      const photo = compressImage(new Blob(['x']));
+      for (const fire of timers) fire();
+      decoded({ width: 40, height: 30, close: () => {} });
+      expect((await photo).size).toBe(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('fitSize with a long edge (progress photos)', () => {
   it('scales the long edge to maxSide without the 1080p bound', () => {
     expect(fitSize(4032, 3024, IMAGE_PRESETS.progress)).toEqual({ width: 2560, height: 1920 });
