@@ -60,6 +60,7 @@ import {
 import { keepDeletion, readKeptDeletions, undoDeletion } from '../../web/src/db/shoppingUndo';
 import { purgeTrash, trashedShoppingLists } from '../../web/src/db/trash';
 import { runUndo } from '../../web/src/db/undo';
+import { undoWeight, writeWeight } from '../../web/src/db/weights';
 import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
@@ -229,6 +230,39 @@ describe('device ↔ server sync', () => {
     await a.engine.sync();
     expect((await a.db.foodEntries.get(e.id))?.quantity).toBe(3);
     expect((await b.db.foodEntries.get(e.id))?.quantity).toBe(3);
+    expect(await a.db.outbox.count()).toBe(0);
+  });
+
+  it('the undo of a weight wins on every device, but never over a newer change that was pulled', async () => {
+    const a = device('a');
+    const b = device('b');
+    const date = '2026-09-14';
+    const kg = async (d: typeof a) => (await d.db.weightEntries.get(dayId.weight(date)))?.kg;
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await writeWeight(a.db, date, 82);
+    await a.engine.sync();
+    await b.engine.sync();
+
+    // The change is on the server and the other device before it is undone.
+    const change = await writeWeight(a.db, date, 81);
+    await a.engine.sync();
+    await b.engine.sync();
+    expect(await kg(b)).toBe(81);
+    expect(await undoWeight(a.db, change)).toBe(true);
+    await a.engine.sync();
+    await b.engine.sync();
+    expect([await kg(a), await kg(b)]).toEqual([82, 82]);
+
+    // The other device writes the same value later: its record stays.
+    const second = await writeWeight(a.db, date, 81);
+    await a.engine.sync();
+    await b.engine.sync();
+    await tick();
+    const { record } = await writeWeight(b.db, date, 81);
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await undoWeight(a.db, second)).toBe(false);
+    expect(await a.db.weightEntries.get(record.id)).toEqual(record);
     expect(await a.db.outbox.count()).toBe(0);
   });
 

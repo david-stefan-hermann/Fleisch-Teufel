@@ -256,12 +256,18 @@ describe('older weight entries', () => {
 });
 
 describe('weight dialog', () => {
-  it('a changed entry says "Änderungen übernommen"', async () => {
+  it('a changed entry says what it was and is, with the way back', async () => {
+    await sessionDb.weightEntries.bulkPut(weights);
     render(<ProgressPage />);
     fireEvent.click(screen.getByRole('button', { name: /12\.2026/ }));
     fill('Genauer Wert', '81');
     fireEvent.click(button('Änderungen übernehmen'));
-    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Änderungen übernommen'));
+    await waitFor(() =>
+      expect(toasts.undo).toHaveBeenCalledWith(
+        'Gewicht von 80 auf 81\u00a0kg geändert',
+        expect.any(Function),
+      ),
+    );
     expect(await sessionDb.weightEntries.get(dayId.weight('2026-12-05'))).toMatchObject({ kg: 81 });
   });
 
