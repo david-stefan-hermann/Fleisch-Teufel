@@ -11,7 +11,7 @@ test('an own sport is renamed in the list, deleted on its page and brought back'
   await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   await dialog.getByLabel('Name').fill('Paddeln');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByText('„Paddeln“ gespeichert')).toBeVisible();
+  await expect(page.getByText('„Paddeln“ geändert')).toBeVisible();
 
   await page.goto(`/exercise?date=${refs.today}&tab=own`);
   await page.getByRole('link', { name: /Paddeln/ }).click();

@@ -178,7 +178,7 @@ describe('the dialog of a sport', () => {
     fireEvent.click(save());
     await waitFor(async () => expect(await typeOf(id)).toMatchObject({ name: 'SUP', met: 6, future: 1 }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(toasts.success).toEqual(['„SUP“ gespeichert']);
+    expect(toasts.undo.map(([message]) => message)).toEqual(['„SUP“ geändert']);
     expect(await db.outbox.get(`exerciseTypes:${id}`)).toBeTruthy();
   });
 

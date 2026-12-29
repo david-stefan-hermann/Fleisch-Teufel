@@ -153,8 +153,8 @@ be taken back. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `Head
 
 The `HeadMenu` item `save` (`IconSaveForReuse`) "Als Meal speichern" / "Als Training speichern" in the ⋯ of a page
 whose thing is not saved yet; when it came from a live saved meal or training and differs from it now two items:
-`IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo: the
-saved thing has none; only an update that changes the total amount of a meal by more than 15 % asks first,
+`IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo;
+only an update that changes the total amount of a meal by more than 15 % asks first,
 `ConfirmDialog`) and "Als neues Meal speichern" / "Als neues Training speichern" asks the name (`NameDialog`);
 one rule for every place (`SaveRule`, `saveItems` in `components/HeadMenu.tsx`), the diary card menus included;
 when it equals that meal or training (same parts in the same order, amounts in one proportion within 1 % or 0.5 g;

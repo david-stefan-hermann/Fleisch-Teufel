@@ -6,10 +6,10 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import { uuidv7, type Meal, type MealItem } from '@ft/shared';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import { draftStore, isDraftStale, type EditorDraftBase } from './editorDraft';
 import { storePhotoBytes } from './photos';
-import { patchRecord, saveRecord } from './write';
+import { patchRecord, saveRecord, trackChange } from './write';
 
 /** `pasted`: `photo: 'keep'` keeps the copied photo on saving (shared by id, photos are immutable). */
 export interface MealDraft extends EditorDraftBase<MealPaste> {
@@ -126,13 +126,15 @@ export function newMealPlaceholder(mealId: string, pasted?: MealPaste | null): M
 
 /**
  * Writes the draft to the meal (one synced change) and drops it; a new meal's draft creates the record.
- * A pending photo is stored (and queued for upload) only now. Returns false when the meal is gone.
+ * A pending photo is stored (and queued for upload) only now. Returns what it
+ * wrote (`undoChange`), null when the meal is gone.
  */
-export async function saveMealDraft(db: UserDb, draft: MealDraft): Promise<boolean> {
+export async function saveMealDraft(db: UserDb, draft: MealDraft): Promise<Change | null> {
   if (draft.items.length === 0) throw new Error('A meal needs at least one ingredient');
   // Photo, meal and draft in one transaction: an empty or vanished meal leaves no orphaned photo
   // behind, and a kill in between leaves no half-saved state.
   return db.transaction('rw', [db.meals, db.outbox, db.photos, db.kv], async () => {
+    const change = trackChange();
     const meal = await db.meals.get(draft.mealId);
     if (!meal && draft.isNew) {
       const name = draft.name.trim().slice(0, 120);
@@ -151,9 +153,9 @@ export async function saveMealDraft(db: UserDb, draft: MealDraft): Promise<boole
         cookedGrams: draft.cookedGrams ?? null,
       });
       await clearMealDraft(db, draft.mealId);
-      return true;
+      return change;
     }
-    if (!meal || meal.deleted) return false;
+    if (!meal || meal.deleted) return null;
     let photoId = meal.photoId;
     if (draft.photo === 'remove') photoId = null;
     if (draft.photo === 'pending') {
@@ -167,7 +169,7 @@ export async function saveMealDraft(db: UserDb, draft: MealDraft): Promise<boole
       cookedGrams: draft.cookedGrams ?? null,
     });
     await clearMealDraft(db, draft.mealId);
-    return true;
+    return change;
   });
 }
 

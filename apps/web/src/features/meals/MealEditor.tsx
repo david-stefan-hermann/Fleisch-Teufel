@@ -11,6 +11,7 @@ import {
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { CardActions } from '@/components/CardActions';
@@ -154,13 +155,13 @@ function MealEditorForm({
   async function saveNow(given: Partial<MealDraft> = {}): Promise<boolean> {
     const d = { ...draft, ...given };
     if (!canSubmit || (isNew && !d.name.trim())) return false;
-    const ok = await saveMealDraft(db, d);
-    if (!ok) {
+    const change = await saveMealDraft(db, d);
+    if (!change) {
       notify.error('Das Meal gibt es nicht mehr');
       return false;
     }
     setDraft((now) => ({ ...now, photo: 'keep' }));
-    notify.success(`„${d.name.trim() || name}“ gespeichert`);
+    notifySaved(db, d.name.trim() || name, change);
     return true;
   }
   const save = useAfterPhoto(photoKey, saveNow, false);

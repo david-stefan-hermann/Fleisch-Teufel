@@ -161,7 +161,7 @@ describe('prefilled new meal (Mehr → Meals)', () => {
     expect(await d.meals.count()).toBe(0);
     expect(await d.outbox.count()).toBe(0);
 
-    expect(await saveMealDraft(d, { ...draft!, name: 'Frühstück 2' })).toBe(true);
+    expect(await saveMealDraft(d, { ...draft!, name: 'Frühstück 2' })).toBeTruthy();
     const saved = await d.meals.get(id);
     expect(saved).toMatchObject({ name: 'Frühstück 2', photoId: 'p1' });
     expect(await readMealDraft(d, id)).toBeNull();
@@ -196,7 +196,7 @@ describe('prefilled new training (Mehr → Trainings)', () => {
     expect(isNewTrainingDirty({ ...draft, name: 'Gym B' })).toBe(true);
     expect(await d.exerciseTemplates.count()).toBe(1);
 
-    expect(await saveTrainingDraft(d, { ...draft, name: 'Gym B' })).toBe(true);
+    expect(await saveTrainingDraft(d, { ...draft, name: 'Gym B' })).toBeTruthy();
     const saved = await d.exerciseTemplates.get(id);
     expect(saved).toMatchObject({ name: 'Gym B', photoId: 'tp', typeKey: 'strength' });
     expect(saved?.extraItems).toHaveLength(1);

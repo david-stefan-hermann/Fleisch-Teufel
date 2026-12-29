@@ -288,7 +288,9 @@ the area file named above each group.
   entries came from; a quick entry and a photo without a name say „N kcal eingetragen“. Trainings of the day before
   say "Trainings von gestern eingetragen". Every save that writes over a stored value says „„<Name>“ geändert“ (a thing
   without a name: "Ziele geändert"; one value: "Gewicht von 82 auf 81 kg geändert") with "Rückgängig" through
-  `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert".
+  `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert". The editors of saved meals,
+  saved trainings, own foods and own sports take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
+  thing, „„<Name>“ gespeichert“ for a new one. The day's note, which saves itself, says only "Notiz geleert" (with undo).
 - **Messages end without a period**: toasts, the line under a field (error, hint, `FieldNote`), a `Footnote`, a
   `Callout` warn or error, camera and microphone errors, `errorMessage`, refusals. One sentence has none; two sentences keep the period
   between them and none at the end; "?", "…" and abbreviations like "Min." stay (`test/message-periods.test.ts`).

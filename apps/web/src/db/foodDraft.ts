@@ -10,9 +10,10 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import { latestPortions, ownPortions, portionKey, uuidv7, type CustomFood, type Portion } from '@ft/shared';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import { draftStore, recordsVersion, type EditorDraftBase, type RecordVersion } from './editorDraft';
 import { saveCustomFood } from './portions';
+import { trackChange } from './write';
 
 /** The value fields of the form. */
 export const FORM_CODES = [
@@ -182,18 +183,19 @@ export const withReturned = (before: readonly Portion[], after: readonly Portion
 
 /**
  * Writes the draft to the food (one synced change; fields the form does not know stay) and drops it; a new
- * food's draft creates the record. Returns null when the food is gone: saving never brings it back.
+ * food's draft creates the record. Returns it and what the save wrote (`undoChange`), null when the food is gone: saving never brings it back.
  */
 export async function saveFoodDraft(
   db: UserDb,
   draft: Pick<FoodDraft, 'foodId' | 'isNew' | 'takenOver'>,
   fields: Omit<CustomFood, 'id' | 'updatedAt' | 'deleted'>,
-): Promise<CustomFood | null> {
+): Promise<{ record: CustomFood; change: Change } | null> {
   return db.transaction('rw', [db.customFoods, db.foodPortions, db.outbox, db.kv], async () => {
+    const change = trackChange();
     const stored = await db.customFoods.get(draft.foodId);
     if (stored ? stored.deleted : !draft.isNew) return null;
     const record = await saveCustomFood(db, draft.foodId, fields, draft.takenOver);
     await foodDrafts.clear(db, draft.foodId);
-    return record;
+    return { record, change };
   });
 }
