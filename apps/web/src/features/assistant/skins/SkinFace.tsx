@@ -7,6 +7,7 @@
 import type { SkinManifest } from '@ft/shared';
 import { IconMic, IconSend } from '@/components/icons';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { ASSISTANT_SCALE } from '@/lib/appearance';
 import { figureState, IDLE_FACE_MAX_MS, IDLE_FACE_MIN_MS, REST_MS, type MachineState } from '../machine';
 
 /** The skin as the button needs it. */
@@ -40,15 +41,23 @@ export interface PixelBox {
 /**
  * Size and place of a pixel-art picture of `width` picture pixels drawn with `grid` picture pixels
  * per drawn pixel: a whole number of device pixels per drawn pixel, at most about 86 CSS px, on the
- * device pixel grid (256 px Teufelchen: 85,33 px at 3×, 64 px at 2×). Null when the screen is too
- * coarse for that (the picture is then smoothed).
+ * device pixel grid (256 px Teufelchen: 85,33 px at 3×, 64 px at 2×). `scale` is the button's size
+ * factor (`ASSISTANT_SCALE`; the box is in CSS px before it). Each size draws at least one device pixel
+ * more per drawn pixel than the size below it: on a coarse screen (1×) Mittel and Groß would round to
+ * the same. Null when the screen is too coarse for one (the picture is then smoothed).
  */
-export function pixelBox(width: number, grid: number, dpr: number): PixelBox | null {
+export function pixelBox(width: number, grid: number, dpr: number, scale = 1): PixelBox | null {
   const cells = width / grid;
-  const k = Math.floor((86 * dpr) / cells);
+  let k = 0;
+  for (const step of Object.values(ASSISTANT_SCALE)) {
+    if (step > scale) break;
+    const fit = Math.floor((86 * dpr * step) / cells);
+    k = fit < 1 ? 0 : Math.max(fit, k + 1);
+  }
   if (k < 1) return null;
-  const size = (cells * k) / dpr;
-  const snap = (v: number) => Math.round(v * dpr) / dpr;
+  const ratio = dpr * scale;
+  const size = (cells * k) / ratio;
+  const snap = (v: number) => Math.round(v * ratio) / ratio;
   return { size, x: snap((56 - size) / 2), y: snap(56 - size + 2) };
 }
 

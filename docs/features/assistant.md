@@ -19,7 +19,8 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   types; both close the sheet).
 - "Schwebender Knopf" off (`ft.assistant.button`) hides the floating button except while an utterance runs.
 - Size Klein / Mittel / Groß (`ft.assistant.size`, `ASSISTANT_SCALE` 1 / 1,5 / 2, CSS `scale`, pixel art computed for
-  the scaled size); the gap to the screen edge counts from the visible figure (`skinOverhang`).
+  the scaled size, each size at least one device pixel per drawn pixel larger than the one below, so the three differ on
+  every screen, `pixelBox`); the gap to the screen edge counts from the visible figure (`skinOverhang`).
 - The button never moves by itself (no bob); only state rings and glows animate.
 - Tap records (`recorder.ts`: MediaRecorder webm/opus or mp4, 32 kbit/s, `MAX_RECORD_MS` 2 min, the last 10 s count
   down); a second tap sends. A long press (450 ms) offers the keyboard. During a recording: keyboard
