@@ -175,13 +175,25 @@ export interface AiPhoto {
   createdAt: number;
 }
 
+/** One record a save wrote: as it was before (null: it did not exist) and as the save left it. */
+export interface RecordChange {
+  table: SyncTable;
+  prev: AnySyncRecord | null;
+  record: AnySyncRecord;
+}
+
+/** Everything one save wrote (`trackChange` in `write.ts`), for `undoChange`. */
+export type Change = RecordChange[];
+
 /**
- * One undo step of an assistant turn, serializable (it is kept on the turn, so "Rückgängig" works
- * from the toast and from the history). Runs only through `deleteRecord`, `restoreRecord` and
- * `patchRecord`: `delete` removes records the turn created, `restore` brings back records it deleted,
- * `patch` puts back the field values a record had before.
+ * One undo step (`runUndo` in `undo.ts`), serializable (it is kept on the assistant's turn, so "Rückgängig"
+ * works from the toast and from the history). `change` puts back what the records of a save were, unless they
+ * changed since; the assistant writes only this one. The others do not look for newer changes: `delete` removes
+ * records that were created, `restore` brings back deleted ones, `patch` puts back field values. They serve the
+ * shopping lists and turns stored before `change` existed.
  */
 export type UndoStep =
+  | { kind: 'change'; records: Change }
   | { kind: 'delete'; table: SyncTable; ids: string[] }
   | { kind: 'restore'; table: SyncTable; ids: string[] }
   | { kind: 'patch'; table: SyncTable; id: string; fields: Record<string, unknown> };

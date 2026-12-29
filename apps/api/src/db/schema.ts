@@ -22,6 +22,7 @@ import type {
   NutrientMap,
   Portion,
   StepsImportLog,
+  WeightHistoryEntry,
   TrainingItem,
   WaterPhase,
 } from '@ft/shared';
@@ -266,6 +267,7 @@ export const weightEntries = pgTable(
     ...syncColumns(),
     date: date({ mode: 'string' }).notNull(),
     kg: doublePrecision().notNull(),
+    history: jsonb().$type<WeightHistoryEntry[]>(),
     purgedAt: bigint({ mode: 'number' }),
   },
   syncExtras,

@@ -24,7 +24,7 @@ import {
   type MealItem,
 } from '@ft/shared';
 import { chosenFoods } from './aiDraft';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import {
   addedPhotoId,
   photosEdited,
@@ -36,7 +36,7 @@ import { dropPhotoJob } from './photoJobs';
 import { recordsVersion, type RecordVersion } from './editorDraft';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
-import { deleteRecord, patchRecord, saveRecord } from './write';
+import { deleteRecord, patchRecord, saveRecord, trackChange } from './write';
 
 /** An ingredient of the draft; `entryId` links it to its diary entry, null for one added in the editor. */
 export type GroupDraftItem = MealItem & { entryId: string | null };
@@ -335,10 +335,10 @@ export async function groupName(db: UserDb, entries: readonly FoodEntry[]): Prom
  *   standing in too); with none left the entries keep an empty list (`groupPicture`); a group of a saved
  *   meal without a list of its own writes what it shows as its own (while the meal is on this device).
  * The saved meal is never touched. A name equal to the saved meal's name stays unset (`groupName`
- * null), so the row keeps following the meal. Returns false when the group is gone.
+ * null), so the row keeps following the meal. Returns what it wrote (`undoChange`), null when the group is gone.
  */
-export async function saveGroupDraft(db: UserDb, draft: GroupDraft): Promise<boolean> {
-  return (await writeGroup(db, draft, null)) !== null;
+export async function saveGroupDraft(db: UserDb, draft: GroupDraft): Promise<Change | null> {
+  return (await writeGroup(db, draft, null))?.change ?? null;
 }
 
 /** How "Als Meal speichern" in the group editor treats the saved meal. */
@@ -363,14 +363,19 @@ export async function saveGroupAsMeal(
   draft: GroupDraft,
   asMeal: GroupAsMeal,
 ): Promise<string | null> {
-  return writeGroup(db, draft, asMeal);
+  return (await writeGroup(db, draft, asMeal))?.mealId ?? null;
 }
 
-/** `saveGroupDraft` and `saveGroupAsMeal` in one transaction; returns the group's meal id ('' without). */
-async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | null): Promise<string | null> {
+/** `saveGroupDraft` and `saveGroupAsMeal` in one transaction; returns the group's meal id ('' without) and what it wrote. */
+async function writeGroup(
+  db: UserDb,
+  draft: GroupDraft,
+  asMeal: GroupAsMeal | null,
+): Promise<{ mealId: string; change: Change } | null> {
   if (draft.items.length === 0) throw new Error('A group needs at least one ingredient');
   const added = await readDraftPhotos(db, groupDraftPhotosKey(draft.groupId));
   return db.transaction('rw', [db.foodEntries, db.meals, db.outbox, db.kv, db.photos], async () => {
+    const change = trackChange();
     const entries = await groupEntries(db, draft.groupId, draft.date);
     const first = entries[0];
     if (!first) return null;
@@ -471,6 +476,6 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
     }
     for (const e of entries) if (!kept.has(e.id)) await deleteRecord(db, 'foodEntries', e.id);
     await clearGroupDraft(db, draft.groupId);
-    return mealId ?? '';
+    return { mealId: mealId ?? '', change };
   });
 }

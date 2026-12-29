@@ -45,7 +45,7 @@ in [`steps.md`](steps.md).
   (a changed duration or intensity writes minutes, intensity, MET, the day's weight and kcal; a note or typed kcal
   only change that field alone), removed ones deleted, added ones new entries of the package after its last
   activity (the day renumbered with `renumberTrainingDay`, the helper of `reorderTrainings`); an activity deleted
-  elsewhere is never revived; false when no live entry is left. `saveTrainingGroupAsTraining` does the same and
+  elsewhere is never revived; it returns what it wrote (`Change`), null when no live entry is left. `saveTrainingGroupAsTraining` does the same and
   updates the package's saved training (name and pin stay; its photo only gives way to one added to the package, without a photo it takes the package's), or, for a
   new one or one deleted meanwhile, saves a new training with the package's photo, whose id every entry of the package
   takes as `templateId`. A package without a list of its own writes what it shows as its own on saving, while its saved
@@ -122,8 +122,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   with `into` "Hinzufügen" (no kcal field: a saved training
   always computes, a package and "Training eintragen" compute on their page; `addActivityToTraining`,
   `addActivityToTrainingLog` or `addActivityToTrainingGroup`, then `returnFromInto`); editing "Änderungen übernehmen" plus
-  trash. A new entry is reported as „„Joggen“ eingetragen“ with undo (`notifyLogged`), a changed one with „Änderungen übernommen“, as
-  every changed entry.
+  trash. A new entry is reported as „„Joggen“ eingetragen“ with undo (`notifyLogged`), a changed one with „„Joggen“ geändert“ and
+  undo (`notifyChanged`), as every changed entry.
 - Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) ["Bearbeiten" for an own sport, save, Anpinnen,
   separator, "Eintrag löschen" for an entry or "Sportart löschen" for an own sport]. The two items of an own sport show
   only while a new training is logged, never on an entry; the form keeps what was typed while the dialog changes the
@@ -293,7 +293,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   values and the day's kcal) and pin its sport (`useRowSwipe(pins, { weightKg }).activity`); a deleted own sport
   and an activity without a valid duration neither copy nor pin.
 - Footer "Änderungen übernehmen" (disabled while unchanged or an activity holds no valid duration or refused kcal;
-  `useSubmitting`, busy): `saveTrainingGroupDraft`, toast „Änderungen übernommen“, or „Den Eintrag gibt es nicht mehr“
+  `useSubmitting`, busy): `saveTrainingGroupDraft`, toast „„…“ geändert“ with undo of the whole save (`notifyChanged`), or „Den Eintrag gibt es nicht mehr“
   when the package is gone; then the page closes.
 - Saving: „„…“ aktualisieren“ updates the saved training while it exists and is not deleted (activities only when they
   differ, so an added photo is written alone; it never asks, minutes are compared exactly), "Als (neues)

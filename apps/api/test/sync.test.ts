@@ -1,4 +1,5 @@
 import { dayId, uuidv7, type FoodEntry, type WeightEntry } from '@ft/shared';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
@@ -47,6 +48,7 @@ const weight = (date: string, kg: number, updatedAt: number): WeightEntry => ({
   deleted: false,
   date,
   kg,
+  history: null,
   purgedAt: null,
 });
 
@@ -660,7 +662,7 @@ describe('sync', () => {
     });
     expect(older.json).toMatchObject({ applied: 0, stale: [{ table: 'weightEntries', id: w.id }] });
     const newer = await alice.post('/api/sync/push', {
-      records: [{ table: 'weightEntries', data: { ...w, kg: 81.5, updatedAt: 2001 } }],
+      records: [{ table: 'weightEntries', data: { ...w, kg: 81.5, updatedAt: 2500 } }],
     });
     expect(newer.json.applied).toBe(1);
     const { changes } = await pullAll(alice, cursor);
@@ -700,6 +702,42 @@ describe('sync', () => {
       records: [{ table: 'foodEntries', data: { ...e, quantity: 2, updatedAt: 4000 } }],
     });
     expect(r.json.stale).toHaveLength(1);
+  });
+
+  it('keeps the earlier values of a weight, and those of a version that lost', async () => {
+    const w = { ...weight('2026-09-16', 82, 1000), history: [{ kg: 83, replacedAt: 900 }] };
+    const push = (data: object) =>
+      alice.post('/api/sync/push', { records: [{ table: 'weightEntries', data }] });
+    const stored = async () =>
+      (await pullAll(alice)).changes.filter((c) => c.data.id === w.id).at(-1)!.data as WeightEntry;
+    await push(w);
+    expect(await stored()).toEqual(w);
+
+    // A device that knew what it replaces: stored as sent.
+    const known = { ...w, kg: 81, updatedAt: 2000, history: [...w.history, { kg: 82, replacedAt: 2000 }] };
+    expect((await push(known)).json).toMatchObject({ applied: 1, stale: [] });
+    expect(await stored()).toEqual(known);
+
+    // An app version without the field.
+    const { history: _, ...old } = { ...w, kg: 80, updatedAt: 3000 };
+    expect((await push(old)).json).toMatchObject({ applied: 1, stale: [] });
+    const merged = await stored();
+    expect(merged).toMatchObject({ kg: 80, updatedAt: 3001 });
+    expect(merged.history!.map((e) => e.kg)).toEqual([83, 82, 81]);
+
+    // A change that comes too late: the stored one stays, the value is kept. The same push again changes nothing.
+    for (let i = 0; i < 2; i++)
+      expect((await push({ ...w, kg: 79, updatedAt: 2500 })).json).toMatchObject({
+        applied: 0,
+        stale: [{ id: w.id }],
+      });
+    const late = await stored();
+    expect(late).toMatchObject({ kg: 80, updatedAt: 3002 });
+    expect(late.history!.map((e) => e.kg)).toEqual([83, 82, 81, 79]);
+
+    // An image from before the column writes over the row without naming it: the column stays.
+    await ctx.db.execute(sql`update weight_entries set kg = 78, updated_at = 4000 where id = ${w.id}`);
+    expect((await stored()).history).toEqual(late.history);
   });
 
   it('syncs a purge like an edit', async () => {

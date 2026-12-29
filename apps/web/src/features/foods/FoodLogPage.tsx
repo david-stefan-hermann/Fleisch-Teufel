@@ -13,6 +13,7 @@ import { useNavigate, useParams, useRouter, useRouterState, useSearch } from '@t
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
@@ -337,8 +338,8 @@ function FoodLogEditor({
   const { busy: saving, run, active } = useSubmitting();
   async function saveEntry() {
     if (!entry) return;
-    await updateFoodEntry(db, entry, entryFields(), move && { date: entry.date, ...move });
-    notify.success('Änderungen übernommen');
+    const change = await updateFoodEntry(db, entry, entryFields(), move && { date: entry.date, ...move });
+    notifyChanged(db, `„${food.name}“`, change);
     if (food.id) await rememberFood(db, food);
   }
   // What the form of a logged entry changed; a new one is left without a question.

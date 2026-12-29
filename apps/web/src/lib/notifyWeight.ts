@@ -1,7 +1,7 @@
 import type { UserDb } from '@/db/dexie';
-import { undoWeight, type WeightWrite } from '@/db/weights';
+import { weightChange, type WeightWrite } from '@/db/weights';
 import { fmt2 } from './format';
-import { notify } from './notify';
+import { notifyChanged } from './notifyChanged';
 
 /**
  * The toast after a weight was written over another one of its day: both values and "Rückgängig", which puts
@@ -11,14 +11,10 @@ import { notify } from './notify';
 export function notifyWeightReplaced(db: UserDb, write: WeightWrite): boolean {
   const { prev, record } = write;
   if (!prev || prev.purgedAt || (!prev.deleted && prev.kg === record.kg)) return false;
-  notify.undo(
-    prev.deleted
+  notifyChanged(db, 'Gewicht', weightChange(write), {
+    message: prev.deleted
       ? `${fmt2(record.kg)} kg eingetragen`
       : `Gewicht von ${fmt2(prev.kg)} auf ${fmt2(record.kg)}\u00a0kg geändert`,
-    () =>
-      void undoWeight(db, write).then((undone) => {
-        if (!undone) notify('Gewicht inzwischen neu geändert');
-      }),
-  );
+  });
   return true;
 }

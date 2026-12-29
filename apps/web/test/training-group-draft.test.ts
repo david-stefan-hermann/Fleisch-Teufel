@@ -225,7 +225,7 @@ describe('saveTrainingGroupDraft', () => {
     draft = withItem(draft, 1, { note: ' Hüfte ' });
     await writeTrainingGroupDraft(db, draft);
     const outbox = await db.outbox.count();
-    expect(await saveTrainingGroupDraft(db, draft)).toBe(true);
+    expect(await saveTrainingGroupDraft(db, draft)).toBeTruthy();
     const after = await Promise.all(ids.map(get));
     expect(after[0]!.updatedAt).toBe(before[0]!.updatedAt);
     expect(after[2]!.updatedAt).toBe(before[2]!.updatedAt);
@@ -239,7 +239,7 @@ describe('saveTrainingGroupDraft', () => {
     const { ids, entries } = await logPackage(80);
     await weigh(DAY, 70);
     const before = await Promise.all(ids.map(get));
-    expect(await saveTrainingGroupDraft(db, draftFromTrainingEntries(entries))).toBe(true);
+    expect(await saveTrainingGroupDraft(db, draftFromTrainingEntries(entries))).toBeTruthy();
     expect(await Promise.all(ids.map(get))).toEqual(before);
   });
 
@@ -344,7 +344,7 @@ describe('saveTrainingGroupDraft', () => {
     const draft = withItem(draftFromTrainingEntries(entries), 1, { minutes: 50 });
     await deleteRecord(db, 'exerciseEntries', ids[1]!);
     const deleted = await get(ids[1]!);
-    expect(await saveTrainingGroupDraft(db, draft)).toBe(true);
+    expect(await saveTrainingGroupDraft(db, draft)).toBeTruthy();
     expect(await get(ids[1]!)).toEqual(deleted);
   });
 
@@ -354,7 +354,7 @@ describe('saveTrainingGroupDraft', () => {
     await expect(saveTrainingGroupDraft(db, { ...draft, items: [] })).rejects.toThrow();
     await expect(saveTrainingGroupDraft(db, withItem(draft, 0, { minutes: null }))).rejects.toThrow();
     for (const id of ids) await deleteRecord(db, 'exerciseEntries', id);
-    expect(await saveTrainingGroupDraft(db, draft)).toBe(false);
+    expect(await saveTrainingGroupDraft(db, draft)).toBeNull();
   });
 
   it('writes nothing when a write throws', async () => {
@@ -707,7 +707,7 @@ describe('a package of one', () => {
     expect(groupTrainingEntries(left)[0]!.kind).toBe('group');
     // The page still edits what is left.
     const one = draftFromTrainingEntries(left);
-    expect(await saveTrainingGroupDraft(db, withItem(one, 0, { minutes: 40 }))).toBe(true);
+    expect(await saveTrainingGroupDraft(db, withItem(one, 0, { minutes: 40 }))).toBeTruthy();
     expect(await get(ids[0]!)).toMatchObject({ minutes: 40, groupId });
   });
 });

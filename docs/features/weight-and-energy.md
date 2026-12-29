@@ -35,14 +35,23 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
 - "Ziele speichern" of the onboarding needs calories and all three macros. A body weight (there and in the
   weight dialog) is `LIMITS.weightKg`, 20 to 400 kg.
-- A weight is written only through `writeWeight` (`db/weights.ts`; the assistant's `setWeight` builds on it). One weight
+- A weight is written only through `writeWeight` (`db/weights.ts`, also by the assistant). One weight
   per day: whatever replaces one (a changed entry, a new entry on a day that has one, the weight of the onboarding)
   says "Gewicht von 82 auf 81 kg geändert" with "Rückgängig" (`notifyWeightReplaced`, `lib/notifyWeight.ts`), which
   puts the old record back with every field. A new entry over a deleted one still in the trash says "… kg eingetragen"
   with "Rückgängig" and puts the tombstone back. If the weight changed again meanwhile, here or on another device,
   also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
   "… kg eingetragen" without undo.
+- Every replaced value stays with the entry on all devices (`history`, at most 10, each value once; rules and limits in
+  [`../sync.md`](../sync.md), "Frühere Werte eines Gewichts"). The dialog "Gewicht ändern" lists them under "Frühere Werte"
+  with the time they were replaced; "Wiederherstellen" writes the value at once like any change, with the same toast and
+  "Rückgängig", and closes the dialog. No earlier values: no list. A change taken back with "Rückgängig" never shows there.
+  Read them with `earlierWeights`; everything that calculates or draws uses `kg` only.
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
+- Changed goals and profile values can be taken back (`notifyChanged`, `undoChange`): "Ziele geändert, gelten ab heute",
+  "Ziel ab heute von 2.000 auf 2.600 kcal geändert" (`ExpenditureCard`), "Profil geändert". A run of the onboarding over
+  stored goals has one toast ("Ziele geändert" or "Ziele und Gewicht geändert") that takes back settings, goal and weight
+  together. The first goals replace nothing: a success toast without undo.
 
 ## Expenditure from own data (shared `expenditure.ts`)
 
