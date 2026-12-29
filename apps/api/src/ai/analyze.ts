@@ -96,6 +96,10 @@ export class AiRefusalError extends Error {
 
 export class AiOutputError extends Error {}
 
+/** `stop_details` is a union: only a refusal names a policy category. */
+export const refusalCategory = (details: Anthropic.Beta.BetaStopDetails | null): string | null =>
+  details?.type === 'refusal' ? details.category : null;
+
 /**
  * A Claude call that failed after it may have cost money: `cause` is the actual error (an
  * `AiRefusalError`, `AiOutputError` or SDK error), `usage` what the rounds before it cost, so the
@@ -242,7 +246,7 @@ export function createClaudeAnalyzer(opts: {
       }
       if (!response) throw failed(new AiOutputError('no response'));
       if (response.stop_reason === 'refusal')
-        throw failed(new AiRefusalError(response.stop_details?.category ?? null));
+        throw failed(new AiRefusalError(refusalCategory(response.stop_details)));
       const text = response.content.findLast((b) => b.type === 'text')?.text;
       if (response.stop_reason !== 'end_turn' || !text)
         throw failed(new AiOutputError(`no parsable output (stop_reason ${response.stop_reason})`));
@@ -294,7 +298,7 @@ export function createClaudeAnalyzer(opts: {
       const usage = usageOf(response);
       if (response.stop_reason === 'refusal')
         throw new AiCallError(
-          new AiRefusalError(response.stop_details?.category ?? null),
+          new AiRefusalError(refusalCategory(response.stop_details)),
           usage,
           response.model,
           1,
@@ -331,7 +335,7 @@ export function createClaudeAnalyzer(opts: {
       const usage = usageOf(response);
       const failed = (e: unknown) => new AiCallError(e, usage, response.model, 1);
       if (response.stop_reason === 'refusal')
-        throw failed(new AiRefusalError(response.stop_details?.category ?? null));
+        throw failed(new AiRefusalError(refusalCategory(response.stop_details)));
       const text = response.content.findLast((b) => b.type === 'text')?.text;
       if (response.stop_reason !== 'end_turn' || !text)
         throw failed(new AiOutputError(`no parsable output (stop_reason ${response.stop_reason})`));

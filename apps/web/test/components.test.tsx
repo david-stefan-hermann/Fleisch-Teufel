@@ -701,11 +701,11 @@ describe('NutrientBreakdown', () => {
     // The energy split bar fills only the share of the daily target (620 of 1.700 kcal), split as before.
     const split = screen.getByRole('img', { name: /^Energieverteilung, 36\s% des Tagesziels: Protein 23/ });
     const fill = split.querySelector('[data-part=fill]') as HTMLElement;
-    expect(parseFloat(fill.style.width)).toBeCloseTo((620 / 1700) * 100, 5);
+    expect(parseFloat(fill.style.width)).toBeCloseTo((620 / 1700) * 100, 4);
     const widths = [...fill.children].map((c) => parseFloat((c as HTMLElement).style.width));
-    expect(widths[0]).toBeCloseTo((140 / 605) * 100, 5);
-    expect(widths[1]).toBeCloseTo((240 / 605) * 100, 5);
-    expect(widths[2]).toBeCloseTo((225 / 605) * 100, 5);
+    expect(widths[0]).toBeCloseTo((140 / 605) * 100, 4);
+    expect(widths[1]).toBeCloseTo((240 / 605) * 100, 4);
+    expect(widths[2]).toBeCloseTo((225 / 605) * 100, 4);
     fireEvent.click(kcal);
     expect(kcal.getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryByText('Anteil am Tagesziel')).toBeNull();
@@ -1907,10 +1907,11 @@ describe('MacroSummary', () => {
     const bar = document.querySelector('[data-part=split]')!;
     expect(bar.getAttribute('aria-hidden')).toBe('true');
     const w = widths();
-    expect(w[0]).toBeCloseTo((40 / 165) * 100, 5);
-    expect(w[1]).toBeCloseTo((80 / 165) * 100, 5);
-    expect(w[2]).toBeCloseTo((45 / 165) * 100, 5);
-    expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 5);
+    expect(w[0]).toBeCloseTo((40 / 165) * 100, 4);
+    expect(w[1]).toBeCloseTo((80 / 165) * 100, 4);
+    expect(w[2]).toBeCloseTo((45 / 165) * 100, 4);
+    // The DOM keeps four decimals of a CSS number, so the three rounded parts add up to 99.9999.
+    expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 3);
   });
 
   it('bar without macros: empty segments, never NaN', () => {
