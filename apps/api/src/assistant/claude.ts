@@ -5,7 +5,7 @@
  * ends the turn.
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { AiCallError, AiOutputError, AiRefusalError, type AiUsage } from '../ai/analyze.js';
+import { AiCallError, AiOutputError, AiRefusalError, refusalCategory, type AiUsage } from '../ai/analyze.js';
 import { costUsd, knownModel } from '../ai/pricing.js';
 import { ASSISTANT_SYSTEM } from './prompt.js';
 import { assistantTools } from './tools.js';
@@ -83,7 +83,7 @@ export function createAssistant(opts: {
           outputTokens: u.output_tokens,
         });
         if (response.stop_reason === 'refusal')
-          throw failed(new AiRefusalError(response.stop_details?.category ?? null));
+          throw failed(new AiRefusalError(refusalCategory(response.stop_details)));
         const text = response.content
           .flatMap((b) => (b.type === 'text' ? [b.text] : []))
           .join(' ')
