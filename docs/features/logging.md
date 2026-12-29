@@ -113,6 +113,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 - `?into=meal:<id>` / `ai:<localId>` / `group:<groupId>` (its day is `date`) on `/add`, `/food/$foodId`, `/scan`,
   `/custom-food/$id` and `/meals/$mealId` adds to a saved meal, an AI review or a diary group draft instead of the
   diary (`lib/into.ts`; return via `rememberIntoStart`/`returnFromInto`).
+- With one of these targets `/add` also offers "Barcode scannen" (`/scan` with the same `into`), so "Zutat
+  hinzufügen" of every such editor reaches the scanner; a shopping list has no such button.
 - On `/meals/$mealId`, `MealLogView` adds the saved meal's kept, scaled ingredients one by one via
   `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft`; the meal being edited is not listed.
 - With a target `/food/$foodId` and "Meal eintragen" show no picker and no "Bearbeiten"; the item "Anpinnen" of

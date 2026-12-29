@@ -16,6 +16,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { RecordTitle } from '@/components/RecordTitle';
@@ -183,7 +184,6 @@ function SportForm({
   const met = kept ? kept.met : metFor(type, intensity);
   const computed =
     kept && isAutoTrainingKcal(kept) ? kept.kcal : minutes ? trainingKcal(met, weightKg, minutes) : 0;
-  const kcal = own ?? computed;
   const valid = !!minutes && validOwnKcal(own);
   const marks = !kept && dayWeight.standard ? ['Standardgewicht'] : [];
 
@@ -247,7 +247,7 @@ function SportForm({
       return leave();
     }
     const ids = await logTrainings(db, date, [row()]);
-    notify.success(`„${saved?.name ?? type.name}“: ${fmt0(kcal)} kcal`);
+    notifyLogged(db, 'exerciseEntries', ids, `„${saved?.name ?? type.name}“`);
     await returnToDiary({ date, focus: { rows: ids } });
   }
 

@@ -6,7 +6,6 @@ import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
 import { patchRecord, saveRecord } from '@/db/write';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { notify } from '@/lib/notify';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { MealLogView } from '@/features/meals/MealLogView';
 import { IconEdit, IconPinned } from '@/components/icons';
@@ -333,24 +332,23 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
     expect(footer().disabled).toBe(false);
   });
 
-  it('logging: one toast „„Name“: N kcal“, then "1× eingetragen · Zuletzt …" on top of both', async () => {
+  it('logging: one toast „„Name“ eingetragen“ with "Rückgängig", then "1× eingetragen · Zuletzt …" on top of both', async () => {
     const seen: Record<string, unknown> = {};
-    const success = vi.spyOn(notify, 'success');
     for (const [kind, v] of Object.entries(VIEWS)) {
-      success.mockClear();
+      toasts.undo.length = 0;
       let view = await v.render();
       await waitFor(() => expect(parts(v.card)).toEqual(v.names));
       const metaBefore = screen.queryByText(/× eingetragen$/);
       await act(async () => fireEvent.click(footer()));
-      await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
-      const toast = String(success.mock.calls[0]![0]);
+      await waitFor(() => expect(toasts.undo).toHaveLength(1));
+      const toast = toasts.undo[0]!.message;
       view.unmount();
       view = await v.render();
       const badge = await screen.findByText('1× eingetragen');
       const meta = badge.closest('[data-page-meta]') ?? badge.parentElement!.parentElement!;
       seen[kind] = {
         metaBefore: !!metaBefore,
-        toast: /^„(Frühstück|Zirkel)“: \d+ kcal$/.test(toast),
+        toast: /^„(Frühstück|Zirkel)“ eingetragen$/.test(toast),
         last: /Zuletzt/.test(meta.textContent ?? ''),
         badge: badge.className,
       };

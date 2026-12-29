@@ -109,6 +109,9 @@ Where entries go is settled before the write transaction:
   name, time now; toast "… in neue Mahlzeit „<Name>“ eingetragen"). Below it stand the next meal's suggestions
   ([`diary.md`](diary.md), "Suggestions").
 
+Every log into a meal says „„<Name>“ eingetragen“ with "Rückgängig" (`notifyLogged`, `lib/notifyLogged.ts`); the
+meal appears only while it has entries, so an undone new meal is gone from the day.
+
 ## Meal names (Mehr → "Mahlzeiten-Namen")
 
 `/settings/meals` (`MealNamesPage`) is built like Mehr → Posen: `EditableNamesPage`, one card, one list, `fixed`.

@@ -11,9 +11,10 @@ import {
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconCheck, IconOffline, IconOnline } from '@/components/icons';
+import { IconAdd, IconBarcode, IconCheck, IconOffline, IconOnline } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { SavedSection } from '@/components/SavedSection';
 import { DashedAddButton, TextLink } from '@/components/tappable';
 import { Footnote } from '@/components/Footnote';
@@ -34,7 +35,7 @@ import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
 import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
 import { addItemsToMealDraft, mealItem, startNewMeal } from '@/db/mealDraft';
 import { pinFetches, pinKey, type PinIndex } from '@/db/pins';
-import { deleteRecord, saveRecord } from '@/db/write';
+import { saveRecord } from '@/db/write';
 import {
   filterOwn,
   filterTabRows,
@@ -346,7 +347,7 @@ export function AddFoodPage() {
         photoIds: null,
       });
     });
-    notify.undo(`„${r.name}“ eingetragen`, () => void deleteRecord(db, 'foodEntries', id));
+    notifyLogged(db, 'foodEntries', [id], `„${r.name}“`);
     await followNewMeal(target);
   }
 
@@ -375,7 +376,7 @@ export function AddFoodPage() {
       target,
     );
     await rememberFood(db, full);
-    notify.undo(`„${full.name}“ eingetragen`, () => void deleteRecord(db, 'foodEntries', id));
+    notifyLogged(db, 'foodEntries', [id], `„${full.name}“`);
     await followNewMeal(target);
   }
 
@@ -401,10 +402,7 @@ export function AddFoodPage() {
       factor: 1,
       mealId: saved.id,
     });
-    notify.undo(
-      `„${saved.name}“ eingetragen`,
-      () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
-    );
+    notifyLogged(db, 'foodEntries', ids, `„${saved.name}“`);
     await followNewMeal(target);
   }
 
@@ -457,6 +455,17 @@ export function AddFoodPage() {
         </div>
       }
     >
+      {/* The other ways to add to the target, beside the search (as under the camera of `/photo`): a second
+          button takes its half of the line by itself. */}
+      {into && (
+        <div className="mb-4 grid auto-cols-fr grid-flow-col gap-2" data-add-ways="">
+          <Button variant="outline" size="lg" asChild>
+            <Link to="/scan" search={linkSearch}>
+              <IconBarcode aria-hidden /> Barcode scannen
+            </Link>
+          </Button>
+        </div>
+      )}
       <div id="food-search-results" data-flush-host="" role="tabpanel" aria-label="Ergebnisse">
         {searching && (
           <>

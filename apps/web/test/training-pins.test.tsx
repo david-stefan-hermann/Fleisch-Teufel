@@ -348,7 +348,7 @@ describe('training editor: activity rows copy and pin, the head pin pins the tra
 });
 
 describe('sport page: the toast', () => {
-  it('a changed entry says "Änderungen übernommen", a new one its kcal', async () => {
+  it('a changed entry says "Änderungen übernommen", a new one that it is logged, with "Rückgängig"', async () => {
     const [id] = await logTrainings(sessionDb, DAY, [
       {
         typeKey: 'yoga',
@@ -374,7 +374,8 @@ describe('sport page: the toast', () => {
     route.search = { date: DAY };
     render(<SportPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }));
-    await waitFor(() => expect(toasts.success[1]).toMatch(/^„Yoga“: \d+ kcal$/));
+    await waitFor(() => expect(toasts.undo.map((t) => t[0])).toEqual(['„Yoga“ eingetragen']));
+    expect(toasts.success).toEqual(['Änderungen übernommen']);
   });
 });
 
