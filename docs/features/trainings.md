@@ -165,10 +165,14 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   `useCurrentWeight` stay for what is not training kcal (profile, goals, forecasts). Steps have their own rule
   ([`steps.md`](steps.md)).
 
-## Logging a saved training `/trainings/$templateId?date` (`TrainingLogView.tsx`, like `MealLogView`)
+## Logging a saved training `/trainings/$templateId?date` (`TrainingLogView.tsx`)
+
+- "Meal eintragen" is the meal editor in a second mode ([`meals-and-foods.md`](meals-and-foods.md)); this page is still its
+  own view without renaming, a photo of its own or adding an activity. Head, restoring, footer and toasts are twins;
+  the difference is named in `test/log-views-twin.test.tsx` (`DIFFERS`).
 
 - `TrainingRow` per activity with the saved values, one open at a time. A change shows the badge "geändert"; a swipe
-  left („<Sport> für diesen Eintrag entfernen“, as "Meal eintragen") or its X leaves one out today
+  left („<Sport> für diesen Eintrag entfernen“) or its X leaves one out today
   (`useRemoveWithUndo`, „„<Sport>“ entfernt“ with undo), the last one too: the list is then empty, the duration
   behind "Aktivitäten" goes and "Eintragen" is disabled until one is back. While an activity is left out, the page ⋯
   holds "Wiederherstellen" (`IconRestore`, also on an emptied list): every left out
@@ -186,7 +190,7 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   "Bearbeiten", "Anpinnen"]; the pin item
   (`trainingPin`) pins the saved training. No save item: the training is saved, a change here is for this entry
   only, "Bearbeiten" changes the saved training.
-- A saved training with a photo shows it on top as "Meal eintragen" does: the first card, `SavedPicture
+- A saved training with a photo shows it on top: the first card, `SavedPicture
 kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
 - The footer "Eintragen" (exactly the word of "Meal eintragen", no kcal, `test/log-target-twin.test.tsx`) logs all
   as one group. The sum of the kept activities stands as `meta` in the head of "Aktivitäten" ("N kcal", as on the

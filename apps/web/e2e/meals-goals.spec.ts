@@ -66,14 +66,14 @@ async function saveDiaryMeal(page: Page, mealName: string, name: string) {
   await expect(page.getByText(`„${name}“ gespeichert`)).toBeVisible();
 }
 
-/** No element may stick out of its card (the "Abmelden" button did). */
-/** The kcal of the card "Nährwerte" on "Meal eintragen": the sum of what gets logged. */
+/** The kcal of "Summe" on "Meal eintragen": what gets logged. */
 const mealSum = (page: Page) =>
   page
-    .locator('section', { has: page.getByRole('heading', { level: 2, name: 'Nährwerte' }) })
-    .getByRole('button', { name: /kcal, Anteil/ })
-    .first();
+    .locator('main section')
+    .filter({ hasText: 'Summe' })
+    .getByRole('button', { name: /kcal, Anteil/ });
 
+/** No element may stick out of its card (the "Abmelden" button did). */
 async function expectNoOverflow(page: Page) {
   const offenders = await page.evaluate(() => {
     const out: string[] = [];
@@ -310,42 +310,29 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await page.goto('/add?meal=1&tab=mine');
   await page.getByRole('link', { name: /Bowl/ }).click();
   await expect(pageTitle(page, 'Bowl')).toBeVisible();
-  // Read-only ingredients: the head has the meal picker and a ⋯ with "Bearbeiten" and the pin, no delete.
+  // The meal editor for this entry: the head has the meal picker and a ⋯ with "Bearbeiten" and the pin, no
+  // delete, no recipe card.
   await expect(page.getByRole('banner').getByRole('button', { name: /^Mahlzeit: / })).toBeVisible();
   await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Anpinnen']);
-  await expect(nameTitle(page)).toHaveCount(0);
+  await expect(nameTitle(page)).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Rezept' })).toHaveCount(0);
   const logButton = page.getByRole('button', { name: 'Eintragen', exact: true });
   await expect(logButton).toHaveText('Eintragen');
-  // The footer only says "Eintragen" (F4); the sum of what gets logged stands in "Nährwerte".
+  // The footer only says "Eintragen" (F4); the sum of what gets logged stands at "Summe".
   const sum = (kcal: number) =>
     expect(mealSum(page)).toHaveAccessibleName(new RegExp(`^${kcal} kcal, Anteil`));
   await sum(260);
 
-  // A tap shows the nutrients of one ingredient at a time.
-  const joghurt = page.getByRole('button', { name: /^Joghurt/ });
-  const honig = page.getByRole('button', { name: /^Honig/ });
-  await joghurt.click();
-  await expect(joghurt).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('button', { name: /^150 kcal, Anteil/ })).toBeVisible();
-  await honig.click();
-  await expect(joghurt).toHaveAttribute('aria-expanded', 'false');
-  await expect(honig).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('button', { name: /^60 kcal, Anteil/ })).toBeVisible();
-
-  // Swipe leaves Honig out of this entry only (its open overview goes with it); undo brings it back,
-  // a second swipe removes it again.
-  await swipeLeft(page, 'Honig');
-  await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
+  // The trash takes Honig out of this entry only; undo brings it back, a second tap removes it again.
+  await page.getByRole('button', { name: 'Honig entfernen' }).click();
   await sum(200);
-  await expect(page.getByRole('button', { name: /^60 kcal, Anteil/ })).toHaveCount(0);
   // No footnote names it; "Wiederherstellen" in the page's ⋯ shows that something is left out.
   expect(await pageMenuItems(page)).toContain('Wiederherstellen');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await sum(260);
   expect(await pageMenuItems(page)).not.toContain('Wiederherstellen');
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-  await swipeLeft(page, 'Honig');
-  await page.getByRole('button', { name: 'Honig für diesen Eintrag entfernen' }).click();
+  await page.getByRole('button', { name: 'Honig entfernen' }).click();
   await sum(200);
   // Restore brings Honig back and keeps the amount (plan E3); its undo leaves it out again.
   await page.getByRole('button', { name: /^150\s%$/ }).click();
@@ -405,7 +392,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await expect(page.getByRole('link', { name: /Bowl/ })).toBeVisible();
 });
 
-test('X lässt eine Zutat weg, Rückgängig holt sie zurück', async ({ page }) => {
+test('der Papierkorb nimmt eine Zutat aus dem Eintrag, Rückgängig holt sie zurück', async ({ page }) => {
   await register(page);
   await quickAdd(page, 0, 'Joghurt', '150');
   await quickAdd(page, 0, 'Honig', '60');
@@ -419,24 +406,23 @@ test('X lässt eine Zutat weg, Rückgängig holt sie zurück', async ({ page }) 
     expect(mealSum(page)).toHaveAccessibleName(new RegExp(`^${kcal} kcal, Anteil`));
   await sum(210);
 
-  // The visible second way to the swipe: the X at the end of the ingredient leaves it out of this entry.
-  await page.getByRole('button', { name: '„Honig“ weglassen' }).click();
+  await page.getByRole('button', { name: 'Honig entfernen' }).click();
   await expect(page.getByText('„Honig“ entfernt')).toBeVisible();
   await sum(150);
-  await expect(page.getByRole('button', { name: /^Honig/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Honig entfernen' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await sum(210);
-  await expect(page.getByRole('button', { name: /^Honig/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Honig entfernen' })).toBeVisible();
 
   // The last ingredient can go too: the list is empty, the page stays, logging waits.
-  await page.getByRole('button', { name: '„Honig“ weglassen' }).click();
-  await page.getByRole('button', { name: '„Joghurt“ weglassen' }).click();
+  await page.getByRole('button', { name: 'Honig entfernen' }).click();
+  await page.getByRole('button', { name: 'Joghurt entfernen' }).click();
   await expect(page.getByText('„Joghurt“ entfernt')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Joghurt|Honig)/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(Joghurt|Honig) entfernen$/ })).toHaveCount(0);
   await expect(pageTitle(page, 'Bowl')).toBeVisible();
   await expect(logButton).toHaveText('Eintragen');
   await expect(logButton).toBeDisabled();
-  await expect(page.getByRole('heading', { name: 'Nährwerte' })).toHaveCount(0);
+  await expect(mealSum(page)).toHaveCount(0);
   await page
     .locator('[data-sonner-toast]', { hasText: '„Joghurt“ entfernt' })
     .getByRole('button', { name: 'Rückgängig' })

@@ -114,11 +114,11 @@ test.describe('food lists copy and pin by swiping', () => {
     expect(await outcome(page, cdp, plate, PIN)).toEqual(['„Kuchenteller“ angepinnt']);
     await expect(plate.locator('[data-pin-mark]')).toBeVisible();
 
-    // "Meal eintragen": the head's ⋯ shows the meal pinned; an ingredient row copies and pins.
+    // "Meal eintragen": the head's ⋯ shows the meal pinned; an ingredient card copies and pins.
     await page.goto('/add?meal=0&tab=mine');
     await page.getByRole('link', { name: /Kuchenteller/ }).click();
     await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
-    const ingredient = rowOf(page.locator('section').filter({ hasText: 'Zutaten' }), 'Omas Apfelkuchen');
+    const ingredient = rowOf(main, 'Omas Apfelkuchen');
     expect(await outcome(page, cdp, ingredient, COPY)).toEqual(['„Omas Apfelkuchen“ kopiert']);
     expect(await outcome(page, cdp, ingredient, PIN)).toEqual(['„Omas Apfelkuchen“ angepinnt']);
   });

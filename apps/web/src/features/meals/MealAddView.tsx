@@ -2,7 +2,6 @@ import {
   get,
   mealRawGrams,
   N,
-  rescaleItem,
   sumNutrients,
   scaleNutrients,
   targetsForDate,
@@ -13,78 +12,58 @@ import {
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { IconRemove } from '@/components/icons';
 import { useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { notify } from '@/lib/notify';
-import { notifyLogged } from '@/lib/notifyLogged';
 import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { SavedPicture } from '@/components/SavedPicture';
-import { UsageMeta } from '@/components/UsageSubtitle';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { HeadMenu } from '@/components/HeadMenu';
-import { HeaderMealPicker } from '@/components/HeaderMealPicker';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
-import { mealIdOf } from '@/db/diaryMeals';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { useGoals, useToday } from '@/hooks/data';
+import { useGoals } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams, fmtIngredients } from '@/lib/format';
 import { addFoodsToDraft, type AiItem } from '@/db/aiDraft';
+import { portioned } from '@/db/mealLogDraft';
 import type { UserDb } from '@/db/dexie';
-import { addItemsToGroupDraft } from '@/db/groupDraft';
-import { addItemsToMealDraft } from '@/db/mealDraft';
 import { mealPin } from '@/db/pins';
-import { mealLogStats } from '@/db/suggestions';
 import { getFood } from '@/foods/foodService';
 import { isBasePortion } from '@/lib/amounts';
 import { openTarget, returnFromInto, type FoodInto } from '@/lib/into';
-import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
 import { RecordTitle } from '@/components/RecordTitle';
-import { logItems } from './logMeal';
+import { addItemsToTarget, targetGoneText } from './addToTarget';
 
 /**
- * Logging a saved meal (food search, tab "Eigene"): its ingredients read-only, a swipe or the X leaves
- * one out of this entry only (an open row goes with it; the last one too, then logging waits), a tap
- * shows the nutrients of one ingredient, the amount is set with `TotalAmount`. The head's ⋯ holds
- * "Bearbeiten" (the editor; saving there comes back here with the new ingredients), the meal's pin and,
- * while an ingredient is left out, "Wiederherstellen". On top "N× eingetragen · Zuletzt …" (`UsageMeta`).
- * It logs into the diary meal of its URL, shown and changed by `HeaderMealPicker` left of the menu (a
- * pick goes into the URL); the footer reads "Eintragen", like every footer that logs. With `into` (food
- * search for a meal, an AI review or a diary group) the kept ingredients are added there one by one
- * instead ("Hinzufügen"; no picker, no "Bearbeiten").
+ * A saved meal taken apart: the food search opened it for a meal, a meal being logged, an AI review or a diary
+ * group (`into`), and its ingredients are added there one by one ("Hinzufügen"). They are read-only: a swipe or
+ * the X leaves one out (an open row goes with it; the last one too, then adding waits), a tap shows the nutrients
+ * of one, the amount is set with `TotalAmount`. The head's ⋯ holds the meal's pin and, while an ingredient is
+ * left out, "Wiederherstellen". Logging a meal is `MealLogEditor`.
  */
-export function MealLogView({
+export function MealAddView({
   meal,
   date,
   mealIndex,
   dm,
-  mealName,
-  into = null,
+  into,
 }: {
   meal: Meal;
   date: string;
   mealIndex: number;
   dm?: string;
-  /** With `dm: 'new'`: the name picked for the new diary meal (`mn`). */
-  mealName?: string;
-  into?: FoodInto | null;
+  into: FoodInto;
 }) {
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const returnToDiary = useReturnToDiary();
-  const pickMeal = useMealPickInUrl();
   const goals = useGoals();
-  const today = useToday();
-  // "N× eingetragen · Zuletzt …" as on "Training eintragen" (D2).
-  const stats = useLiveQuery(() => mealLogStats(db, meal.id, date), [db, meal.id, date]);
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
   // One ingredient row at a time shows its nutrients.
@@ -116,8 +95,7 @@ export function MealLogView({
   const { items, cookedGrams } = shown;
 
   const kept = items.filter((_, i) => !excluded.has(i));
-  // Same rounding as `logItems`, so the sums show what gets logged.
-  const scaled = kept.map((it) => scaledItem(it, factor));
+  const scaled = kept.map((it) => portioned(it, factor));
   const totals = sumNutrients(scaled.map((i) => i.nutrients));
   // The grams the factor applies to: a recipe's cooked weight (the whole pot), else what is kept here,
   // so a left-out ingredient does not shrink the others when grams are typed.
@@ -142,86 +120,41 @@ export function MealLogView({
   }
 
   const { busy, run } = useSubmitting();
-  // Logging and adding need an ingredient; the list may be empty after leaving out the last one.
+  // Adding needs an ingredient; the list may be empty after leaving out the last one.
   const empty = kept.length === 0;
-  async function log() {
-    const place = await prepareFlowTarget(db, { date, meal: mealIndex, dm, name: mealName });
-    const ids = await logItems(db, kept, place, {
-      factor,
-      mealId: meal.id,
-    });
-    notifyLogged(db, 'foodEntries', ids, `„${meal.name}“`);
-    await returnToDiary({ date, focus: { rows: ids, mealId: mealIdOf(place) } });
-  }
-
-  async function add(target: FoodInto) {
+  async function add() {
     const ok =
-      target.kind === 'meal'
-        ? await addItemsToMealDraft(db, target.mealId, scaled)
-        : target.kind === 'group'
-          ? await addItemsToGroupDraft(db, target.groupId, date, scaled)
-          : await addFoodsToDraft(db, target.localId, await Promise.all(scaled.map((i) => aiItemOf(db, i))));
-    if (!ok)
-      return void notify.error(
-        target.kind === 'meal'
-          ? 'Das Meal gibt es nicht mehr'
-          : target.kind === 'group'
-            ? 'Den Eintrag gibt es nicht mehr'
-            : 'Die Analyse gibt es nicht mehr',
-      );
+      into.kind === 'ai'
+        ? await addFoodsToDraft(db, into.localId, await Promise.all(scaled.map((i) => aiItemOf(db, i))))
+        : await addItemsToTarget(db, into, scaled, date);
+    if (!ok) return void notify.error(targetGoneText(into));
     notify.success(`„${meal.name}“: ${fmtIngredients(scaled.length)} hinzugefügt`);
-    returnFromInto(router.history, () => openTarget(navigate, target, date, mealIndex, dm));
+    returnFromInto(router.history, () => openTarget(navigate, into, date, mealIndex, dm));
   }
 
   return (
     <Page
-      title={into ? 'Hinzufügen' : 'Eintragen'}
+      title="Hinzufügen"
       docTitle={meal.name}
       back
       withTabBar={false}
       actions={
-        <>
-          {/* The diary meal this log goes into (H7); adding to a meal, a review or a group has none. */}
-          {!into && (
-            <HeaderMealPicker
-              date={date}
-              meal={mealIndex}
-              dm={dm}
-              name={mealName}
-              disabled={busy}
-              onChange={pickMeal}
-            />
-          )}
-          <HeadMenu
-            label={`Aktionen für ${meal.name}`}
-            size="page"
-            items={[
-              // While an ingredient is left out: every one back (C), as on "Training eintragen".
-              excluded.size > 0 && { kind: 'restore', label: 'Wiederherstellen', onSelect: restoreAll },
-              !into && {
-                kind: 'edit',
-                label: 'Bearbeiten',
-                link: { to: '/meals/$mealId', params: { mealId: meal.id }, search: { from: 'log' } },
-              },
-              headPin && { kind: 'pin', pin: headPin },
-            ]}
-          />
-        </>
+        <HeadMenu
+          label={`Aktionen für ${meal.name}`}
+          size="page"
+          items={[
+            excluded.size > 0 && { kind: 'restore', label: 'Wiederherstellen', onSelect: restoreAll },
+            headPin && { kind: 'pin', pin: headPin },
+          ]}
+        />
       }
       footer={
-        into ? (
-          <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(() => add(into))}>
-            Hinzufügen
-          </Button>
-        ) : (
-          <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(log)}>
-            Eintragen
-          </Button>
-        )
+        <Button size="lg" disabled={empty} busy={busy} onClick={() => void run(add)}>
+          Hinzufügen
+        </Button>
       }
     >
       <RecordTitle name={meal.name} />
-      <UsageMeta stats={stats} today={today} />
       {conflict && <ConflictBanner logging onReload={reload} onKeep={keepChoices} />}
       {meal.photoId && (
         <Section>
@@ -256,7 +189,7 @@ export function MealLogView({
                 deleteLabel={`${it.name} für diesen Eintrag entfernen`}
                 leftKind="leaveOut"
                 onDelete={() => exclude(i)}
-                {...swipe.item(scaledItem(it, factor))}
+                {...swipe.item(portioned(it, factor))}
                 details={
                   openIndex === i && (
                     <SectionBody id={`ingredient-${i}-nutrients`}>
@@ -298,10 +231,6 @@ export function MealLogView({
     </Page>
   );
 }
-
-/** An ingredient at the amount this view logs (same rounding as `logItems`). */
-const scaledItem = (it: MealItem, factor: number): MealItem =>
-  factor === 1 ? it : rescaleItem(it, Math.round(it.quantity * factor * 1000) / 1000);
 
 /**
  * An ingredient of a saved meal as a row of an AI review: its database food (portions included) when

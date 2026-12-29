@@ -30,8 +30,7 @@ import { PageSkeleton } from '@/components/PageSkeleton';
 import { useDelayed } from '@/hooks/useDelayed';
 import { addFoodToDraft } from '@/db/aiDraft';
 import { mealIdOf, type MealPick } from '@/db/diaryMeals';
-import { addItemToMeal, logFoodEntry, updateFoodEntry } from '@/db/entries';
-import { addItemToGroupDraft } from '@/db/groupDraft';
+import { logFoodEntry, updateFoodEntry } from '@/db/entries';
 import { entryPin, foodPin } from '@/db/pins';
 import { deleteUserPortion, saveUserPortion } from '@/db/portions';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -42,6 +41,7 @@ import { useEntryForm } from '@/hooks/useEntryForm';
 import type { LeaveTarget } from '@/hooks/useLeaveGuard';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { basePortion, editorPortions, isBasePortion, normalizeAmount } from '@/lib/amounts';
+import { addItemsToTarget, targetGoneText } from '@/features/meals/addToTarget';
 import { formatInto, openTarget, parseFoodInto, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl, useReturnToDiary } from '@/lib/logFlow';
 import { dropFoodLogDraft, peekFoodLogDraft, stashFoodLogDraft } from './foodLogDraft';
@@ -298,23 +298,17 @@ function FoodLogEditor({
       per100,
       nutrients,
     };
-    if (target.kind === 'meal') {
-      if (!(await addItemToMeal(db, target.mealId, item)))
-        return void notify.error('Das Meal gibt es nicht mehr');
-    } else if (target.kind === 'group') {
-      if (!(await addItemToGroupDraft(db, target.groupId, date, item)))
-        return void notify.error('Den Eintrag gibt es nicht mehr');
-    } else if (
-      !(await addFoodToDraft(
-        db,
-        target.localId,
-        food,
-        grams,
-        isBasePortion(effectivePortion) ? null : effectivePortion,
-      ))
-    ) {
-      return void notify.error('Die Analyse gibt es nicht mehr');
-    }
+    const ok =
+      target.kind === 'ai'
+        ? await addFoodToDraft(
+            db,
+            target.localId,
+            food,
+            grams,
+            isBasePortion(effectivePortion) ? null : effectivePortion,
+          )
+        : await addItemsToTarget(db, target, [item], date);
+    if (!ok) return void notify.error(targetGoneText(target));
     if (food.id) await rememberFood(db, food);
     notify.success(`„${food.name}“ hinzugefügt`);
     returnFromInto(router.history, () => openTarget(navigate, target, date, meal, dm));
