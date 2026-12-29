@@ -39,7 +39,7 @@ import { isTrainingSearch, trainingSource, withKeys } from './trainingEditorKind
 import { validOwnKcal } from './TrainingFields';
 import { TrainingParts } from './TrainingParts';
 
-/** "Training eintragen" itself; without a day the same address is the editor. */
+/** A page "Training eintragen"; without a day the same address is the editor. */
 const isLogPage = ({ pathname, search }: { pathname: string; search: object }) =>
   pathname.startsWith('/trainings/') && (search as { date?: string }).date !== undefined;
 
@@ -52,6 +52,7 @@ interface LogContext {
   options: readonly TypeOption[];
   /** `trainingWeight` of the day logged on. */
   dayWeight: { kg: number; standard: boolean };
+  submitting: ReturnType<typeof useSubmitting>;
 }
 
 /**
@@ -65,6 +66,9 @@ interface LogContext {
  */
 export function TrainingLogEditor({ template, date }: { template: ExerciseTemplate; date: ISODate }) {
   const visit = useLogVisit(trainingLogDrafts, isLogPage);
+  // Above the form: logging drops the draft, and after a change of the training elsewhere the form then starts anew
+  // while the page is still on its way to the diary. A second tap must find the button busy there too.
+  const submitting = useSubmitting();
   const options = useLoadedTypeOptions();
   // Read before the activities compute with it.
   const dayWeight = useTrainingWeight(date);
@@ -83,7 +87,7 @@ export function TrainingLogEditor({ template, date }: { template: ExerciseTempla
       template={template}
       visit={visit}
       gone={gone}
-      {...{ date, options, dayWeight }}
+      {...{ date, options, dayWeight, submitting }}
     />
   );
 }
@@ -127,6 +131,7 @@ function TrainingLogForm({
   date,
   options,
   dayWeight,
+  submitting,
 }: EditorFormProps<ExerciseTemplate, TrainingLogDraft> &
   LogContext & { kind: TrainingLogKind; gone: GoneSports }) {
   const db = useDb();
@@ -170,6 +175,7 @@ function TrainingLogForm({
   }
 
   const clear = useCallback(() => trainingLogDrafts.clear(db, slot), [db, slot]);
+  // Without `stays`: nothing here changes only the URL, and the page of another training is another entry.
   const { leave, dialog } = useDraftLeave({
     dirty: isTrainingLogChanged(draft, template, gone),
     isNew: true,
@@ -179,7 +185,7 @@ function TrainingLogForm({
     save: async () => (await log()) !== null,
     onLeave: activities.dismiss,
   });
-  const { busy, run } = useSubmitting();
+  const { busy, run } = submitting;
   async function logAndClose() {
     const rows = await log();
     if (!rows) return;

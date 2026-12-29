@@ -182,8 +182,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   gets logged; in the editor it is "Verbrauch beim aktuellen Gewicht".
 - Its draft belongs to one visit of the page (`useLogVisit`, `into=tlog:<id>:<visit>`): it survives the way through the
   search and a reload, and opening the training again starts from its record. Leaving with a change asks
-  (`DiscardDialog logging`), also on the way to "Bearbeiten"; after a look nothing is asked
-  (`test/training-log-editor.test.tsx`).
+  (`DiscardDialog logging`), also on the way to "Bearbeiten" or to the same page of another training; after a look
+  nothing is asked (`test/training-log-editor.test.tsx`).
 - Every activity has the red trash with undo, the last one too: then the sum goes and "Eintragen" waits, as with an
   invalid duration or refused kcal. While an activity of the training is missing, the page ⋯ holds "Wiederherstellen":
   every missing one comes back at its place with its saved values, changed and added ones stay.

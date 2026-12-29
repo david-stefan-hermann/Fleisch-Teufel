@@ -10,6 +10,7 @@ import { patchRecord, saveRecord } from '@/db/write';
 import { entryTypeOption } from '@/features/exercise/training';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { openTarget, parseInto } from '@/lib/into';
+import { writeLogVisit } from '@/lib/logVisit';
 import { headItem } from './headMenu';
 import { renameTo, shownName } from './rename';
 
@@ -35,7 +36,11 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => route.navigate,
   useParams: () => route.params,
   useSearch: () => route.search,
-  useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
+  useRouter: () => ({
+    history: { length: 1, back: vi.fn(), go: vi.fn(), location: { state: {} } },
+    // The way back to the diary never ends here: the page stays as it is while it runs.
+    navigate: () => new Promise(() => {}),
+  }),
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
     select({
       location: {
@@ -140,6 +145,56 @@ describe('"Eintragen": the training editor for one entry', () => {
     expect(asks({ pathname: '/sport/running', search: { into } })).toBe(false);
     expect(asks({ pathname: '/exercise', search: { into: `training:${id}` } })).toBe(true);
     expect(asks({ pathname: '/exercise', search: {} })).toBe(true);
+    // The same page for another training is another page: these changes would be gone without a word.
+    expect(asks({ pathname: `/trainings/${uuidv7()}`, search: { date: DAY } })).toBe(true);
+  });
+
+  it('logs once, also when the training changed elsewhere and the form starts anew behind the tap', async () => {
+    await open();
+    await minutes('45');
+    await act(async () => void (await patchRecord(sessionDb, 'exerciseTemplates', id, { name: 'Neu' })));
+    await screen.findByRole('button', { name: 'Neu laden' });
+    fireEvent.click(footer());
+    await waitFor(async () => expect(await entries()).toHaveLength(2));
+    await settle();
+    // The page still shows until the diary is there: a second tap must not log the training again.
+    fireEvent.click(footer());
+    await settle();
+    expect(await entries()).toHaveLength(2);
+    expect((await entries()).map((e) => e.minutes)).toEqual([45, 30]);
+  });
+
+  it('a page open for more than a day keeps the changes of its own visit on the way back', async () => {
+    const visit = uuidv7(Date.now() - 25 * 60 * 60 * 1000);
+    writeLogVisit(visit, route.entry);
+    await addActivityToTrainingLog(sessionDb, id, visit, swim);
+    await open();
+    expect(activities()).toEqual(['Krafttraining', 'Laufen / Joggen', 'Schwimmen']);
+    expect(await draftKeys()).toHaveLength(1);
+  });
+
+  it('logged unchanged from the page, a duration finer than the field shows stays as the training has it', async () => {
+    const saved = [
+      { ...activity('strength', 'Krafttraining', 100 / 3), note: 'Kniebeugen' },
+      activity('running', 'Laufen / Joggen', 22.75),
+    ];
+    id = await saveTraining(sessionDb, { name: 'Genau', items: saved });
+    route.params = { templateId: id };
+    await open();
+    expect(asks(HOME)).toBe(false);
+    fireEvent.click(footer());
+    await waitFor(async () => expect(await entries()).toHaveLength(2));
+    const kg = (await entries())[0]!.weightKg!;
+    expect(await entries()).toMatchObject(
+      saved.map((i) => ({
+        typeKey: i.typeKey,
+        minutes: i.minutes,
+        intensity: i.intensity,
+        note: i.note,
+        kcal: kcalOf(i.typeKey, kg, i.minutes),
+        groupName: null,
+      })),
+    );
   });
 
   it('opened again it starts from the training; the same history entry (a reload) keeps the changes', async () => {
