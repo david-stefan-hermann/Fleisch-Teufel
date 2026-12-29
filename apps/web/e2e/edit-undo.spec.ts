@@ -199,3 +199,23 @@ test('an emptied note of the day comes back, any other change says nothing', asy
   await page.reload();
   await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
 });
+
+test('an emptied note comes back after the day was closed, and the day stays closed', async ({ page }) => {
+  await seededAccount(page);
+  const note = page.getByRole('textbox', { name: 'Notiz', exact: true });
+  await note.fill('Gut geschlafen, viel gelaufen');
+  await note.blur();
+  await page.waitForTimeout(1000);
+  await note.fill('');
+  await page.getByRole('link', { name: 'Tag abschließen' }).tap();
+  await button(page, 'Tag abschließen').tap();
+  await expect(page.getByText(/^Abgeschlossen um/)).toBeVisible();
+  // The toast of the closed day lies on that of the note: a tap on it spreads them.
+  await page.locator('[data-sonner-toast]').getByText('Tag abgeschlossen', { exact: true }).tap();
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Notiz geleert' });
+  await toast.getByRole('button', { name: 'Rückgängig' }).tap();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await page.reload();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await expect(page.getByText(/^Abgeschlossen um/)).toBeVisible();
+});
