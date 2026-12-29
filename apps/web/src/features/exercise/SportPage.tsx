@@ -16,6 +16,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -25,6 +26,7 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { changing } from '@/db/change';
 import { logTrainings, saveEntryAsTraining, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
@@ -212,8 +214,10 @@ function SportForm({
     if (!entry) return;
     // An entry keeps its saved training, or takes the one saved here (as the group pages attach theirs).
     const { templateId: _t, ...changes } = row();
-    await saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry);
-    notify.success('Änderungen übernommen');
+    const change = await changing(db, [db.exerciseEntries], () =>
+      saveExercise(db, { ...changes, templateId: saved?.id, date: entry.date }, entry),
+    );
+    notifyChanged(db, `„${saved?.name ?? trainingTitle(entry, names).title}“`, change);
   }
   const { leave, discard } = useEntryForm({ dirty, date, save: saveEntry });
   async function submit() {

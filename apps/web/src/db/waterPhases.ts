@@ -1,4 +1,4 @@
-import { phaseConflict, SETTINGS_ID, type ISODate, type WaterPhase } from '@ft/shared';
+import { phaseConflict, SETTINGS_ID, stableStringify, type ISODate, type WaterPhase } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
 
@@ -20,16 +20,36 @@ async function changePhases(
   });
 }
 
-/** Saves a phase; `replacing` is the start of the phase it replaces when editing. */
-export function putWaterPhase(
+/**
+ * Saves a phase; `replacing` is the start of the phase it replaces when editing. Returns the phases it was
+ * written over, for `undoWaterPhase`.
+ */
+export async function putWaterPhase(
   db: UserDb,
   phase: WaterPhase,
   replacing: ISODate | null = null,
-): Promise<boolean> {
-  return changePhases(db, (list) => [
-    ...list.filter((p) => p.start !== replacing && p.start !== phase.start),
-    phase,
-  ]);
+): Promise<WaterPhase[]> {
+  const isOver = (p: WaterPhase) => p.start === replacing || p.start === phase.start;
+  let over: WaterPhase[] = [];
+  await changePhases(db, (list) => {
+    over = list.filter(isOver);
+    return [...list.filter((p) => !isOver(p)), phase];
+  });
+  return over;
+}
+
+/**
+ * Undo of `putWaterPhase` over stored phases: `over` back in place of `phase`, the other phases stay as they are
+ * now. False (nothing written) when `phase` changed since or one entered meanwhile overlaps. The phases are one
+ * field of the settings, so `undoChange` would refuse for any other phase, too.
+ */
+export function undoWaterPhase(db: UserDb, phase: WaterPhase, over: readonly WaterPhase[]): Promise<boolean> {
+  const written = stableStringify(phase);
+  return changePhases(db, (list) => {
+    const rest = list.filter((p) => stableStringify(p) !== written);
+    if (rest.length === list.length || over.some((p) => phaseConflict(rest, p))) return null;
+    return [...rest, ...over];
+  });
 }
 
 export function removeWaterPhase(db: UserDb, start: ISODate): Promise<boolean> {

@@ -280,7 +280,7 @@ test('"Eingeben" with values: a quick entry titled with the beginning of the tex
   await expect(page.getByRole('button', { name: 'Analysieren', exact: true })).toHaveCount(0);
   await page.getByLabel('Kalorien').fill('900');
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
-  await expect(page.getByText('Änderungen übernommen')).toBeVisible();
+  await expect(page.getByText(/^„.+“ geändert$/)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect(row).toContainText('900');
 

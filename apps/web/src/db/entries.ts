@@ -26,7 +26,7 @@ import {
   photoIdsOf,
 } from '@ft/shared';
 import type { AiItem } from './aiDraft';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import {
   applyLogTarget,
   placeMovedEntry,
@@ -37,7 +37,7 @@ import {
 import { addItemToMealDraft } from './mealDraft';
 import { storePhoto, storePhotoBytes } from './photos';
 import { renumberRows, rowKey } from './rowOrder';
-import { patchRecord, saveRecord, upsertRecord } from './write';
+import { patchRecord, saveRecord, trackChange, upsertRecord } from './write';
 
 export type NewFoodEntry = Omit<
   FoodEntry,
@@ -94,15 +94,17 @@ export async function updateFoodEntry(
   entry: FoodEntry,
   fields: EditedFoodFields,
   move: MealRef | null,
-): Promise<void> {
+): Promise<Change> {
   const target = move && (await prepareMealTarget(db, move));
-  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    const change = trackChange();
     const place = target ? await placeMovedEntry(db, entry.id, target) : null;
     await upsertRecord(db, 'foodEntries', entry.id, (prev) => ({
       ...(prev ?? entry),
       ...fields,
       ...place,
     }));
+    return change;
   });
 }
 
@@ -184,16 +186,18 @@ export async function saveQuickEntry(
   entry: FoodEntry,
   values: QuickEntryValues,
   move: MealRef | null = null,
-): Promise<void> {
+): Promise<Change> {
   const keep = QUICK_ENTRY_DEFAULT_NAMES.includes(entry.name) ? entry.name : undefined;
   const target = move && (await prepareMealTarget(db, move));
-  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+  return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    const change = trackChange();
     const place = target ? await placeMovedEntry(db, entry.id, target) : null;
     await upsertRecord(db, 'foodEntries', entry.id, (prev) => {
       const stored = prev ?? entry;
       const fields = quickEntryFields(values, keep);
       return { ...stored, ...fields, ...(stored.source !== 'quick' && keptFood(stored, fields)), ...place };
     });
+    return change;
   });
 }
 

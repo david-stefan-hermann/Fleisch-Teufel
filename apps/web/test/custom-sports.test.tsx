@@ -280,7 +280,7 @@ describe('what is logged stays logged', () => {
   };
   const apply = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' }));
-    await waitFor(() => expect(toasts.success).toEqual(['Änderungen übernommen']));
+    await waitFor(() => expect(toasts.undo.at(-1)?.[0]).toMatch(/^„.+“ geändert$/));
   };
 
   for (const [what, run] of Object.entries(change)) {
@@ -324,7 +324,7 @@ describe('what is logged stays logged', () => {
       const draft = draftFromTrainingEntries([entry]);
       expect(
         await saveTrainingGroupDraft(db, { ...draft, items: [{ ...draft.items[0]!, minutes: 60 }] }),
-      ).toBe(true);
+      ).toBeTruthy();
       expect(await db.exerciseEntries.get(entryId)).toMatchObject({
         name: 'Paddeln',
         met: 6,

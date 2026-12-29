@@ -15,7 +15,7 @@ import {
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { FooterRow } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -26,6 +26,7 @@ import { Field } from '@/components/Field';
 import { DateField } from '@/components/DateField';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { SEX_OPTIONS } from '@/features/goals/goalPlan';
+import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { useCurrentWeight, useSettings, useToday } from '@/hooks/data';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
@@ -75,8 +76,8 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
   const valid = heightError === null && targetWeightError === null;
 
   async function save() {
-    await saveSettings(db, profileFields(s));
-    notify.success('Profil gespeichert');
+    const change = await changing(db, [db.settings], () => saveSettings(db, profileFields(s)));
+    notifyChanged(db, 'Profil', change);
   }
 
   return (

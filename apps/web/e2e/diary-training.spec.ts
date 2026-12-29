@@ -287,7 +287,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await expect(apply).toBeDisabled();
   await page.getByRole('textbox', { name: 'Dauer' }).fill('45');
   await apply.click();
-  await expect(page.getByText('Änderungen übernommen', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^„.+“ geändert$/)).toBeVisible();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(
     page.getByRole('button', { name: '2 Aktivitäten · 1 Std. 15 Min. von Gym-Besuch' }),
@@ -624,7 +624,7 @@ test('der Papierkorb nimmt eine Aktivität aus dem Eintrag, Rückgängig holt si
   await expect(pageTitle(page, 'Zirkel')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Laufen.*Min./ })).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
-  await expect(page.getByText('Änderungen übernommen', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^„.+“ geändert$/)).toBeVisible();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(page.getByRole('button', { name: '3 Aktivitäten · 1 Std. 30 Min. von Zirkel' })).toBeVisible();
 });
@@ -860,7 +860,7 @@ test('back means the page before: the diary keeps its place, shows the new entry
   await expect(page).toHaveURL(/quick-add/);
   await page.getByLabel('Kalorien').fill('120');
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
-  await expect(page.getByText('Änderungen übernommen')).toBeVisible();
+  await expect(page.getByText(/^„.+“ geändert$/)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect.poll(scrollY).toBeGreaterThan(y2 - 3);
   await page.goBack();
@@ -950,7 +950,7 @@ test('a diary group: the row opens its editor, the chevron expands, the saved me
   await discard.getByRole('button', { name: 'Weiter bearbeiten' }).click();
 
   await apply.click();
-  await expect(page.getByText('Änderungen übernommen')).toBeVisible();
+  await expect(page.getByText(/^„.+“ geändert$/)).toBeVisible();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   const renamed = lunch.getByRole('link', { name: 'Große Bowl', exact: true });
   await expect(renamed).toBeVisible();

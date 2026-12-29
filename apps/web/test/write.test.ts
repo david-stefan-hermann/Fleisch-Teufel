@@ -1294,10 +1294,10 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
   it('a name typed back to the saved meal name follows the meal again', async () => {
     const { d, entries, groupId } = await setup();
     const draft = draftFromEntries(entries, 'Bowl');
-    expect(await saveGroupDraft(d, { ...draft, name: 'Große Bowl' })).toBe(true);
+    expect(await saveGroupDraft(d, { ...draft, name: 'Große Bowl' })).toBeTruthy();
     let live = await groupEntries(d, groupId, '2026-10-09');
     expect(live.every((e) => e.groupName === 'Große Bowl')).toBe(true);
-    expect(await saveGroupDraft(d, { ...draftFromEntries(live, 'Große Bowl'), name: 'Bowl' })).toBe(true);
+    expect(await saveGroupDraft(d, { ...draftFromEntries(live, 'Große Bowl'), name: 'Bowl' })).toBeTruthy();
     live = await groupEntries(d, groupId, '2026-10-09');
     expect(live.every((e) => e.groupName === null)).toBe(true);
   });
@@ -1342,7 +1342,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     await deleteRecord(d, 'foodEntries', entries[1]!.id);
     const now = await groupEntries(d, groupId, '2026-10-09');
     expect(isGroupDraftStale((await readGroupDraft(d, groupId))!, now)).toBe(true);
-    expect(await saveGroupDraft(d, (await readGroupDraft(d, groupId))!)).toBe(true);
+    expect(await saveGroupDraft(d, (await readGroupDraft(d, groupId))!)).toBeTruthy();
     const live = await groupEntries(d, groupId, '2026-10-09');
     expect(live.map((e) => e.name)).toEqual(['Reis']);
     expect((await d.foodEntries.get(entries[1]!.id))!.deleted).toBe(true);
@@ -1360,7 +1360,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     });
     // "Zutat hinzufügen" through the food search appends to the device draft.
     expect(await addItemToGroupDraft(d, groupId, '2026-10-09', food('Mais', 90))).toBe(true);
-    expect(await saveGroupDraft(d, (await readGroupDraft(d, groupId))!)).toBe(true);
+    expect(await saveGroupDraft(d, (await readGroupDraft(d, groupId))!)).toBeTruthy();
 
     const live = await groupEntries(d, groupId, '2026-10-09');
     expect(live.map((e) => [e.name, e.grams, e.nutrients.ENERCC, e.groupName])).toEqual([
@@ -1459,7 +1459,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     // Nothing is written before the save.
     expect((await groupEntries(d, groupId, '2026-10-09')).map((e) => e.name)).toEqual(['Reis', 'Huhn']);
 
-    expect(await saveGroupDraft(d, next.draft)).toBe(true);
+    expect(await saveGroupDraft(d, next.draft)).toBeTruthy();
     const live = await groupEntries(d, groupId, '2026-10-09');
     expect(
       live.map((e) => [e.name, e.foodId, e.source, e.grams, e.nutrients.ENERCC, e.aiAnalysisId]),
@@ -1485,7 +1485,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     // Also a new ingredient gets all photos.
     const draft = draftFromEntries(entries, 'Bowl');
     draft.items.push({ ...food('Mais', 90), entryId: null });
-    expect(await saveGroupDraft(d, draft)).toBe(true);
+    expect(await saveGroupDraft(d, draft)).toBeTruthy();
     const live = await groupEntries(d, groupId, '2026-10-09');
     expect(live).toHaveLength(3);
     const ids = live[0]!.photoIds!;
@@ -1503,7 +1503,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     await addDraftPhotos(d, groupDraftPhotosKey(groupId), [jpeg]);
     const draft = { ...draftFromEntries(entries, 'Bowl'), removedPhotoIds: ['p1'] };
     expect(isGroupDirty(draft, entries, 'Bowl')).toBe(true);
-    expect(await saveGroupDraft(d, draft)).toBe(true);
+    expect(await saveGroupDraft(d, draft)).toBeTruthy();
     const live = await groupEntries(d, groupId, '2026-10-09');
     const ids = live[0]!.photoIds!;
     expect(ids).toHaveLength(1);
@@ -1512,7 +1512,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
 
     // The last photo removed: the entries keep an empty list (no photo for good, `groupPicture`).
     const again = { ...draftFromEntries(live, 'Bowl'), removedPhotoIds: ids };
-    expect(await saveGroupDraft(d, again)).toBe(true);
+    expect(await saveGroupDraft(d, again)).toBeTruthy();
     for (const e of await groupEntries(d, groupId, '2026-10-09'))
       expect(e).toMatchObject({ photoId: null, photoIds: [] });
   });
@@ -1520,7 +1520,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
   it('leaves the photos of the entries alone without added ones, and drops added ones with the draft', async () => {
     const { d, entries, groupId } = await setup();
     const draft = draftFromEntries(entries, 'Bowl');
-    expect(await saveGroupDraft(d, { ...draft, name: 'Große Bowl' })).toBe(true);
+    expect(await saveGroupDraft(d, { ...draft, name: 'Große Bowl' })).toBeTruthy();
     expect((await groupEntries(d, groupId, '2026-10-09'))[0]).toMatchObject({
       photoId: 'p1',
       photoIds: ['p1'],
@@ -1537,7 +1537,7 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     const draft = draftFromEntries(entries, 'Bowl');
     await expect(saveGroupDraft(d, { ...draft, items: [] })).rejects.toThrow();
     for (const e of entries) await deleteRecord(d, 'foodEntries', e.id);
-    expect(await saveGroupDraft(d, draft)).toBe(false);
+    expect(await saveGroupDraft(d, draft)).toBeNull();
     expect(await addItemToGroupDraft(d, groupId, '2026-10-09', food('Mais', 90))).toBe(false);
   });
 });
@@ -2028,7 +2028,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
 
   it('a photo taken over by the entry first reaches the meal later, a newer one of the meal stays', async () => {
     const { d, groupId, draft } = await bowlWithNewPhoto(1);
-    expect(await saveGroupDraft(d, draft)).toBe(true);
+    expect(await saveGroupDraft(d, draft)).toBeTruthy();
     expect((await d.meals.get('m1'))!.photoId).toBe('p1');
     const entries = await groupEntries(d, groupId, DATE);
     const added = entries[0]!.photoIds!.at(-1)!;

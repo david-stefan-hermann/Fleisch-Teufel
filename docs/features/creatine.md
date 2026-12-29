@@ -15,6 +15,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   without sign and the page gives it the direction of the phase kind (`waterDir` in `features/more/creatine.ts`).
 - Written only through `putWaterPhase` / `removeWaterPhase` (`db/waterPhases.ts`: read the list in the transaction,
   sorted, empty = null).
+- A changed phase says "Kreatin-Phase geändert" with undo. `putWaterPhase` returns the phases it wrote over,
+  `undoWaterPhase` puts exactly these back in the list as it is then: other phases stay, and a phase changed since stays
+  too ("Kreatin-Phase inzwischen neu geändert").
 
 ## Shared logic (`waterPhases.ts`)
 

@@ -1,8 +1,9 @@
-import { get, N, type FoodEntry } from '@ft/shared';
+import { get, N, quickEntryTitle, type FoodEntry } from '@ft/shared';
 import { Navigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { NotFoundPage } from '@/components/NotFoundPage';
@@ -75,13 +76,10 @@ function QuickEntryEditor({ entry }: { entry: FoodEntry }) {
   const pickMove = (pick: MealPick) =>
     setMove(pick.dm === entryMeal.dm && pick.meal === entryMeal.meal ? null : pick);
   async function save() {
-    await saveQuickEntry(
-      db,
-      entry,
-      quickEntryValues(state, entry.meal),
-      move && { date: entry.date, ...move },
-    );
-    notify.success('Änderungen übernommen');
+    const values = quickEntryValues(state, entry.meal);
+    const change = await saveQuickEntry(db, entry, values, move && { date: entry.date, ...move });
+    const text = values.text.trim();
+    notifyChanged(db, `„${text ? quickEntryTitle(text) : entry.name}“`, change);
   }
   const { leave, discard } = useEntryForm({
     dirty,

@@ -151,7 +151,11 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await page.getByRole('button', { name: /^Ladephase vom .* löschen$/ }).click();
   await expect(page.getByText('Ladephase gelöscht')).toBeVisible();
   await expect(page.getByText('Noch keine Phasen')).toBeVisible();
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'Ladephase gelöscht' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(row).toContainText('Tag 3 von 5');
   await expect(row).toContainText('geändert');
 

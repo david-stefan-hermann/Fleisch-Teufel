@@ -71,7 +71,9 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   for `LISTEN_MS`, 3 s). A reply without operations shows in the bubble. Nothing done: toast "Nicht verstanden".
 - `execute.ts` `applyOps` applies the operations in one Dexie transaction, nutrients only from the searched foods; an
   estimate becomes a quick entry "… (N g, geschätzt)". Undo steps are serializable on the turn (`UndoStep`,
-  `db/undo.ts`). The result text names a day that is not today (`dayLabel`).
+  `db/undo.ts`): one step per operation with every record it wrote (`trackChange`), taken back by `undoChange`. An operation
+  whose records changed since stays and the toast says "Eintrag inzwischen neu geändert"; the others go back. When nothing
+  could go back, the turn does not count as undone. The result text names a day that is not today (`dayLabel`).
 - `open_camera`: its hint is only what this utterance says about the food (empty otherwise, never from earlier ones).
   `openCamera` puts the heard hint into `sessionStorage` (`hint.ts`) and `PreviewStep` starts with it. `replaces` (tool
   `replaceEntryIds`: photos that correct an entry already logged) travels the same way onto `AiQueueItem.replaces`,
