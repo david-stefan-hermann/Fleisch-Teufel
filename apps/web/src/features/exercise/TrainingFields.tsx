@@ -96,6 +96,8 @@ interface CustomTypeProps {
   sport?: CustomExerciseType | null;
   /** The name a new one starts with. */
   defaultName?: string;
+  /** The MET value a new one starts with. */
+  defaultMet?: number;
   /** A new sport was saved. */
   onCreated?: (id: string, name: string) => void;
   /** The sport was deleted by the red trash in the head (with undo). */
@@ -121,6 +123,7 @@ export function CustomTypeDialog({
 function CustomTypeForm({
   sport,
   defaultName = '',
+  defaultMet = 6,
   onCreated,
   onDeleted,
   onClose,
@@ -129,7 +132,7 @@ function CustomTypeForm({
   // As it was when the dialog opened: only what differs from it is written (`updateSport`).
   const [opened] = useState(sport ?? null);
   const [name, setName] = useState(opened?.name ?? defaultName);
-  const [met, setMet] = useState<number | null>(opened?.met ?? 6);
+  const [met, setMet] = useState<number | null>(opened?.met ?? defaultMet);
   const { run, busy, active } = useSubmitting();
   const metValid = met !== null && met >= MIN_MET && met <= MAX_MET;
   const typed = name.trim();

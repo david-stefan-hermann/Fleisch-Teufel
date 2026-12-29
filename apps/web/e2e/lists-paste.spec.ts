@@ -6,11 +6,11 @@ import { swipe, toastsSoFar, type PathStep } from './swipe';
 import { openSeeded } from './openSeeded';
 
 /**
- * Duplicating own things on the three lists under "Mehr" (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
+ * Duplicating own things on the lists under "Mehr" (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
  * A): copy a row (a short swipe right with real touch in Chromium; WebKit gets no touch moves from
  * Playwright, so there the row's keyboard button copies), tap the paste item of the list head's ⋯, the "new"
  * editor opens with the same name, change the name, "Speichern": both exist. The same run for Meals,
- * Eigene Lebensmittel and Trainings.
+ * Eigene Lebensmittel and Trainings; Eigene Sportarten has its dialog instead of an editor page.
  */
 
 const COPY: PathStep[] = [{ dx: 70, speed: 600 }];
@@ -196,4 +196,30 @@ test('copy, paste, rename and save on Meals, Eigene Lebensmittel and Trainings',
     const list = page.getByRole('list', { name: c.list });
     await expect.poll(() => rowNames(list).then((n) => n.sort())).toEqual([c.name, `${c.name} 2`].sort());
   }
+});
+
+test('copy, paste, rename and save on Eigene Sportarten, in its dialog', async ({ page, browserName }) => {
+  await register(page);
+  // Any seeded list opens the app past the onboarding.
+  await seed(page);
+  await openSeeded(page, '/meals', rowOf(page, 'Pasta-Teller'));
+  await page.goto('/custom-sports');
+  const dialog = page.getByRole('dialog', { name: 'Eigene Sportart' });
+  await page.getByRole('button', { name: 'Neue Sportart' }).tap();
+  await dialog.getByLabel('Name').fill('Paddeln');
+  await dialog.getByLabel('MET-Wert').fill('6,5');
+  await dialog.getByRole('button', { name: 'Speichern' }).tap();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(() => pageMenuItems(page)).toEqual([]);
+  await copyRow(page, browserName, 'Paddeln');
+  await expect.poll(() => pageMenuItems(page)).toEqual(['„Paddeln“ als neue Sportart einfügen']);
+  await pickFromPage(page, '„Paddeln“ als neue Sportart einfügen', { how: 'tap' });
+  await expect(dialog.getByLabel('Name')).toHaveValue('Paddeln');
+  await expect(dialog.getByLabel('MET-Wert')).toHaveValue('6,5');
+  await dialog.getByLabel('Name').fill('Paddeln 2');
+  await dialog.getByRole('button', { name: 'Speichern' }).tap();
+  await expect
+    .poll(() => rowNames(page.getByRole('list', { name: 'Eigene Sportarten' })))
+    .toEqual(['Paddeln', 'Paddeln 2']);
 });

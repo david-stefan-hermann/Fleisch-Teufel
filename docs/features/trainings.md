@@ -58,8 +58,12 @@ in [`steps.md`](steps.md).
 - An own sport is a record of `exerciseTypes` (name, MET value). The list is the twin of `/custom-foods`
   (`test/saved-lists-twin.test.tsx`, `test/custom-sports.test.tsx`): Mehr → "Eigene Sportarten", pinned first then by
   name (the order settles when the page opens), the MET value at the end of the row; a swipe left deletes with undo,
-  a swipe right copies (30 min, "Mittel") and pins. No paste item in the head: a copied training holds no sport to
-  duplicate.
+  a swipe right copies (30 min, "Mittel") and pins.
+- Duplicating (`ListPasteMenu`, as on `/trainings`): while the clipboard holds one copied sport or activity
+  (`sportPaste`: an own sport with its name and MET value of now, a built-in one with the MET value of the copied
+  intensity; never a saved training, a package or a deleted own sport), the head shows a ⋯ "Aktionen für Eigene
+  Sportarten" with „„<Name>“ als neue Sportart einfügen“. It opens `CustomTypeDialog` for a new sport with both
+  values; nothing is stored until "Speichern".
 - A tap opens `CustomTypeDialog` (`TrainingFields.tsx`), the one dialog for a new sport and a stored one: a stored one
   has the red trash in its head and "Speichern" only with a valid change. It writes only the changed fields
   (`updateSport`, `db/sports.ts`); a sport deleted on another device meanwhile is not revived („Die Sportart gibt es
