@@ -213,7 +213,9 @@ ms from 44 px on makes the pin available (a 16 px edge in `primary`), pulled `PI
 `2026-12-anpinnen-wischen-suche.md`, "Release outcomes"). Swipe or scroll: decided once after `SLOP_PX` 8 px of
 finger distance, horizontal when `abs(dx) > abs(dy) * AXIS_BIAS` (0.8) and the row can move that way, then claimed
 for good (touch events, a non-passive `touchmove` prevents every move from the lock on; the mouse through pointer
-events). Nothing renders while the finger is down (refs, one frame writes transforms only). Keyboard and screen
+events). The left screen edge is the system's: a finger that begins within `BACK_EDGE_PX` 24 px of it (screen, not row)
+never moves, copies or pins a row and is never prevented, so iOS can take it as "back"; tap and vertical scroll work
+there as everywhere. No own back gesture. Nothing renders while the finger is down (refs, one frame writes transforms only). Keyboard and screen
 readers: visually hidden buttons „„…“ kopieren“ and the pin's label after the row, a focus shows the pose. `onPage`
 see-through at rest, `bg-background` while moved; `disabled` during a diary drag or a selection. Every row that
 stands for food or training has copy and pin; the exceptions (steps row, pending analysis, bolus row: left only;

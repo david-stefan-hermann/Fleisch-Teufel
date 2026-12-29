@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { getPinMark } from './fixtures/pin-mark';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HOLD_MS } from '@/components/swipe';
+import { BACK_EDGE_PX, HOLD_MS } from '@/components/swipe';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 
@@ -353,5 +353,52 @@ describe('ItemRow with the swipe', () => {
     expect(copied).toBe(1);
     expect(screen.getByRole('button', { name: '„Lachs“ nicht mehr anpinnen' })).toBeTruthy();
     expect(document.querySelector('button[aria-label="„Lachs“ weglassen"]')).toBeTruthy();
+  });
+});
+
+/** iOS takes a swipe from the left screen edge as "back": a finger that begins there is not the row's. */
+describe('SwipeRow at the left screen edge', () => {
+  it('a swipe that begins in the edge zone is neither claimed nor moves, copies or pins', () => {
+    const { calls, content } = setup();
+    const f = finger(content, BACK_EDGE_PX - 1);
+    expect(f.to(BACK_EDGE_PX + 29)).toBe(true); // not prevented
+    f.slide(200);
+    f.rest(HOLD_MS + 60);
+    f.slide(280);
+    expect(content.style.transform).toBe('translate3d(0px,0,0)');
+    expect(content.parentElement!.dataset.swipe).toBe('idle');
+    f.up();
+    expect(calls).toMatchObject({ copied: 0, pinned: 0 });
+  });
+
+  it('from the edge of the zone on the row swipes as everywhere', () => {
+    const { calls, content } = setup();
+    const f = finger(content, BACK_EDGE_PX);
+    f.slide(BACK_EDGE_PX + 60);
+    f.up();
+    expect(calls.copied).toBe(1);
+  });
+
+  it('a tap in the edge zone opens the row, also after a swipe that swallowed no click', () => {
+    const { calls, content, row } = setup();
+    const f = finger(content);
+    f.slide(150);
+    f.up();
+    finger(content, 10).up();
+    fireEvent.click(row);
+    expect(calls.opened).toBe(1);
+  });
+
+  it('a tap in the edge zone on an open row closes it instead of opening', () => {
+    const { calls, content, row } = setup();
+    const f = finger(content, 200);
+    f.slide(120);
+    f.up();
+    const del = screen.getByRole('button', { name: '„Kaffee“ löschen' });
+    const g = finger(content, 10);
+    g.up();
+    fireEvent.click(row);
+    expect(calls.opened).toBe(0);
+    expect(del.tabIndex).toBe(-1);
   });
 });

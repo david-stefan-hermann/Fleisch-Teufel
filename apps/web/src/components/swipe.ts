@@ -8,6 +8,8 @@
  * `ACTION_WIDTH` and waits for a tap.
  */
 
+/** A finger that begins this close to the left screen edge is not the row's: iOS takes it as "back". */
+export const BACK_EDGE_PX = 24;
 /** Finger distance (`Math.hypot`) after which the direction is decided, once per gesture. */
 export const SLOP_PX = 8;
 /** Horizontal when `|dx| > |dy| * AXIS_BIAS` (0.8: up to 51.3° from the horizontal). */

@@ -178,3 +178,43 @@ test.describe('training lists copy and pin by swiping', () => {
     expect(await outcome(page, cdp, part, PIN)).toEqual(['„Yoga“ nicht mehr angepinnt']);
   });
 });
+
+test.describe('the left screen edge belongs to the system', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright sends touch moves to Chromium only');
+
+  test('a swipe from x = 10 copies nothing, from x = 40 it copies; tap and scroll stay', async ({ page }) => {
+    await register(page);
+    const cdp = await page.context().newCDPSession(page);
+    await page.goto('/add?meal=0');
+    await page.getByLabel('Lebensmittel suchen').fill('hafer');
+    const main = page.locator('main');
+    const hit = main.locator('li a [data-row-title] .marquee-track > span').first();
+    await expect(hit).toBeVisible();
+    const name = (await hit.textContent())!;
+    const row = rowOf(main, name);
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await row.boundingBox())!;
+    expect(box.x).toBeLessThanOrEqual(10);
+    /** One swipe of 120 px from the screen position `x`. */
+    const from = async (x: number) => {
+      const before = (await toastsSoFar(page)).length;
+      const { offset } = await swipe(page, cdp, row, [{ dx: 120 }], { startX: x - box.x });
+      await page.waitForTimeout(150);
+      return { offset, toasts: (await toastsSoFar(page)).slice(before) };
+    };
+    expect(await from(10)).toEqual({ offset: 0, toasts: [] });
+    expect((await from(40)).toasts).toEqual([`„${name}“ kopiert`]);
+
+    // Up and down from the edge the list scrolls.
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const { scrolled } = await swipe(page, cdp, row, [{ dx: 0, dy: -150 }], { startX: 10 - box.x });
+    expect(scrolled).toBeGreaterThan(80);
+
+    // A tap in the zone opens the row's page.
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const at = (await row.boundingBox())!;
+    const url = page.url();
+    await page.touchscreen.tap(10, at.y + at.height / 2);
+    await expect(page).not.toHaveURL(url);
+  });
+});
