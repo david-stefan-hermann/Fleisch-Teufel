@@ -7,7 +7,8 @@ import { saveTraining } from '@/db/entries';
 import { patchRecord, saveRecord } from '@/db/write';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
-import { MealLogView } from '@/features/meals/MealLogView';
+import { MealAddView } from '@/features/meals/MealAddView';
+import { MealLogEditor } from '@/features/meals/MealLogEditor';
 import { IconEdit, IconPinned } from '@/components/icons';
 import {
   anatomy,
@@ -31,6 +32,11 @@ import {
  *   changed values of the kept parts stay, the removal toasts close and one undo toast says it;
  *   "Rückgängig" leaves them out again. No footnote „Ohne …“.
  * - The footer reads exactly "Eintragen" on both, also while disabled; a meal of 0 kcal with parts logs.
+ *
+ * For now the two differ, on purpose: "Meal eintragen" is the meal editor in its second mode (`MealLogEditor`:
+ * the name is renamed by a tap, ingredient cards with the red trash, "Zutat hinzufügen"), "Training eintragen"
+ * still its own page (a plain title, a list of rows with the X). `DIFFERS` names it; it goes when the training
+ * editor gets the same mode. What only the meal has by then is in `meal-log-editor.test.tsx`.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -53,6 +59,8 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: () => ({}),
   useBlocker: () => ({ status: 'idle' }),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
 const toasts = vi.hoisted(() => ({
@@ -116,21 +124,29 @@ const footer = () => document.querySelector<HTMLButtonElement>('[data-page-foote
 const card = (title: string) =>
   // The training card's title carries its duration behind the name.
   screen.getByRole('heading', { name: new RegExp(`^${title}`) }).closest('section')!;
-/** The controls of a card's head action box. */
+/** The controls of a card's head action box; ingredient cards have no common head. */
 const cardHead = (title: string) =>
-  [...(card(title).querySelector('[data-section-action]')?.querySelectorAll('button') ?? [])].map((b) =>
-    b.getAttribute('aria-label'),
-  );
+  title === DIFFERS.meal.card
+    ? []
+    : [...(card(title).querySelector('[data-section-action]')?.querySelectorAll('button') ?? [])].map((b) =>
+        b.getAttribute('aria-label'),
+      );
 /**
  * The names of the parts in the card, in order (the X names them). By the label itself: a role query works out
  * the name of every button of the card, and these tests ask for the parts again and again.
  */
 const parts = (title: string) =>
-  [...card(title).querySelectorAll('button[aria-label$="“ weglassen"]')].map((b) =>
-    b.getAttribute('aria-label')!.replace(/^„(.*)“ weglassen$/, '$1'),
-  );
+  title === DIFFERS.meal.card
+    ? [...screen.getByRole('main').querySelectorAll('button[aria-label$=" entfernen"]')].map((b) =>
+        b.getAttribute('aria-label')!.replace(/ entfernen$/, ''),
+      )
+    : [...card(title).querySelectorAll('button[aria-label$="“ weglassen"]')].map((b) =>
+        b.getAttribute('aria-label')!.replace(/^„(.*)“ weglassen$/, '$1'),
+      );
 const leaveOut = (name: string) =>
-  fireEvent.click(screen.getByRole('button', { name: `„${name}“ weglassen` }));
+  fireEvent.click(
+    screen.getByRole('button', { name: new RegExp(`^(„${name}“ weglassen|${name} entfernen)$`) }),
+  );
 
 /** The words of the page's ⋯ items with the card head: restore lives in the ⋯, never in the card. */
 const head = async (title: string) => {
@@ -143,13 +159,19 @@ const restore = async () => fireEvent.click(await headItem('Wiederherstellen'));
 const MENU = ['Bearbeiten', 'Anpinnen'];
 const WITH_RESTORE = ['Wiederherstellen', ...MENU];
 
+/** The passing difference of the two pages (see the head of this file). */
+const DIFFERS = {
+  meal: { card: 'Zutaten', title: 'NameTitle' },
+  training: { card: 'Aktivitäten', title: 'RecordTitle' },
+};
+
 const VIEWS = {
   meal: {
-    card: 'Zutaten',
+    card: DIFFERS.meal.card,
     toast: 'Zutaten wiederhergestellt',
     names: ['Ei', 'Speck', 'Brot'],
     render: async () =>
-      render(<MealLogView meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />),
+      render(<MealLogEditor meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />),
     /** Sets the total amount to 150 % (a quick factor). */
     change: () =>
       fireEvent.click(
@@ -158,7 +180,7 @@ const VIEWS = {
     changed: () => (document.getElementById('meal-scale')?.textContent ?? '').startsWith('150'),
   },
   training: {
-    card: 'Aktivitäten',
+    card: DIFFERS.training.card,
     toast: 'Aktivitäten wiederhergestellt',
     names: ['Krafttraining', 'Laufen / Joggen', 'Dehnen / Mobility'],
     render: async () =>
@@ -207,23 +229,30 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
         kind === 'meal'
           ? (await sessionDb.meals.get(ids.meal))!.name
           : (await sessionDb.exerciseTemplates.get(ids.training))!.name;
-      const title = await screen.findByRole('heading', { level: 2, name });
+      const title = await screen.findByRole('heading', {
+        level: 2,
+        name: new RegExp(`^${name}(, Name ändern)?$`),
+      });
       const main = screen.getByRole('main');
       seen.push({
         head: within(header).getByRole('heading', { level: 1 }).textContent!,
-        title: title.closest('[data-record-title]') ? 'RecordTitle' : 'other',
+        title: !title.closest('[data-record-title]')
+          ? 'other'
+          : within(title).queryByRole('button')
+            ? 'NameTitle'
+            : 'RecordTitle',
         first: main.firstElementChild === title.closest('[data-record-title]'),
       });
       view.unmount();
     }
     expect(seen).toEqual([
-      { head: 'Eintragen', title: 'RecordTitle', first: true },
-      { head: 'Eintragen', title: 'RecordTitle', first: true },
+      { head: 'Eintragen', title: DIFFERS.meal.title, first: true },
+      { head: 'Eintragen', title: DIFFERS.training.title, first: true },
     ]);
   });
 
-  it.each(KINDS)('the parts of the %s view are a library list named after their card', async (kind) => {
-    const v = VIEWS[kind];
+  it('the activities are a library list named after their card (the ingredients are cards of the editor)', async () => {
+    const v = VIEWS.training;
     await v.render();
     const list = await screen.findByRole('list', { name: v.card });
     expect(within(list).getAllByRole('listitem')).toHaveLength(v.names.length);
@@ -231,7 +260,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
 
   it('adding to a meal (`into`): no picker and no "Bearbeiten", the pin stays', async () => {
     render(
-      <MealLogView
+      <MealAddView
         meal={(await sessionDb.meals.get(ids.meal))!}
         date={DAY}
         mealIndex={0}
@@ -326,7 +355,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
 
   it('a meal of 0 kcal with parts logs', async () => {
     const meal = await saveMeal([item('Wasser', 0)]);
-    render(<MealLogView meal={(await sessionDb.meals.get(meal))!} date={DAY} mealIndex={0} />);
+    render(<MealLogEditor meal={(await sessionDb.meals.get(meal))!} date={DAY} mealIndex={0} />);
     await waitFor(() => expect(parts('Zutaten')).toEqual(['Wasser']));
     expect(footer().textContent).toBe('Eintragen');
     expect(footer().disabled).toBe(false);
@@ -361,7 +390,7 @@ describe('"Meal eintragen" and "Training eintragen": one head, one restore, one 
   it('a change on another device: taken over while untouched, after a change the banner asks', async () => {
     function LiveMeal() {
       const meal = useLiveQuery(() => sessionDb.meals.get(ids.meal), []);
-      return meal ? <MealLogView meal={meal} date={DAY} mealIndex={0} /> : null;
+      return meal ? <MealLogEditor meal={meal} date={DAY} mealIndex={0} /> : null;
     }
     function LiveTraining() {
       const t = useLiveQuery(() => sessionDb.exerciseTemplates.get(ids.training), []);

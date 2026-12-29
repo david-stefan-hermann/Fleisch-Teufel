@@ -279,7 +279,7 @@ export function changesAmount({ from, to }: AmountChange): boolean {
  * takes or adds the same share of water. Kept as it is, a meal of half the ingredients would weigh as much as
  * before and count half per 100 g cooked.
  */
-function cookedGramsFor(meal: Pick<Meal, 'items' | 'cookedGrams'>, items: Amounts): number | null {
+export function cookedGramsFor(meal: Pick<Meal, 'items' | 'cookedGrams'>, items: Amounts): number | null {
   if (!meal.cookedGrams) return meal.cookedGrams ?? null;
   const { from, to } = amountChange(items, meal.items);
   if (from <= 0 || to <= 0 || from === to) return meal.cookedGrams;

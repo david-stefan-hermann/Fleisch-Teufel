@@ -61,6 +61,18 @@ vi.mock('@/app/session', () => ({
   useFeatures: () => ({ bolus: false }),
   useSession: () => ({ db: sessionDb, sync: null }),
 }));
+// The days whose trainings a card has read. The training card reads yesterday's after it shows, so its
+// "Wie gestern eintragen" comes later than the card, and no item at all says whether it was read.
+const answered = vi.hoisted(() => new Set<string>());
+vi.mock('@/hooks/data', async (orig) => {
+  const real = await orig<typeof import('@/hooks/data')>();
+  const useDayExercises = (date: ISODate) => {
+    const result = real.useDayExercises(date);
+    if (result) answered.add(date);
+    return result;
+  };
+  return { ...real, useDayExercises };
+});
 vi.mock('@/lib/steps', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/steps')>()),
   useStepsRefreshAvailable: () => false,
@@ -172,8 +184,9 @@ async function renderAt(path: string) {
     routeTree: root.addChildren([authed.addChildren([diary, mealPage])]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
+  answered.clear();
   render(<RouterProvider router={router} />);
-  if (path === '/') await screen.findByTestId('training', {}, { timeout: 5000 });
+  if (path === '/') await waitFor(() => expect(answered).toContain(YESTERDAY));
   return router;
 }
 
@@ -450,6 +463,8 @@ describe('one ⋯ for the diary heads', () => {
     toasts.undo[1]![1]();
     await waitFor(async () => expect(await liveFood()).toHaveLength(1));
     await waitFor(async () => expect(await liveTrainings()).toHaveLength(3));
+    // "Alle Trainings löschen" takes what the card shows: its single training and its package again.
+    await waitFor(() => expect(trainingCard().querySelectorAll('[data-row]')).toHaveLength(2));
     toasts.undo.length = 0;
 
     fireEvent.click(within(await openMenu(mealCard(), MEAL_MENU)).getByText('Mahlzeit löschen'));

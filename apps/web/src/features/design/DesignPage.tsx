@@ -743,7 +743,16 @@ export function DesignPage() {
     notify.undo(`„${r}“ entfernt`, () => setRows(before));
   };
   const [dialog, setDialog] = useState<
-    'form' | 'confirm' | 'record' | 'name' | 'nameRefused' | 'reanalyze' | 'discard' | 'discardInvalid' | null
+    | 'form'
+    | 'confirm'
+    | 'record'
+    | 'name'
+    | 'nameRefused'
+    | 'reanalyze'
+    | 'discard'
+    | 'discardInvalid'
+    | 'discardLog'
+    | null
   >(null);
   const [redoHint, setRedoHint] = useState('');
   const [compact, setCompact] = useState<number | null>(12.5);
@@ -2816,7 +2825,7 @@ export function DesignPage() {
           </StatGrid>
         </Piece>
         <Piece name='Stat size="lg" align="start"' use="die eine große Zahl einer Seite (Bedarf)">
-          <StatGrid columns={2}>
+          <StatGrid columns={2} className="grid-cols-[auto_auto] justify-between">
             <Stat
               size="lg"
               align="start"
@@ -2824,7 +2833,7 @@ export function DesignPage() {
               value={
                 <>
                   {fmt0(2380)}
-                  <span className="text-stat font-semibold text-muted-foreground"> ± 60</span>
+                  <span className="text-stat font-semibold text-muted-foreground">{' ±\u00a060'}</span>
                 </>
               }
               unit="kcal"
@@ -3349,7 +3358,7 @@ export function DesignPage() {
           </Button>
         </Piece>
         <Piece
-          name="DiscardDialog canSave"
+          name="DiscardDialog canSave logging"
           use="ungespeicherte Änderungen beim Verlassen; mit einem abgelehnten Wert ohne Speichern"
         >
           <div className="flex flex-wrap gap-2">
@@ -3358,6 +3367,9 @@ export function DesignPage() {
             </Button>
             <Button variant="outline" onClick={() => setDialog('discardInvalid')}>
               Mit Fehler verlassen
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('discardLog')}>
+              Eintragen verlassen
             </Button>
           </div>
         </Piece>
@@ -3554,6 +3566,14 @@ export function DesignPage() {
         open={dialog === 'discardInvalid'}
         name="Bowl"
         canSave={false}
+        onKeepEditing={() => setDialog(null)}
+        onDiscard={() => setDialog(null)}
+        onSave={() => setDialog(null)}
+      />
+      <DiscardDialog
+        open={dialog === 'discardLog'}
+        name="Bowl"
+        logging
         onKeepEditing={() => setDialog(null)}
         onDiscard={() => setDialog(null)}
         onSave={() => setDialog(null)}

@@ -1,17 +1,14 @@
-import { DraftPhoto } from '@/components/DraftPhoto';
 import {
   uuidv7,
   mealPer100,
   mealRawGrams,
   N,
   get,
-  sumNutrients,
   targetsForDate,
   type Meal,
   type MealItem,
 } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
-import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
@@ -21,7 +18,6 @@ import { NameDialog } from '@/components/NameDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NumberField } from '@/components/NumberField';
 import { Footnote } from '@/components/Footnote';
-import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
@@ -29,7 +25,8 @@ import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
 import { draftFromMeal, isDirty, mealDrafts, saveMealDraft, type MealDraft } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
-import { currentItems, currentMeals } from '@/db/currentFood';
+import { cookedGramsFor } from '@/db/groupDraft';
+import type { KeyedItem } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useToday } from '@/hooks/data';
@@ -37,34 +34,27 @@ import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
-import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useNameAsk } from '@/hooks/useNameAsk';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtGrams } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
-import { MealItemCard, scaleItems } from './IngredientCard';
+import { scaleItems } from './IngredientCard';
+import { isIngredientSearch, mealSource } from './mealEditorKind';
+import { MealParts } from './MealParts';
 
 /** The meal editor for the shared draft hooks. */
 const mealEditor: EditorKind<Meal, MealDraft> = {
+  ...mealSource,
   drafts: mealDrafts,
-  tables: (db) => [db.meals, db.customFoods, db.foodCache],
-  stored: async (db, id) => {
-    const meal = await db.meals.get(id);
-    return meal && (await currentMeals(db, [meal]))[0];
-  },
-  // The stored draft copied its foods when it was written: they come as they are now, like the meal's.
-  current: async (db, draft) => ({ ...draft, items: await currentItems(db, draft.items) }),
   start: draftFromMeal,
   isDirty,
-  version: (meal) => String(meal.updatedAt),
 };
-const isIngredientSearch = (pathname: string) => pathname === '/add';
 
 /**
- * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels,
- * total amount and nutrients. Nothing is logged here and nothing is written until "Speichern"; the
- * draft lives in `kv` (see `db/mealDraft.ts`) and leaving with changes asks first. The name is the
+ * Editor of a saved meal (Mehr → Meals): photo, name, ingredients with amount wheels, total amount and nutrients
+ * (`MealParts`, shared with "Meal eintragen", `MealLogEditor`). Nothing is logged here and nothing is written until
+ * "Speichern"; the draft lives in `kv` (see `db/mealDraft.ts`) and leaving with changes asks first. The name is the
  * page title (`NameTitle`: a tap renames the draft). A new meal ("Neues Meal", `isNew` draft, `meal` is a
  * placeholder) saves once it has an ingredient; "Speichern" without a name asks for it first.
  */
@@ -74,9 +64,6 @@ export function MealEditor({ meal, fromLog = false }: { meal: Meal; fromLog?: bo
   const { key, ...form } = editor;
   return <MealEditorForm key={key} {...form} fromLog={fromLog} />;
 }
-
-/** An ingredient in the form, with its React key (kept in the device draft, dropped on saving). */
-type KeyedItem = MealItem & { key?: string };
 
 function MealEditorForm({
   record: meal,
@@ -99,22 +86,37 @@ function MealEditorForm({
     }),
     meal,
   );
-  // "Gesamtmenge" scales the amounts of the last manual change (`scaleBase`), like the AI review.
+  // "Gesamtmenge" scales the amounts of the last manual change (`scaleBase`), like the AI review. The weight after
+  // cooking moves with them (`cookedGramsFor`), so the values per 100 g cooked stay right.
   const [scale, setScale] = useState(1);
-  const [scaleBase, setScaleBase] = useState<MealItem[]>(draft.items);
+  const [scaleBase, setScaleBase] = useState<{ items: MealItem[]; cookedGrams: number | null }>({
+    items: draft.items,
+    cookedGrams: draft.cookedGrams ?? null,
+  });
   const commitItems = (items: MealItem[]) => {
     commit({ items });
     setScale(1);
-    setScaleBase(items);
+    setScaleBase({ items, cookedGrams: draft.cookedGrams ?? null });
+  };
+  const commitScale = (factor: number) => {
+    const items = scaleItems(scaleBase.items, factor);
+    setScale(factor);
+    commit({ items, cookedGrams: cookedGramsFor(scaleBase, items) });
+  };
+  const commitCooked = (cookedGrams: number | null) => {
+    commit({ cookedGrams });
+    // Typed for the amounts shown; the base keeps the weight that fits its own.
+    setScaleBase({
+      ...scaleBase,
+      cookedGrams: cookedGramsFor({ items: draft.items, cookedGrams }, scaleBase.items),
+    });
   };
   // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
   const ingredients = useRemoveWithUndo<MealItem>(draft.items, commitItems);
-  // Each ingredient's head copies it and pins its food. The head pin pins the saved meal at once (a
-  // record of `pins`, never the draft, so "Verwerfen" keeps it), only once it is stored (plan G).
-  const pinIndex = usePinIndex();
-  const swipe = useRowSwipe(pinIndex);
+  // The head pin pins the saved meal at once (a record of `pins`, never the draft, so "Verwerfen" keeps it), only
+  // once it is stored (plan G).
   const isNew = draft.isNew === true;
-  const headPin = usePinAction(pinIndex)(isNew ? null : mealPin(meal));
+  const headPin = usePinAction(usePinIndex())(isNew ? null : mealPin(meal));
   const dirty = isDirty(draft, meal);
   // A meal needs an ingredient (the schema wants at least one), a new one also a name: "Speichern" asks
   // for it (`useNameAsk`), the leave dialog cannot. The last ingredient can be removed (a photo may wait in
@@ -127,7 +129,6 @@ function MealEditorForm({
   const nameAsk = useNameAsk('Meal speichern');
   const into = `meal:${meal.id}`;
   const name = draft.name.trim() || meal.name || 'Neues Meal';
-  const totals = sumNutrients(draft.items.map((i) => i.nutrients));
   const today = useToday();
   const targets = targetsForDate(goals ?? [], today);
   // Recipe mode: the raw sum of the ingredients, the weight after cooking, and the kcal per 100 g.
@@ -240,54 +241,29 @@ function MealEditorForm({
       />
 
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
-      <DraftPhoto
+      <MealParts
+        meal={meal}
         name={name}
-        draftKey={mealDrafts.key(meal.id)}
-        savedPhotoId={meal.photoId}
-        state={draft.photo}
-        pending={photo}
-        store={(p) => mealDrafts.setPhoto(db, meal.id, p)}
-        onChange={(photo) => commit({ photo })}
+        draft={draft}
+        drafts={mealDrafts}
+        slot={meal.id}
+        photo={photo}
+        onPhoto={(p) => commit({ photo: p })}
+        targets={targets}
+        onTurn={(change) => setDraft((d) => ({ ...d, items: change(d.items) }))}
+        onItems={commitItems}
+        onRemove={ingredients.remove}
+        onAdd={addIngredient}
+        amount={
+          <TotalAmount
+            id="meal-scale"
+            scale={scale}
+            baseGrams={mealRawGrams(scaleBase.items)}
+            label="Menge gesamt"
+            onCommit={commitScale}
+          />
+        }
       />
-      {draft.items.map((item: KeyedItem, i) => (
-        <MealItemCard
-          key={item.key ?? i}
-          item={item}
-          targets={targets}
-          onChange={(next) =>
-            setDraft((d) => ({
-              ...d,
-              items: d.items.map((it, j) => (j === i ? { ...next, key: item.key } : it)),
-            }))
-          }
-          onCommit={(next) =>
-            commitItems(draft.items.map((it, j) => (j === i ? { ...next, key: item.key } : it)))
-          }
-          onRemove={() => ingredients.remove(i, item.name)}
-          swipe={swipe.item(item)}
-        />
-      ))}
-      <DashedAddButton className="mb-4" onClick={addIngredient}>
-        Zutat hinzufügen
-      </DashedAddButton>
-      {/* The sums of the ingredients go with the last one (as the training editor's "Verbrauch"). */}
-      {hasItems && (
-        <Section>
-          <SectionBody>
-            <TotalAmount
-              id="meal-scale"
-              scale={scale}
-              baseGrams={mealRawGrams(scaleBase)}
-              label="Menge gesamt"
-              onCommit={(f) => {
-                setScale(f);
-                commit({ items: scaleItems(scaleBase, f) });
-              }}
-            />
-            <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
-          </SectionBody>
-        </Section>
-      )}
       <Section title="Rezept">
         <SectionBody>
           <NumberField
@@ -295,7 +271,7 @@ function MealEditorForm({
             unit="g"
             integer
             value={cooked}
-            onValueChange={(v) => commit({ cookedGrams: v && v > 0 ? Math.round(v) : null })}
+            onValueChange={(v) => commitCooked(v && v > 0 ? Math.round(v) : null)}
             hint={rawGrams > 0 ? `Zutaten roh ${fmtGrams(rawGrams)}` : undefined}
           />
           {per100 && (

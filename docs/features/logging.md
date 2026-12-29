@@ -112,12 +112,15 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 
 - `?into=meal:<id>` / `ai:<localId>` / `group:<groupId>` (its day is `date`) on `/add`, `/food/$foodId`, `/scan`,
   `/custom-food/$id` and `/meals/$mealId` adds to a saved meal, an AI review or a diary group draft instead of the
-  diary (`lib/into.ts`; return via `rememberIntoStart`/`returnFromInto`).
+  diary (`lib/into.ts`; return via `rememberIntoStart`/`returnFromInto`; what each target does with the ingredients:
+  `features/meals/addToTarget.ts`).
+- `?into=log:<mealId>:<visit>` adds to a saved meal while it is logged, for that entry only
+  ([`meals-and-foods.md`](meals-and-foods.md)); its day and diary meal stay in the URL (`date`, `meal`, `dm`).
 - With one of these targets `/add` also offers "Barcode scannen" (`/scan` with the same `into`), so "Zutat
   hinzufügen" of every such editor reaches the scanner; a shopping list has no such button.
-- On `/meals/$mealId`, `MealLogView` adds the saved meal's kept, scaled ingredients one by one via
-  `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft`; the meal being edited is not listed.
-- With a target `/food/$foodId` and "Meal eintragen" show no picker and no "Bearbeiten"; the item "Anpinnen" of
+- On `/meals/$mealId`, `MealAddView` adds the saved meal's kept, scaled ingredients one by one via
+  `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft` / `addItemsToMealLog`; the meal being edited or logged is not listed.
+- With a target `/food/$foodId` and `/meals/$mealId` show no picker and no "Bearbeiten"; the item "Anpinnen" of
   their ⋯ stays: it pins the food or the meal for the searches and adds nothing.
 - `into=training:<id>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
   router accepts them only on `/exercise` and `/sport`, the food search parses with `parseFoodInto`.

@@ -25,6 +25,20 @@ import { anatomy, closeMenu, openMenu, pickItem } from './headMenu';
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => db }));
+// The photo of the saved thing as the page last rendered it: the page shows nothing of it once the logged one
+// has photos of its own, so a test cannot wait for it on the screen.
+const page = vi.hoisted(() => ({ savedPhotoId: null as string | null | undefined }));
+vi.mock('dexie-react-hooks', async (orig) => {
+  const real = await orig<typeof import('dexie-react-hooks')>();
+  const useLiveQuery = (...args: Parameters<typeof real.useLiveQuery>) => {
+    const result: unknown = real.useLiveQuery(...args);
+    const data = result as Record<'meal' | 'template', { photoId: string | null } | null> | undefined;
+    const saved = data?.meal ?? data?.template;
+    if (saved) page.savedPhotoId = saved.photoId;
+    return result;
+  };
+  return { ...real, useLiveQuery };
+});
 vi.mock('@/components/SyncIndicator', () => ({ useSyncState: () => ({ status: 'idle' }) }));
 const DAY = '2026-12-20';
 const route = { groupId: '' };
@@ -194,13 +208,47 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const settle = () => act(async () => new Promise((r) => setTimeout(r, 60)));
 const footer = () => screen.getByRole('button', { name: 'Änderungen übernehmen' }) as HTMLButtonElement;
 const ADD = 'Foto aufnehmen oder wählen';
-const click = async (name: string) => {
-  fireEvent.click(await screen.findByRole('button', { name }));
-  await settle();
-};
+const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+
+/**
+ * Waits until the page shows this many photos, `neu` of them new. A photo is written to the device and read
+ * back before it shows, so every step that adds, removes or restores one ends here.
+ */
+async function shows(total: number, neu = 0) {
+  await waitFor(() => {
+    expect(screen.queryAllByRole('button', { name: /^Foto \d+ anzeigen$/ })).toHaveLength(total);
+    expect(screen.queryAllByText('Neu')).toHaveLength(neu);
+  });
+  // A stored picture is read from the device on its own.
+  if (total) await screen.findByRole('img', { name: 'Foto von Montag' });
+  else screen.getByRole('button', { name: ADD });
+}
+
+/** Adds one photo through the sheet; `total` and `neu` as they are with it. */
+async function add(total: number, neu: number) {
+  await click(ADD);
+  await click('Hinzufügen (1 Foto)');
+  await shows(total, neu);
+}
+
+/** The X of the n-th photo; `total` and `neu` as they are without it. */
+async function remove(n: number, total: number, neu = 0) {
+  await click(`Foto ${n} entfernen`);
+  await shows(total, neu);
+}
+
+/**
+ * Lets what a tap on a closed "Rückgängig" would have started reach the device, before a test reads that
+ * nothing changed: reads of blob bytes and transactions on `kv` end in the order they began.
+ */
+async function flush() {
+  await act(async () => {
+    await new Blob(['x']).arrayBuffer();
+    await db.transaction('rw', db.kv, () => db.kv.get('flush'));
+  });
+}
 
 /** What the photo area shows: its buttons, badges, and that it stands between the title and the first card. */
 function area(side: Side) {
@@ -246,7 +294,6 @@ async function both<T>(steps: (side: Side) => Promise<T>): Promise<T> {
 const open = async (side: Side) => {
   const view = render(<side.Page />);
   await screen.findByRole('button', { name: 'Montag, Name ändern' });
-  await settle();
   return view;
 };
 
@@ -254,28 +301,29 @@ describe('the photo area of a logged meal group and a logged training package', 
   it('shows, adds, removes; "Änderungen übernehmen" writes one list to every entry', async () => {
     const seen = await both(async (side) => {
       const view = await open(side);
+      await shows(1);
       const start = area(side);
       await click(ADD);
       const sheet = screen.getByTestId('sheet').textContent;
       await click('Hinzufügen (1 Foto)');
+      await shows(2, 1);
       const added = area(side);
       const waiting = await readDraftPhotos(db, side.photosKey());
       // Bytes plus type, never a Blob, and nothing in `photos` yet.
       const kept = waiting.map((p) => [Object.keys(p).sort(), p.bytes.byteLength, p.type]);
       const before = [await db.photos.count(), await side.lists()];
-      await click('Foto 2 entfernen');
+      await remove(2, 1);
       const again = area(side);
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
-      await click('Foto 1 entfernen');
+      await add(2, 1);
+      await remove(1, 1, 1);
       const swapped = area(side);
       // The draft survives a reload.
       view.unmount();
       await open(side);
+      await shows(1, 1);
       const reloaded = area(side);
       fireEvent.click(footer());
       await waitFor(async () => expect((await side.lists())[0]).not.toContain('p0'));
-      await settle();
       const lists = await side.lists();
       const id = lists[0]![0]!;
       return {
@@ -325,13 +373,13 @@ describe('the photo area of a logged meal group and a logged training package', 
       };
       let view = await open(side);
       const parts = await side.savedParts();
+      await shows(1);
       const start = await offers();
-      await click('Foto 1 entfernen');
+      await remove(1, 0);
       const removed = await offers();
       await act(async () => toasts.undo.at(-1)!.back());
-      await settle();
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
+      await shows(1);
+      await add(2, 1);
       const waiting = await offers();
       // Taken over by the entry first: the saved thing keeps its photo, the item is still there.
       fireEvent.click(footer());
@@ -339,6 +387,7 @@ describe('the photo area of a logged meal group and a logged training package', 
       const kept = await side.savedPhoto();
       view.unmount();
       view = await open(side);
+      await shows(2);
       const applied = await offers();
       await pickItem(MENU, '„Montag“ aktualisieren');
       const added = (await side.lists())[0]!.at(-1)!;
@@ -346,10 +395,12 @@ describe('the photo area of a logged meal group and a logged training package', 
       const same = (await side.savedParts()) === parts;
       view.unmount();
       await open(side);
+      await shows(2);
       const done = await offers();
       // Another photo in the saved thing's own editor is no change of the logged one.
-      await side.changeSavedPhoto(uuidv7());
-      await settle();
+      const other = uuidv7();
+      await side.changeSavedPhoto(other);
+      await waitFor(() => expect(page.savedPhotoId).toBe(other));
       const newer = await offers();
       const lists = (await side.lists()).map((l) => l!.map((id) => (id === added ? 'new' : id)));
       return {
@@ -385,12 +436,14 @@ describe('the photo area of a logged meal group and a logged training package', 
   it('removing the last one writes an empty list that stays; the saved thing keeps its photo', async () => {
     const seen = await both(async (side) => {
       const view = await open(side);
-      await click('Foto 1 entfernen');
+      await shows(1);
+      await remove(1, 0);
       const empty = area(side);
       fireEvent.click(footer());
       await waitFor(async () => expect(await side.lists()).toEqual([[], []]));
       view.unmount();
       await open(side);
+      await shows(0);
       return { empty, after: area(side), saved: await side.savedPhoto(), photos: await db.photos.count() };
     });
     expect(seen).toEqual({
@@ -405,27 +458,26 @@ describe('the photo area of a logged meal group and a logged training package', 
     const seen = await both(async (side) => {
       toasts.undo.length = 0;
       await open(side);
+      await shows(1);
       const start = area(side);
-      const undo = async (i: number) => {
+      const undo = async (i: number, total: number, neu = 0) => {
         await act(async () => toasts.undo[i]!.back());
-        await settle();
+        await shows(total, neu);
       };
       // The stored one alone: the page is unchanged again.
-      await click('Foto 1 entfernen');
+      await remove(1, 0);
       const without = area(side);
-      await undo(0);
+      await undo(0, 1);
       const stored = area(side);
       // Two new ones; the first of them and the stored one go and come back the other way round.
-      for (let i = 0; i < 2; i++) {
-        await click(ADD);
-        await click('Hinzufügen (1 Foto)');
-      }
+      await add(2, 1);
+      await add(3, 2);
       const before = await readDraftPhotos(db, side.photosKey());
-      await click('Foto 2 entfernen');
-      await click('Foto 1 entfernen');
+      await remove(2, 2, 1);
+      await remove(1, 1, 1);
       const one = area(side);
-      await undo(1);
-      await undo(2);
+      await undo(1, 2, 2);
+      await undo(2, 3, 2);
       const back = await readDraftPhotos(db, side.photosKey());
       return {
         start,
@@ -461,26 +513,30 @@ describe('the photo area of a logged meal group and a logged training package', 
     const seen = await both(async (side) => {
       toasts.undo.length = 0;
       const view = await open(side);
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
-      await click('Foto 2 entfernen');
-      await click('Foto 1 entfernen');
-      if (end === 'save') fireEvent.click(footer());
+      await shows(1);
+      await add(2, 1);
+      await add(3, 2);
+      await remove(2, 2, 1);
+      await remove(1, 1, 1);
+      const drafts = async () => JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]));
+      blocker.proceed.mockClear();
+      if (end === 'save') {
+        fireEvent.click(footer());
+        await waitFor(async () => expect(await drafts()).toBe(left));
+      }
       if (end === 'discard') {
         blocker.status = 'blocked';
         view.rerender(<side.Page />);
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen' }));
         blocker.status = 'idle';
+        await waitFor(() => expect(blocker.proceed).toHaveBeenCalled());
       }
-      await settle();
       if (end === 'leave') view.unmount();
-      const kept = JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]));
+      const kept = await drafts();
       for (const t of toasts.undo) await act(async () => t.back());
-      await settle();
-      expect(JSON.stringify(await db.kv.bulkGet([side.draftKey(), side.photosKey()]))).toBe(kept);
+      await flush();
+      expect(await drafts()).toBe(kept);
       if (left !== null) expect(kept).toBe(left);
       return toasts.undo.map((t) => t.open);
     });
@@ -490,9 +546,9 @@ describe('the photo area of a logged meal group and a logged training package', 
   it('discarding leaves nothing behind', async () => {
     await both(async (side) => {
       const view = await open(side);
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
-      await click('Foto 1 entfernen');
+      await shows(1);
+      await add(2, 1);
+      await remove(1, 1, 1);
       blocker.status = 'blocked';
       view.rerender(<side.Page />);
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Verwerfen' }));
@@ -509,23 +565,22 @@ describe('the photo area of a logged meal group and a logged training package', 
       // The draft of an older app version has no photo fields: read as "none removed".
       await side.oldDraft();
       await open(side);
+      await shows(1);
       const start = area(side);
-      await click(ADD);
-      await click('Hinzufügen (1 Foto)');
+      await add(2, 1);
       await act(() => new Promise((r) => setTimeout(r, 5)));
       await act(async () => void (await side.elsewhere()));
       await click('Meine Änderungen behalten');
       // The form is mounted again on the new base and reads the waiting photo anew.
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull());
-      await screen.findByText('Neu');
-      // The stored photo is read from the device on its own, so it may show after the waiting one.
-      await screen.findByRole('img', { name: 'Foto von Montag' });
+      await shows(2, 1);
       const kept = area(side);
       await act(() => new Promise((r) => setTimeout(r, 5)));
       await act(async () => void (await side.elsewhere()));
       await click('Neu laden');
-      // Mounted again without the draft: the stored photo is read from the device once more.
-      await screen.findByRole('img', { name: 'Foto von Montag' });
+      // The form is mounted again without the draft once the banner is gone (the waiting photo goes first).
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull());
+      await shows(1);
       const reloaded = area(side);
       expect(await db.kv.bulkGet([side.draftKey(), side.photosKey()])).toEqual([undefined, undefined]);
       expect(kept.neu).toBe(1);
@@ -559,7 +614,6 @@ describe('the photo area of a logged meal group and a logged training package', 
       view.unmount();
       render(<side.Page />);
       await screen.findByRole('button', { name: 'Dienstag, Name ändern' });
-      await settle();
       expect(banner()).toBeNull();
       expect(footer().disabled).toBe(false);
     });
