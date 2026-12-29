@@ -2,7 +2,7 @@ import { dayId, today, uuidv7, type AssistantTurnResult, type Food } from '@ft/s
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveSettings } from '@/db/settings';
-import { saveRecord } from '@/db/write';
+import { patchRecord, saveRecord } from '@/db/write';
 import {
   contextFor,
   discardTurn,
@@ -115,6 +115,20 @@ describe('assistant queue', () => {
     expect((await d.foodEntries.toArray()).filter((e) => !e.deleted)).toHaveLength(0);
     expect(await undoTurn(d, id)).toBe(false);
     expect(sent.some((s) => s.url.endsWith(`/turns/${turn.requestId}`))).toBe(true);
+  });
+
+  it('a turn whose entry was corrected later is not taken back, and says so', async () => {
+    const d = db();
+    responses = [json(answer())];
+    const id = await text(d, '200 Gramm Magerquark.');
+    await processAssistantQueue(d);
+    const [entry] = await d.foodEntries.toArray();
+    await patchRecord(d, 'foodEntries', entry!.id, { grams: 250 });
+    const newer = vi.fn();
+    expect(await undoTurn(d, id, newer)).toBe(false);
+    expect(newer).toHaveBeenCalledOnce();
+    expect(await d.foodEntries.get(entry!.id)).toMatchObject({ grams: 250, deleted: false });
+    expect((await d.assistantTurns.get(id))!.undoneAt).toBeUndefined();
   });
 
   it('keeps a turn waiting while offline and sends it later as late', async () => {

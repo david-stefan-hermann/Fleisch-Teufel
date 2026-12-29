@@ -5,7 +5,7 @@ import { readDay } from '@/db/diaryMeals';
 import { saveSettings } from '@/db/settings';
 import { logTrainings } from '@/db/entries';
 import { runUndo } from '@/db/undo';
-import { saveRecord } from '@/db/write';
+import { patchRecord, saveRecord } from '@/db/write';
 import { applyOps, summaryText, type ApplyEnv } from '@/features/assistant/execute';
 
 const db = () => new UserDb(`t-${uuidv7()}`);
@@ -270,6 +270,39 @@ describe('applyOps (the assistant carries out its operations on the device)', ()
       grams: 200,
     });
     expect((await d.exerciseEntries.get(run!.id))!.deleted).toBe(false);
+  });
+
+  it('a value corrected later stays, the other operations are taken back', async () => {
+    const d = db();
+    await applyOps(d, [logFood()], env);
+    const [q, b] = await live(d);
+    const id = dayId.weight(TODAY);
+    await saveRecord(d, 'weightEntries', { id, date: TODAY, kg: 81 });
+    const r = await applyOps(
+      d,
+      [
+        { kind: 'updateEntry', entryId: q!.id, grams: 750 },
+        { kind: 'updateEntry', entryId: b!.id, grams: 240 },
+        { kind: 'setWeight', date: TODAY, kg: 97 },
+      ],
+      env,
+    );
+    await patchRecord(d, 'foodEntries', q!.id, { grams: 250, quantity: 250 });
+    await patchRecord(d, 'weightEntries', id, { kg: 79 });
+    expect(await runUndo(d, r.undo)).toEqual({ undone: 1, left: 2 });
+    expect((await d.foodEntries.get(q!.id))!.grams).toBe(250);
+    expect((await d.foodEntries.get(b!.id))!.grams).toBe(120);
+    expect((await d.weightEntries.get(id))!.kg).toBe(79);
+  });
+
+  it('something logged and corrected later stays, what was deleted since is no obstacle', async () => {
+    const d = db();
+    const r = await applyOps(d, [logFood(), logFood({ meal: 3 })], env);
+    const [corrected, , gone] = await d.foodEntries.bulkGet(r.applied.flatMap((a) => a.entryIds!));
+    await patchRecord(d, 'foodEntries', corrected!.id, { grams: 250 });
+    await patchRecord(d, 'foodEntries', gone!.id, { deleted: true });
+    expect(await runUndo(d, r.undo)).toEqual({ undone: 1, left: 1 });
+    expect((await live(d)).map((e) => e.meal)).toEqual([1, 1]);
   });
 
   it('leaves out operations on records this device does not have', async () => {

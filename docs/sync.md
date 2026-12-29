@@ -74,8 +74,8 @@ Der KI-Assistent hat zwei Tabellen nur auf dem Gerät (Dexie v6): `assistantTurn
 wartende Aufnahme als Bytes, was der Server plante und was das Gerät damit tat, samt Rückgängig-Schritten) und
 `assistantSkins` (Kopien der hochgeladenen Figuren). Synchronisiert wird nur, was ein Turn schreibt: das Gerät
 führt die Operationen mit den normalen Schreibfunktionen aus (`applyOps`, eine Transaktion über die
-synchronisierten Tabellen, die Outbox und den Turn), „Rückgängig“ läuft über `deleteRecord`/`restoreRecord`/
-`patchRecord`. Der Server schreibt für den Assistenten nie in synchronisierte Tabellen; sein Protokoll
+synchronisierten Tabellen, die Outbox und den Turn), „Rückgängig“ läuft über `undoChange` (`db/change.ts`): je Operation
+alles oder nichts, und was inzwischen neuer ist, auch von einem anderen Gerät, bleibt stehen. Der Server schreibt für den Assistenten nie in synchronisierte Tabellen; sein Protokoll
 (`assistant_turns`, `assistant_audio`, `assistant_skins`) ist nur auf dem Server.
 
 Neue Felder kommen immer mit Standardwert (`null`), damit noch nicht aktualisierte Geräte weiter
@@ -179,7 +179,9 @@ Index zeigt (auch eine gelöschte), ebenso zur virtuellen Mahlzeit, wenn die Id 
 frühesten dieses Index, sonst zur virtuellen. **Sichtbar** ist eine Mahlzeit genau dann, wenn sie einen lebenden
 Eintrag oder eine wartende Analyse hat. „Mahlzeit löschen“ löscht nur die Einträge und schreibt keinen Grabstein
 für die Mahlzeit: Rückgängig, eine leer gezogene Mahlzeit und ein später ankommender Eintrag eines anderen Geräts
-sind damit derselbe Fall, die Karte steht mit Name und Uhrzeit wieder da.
+sind damit derselbe Fall, die Karte steht mit Name und Uhrzeit wieder da. Einen
+Grabstein bekommt eine Mahlzeit nur, wenn das Speichern zurückgenommen wird, das ihren Datensatz angelegt hat; er zählt
+als kein Datensatz.
 
 **Ältere App-Versionen** schreiben weiter Einträge mit `meal` und ohne `diaryMealId` (der Server speichert `null`);
 die dritte Regel ordnet sie über den Index zu, auch einen Eintrag, den sie in ein anderes Fach oder auf einen
