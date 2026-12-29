@@ -368,6 +368,34 @@ describe('never twice, never elsewhere', () => {
     expect((await targets['meal:m1']())!.items).toEqual(ADDED);
   });
 
+  it('a tap while the way back is still under way starts no second analysis', async () => {
+    analyze.mockResolvedValue(RESULT);
+    const router = open('meal:m1');
+    await openSheet();
+    vi.spyOn(router, 'navigate').mockImplementation(() => new Promise(() => {}));
+    press('Analysieren');
+    await waitFor(() => expect(toasts.success).toHaveLength(1));
+    await settle();
+    press('Analysieren');
+    await settle();
+    expect(analyze).toHaveBeenCalledTimes(1);
+    expect((await targets['meal:m1']())!.items).toEqual(ADDED);
+  });
+
+  it('a device that fails while adding: nothing is in, and the next tap adds once without a second payment', async () => {
+    analyze.mockResolvedValue(RESULT);
+    const router = open('meal:m1');
+    await openSheet();
+    vi.spyOn(db.foodCache, 'put').mockRejectedValueOnce(new Error('full'));
+    press('Analysieren');
+    await waitFor(() => expect(toasts.error).toHaveLength(1));
+    await settle();
+    press('Analysieren');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/meals/m1'));
+    expect((await targets['meal:m1']())!.items).toEqual(ADDED);
+    expect(analyze.mock.calls[1]![3]).toBe(analyze.mock.calls[0]![3]);
+  });
+
   it('a long analysis while a meal is logged lands in the visit it began in, not in a newer one', async () => {
     const [mine, newer] = [uuidv7(Date.now() - 25 * 60 * 60 * 1000), uuidv7()];
     const meal = (await db.meals.get('m1'))!;

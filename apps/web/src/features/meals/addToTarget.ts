@@ -45,13 +45,13 @@ export async function addAnalysisToTarget(
   const chosen = chosenFoods(result);
   const count = into.kind === 'ai' ? result.items.length : chosen.length;
   if (count === 0) return 0;
+  // Before the target: a failure here must leave it untouched, or the next try would add everything twice.
+  for (const { food } of chosen) if (!food.estimated) await rememberFood(db, food);
   const ok =
     into.kind === 'ai'
       ? await addAnalysisToDraft(db, into.localId, result)
       : await addItemsToTarget(db, into, aiMealItems(chosen), date);
-  if (!ok) return null;
-  for (const { food } of chosen) if (!food.estimated) await rememberFood(db, food);
-  return count;
+  return ok ? count : null;
 }
 
 export const targetGoneText = (into: FoodInto | null): string =>

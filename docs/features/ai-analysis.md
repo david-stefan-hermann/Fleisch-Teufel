@@ -124,7 +124,8 @@ Every image is compressed before it is stored or sent:
 - Never queued: a result that comes later could meet another draft. Offline the button is disabled.
 - X ("Abbrechen") during the analysis and leaving the page drop the answer. After a failure the sheet keeps the photos;
   only the person sends them again, with the same `requestId` while they are the same photos, so an analysis the server
-  finished meanwhile is not paid twice.
+  finished meanwhile is not paid twice. A device that fails while adding leaves the target as it was, and once the
+  ingredients are in the sheet takes no further tap.
 - `test/add-photo-button.test.tsx`, `e2e/meals-unified.spec.ts`.
 
 ## Hint fields

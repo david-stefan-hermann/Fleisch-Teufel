@@ -47,22 +47,28 @@ export function IngredientPhotoSheet({
     const same = last?.photos.length === photos.length && photos.every((p, i) => p === last.photos[i]);
     const id = same ? last.id : uuidv7();
     unanswered.current = { photos, id };
+    let added = false;
     try {
       const result = await analyzePhotos(photos, '', null, id, controller.signal);
       if (controller.signal.aborted) return;
-      unanswered.current = null;
       const count = await addAnalysisToTarget(db, into, result, date);
+      // Only now: a device that failed to add it gets the same analysis again, not a second one to pay.
+      unanswered.current = null;
       if (count === null) return void notify.error(targetGoneText(into));
       if (count === 0)
         return void notify.error('Kein Essen erkannt', { description: result.notes ?? undefined });
       notify.success(`${fmtIngredients(count)} hinzugefügt`);
+      added = true;
       // Left while the draft was written: the person is somewhere else already.
       if (!controller.signal.aborted) onAdded();
     } catch (e) {
       if (!controller.signal.aborted) notify.error(analysisError(e, 'Analysieren'));
     } finally {
-      request.current = null;
-      setBusy(false);
+      // Added: the sheet stays locked until its page is gone, a tap on the way back would analyse again.
+      if (!added) {
+        request.current = null;
+        setBusy(false);
+      }
     }
   }
 
