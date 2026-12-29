@@ -556,6 +556,9 @@ test('nothing on the page can be marked but the text in the field, and a selecti
   await page.evaluate(() => {
     const words = document.createElement('p');
     words.textContent = 'markiert';
+    // Selectable on purpose: the app's own text is not (index.css).
+    words.style.userSelect = 'text';
+    words.style.webkitUserSelect = 'text';
     document.body.append(words);
     getSelection()!.selectAllChildren(words);
   });
