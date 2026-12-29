@@ -10,6 +10,7 @@ import {
 } from '@ft/shared';
 import { useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { RecordTitle } from '@/components/RecordTitle';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -191,7 +192,7 @@ function TrainingLogForm({
       return { ...row, group: template.id, ...(r.own !== null && { kcal: Math.round(r.own) }) };
     });
     const ids = await logTrainings(db, date, toLogRows);
-    notify.success(`„${template.name}“: ${fmt0(total)} kcal`);
+    notifyLogged(db, 'exerciseEntries', ids, `„${template.name}“`);
     await returnToDiary({ date, focus: { rows: ids } });
   }
 

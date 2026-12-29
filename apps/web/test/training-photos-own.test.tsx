@@ -179,11 +179,11 @@ describe('copying a logged package: paste and "Wie gestern"', () => {
     await patchRecord(d, 'exerciseTemplates', 'gym', { photoId: 'tp2' });
     const clip = await copyTrainingToClipboard(d, 'Tag', await live());
     expect(clip.parts.map((p) => p.photoIds)).toEqual([['tp'], ['tp'], null]);
-    await logCopiesWithUndo(d, NEXT, clip.parts, 'eingetragen');
+    await logCopiesWithUndo(d, NEXT, clip.parts, 'Trainings');
     expect(await lists(NEXT)).toEqual([['tp'], ['tp'], null]);
     for (const e of await live()) await patchRecord(d, 'exerciseEntries', e.id, { photoIds: [] });
     const third = '2026-12-03' as ISODate;
-    await logCopiesWithUndo(d, third, trainingParts((await live()).slice(0, 2)), 'eingetragen');
+    await logCopiesWithUndo(d, third, trainingParts((await live()).slice(0, 2)), 'Trainings');
     expect(await lists(third)).toEqual([[], []]);
   });
 

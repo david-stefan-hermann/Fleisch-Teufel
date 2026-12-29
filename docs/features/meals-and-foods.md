@@ -34,7 +34,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   food. While an ingredient is left out, the page ⋯ holds "Wiederherstellen" (`IconRestore`, also on an emptied
   list; the card head of "Zutaten" stays empty): it brings every left out ingredient back at its place, the total amount stays, the removal
   toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig"; no footnote names what is left out. On top `UsageMeta` ("N× eingetragen", "Zuletzt …": `mealLogStats`, the
-  loggings of the meal within `SUGGESTION_DAYS`), the toast of logging is „„<Name>“: N kcal“. A change of the meal on
+  loggings of the meal within `SUGGESTION_DAYS`), the toast of logging is „„<Name>“ eingetragen“ with undo (`notifyLogged`). A change of the meal on
   another device is taken over while nothing was changed here; after a change `ConflictBanner logging` asks and the
   view keeps the ingredients the choices were made on until "Neu laden" or "Meine Änderungen behalten" (left out
   ones by position). Its head is [`HeaderMealPicker`] [⋯ Wiederherstellen while one is left out, "Bearbeiten",

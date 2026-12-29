@@ -13,6 +13,7 @@ import { useNavigate, useParams, useRouter, useRouterState, useSearch } from '@t
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -366,7 +367,7 @@ function FoodLogEditor({
     const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const base = { ...entryFields(), meal: target.meal, mealId: null, aiAnalysisId: null };
     const id = await logFoodEntry(db, base, date, target);
-    notify.success(`„${food.name}“ eingetragen`);
+    notifyLogged(db, 'foodEntries', [id], `„${food.name}“`);
     if (food.id) await rememberFood(db, food);
     // "Back" from the diary must not reopen the search or the filled food page (an invitation to log twice).
     await returnToDiary({ date, focus: { rows: [id], mealId: mealIdOf(target) } });

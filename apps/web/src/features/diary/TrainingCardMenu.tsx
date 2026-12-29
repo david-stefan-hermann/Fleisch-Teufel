@@ -50,12 +50,12 @@ export function TrainingCardMenu({
           yesterdayParts.length > 0 && {
             kind: 'yesterday',
             label: 'Wie gestern eintragen',
-            onSelect: () => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern eingetragen'),
+            onSelect: () => logCopiesWithUndo(db, date, yesterdayParts, 'Trainings von gestern'),
           },
         clipboard && {
           kind: 'paste',
           label: `„${clipboard.name}“ einfügen`,
-          onSelect: () => logCopiesWithUndo(db, date, clipboard.parts, `„${clipboard.name}“ eingetragen`),
+          onSelect: () => logCopiesWithUndo(db, date, clipboard.parts, `„${clipboard.name}“`),
         },
         filled && {
           kind: 'copy',

@@ -106,7 +106,9 @@ Every image is compressed before it is stored or sent:
   "Eintragen" (exactly the word of every footer that logs) is `logReview` (`features/ai/queue.ts`): entries, saved meal, photos and the removal of the queue
   item in one transaction (also used by `logDeferred`); it returns null when the item is gone. When the analysis was
   started to correct entries already logged (`AiQueueItem.replaces`, from the assistant), `logReview` deletes those
-  entries in the same transaction, never earlier.
+  entries in the same transaction, never earlier. Its toast (and "analysiert und eingetragen" of `logDeferred`) is
+  `notifyLogged`: "Rückgängig" deletes the new entries and puts the replaced ones back; the analysis stays used up and
+  a saved meal keeps the ingredients it took over.
 - The rows whose food was changed are learned (see "Server").
 
 ## Hint fields

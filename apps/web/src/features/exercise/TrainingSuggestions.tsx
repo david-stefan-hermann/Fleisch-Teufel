@@ -1,14 +1,14 @@
 import { trainingSummary, type ISODate } from '@ft/shared';
 import type { ReactNode } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { logTrainings, readTrainingWeight } from '@/db/entries';
 import type { TrainingSuggestion } from '@/db/trainingSuggestions';
-import { deleteRecord } from '@/db/write';
 import { useTrainingHistory } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { SuggestionRow } from '@/components/SuggestionTile';
-import { fmt0, missingSportsText } from '@/lib/format';
+import { missingSportsText } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { describeValues, rowsToLog, useTypeOptions } from './training';
 import { TrainingChip } from './TrainingChips';
@@ -46,11 +46,7 @@ export function TrainingSuggestions({
       if (missing.length) notify.error(missingSportsText(missing));
       if (rows.length === 0) return;
       const ids = await logTrainings(db, date, rows);
-      const kcal = rows.reduce((sum, r) => sum + r.kcal, 0);
-      notify.undo(
-        `„${s.title}“ eingetragen: ${fmt0(kcal)} kcal`,
-        () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))),
-      );
+      notifyLogged(db, 'exerciseEntries', ids, `„${s.title}“`);
     });
 
   return (

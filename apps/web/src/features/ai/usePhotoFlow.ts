@@ -1,6 +1,7 @@
 import { MAX_ANALYSIS_PHOTOS } from '@ft/shared';
 import { useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { mealIdOf } from '@/db/diaryMeals';
 import { logQuickEntry } from '@/db/entries';
@@ -179,7 +180,7 @@ export function usePhotoFlow({
     const target = await prepareFlowTarget(db, { date, meal, dm, name: mn });
     const values = quickEntryValues(entry, target.meal);
     const id = await logQuickEntry(db, date, values, target);
-    notify.success(`${fmt0(values.kcal)} kcal eingetragen`);
+    notifyLogged(db, 'foodEntries', [id], `${fmt0(values.kcal)} kcal`);
     await returnToDiary({ date, focus: { rows: [id], mealId: mealIdOf(target) } });
   }
 

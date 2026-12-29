@@ -16,6 +16,7 @@ import {
   type AiTypedValues,
 } from '@ft/shared';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { draftFromResult, type AiItem } from '@/db/aiDraft';
 import type { AiPhoto, AiQueueItem, UserDb } from '@/db/dexie';
 import { prepareMealTarget, type MealRef } from '@/db/diaryMeals';
@@ -171,6 +172,7 @@ export async function processQueue(db: UserDb): Promise<void> {
  * Entries the photos replace (`replaces`) are deleted in the same transaction. The meal is the one
  * picked in the review, else the one the analysis was queued for; an item without either (queued by
  * an older app version) goes by its index `meal`.
+ * Returns the new entries and the ones it replaced (both for "Rückgängig").
  * Null when the item is gone (logged already, discarded): the caller then shows nothing twice.
  */
 export async function logReview(
@@ -185,7 +187,7 @@ export async function logReview(
     newMealName?: string | null;
     savedMealId: string | null;
   },
-): Promise<string[] | null> {
+): Promise<{ ids: string[]; replaced: string[] } | null> {
   const { item, name, items, meal, savedMealId } = args;
   // Bytes and target first: the transaction would close while it waits for `arrayBuffer()`, and it
   // does not hold the tables the target is read from.
@@ -204,12 +206,15 @@ export async function logReview(
         ? await logAiMeal(db, savedMealId, name, items, target, analysis, photos)
         : await logAiItemsRows(db, name, items, target, analysis, photos);
       // The entries the photos were taken to replace go now that the replacement is in.
+      const replaced: string[] = [];
       for (const id of now.replaces ?? []) {
         const old = await db.foodEntries.get(id);
-        if (old && !old.deleted) await deleteRecord(db, 'foodEntries', id);
+        if (!old || old.deleted) continue;
+        await deleteRecord(db, 'foodEntries', id);
+        replaced.push(id);
       }
       await discardQueueItem(db, item.localId!);
-      return ids;
+      return { ids, replaced };
     },
   );
 }
@@ -239,7 +244,7 @@ async function logDeferred(db: UserDb): Promise<void> {
     try {
       // Entries, photos and the removal of the queue item in one transaction: the app being killed
       // in between can never log the analysis twice.
-      const ids = await logReview(db, {
+      const logged = await logReview(db, {
         item,
         name: draft.mealName,
         items,
@@ -248,9 +253,9 @@ async function logDeferred(db: UserDb): Promise<void> {
         newMealName: draft.newMealName,
         savedMealId: null,
       });
-      if (ids === null) continue; // discarded meanwhile
+      if (logged === null) continue; // discarded meanwhile
       for (const i of items) await rememberFood(db, i.food);
-      notify.success(`„${draft.mealName}“ analysiert und eingetragen`);
+      notifyLogged(db, 'foodEntries', logged.ids, `„${draft.mealName}“ analysiert und`, logged.replaced);
     } catch (e) {
       // One item that cannot be written (storage full, invalid data) must not stop the queue: it
       // shows as failed in the diary with "Wiederholen", the others go on.

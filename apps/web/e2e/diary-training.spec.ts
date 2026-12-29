@@ -262,7 +262,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await searchTraining(page, 'Gym');
   await page.getByRole('link', { name: /Gym-Besuch/ }).click();
   await page.getByRole('button', { name: /^Eintragen/ }).click();
-  await expect(page.getByText(/^„Gym-Besuch“: \d+ kcal$/)).toBeVisible();
+  await expect(page.getByText('„Gym-Besuch“ eingetragen')).toBeVisible();
   // The package is the group row of a meal: only "2 Aktivitäten · 1 Std. ⌄" expands, the name opens its page.
   const pkgTitle = page.getByRole('link', { name: 'Gym-Besuch', exact: true });
   const toggle = page.getByRole('button', { name: '2 Aktivitäten · 1 Std. von Gym-Besuch' });

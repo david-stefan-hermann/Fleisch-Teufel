@@ -17,6 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconAi, IconCamera, IconEdit } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { DashedAddButton, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
@@ -251,7 +252,7 @@ export function ResultEditor({
     photoUndo.dismiss();
     // Entries, photos and the removal of the analysis in one transaction (`logReview`).
     // A saved meal deleted meanwhile is not revived: the entries become a named group without a meal.
-    const ids = await logReview(db, {
+    const logged = await logReview(db, {
       item,
       name,
       items,
@@ -264,7 +265,7 @@ export function ResultEditor({
     // Logged: the review is gone, an undo has nothing to go back into.
     ingredients.dismiss();
     // Logged already (a second tap that got through, or the queue run): nothing to say twice.
-    if (ids === null) {
+    if (logged === null) {
       await returnToDiary({ date: item.date, focus: { rows: [], mealId } });
       return;
     }
@@ -272,9 +273,9 @@ export function ResultEditor({
     // Not awaited and allowed to fail (offline): the next analysis just does not know the choice.
     const choices = draftChoices(item, draft);
     if (choices.length > 0) void endpoints.aiChoices(result.analysisId, choices).catch(() => {});
-    notify.success(`„${name}“ eingetragen`);
+    notifyLogged(db, 'foodEntries', logged.ids, `„${name}“`, logged.replaced);
     // "Back" from the diary must not reopen the review of a logged analysis.
-    await returnToDiary({ date: item.date, focus: { rows: ids, mealId } });
+    await returnToDiary({ date: item.date, focus: { rows: logged.ids, mealId } });
   }
 
   return (

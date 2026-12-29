@@ -366,7 +366,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await sum(200);
 
   await logButton.click();
-  await expect(page.getByText(/^„Bowl“: 200 kcal$/)).toBeVisible();
+  await expect(page.getByText('„Bowl“ eingetragen')).toBeVisible();
   const group = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { level: 2, name: 'Mittagessen' }) })
