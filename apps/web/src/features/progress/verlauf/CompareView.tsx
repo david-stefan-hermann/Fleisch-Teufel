@@ -20,7 +20,6 @@ import { Stat, StatGrid } from '@/components/StatGrid';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import type { VerlaufSearch } from '@/app/router';
 import { fmt0, fmt2, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import { curvePath } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
 import { kg2, PoseFilterChips, signedKg, useOpenPhoto, usePoseFilter } from './parts';
@@ -105,8 +104,12 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
   );
 }
 
-/** The images stay on the screen with the strip below them: their height follows the window. */
-const imageBox = 'mx-auto w-full max-w-[calc((100dvh-27rem)*0.75)] sm:min-w-48';
+/**
+ * The images stay on the screen with the strip below them: their height follows the window. On a computer
+ * 34rem are left for what stands around them (header, the two filters, captions, strip and legend).
+ */
+const imageBox =
+  'mx-auto w-full max-w-[calc((100dvh-27rem)*0.75)] sm:min-w-48 lg:max-w-[calc((100dvh-34rem)*0.75)]';
 
 /** Under a photo: its letter and time, then the trend of its day as a figure. */
 function Caption({ data, photo, label }: { data: VerlaufData; photo: ProgressPhoto; label: 'A' | 'B' }) {
@@ -214,25 +217,28 @@ function SliderCompare({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b:
   const [at, setAt] = useState(50);
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
-      <div className={cn(imageBox, 'mx-0')}>
-        <PhotoCompare
-          at={at}
-          onChange={setAt}
-          first={
-            <ProgressImage
-              photo={a}
-              size="full"
-              alt={`Foto A, ${fmtPhotoWhen(a)}`}
-              className="absolute inset-0"
-            />
-          }
-          second={
-            <ProgressImage photo={b} size="full" alt={`Foto B, ${fmtPhotoWhen(b)}`} className="size-full" />
-          }
-        >
-          <PhotoBadge className="absolute top-2 left-2">A</PhotoBadge>
-          <PhotoBadge className="absolute top-2 right-2">B</PhotoBadge>
-        </PhotoCompare>
+      {/* The captions may be wider than the photo above them, so that their lines do not break. */}
+      <div className="w-full max-w-sm">
+        <div className={imageBox}>
+          <PhotoCompare
+            at={at}
+            onChange={setAt}
+            first={
+              <ProgressImage
+                photo={a}
+                size="full"
+                alt={`Foto A, ${fmtPhotoWhen(a)}`}
+                className="absolute inset-0"
+              />
+            }
+            second={
+              <ProgressImage photo={b} size="full" alt={`Foto B, ${fmtPhotoWhen(b)}`} className="size-full" />
+            }
+          >
+            <PhotoBadge className="absolute top-2 left-2">A</PhotoBadge>
+            <PhotoBadge className="absolute top-2 right-2">B</PhotoBadge>
+          </PhotoCompare>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <Caption data={data} photo={a} label="A" />
           <Caption data={data} photo={b} label="B" />

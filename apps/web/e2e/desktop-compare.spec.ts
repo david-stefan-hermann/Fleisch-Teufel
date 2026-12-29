@@ -91,3 +91,27 @@ test('the charts of the history view write in the token size, also on a phone', 
     }
   }
 });
+
+test('comparison: photos and strip fit the window together', async ({ page }) => {
+  await open(page, 'view=vergleich');
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(size);
+    for (const mode of ['Nebeneinander', 'Schieber']) {
+      await page.getByRole('radio', { name: mode }).click();
+      const strip = page.getByTestId('compare-strip');
+      await expect(strip).toBeVisible({ timeout: 15_000 });
+      const image = page.getByRole('img', { name: /^Foto A/ });
+      await expect(image).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const what = `${mode} ${size.width}x${size.height}`;
+      await expect
+        .poll(() => strip.evaluate((e) => e.getBoundingClientRect().bottom), { message: what })
+        .toBeLessThanOrEqual(size.height);
+      // The photos stay worth comparing.
+      expect((await image.boundingBox())!.height, what).toBeGreaterThanOrEqual(250);
+    }
+  }
+});

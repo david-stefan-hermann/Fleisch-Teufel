@@ -83,6 +83,7 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's â
   to `nearestInSeries`). The strip and the time lapse's chart are own SVG charts like the weight chart: in
   `ChartFrame` with `ChartLegend`. All four charts of the history view are drawn at their measured width
   (`useChartWidth`; `chartHeight`: the computer's proportion with a floor for a phone, `fitTicks` for the x labels).
+  On a computer the photos, their captions and the strip fit the window together (`imageBox`).
 - **Zeitraffer**: `TimelapseView` (preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
   `RangeSwitch` "Tempo", `Scrubber`).
 - **Galerie**: `GalleryView` (months, `PhotoTile`, "Alle herunterladen").
