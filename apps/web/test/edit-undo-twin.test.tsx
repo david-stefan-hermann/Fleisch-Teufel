@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { prepareMealTarget } from '@/db/diaryMeals';
 import { addDraftPhotos } from '@/db/draftPhotos';
-import { logFoodEntry, logItems, logQuickEntry, logTrainings } from '@/db/entries';
+import { logFoodEntry, logItems, logQuickEntry, logTrainings, saveTraining } from '@/db/entries';
 import {
   draftFromEntries,
   groupDraftPhotosKey,
@@ -30,7 +30,16 @@ import {
   readGroupDraft,
   writeGroupDraft,
 } from '@/db/groupDraft';
+import {
+  draftFromMeal,
+  readMealDraft,
+  setMealDraftPhoto,
+  startNewMeal,
+  writeMealDraft,
+} from '@/db/mealDraft';
+import { saveUserPortion } from '@/db/portions';
 import { saveSettings } from '@/db/settings';
+import { draftFromTraining, writeTrainingDraft } from '@/db/trainingDraft';
 import {
   draftFromTrainingEntries,
   readTrainingGroupDraft,
@@ -38,7 +47,7 @@ import {
   trainingGroupEntries,
   writeTrainingGroupDraft,
 } from '@/db/trainingGroupDraft';
-import { patchRecord, saveRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { SportPage } from '@/features/exercise/SportPage';
@@ -46,12 +55,17 @@ import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
 import { GoalsPage } from '@/features/goals/GoalsPage';
 import { OnboardingPage } from '@/features/goals/OnboardingPage';
+import { CustomSportsPage } from '@/features/exercise/CustomSportsPage';
+import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
+import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
+import { MealPage } from '@/features/meals/MealPage';
 import { CreatinePage } from '@/features/more/CreatinePage';
 import { ProfilePage } from '@/features/more/ProfilePage';
 import { ExpenditureCard } from '@/features/progress/ExpenditureCard';
 import { StepsPage } from '@/features/steps/StepsPage';
 import { useGoals, useSettings } from '@/hooks/data';
 import { today } from '@/lib/day';
+import { renameTo } from './rename';
 
 /**
  * Every page that writes over stored values says "… geändert" with "Rückgängig" (`lib/notifyChanged.ts`), which
@@ -133,6 +147,13 @@ function makeRouter() {
         page('/settings/profile', ProfilePage),
         page('/creatine', CreatinePage),
         page('/expenditure', Expenditure),
+        page('/meals', () => <p>Meals</p>),
+        page('/meals/$mealId', MealPage),
+        page('/trainings', () => <p>Trainings</p>),
+        page('/trainings/$templateId', TrainingEditorPage),
+        page('/custom-foods', () => <p>Lebensmittel</p>),
+        page('/custom-food/$id', CustomFoodPage),
+        page('/custom-sports', CustomSportsPage),
       ]),
     ]),
   });
@@ -168,6 +189,8 @@ const target = (kcal: number) => ({ kcal, proteinG: 150, carbsG: 200, fatG: 60 }
 const STEPS_KCAL = stepsValues({ steps: 8000, distanceM: 6000, weightKg: 80 }).kcal;
 
 const ids = { entry: '', quick: '', training: '', group: '', groupEntry: '', package: '', packageEntry: '' };
+/** The things kept for reuse; `bowl` and `gym` are also logged on the day. */
+const kept = { meal: 'bowl', training: 'gym', food: 'quark', sport: 'sup' };
 beforeEach(async () => {
   db = new UserDb(`edit-undo-${uuidv7()}`);
   window.scrollTo = vi.fn() as typeof window.scrollTo;
@@ -222,6 +245,51 @@ beforeEach(async () => {
     onboardedAt: 1,
     waterPhases: [{ kind: 'creatine_load', start: '2026-08-01', days: 7, bufferDays: 3, offsetKg: 1 }],
   });
+  // jsdom has no object URLs.
+  URL.createObjectURL = vi.fn(() => 'blob:test');
+  URL.revokeObjectURL = vi.fn();
+  await db.photos.put({
+    id: 'old-photo',
+    bytes: new Uint8Array([9]).buffer,
+    type: 'image/jpeg',
+    uploaded: 1,
+    createdAt: 1,
+  });
+  await saveRecord(db, 'meals', {
+    id: kept.meal,
+    name: 'Montagsbowl',
+    items: [food('Reis'), food('Linsen')],
+    photoId: 'old-photo',
+    cookedGrams: 110,
+  });
+  await logItems(db, [food('Reis'), food('Linsen')], breakfast, { mealId: kept.meal });
+  await saveTraining(
+    db,
+    {
+      name: 'Beintag',
+      items: [
+        { typeKey: 'strength', typeName: 'Krafttraining', minutes: 45, intensity: 'moderate', note: null },
+        { typeKey: 'running', typeName: 'Laufen', minutes: 20, intensity: 'light', note: null },
+      ],
+      photoId: 'old-photo',
+    },
+    kept.training,
+  );
+  await logTrainings(db, DAY, [
+    { ...training('strength', 'Krafttraining'), group: 'q', templateId: kept.training },
+    { ...training('running', 'Laufen'), group: 'q', templateId: kept.training },
+  ]);
+  await saveRecord(db, 'customFoods', {
+    id: kept.food,
+    name: 'Magerquark',
+    brand: null,
+    barcode: null,
+    unit: 'g',
+    nutrients: { ENERCC: 67 },
+    portions: [{ label: 'Becher', grams: 250 }],
+  });
+  await saveUserPortion(db, kept.food, { label: 'Löffel', grams: 20 });
+  await saveRecord(db, 'exerciseTypes', { id: kept.sport, name: 'Paddeln', met: 6 });
 });
 afterEach(() => {
   cleanup();
@@ -412,6 +480,68 @@ const twins: Record<string, Twin> = {
         waterPhases: [{ kind: 'creatine_load', start: '2026-08-03', days: 9, bufferDays: 3, offsetKg: 1 }],
       }),
   },
+  '/meals: an ingredient out, one in, another weight, a photo, a name': {
+    href: () => `/meals/${kept.meal}`,
+    prepare: async () => {
+      const draft = draftFromMeal((await db.meals.get(kept.meal))!);
+      await setMealDraftPhoto(db, kept.meal, {
+        bytes: new Uint8Array([1]).buffer,
+        type: 'image/jpeg',
+        at: 1,
+      });
+      await writeMealDraft(db, {
+        ...draft,
+        name: 'Dienstagsbowl',
+        items: [draft.items[0]!, food('Feta')],
+        cookedGrams: 90,
+        photo: 'pending',
+      });
+    },
+    save: () => press('Speichern'),
+    message: '„Dienstagsbowl“ geändert',
+    what: '„Dienstagsbowl“',
+    newer: () => patchRecord(db, 'meals', kept.meal, { cookedGrams: 80 }),
+  },
+  '/trainings: an activity out, another duration, no photo, a name': {
+    href: () => `/trainings/${kept.training}`,
+    prepare: async () => {
+      const draft = draftFromTraining((await db.exerciseTemplates.get(kept.training))!);
+      await writeTrainingDraft(db, {
+        ...draft,
+        name: 'Kurzer Beintag',
+        items: [{ ...draft.items[0]!, minutes: 30 }],
+        photo: 'remove',
+      });
+    },
+    save: () => press('Speichern'),
+    message: '„Kurzer Beintag“ geändert',
+    what: '„Kurzer Beintag“',
+    newer: () => patchRecord(db, 'exerciseTemplates', kept.training, { minutes: 50 }),
+  },
+  '/custom-food: a name, another value, a portion of the food page taken over': {
+    href: () => `/custom-food/${kept.food}`,
+    save: async () => {
+      await renameTo('Quark');
+      await type('Kalorien', '72');
+      await press('Speichern');
+    },
+    message: '„Quark“ geändert',
+    what: '„Quark“',
+    newer: () => patchRecord(db, 'customFoods', kept.food, { brand: 'Molkerei' }),
+  },
+  '/custom-sports: a name and a MET value': {
+    href: () => '/custom-sports',
+    save: async () => {
+      await press(/^Paddeln/);
+      const dialog = within(await screen.findByRole('dialog'));
+      fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'SUP' } });
+      fireEvent.change(dialog.getByLabelText('MET-Wert'), { target: { value: '7' } });
+      await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Speichern' })));
+    },
+    message: '„SUP“ geändert',
+    what: '„SUP“',
+    newer: () => patchRecord(db, 'exerciseTypes', kept.sport, { met: 9 }),
+  },
 };
 
 describe.each(Object.entries(twins))('%s', (_name, t) => {
@@ -499,6 +629,98 @@ describe('settings', () => {
     await type('Kalorien', '2222');
     await press('Speichern');
     await waitFor(() => expect(toasts.success).toEqual(['Ziele gespeichert, gelten ab heute']));
+    expect(toasts.undo).toEqual([]);
+  });
+});
+
+describe('things kept for reuse', () => {
+  const things = [
+    ['/meals: an ingredient out, one in, another weight, a photo, a name', 'meals', kept.meal],
+    ['/trainings: an activity out, another duration, no photo, a name', 'exerciseTemplates', kept.training],
+    ['/custom-food: a name, another value, a portion of the food page taken over', 'customFoods', kept.food],
+    ['/custom-sports: a name and a MET value', 'exerciseTypes', kept.sport],
+  ] as const;
+  async function changed(name: string) {
+    const t = twins[name]!;
+    await t.prepare?.();
+    await open(t.href());
+    await t.save();
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    return t;
+  }
+  const drafts = async () =>
+    (await db.kv.toCollection().primaryKeys()).filter((k) => /Draft/.test(String(k)));
+
+  it.each(things)('%s: a deletion after the save is not undone', async (name, table, id) => {
+    const t = await changed(name);
+    await deleteRecord(db, table, id);
+    const now = await content();
+    toasts.undo[0]!.onUndo();
+    await waitFor(() => expect(toasts.notes).toEqual([`${t.what} inzwischen neu geändert`]));
+    expect(await content()).toEqual(now);
+    expect((await db.syncTable(table).get(id))!.deleted).toBe(true);
+  });
+
+  it.each(things)('%s: no draft is left after the save, and none comes back with the undo', async (name) => {
+    await changed(name);
+    expect(await drafts()).toEqual([]);
+    toasts.undo[0]!.onUndo();
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('the picture of the meal before comes back with its bytes', async () => {
+    await changed(things[0][0]);
+    const picked = (await db.meals.get(kept.meal))!.photoId!;
+    expect(picked).not.toBe('old-photo');
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () => expect((await db.meals.get(kept.meal))!.photoId).toBe('old-photo'));
+    expect(await db.photos.bulkGet(['old-photo', picked])).toEqual([
+      expect.objectContaining({ bytes: expect.anything() }),
+      expect.objectContaining({ bytes: expect.anything() }),
+    ]);
+  });
+
+  it('a taken over portion changed meanwhile keeps the whole food as it is', async () => {
+    await changed(things[2][0]);
+    const [portion] = await db.foodPortions.toArray();
+    expect(portion!.deleted).toBe(true);
+    await patchRecord(db, 'foodPortions', portion!.id, { deleted: false, grams: 25 });
+    const now = await content();
+    toasts.undo[0]!.onUndo();
+    await waitFor(() => expect(toasts.notes).toEqual(['„Quark“ inzwischen neu geändert']));
+    expect(await content()).toEqual(now);
+  });
+
+  it('an editor opened again before the undo shows the old values, a change begun there asks', async () => {
+    await changed(things[0][0]);
+    const saved = (await db.meals.get(kept.meal))!;
+    await writeMealDraft(db, { ...draftFromMeal(saved), name: 'Mittwochsbowl' });
+    await act(async () => history.push(`/meals/${kept.meal}`));
+    await screen.findByRole('button', { name: 'Mittwochsbowl, Name ändern' });
+    toasts.undo[0]!.onUndo();
+    // The undo was this device's: the banner blames no other one.
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /^Inzwischen geändert\. Deine Änderungen hier/,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }));
+    await screen.findByRole('button', { name: 'Montagsbowl, Name ändern' });
+    expect(await readMealDraft(db, kept.meal)).toBeNull();
+  });
+
+  it('a new meal and a save that changes nothing are "gespeichert", without "Rückgängig"', async () => {
+    const id = await startNewMeal(db, { name: 'Kopie', items: [food('Reis')], photoId: null });
+    await open(`/meals/${id}`);
+    await press('Speichern');
+    await waitFor(() => expect(toasts.success).toEqual(['„Kopie“ gespeichert']));
+    // Another device made the same change while the dialog was open.
+    await act(async () => history.push('/custom-sports'));
+    await press(/^Paddeln/);
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'SUP' } });
+    await act(() => patchRecord(db, 'exerciseTypes', kept.sport, { name: 'SUP' }));
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Speichern' })));
+    await waitFor(() => expect(toasts.success).toEqual(['„Kopie“ gespeichert', '„SUP“ gespeichert']));
     expect(toasts.undo).toEqual([]);
   });
 });

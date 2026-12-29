@@ -134,6 +134,7 @@ the area file named above each group.
 - The day a form is for, the state of a page, marks over the content: `PageMeta`, `DayNote`
 - The title of a record page (every record page, see "A page"): `RecordTitle`
 - Numbered steps of a setup (shortcut, Android webhook): `StepList`, `InlineCode`
+- The one access of a program that sends data (steps, glucose), with its setup: `AccessSetup`
 - A record's name that is renamed by a tap on it: `NameTitle`
 - The name of a list as the title of its page head, renamed by a tap: `HeadName`
 - Changing a text in the page's `EntryComposer` (an entry, a list in the overview): `EditButton`
@@ -221,7 +222,7 @@ the area file named above each group.
 - A grey line about the data (source, model and cost, per 100 g, online state, when a day was closed): `Footnote`
 - An analysis running over a photo (meal, label); without a photo under it (a typed description):
   `AnalyzingOverlay`
-- A record changed on another device while an editor holds unsaved changes: `ConflictBanner`
+- A record changed (on another device, by an undo) while an editor holds unsaved changes: `ConflictBanner`
 - A page waiting for a server request: `PageSkeleton`
 - A grey placeholder block inside a server-loaded part of a page: `Skeleton`
 - A loading or busy sign (an action or a load running): `Spinner`
@@ -288,7 +289,9 @@ the area file named above each group.
   entries came from; a quick entry and a photo without a name say „N kcal eingetragen“. Trainings of the day before
   say "Trainings von gestern eingetragen". Every save that writes over a stored value says „„<Name>“ geändert“ (a thing
   without a name: "Ziele geändert"; one value: "Gewicht von 82 auf 81 kg geändert") with "Rückgängig" through
-  `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert".
+  `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert". The editors of saved meals,
+  saved trainings, own foods and own sports take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
+  thing, „„<Name>“ gespeichert“ for a new one. The day's note, which saves itself, says only "Notiz geleert" (with undo).
 - **Messages end without a period**: toasts, the line under a field (error, hint, `FieldNote`), a `Footnote`, a
   `Callout` warn or error, camera and microphone errors, `errorMessage`, refusals. One sentence has none; two sentences keep the period
   between them and none at the end; "?", "…" and abbreviations like "Min." stay (`test/message-periods.test.ts`).

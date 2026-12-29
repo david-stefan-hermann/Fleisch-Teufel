@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SessionProvider, useSessionContext } from '@/app/session';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
 
 /* "Rückgängig" belongs to the account it was offered in: its database is closed or gone after the sign-out. */
 
@@ -35,7 +35,11 @@ it.each([
     const { result } = renderHook(() => useSessionContext(), { wrapper: SessionProvider });
     act(() => result.current.signIn(user('a')));
     notifyChanged(result.current.session!.db, 'Ziele', []);
-    expect(toast.getToasts()).toHaveLength(1);
+    const sport = { id: 's', name: 'SUP', met: 6, updatedAt: 1, deleted: false };
+    notifySaved(result.current.session!.db, 'SUP', [
+      { table: 'exerciseTypes', prev: { ...sport, name: 'Paddeln' }, record: sport },
+    ]);
+    expect(toast.getToasts()).toHaveLength(2);
     await act(async () => void (await leave(result.current)));
     expect(toast.getToasts()).toHaveLength(0);
   },

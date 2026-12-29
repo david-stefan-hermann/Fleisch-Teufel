@@ -8,7 +8,7 @@ import { MorePage } from '@/features/more/MorePage';
 import { OfflineError } from '@/lib/api';
 import { glucoseApi } from '@/lib/glucose';
 
-/** Mehr → Blutzucker, the twin of the steps access (`steps-access.test.tsx`). */
+/** Mehr → Blutzucker: the glucose access (`AccessSetup`, like `steps-access.test.tsx`). */
 
 let db: UserDb;
 const features = { bolus: true };

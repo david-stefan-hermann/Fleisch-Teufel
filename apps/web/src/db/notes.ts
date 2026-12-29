@@ -1,22 +1,25 @@
 import { dayId, type DayNote, type ISODate } from '@ft/shared';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import { uniqueKeysOf } from './uniqueKeys';
-import { upsertRecord } from './write';
+import { trackChange, upsertRecord } from './write';
 
 /**
  * Writes the text of a day's note, keeping its "Tag abgeschlossen" state (read in the transaction).
  * The same text as stored is not written again (a flush of text typed and taken back is a no-op).
+ * Returns what it wrote (`undoChange`), null then.
  */
-export async function saveDayNote(db: UserDb, date: ISODate, note: string): Promise<void> {
-  await db.transaction('rw', [db.dayNotes, db.outbox], async () => {
+export async function saveDayNote(db: UserDb, date: ISODate, note: string): Promise<Change | null> {
+  return db.transaction('rw', [db.dayNotes, db.outbox], async () => {
     const prev = await db.dayNotes.get(dayId.note(date));
-    if ((prev && !prev.deleted ? prev.note : '') === note) return;
+    if ((prev && !prev.deleted ? prev.note : '') === note) return null;
+    const change = trackChange();
     await upsertRecord(db, 'dayNotes', dayId.note(date), () => ({
       id: dayId.note(date),
       date,
       note,
       completedAt: prev?.completedAt ?? null,
     }));
+    return change;
   });
 }
 

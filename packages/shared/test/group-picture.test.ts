@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groupPicture, ownPhotoIds } from '../src/diary.js';
 
 /*
- * Plans 2026-12-lebensmittel-entwurf-und-gruppenfoto (P2) and 2026-12-trainingsfotos-eigene-bilder: a logged
+ * A logged
  * group shows its own photos; while it never had a list of its own, the photo of its saved meal (or
  * training) stands in, also of a deleted one; an empty list shows nothing for good.
  */

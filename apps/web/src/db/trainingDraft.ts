@@ -8,10 +8,11 @@
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import { trainingItemsOf, uuidv7, type ExerciseTemplate, type TrainingItem } from '@ft/shared';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import { draftStore, type EditorDraftBase } from './editorDraft';
 import { MAX_TRAINING_ITEMS, saveTraining, trainingFields, updateTraining } from './entries';
 import { storePhotoBytes } from './photos';
+import { trackChange } from './write';
 
 /** `pasted`: `photo: 'keep'` keeps the copied photo on saving (the twin of `MealDraft`). */
 export interface TrainingDraft extends EditorDraftBase<TrainingPaste> {
@@ -157,11 +158,13 @@ export function isNewTrainingDirty(draft: TrainingDraft): boolean {
 /**
  * Writes the draft to the training (one synced change) and drops it; a new training's draft creates
  * the record. A pending photo is stored (and queued for upload) only now, in the same transaction, so an
- * empty or vanished training leaves no orphaned photo. Returns false when the training is gone.
+ * empty or vanished training leaves no orphaned photo. Returns what it wrote
+ * (`undoChange`), null when the training is gone.
  */
-export async function saveTrainingDraft(db: UserDb, draft: TrainingDraft): Promise<boolean> {
+export async function saveTrainingDraft(db: UserDb, draft: TrainingDraft): Promise<Change | null> {
   if (draft.items.length === 0) throw new Error('A saved training needs an activity');
   return db.transaction('rw', [db.exerciseTemplates, db.outbox, db.photos, db.kv], async () => {
+    const change = trackChange();
     const t = await db.exerciseTemplates.get(draft.templateId);
     if (!t && draft.isNew) {
       if (!draft.name.trim()) throw new Error('A saved training needs a name');
@@ -174,7 +177,7 @@ export async function saveTrainingDraft(db: UserDb, draft: TrainingDraft): Promi
           : null;
       await saveTraining(db, { name: draft.name, items: draft.items, photoId }, draft.templateId);
     } else {
-      if (!t || t.deleted) return false;
+      if (!t || t.deleted) return null;
       let photoId = t.photoId;
       if (draft.photo === 'remove') photoId = null;
       if (draft.photo === 'pending') {
@@ -182,10 +185,10 @@ export async function saveTrainingDraft(db: UserDb, draft: TrainingDraft): Promi
         if (photo) photoId = await storePhotoBytes(db, photo.bytes, photo.type);
       }
       if (!(await updateTraining(db, draft.templateId, { name: draft.name, items: draft.items, photoId })))
-        return false;
+        return null;
     }
     await clearTrainingDraft(db, draft.templateId);
-    return true;
+    return change;
   });
 }
 

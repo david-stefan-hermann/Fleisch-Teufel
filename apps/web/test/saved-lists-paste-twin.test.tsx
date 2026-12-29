@@ -26,7 +26,7 @@ import { anatomy, lucideOf, openMenu } from './headMenu';
 import { renameTo, shownName } from './rename';
 
 /**
- * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, A; plan `2026-12-koepfe-ein-menue.md`, H1
+ * Twins (plan `2026-12-koepfe-ein-menue.md`, H1
  * "Paste"): the paste of the three lists under "Mehr" (Meals, Eigene Lebensmittel, Trainings) is one piece
  * (`ListPasteMenu`). Each list shows a ⋯ in its page head only while the clipboard holds what that list
  * takes (a meal never a training, a training never food, a single ingredient never a meal), with the one

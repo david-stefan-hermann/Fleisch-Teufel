@@ -9,8 +9,8 @@ import { chooseMealName, type DiaryDayMeal } from '@/db/diaryMeals';
 import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
- * The name of a diary meal and its picker: the standard names, own ones and "Eigener Name" (plan
- * 2026-12-tagebuch-koepfe, point 5; the items are `MealNameItems`, the list of the target picker too). A tap on the name opens the picker, in the meal card and on the
+ * The name of a diary meal and its picker: the standard names, own ones and "Eigener Name"
+ * (the items are `MealNameItems`, the list of the target picker too). A tap on the name opens the picker, in the meal card and on the
  * meal's page alike; the name is the picker's button („<Name>, Name ändern“).
  *
  * - In the meal card (`place="card"`): the name in the card head, one line (`MarqueeText`, no replay: a

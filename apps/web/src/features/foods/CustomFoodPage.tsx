@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconAi, IconBarcode, IconDelete, IconEdit, IconLabel } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { BarcodeScanSheet } from '@/components/BarcodeScanSheet';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -284,10 +285,13 @@ function CustomFoodForm({ record: food, initial, conflict }: EditorFormProps<Own
       nutrients: per100,
       portions: allPortions,
     };
-    const record = await saveFoodDraft(db, draft, fields);
-    if (!record) notify.error('Das Lebensmittel gibt es nicht mehr');
-    else notify.success(`„${record.name}“ gespeichert`);
-    return record;
+    const saved = await saveFoodDraft(db, draft, fields);
+    if (!saved) {
+      notify.error('Das Lebensmittel gibt es nicht mehr');
+      return null;
+    }
+    notifySaved(db, saved.record.name, saved.change);
+    return saved.record;
   }
 
   const clear = useCallback(() => foodDrafts.clear(db, food.id), [db, food.id]);

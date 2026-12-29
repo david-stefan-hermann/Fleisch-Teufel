@@ -11,7 +11,7 @@ import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
 
 /*
- * Weight of the day (plan "trainingspaket-seite", F3): every write path computes a training's kcal
+ * Weight of the day: every write path computes a training's kcal
  * with the weight of the entry's day; editing recomputes only on a changed duration or intensity.
  */
 

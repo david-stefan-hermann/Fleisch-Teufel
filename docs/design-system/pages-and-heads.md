@@ -153,8 +153,8 @@ be taken back. Rarer actions ("Gruppieren", "Alle auswählen") stay in the `Head
 
 The `HeadMenu` item `save` (`IconSaveForReuse`) "Als Meal speichern" / "Als Training speichern" in the ⋯ of a page
 whose thing is not saved yet; when it came from a live saved meal or training and differs from it now two items:
-`IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo: the
-saved thing has none; only an update that changes the total amount of a meal by more than 15 % asks first,
+`IconSaved` „„<Name>“ aktualisieren“ acts at once (keeps the saved name, toast „„<Name>“ gespeichert“, no undo;
+only an update that changes the total amount of a meal by more than 15 % asks first,
 `ConfirmDialog`) and "Als neues Meal speichern" / "Als neues Training speichern" asks the name (`NameDialog`);
 one rule for every place (`SaveRule`, `saveItems` in `components/HeadMenu.tsx`), the diary card menus included;
 when it equals that meal or training (same parts in the same order, amounts in one proportion within 1 % or 0.5 g;
@@ -181,6 +181,20 @@ source badge, group); a name renamed by a tap is `NameTitle`, another target the
 ### Numbered steps of a setup (shortcut, Android webhook)
 
 `StepList` (`components/StepList.tsx`: `steps` with `title` and `detail`), code words in `InlineCode`
+
+### The one access of a program that sends data to the app (steps, glucose)
+
+`AccessSetup` (`components/AccessSetup.tsx`) as the content of the settings page: the card with the state ("Zuletzt
+empfangen", "Eingerichtet" or "nicht eingerichtet") and "Zugang erstellen", "Zugang ersetzen", "Zugang löschen"; right
+after creating the token and the address in `CopyField`s ("Nur jetzt sichtbar"); below it the card "Einrichten" with
+the numbered steps, open while there is no access or its token is on the screen. The page gives the words of the program
+(`title`, `tokenFields` labelled like the program's own fields, `replaceNote`, `deleteNote`, `steps`), the calls to the
+server and, where there is more, an `action` above the buttons and `details` cards. Creating asks the server first and
+replaces only after a question; the status is asked again when the device is online again and when the app comes back to
+the foreground; without any known status "Nur online verfügbar"
+
+**Never:** an own page part with these buttons, the token kept or stored by the page. Several named accesses of one
+account are a list (`features/shopping/AccessPage.tsx`)
 
 ### A record's name that is renamed by a tap on it
 

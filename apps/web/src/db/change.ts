@@ -56,6 +56,28 @@ function versionNow(db: UserDb, c: RecordChange): number {
 const same = (a: AnySyncRecord, b: AnySyncRecord) =>
   stableStringify({ ...a, updatedAt: 0 }) === stableStringify({ ...b, updatedAt: 0 });
 
+/** Without the empty fields: one an older app version never wrote reads the same as `null`. */
+const filled = (r: AnySyncRecord) =>
+  Object.fromEntries(Object.entries(r).filter(([, value]) => value !== null)) as unknown as AnySyncRecord;
+
+/** Whether a save wrote other values over stored ones; false for one that only created or changed nothing. */
+export const replaces = (change: Change): boolean =>
+  change.some(({ prev, record }) => prev && !same(filled(prev), filled(record)));
+
+/**
+ * Two saves of the same records in a row as one, back to what the first replaced. When something else was
+ * written between them, `next` alone: its undo must not skip that.
+ */
+export function joined(first: Change | null, next: Change): Change {
+  const before = (c: RecordChange) =>
+    first?.find(
+      (f) => f.table === c.table && f.record.id === c.record.id && f.record.updatedAt === c.prev?.updatedAt,
+    );
+  return first?.length === next.length && next.every(before)
+    ? next.map((c) => ({ ...c, prev: before(c)!.prev }))
+    : next;
+}
+
 /** The earlier values of a weight do not count: the sync adds to them, an undo leaves its mark there. */
 const sameIn = (table: SyncTable, a: AnySyncRecord, b: AnySyncRecord) =>
   table === 'weightEntries'

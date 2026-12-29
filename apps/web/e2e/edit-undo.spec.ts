@@ -27,7 +27,7 @@ async function seededAccount(page: Page): Promise<SeedRefs> {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 /** Taps "Rückgängig" of the toast that says exactly `text`, which then goes without another one. */
-async function takeBack(page: Page, text: string) {
+async function takeBack(page: Page, text: string | RegExp) {
   const toast = page.locator('[data-sonner-toast]').filter({ has: page.getByText(text, { exact: true }) });
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Rückgängig' }).tap();
@@ -132,4 +132,70 @@ test('a changed creatine phase comes back', async ({ page }) => {
   await page.reload();
   await row.tap();
   await expect(start).toHaveValue(before);
+});
+
+test('a saved meal, a saved training and an own food come back', async ({ page }) => {
+  const refs = await seededAccount(page);
+  for (const { url, part, name } of [
+    {
+      url: `/meals/${refs.mealId}`,
+      part: /^Apfel.* entfernen$/,
+      name: 'Quark-Bowl mit Beeren, Honig und gerösteten Mandeln',
+    },
+    {
+      url: `/trainings/${refs.templateId}`,
+      part: /^Laufen.* entfernen$/,
+      name: 'Oberkörper und Lauf im Park mit Intervallen',
+    },
+  ]) {
+    await page.goto(url);
+    const remove = page.getByRole('button', { name: part });
+    await remove.tap();
+    await expect(remove).toHaveCount(0);
+    await button(page, 'Speichern').tap();
+    await takeBack(page, `„${name}“ geändert`);
+    await page.goto(url);
+    await expect(remove).toHaveCount(1);
+    await expect(button(page, 'Speichern')).toBeDisabled();
+  }
+  await page.goto(`/custom-food/${refs.ownFoodId}`);
+  const kcal = page.getByLabel('Kalorien', { exact: true });
+  const before = await kcal.inputValue();
+  await kcal.fill('123');
+  await kcal.blur();
+  await button(page, 'Speichern').tap();
+  await takeBack(page, /^„.*“ geändert$/);
+  await page.goto(`/custom-food/${refs.ownFoodId}`);
+  await expect(kcal).toHaveValue(before);
+});
+
+test('an own sport comes back', async ({ page }) => {
+  await seededAccount(page);
+  await page.goto('/custom-sports');
+  await page.getByRole('button', { name: 'Stand-up-Paddling auf dem See' }).first().tap();
+  const dialog = page.getByRole('dialog', { name: 'Eigene Sportart' });
+  await dialog.getByLabel('Name').fill('Paddeln');
+  await dialog.getByRole('button', { name: 'Speichern' }).tap();
+  await expect(dialog).toHaveCount(0);
+  await takeBack(page, '„Paddeln“ geändert');
+  await page.reload();
+  await expect(page.getByText('Paddeln', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Stand-up-Paddling auf dem See').first()).toBeVisible();
+});
+
+test('an emptied note of the day comes back, any other change says nothing', async ({ page }) => {
+  await seededAccount(page);
+  const note = page.getByRole('textbox', { name: 'Notiz', exact: true });
+  const toasts = page.locator('[data-sonner-toast]');
+  await note.fill('Gut geschlafen, viel gelaufen');
+  await note.blur();
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await expect(toasts).toHaveCount(0);
+  await note.fill('');
+  await takeBack(page, 'Notiz geleert');
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await page.reload();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
 });

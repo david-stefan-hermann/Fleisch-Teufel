@@ -50,11 +50,13 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   columns "Schritte" and "Distanz (m)".
 - The status this device remembers (`useStepsStatus`) is null while the server never answered: unknown, never "nicht
   eingerichtet". Settings then show a `Skeleton`, or "Nur online verfügbar" when the request failed (asked again once
-  online); the row on `/more` has no hint.
+  online and when the app comes back to the foreground); the row on `/more` has no hint.
 - "Zugang erstellen" asks the server first (`fetchStepsStatus`): an account has one access and a new one ends it. One made
   on another device leads to the question "Zugang ersetzen?"; without an answer nothing is created.
-- Mehr → Schritte (`StepsSettingsPage`): the token shown once; replace and delete with a dialog; the shortcut's
-  actions as numbered steps (`StepList`); "Eintragen ab" (saved when the field is left and when leaving the page;
+- Mehr → Schritte (`StepsSettingsPage`): the access is the building block `AccessSetup`, shared with Mehr → Blutzucker
+  ([design system](../design-system/pages-and-heads.md)): the token shown once; replace and delete with a dialog; the
+  shortcut's actions as numbered steps under "Einrichten". Only here: "Jetzt abrufen" (iPhone), "Letzte Abrufe" and
+  "Eintragen ab" (saved when the field is left and when leaving the page;
   follows the record while untouched).
 
 ## Fetching on the iPhone

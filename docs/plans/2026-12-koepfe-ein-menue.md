@@ -102,8 +102,8 @@ entry only; a `HeadMenu` dialog whose item went away opened again by itself when
 
 Plan of 2026-12-20 for seven points of the owner after testing the dev build on the iPhone (H1 to H7), plus a list
 of bugs for a bug fix session. Paths are relative to `apps/web/src` unless they start with `apps/`, `docs/` or
-`packages/`. Line numbers are the state of the uncommitted working tree on 2026-12-20 (the plans
-`2026-12-zwischenablage-pins-zielmahlzeit.md` and `2026-12-tagebuch-koepfe.md` implemented). Every point names the
+`packages/`. Line numbers are the state of the uncommitted working tree on 2026-12-20 (the plans for the
+clipboard, pins and target meal and for the diary heads implemented). Every point names the
 whole family of places and the twin tests that keep it equal. Nothing is built inside a feature: missing pieces go
 into the library first (block 1). Status: proposal, waiting for the owner's answers to the open questions of each
 point.
@@ -267,7 +267,7 @@ of the menu or the single icon".
   of the weight card (only wide), so the tab page keeps its "+" alone. Recommendation: yes; alternative ⋯ only on
   wide screens.
 - H1-h Training card and meal card "+": items `add` in ⋯ (owner). The training card then always shows ⋯ (it always
-  has "Training eintragen"), which reverses the decision 2a of `2026-12-tagebuch-koepfe.md` (no menu on an empty
+  has "Training eintragen"), which reverses the decision 2a of the diary heads plan (no menu on an empty
   training card). Items that need records (copy, save, delete) are left out while the card has none, on the meal
   page too (today disabled there). Recommendation: yes.
 
@@ -407,18 +407,18 @@ Twin: the same menu items for a meal group and an AI group (`head-menu-twin`).
 
 **Today, every place a name is edited.**
 
-| Thing             | How                                                                                                    | File:line                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| Diary meal        | card: hold on the head link; page: tap on the name; picker of names plus "Eigener Name" (`NameDialog`) | `features/diary/MealNameMenu.tsx:73` to `:105`, `:123`                   |
-| Logged group      | `TextField` "Name" in the first card                                                                   | `DiaryGroupPage.tsx:453`                                                 |
-| Logged package    | none (F1: the title is the saved training's name, entries have no own name)                            | `DiaryTrainingPage.tsx` title, plan `2026-12-trainingspaket-seite.md` F1 |
-| Saved meal        | `TextField` "Name" under the photo; title follows it                                                   | `features/meals/MealEditor.tsx:272`                                      |
-| Saved training    | `TextField` "Name"; from "Training eintragen" only through the pencil                                  | `features/exercise/TrainingEditorPage.tsx:316`                           |
-| Own food          | `TextField` "Name" (and "Marke"); title "Lebensmittel bearbeiten"                                      | `features/foods/CustomFoodPage.tsx:325`, `:264`                          |
-| AI review         | none; the name is asked by "Als Meal speichern", else the model's dish name                            | `ReviewStep.tsx:207`                                                     |
-| Saving for reuse  | `NameField` in `SaveMealDialog` / `SaveTrainingDialog`                                                 | `components/SaveMealDialog.tsx:99`                                       |
-| Meal names, poses | rename dialog of `EditableNamesPage`                                                                   | `features/more/MealNamesPage.tsx:50`, `PosesPage.tsx:20`                 |
-| Own sport         | `TextField` in `CustomTypeDialog`                                                                      | `features/exercise/TrainingFields.tsx:105`                               |
+| Thing             | How                                                                                                    | File:line                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Diary meal        | card: hold on the head link; page: tap on the name; picker of names plus "Eigener Name" (`NameDialog`) | `features/diary/MealNameMenu.tsx:73` to `:105`, `:123`         |
+| Logged group      | `TextField` "Name" in the first card                                                                   | `DiaryGroupPage.tsx:453`                                       |
+| Logged package    | none (F1: the title is the saved training's name, entries have no own name)                            | `DiaryTrainingPage.tsx` title, decision F1 of the package page |
+| Saved meal        | `TextField` "Name" under the photo; title follows it                                                   | `features/meals/MealEditor.tsx:272`                            |
+| Saved training    | `TextField` "Name"; from "Training eintragen" only through the pencil                                  | `features/exercise/TrainingEditorPage.tsx:316`                 |
+| Own food          | `TextField` "Name" (and "Marke"); title "Lebensmittel bearbeiten"                                      | `features/foods/CustomFoodPage.tsx:325`, `:264`                |
+| AI review         | none; the name is asked by "Als Meal speichern", else the model's dish name                            | `ReviewStep.tsx:207`                                           |
+| Saving for reuse  | `NameField` in `SaveMealDialog` / `SaveTrainingDialog`                                                 | `components/SaveMealDialog.tsx:99`                             |
+| Meal names, poses | rename dialog of `EditableNamesPage`                                                                   | `features/more/MealNamesPage.tsx:50`, `PosesPage.tsx:20`       |
+| Own sport         | `TextField` in `CustomTypeDialog`                                                                      | `features/exercise/TrainingFields.tsx:105`                     |
 
 **Proposal.**
 
@@ -467,7 +467,7 @@ tap opens "Umbenennen", confirm writes the draft (not the record), "Verwerfen" k
   review head leaves the title about 60 px (back 40, ↻ 40, save 40, picker up to 45vw, `HeaderMealPicker.tsx:51`),
   so "Ergebnis prüfen" shows as "Erge…". The owner saw it as wrapping; the iPhone check confirms which.
 - Card titles: a plain title wraps between words and the subtitle wraps below (`Page.tsx:181`, `flex-wrap`), a
-  choice of `2026-12-tagebuch-koepfe.md` block 2; names in `MarqueeText` run (meal card, diary meal page).
+  choice of the diary heads plan, block 2; names in `MarqueeText` run (meal card, diary meal page).
 - Two line values: `HeaderMealPicker` (`twoLine`, name and time) and `/diary-meal` (name and grey day in one line).
 
 **Proposal.** Every page head and card head is one line. `Page` draws a string title in `MarqueeText` (with
@@ -479,8 +479,8 @@ open question H5-a). Dialog titles stay as they are (they wrap; a question may b
 
 **Open question H5-a.** Keep the two line `HeaderMealPicker`? Recommendation: yes.
 
-**Files.** `components/Page.tsx`; design system rows "A page", "A card", "A name too long for its line"; note in
-`2026-12-tagebuch-koepfe.md` is history, the rule goes into the design system only.
+**Files.** `components/Page.tsx`; design system rows "A page", "A card", "A name too long for its line"; the rule goes
+into the design system only.
 
 **Tests.** `headLineViolations` in `tapTargets.ts` (pure part in `test/head-overlap.test.ts`): every header `h1`
 and card head `h2` is one line high; route run and gallery. `test/diary-heads-twin.test.tsx`: a long card title is a
@@ -566,7 +566,7 @@ and the following pages keep it), on the review into the draft (as today). Nobod
 - `into` flows (adding to a saved meal, a review, a group): no picker, no diary meal involved (unchanged).
 - Trainings: no picker (no diary meal).
 
-This reverses decision F (and F1) of `2026-12-zwischenablage-pins-zielmahlzeit.md` for the food page and "Meal
+This reverses decision F (and F1) of the clipboard and target meal plan for the food page and "Meal
 eintragen": the reason then was "no room", which H1 removes.
 
 **Open questions.** H7-a The picker on `/entry` and `/quick-add`, moving the entry on "Änderungen übernehmen"?

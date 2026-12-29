@@ -43,8 +43,10 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every
   record back in one transaction, all or nothing: a record changed since, here or by a pull, leaves everything as it is
   and the answer is false. What the save created becomes a tombstone that never shows in the trash; of the settings only
-  the fields the save changed go back. Never write an undo of a change by hand. Text that saves itself while typing (the
-  day's note) has no such toast.
+  the fields the save changed go back. Never write an undo of a change by hand. The save of an
+  editor of a thing kept for reuse (saved meal, saved training, own food, own sport) hands it to `notifySaved`, which
+  offers no undo for a new thing or a save that changed nothing (`replaces`). Text that saves itself while typing (the
+  day's note) offers it only when it was emptied; `joined` makes the saves of one deletion one change.
 - Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through
   `usePinAction(usePinIndex())` (or a maker of `useRowSwipe`), one live index per page or card, never per row. A pin
   that changes entries an open device draft is based on lets that draft follow (`followGroupDraft`,

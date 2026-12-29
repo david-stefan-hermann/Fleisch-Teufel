@@ -30,7 +30,7 @@ import {
 import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
-import { logItems, logQuickEntry, logTrainings } from '../../web/src/db/entries';
+import { logItems, logQuickEntry, logTrainings, saveTraining } from '../../web/src/db/entries';
 import {
   draftFromTrainingEntries,
   saveTrainingGroupDraft,
@@ -61,6 +61,11 @@ import {
 import { keepDeletion, readKeptDeletions, undoDeletion } from '../../web/src/db/shoppingUndo';
 import { purgeTrash, trashedShoppingLists } from '../../web/src/db/trash';
 import { changing, undoChange } from '../../web/src/db/change';
+import { draftFromFood, readOwnFood, saveFoodDraft } from '../../web/src/db/foodDraft';
+import { draftFromMeal, saveMealDraft } from '../../web/src/db/mealDraft';
+import { saveUserPortion } from '../../web/src/db/portions';
+import { updateSport } from '../../web/src/db/sports';
+import { draftFromTraining, saveTrainingDraft } from '../../web/src/db/trainingDraft';
 import { runUndo } from '../../web/src/db/undo';
 import { weightChange, writeWeight } from '../../web/src/db/weights';
 import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
@@ -1857,5 +1862,107 @@ describe('device ↔ server sync', () => {
       expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeUndefined();
       expect((await a.db.progressMedia.get(p1.thumbId))?.bytes).toBeTruthy();
     });
+  });
+
+  describe('the undo of an editor of a thing kept for reuse', () => {
+    const things = {
+      meals: {
+        create: (db: UserDb, id: string) =>
+          saveRecord(db, 'meals', { id, name: 'Bowl', items: [oats], photoId: null, cookedGrams: null }),
+        save: async (db: UserDb, id: string) =>
+          saveMealDraft(db, { ...draftFromMeal((await db.meals.get(id))!), name: 'Neu' }),
+      },
+      exerciseTemplates: {
+        create: (db: UserDb, id: string) =>
+          saveTraining(db, { name: 'Bowl', items: [activity], photoId: null }, id),
+        save: async (db: UserDb, id: string) =>
+          saveTrainingDraft(db, { ...draftFromTraining((await db.exerciseTemplates.get(id))!), name: 'Neu' }),
+      },
+      customFoods: {
+        create: async (db: UserDb, id: string) => {
+          await saveRecord(db, 'customFoods', { id, ...ownFood });
+          await saveUserPortion(db, id, { label: 'Löffel', grams: 20 });
+        },
+        save: async (db: UserDb, id: string) => {
+          const food = (await readOwnFood(db, id))!;
+          const draft = draftFromFood(food, {} as never);
+          const portions = [{ label: 'Löffel', grams: 20 }];
+          return (await saveFoodDraft(db, draft, { ...ownFood, name: 'Neu', portions }))!.change;
+        },
+      },
+      exerciseTypes: {
+        create: (db: UserDb, id: string) => saveRecord(db, 'exerciseTypes', { id, name: 'Bowl', met: 6 }),
+        save: (db: UserDb, id: string) => updateSport(db, id, { name: 'Neu' }),
+      },
+    };
+    const oats = {
+      foodId: null,
+      source: 'custom' as const,
+      name: 'Hafer',
+      brand: null,
+      grams: 60,
+      portionLabel: '1 g',
+      portionGrams: 1,
+      quantity: 60,
+      per100: { ENERCC: 370 },
+      nutrients: { ENERCC: 222 },
+    };
+    const activity = {
+      typeKey: 'running',
+      typeName: 'Laufen',
+      minutes: 30,
+      intensity: 'moderate' as const,
+      note: null,
+    };
+    const ownFood = {
+      name: 'Bowl',
+      brand: null,
+      barcode: null,
+      unit: 'g' as const,
+      nutrients: { ENERCC: 67 },
+      portions: [],
+    };
+
+    it.each(Object.keys(things) as (keyof typeof things)[])(
+      '%s: reaches the other device, but never over its newer change or its deletion',
+      async (table) => {
+        const { create, save } = things[table];
+        const [a, b, id] = [device('ua'), device('ub'), uuidv7()];
+        const settle = async () => {
+          for (const d of [a, b, a]) await d.engine.sync();
+        };
+        const stored = async (d: typeof a) =>
+          (await d.db.syncTable(table).get(id)) as { name: string; deleted: boolean };
+        const portions = async (d: typeof a) =>
+          (await d.db.foodPortions.where('foodId').equals(id).toArray()).filter((p) => !p.deleted).length;
+        await create(a.db, id);
+        await settle();
+
+        const first = (await save(a.db, id))!;
+        await settle();
+        expect([(await stored(b)).name, await portions(b)]).toEqual(['Neu', 0]);
+        expect(await undoChange(a.db, first)).toBe(true);
+        await settle();
+        expect([(await stored(b)).name, await portions(b)]).toEqual([
+          'Bowl',
+          table === 'customFoods' ? 1 : 0,
+        ]);
+
+        const second = (await save(a.db, id))!;
+        await settle();
+        await patchRecord(b.db, table, id, { name: 'Vom Tablet' });
+        await settle();
+        expect(await undoChange(a.db, second)).toBe(false);
+        expect([(await stored(a)).name, await portions(a)]).toEqual(['Vom Tablet', 0]);
+
+        const third = (await save(a.db, id))!;
+        await settle();
+        await deleteRecord(b.db, table, id);
+        await settle();
+        expect(await undoChange(a.db, third)).toBe(false);
+        expect((await stored(a)).deleted).toBe(true);
+        expect(await a.db.outbox.count()).toBe(0);
+      },
+    );
   });
 });

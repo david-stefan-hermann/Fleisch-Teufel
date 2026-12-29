@@ -85,6 +85,12 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - The editor writes a device draft (`db/mealDraft.ts`, `kv`); only `saveMealDraft` touches the synced record.
   `addItemToMeal` (food search `into=meal:`) appends to the draft. The draft carries `baseUpdatedAt`
   (`ConflictBanner`).
+- "Speichern" of a stored meal says „„<Name>“ geändert“ with "Rückgängig" (`notifySaved`), as the training, own food and own
+  sport editors do: every record of the save goes back in one transaction (`undoChange`), a meal with its ingredients, cooked
+  weight and photo, a food with the portions the save took over. It comes after a photo on its way was stored. A change or
+  deletion since then stays („„<Name>“ inzwischen neu geändert“). The save dropped the draft, so none comes back; a draft
+  begun after the save gets the `ConflictBanner`. A new thing, and a save that changed nothing, says „„<Name>“ gespeichert“ without
+  undo. Logged meals and trainings are touched by neither (`test/edit-undo-twin.test.tsx`).
 - Removing an ingredient (the red trash of `IngredientCard`) is `useRemoveWithUndo`
   (`hooks/useRemoveWithUndo.ts`, shared with every editor and both log views): gone at once, toast
   „„…“ entfernt“ with undo, which puts it back at its place in the draft as it is then (later edits stay). The undo

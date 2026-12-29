@@ -2123,7 +2123,7 @@ describe('DayShareImage', () => {
     };
     render(<DayShareImage data={{ ...base, exercises: [...base.exercises, steps] }} />);
     const rows = screen.getAllByRole('listitem').map((li) => li.textContent);
-    // No "nicht angerechnet" (plan 2026-12-tagebuch-koepfe, point 4): the row says what was burned.
+    // No "nicht angerechnet": the row says what was burned.
     expect(rows[0]).toBe('8.432 Schritte6,1 km+253');
     expect(screen.getByText('+253').className).toContain('text-exercise');
     expect(screen.queryAllByRole('button')).toHaveLength(0);

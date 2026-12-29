@@ -240,7 +240,7 @@ describe('"Analysieren" on every logged group', () => {
 });
 
 /*
- * Plan 2026-12-lebensmittel-entwurf-und-gruppenfoto, P2: the one picture rule (`groupPicture`). What is
+ * The one picture rule (`groupPicture`). What is
  * logged is logged: a group logged from a saved meal owns the meal's photo of that moment, a later change
  * or deletion of the meal never reaches it, the X on the group removes it for good. A group logged before
  * the rule (no list of its own, until `adoptGroupPhotos` ran) shows its saved meal's photo as a photo

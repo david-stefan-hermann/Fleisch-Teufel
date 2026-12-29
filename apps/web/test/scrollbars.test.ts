@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * No scrollbar anywhere (plan 2026-12-tagebuch-koepfe, point 6): one global rule in the base layer of
+ * No scrollbar anywhere: one global rule in the base layer of
  * `src/index.css` hides the bar of every scrolling box (the page too), and no box carries a rule or a
  * class of its own for it.
  */

@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 
 /**
- * Shown in an editor whose record changed on another device while this device holds unsaved
- * changes: the person decides whether to start from the new state or keep what they typed. `logging`: on a
+ * Shown in an editor whose record changed while this device holds unsaved changes (on another device, or here by
+ * "Rückgängig" of an earlier save, so the text names no device): the person decides whether to start from the new
+ * state or keep what they typed. `logging`: on a
  * page that logs a saved thing ("Meal eintragen", "Training eintragen"), whose choices are for this logging only.
  */
 export function ConflictBanner({
@@ -38,8 +39,8 @@ export function ConflictBanner({
     >
       {children ??
         (logging
-          ? 'Auf einem anderen Gerät geändert. Deine Auswahl hier stammt vom alten Stand'
-          : 'Auf einem anderen Gerät geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben')}
+          ? 'Inzwischen geändert. Deine Auswahl hier stammt vom alten Stand'
+          : 'Inzwischen geändert. Deine Änderungen hier sind noch nicht übernommen und würden den neuen Stand überschreiben')}
     </Callout>
   );
 }

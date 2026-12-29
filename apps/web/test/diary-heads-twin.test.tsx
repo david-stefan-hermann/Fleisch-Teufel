@@ -23,7 +23,7 @@ import { EmptyMealCard, MealCard } from '@/features/diary/MealCard';
 import { today } from '@/lib/day';
 
 /**
- * The twin test of the diary's card heads (plan 2026-12-tagebuch-koepfe, point 1; the owner's rule:
+ * The twin test of the diary's card heads (the owner's rule:
  * the same kind of thing looks and behaves the same, nothing built twice). The meal card, the empty
  * meal card and the training card, each with every head icon shown, render one head of `Section`: one
  * action box (`data-section-action`) whose children are the controls themselves (no box of the page

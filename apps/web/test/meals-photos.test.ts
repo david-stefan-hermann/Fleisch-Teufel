@@ -180,7 +180,7 @@ describe('saved meal editing (draft until "Speichern")', () => {
       photo: 'pending',
     });
     expect(await d.photos.count()).toBe(0);
-    expect(await saveMealDraft(d, (await readMealDraft(d, 'm1'))!)).toBe(true);
+    expect(await saveMealDraft(d, (await readMealDraft(d, 'm1'))!)).toBeTruthy();
     const meal = (await d.meals.get('m1'))!;
     expect(meal).toMatchObject({ name: 'Porridge' });
     expect(meal.items.map((i) => i.name)).toEqual(['Hafer', 'Milch']);
@@ -196,10 +196,10 @@ describe('saved meal editing (draft until "Speichern")', () => {
     const d = await setup();
     await saveRecord(d, 'meals', { ...(await d.meals.get('m1'))!, photoId: 'p1' });
     const draft = draftFromMeal((await d.meals.get('m1'))!);
-    expect(await saveMealDraft(d, { ...draft, photo: 'remove' })).toBe(true);
+    expect(await saveMealDraft(d, { ...draft, photo: 'remove' })).toBeTruthy();
     expect((await d.meals.get('m1'))!.photoId).toBeNull();
     await expect(saveMealDraft(d, { ...draft, items: [] })).rejects.toThrow();
-    expect(await saveMealDraft(d, { ...draft, mealId: 'missing' })).toBe(false);
+    expect(await saveMealDraft(d, { ...draft, mealId: 'missing' })).toBeNull();
   });
 
   it('keeps both of two draft writes that start from the same old draft (photo pick and amount)', async () => {
@@ -1390,7 +1390,7 @@ describe('"Neues Meal": a meal from scratch', () => {
     const draft = { ...(await readMealDraft(d, id))!, name: ' Oats ' };
     // Without a name it cannot be saved.
     await expect(saveMealDraft(d, { ...draft, name: '' })).rejects.toThrow();
-    expect(await saveMealDraft(d, draft)).toBe(true);
+    expect(await saveMealDraft(d, draft)).toBeTruthy();
     expect(await d.meals.get(id)).toMatchObject({ name: 'Oats', deleted: false, cookedGrams: null });
     expect((await d.meals.get(id))!.items.map((i) => i.name)).toEqual(['Hafer']);
     expect(await readMealDraft(d, id)).toBeNull();
@@ -1408,9 +1408,9 @@ describe('"Neues Meal": a meal from scratch', () => {
       cookedGrams: null,
     });
     await d.meals.update('m1', { deleted: true });
-    expect(await saveMealDraft(d, { mealId: 'm1', name: 'Alt', items: [item('A', 1)], photo: 'keep' })).toBe(
-      false,
-    );
+    expect(
+      await saveMealDraft(d, { mealId: 'm1', name: 'Alt', items: [item('A', 1)], photo: 'keep' }),
+    ).toBeNull();
     expect(await addItemToMealDraft(d, 'm1', item('B', 1))).toBe(false);
   });
 });

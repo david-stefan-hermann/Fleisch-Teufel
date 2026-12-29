@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const START = '(^|[\\s:!])';
 const END = '([!\\x2F\\s]|$)';
 
-// One design language for tappable elements (docs/plans/2026-11-bedienelemente.md).
+// One design language for tappable elements (docs/design-system.md).
 const TAPPABLE = [
   `Literal[value=/hover:bg-accent|${START}underline${END}/]`,
   `TemplateElement[value.raw=/hover:bg-accent|${START}underline${END}/]`,
@@ -117,7 +117,7 @@ const FIGURES = [
 const has = (pattern) => `(?=.*${START}(${pattern})${END})`;
 // A card split over several strings of one class helper (`cn('rounded-lg', 'shadow-card')`).
 const CLASS_CALL = 'CallExpression[callee.name=/^(cn|clsx|cva|twMerge)$/]';
-// One card head (plan 2026-12-tagebuch-koepfe, point 1): `Section` draws the title column and the action box
+// One card head: `Section` draws the title column and the action box
 // itself; a page passes its icons as a fragment and its title as text or a name component.
 const HEAD_BOX = 'JSXElement[openingElement.name.name=/^(div|span)$/]';
 // A title box with layout or height of its own (a span with an id or `tabular` stays allowed).
@@ -386,7 +386,7 @@ const GUARD_BUSY = [
   `JSXOpeningElement[name.name=${BUSY_BUTTONS}]:has(JSXAttribute[name.name="onClick"] CallExpression:matches([callee.name="run"], [callee.property.name="run"])):not(:has(> JSXAttribute[name.name="busy"]))`,
   `JSXOpeningElement[name.name=${BUSY_BUTTONS}]:has(> JSXAttribute[name.name="type"][value.value="submit"]):has(JSXAttribute[name.name="disabled"] Identifier[name=/^(busy|saving|logging)$/]):not(:has(> JSXAttribute[name.name="busy"]))`,
 ].map((selector) => ({ selector, message: BUSY_MESSAGE }));
-// One group row (plan 2026-12-trainingspaket-seite.md, block 5): the chevrons that open and close something
+// One group row: the chevrons that open and close something
 // live in the library (GroupRow, ItemRow, TrainingRow, DisclosureRow, SectionToggle, Select,
 // HeaderMealPicker). A page that imports one is assembling such a row by hand (a RowButton that toggles
 // with a hand-placed arrow). Named imports and `icons.IconExpand` are refused; the gallery's grid of every

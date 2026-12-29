@@ -346,7 +346,7 @@ test('date and time fields keep their box', async ({ page }) => {
 });
 
 /**
- * The card heads of the diary at 390 px (plan 2026-12-tagebuch-koepfe, point 1; 2026-12-koepfe-ein-menue,
+ * The card heads of the diary at 390 px (plan 2026-12-koepfe-ein-menue,
  * H1): the training card with every control (footprints of an iPhone with the steps access, the one ⋯) and
  * the day's kcal, and a meal card with a long name, the kcal link, syringe and ⋯. Title, meta and icons
  * never lie on each other and stay in the card (`headOverlapViolations`); each ⋯ opens by touch with its

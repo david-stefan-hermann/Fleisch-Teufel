@@ -392,7 +392,7 @@ export async function copyMealFromDay(
 /**
  * How often a saved meal was logged in the `SUGGESTION_DAYS` up to `date` (once per logging, its group) and
  * on which day last; null while it was not. The line of "Meal eintragen", the twin of `trainingHistory`'s
- * `stats` for a saved training (plan 2026-12-angleichung, D2).
+ * `stats` for a saved training.
  */
 export async function mealLogStats(
   db: UserDb,

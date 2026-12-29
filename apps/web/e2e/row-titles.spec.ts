@@ -3,7 +3,7 @@ import { test } from './routeRun';
 import { rowOffset, swipe, type PathStep } from './swipe';
 
 /**
- * Running names in rows (`RowTitle`, plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, C) with real
+ * Running names in rows (`RowTitle`) with real
  * touch (CDP, `e2e/swipe.ts`) on the seeded account, whose saved meal, training and own food have names
  * too long for a phone row: the name runs without moving the row, the swipe (copy, pin) and the tap work
  * on a running row, text and role lookups find the name once, the pin mark stands before the name, and

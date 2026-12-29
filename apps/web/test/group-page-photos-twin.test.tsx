@@ -19,8 +19,8 @@ import { anatomy, closeMenu, openMenu, pickItem } from './headMenu';
 
 /**
  * Twins (owner: "the same kind of thing looks and behaves the same"): the photo area on the page of a logged
- * meal group and of a logged training package (plan `docs/plans/2026-12-trainingsfotos-eigene-bilder.md`,
- * "Next step: photo area"). Both run the same steps here and must give the same answers. The one difference
+ * meal group and of a logged training package.
+ * Both run the same steps here and must give the same answers. The one difference
  * is the analysis (`group-analyse.test.tsx`): it only makes sense for food.
  */
 

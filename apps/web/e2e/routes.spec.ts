@@ -36,7 +36,7 @@ async function problems(page: Page, theme: Theme, within?: string): Promise<stri
       .map((e) => e.textContent?.trim().slice(0, 40) ?? ''),
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
-    // No scrollbar anywhere (plan 2026-12-tagebuch-koepfe, point 6): the global rule reaches the page.
+    // No scrollbar anywhere: the global rule reaches the page.
     scrollbar: CSS.supports('scrollbar-width', 'none')
       ? getComputedStyle(document.documentElement).scrollbarWidth
       : 'none',
