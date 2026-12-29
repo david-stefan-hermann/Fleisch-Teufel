@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { appDay } from './days';
+import { dialogsGone } from './layers';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
@@ -147,6 +148,7 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   await expect(row).toContainText('geändert');
 
   // Swipe and the red button delete, undo brings it back.
+  await dialogsGone(page);
   await swipeLeft(page, row);
   await page.getByRole('button', { name: /^Ladephase vom .* löschen$/ }).click();
   await expect(page.getByText('Ladephase gelöscht')).toBeVisible();

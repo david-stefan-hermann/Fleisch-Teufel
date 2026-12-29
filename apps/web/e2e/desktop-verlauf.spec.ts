@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { seedHistory, type SeedPhoto } from './historySeed';
+import { dialogsGone } from './layers';
 
 const IMAGE = resolve(import.meta.dirname, '../test/fixtures/exif/jpeg-exif-be.jpg');
 
@@ -172,7 +173,7 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   await box2.getByRole('button', { name: /^Tag und Uhrzeit:/ }).click();
   await expect(page.getByRole('dialog', { name: 'Tag und Uhrzeit' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Tag und Uhrzeit' })).toHaveCount(0);
+  await dialogsGone(page);
   await expect(box2.getByRole('button', { name: 'Löschen' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(box2).toHaveCount(0);
