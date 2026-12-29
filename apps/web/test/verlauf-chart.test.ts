@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   axisTicks,
   CHART_W,
+  chartHeight,
+  fitTicks,
   dayAxis,
   gridLines,
   kcalRange,
@@ -65,5 +67,23 @@ describe('history chart model', () => {
     expect(s.x0).toBeCloseTo(axis.x('2026-12-02') - axis.dayW / 2);
     expect(s.x1).toBeCloseTo(axis.x('2026-12-06') + axis.dayW / 2);
     expect(weekSpan('2027-01-04', axis)).toBeNull();
+  });
+});
+
+describe('charts in screen pixels', () => {
+  it('keeps the height of a computer and a floor on a phone', () => {
+    expect(chartHeight(1200, 420, 280)).toBe(420);
+    expect(chartHeight(720, 420, 280)).toBe(336);
+    expect(chartHeight(358, 420, 280)).toBe(280);
+  });
+
+  it('leaves out x labels that would touch and keeps the last one inside', () => {
+    const ticks = ['a', 'b', 'c', 'd'].map((date) => ({ date }));
+    const x: Record<string, number> = { a: 44, b: 70, c: 90, d: 299 };
+    expect(fitTicks(ticks, (d) => x[d]!, 300).map((t) => [t.date, t.x])).toEqual([
+      ['a', 44],
+      ['c', 90],
+      ['d', 282],
+    ]);
   });
 });

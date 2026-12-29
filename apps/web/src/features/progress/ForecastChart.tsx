@@ -1,10 +1,11 @@
 import { addDays, BAND_Z } from '@ft/shared';
-import { useCallback, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useId, useMemo, useRef, type PointerEvent } from 'react';
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
 import { ChartLegend } from '@/components/ChartLegend';
 import { Footnote } from '@/components/Footnote';
 import { ChartSlider } from '@/components/ChartControls';
+import { useChartWidth } from '@/hooks/useChartWidth';
 import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -37,18 +38,7 @@ export function ForecastChart({
   onSelect: (index: number) => void;
   title: string;
 }) {
-  const [width, setWidth] = useState(358);
-  const observer = useRef<ResizeObserver | null>(null);
-  const measure = useCallback((el: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    if (!el) return;
-    observer.current = new ResizeObserver(([entry]) => {
-      // A box measured while it is hidden (the section closing) has no width: keep the last real one.
-      const measured = entry ? Math.round(entry.contentRect.width) : 0;
-      if (measured > 0) setWidth(measured);
-    });
-    observer.current.observe(el);
-  }, []);
+  const [width, measure] = useChartWidth(358);
   const clipId = useId();
 
   const last = model.dates.length - 1;
