@@ -216,8 +216,9 @@ const SAME_PLACE_PX = 30;
 
 /**
  * Closes the keyboard after something was sent. The footer moves down with it, so a second tap on the arrow lands on what
- * moves into its place: for a moment no click at the place `tap` of the sending finger gets through. Sent by the return
- * key (no finger) or without a keyboard (nothing moves) nothing is held.
+ * moves into its place: for a moment no click at the place `tap` of the sending finger gets through. That ends as soon as
+ * a text field has the focus again: the footer comes back up, and a tap there means the arrow. Sent by the return key (no
+ * finger) or without a keyboard (nothing moves) nothing is held.
  */
 export function closeKeyboardAfterSend(tap?: { x: number; y: number }): void {
   const moves = written > 0 && isTyping();
@@ -228,8 +229,17 @@ export function closeKeyboardAfterSend(tap?: { x: number; y: number }): void {
     e.stopImmediatePropagation();
     e.preventDefault();
   };
+  const release = () => {
+    clearTimeout(timer);
+    document.removeEventListener('click', swallow, true);
+    document.removeEventListener('focusin', typing);
+  };
+  const typing = () => {
+    if (isTyping()) release();
+  };
   document.addEventListener('click', swallow, true);
-  setTimeout(() => document.removeEventListener('click', swallow, true), HOLD_MS);
+  document.addEventListener('focusin', typing);
+  const timer = setTimeout(release, HOLD_MS);
 }
 
 /**

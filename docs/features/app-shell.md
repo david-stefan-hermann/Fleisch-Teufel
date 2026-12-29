@@ -95,7 +95,7 @@ What the app does about it:
   on `pointerdown`: WebKit then sends no click). Closing under the finger, the page would move away between the press and
   the click, and the click be lost. A menu and the big photo close it for good, so does every send that worked (`closeKeyboardAfterSend`: for 450 ms
   no click at the place of the sending tap gets through, a second tap on the arrow hits nothing that moves into its place;
-  sent by the return key nothing is held).
+  the hold ends early when a text field has the focus again, the arrow is back there then; sent by the return key nothing is held).
 - No browser of Playwright has the keyboard: `e2e/keyboard.ts` does what is listed above and measures every frame.
 
 ## No zoom
