@@ -311,6 +311,10 @@ the area file named above each group.
   the state instead (a badge like "geändert", a disabled button, a figure like the grey "+ 0" of the calorie card's row "Training" while training is not credited, a title, a link with the
   computed value). Allowed: consequences of an action in a dialog, limits not visible elsewhere, steps the system
   enforces (iOS install), information about the data (formulas, "Zuletzt …", "N× eingetragen").
+- **Opaque surfaces**: no blur behind or over a surface (`backdrop-*`, `blur-*`): a head, a footer, the tab bar, a
+  full-screen layer is `bg-background` with a full `border` line toward what scrolls under it, up to the edge of the
+  screen (safe areas included). A control on a photo takes `bg-scrim/55`. The one blur is the privacy blur over the
+  progress photos (`ProgressImage`; `test/no-blur.test.ts`).
 - Tap targets at least 44 px, type in input fields never below 16 px.
 - **Nothing is marked**: one rule on `body` in `index.css` turns text selection and the long press menu of iOS off,
   so a tap on a button or a row never marks text. On: `input`, `textarea`, `contenteditable`, and a value that is

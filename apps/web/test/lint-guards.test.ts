@@ -55,6 +55,7 @@ const REFUSED: [string, string, RegExp][] = [
     /Section draws its title column/,
   ],
   ['drop shadow', jsx('<div className="drop-shadow-md" />'), /shadow-card/],
+  ['backdrop blur', jsx('<div className="bg-card backdrop-blur-md" />'), /opaque token/],
   ['bare drop shadow', jsx('<div className="drop-shadow" />'), /shadow-card/],
   ['framed box', jsx('<div className="rounded-md border p-4">x</div>'), /Section \(a card\), Callout/],
   ['overlay', jsx('<div className="fixed inset-0 bg-background/80">x</div>'), /FullscreenOverlay/],

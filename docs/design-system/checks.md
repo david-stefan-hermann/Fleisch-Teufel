@@ -17,7 +17,8 @@ Page files are `features/**` and `app/**`, `.ts` modules included (they hold cla
   `TimeField`); `hover:bg-accent` and `underline` (use `ItemRow`, `InlineTarget`, `FooterRow`,
   `TextLink`); free text sizes (`text-[13px]`, `text-xl` and larger, also with `!` or `/7`); palette colours
   (`bg-black`, `text-white`, `neutral-800`, …) and free colour values (`bg-[#…]`, `text-[color:…]`); radii other than
-  `md`, `lg`, `full` (also a bare `rounded` and any free value); `text-destructive` in the `className` of a `<Button`.
+  `md`, `lg`, `full` (also a bare `rounded` and any free value); `backdrop-*` (no blur behind a surface;
+  `test/no-blur.test.ts` reads every file, CSS too, for any blur but the progress photos' privacy blur); `text-destructive` in the `className` of a `<Button`.
   Tests keep only the date and tappable rules.
 - Page files, imports (by pattern, so another path to the same module counts): `radix-ui`, `@radix-ui/*`, `vaul`,
   `cmdk` (primitives live in `components/ui`); `ui/switch` (`SwitchRow`), `ui/slider` (`AmountEditor`, `TotalAmount`,

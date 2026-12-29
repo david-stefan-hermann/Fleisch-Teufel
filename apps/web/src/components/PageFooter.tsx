@@ -45,7 +45,7 @@ export function PageFooter({
       ref={bar}
       data-page-footer
       className={cn(
-        'z-20 border-t border-border/70 pt-3',
+        'z-20 border-t pt-3',
         FOOT_GROUND,
         followKeyboard
           ? 'absolute inset-x-0 bottom-0 data-page-fits:border-transparent data-page-fits:bg-clip-padding pb-[var(--foot-pad)]'

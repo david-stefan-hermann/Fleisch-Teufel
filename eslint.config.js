@@ -48,6 +48,10 @@ const STYLE = [
     `${START}rounded(-[trblse]{1,2})?(-(xs|sm|xl|[2-9]xl|\\[[^\\]]+\\]))?${END}`,
     'Radii: rounded-md (control), rounded-lg (surface), rounded-full (chip, pill).',
   ),
+  ...classRule(
+    'backdrop-',
+    'No blur behind a surface: fill it with an opaque token (bg-background, bg-card).',
+  ),
 ];
 
 // Raw controls in features (design system 8.11): every control comes from components/.

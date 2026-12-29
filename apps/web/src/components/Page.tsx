@@ -91,7 +91,7 @@ export function Page({
       data-page-head=""
       className={cn(
         // Nothing in a head is selected: a press near it would open the text menu of iOS over it.
-        'z-30 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md select-none [-webkit-touch-callout:none] supports-[backdrop-filter]:bg-background/70',
+        'z-30 border-b bg-background pt-[var(--safe-top)] select-none [-webkit-touch-callout:none]',
         followKeyboard ? 'absolute inset-x-0 top-0' : 'sticky top-0',
       )}
     >

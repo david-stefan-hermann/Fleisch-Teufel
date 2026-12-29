@@ -91,7 +91,7 @@ and "Aus Mediathek"); the barcode pages show the same sentence in their `Callout
 
 ### The shutter on a camera picture
 
-`ShutterButton`
+`ShutterButton` (white ring and disc on `bg-scrim/55`, like the `on-photo` buttons beside it)
 
 ### The photo of a saved meal or training in its editor
 
