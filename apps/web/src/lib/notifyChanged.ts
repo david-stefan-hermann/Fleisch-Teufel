@@ -1,5 +1,5 @@
 import type { Change, UserDb } from '@/db/dexie';
-import { undoChange } from '@/db/change';
+import { replaces, undoChange } from '@/db/change';
 import { errorMessage } from './api';
 import { notify } from './notify';
 
@@ -30,4 +30,14 @@ export function notifyChanged(
       ),
     ...(description ? [{ description }] : []),
   );
+}
+
+/**
+ * After "Speichern" of a thing kept for reuse (saved meal, saved training, own food, own sport): "geändert" with
+ * "Rückgängig" when it wrote other values over stored ones, "gespeichert" for a new thing and for a save that
+ * changed nothing.
+ */
+export function notifySaved(db: UserDb, name: string, change: Change): void {
+  if (replaces(change)) notifyChanged(db, `„${name}“`, change);
+  else notify.success(`„${name}“ gespeichert`);
 }

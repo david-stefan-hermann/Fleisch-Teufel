@@ -62,7 +62,7 @@ in [`steps.md`](steps.md).
   duplicate.
 - A tap opens `CustomTypeDialog` (`TrainingFields.tsx`), the one dialog for a new sport and a stored one: a stored one
   has the red trash in its head and "Speichern" only with a valid change. It writes only the changed fields
-  (`updateSport`, `db/sports.ts`); a sport deleted on another device meanwhile is not revived („Die Sportart gibt es
+  (`updateSport`, `db/sports.ts`) and says „„<Name>“ geändert“ with undo (`notifySaved`); a sport deleted on another device meanwhile is not revived („Die Sportart gibt es
   nicht mehr“).
 - **What is logged is logged**: an entry of an own sport keeps its name, MET value and kcal when the sport is renamed,
   gets another MET value or is deleted. Its page and its package page read the entry, never the sport
@@ -225,6 +225,9 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   version it was mounted on and is mounted again only when what it shows changed (`trainingFormVersion`); its first
   change starts the draft on the pinned version with that key as `formBase`. The editor reads the training, its
   draft and the draft photo in one transaction.
+- Saving a stored training says „„<Name>“ geändert“ with "Rückgängig" (`notifySaved`, the rule of
+  [`meals-and-foods.md`](meals-and-foods.md)). The pin is a field of the record: a pin set after the save is a newer
+  change, and the undo then leaves the training alone.
 - Saving closes (`goBackOr`); the blocker lets the way to the search through. Renaming renames old entries; their
   values never change.
 

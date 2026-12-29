@@ -192,7 +192,7 @@ describe('saved trainings without the editor pin', () => {
     expect(draft).not.toHaveProperty('pinned');
     // Written before trainings had photos: keeps the saved one.
     expect(draft.photo).toBe('keep');
-    expect(await saveTrainingDraft(d, draft)).toBe(true);
+    expect(await saveTrainingDraft(d, draft)).toBeTruthy();
     expect(await d.exerciseTemplates.get(id)).toMatchObject({ name: 'Push 2', pinned: true });
   });
 });

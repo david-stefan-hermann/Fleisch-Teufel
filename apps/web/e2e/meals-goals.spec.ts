@@ -260,7 +260,7 @@ test('edit a saved meal: add an ingredient via search, change an amount, add a p
   // Back with changes → "Speichern" in the dialog saves and leaves.
   await page.getByRole('button', { name: 'Zurück' }).click();
   await ask.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByText('„Porridge“ gespeichert', { exact: true })).toBeVisible();
+  await expect(page.getByText('„Porridge“ geändert', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/meals$/);
   await expect(page.getByRole('link', { name: /Porridge/ })).toBeVisible();
   // Name, items and photo reach the server with the next sync, the photo included.
@@ -378,7 +378,7 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await expect(page.getByRole('button', { name: 'Honig entfernen' })).toBeVisible();
   await page.getByRole('button', { name: 'Honig entfernen' }).click();
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(page.getByText('„Bowl“ gespeichert', { exact: true })).toBeVisible();
+  await expect(page.getByText('„Bowl“ geändert', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(logUrl);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await sum(200);
@@ -388,7 +388,12 @@ test('log a saved meal: leave out an ingredient for this entry, total amount, pe
   await pickFromPage(page, 'Bearbeiten', { how: 'tap' });
   await pickFromPage(page, 'Meal löschen', { how: 'tap' });
   await expect(page).toHaveURL(/\/add\?/);
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  // The toast of the change before may still be there.
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '„Bowl“ gelöscht' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(page.getByRole('link', { name: /Bowl/ })).toBeVisible();
 });
 

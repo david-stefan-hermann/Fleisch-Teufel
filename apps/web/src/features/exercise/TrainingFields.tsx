@@ -22,6 +22,7 @@ import { restoreRecord, saveRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, NO_VALUE } from '@/lib/format';
 import { notify } from '@/lib/notify';
+import { notifySaved } from '@/lib/notifyChanged';
 
 /**
  * Duration, intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
@@ -143,11 +144,11 @@ function CustomTypeForm({
       onCreated?.(id, typed);
       return onClose();
     }
-    const saved = await updateSport(db, opened.id, {
+    const change = await updateSport(db, opened.id, {
       ...(typed !== opened.name && { name: typed }),
       ...(met !== opened.met && { met: met! }),
     });
-    if (saved) notify.success(`„${typed}“ gespeichert`);
+    if (change) notifySaved(db, typed, change);
     // Deleted on another device while the dialog was open.
     else notify.error('Die Sportart gibt es nicht mehr');
     onClose();

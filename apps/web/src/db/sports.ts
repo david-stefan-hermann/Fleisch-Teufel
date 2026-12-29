@@ -13,8 +13,8 @@ import {
   type ExerciseTemplate,
   type OwnSports,
 } from '@ft/shared';
-import type { UserDb } from './dexie';
-import { deleteRecord, patchRecord } from './write';
+import type { Change, UserDb } from './dexie';
+import { deleteRecord, patchRecord, trackChange } from './write';
 
 export { trainingWithCurrentSports, type OwnSports };
 
@@ -33,18 +33,19 @@ export async function currentTrainings(
 
 /**
  * Changes an own sport; `patch` holds only what the person changed, so another field changed on another device
- * meanwhile stays. False when it is gone (deleted meanwhile, also on another device): never revived.
+ * meanwhile stays. Returns what it wrote (`undoChange`), null when it is gone (deleted meanwhile, also on another device): never revived.
  */
 export async function updateSport(
   db: UserDb,
   id: string,
   patch: Partial<Pick<CustomExerciseType, 'name' | 'met'>>,
-): Promise<boolean> {
+): Promise<Change | null> {
   return db.transaction('rw', [db.exerciseTypes, db.outbox], async () => {
+    const change = trackChange();
     const prev = await db.exerciseTypes.get(id);
-    if (!prev || prev.deleted) return false;
+    if (!prev || prev.deleted) return null;
     await patchRecord(db, 'exerciseTypes', id, patch);
-    return true;
+    return change;
   });
 }
 

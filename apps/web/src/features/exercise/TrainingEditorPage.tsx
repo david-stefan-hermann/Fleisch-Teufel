@@ -3,6 +3,7 @@ import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-ro
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -129,12 +130,13 @@ function TrainingEditorForm({
   async function saveNow(given: Partial<TrainingDraft> = {}): Promise<boolean> {
     const d = { ...draft, ...given };
     if (!canSubmit || !d.name.trim()) return false;
-    if (!(await saveTrainingDraft(db, d))) {
+    const change = await saveTrainingDraft(db, d);
+    if (!change) {
       notify.error('Das Training gibt es nicht mehr');
       return false;
     }
     setDraft((now) => ({ ...now, photo: 'keep' }));
-    notify.success(`„${d.name.trim()}“ gespeichert`);
+    notifySaved(db, d.name.trim(), change);
     return true;
   }
   const save = useAfterPhoto(photoKey, saveNow, false);

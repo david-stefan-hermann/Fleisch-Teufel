@@ -2247,7 +2247,7 @@ describe('saved training editor draft', () => {
     expect(await addActivityToTraining(d, id, stretch)).toBe(true);
     const draft = (await readTrainingDraft(d, id))!;
     expect(draft.items.map((i) => i.typeKey)).toEqual(['running', 'stretching']);
-    expect(await saveTrainingDraft(d, { ...draft, name: 'Bahn und Dehnen' })).toBe(true);
+    expect(await saveTrainingDraft(d, { ...draft, name: 'Bahn und Dehnen' })).toBeTruthy();
     const saved = (await d.exerciseTemplates.get(id))!;
     expect(saved).toMatchObject({ name: 'Bahn und Dehnen', typeKey: 'running', pinned: null });
     expect(trainingItemsOf(saved).map((i) => i.typeKey)).toEqual(['running', 'stretching']);
@@ -2262,7 +2262,7 @@ describe('saved training editor draft', () => {
     expect(draft).toMatchObject({ name: 'Bahntraining' });
     expect(draft).not.toHaveProperty('pinned');
     expect(isTrainingDirty(draft, (await d.exerciseTemplates.get(id))!)).toBe(true);
-    expect(await saveTrainingDraft(d, draft)).toBe(true);
+    expect(await saveTrainingDraft(d, draft)).toBeTruthy();
     expect(trainingItemsOf((await d.exerciseTemplates.get(id))!)).toHaveLength(2);
     await deleteRecord(d, 'exerciseTemplates', id);
     expect(await addActivityToTraining(d, id, run)).toBe(false);

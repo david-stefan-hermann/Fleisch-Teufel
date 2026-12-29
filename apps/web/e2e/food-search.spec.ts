@@ -202,7 +202,7 @@ test('own food: the pencil edits it, saving returns to the food page, deleting r
   expect(await shownName(page)).toBe('Omas Apfelkuchen');
   await page.getByLabel('Kalorien', { exact: true }).fill('300');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await expect(page.getByText('„Omas Apfelkuchen“ gespeichert', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('„Omas Apfelkuchen“ geändert', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(foodUrl);
   await expect(page.getByLabel('Menge', { exact: true })).toHaveValue('200');
   await expect(page.getByRole('button', { name: /^600 kcal, Anteil/ })).toBeVisible();
