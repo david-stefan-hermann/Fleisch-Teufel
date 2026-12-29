@@ -86,7 +86,8 @@ line (`done`, `onDone`; done a tick on a ground in `primary`, the text grey and 
 brings the text into the `EntryComposer`; `editing` marks the row
 meanwhile like a chosen one (`bg-accent`, `editingClass`), `leading` a
 control of its own before the text (`ItemRow leadingAction`: the photo, `PhotoThumbsToggle`), `details`, `select`,
-`onDelete`, `sortKey` as in `ItemRow`; `resting` while the photos of the entries are chosen (no pencil, no circle, no
+`onDelete`, `sortKey` as in `ItemRow` (the second way beside the
+swipe is the selection: "Auswählen" in the page's ⋯, then "Löschen"; no trash on the row); `resting` while the photos of the entries are chosen (no pencil, no circle, no
 swipe). While selecting a tap anywhere on the row chooses, also on the photo; the text keeps its width, so no row changes
 its height under a finger that rests on it.
 A done row changes only its look, it stays where it is: the page moves nothing by itself.
