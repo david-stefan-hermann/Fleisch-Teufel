@@ -44,12 +44,15 @@ function open(into?: string) {
 }
 const scan = () => screen.queryByRole('link', { name: 'Barcode scannen' });
 
-it.each(['meal:m1', 'ai:7', 'group:g1'])('into %s: the button leads to the scanner', async (into) => {
-  const router = open(into);
-  fireEvent.click(await screen.findByRole('link', { name: 'Barcode scannen' }));
-  await waitFor(() => expect(router.state.location.pathname).toBe('/scan'));
-  expect(router.state.location.search).toMatchObject({ into, date: today(), meal: 1 });
-});
+it.each(['meal:m1', 'log:m1:v1', 'ai:7', 'group:g1'])(
+  'into %s: the button leads to the scanner',
+  async (into) => {
+    const router = open(into);
+    fireEvent.click(await screen.findByRole('link', { name: 'Barcode scannen' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/scan'));
+    expect(router.state.location.search).toMatchObject({ into, date: today(), meal: 1 });
+  },
+);
 
 it.each([undefined, 'shopping:s1', 'training:t1', 'tgroup:t1'])('into %s: no button', async (into) => {
   open(into);
