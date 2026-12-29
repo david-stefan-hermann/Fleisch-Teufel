@@ -1,7 +1,28 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { IconCheck, IconHistory, IconPinned, IconSavedItem } from '@/components/icons';
 import { ListHeading } from '@/components/Page';
 import { choiceHoverClass } from '@/components/tappable';
 import { cn } from '@/lib/utils';
+
+/**
+ * The sign before a tile's title, one rule for meals and trainings: the check of a chosen tile, the
+ * history of "Wie gestern", the pin of a pinned thing, the bookmark of a saved one.
+ */
+export function suggestionIcon({
+  pressed,
+  history,
+  pinned,
+  saved,
+}: {
+  pressed?: boolean;
+  history?: boolean;
+  pinned?: boolean;
+  saved?: boolean;
+}): ReactNode {
+  if (pressed) return <IconCheck className="size-4 shrink-0 text-exercise" aria-hidden />;
+  const Icon = history ? IconHistory : pinned ? IconPinned : saved ? IconSavedItem : null;
+  return Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+}
 
 /**
  * A suggestion one tap logs (the "Zuletzt" rows of the diary meals and the training card): a small
@@ -22,7 +43,7 @@ export function SuggestionTile({
 }: {
   title: string;
   detail: string;
-  /** A 14 px icon before the title (history, bookmark, pin, check). */
+  /** The 16 px sign before the title (`suggestionIcon`). */
   icon?: ReactNode;
   /** `SavedPicture size="tile" alt=""`, only for a thing with a photo (no placeholder in a tile). */
   picture?: ReactNode;

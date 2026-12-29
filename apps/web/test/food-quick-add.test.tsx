@@ -9,6 +9,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { readClipboard } from '@/db/clipboard';
 import { logItems } from '@/db/entries';
 import { setPinned } from '@/db/pins';
 import { saveRecord } from '@/db/write';
@@ -117,3 +118,59 @@ it.each(['', '&tab=mine', '&tab=mine&q=quarks', '&q=quarkspeise'])(
     );
   },
 );
+
+/** "Eigene" is built like the other lists: usage and last amount on an own food, German order, one section. */
+
+it('an own food under "Eigene" says how often and how much, and the swipe copies that amount', async () => {
+  const logged = { ...item('Magerquark'), foodId: 'cf1', grams: 250, nutrients: { ENERCC: 167.5 } };
+  await logItems(db, [logged], { date: today(), meal: 0, diaryMealId: null } as never, { factor: 1 });
+  for (const query of ['&tab=mine', '&tab=mine&q=mager']) {
+    openSearch(query);
+    const row = (await screen.findByText('Magerquark')).closest('li')!;
+    await waitFor(() =>
+      expect(row.querySelector('[data-slot=usage-subtitle]')?.textContent).toBe(
+        '1× eingetragen Eigenes · 250\u00a0g',
+      ),
+    );
+    expect(row.textContent).toContain('168');
+    cleanup();
+  }
+  openSearch('&tab=mine');
+  await screen.findByText(/1× eingetragen/);
+  fireEvent.click(screen.getByRole('button', { name: '„Magerquark“ kopieren' }));
+  await waitFor(async () => expect(JSON.stringify(await readClipboard(db))).toContain('"grams":250'));
+});
+
+it('"Eigene" sorts foods and meals the German way', async () => {
+  const food = { barcode: null, brand: null, unit: 'g', nutrients: { ENERCC: 1 }, portions: [] };
+  for (const [id, name] of [
+    ['z', 'Zucker'],
+    ['a', 'Äpfel'],
+    ['b', 'birne'],
+  ] as const)
+    await saveRecord(db, 'customFoods', { ...food, id, name } as never);
+  for (const [id, name] of [
+    ['mz', 'Zopf'],
+    ['ma', 'Ähren'],
+  ] as const)
+    await saveRecord(db, 'meals', { id, name, items: [item('x')], photoId: null, cookedGrams: null });
+  openSearch('&tab=mine');
+  await screen.findByText('Zucker');
+  const titles = (label: string) =>
+    [...screen.getByRole('list', { name: label }).querySelectorAll('li')].map((li) => li.textContent!);
+  const order = (label: string, names: string[]) =>
+    expect(names.map((n) => titles(label).findIndex((t) => t.includes(n)))).toEqual(
+      [...names.keys()].map((i) => i + titles(label).length - names.length),
+    );
+  await waitFor(() => order('Eigene Lebensmittel', ['Äpfel', 'birne', 'Zucker']));
+  await waitFor(() => order('Meals', ['Ähren', 'Zopf']));
+});
+
+it('the meals section of "Eigene" counts its meals and holds "Neues Meal"', async () => {
+  openSearch('&tab=mine');
+  const head = await screen.findByRole('button', { name: 'Meals (1)' });
+  expect(screen.getByRole('button', { name: 'Neues Meal' })).toBeTruthy();
+  fireEvent.click(head);
+  expect(screen.queryByRole('button', { name: 'Neues Meal' })).toBeNull();
+  localStorage.clear();
+});

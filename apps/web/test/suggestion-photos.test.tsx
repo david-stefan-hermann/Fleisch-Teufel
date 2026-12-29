@@ -6,6 +6,7 @@ import { UserDb } from '@/db/dexie';
 import { logItems, logTrainings, saveTraining } from '@/db/entries';
 import { daySuggestions, logSuggestion, NEXT_MEAL_KEY, type MealSuggestion } from '@/db/suggestions';
 import { trainingHistory } from '@/db/trainingSuggestions';
+import { setPinned } from '@/db/pins';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { MealSuggestions } from '@/features/diary/MealSuggestions';
 import { TrainingChip } from '@/features/exercise/TrainingChips';
@@ -286,6 +287,8 @@ describe('the tile', () => {
     aiAnalysisId: null,
     photoIds: photoId ? [photoId] : [],
     photoId,
+    pinned: false,
+    saved: true,
     count: 1,
     score: 1,
     lastDate: YESTERDAY,
@@ -342,8 +345,8 @@ describe('the tile', () => {
       fireEvent.error(button.querySelector('img')!);
     }
     await waitFor(() => expect(button.querySelector('img')).toBeNull());
-    expect(picture(button)).not.toBeNull();
-    expect(button.querySelector('svg')).toBeNull();
+    // No placeholder sign in the square (the bookmark of the saved meal stands beside it).
+    expect(picture(button)!.querySelector('svg')).toBeNull();
   });
 
   it('a training tile keeps check, pin and bookmark before its name, outside the picture', async () => {
@@ -356,5 +359,30 @@ describe('the tile', () => {
       expect(picture(button)!.contains(icon)).toBe(false);
       cleanup();
     }
+  });
+});
+
+describe('the marks of a "Zuletzt" tile, the same for meals and trainings', () => {
+  const mark = (button: HTMLElement) => button.querySelector('svg')?.classList.toString() ?? '';
+
+  it('a saved meal carries the bookmark, pinned the pin; "Wie gestern" the history sign', async () => {
+    await bowl(null);
+    await logBowl();
+    const render_ = async () => {
+      const data = (await daySuggestions(d, TODAY)).get(NEXT_MEAL_KEY)!;
+      render(<MealSuggestions target={{ date: TODAY, meal: 0 }} mealName="Frühstück" data={data} empty />);
+    };
+    await render_();
+    expect(mark(await tile(/^Bowl, /))).toContain('lucide-bookmark');
+    expect(mark(await tile(/^Wie gestern, /))).toContain('lucide-history');
+    cleanup();
+    await setPinned(d, { kind: 'meal', ref: 'bowl', name: 'Bowl' }, true);
+    await render_();
+    expect(mark(await tile(/^Bowl, /))).toContain('lucide-pin');
+  });
+
+  it('"Wie gestern" of a training tile carries the history sign too', () => {
+    render(<TrainingChip title="Wie gestern" detail="1 Training" history onClick={() => {}} />);
+    expect(mark(screen.getByRole('button'))).toContain('lucide-history');
   });
 });

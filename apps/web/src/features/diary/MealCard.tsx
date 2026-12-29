@@ -13,7 +13,7 @@ import {
   type NutrientMap,
 } from '@ft/shared';
 import { Link, type LinkProps } from '@tanstack/react-router';
-import { IconBolus, IconCamera, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
+import { IconBolus, IconCamera, IconFood, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
 import { DashedAddButton, diaryRowClass } from '@/components/tappable';
@@ -242,7 +242,7 @@ export function EmptyMealCard({
       }
     >
       <SectionBody>
-        <DashedAddButton asChild icon={null}>
+        <DashedAddButton asChild icon={<IconFood className="size-4 shrink-0" aria-hidden />}>
           <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
             Essen eintragen
           </Link>

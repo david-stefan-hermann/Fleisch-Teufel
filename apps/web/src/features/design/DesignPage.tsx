@@ -111,6 +111,7 @@ import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { SearchField } from '@/components/SearchField';
 import { ShutterButton } from '@/components/ShutterButton';
 import { Stat, StatGrid } from '@/components/StatGrid';
+import { SavedSection } from '@/components/SavedSection';
 import { SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
 import {
   DashedAddButton,
@@ -2220,6 +2221,16 @@ export function DesignPage() {
           use="wie oft eingetragen und wann zuletzt: oben auf „Meal eintragen“ und „Training eintragen“, als PageMeta"
         >
           <UsageMeta stats={{ count: 4, lastDate: '2026-12-18' }} today="2026-12-21" />
+        </Piece>
+        <Piece name="SavedSection" use="die gespeicherten Dinge unter „Eigene“: Anzahl, „Neues …“, Liste">
+          <SavedSection
+            title="Meals"
+            count={0}
+            storageKey="ft:design:savedSection"
+            add={<DashedAddButton onClick={() => notify.success('Neues Meal')}>Neues Meal</DashedAddButton>}
+          >
+            <ItemList onPage label="Beispiel Abschnitt" empty="Noch keine Meals" />
+          </SavedSection>
         </Piece>
         <Piece name="ItemRow select" use="Auswahl: Haken vor dem Bild, die Zeile schaltet, Wischen ruht">
           <div className="mb-2 flex justify-end">
