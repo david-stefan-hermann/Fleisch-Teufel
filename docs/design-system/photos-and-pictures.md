@@ -9,7 +9,7 @@ its lookup table for this area: what to use, how, and what never to use instead.
 ### A saved thing in a list (a meal, a training)
 
 `SavedPicture` (`components/SavedPicture.tsx`, on `MealPhoto`: `kind` meal, training or shopping (only through `PhotoThumbsToggle`), `size` `row` 48 px as
-`ItemRow leading` or in a diary row, `hero` 4:3 on top of "Training eintragen" and of a meal added to something (`MealAddView`), `tile` 32 px in a `SuggestionTile`, only with a photo
+`ItemRow leading` or in a diary row, `hero` 4:3 on top of a meal added to something (`MealAddView`), `tile` 32 px in a `SuggestionTile`, only with a photo
 and without a placeholder icon: a photo loading or unreadable is a plain `bg-muted` square; the placeholder
 cutlery or dumbbell on `bg-muted`; `count` puts `PhotoCount` on a group's picture; `src` a data URL in the day
 image, where nothing loads): the photo or placeholder says it is saved, no badges for type or state; in the
@@ -102,11 +102,15 @@ patches the draft's photo field); a pick is compressed (`IMAGE_PRESETS.mealPhoto
 (`on-photo`), or the tiles "Foto aufnehmen" / "Aus Mediathek"; its buttons `busy` while `onPick` runs, a failure
 the error toast
 
+A page whose draft takes photos (this card, `GroupPhotos`) counts one on its way as a change (`usePhotoComing`) and
+wraps its save in `useAfterPhoto` (`hooks/useAfterPhoto.ts`), which waits for it
+
 The X of every photo that is not saved yet (this card, a diary group or training package, the photos before an
 analysis, the AI review) has "Foto entfernt" with "Rückgängig" through `usePhotoUndo` (`hooks/usePhotoUndo.ts`); the
 page calls its `dismiss()` before it saves, discards, deletes or analyses
 
-**Never:** a photo card of its own in the editor, a `RecordPhoto` wired by the page, an X without a way back
+**Never:** a photo card of its own in the editor, a `RecordPhoto` wired by the page, an X without a way back, a save that
+does not wait for a photo on its way
 
 ### Logo and app name (About, login)
 

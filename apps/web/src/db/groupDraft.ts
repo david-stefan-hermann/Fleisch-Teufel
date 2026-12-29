@@ -23,7 +23,7 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
-import { draftFromResult } from './aiDraft';
+import { chosenFoods } from './aiDraft';
 import type { UserDb } from './dexie';
 import {
   addedPhotoId,
@@ -32,6 +32,7 @@ import {
   storeDraftedPhotos,
   type PhotoDraft,
 } from './draftPhotos';
+import { dropPhotoJob } from './photoJobs';
 import { recordsVersion, type RecordVersion } from './editorDraft';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
@@ -150,8 +151,9 @@ export async function withGroupDraftFollowing<T>(
   return result;
 }
 
-/** Drops the draft and its added photos. */
+/** Drops the draft and its added photos, also one still on its way. */
 export async function clearGroupDraft(db: UserDb, groupId: string): Promise<void> {
+  dropPhotoJob(groupDraftPhotosKey(groupId));
   await db.kv.bulkDelete([groupDraftKey(groupId), groupDraftPhotosKey(groupId)]);
 }
 
@@ -167,16 +169,12 @@ export function groupDraftFromAnalysis(
   result: AiAnalysisResult,
   keepName: boolean,
 ): { draft: GroupDraft; foods: Food[] } | null {
-  const review = draftFromResult({ meal: 0, result });
-  const chosen = review.rows.flatMap((r) => {
-    const food = r.candidates.find((c) => c.id === r.foodId);
-    return food && r.grams && r.grams > 0 ? [{ food, grams: r.grams }] : [];
-  });
+  const chosen = chosenFoods(result);
   if (chosen.length === 0) return null;
   return {
     draft: {
       ...draft,
-      name: keepName || !result.dishName ? draft.name : review.mealName.slice(0, 120),
+      name: keepName || !result.dishName ? draft.name : result.dishName.slice(0, 120),
       items: aiMealItems(chosen).map((i) => ({ ...i, entryId: null })),
       aiAnalysisId: result.analysisId,
     },

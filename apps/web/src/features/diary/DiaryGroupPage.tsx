@@ -51,17 +51,19 @@ import {
 import { mealIdOf, readDay, type MealPick } from '@/db/diaryMeals';
 import { loadPhoto } from '@/db/photos';
 import { groupPin } from '@/db/pins';
+import { analysisError } from '@/features/ai/analysisError';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
 import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
+import { useAfterPhoto } from '@/hooks/useAfterPhoto';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
+import { endpoints } from '@/lib/api';
 import { fmtGrams, fmtKcal } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
@@ -193,7 +195,7 @@ function DiaryGroupForm({
   const photos = useGroupPhotos(groupDraftPhotosKey(draft.groupId), groupPicture(first, meal).ids, draft);
   const { stored, count: photoCount } = photos;
   const photoUndo = usePhotoUndo(photoCount >= MAX_ANALYSIS_PHOTOS);
-  const dirty = isGroupDirty(draft, entries, data.name, meal) || photos.added.length > 0;
+  const dirty = isGroupDirty(draft, entries, data.name, meal) || photos.added.length > 0 || photos.coming;
   // The last ingredient can be removed: the group is not deleted by that (its trash does it), the actions
   // that need an ingredient wait.
   const hasItems = draft.items.length > 0;
@@ -212,7 +214,7 @@ function DiaryGroupForm({
   const targets = targetsForDate(goals ?? [], draft.date);
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
-  async function save(): Promise<boolean> {
+  async function saveNow(): Promise<boolean> {
     photoUndo.dismiss();
     const ok = await saveGroupDraft(db, draft);
     if (!ok) {
@@ -222,6 +224,7 @@ function DiaryGroupForm({
     notify.success('Änderungen übernommen');
     return true;
   }
+  const save = useAfterPhoto(photos.draftKey, saveNow, false);
 
   const { busy: saving, run, active } = useSubmitting();
   // The header pin (D11): the group's saved meal, or saving the group as one (as the row's swipe).
@@ -243,7 +246,10 @@ function DiaryGroupForm({
   const sameItems = !!savedMeal && groupMatchesMeal(draft, meal!);
   /** Then only a photo added to the group is left to take over; without one nothing to save or update. */
   const isSaved =
-    sameItems && photos.added.length === 0 && addedPhotoId(stored, draft.groupId, meal!) === null;
+    sameItems &&
+    photos.added.length === 0 &&
+    !photos.coming &&
+    addedPhotoId(stored, draft.groupId, meal!) === null;
   /** The total amount an update would change by much (a portion was logged, not the whole meal), else null. */
   const change = savedMeal && !sameItems && hasItems ? amountChange(draft.items, meal!.items) : null;
   const amount = change && changesAmount(change) ? change : null;
@@ -252,7 +258,7 @@ function DiaryGroupForm({
   if (asking && !amount) setAsking(false);
   const fmtAmount = amount?.unit === 'kcal' ? fmtKcal : fmtGrams;
   /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
-  async function saveAsMeal(mealName: string, mode: 'new' | 'update') {
+  async function saveAsMealNow(mealName: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
     const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
     if (mealId === null) {
@@ -264,6 +270,7 @@ function DiaryGroupForm({
     ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
+  const saveAsMeal = useAfterPhoto(photos.draftKey, saveAsMealNow, undefined);
 
   /**
    * "Wiederherstellen": every logged ingredient removed in the draft since the last "Änderungen übernehmen"
@@ -373,13 +380,7 @@ function DiaryGroupForm({
       for (const food of next.foods) if (!food.estimated) await rememberFood(db, food);
       notify.success('Analyse fertig');
     } catch (e) {
-      notify.error(
-        e instanceof OfflineError
-          ? `Offline. ${word} geht nur mit Verbindung`
-          : e instanceof TimeoutError
-            ? 'Die Analyse hat zu lange gedauert'
-            : errorMessage(e),
-      );
+      notify.error(analysisError(e, word));
     } finally {
       setBusy(false);
     }

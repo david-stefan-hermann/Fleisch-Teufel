@@ -84,6 +84,8 @@ export function rowsToLog(
     minutes: number;
     intensity: Intensity;
     note: string | null;
+    /** Typed kcal (a watch's value); null or missing = computed. */
+    own?: number | null;
   }[],
   weightKg: number,
   templateId: string | null,
@@ -96,7 +98,8 @@ export function rowsToLog(
       missing.push(item.name);
       continue;
     }
-    const row = toLog(type, { ...item, templateId }, weightKg);
+    const computed = toLog(type, { ...item, templateId }, weightKg);
+    const row = item.own == null ? computed : { ...computed, kcal: Math.round(item.own) };
     rows.push(templateId ? { ...row, group: templateId } : row);
   }
   return { rows, missing };

@@ -7,7 +7,7 @@ import { logTrainings, readTrainingWeight, saveTraining } from '@/db/entries';
 import { saveRecord } from '@/db/write';
 import { logCopiesWithUndo } from '@/features/diary/ExerciseCard';
 import { SportPage } from '@/features/exercise/SportPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
 
 /*
@@ -26,6 +26,8 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
   useBlocker: () => ({ status: 'idle' }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
 }));
 vi.mock('@/lib/logFlow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/logFlow')>()),
@@ -222,7 +224,7 @@ describe('SportPage editing (/exercise-entry/$entryId)', () => {
   });
 });
 
-describe('TrainingLogView (/trainings/$id?date)', () => {
+describe('TrainingLogEditor (/trainings/$id?date)', () => {
   it('logs the saved training with the weight of the day', async () => {
     await weigh('2026-11-01', 82);
     await weigh('2026-11-09', 79);
@@ -233,7 +235,7 @@ describe('TrainingLogView (/trainings/$id?date)', () => {
       ],
     });
     const template = (await sessionDb.exerciseTemplates.get(id))!;
-    render(<TrainingLogView template={template} date={DAY} />);
+    render(<TrainingLogEditor template={template} date={DAY} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Eintragen/ }));
     await waitFor(async () => expect(await live(DAY)).toHaveLength(1));
     expect((await live(DAY))[0]).toMatchObject({ weightKg: 82, kcal: trainingKcal(RUN_MET, 82, 30) });

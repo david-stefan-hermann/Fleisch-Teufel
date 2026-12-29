@@ -45,6 +45,7 @@ import { entriesToMealItems, QUICK_FOOD_PORTION } from './entries';
 import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
 import { followTrainingDraft } from './trainingDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
+import { followTrainingLogDrafts } from './trainingLogDraft';
 import { deleteRecord, patchRecord, restoreRecord, saveRecord } from './write';
 
 export type { PinTarget } from '@ft/shared';
@@ -167,8 +168,9 @@ const pinName = (name: string) => name.trim().slice(0, 200) || '?';
 
 /**
  * Every pin write on a saved training (pin, unpin, restore and pin, and their undo): patches the record
- * and lets an open editor draft of it follow in the same transaction (`followTrainingDraft`), so pinning
- * in the training editor or on a list while a draft waits never turns that draft stale.
+ * and lets an open editor draft of it and what is changed while logging it follow in the same transaction
+ * (`followTrainingDraft`, `followTrainingLogDrafts`), so pinning on their pages or on a list never turns a draft
+ * stale.
  */
 async function patchTemplatePin(
   db: UserDb,
@@ -178,7 +180,9 @@ async function patchTemplatePin(
   await db.transaction('rw', [db.exerciseTemplates, db.outbox, db.kv], async () => {
     const before = (await db.exerciseTemplates.get(id))?.updatedAt;
     const next = await patchRecord(db, 'exerciseTemplates', id, patch);
-    if (next && before !== undefined) await followTrainingDraft(db, id, before, next.updatedAt);
+    if (!next || before === undefined) return;
+    await followTrainingDraft(db, id, before, next.updatedAt);
+    await followTrainingLogDrafts(db, id, before, next.updatedAt);
   });
 }
 

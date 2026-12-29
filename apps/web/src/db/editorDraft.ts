@@ -19,6 +19,7 @@
 import { uuidv7Timestamp } from '@ft/shared';
 import type { UserDb } from './dexie';
 import type { DraftPhoto } from './draftPhotos';
+import { dropPhotoJob } from './photoJobs';
 
 /**
  * The version of what an editor shows: `updatedAt` of its record, or for an editor over several records a text
@@ -70,7 +71,7 @@ export interface DraftStore<D extends EditorDraftBase> {
    * draft from an older render would undo the other change. `base` is used while none is stored.
    */
   patch(db: UserDb, base: D, patch: Partial<D>): Promise<void>;
-  /** Drops the draft and its picked photo. */
+  /** Drops the draft and its picked photo, also one still on its way (`photoJobs.ts`). */
   clear(db: UserDb, slot: string): Promise<void>;
   readPhoto(db: UserDb, slot: string): Promise<DraftPhoto | null>;
   /** Stores a picked photo, or drops it (null). */
@@ -116,6 +117,7 @@ export function draftStore<D extends EditorDraftBase>({
       });
     },
     async clear(db, slot) {
+      dropPhotoJob(key(slot));
       await db.kv.bulkDelete([key(slot), photoKey(slot)]);
     },
     async readPhoto(db, slot) {
@@ -139,6 +141,26 @@ export function draftStore<D extends EditorDraftBase>({
  * saved thing counts for that logging only. `visit` is a uuid v7.
  */
 export const visitSlot = (id: string, visit: string) => `${id}:${visit}`;
+
+const SAVED = 'saved:';
+
+/**
+ * The parts of a saved thing with keys that say which one each is (`partOf`: its food, its sport; and the how
+ * manieth of it): "Wiederherstellen" while logging finds the missing ones by them, also after the saved thing changed.
+ */
+export function savedParts<T>(parts: readonly T[], partOf: (part: T) => string): (T & { key: string })[] {
+  const seen = new Map<string, number>();
+  return parts.map((part) => {
+    const of = partOf(part);
+    const n = seen.get(of) ?? 0;
+    seen.set(of, n + 1);
+    return { ...part, key: `${SAVED}${of}#${n}` };
+  });
+}
+
+/** Which part of the saved thing this one is; null for one added for this entry. */
+export const savedKeyOf = (part: { key?: string }): string | null =>
+  part.key?.startsWith(SAVED) ? part.key : null;
 
 const LOST_VISIT_MS = 24 * 60 * 60 * 1000;
 

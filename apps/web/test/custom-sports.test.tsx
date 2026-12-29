@@ -16,7 +16,7 @@ import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { CustomSportsPage } from '@/features/exercise/CustomSportsPage';
 import { SportPage } from '@/features/exercise/SportPage';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { TrainingSearchPage } from '@/features/exercise/TrainingSearchPage';
 import { TrainingsPage } from '@/features/exercise/TrainingsPage';
 import { TrainingSuggestions } from '@/features/exercise/TrainingSuggestions';
@@ -61,6 +61,8 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => route.params,
   useSearch: () => route.search,
   useBlocker: () => ({ status: 'idle' }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
   useRouter: () => ({
     history: { length: 3, back: vi.fn(), go: route.go, location: { state: { __TSR_index: 2 } } },
   }),
@@ -407,7 +409,7 @@ describe('a deleted sport', () => {
 
   it('is named when a saved training is logged without it', async () => {
     await deleteRecord(db, 'exerciseTypes', id);
-    render(<TrainingLogView template={await template()} date={DAY} />);
+    render(<TrainingLogEditor template={await template()} date={DAY} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }));
     expect(toasts.error).toEqual(['Paddeln gibt es nicht mehr']);
     await waitFor(async () => expect(await db.exerciseEntries.count()).toBe(1));

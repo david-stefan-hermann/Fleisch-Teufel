@@ -16,6 +16,8 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
   useBlocker: () => ({ status: 'idle' }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
 }));
 // The undo callbacks of the toasts, newest last; dismissed toasts are recorded.
 const undos: (() => void)[] = [];
@@ -89,11 +91,11 @@ describe('TrainingEditorPage', () => {
     expect(remove.querySelector('svg')?.getAttribute('class')).toContain('text-destructive');
   });
 
-  it('logging leaves an activity out with the X, and its undo goes with the page', async () => {
+  it('logging has the same red trash, and its undo goes with the page', async () => {
     searchParams = { date: '2026-12-18' };
     const view = render(<TrainingEditorPage />);
-    const leave = await screen.findByRole('button', { name: /^„Dehnen.*“ weglassen$/ });
-    expect(leave.querySelector('svg')?.getAttribute('class')).not.toContain('text-destructive');
+    const leave = await screen.findByRole('button', { name: /^Dehnen.* entfernen$/ });
+    expect(leave.querySelector('svg')?.getAttribute('class')).toContain('text-destructive');
     fireEvent.click(leave);
     await settle();
     expect(undos).toHaveLength(1);

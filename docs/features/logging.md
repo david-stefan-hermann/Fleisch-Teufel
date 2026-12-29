@@ -116,13 +116,14 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `features/meals/addToTarget.ts`).
 - `?into=log:<mealId>:<visit>` adds to a saved meal while it is logged, for that entry only
   ([`meals-and-foods.md`](meals-and-foods.md)); its day and diary meal stay in the URL (`date`, `meal`, `dm`).
-- With one of these targets `/add` also offers "Barcode scannen" (`/scan` with the same `into`), so "Zutat
-  hinzufügen" of every such editor reaches the scanner; a shopping list has no such button.
+- With one of these targets `/add` also offers "Barcode scannen" (`/scan` with the same `into`) and "Foto aufnehmen"
+  (`IngredientPhotoSheet`, [`ai-analysis.md`](ai-analysis.md#ingredients-from-a-photo)), so "Zutat hinzufügen" of every
+  such editor reaches both; a shopping list has neither.
 - On `/meals/$mealId`, `MealAddView` adds the saved meal's kept, scaled ingredients one by one via
   `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft` / `addItemsToMealLog`; the meal being edited or logged is not listed.
 - With a target `/food/$foodId` and `/meals/$mealId` show no picker and no "Bearbeiten"; the item "Anpinnen" of
   their ⋯ stays: it pins the food or the meal for the searches and adds nothing.
-- `into=training:<id>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
+- `into=training:<id>`, `into=tlog:<id>:<visit>` and `into=tgroup:<groupId>` belong to trainings ([`trainings.md`](trainings.md)); the
   router accepts them only on `/exercise` and `/sport`, the food search parses with `parseFoodInto`.
 - `into=shopping:<id>` puts names on a shopping list and exists on `/add` alone ([`shopping.md`](shopping.md)); the pages
   behind the search drop it, so nobody takes it for an AI review.

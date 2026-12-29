@@ -204,6 +204,7 @@ the area file named above each group.
 - A full-screen layer above a page (barcode scan and label photos of the custom food editor, more photos for an
   analysis): `FullscreenOverlay`, `PhotoCaptureSheet`, `LabelCaptureSheet`, `BarcodeScanSheet`
 - A dialog with a form: `Dialog`, `DialogHeader`, `DialogBody`, `DialogFooter`
+- Something over the dimmed page without a box (the big photo): `DialogLayer`
 - A yes/no question: `ConfirmDialog`
 - "Neu analysieren?" before another analysis: `ReanalyzeDialog`
 - Deleting the record a dialog edits (weight, creatine phase, own sport): `DialogHeader action`
@@ -249,7 +250,8 @@ the area file named above each group.
   `disabled={busy}`. Rows, tiles, chips, menu items and text links have no busy look: they are only disabled while
   their action runs. Never "Speichere…". A disabled filled
   button is grey (`bg-muted text-muted-foreground`, built into `ui/button`), never half transparent.
-- **Variants**: `Button` `default`, `outline`, `secondary` (one use), `ghost`, `destructive`
+- **Variants**: `Button` `default`, `outline`, `secondary` (the chips of
+  `ActionChips` and `ChoiceChips`, the link in `NoteCard`), `ghost`, `destructive`
   (`ConfirmDialog destructive`, deleting the account), `destructive-outline`, `ghost-destructive`, `on-photo`, `on-photo-destructive`; sizes `default`, `sm`,
   `lg`, `icon`, `icon-sm`, `icon-lg`, `icon-xl` (48 px, the arrows of the big photo view), `field`. `Badge` without a variant is `secondary`. There is no Button `link`,
   `xs` or `icon-xs`.
@@ -257,7 +259,8 @@ the area file named above each group.
   there is no way back (final deletion, access tokens, the account). A swipe needs a visible second way: the opened
   record has the red delete item in its head's ⋯ (`HeadMenu`; a lone trash where it is the head's one action); a row without a page of its own keeps a visible trash icon (with undo;
   models: `IngredientCard`, the portions of the custom food editor, `PosesPage` and `MealNamesPage` with the trash next
-  to the pencil). `EditButton`, the pencil of a text that is changed in the page's `EntryComposer`, is released the same way.
+  to the pencil; a list whose rows are chosen as a whole, the shopping entries, has "Auswählen" in the ⋯ and then
+  "Löschen" of `SelectionActions`). `EditButton`, the pencil of a text that is changed in the page's `EntryComposer`, is released the same way.
 - **Chosen and focused**: the chosen option of a toggle group is its area plus a 2 px inset ring in `primary`
   (`ui/toggle.tsx`, `data-[state=on]`); keyboard focus on a row is `bg-accent` plus a 2 px inset `ring-ring`
   (`rowClass`, `rowWithLinkClass`, `SwitchRow`, `footerRowClass`). Every keyboard focus mark takes the token

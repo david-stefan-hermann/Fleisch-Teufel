@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 const SIZE = {
   /** `ItemRow leading`, the diary's group and package rows: 48 px. */
   row: 'size-12 shrink-0 rounded-md',
-  /** On top of the page that logs it ("Meal eintragen", "Training eintragen"): 4:3 over the card's width. */
+  /** On top of a meal added to something (`MealAddView`): 4:3 over the card's width. */
   hero: 'aspect-[4/3] w-full',
   /** `SuggestionTile picture`: 32 px, only for a thing with a photo. */
   tile: 'size-8 shrink-0 rounded-md',

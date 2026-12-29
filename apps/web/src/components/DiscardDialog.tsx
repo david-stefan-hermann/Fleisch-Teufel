@@ -12,7 +12,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
  * "Änderungen verwerfen?" when leaving an editor with unsaved changes (meal editor, training editor),
- * "Meal eintragen", driven by a router blocker: keep editing, discard, or save (log) and leave.
+ * "Meal eintragen" or "Training eintragen", driven by a router blocker: keep editing, discard, or save (log) and leave.
  */
 export function DiscardDialog({
   open,

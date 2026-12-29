@@ -340,8 +340,8 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await expect(pkgTitle).toBeVisible();
 
-  // "Training eintragen" of the saved training: its saved values, a change marks the row and is for this
-  // entry only (no save icon, plan D1: the pencil changes the saved training).
+  // "Training eintragen" of the saved training: its saved values, a change is for this entry only (no save icon,
+  // plan D1: "Bearbeiten" changes the saved training).
   await page.goto('/exercise');
   await page.getByRole('link', { name: /Gym-Besuch/ }).click();
   await expect(page).toHaveURL(/\/trainings\/[^/?]+\?date=/);
@@ -350,11 +350,9 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await pickFromPage(page, 'Anpinnen', { how: 'tap' });
   await expect(page.getByText('„Gym-Besuch“ angepinnt', { exact: true })).toBeVisible();
   await expect.poll(() => pageMenuItems(page)).toEqual(['Bearbeiten', 'Lösen']);
-  await expect(page.getByText('geändert')).toHaveCount(0);
   // A duration between the chips goes into the field.
   await expect(page.getByRole('group', { name: 'Dauer Krafttraining schnell wählen' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Dauer' }).fill('25');
-  await expect(page.getByText('geändert')).toBeVisible();
   await expect(page.getByText(/Aktivitäten\s*55 Min\./)).toBeVisible();
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
@@ -565,7 +563,7 @@ test('the photos of a logged training: add on its page, save, reload, remove; th
   await expect.poll(lists, { timeout: 15_000 }).toEqual({ status: [], saved: [null] });
 });
 
-test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ page }) => {
+test('der Papierkorb nimmt eine Aktivität aus dem Eintrag, Rückgängig holt sie zurück', async ({ page }) => {
   await register(page);
   await page.goto('/trainings');
   await page.getByRole('button', { name: 'Neues Training', exact: true }).click();
@@ -587,16 +585,15 @@ test('X lässt eine Aktivität weg, Rückgängig holt sie zurück', async ({ pag
   await searchTraining(page, 'zirkel');
   await page.getByRole('link', { name: /^(Angepinntes )?Training Zirkel\b/ }).click();
   await expect(pageTitle(page, 'Zirkel')).toBeVisible();
-  const strength = page.getByRole('button', { name: /^Krafttraining/ });
-  const stretch = page.getByRole('button', { name: /^Dehnen/ });
+  const strength = page.getByRole('button', { name: /^Krafttraining.* entfernen$/ });
+  const stretch = page.getByRole('button', { name: /^Dehnen.* entfernen$/ });
   await expect(stretch).toBeVisible();
-  // The X is the visible second way to the swipe: it leaves the activity out of this logging only.
-  await page.getByRole('button', { name: /^„Dehnen.*“ weglassen$/ }).click();
+  await stretch.click();
   await expect(stretch).toHaveCount(0);
   await expect(page.getByText(/^„Dehnen.*“ entfernt$/)).toBeVisible();
   // The last activity can go too: the list is empty, the page stays, logging and saving wait.
   const logTraining = page.getByRole('button', { name: 'Eintragen', exact: true });
-  await page.getByRole('button', { name: /^„Krafttraining.*“ weglassen$/ }).click();
+  await strength.click();
   await expect(strength).toHaveCount(0);
   await expect(page.getByText(/^„Krafttraining.*“ entfernt$/)).toBeVisible();
   await expect(pageTitle(page, 'Zirkel')).toBeVisible();

@@ -9,7 +9,7 @@ import { draftKey, draftPhotoKey } from '@/db/mealDraft';
 import { trainingDraftKey, trainingDraftPhotoKey } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { MealEditor } from '@/features/meals/MealEditor';
 import { MealLogEditor } from '@/features/meals/MealLogEditor';
 import { TrashPage } from '@/features/more/TrashPage';
@@ -289,7 +289,7 @@ describe('the meal editor and the training editor: one photo block', () => {
       await screen.findByRole('button', { name: 'Foto aufnehmen' });
       const dirty = !saveButton().disabled;
       fireEvent.click(saveButton());
-      await settle();
+      await waitFor(async () => expect((await photoId()) ?? null).toBeNull());
       return { shown, dirty, after: (await photoId()) ?? null };
     };
 
@@ -337,7 +337,8 @@ describe('"Rückgängig" after the X, the same in both editors', () => {
     },
   ];
   const removePhoto = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Foto entfernen' }));
+    // A picked photo is on its way for a moment longer than `pick` waits on a busy machine.
+    fireEvent.click(await screen.findByRole('button', { name: 'Foto entfernen' }));
     await screen.findByRole('button', { name: 'Foto aufnehmen' });
     await settle();
   };
@@ -441,7 +442,7 @@ describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {
       const meal = hero('Beintag-Bowl');
       m.unmount();
       const t = render(
-        <TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
+        <TrainingLogEditor template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
       );
       await screen.findByText('Aktivitäten');
       const training = hero('Beintag');
@@ -459,13 +460,15 @@ describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {
     await waitFor(() => expect(hero('Beintag-Bowl').tag).toBe('IMG'));
     const meal = hero('Beintag-Bowl');
     m.unmount();
-    render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />);
+    render(
+      <TrainingLogEditor template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
+    );
     await waitFor(() => expect(hero('Beintag').tag).toBe('IMG'));
     const training = hero('Beintag');
 
-    // The editor's photo card: "Ändern" and the X on it, the ingredient cards (without a title) after it.
-    expect({ at: meal.at, tag: meal.tag }).toEqual({ at: 0, tag: 'IMG' });
-    expect(training).toEqual({ at: 0, tag: 'IMG', next: 'Aktivitäten', alone: true });
+    // The editors' photo card: "Ändern" and the X on it. The ingredient cards after it have no title.
+    expect(meal).toEqual({ at: 0, tag: 'IMG', next: null, alone: meal.alone });
+    expect(training).toEqual({ ...meal, next: 'Aktivitäten' });
   });
 });
 

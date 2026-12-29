@@ -827,7 +827,7 @@ export function DesignPage() {
   const [legendOff, setLegendOff] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [activity, setActivity] = useState<string | null>(null);
+  const [activityOpen, setActivityOpen] = useState(false);
   const [quickKcal, setQuickKcal] = useState<number | null>(null);
   const [nutrientForm, setNutrientForm] = useState(() => initFromFood(DEMO_NUTRIENTS));
   const [ingredientOpen, setIngredientOpen] = useState(false);
@@ -2603,31 +2603,17 @@ export function DesignPage() {
           </div>
         </Piece>
         <Piece
-          name='TrainingRow removeKind="delete" · "leaveOut"'
-          use="Entfernen: roter Papierkorb im Editor, graues X beim Eintragen (nur dieses Mal)"
+          name="TrainingRow"
+          use="eine Aktivität: aufklappbar, roter Papierkorb mit Rückgängig, auch beim Eintragen"
         >
           <div className="-mx-4">
             <TrainingRow
               title="Kniebeugen"
               detail="30 Min. · intensiv"
               kcal={240}
-              open={activity === 'delete'}
-              onToggle={() => setActivity(activity === 'delete' ? null : 'delete')}
-              removeKind="delete"
+              open={activityOpen}
+              onToggle={() => setActivityOpen(!activityOpen)}
               onRemove={() => notify.undo('„Kniebeugen“ entfernt', () => {})}
-            >
-              <DurationField value={minutes} onCommit={setMinutes} />
-            </TrainingRow>
-            <TrainingRow
-              title="Radfahren"
-              detail="45 Min. · mittel"
-              kcal={310}
-              changed
-              open={activity === 'leaveOut'}
-              onToggle={() => setActivity(activity === 'leaveOut' ? null : 'leaveOut')}
-              removeKind="leaveOut"
-              removeLabel="„Radfahren“ weglassen"
-              onRemove={() => notify.undo('„Radfahren“ weggelassen', () => {})}
             >
               <DurationField value={minutes} onCommit={setMinutes} />
             </TrainingRow>

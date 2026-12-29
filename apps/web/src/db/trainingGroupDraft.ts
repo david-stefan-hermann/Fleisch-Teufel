@@ -38,6 +38,7 @@ import {
   storeDraftedPhotos,
   type PhotoDraft,
 } from './draftPhotos';
+import { dropPhotoJob } from './photoJobs';
 import type { RecordVersion } from './editorDraft';
 import {
   liveTrainings,
@@ -215,8 +216,9 @@ export async function followTrainingGroupDraft(
   await writeTrainingGroupDraft(db, { ...draft, baseUpdatedAt });
 }
 
-/** Drops the draft and its added photos. */
+/** Drops the draft and its added photos, also one still on its way. */
 export async function clearTrainingGroupDraft(db: UserDb, groupId: string): Promise<void> {
+  dropPhotoJob(trainingGroupDraftPhotosKey(groupId));
   await db.kv.bulkDelete([trainingGroupDraftKey(groupId), trainingGroupDraftPhotosKey(groupId)]);
 }
 

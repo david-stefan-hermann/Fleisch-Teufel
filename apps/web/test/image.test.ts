@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { fitSize, IMAGE_PRESETS } from '@/features/ai/image';
+import { describe, expect, it, vi } from 'vitest';
+import { COMPRESS_TIMEOUT_MS, compressImage, fitSize, IMAGE_PRESETS } from '@/features/ai/image';
 
 describe('fitSize (pixel budget and 1080p, the stricter wins)', () => {
   it('keeps the pixel budget for a 12 MP phone photo', () => {
@@ -37,6 +37,49 @@ describe('fitSize (pixel budget and 1080p, the stricter wins)', () => {
         expect(Math.min(width, height)).toBeLessThanOrEqual(1080);
         expect(width * height).toBeLessThanOrEqual(preset.maxPixels * 1.01);
       }
+  });
+});
+
+describe('compressImage', () => {
+  it('fails when the photo never gets done, and leaves no timer behind when it fails at once', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('createImageBitmap', () => new Promise(() => {}));
+      const never = expect(compressImage(new Blob(['x']))).rejects.toThrow('image timeout');
+      await vi.advanceTimersByTimeAsync(COMPRESS_TIMEOUT_MS);
+      await never;
+      vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('unreadable')));
+      await expect(compressImage(new Blob(['x']))).rejects.toThrow('unreadable');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('compressImage behind a locked screen', () => {
+  it('the time the app sleeps does not count: the photo is taken when it wakes', async () => {
+    // Asleep no timer runs; awake again every overdue one fires once, before the decoding goes on.
+    const timers: (() => void)[] = [];
+    const later = (fn: () => void) => timers.push(fn);
+    vi.stubGlobal('setTimeout', later);
+    vi.stubGlobal('setInterval', later);
+    let decoded!: (bitmap: unknown) => void;
+    vi.stubGlobal('createImageBitmap', () => new Promise((resolve) => (decoded = resolve)));
+    const canvas = {
+      getContext: () => ({ drawImage: () => {} }),
+      toBlob: (done: (b: Blob) => void) => done(new Blob(['small'])),
+    };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    try {
+      const photo = compressImage(new Blob(['x']));
+      for (const fire of timers) fire();
+      decoded({ width: 40, height: 30, close: () => {} });
+      expect((await photo).size).toBe(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

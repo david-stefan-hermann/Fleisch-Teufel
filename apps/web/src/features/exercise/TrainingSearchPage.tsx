@@ -71,8 +71,8 @@ type TrainingValuesLike = Pick<TrainingValues, 'minutes' | 'intensity'>;
  * text searches everything and no tab is active; a tap on a tab filters the text there and shows an
  * x; a tap on the active tab searches everything again). "Häufig" ends with every sport A to Z. A tap
  * on a row opens the sport page or the log view ("Eintragen") of the saved training. With
- * `into=training:<id>` (the editor's "Aktivität hinzufügen") or `into=tgroup:<id>` (the same on the
- * page of a logged package) only sports are listed.
+ * `into=training:<id>` (the editor's "Aktivität hinzufügen"), `into=tlog:<id>:<visit>` (the same on "Training
+ * eintragen") or `into=tgroup:<id>` (the same on the page of a logged package) only sports are listed.
  *
  * Pins as in the food search (plan D12, block 3): "Häufig" puts every pinned sport and saved training
  * first (`comparePinned`), "Eigene" only the own pinned ones, "Kürzlich" stays purely by time, typed text

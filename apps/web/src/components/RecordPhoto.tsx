@@ -26,6 +26,7 @@ export function RecordPhoto({
   name,
   photoId,
   pending,
+  busy: coming = false,
   onPick,
   onRemove,
 }: {
@@ -33,22 +34,25 @@ export function RecordPhoto({
   name: string;
   photoId: string | null;
   pending: PendingPhoto | null;
+  /** A pick runs that this card did not start (its page was left and opened again). */
+  busy?: boolean;
   onPick: (file: File) => Promise<void>;
   onRemove: () => void | Promise<void>;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const busy = picking || coming;
 
   async function pick(file: File | undefined) {
     if (!file) return;
-    setBusy(true);
+    setPicking(true);
     try {
       await onPick(file);
     } catch {
       notify.error('Das Bild konnte nicht gelesen werden. Versuche ein anderes Foto');
     } finally {
-      setBusy(false);
+      setPicking(false);
     }
   }
 

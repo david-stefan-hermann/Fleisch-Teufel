@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { logTrainings, saveEntryAsTraining, saveExercise, saveTraining, updateTraining } from '@/db/entries';
 import { sportPin, trainingEntryPin, trainingPartPin } from '@/db/pins';
 import { addActivityToTraining } from '@/db/trainingDraft';
+import { addActivityToTrainingLog } from '@/db/trainingLogDraft';
 import { activitiesMatchSaved, addActivityToTrainingGroup } from '@/db/trainingGroupDraft';
 import type { TrainingHistory } from '@/db/trainingSuggestions';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -61,7 +62,8 @@ import {
 /**
  * The page of a sport, like the food page: `/sport/$typeKey?date` logs one training of it (duration
  * wheel, intensity, kcal, note; "Eintragen"), with `into=training:<id>` it adds the activity to a
- * saved training and with `into=tgroup:<id>` to a logged package being edited ("Hinzufügen"), and
+ * saved training, with `into=tlog:<id>:<visit>` to one being logged (that entry only) and with
+ * `into=tgroup:<id>` to a logged package being edited ("Hinzufügen"), and
  * `/exercise-entry/$entryId` edits a logged training ("Änderungen übernehmen"). The head is one ⋯
  * (`HeadMenu`): save makes a saved training of one activity (H2 rule), the pin (the second way beside the
  * swipe) pins the sport, on an entry the thing its diary row pins (its saved training while that exists, a
@@ -217,26 +219,25 @@ function SportForm({
   async function submit() {
     if (!valid) return;
     if (into) {
+      const [item] = activityItems();
       const ok =
-        into.kind === 'training'
-          ? await addActivityToTraining(db, into.templateId, {
-              typeKey: type.key,
-              typeName: type.name,
-              minutes: minutes!,
-              intensity,
-              note: note.trim() || null,
-            })
-          : await addActivityToTrainingGroup(db, into.groupId, date, {
+        into.kind === 'trainingGroup'
+          ? await addActivityToTrainingGroup(db, into.groupId, date, {
               typeKey: type.key,
               name: type.name,
               minutes: minutes!,
               intensity,
               met: metFor(type, intensity),
               note: note.trim(),
-            });
+            })
+          : into.kind === 'trainingLog'
+            ? await addActivityToTrainingLog(db, into.templateId, into.visit, item!)
+            : await addActivityToTraining(db, into.templateId, item!);
       if (!ok)
         return void notify.error(
-          into.kind === 'training' ? 'Das Training gibt es nicht mehr' : 'Den Eintrag gibt es nicht mehr',
+          into.kind === 'trainingGroup'
+            ? 'Den Eintrag gibt es nicht mehr'
+            : 'Das Training gibt es nicht mehr',
         );
       notify.success(`„${type.name}“ hinzugefügt`);
       returnFromInto(router.history, () => openTarget(navigate, into, date, 0));

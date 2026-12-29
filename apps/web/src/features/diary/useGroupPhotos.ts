@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
 import { warmUpCamera } from '@/components/cameraWarmup';
+import { usePhotoComing } from '@/hooks/useAfterPhoto';
 import { keptPhotoIds, readDraftPhotos, type PhotoDraft } from '@/db/draftPhotos';
 
 /** What the photo sheet's footer does: add to the draft, or (meal groups only) add and analyse. */
@@ -29,6 +30,8 @@ export function useGroupPhotos(draftKey: string, shown: readonly string[], draft
     draftKey,
     stored,
     added,
+    /** Photos handed over by the sheet, not in the draft yet. */
+    coming: usePhotoComing(draftKey),
     count: stored.length + added.length,
     sheet,
     openSheet: (mode: PhotoSheetMode = 'add') => {

@@ -9,7 +9,7 @@ import { saveRecord } from '@/db/write';
 import { PhotoPage } from '@/features/ai/PhotoPage';
 import { ResultEditor } from '@/features/ai/ReviewStep';
 import { SportPage } from '@/features/exercise/SportPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { MealLogEditor } from '@/features/meals/MealLogEditor';
@@ -270,7 +270,7 @@ describe('logging from a page: „X“ eingetragen, and "Rückgängig" takes exa
   it('"Training eintragen"', () =>
     logsAndTakesBack(async () => {
       render(
-        <TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
+        <TrainingLogEditor template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
       );
       await press();
     }, /^„Beintag“ eingetragen$/));

@@ -13,20 +13,20 @@ import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { UsageMeta } from '@/components/UsageSubtitle';
 import { mealIdOf } from '@/db/diaryMeals';
-import { visitSlot } from '@/db/editorDraft';
+import { savedKeyOf, visitSlot } from '@/db/editorDraft';
 import {
   isMealLogChanged,
   logMealDraft,
   mealLogDrafts,
   mealLogStart,
   savedItems,
-  savedKeyOf,
   type KeyedItem,
   type MealLogDraft,
 } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { mealLogStats } from '@/db/suggestions';
 import { useGoals, useToday } from '@/hooks/data';
+import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import type { LeaveTarget } from '@/hooks/useLeaveGuard';
@@ -130,8 +130,9 @@ function MealLogForm({
   const slot = visitSlot(meal.id, visit);
   const into = formatInto({ kind: 'log', mealId: meal.id, visit });
 
-  /** Logs and says so; the entries, or null when the meal is gone. */
-  async function log() {
+  /** Logs and says so; the entries, or null when the meal is gone or was emptied while a photo was awaited. */
+  async function logNow() {
+    if (!hasItems) return null;
     const place = await prepareFlowTarget(db, { date, meal: mealIndex, dm, name: mealName });
     const ids = await logMealDraft(db, draft, place);
     if (!ids) {
@@ -141,6 +142,9 @@ function MealLogForm({
     notifyLogged(db, 'foodEntries', ids, `„${name}“`);
     return { rows: ids, mealId: mealIdOf(place) };
   }
+  const photoKey = mealLogDrafts.key(slot);
+  const coming = usePhotoComing(photoKey);
+  const log = useAfterPhoto(photoKey, logNow, null);
 
   const clear = useCallback(() => mealLogDrafts.clear(db, slot), [db, slot]);
   // The page of another meal is another entry: the changes made here would stay behind without a word.
@@ -149,7 +153,7 @@ function MealLogForm({
     [meal.id],
   );
   const { leave, dialog } = useDraftLeave({
-    dirty: isMealLogChanged(draft, meal),
+    dirty: isMealLogChanged(draft, meal) || coming,
     isNew: true,
     into,
     searches: isIngredientSearch,

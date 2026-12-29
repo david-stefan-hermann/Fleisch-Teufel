@@ -13,7 +13,7 @@ import { rescaleItem, uuidv7, type Meal, type MealItem } from '@ft/shared';
 import { currentItems } from './currentFood';
 import type { UserDb } from './dexie';
 import type { LogTarget } from './diaryMeals';
-import { draftStore, visitSlot } from './editorDraft';
+import { draftStore, savedParts, visitSlot } from './editorDraft';
 import { logItems } from './entries';
 import { draftFromMeal, isDirty, mealItem, type MealDraft } from './mealDraft';
 import { storePhotoBytes } from './photos';
@@ -32,24 +32,9 @@ export const mealLogDrafts = draftStore<MealLogDraft>({
 /** An ingredient in a form or draft, with its React key (dropped on saving and logging). */
 export type KeyedItem = MealItem & { key?: string };
 
-const SAVED = 'saved:';
-
-/**
- * The ingredients of the saved meal with keys that say which one each is (its food or name, the how manieth of
- * it): "Wiederherstellen" finds the missing ones by them, also after the meal changed.
- */
-export function savedItems(items: readonly MealItem[]): KeyedItem[] {
-  const seen = new Map<string, number>();
-  return items.map((it) => {
-    const part = it.foodId ?? `name:${it.name}`;
-    const n = seen.get(part) ?? 0;
-    seen.set(part, n + 1);
-    return { ...it, key: `${SAVED}${part}#${n}` };
-  });
-}
-
-/** Which ingredient of the saved meal this one is; null for one added for this entry. */
-export const savedKeyOf = (item: KeyedItem): string | null => (item.key?.startsWith(SAVED) ? item.key : null);
+/** The ingredients of the saved meal, keyed for "Wiederherstellen" (`savedParts`). */
+export const savedItems = (items: readonly MealItem[]): KeyedItem[] =>
+  savedParts(items, (it) => it.foodId ?? `name:${it.name}`);
 
 export const mealLogStart =
   (visit: string) =>

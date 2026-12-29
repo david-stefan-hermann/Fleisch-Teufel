@@ -9,7 +9,7 @@ import { saveRecord } from '@/db/write';
 import { PhotoPage } from '@/features/ai/PhotoPage';
 import { ResultEditor } from '@/features/ai/ReviewStep';
 import { SportPage } from '@/features/exercise/SportPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
@@ -271,7 +271,9 @@ const pages = {
   mealInto: async (into: Parameters<typeof MealAddView>[0]['into']) =>
     render(<MealAddView meal={await meal(ids.meal)} date={DAY} mealIndex={1} dm={day.lunch} into={into} />),
   trainingLog: async () =>
-    render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />),
+    render(
+      <TrainingLogEditor template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />,
+    ),
   sport: (search: Record<string, unknown> = {}) => {
     route.params = { typeKey: 'running' };
     route.search = { date: DAY, ...search };
@@ -607,6 +609,11 @@ describe('footer words: "Eintragen" for every log, "Hinzufügen" for every `into
       ['meal into group', () => pages.mealInto({ kind: 'group', groupId: uuidv7() }), 'Zutaten'],
       ['meal into analysis', () => pages.mealInto({ kind: 'ai', localId: ids.localId }), 'Zutaten'],
       ['sport into training', () => pages.sport({ into: `training:${ids.training}` }), 'Laufen / Joggen'],
+      [
+        'sport into logged training',
+        () => pages.sport({ into: `tlog:${ids.training}:${uuidv7()}` }),
+        'Laufen / Joggen',
+      ],
       ['sport into package', () => pages.sport({ into: `tgroup:${uuidv7()}` }), 'Laufen / Joggen'],
     ] as const) {
       await open();
@@ -615,7 +622,7 @@ describe('footer words: "Eintragen" for every log, "Hinzufügen" for every `into
       cleanup();
     }
     expect(Object.values(labels).every((l) => l.length === 1 && l[0] === 'Hinzufügen')).toBe(true);
-    expect(Object.keys(labels)).toHaveLength(8);
+    expect(Object.keys(labels)).toHaveLength(9);
   });
 
   it('an emptied "Meal eintragen" keeps "Eintragen", disabled; a meal of 0 kcal with parts stays loggable', async () => {

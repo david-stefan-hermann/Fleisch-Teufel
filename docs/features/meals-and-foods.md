@@ -92,6 +92,11 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - The X of the photo (`DraftPhoto`, both editors) says "Foto entfernt" with "Rückgängig" (`usePhotoUndo`): the saved photo
   shows again (no change), a picked one waits again with its bytes. Picking another photo and leaving close the toast; once
   the draft is saved or discarded the undo writes nothing (`test/editor-photo-twin.test.tsx`).
+- A picked photo is a change from the pick on, while it is still compressed (`usePhotoComing`): the footer is ready and
+  leaving asks. Saving or logging then waits for it, busy, and takes the edits made meanwhile along (`useAfterPhoto` on
+  `db/photoJobs.ts`); a photo that fails or takes longer than `COMPRESS_TIMEOUT_MS` saves nothing, says so and the page
+  stays. Dropping the draft drops the photo on its way. The same on both editors, both log pages, the diary group and the
+  package (`test/photo-save-twin.test.tsx`), and for photos added in the review (`test/review-photo-save.test.tsx`).
 - The last ingredient can be removed too (a photo may wait in the draft while the person goes on): the list is empty,
   "Zutat hinzufügen" stays where it is, no empty state; the card with "Menge gesamt" and "Summe" goes until an
   ingredient is back. "Speichern", "Als Lebensmittel speichern" and the save of `DiscardDialog` are disabled meanwhile
