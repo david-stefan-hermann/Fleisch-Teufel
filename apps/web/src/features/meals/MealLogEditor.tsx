@@ -51,13 +51,12 @@ interface LogPlace {
   mealName?: string;
 }
 
-/** "Meal eintragen" itself, also under another diary meal; without a day the same address is the editor. */
+/** A page "Meal eintragen", also under another diary meal; without a day the same address is the editor. */
 const isLogPage = ({ pathname, search }: { pathname: string; search: object }) => {
   if (!pathname.startsWith('/meals/')) return false;
   const { date, into } = search as { date?: string; into?: string };
   return date !== undefined && into === undefined;
 };
-const staysHere = (next: LeaveTarget) => isLogPage(next);
 
 /**
  * "Meal eintragen": the meal editor in its second mode (`MealParts`), for this entry only. What is changed here
@@ -80,10 +79,13 @@ export function MealLogEditor({ meal, ...place }: { meal: Meal } & LogPlace) {
     }),
     [visit],
   );
+  // Above the form: logging drops the draft, and after a change of the meal elsewhere the form then starts anew
+  // while the page is still on its way to the diary. A second tap must find the button busy there too.
+  const submitting = useSubmitting();
   const editor = useEditorDraft(kind, visitSlot(meal.id, visit), meal);
   if (!editor) return null;
   const { key, ...form } = editor;
-  return <MealLogForm key={key} {...form} {...place} kind={kind} />;
+  return <MealLogForm key={key} {...form} {...place} kind={kind} submitting={submitting} />;
 }
 
 function MealLogForm({
@@ -92,11 +94,13 @@ function MealLogForm({
   photo,
   conflict,
   kind,
+  submitting,
   date,
   mealIndex,
   dm,
   mealName,
-}: EditorFormProps<Meal, MealLogDraft> & LogPlace & { kind: EditorKind<Meal, MealLogDraft> }) {
+}: EditorFormProps<Meal, MealLogDraft> &
+  LogPlace & { kind: EditorKind<Meal, MealLogDraft>; submitting: ReturnType<typeof useSubmitting> }) {
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
@@ -139,6 +143,11 @@ function MealLogForm({
   }
 
   const clear = useCallback(() => mealLogDrafts.clear(db, slot), [db, slot]);
+  // The page of another meal is another entry: the changes made here would stay behind without a word.
+  const staysHere = useCallback(
+    (next: LeaveTarget) => isLogPage(next) && next.pathname === `/meals/${meal.id}`,
+    [meal.id],
+  );
   const { leave, dialog } = useDraftLeave({
     dirty: isMealLogChanged(draft, meal),
     isNew: true,
@@ -149,7 +158,7 @@ function MealLogForm({
     save: async () => (await log()) !== null,
     onLeave: ingredients.dismiss,
   });
-  const { busy, run } = useSubmitting();
+  const { busy, run } = submitting;
   async function logAndClose() {
     const focus = await log();
     if (!focus) return;
