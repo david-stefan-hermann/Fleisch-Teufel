@@ -49,6 +49,8 @@ import {
   AHEAD_DAYS,
   axisTicks,
   CHART_W,
+  chartHeight,
+  fitTicks,
   dayAxis,
   gridLines,
   KCAL_H,
@@ -63,6 +65,7 @@ import {
   yScale,
   type DayAxis,
 } from './verlaufChart';
+import { useChartWidth } from '@/hooks/useChartWidth';
 import { PhotoButton } from '@/components/PhotoButton';
 
 const monthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
@@ -101,8 +104,6 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
   const clamp = (d: ISODate) => (d < from ? from : d > today ? today : d);
   const selected = clamp(pinned ?? hover ?? today);
 
-  const weightAxis = useMemo(() => dayAxis(from, addDays(today, AHEAD_DAYS)), [from, today]);
-  const kcalAxis = useMemo(() => dayAxis(from, addDays(today, AHEAD_DAYS), KCAL_PAD), [from, today]);
   const byDay = useMemo(() => photosByDay(data.photos), [data.photos]);
   // The photo day on or before the chosen day.
   const photoDay = useMemo(() => {
@@ -125,7 +126,6 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
         <Section title="Gewicht" subtitle={`${RANGE_TITLES[range]}, ${AHEAD_DAYS} Tage voraus`}>
           <WeightChart
             data={data}
-            axis={weightAxis}
             byDay={byDay}
             pick={pick}
             selected={selected}
@@ -146,7 +146,6 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
           </SectionBody>
           <KcalChart
             data={data}
-            axis={kcalAxis}
             mode={kcalMode}
             selected={selected}
             onHover={setHover}
@@ -228,10 +227,14 @@ function Figures({ data }: { data: VerlaufData }) {
 }
 
 /** Shared pointer handling of both charts: the x position in chart units. */
-function chartX(e: { clientX: number; currentTarget: Element }): number {
+function chartX(e: { clientX: number; currentTarget: Element }, width: number): number {
   const r = e.currentTarget.getBoundingClientRect();
-  return ((e.clientX - r.left) / (r.width || 1)) * CHART_W;
+  return ((e.clientX - r.left) / (r.width || 1)) * width;
 }
+
+/** The charts on a phone (`chartHeight`). */
+const WEIGHT_MIN_H = 280;
+const KCAL_MIN_H = 160;
 
 /** Movement in px after which a pressed pointer drags the chosen day instead of clicking. */
 const DRAG_PX = 4;
@@ -243,13 +246,14 @@ const DRAG_PX = 4;
  */
 function useChartPointer(
   axis: DayAxis,
+  width: number,
   today: ISODate,
   { onHover, onToggle, onPin }: Pick<ChartHandlers, 'onHover' | 'onToggle' | 'onPin'>,
 ) {
   const press = useRef<{ id: number; x: number; dragging: boolean } | null>(null);
   // A click that ends a drag is no click.
   const dragged = useRef(false);
-  const dayOf = (e: { clientX: number; currentTarget: Element }) => axis.dayAt(chartX(e), today);
+  const dayOf = (e: { clientX: number; currentTarget: Element }) => axis.dayAt(chartX(e, width), today);
   return {
     onPointerDown: (e: PointerEvent<SVGSVGElement>) => {
       if (e.button !== 0) return;
@@ -298,7 +302,6 @@ interface ChartHandlers {
 
 function WeightChart({
   data,
-  axis,
   byDay,
   pick,
   selected,
@@ -310,7 +313,6 @@ function WeightChart({
   onPhoto,
 }: {
   data: VerlaufData;
-  axis: DayAxis;
   byDay: Map<ISODate, ProgressPhoto[]>;
   pick: PhotoPick;
   selected: ISODate;
@@ -323,7 +325,10 @@ function WeightChart({
 }) {
   const id = useId();
   const { from, today, weights, trend, forecast, regions } = data;
-  const end = axis.to;
+  const end = addDays(today, AHEAD_DAYS);
+  const [width, measure] = useChartWidth(CHART_W);
+  const height = chartHeight(width, WEIGHT_H, WEIGHT_MIN_H);
+  const axis = dayAxis(from, end, WEIGHT_PAD, width);
   const visibleWeights = weights.filter((w) => w.date >= from && w.date <= today);
   const visibleTrend = trend.filter((p) => p.date >= from && p.date <= today);
   // The trend line starts at the range's first day when a value from before carries into it.
@@ -337,7 +342,7 @@ function WeightChart({
     ...trendLine.map((p) => p.kg),
     ...forecast.flatMap((p) => [p.lo, p.hi]),
   ]);
-  const plotBottom = WEIGHT_H - WEIGHT_PAD.bottom;
+  const plotBottom = height - WEIGHT_PAD.bottom;
   const y = yScale(yr, WEIGHT_PAD.top, plotBottom);
   const step = tickStep(yr[1] - yr[0]);
   const days = [...byDay.entries()]
@@ -373,25 +378,27 @@ function WeightChart({
     e.preventDefault();
     onPin(next);
   };
-  const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
+  const pointer = useChartPointer(axis, width, today, { onHover, onToggle, onPin });
 
   return (
-    <ChartFrame as="figure">
+    <ChartFrame as="figure" ref={measure}>
       <ChartSlider
         label="Tag im Diagramm"
         min={0}
         max={diffDays(from, today)}
         now={diffDays(from, selected)}
         valueText={`${fmtWeekdayDot(selected)}${pinned ? ', festgehalten' : ''}`}
-        viewBox={`0 0 ${CHART_W} ${WEIGHT_H}`}
-        className="h-auto w-full cursor-crosshair"
+        viewBox={`0 0 ${width} ${height}`}
+        height={height}
+        className="w-full cursor-crosshair"
         data-testid="verlauf-weight"
         onKeyDown={onKey}
         {...pointer}
         controls={thumbs
           .filter((d) => d.thumb)
           .map((d) => {
-            const x = axis.x(d.date) - THUMB.w / 2;
+            // At the edge of a narrow chart the picture stays inside; its line stays on the day.
+            const x = Math.min(axis.x(d.date) - THUMB.w / 2, width - THUMB.w - 3);
             const on = d.date === selected;
             return (
               <ChartButton
@@ -474,7 +481,7 @@ function WeightChart({
           <g key={v}>
             <line
               x1={WEIGHT_PAD.left}
-              x2={CHART_W - WEIGHT_PAD.right}
+              x2={width - WEIGHT_PAD.right}
               y1={y(v)}
               y2={y(v)}
               stroke="var(--border)"
@@ -490,11 +497,11 @@ function WeightChart({
             </text>
           </g>
         ))}
-        {axisTicks(from, end).map((t) => (
+        {fitTicks(axisTicks(from, end), axis.x, width).map((t) => (
           <text
             key={t.date}
-            x={axis.x(t.date)}
-            y={WEIGHT_H - 8}
+            x={t.x}
+            y={height - 8}
             textAnchor="middle"
             className="text-micro"
             fill="var(--muted-foreground)"
@@ -554,7 +561,9 @@ function WeightChart({
           strokeWidth={1.5}
         />
         <text
-          x={axis.x(today) + 4}
+          // Left of the line where the word would leave the chart.
+          textAnchor={axis.x(today) + 36 > width ? 'end' : 'start'}
+          x={axis.x(today) + (axis.x(today) + 36 > width ? -4 : 4)}
           y={WEIGHT_PAD.top + 10}
           className="text-micro"
           fill="var(--muted-foreground)"
@@ -676,7 +685,6 @@ const BAR_COLOR = { ok: '--good', over: '--over', none: '--bar-neutral' } as con
 
 function KcalChart({
   data,
-  axis,
   mode,
   selected,
   onHover,
@@ -684,7 +692,6 @@ function KcalChart({
   onPin,
 }: {
   data: VerlaufData;
-  axis: DayAxis;
   mode: KcalMode;
   selected: ISODate;
 } & ChartHandlers) {
@@ -692,19 +699,23 @@ function KcalChart({
   const { from, today, regions } = data;
   const bars = kcalBars(data, mode);
   const { range, step } = kcalRange(bars.flatMap((b) => [b.kcal, ...(b.budget !== null ? [b.budget] : [])]));
-  const bottom = KCAL_H - KCAL_PAD.bottom;
+  const [width, measure] = useChartWidth(CHART_W);
+  const height = chartHeight(width, KCAL_H, KCAL_MIN_H);
+  const axis = dayAxis(from, addDays(today, AHEAD_DAYS), KCAL_PAD, width);
+  const bottom = height - KCAL_PAD.bottom;
   const y = yScale(range, KCAL_PAD.top, bottom);
   const budgetPoints = bars.flatMap((b) => {
     const s = b.budget !== null ? daySpan(b.from, b.to, axis) : null;
     return s ? [[(s.x0 + s.x1) / 2, y(b.budget!)] as const] : [];
   });
-  const pointer = useChartPointer(axis, today, { onHover, onToggle, onPin });
+  const pointer = useChartPointer(axis, width, today, { onHover, onToggle, onPin });
   return (
-    <ChartFrame as="figure">
+    <ChartFrame as="figure" ref={measure}>
       <svg
         aria-hidden
-        viewBox={`0 0 ${CHART_W} ${KCAL_H}`}
-        className="block h-auto w-full cursor-crosshair touch-pan-y select-none"
+        viewBox={`0 0 ${width} ${height}`}
+        height={height}
+        className="block w-full cursor-crosshair touch-pan-y select-none"
         data-testid="verlauf-kcal"
         data-mode={mode}
         {...pointer}
@@ -716,13 +727,7 @@ function KcalChart({
         </defs>
         {gridLines(range, step).map((v) => (
           <g key={v}>
-            <line
-              x1={KCAL_PAD.left}
-              x2={CHART_W - KCAL_PAD.right}
-              y1={y(v)}
-              y2={y(v)}
-              stroke="var(--border)"
-            />
+            <line x1={KCAL_PAD.left} x2={width - KCAL_PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
             <text
               x={KCAL_PAD.left - 8}
               y={y(v) + 4}
@@ -734,11 +739,11 @@ function KcalChart({
             </text>
           </g>
         ))}
-        {axisTicks(from, axis.to).map((t) => (
+        {fitTicks(axisTicks(from, axis.to), axis.x, width).map((t) => (
           <text
             key={t.date}
-            x={axis.x(t.date)}
-            y={KCAL_H - 8}
+            x={t.x}
+            y={height - 8}
             textAnchor="middle"
             className="text-micro"
             fill="var(--muted-foreground)"

@@ -81,7 +81,8 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's â
   photo of the day or the last one before (the chosen pose stays).
 - **Vergleich**: `CompareView` (side by side, or a slider with pointer capture; marks A and B on the trend strip snap
   to `nearestInSeries`). The strip and the time lapse's chart are own SVG charts like the weight chart: in
-  `ChartFrame` with `ChartLegend`.
+  `ChartFrame` with `ChartLegend`. All four charts of the history view are drawn at their measured width
+  (`useChartWidth`; `chartHeight`: the computer's proportion with a floor for a phone, `fitTicks` for the x labels).
 - **Zeitraffer**: `TimelapseView` (preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
   `RangeSwitch` "Tempo", `Scrubber`).
 - **Galerie**: `GalleryView` (months, `PhotoTile`, "Alle herunterladen").

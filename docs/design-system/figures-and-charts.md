@@ -49,6 +49,10 @@ entry with its value at the right end (the forecast's day); marks `point`, `dot`
 `band`, `region`; `onToggle` makes an entry a button with `aria-pressed`, then every entry is 44 px high); never
 uPlot's own legend or a hand-built list of swatches
 
+An own SVG chart is drawn in screen pixels: its `viewBox` takes the measured width of the box around it
+(`useChartWidth`, `hooks/useChartWidth.ts`), never a fixed drawing that is scaled, so `text-micro` and the 44 px grab
+areas have their real size on a phone too. x labels that would touch are left out.
+
 ### The controls of an own SVG chart
 
 `components/ChartControls.tsx`: `ChartSlider` the whole chart as the slider of the chosen day (pointer handlers and

@@ -23,6 +23,37 @@ async function open(page: Page, query: string) {
   await page.goto(`/progress/verlauf?${query}`);
 }
 
+/**
+ * What is wrong with the lettering of a chart: text drawn at another size than its token (the drawing is
+ * scaled), and labels on top of each other or cut off by the edge.
+ */
+function lettering(page: Page, testId: string) {
+  return page.getByTestId(testId).evaluate((el) => {
+    const svg = el.closest('svg')!;
+    const frame = svg.getBoundingClientRect();
+    const problems: string[] = [];
+    const texts = [...svg.querySelectorAll('text')].map((t) => ({
+      word: t.textContent,
+      r: t.getBoundingClientRect(),
+      scale: t.getScreenCTM()!.a,
+    }));
+    if (!texts.length) problems.push('no text');
+    for (const [i, a] of texts.entries()) {
+      if (Math.abs(a.scale - 1) > 0.02) problems.push(`${a.word}: scaled ${a.scale.toFixed(2)}`);
+      if (a.r.left < frame.left - 0.5 || a.r.right > frame.right + 0.5) problems.push(`${a.word}: cut`);
+      for (const b of texts.slice(i + 1))
+        if (
+          a.r.left < b.r.right &&
+          b.r.left < a.r.right &&
+          a.r.top + 2 < b.r.bottom &&
+          b.r.top + 2 < a.r.bottom
+        )
+          problems.push(`${a.word} over ${b.word}`);
+    }
+    return problems;
+  });
+}
+
 test('the words of the comparison switch stay inside their segments', async ({ page }) => {
   await open(page, 'view=vergleich');
   const group = page.getByRole('radiogroup', { name: 'Darstellung' });
@@ -33,5 +64,30 @@ test('the words of the comparison switch stay inside their segments', async ({ p
       .getByRole('radio')
       .evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
     expect(over, `${size.width} px`).toEqual([]);
+  }
+});
+
+test('the charts of the history view write in the token size, also on a phone', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await open(page, 'view=vergleich&range=alles');
+  const charts = [
+    ['vergleich', 'compare-strip'],
+    ['zeitraffer', 'timelapse-chart'],
+    ['verlauf', 'verlauf-weight'],
+    ['verlauf', 'verlauf-kcal'],
+  ] as const;
+  for (const size of [PHONE, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size);
+    for (const range of ['1m', '6m', '1j', 'alles']) {
+      for (const [view, testId] of charts) {
+        // The comparison and the time lapse have no range.
+        if (view !== 'verlauf' && range !== '6m') continue;
+        await page.goto(`/progress/verlauf?view=${view}&range=${range}`);
+        await expect(page.getByTestId(testId)).toBeVisible({ timeout: 15_000 });
+        await expect
+          .poll(() => lettering(page, testId), { message: `${testId} ${range} ${size.width} px` })
+          .toEqual([]);
+      }
+    }
   }
 });

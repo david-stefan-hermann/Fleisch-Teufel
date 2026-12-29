@@ -26,13 +26,15 @@ import { ProgressImage } from '../photos/ProgressImage';
 import { kg2, PoseFilterChips, signedKg, useOpenPhoto, usePoseFilter } from './parts';
 import { useDailyRows, type VerlaufData } from './useVerlaufData';
 import { towardsGoal } from './VerlaufView';
-import { CHART_W, dayAxis, gridLines, weightRange, yScale } from './verlaufChart';
+import { CHART_W, chartHeight, dayAxis, gridLines, weightRange, yScale } from './verlaufChart';
+import { useChartWidth } from '@/hooks/useChartWidth';
 import { PhotoButton } from '@/components/PhotoButton';
 import { ChartMark } from '@/components/ChartControls';
 import { PhotoCompare } from '@/components/PhotoCompare';
 
-/** Height of the small chart under the comparison. */
+/** Height of the small chart under the comparison, at most and at least (`chartHeight`). */
 const STRIP_H = 150;
+const STRIP_MIN_H = 130;
 const STRIP_PAD = { left: 44, right: 14, top: 30, bottom: 24 };
 const COMPARE_MODES = [
   { value: 'side', label: 'Nebeneinander' },
@@ -50,6 +52,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
   const a = series.find((p) => p.id === search.a) ?? series[0] ?? null;
   const b = series.find((p) => p.id === search.b) ?? series.at(-1) ?? null;
   const [mode, setMode] = useState<'side' | 'slider'>('side');
+  const [width, measure] = useChartWidth(CHART_W);
   const choose = (which: 'a' | 'b', photo: ProgressPhoto) =>
     void navigate({
       search: (s) => ({ ...s, [which]: photo.id }),
@@ -86,8 +89,8 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
         )}
       </SectionBody>
       {a && b && (
-        <ChartFrame>
-          <CompareStrip data={data} series={series} a={a} b={b} onChoose={choose} />
+        <ChartFrame ref={measure}>
+          <CompareStrip width={width} data={data} series={series} a={a} b={b} onChoose={choose} />
           <ChartLegend
             layout="inline"
             className="mt-1 px-2"
@@ -250,7 +253,9 @@ function CompareStrip({
   a,
   b,
   onChoose,
+  width,
 }: {
+  width: number;
   data: VerlaufData;
   series: ProgressPhoto[];
   a: ProgressPhoto;
@@ -260,10 +265,11 @@ function CompareStrip({
   const id = useId();
   const { trend, today } = data;
   const first = [trend[0]?.date, series[0]?.date].filter((d): d is ISODate => !!d).sort()[0] ?? today;
-  const axis = dayAxis(first, today, STRIP_PAD);
+  const axis = dayAxis(first, today, STRIP_PAD, width);
+  const height = chartHeight(width, STRIP_H, STRIP_MIN_H);
   const line = trend.filter((p) => p.date >= first && p.date <= today);
   const yr = weightRange(line.map((p) => p.kg));
-  const bottom = STRIP_H - STRIP_PAD.bottom;
+  const bottom = height - STRIP_PAD.bottom;
   const y = yScale(yr, STRIP_PAD.top, bottom);
   const yOf = (d: ISODate) => {
     const t = weightOn(trend, d);
@@ -272,7 +278,7 @@ function CompareStrip({
   const dragging = useRef<'a' | 'b' | null>(null);
   const svgX = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return ((e.clientX - r.left) / (r.width || 1)) * CHART_W;
+    return ((e.clientX - r.left) / (r.width || 1)) * width;
   };
   const snap = (which: 'a' | 'b', x: number) => {
     const p = nearestInSeries(series, axis.dayAt(x));
@@ -329,8 +335,9 @@ function CompareStrip({
   };
   return (
     <svg
-      viewBox={`0 0 ${CHART_W} ${STRIP_H}`}
-      className="block h-auto w-full touch-none select-none"
+      viewBox={`0 0 ${width} ${height}`}
+      height={height}
+      className="block w-full touch-none select-none"
       data-testid="compare-strip"
       onPointerDown={(e) => {
         // A press beside the marks takes the nearer one.
@@ -364,13 +371,7 @@ function CompareStrip({
       />
       {gridLines(yr, Math.max(1, Math.round((yr[1] - yr[0]) / 3))).map((v) => (
         <g key={v}>
-          <line
-            x1={STRIP_PAD.left}
-            x2={CHART_W - STRIP_PAD.right}
-            y1={y(v)}
-            y2={y(v)}
-            stroke="var(--border)"
-          />
+          <line x1={STRIP_PAD.left} x2={width - STRIP_PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
           <text
             x={STRIP_PAD.left - 8}
             y={y(v) + 4}
