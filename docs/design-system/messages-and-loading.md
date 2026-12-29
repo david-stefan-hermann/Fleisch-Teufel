@@ -25,7 +25,8 @@ footer of a page without toasts); never a hand-tinted box
 
 `notify` (`lib/notify.ts`): `notify.undo(message, onUndo)`, `.success`, `.error`; a copy into the clipboard says
 `notifyCopied(name)` („„…“ kopiert“, everywhere the same); after a log into the diary `notifyLogged(db, table, ids, what)`
-(`lib/notifyLogged.ts`), never an own text or undo; after a weight that replaced one `notifyWeightReplaced`
+(`lib/notifyLogged.ts`), never an own text or undo; after a save over
+stored values `notifyChanged(db, what, change)` (`lib/notifyChanged.ts`); after a weight that replaced one `notifyWeightReplaced`
 (`lib/notifyWeight.ts`); never `sonner` directly. The one `Toaster` (`main.tsx`,
 config `TOASTER_PROPS`): card surface at the bottom, 56 px with or without an action; "Rückgängig" is a quiet
 underlined word (ghost `Button size="sm"`, 46 px hit area); no X (it leaves by itself or by a swipe down or

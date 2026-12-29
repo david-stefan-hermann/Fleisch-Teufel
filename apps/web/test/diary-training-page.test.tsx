@@ -230,7 +230,7 @@ describe('DiaryTrainingPage', () => {
     expect(strength).toMatchObject({ minutes: 60, weightKg: 80, kcal });
     // The untouched activity keeps what it stored.
     expect((await db.exerciseEntries.get(ids[1]!))!.weightKg).toBe(70);
-    expect(said).toContainEqual({ kind: 'success', message: 'Änderungen übernommen' });
+    expect(undos.map((u) => u.message)).toEqual(['„Push Day“ geändert']);
     expect(await readTrainingGroupDraft(db, params.groupId)).toBeNull();
   });
 

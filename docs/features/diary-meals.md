@@ -30,7 +30,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 3. Otherwise the youngest meal of the index not after `loggedAt`.
 
 A meal is visible exactly while it has a live entry or a waiting analysis. "Mahlzeit löschen" deletes its entries
-(with undo), never the meal record; a meal dragged empty disappears. A day from before meals had times keeps the
+(with undo), never the meal record; a meal dragged empty disappears. Only the undo of a save that began a meal
+(`undoChange`) leaves its record as a tombstone, which counts as no record (`hasRecord`). A day from before meals had times keeps the
 order of its slots (`usesSlotOrder`) until a time is set there or a new meal joins it.
 
 Read a day with `readDay`/`useDayMeals` (`db/diaryMeals.ts`); pickers use `readPlannedDay`, where a meal begun by an
@@ -166,7 +167,8 @@ meal appears only while it has entries, so an undone new meal is gone from the d
   so stands in the target where its logging time puts it (not at the drop position: the target card shows no
   place while the finger is over it). Toast "„…“ zu <Mahlzeit> verschoben". Editing an entry into another meal
   (the `HeaderMealPicker` of `/entry` and `/quick-add`, applied on "Änderungen übernehmen") uses `placeMovedEntry`
-  inside the save's transaction, after `prepareMealTarget` (`updateFoodEntry`, `saveQuickEntry`).
+  inside the save's transaction, after `prepareMealTarget` (`updateFoodEntry`, `saveQuickEntry`). Its undo brings the entry
+  back into its old meal; a meal renamed or timed since keeps its record.
 - The `HeaderMealPicker` of the diary group page (`/diary-group`) moves the whole group at once into the picked meal
   or a new one (with the picked name), through the drag's own `moveRowWithUndo` (`features/diary/moveRow.ts`): the
   same functions, the same toasts, the same undo. An open draft of the group follows the move and its undo

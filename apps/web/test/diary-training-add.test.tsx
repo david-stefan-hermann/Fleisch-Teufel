@@ -60,12 +60,15 @@ vi.mock('@/lib/logFlow', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/logFlow')>()),
   useReturnToDiary: () => async () => {},
 }));
-const said: { kind: 'success' | 'error'; message: string }[] = [];
+const said: { kind: 'success' | 'error' | 'undo'; message: string }[] = [];
 vi.mock('@/lib/notify', () => {
   const fn = Object.assign(() => 0, {
     success: (message: string) => said.push({ kind: 'success', message }),
     error: (message: string) => said.push({ kind: 'error', message }),
-    undo: () => 'undo',
+    undo: (message: string) => {
+      said.push({ kind: 'undo', message });
+      return 'undo';
+    },
     dismiss: () => 0,
   });
   return { notify: fn, notifyCopied: () => 0, ACTION_MS: 10_000 };
@@ -194,7 +197,7 @@ describe('addActivityToTrainingGroup', () => {
     // A single training logged after the package stays after it.
     await logTrainings(db, DAY, [row('walking', 'Spazierengehen', 3.5, 80, 30, 'moderate')]);
     await addActivityToTrainingGroup(db, groupId, DAY, cycling);
-    expect(await saveTrainingGroupDraft(db, (await readTrainingGroupDraft(db, groupId))!)).toBe(true);
+    expect(await saveTrainingGroupDraft(db, (await readTrainingGroupDraft(db, groupId))!)).toBeTruthy();
     const entries = await trainingGroupEntries(db, groupId, DAY);
     expect(entries.map((e) => e.typeKey)).toEqual(['strength', 'running', 'cycling']);
     expect(entries[2]).toMatchObject({
@@ -291,7 +294,7 @@ describe('"Aktivität hinzufügen" on the package page', () => {
       weightKg: 80,
       kcal: trainingKcal(CYCLING_MODERATE, 80, 30),
     });
-    expect(said).toContainEqual({ kind: 'success', message: 'Änderungen übernommen' });
+    expect(said).toContainEqual({ kind: 'undo', message: '„Push Day“ geändert' });
   });
 
   it('discarding drops the added activity', async () => {

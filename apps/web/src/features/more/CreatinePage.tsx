@@ -2,6 +2,7 @@ import { MAX_WATER_PHASES, type ISODate, type WaterPhase, type WeightPoint } fro
 import { IconAdd, IconCreatine, IconDelete } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { NumberField } from '@/components/NumberField';
@@ -19,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { DateField } from '@/components/DateField';
 import { RangeSwitch } from '@/components/RangeSwitch';
-import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
+import { putWaterPhase, removeWaterPhase, restoreWaterPhase, undoWaterPhase } from '@/db/waterPhases';
 import { useSettings, useToday, useWeights } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmtDate } from '@/lib/format';
@@ -217,8 +218,11 @@ function PhaseDialog({
             busy={busy}
             onClick={() =>
               void run(async () => {
-                await putWaterPhase(db, state.phase!, phase?.start ?? null);
+                const saved = state.phase!;
+                const over = await putWaterPhase(db, saved, phase?.start ?? null);
                 onOpenChange(false);
+                if (over.length > 0)
+                  notifyChanged(db, 'Kreatin-Phase', () => undoWaterPhase(db, saved, over));
               })
             }
           >

@@ -30,7 +30,7 @@ import {
   type TrainingRow,
   uuidv7,
 } from '@ft/shared';
-import type { UserDb } from './dexie';
+import type { Change, UserDb } from './dexie';
 import {
   addedPhotoId,
   photosEdited,
@@ -49,7 +49,7 @@ import {
   updateTraining,
 } from './entries';
 import { groupVersion } from './groupDraft';
-import { deleteRecord, patchRecord, saveRecord } from './write';
+import { deleteRecord, patchRecord, saveRecord, trackChange } from './write';
 
 /** What an activity stored when it was logged: kept while its duration and intensity stay. */
 export interface StoredTrainingValues {
@@ -346,11 +346,11 @@ export function itemKcal(
  *   leave it (`removedPhotoIds`); with none left it is an empty list, which stays. Every entry carries the
  *   same list, added activities too. A package without a list of its own writes what it shows as its own
  *   (`groupPicture`, while its saved training is on this device).
- * The saved training is never touched. Returns false when the package is gone. Throws for an empty
+ * The saved training is never touched. Returns what it wrote (`undoChange`), null when the package is gone. Throws for an empty
  * draft or an activity without a duration.
  */
-export async function saveTrainingGroupDraft(db: UserDb, draft: TrainingGroupDraft): Promise<boolean> {
-  return (await writeTrainingGroup(db, draft, null)) !== null;
+export async function saveTrainingGroupDraft(db: UserDb, draft: TrainingGroupDraft): Promise<Change | null> {
+  return (await writeTrainingGroup(db, draft, null))?.change ?? null;
 }
 
 /** How saving on the package page treats the saved training (the `save` items of `HeadMenu`). */
@@ -374,7 +374,7 @@ export async function saveTrainingGroupAsTraining(
   draft: TrainingGroupDraft,
   asTraining: TrainingGroupAsTraining,
 ): Promise<string | null> {
-  return writeTrainingGroup(db, draft, asTraining);
+  return (await writeTrainingGroup(db, draft, asTraining))?.templateId ?? null;
 }
 
 /** An activity of the draft as an activity of a saved training. */
@@ -391,13 +391,13 @@ const inPackage = (r: TrainingRow<ExerciseEntry>, groupId: string) =>
 
 /**
  * `saveTrainingGroupDraft` and `saveTrainingGroupAsTraining` in one transaction; returns the package's
- * saved training id ('' without).
+ * saved training id ('' without) and what it wrote.
  */
 async function writeTrainingGroup(
   db: UserDb,
   draft: TrainingGroupDraft,
   asTraining: TrainingGroupAsTraining | null,
-): Promise<string | null> {
+): Promise<{ templateId: string; change: Change } | null> {
   if (draft.items.length === 0) throw new Error('A training package needs at least one activity');
   const items = draft.items.map((i) => {
     if (!i.minutes) throw new Error('Every activity needs a duration');
@@ -408,6 +408,7 @@ async function writeTrainingGroup(
     'rw',
     [db.exerciseEntries, db.exerciseTemplates, db.weightEntries, db.outbox, db.kv, db.photos],
     async () => {
+      const change = trackChange();
       const entries = await trainingGroupEntries(db, draft.groupId, draft.date);
       const first = entries[0];
       if (!first) return null;
@@ -534,7 +535,7 @@ async function writeTrainingGroup(
         await renumberTrainingDay(db, first.date, [...new Set(keys)]);
       }
       await clearTrainingGroupDraft(db, draft.groupId);
-      return templateId ?? '';
+      return { templateId: templateId ?? '', change };
     },
   );
 }

@@ -28,6 +28,7 @@ export * from './search.js';
 export * from './shopping.js';
 export * from './synonyms.js';
 export * from './sync.js';
+export * from './weightHistory.js';
 export * from './tdee.js';
 
 export const APP_NAME = 'Fleisch-Teufel';

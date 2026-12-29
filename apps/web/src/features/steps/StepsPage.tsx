@@ -11,6 +11,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
@@ -18,6 +19,7 @@ import { Page, PageMeta, Section, SectionBody } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
+import { changing } from '@/db/change';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { ownKcalChanged, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { useToday } from '@/hooks/data';
@@ -61,8 +63,12 @@ function StepsForm({ entry }: { entry: ExerciseEntry }) {
   const long = fmtDayLong(entry.date);
 
   async function save() {
-    await patchRecord(db, 'exerciseEntries', entry.id, { kcal: Math.round(kcal) });
-    notify.success(`Schritte: ${fmt0(kcal)} kcal`);
+    const change = await changing(db, [db.exerciseEntries], () =>
+      patchRecord(db, 'exerciseEntries', entry.id, { kcal: Math.round(kcal) }),
+    );
+    notifyChanged(db, 'Schritte', change, {
+      message: `Schritte von ${fmt0(entry.kcal)} auf ${fmt0(kcal)}\u00a0kcal geändert`,
+    });
   }
   const { leave, discard } = useEntryForm({ dirty: changed, date: entry.date, save });
   async function saveAndClose() {

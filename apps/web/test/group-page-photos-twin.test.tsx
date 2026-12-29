@@ -534,11 +534,13 @@ describe('the photo area of a logged meal group and a logged training package', 
       }
       if (end === 'leave') view.unmount();
       const kept = await drafts();
-      for (const t of toasts.undo) await act(async () => t.back());
+      // Not the toast of the save itself: that one takes the save back.
+      const removals = toasts.undo.filter((t) => t.text === 'Foto entfernt');
+      for (const t of removals) await act(async () => t.back());
       await flush();
       expect(await drafts()).toBe(kept);
       if (left !== null) expect(kept).toBe(left);
-      return toasts.undo.map((t) => t.open);
+      return removals.map((t) => t.open);
     });
     expect(seen).toEqual([false, false]);
   });

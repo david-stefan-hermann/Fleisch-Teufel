@@ -351,7 +351,7 @@ describe('training editor: activity rows copy and pin, the head pin pins the tra
 });
 
 describe('sport page: the toast', () => {
-  it('a changed entry says "Änderungen übernommen", a new one that it is logged, with "Rückgängig"', async () => {
+  it('a changed entry says so, a new one that it is logged, both with "Rückgängig"', async () => {
     const [id] = await logTrainings(sessionDb, DAY, [
       {
         typeKey: 'yoga',
@@ -370,7 +370,8 @@ describe('sport page: the toast', () => {
     fireEvent.change(duration, { target: { value: '45' } });
     fireEvent.blur(duration);
     fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' }));
-    await waitFor(() => expect(toasts.success).toEqual(['Änderungen übernommen']));
+    await waitFor(() => expect(toasts.undo.map((t) => t[0])).toEqual(['„Yoga“ geändert']));
+    toasts.undo.length = 0;
     view.unmount();
 
     route.params = { typeKey: 'yoga' };
@@ -378,7 +379,7 @@ describe('sport page: the toast', () => {
     render(<SportPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Eintragen' }));
     await waitFor(() => expect(toasts.undo.map((t) => t[0])).toEqual(['„Yoga“ eingetragen']));
-    expect(toasts.success).toEqual(['Änderungen übernommen']);
+    expect(toasts.success).toEqual([]);
   });
 });
 

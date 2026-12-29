@@ -433,10 +433,25 @@ export const exerciseTemplateSchema = z.object({
 });
 export type ExerciseTemplate = z.infer<typeof exerciseTemplateSchema>;
 
+/** A weight a day had before (`weightHistory.ts`). */
+export const weightHistoryEntrySchema = z.object({
+  kg: z.number().min(20).max(400),
+  /** Epoch ms of the change that replaced it. */
+  replacedAt: z.number().int().nonnegative(),
+  /** Taken back ("Rückgängig") or removed for good: kept for the sync, never shown. */
+  hidden: z.boolean().optional(),
+});
+export type WeightHistoryEntry = z.infer<typeof weightHistoryEntrySchema>;
+
 export const weightEntrySchema = z.object({
   ...base,
   date: isoDateSchema,
   kg: z.number().min(20).max(400),
+  /**
+   * Earlier values of the day, oldest first, each value once. Null or missing (records of older app versions) = none.
+   * Written only through `weightHistory.ts`, which keeps far fewer than a record may hold.
+   */
+  history: z.array(weightHistoryEntrySchema).max(200).nullish(),
   /** Removed from the trash for good on some device (epoch ms); the tombstone stays for the sync. Null = shown in the trash. */
   purgedAt: z.number().int().nonnegative().nullable().default(null),
 });

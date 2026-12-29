@@ -4,14 +4,18 @@
  * so a crash can never leave a change that is not scheduled for upload.
  */
 import {
+  absorbWeight,
   incomingWins,
   nextVersion,
   requiredId,
   SYNC_SCHEMAS,
+  type AnySyncRecord,
   type SyncRecordMap,
   type SyncTable,
+  type WeightEntry,
 } from '@ft/shared';
-import type { UserDb } from './dexie';
+import Dexie, { type Transaction } from 'dexie';
+import type { Change, UserDb } from './dexie';
 
 /**
  * Tables whose tombstones show in the trash and can be removed from it for good ("Papierkorb leeren"):
@@ -27,8 +31,34 @@ export const PURGEABLE_TABLES = [
 ] as const;
 export type PurgeableTable = (typeof PURGEABLE_TABLES)[number];
 
-function isPurgeable(table: SyncTable): table is PurgeableTable {
+export function isPurgeable(table: SyncTable): table is PurgeableTable {
   return (PURGEABLE_TABLES as readonly string[]).includes(table);
+}
+
+/** What the running transactions wrote so far, for those that asked (`trackChange`). */
+const tracked = new WeakMap<Transaction, Change>();
+
+/**
+ * Called inside a transaction: the returned list takes every record written in it from now on, also by the
+ * functions it calls, each once (as it was before the first write, as the last one left it). `undoChange`
+ * (`change.ts`) takes the list back. A second call in the same transaction starts a new list and ends the first.
+ */
+export function trackChange(): Change {
+  const tx = Dexie.currentTransaction;
+  if (!tx) throw new Error('trackChange needs a transaction');
+  const change: Change = [];
+  tracked.set(tx, change);
+  return change;
+}
+
+function track(table: SyncTable, prev: AnySyncRecord | undefined, record: AnySyncRecord): void {
+  for (let tx: Transaction | undefined = Dexie.currentTransaction; tx; tx = tx.parent) {
+    const change = tracked.get(tx);
+    if (!change) continue;
+    const known = change.find((c) => c.table === table && c.record.id === record.id);
+    if (known) known.record = record;
+    else change.push({ table, prev: prev ?? null, record });
+  }
 }
 
 type Input<T extends SyncTable> = Omit<SyncRecordMap[T], 'updatedAt' | 'deleted' | 'purgedAt'> & {
@@ -123,6 +153,7 @@ async function writeRecord<T extends SyncTable>(
     validate(table, record);
     await t.put(record);
     await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
+    track(table, prev, record);
     return record;
   });
 }
@@ -137,17 +168,21 @@ function validate(table: SyncTable, record: SyncRecordMap[SyncTable]): void {
 /**
  * Takes a record from a JSON backup as it is, with the version it had (`updatedAt` is kept), so the
  * last-write-wins rule decides against the device and later the server: a newer change or deletion
- * there always beats the backup. Returns false when the device's record wins (nothing written).
+ * there always beats the backup. A weight that is replaced stays among the day's earlier ones (`absorbWeight`).
+ * Returns false when the device's record wins (nothing written).
  */
 export async function importRecord<T extends SyncTable>(
   db: UserDb,
   table: T,
-  record: SyncRecordMap[T],
+  backup: SyncRecordMap[T],
 ): Promise<boolean> {
-  validate(table, record);
+  validate(table, backup);
   return db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
     const t = db.syncTable(table);
-    if (!incomingWins(await t.get(record.id), record)) return false;
+    const local = await t.get(backup.id);
+    if (!incomingWins(local, backup)) return false;
+    const record =
+      table === 'weightEntries' && local ? absorbWeight(backup as WeightEntry, local as WeightEntry) : backup;
     await t.put(record);
     await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
     return true;

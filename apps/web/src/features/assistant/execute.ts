@@ -1,7 +1,7 @@
 /**
  * Carries out the operations the assistant planned, with the app's own write functions, in one Dexie
  * transaction: either all of them happen or none (a failing one rolls the turn back). Every write
- * records how to undo it (`UndoStep`, kept on the turn). Ids this device does not know (deleted,
+ * is recorded per operation for its undo (`trackChange`, kept on the turn). Ids this device does not know (deleted,
  * not synced yet) leave out only that operation. Nutrients always come from the foods the server's
  * search returned, never from the model, except for an estimate (a quick entry marked "geschätzt").
  */
@@ -21,7 +21,7 @@ import {
   type Intensity,
 } from '@ft/shared';
 import { currentMeals } from '@/db/currentFood';
-import type { AppliedOp, UndoStep, UserDb } from '@/db/dexie';
+import type { AppliedOp, Change, UndoStep, UserDb } from '@/db/dexie';
 import {
   mealIdOf,
   placeMovedEntry,
@@ -43,8 +43,8 @@ import {
   type TrainingToLog,
 } from '@/db/entries';
 import { addShoppingEntries, setShoppingDone, shoppingTables, shoppingTarget } from '@/db/shopping';
-import { setWeight } from '@/db/weights';
-import { deleteRecord, patchRecord } from '@/db/write';
+import { writeWeight } from '@/db/weights';
+import { deleteRecord, patchRecord, trackChange } from '@/db/write';
 import { ownTypeOption, rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 import { rememberFood } from '@/foods/foodService';
 import { fmt0, fmt2, fmtRelativeDay, fmtShoppingEntries, fmtWeight, missingSportsText } from '@/lib/format';
@@ -237,6 +237,12 @@ function amountOf(e: Pick<FoodEntry, 'grams' | 'portionLabel' | 'portionGrams' |
 
 const kcalOf = (e: Pick<FoodEntry, 'nutrients'>) => e.nutrients.ENERCC ?? 0;
 
+/** The undo step of what an operation wrote; a shopping list it began stays, others may have written into it since. */
+function undoOf(change: Change): UndoStep[] {
+  const records = change.filter((c) => c.table !== 'shoppingLists');
+  return records.length > 0 ? [{ kind: 'change', records }] : [];
+}
+
 /**
  * Applies the operations of one turn. `inside` runs in the same transaction at the end (the turn
  * record takes its undo steps there, so the app being killed never leaves entries without them).
@@ -287,6 +293,8 @@ export async function applyOps(
     ],
     async () => {
       for (const op of ops) {
+        // What this operation writes, whatever it calls: its undo step.
+        const change = trackChange();
         switch (op.kind) {
           case 'logFood': {
             const to = resolve(op);
@@ -295,7 +303,6 @@ export async function applyOps(
             const ids = await logItems(db, items, target, {
               groupName: op.items.length > 1 ? op.groupName : null,
             });
-            result.undo.push({ kind: 'delete', table: 'foodEntries', ids });
             result.applied.push({
               kind: op.kind,
               text: `${where(to)}: ${op.groupName && op.items.length > 1 ? op.groupName : entryNames(items)}`,
@@ -327,7 +334,6 @@ export async function applyOps(
               target,
             );
             const entry = (await db.foodEntries.get(id))!;
-            result.undo.push({ kind: 'delete', table: 'foodEntries', ids: [id] });
             result.applied.push({
               kind: op.kind,
               text: `${where(to)}: ${entry.name}`,
@@ -350,7 +356,6 @@ export async function applyOps(
             const ids = await logItems(db, meal.items, to.target, {
               mealId: meal.id,
             });
-            result.undo.push({ kind: 'delete', table: 'foodEntries', ids });
             result.applied.push({
               kind: op.kind,
               text: `${where(to)}: ${meal.name}`,
@@ -373,12 +378,6 @@ export async function applyOps(
               quantity: next.quantity,
               grams: next.grams,
               nutrients: next.nutrients,
-            });
-            result.undo.push({
-              kind: 'patch',
-              table: 'foodEntries',
-              id: entry.id,
-              fields: { quantity: entry.quantity, grams: entry.grams, nutrients: entry.nutrients },
             });
             result.applied.push({
               kind: op.kind,
@@ -411,14 +410,6 @@ export async function applyOps(
               note: null,
             };
             await patchRecord(db, 'foodEntries', entry.id, fields);
-            result.undo.push({
-              kind: 'patch',
-              table: 'foodEntries',
-              id: entry.id,
-              fields: Object.fromEntries(
-                Object.keys(fields).map((k) => [k, entry[k as keyof FoodEntry] ?? null]),
-              ),
-            });
             result.applied.push({
               kind: op.kind,
               text: `${entry.name} → ${it!.name}`,
@@ -443,12 +434,6 @@ export async function applyOps(
               // Both meals keep their name and time, like after a drag.
               const place = await placeMovedEntry(db, e.id, target);
               await patchRecord(db, 'foodEntries', e.id, { date: target.date, ...place });
-              result.undo.push({
-                kind: 'patch',
-                table: 'foodEntries',
-                id: e.id,
-                fields: { date: e.date, meal: e.meal, diaryMealId: e.diaryMealId ?? null },
-              });
             }
             result.applied.push({
               kind: op.kind,
@@ -466,7 +451,6 @@ export async function applyOps(
             }
             const to = resolve(op);
             const ids = await logParts(db, diaryParts(entries), to.target);
-            result.undo.push({ kind: 'delete', table: 'foodEntries', ids });
             result.applied.push({
               kind: op.kind,
               text: `${where(to)}: ${entryNames(entries)}`,
@@ -484,7 +468,6 @@ export async function applyOps(
               break;
             }
             for (const e of entries) await deleteRecord(db, 'foodEntries', e.id);
-            result.undo.push({ kind: 'restore', table: 'foodEntries', ids: entries.map((e) => e.id) });
             result.applied.push({
               kind: op.kind,
               text: `Gelöscht: ${entryNames(entries)}`,
@@ -501,7 +484,6 @@ export async function applyOps(
               break;
             }
             for (const e of rows) await deleteRecord(db, 'exerciseEntries', e.id);
-            result.undo.push({ kind: 'restore', table: 'exerciseEntries', ids: rows.map((e) => e.id) });
             result.applied.push({
               kind: op.kind,
               text: `${dayLabel(rows[0]!.date)}Training gelöscht: ${rows.map((e) => e.name.split(' / ')[0]).join(', ')}`,
@@ -514,8 +496,7 @@ export async function applyOps(
               result.skipped++;
               break;
             }
-            const id = await saveMealFromEntries(db, op.name, entries);
-            result.undo.push({ kind: 'delete', table: 'meals', ids: [id] });
+            await saveMealFromEntries(db, op.name, entries);
             result.applied.push({
               kind: op.kind,
               text: `Meal gespeichert: ${op.name}`,
@@ -524,7 +505,7 @@ export async function applyOps(
             break;
           }
           case 'setWeight': {
-            result.undo.push(...(await setWeight(db, op.date, op.kg)));
+            await writeWeight(db, op.date, op.kg);
             // The new weight replaces that day's (a training later in this turn counts with it).
             weights.splice(0, weights.length, ...weights.filter((w) => w.date !== op.date));
             weights.push({ id: '', updatedAt: 0, deleted: false, purgedAt: null, date: op.date, kg: op.kg });
@@ -575,7 +556,6 @@ export async function applyOps(
               break;
             }
             const ids = await logTrainings(db, op.date, rows);
-            result.undo.push({ kind: 'delete', table: 'exerciseEntries', ids });
             result.applied.push({
               kind: op.kind,
               text: `${dayLabel(op.date)}Training: ${names.join(', ')}`,
@@ -591,7 +571,6 @@ export async function applyOps(
             const groupIds = new Set((await db.shoppingItems.bulkGet(added.ids)).map((i) => i?.groupId));
             const [groupId] = groupIds;
             const group = groupIds.size === 1 && groupId ? await db.shoppingGroups.get(groupId) : undefined;
-            result.undo.push(...added.undo);
             result.applied.push({
               kind: op.kind,
               text: `Liste „${shoppingListName(list)}“${group?.deleted === false ? `, ${group.name}` : ''}: ${op.entries.join(', ')}`,
@@ -599,7 +578,7 @@ export async function applyOps(
             result.shopping.push({
               listId: list.id,
               label: `${fmtShoppingEntries(op.entries)} hinzugefügt`,
-              undo: added.undo,
+              undo: undoOf(change),
             });
             break;
           }
@@ -608,12 +587,12 @@ export async function applyOps(
             const ticked: string[] = [];
             for (const listId of new Set(items.map((i) => i!.listId))) {
               const texts: string[] = [];
-              const undo: UndoStep[] = [];
+              // Each list takes back its own.
+              const ticks = trackChange();
               for (const item of items.filter((i) => i!.listId === listId)) {
-                const step = await setShoppingDone(db, [item!.id], true);
-                if (step.length) texts.push(item!.text);
-                undo.push(...step);
+                if ((await setShoppingDone(db, [item!.id], true)).length) texts.push(item!.text);
               }
+              const undo = undoOf(ticks);
               if (!undo.length) continue;
               ticked.push(...texts);
               result.undo.push(...undo);
@@ -627,6 +606,7 @@ export async function applyOps(
             result.camera = op;
             break;
         }
+        result.undo.push(...undoOf(change));
       }
       await inside?.(result);
     },

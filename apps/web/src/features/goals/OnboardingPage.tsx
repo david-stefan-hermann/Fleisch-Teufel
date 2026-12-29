@@ -23,6 +23,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { notifyWeightReplaced } from '@/lib/notifyWeight';
 import { useDb } from '@/app/session';
 import { Footnote } from '@/components/Footnote';
@@ -154,7 +155,7 @@ function OnboardingForm({
 
   async function finish() {
     if (!profileValid || target === null) return;
-    const written = await saveOnboarding(db, {
+    const { weight: written, change } = await saveOnboarding(db, {
       profile: {
         sex,
         birthDate,
@@ -168,8 +169,15 @@ function OnboardingForm({
       target,
       today,
     });
-    notify.success('Ziele gespeichert');
-    if (written) notifyWeightReplaced(db, written);
+    if (change)
+      notifyChanged(db, 'Ziele', change, {
+        // The way back takes a weight of today back, too: it is named.
+        message: written ? 'Ziele und Gewicht geändert' : 'Ziele geändert',
+      });
+    else {
+      notify.success('Ziele gespeichert');
+      if (written) notifyWeightReplaced(db, written);
+    }
     // Never back into the finished form.
     await navigate({ to: '/', replace: true });
   }

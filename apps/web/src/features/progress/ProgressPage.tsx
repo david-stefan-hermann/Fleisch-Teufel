@@ -3,6 +3,7 @@ import {
   bmi,
   DEFAULT_WEIGHT_RANGE,
   DEFAULT_WEIGHT_STEP,
+  earlierWeights,
   exponentialTrend,
   dateRange,
   isBlocked,
@@ -10,6 +11,7 @@ import {
   phaseSpan,
   movingAverage,
   round,
+  toISODate,
   type WeightEntry,
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
@@ -17,12 +19,12 @@ import { IconAdd, IconDelete, IconWeight } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { DisclosureRow, FooterRow } from '@/components/tappable';
-import { ItemList, ItemRow } from '@/components/ItemRow';
+import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ChartFrame } from '@/components/ChartFrame';
 import { Chart, CHART_REGION, xOf, type ChartSeries } from '@/components/Chart';
 import { NumberField } from '@/components/NumberField';
-import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
+import { EmptyState, ListHeading, Page, Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,7 +55,7 @@ import { aheadDaysFor, forecastChartModel } from './forecastChart';
 import { ForecastChart } from './ForecastChart';
 import { ProgressPhotosSection } from './photos/ProgressPhotosSection';
 import { weightDelta } from './weightRow';
-import { fmt1, fmt2, fmtDate, fmtDayDotYear, fmtFixed, NO_VALUE } from '@/lib/format';
+import { fmt1, fmt2, fmtDate, fmtDayDotYear, fmtFixed, fmtTime, NO_VALUE } from '@/lib/format';
 
 const RANGES = [
   { id: '7', label: '7 T', days: 7 },
@@ -403,7 +405,14 @@ function WeightDialog({
   const settings = useSettings();
   const step = settings?.weightStepKg ?? DEFAULT_WEIGHT_STEP;
   const range = settings?.weightRangeKg ?? DEFAULT_WEIGHT_RANGE;
-  const { run, busy } = useSubmitting();
+  const { run, busy, active } = useSubmitting();
+  // As stored now: a pull may bring more while the dialog is open.
+  const earlier = entry ? earlierWeights(weights?.find((w) => w.id === entry.id) ?? entry) : [];
+  async function write(kg: number, fallback: string) {
+    const written = await writeWeight(db, date, kg);
+    if (!notifyWeightReplaced(db, written)) notify.success(fallback);
+    onOpenChange(false);
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent aria-describedby={undefined}>
@@ -466,21 +475,48 @@ function WeightDialog({
               )}
             </DateField>
           )}
+          {earlier.length > 0 && (
+            <div>
+              <ListHeading inset>Frühere Werte</ListHeading>
+              <ItemList label="Frühere Werte" className="-mx-4">
+                {earlier.map((e) => (
+                  <ItemRow
+                    key={e.kg}
+                    title={<span className="tabular">{fmt2(e.kg)}&nbsp;kg</span>}
+                    subtitle={
+                      <span className="tabular block whitespace-normal">
+                        ersetzt am&nbsp;{fmtDayDotYear(toISODate(new Date(e.replacedAt)), today)},{' '}
+                        {fmtTime(e.replacedAt)}
+                      </span>
+                    }
+                    trailing={
+                      <RowAction
+                        disabled={busy}
+                        busy={active === String(e.kg)}
+                        aria-label={`${fmt2(e.kg)} kg wiederherstellen`}
+                        onClick={() => void run(() => write(e.kg, 'Änderungen übernommen'), String(e.kg))}
+                      >
+                        Wiederherstellen
+                      </RowAction>
+                    }
+                  />
+                ))}
+              </ItemList>
+            </div>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Abbrechen
           </Button>
           <Button
-            disabled={!valid}
-            busy={busy}
+            disabled={!valid || busy}
+            busy={active === 'save'}
             onClick={() =>
-              void run(async () => {
-                const written = await writeWeight(db, date, value!);
-                if (!notifyWeightReplaced(db, written))
-                  notify.success(entry ? 'Änderungen übernommen' : `${fmt2(value!)} kg eingetragen`);
-                onOpenChange(false);
-              })
+              void run(
+                () => write(value!, entry ? 'Änderungen übernommen' : `${fmt2(value!)} kg eingetragen`),
+                'save',
+              )
             }
           >
             {entry ? 'Änderungen übernehmen' : 'Eintragen'}

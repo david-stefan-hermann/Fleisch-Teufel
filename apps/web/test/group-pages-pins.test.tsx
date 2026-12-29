@@ -594,7 +594,7 @@ describe('an open group draft follows a pin that attaches its entries (block 1 e
 
     // Pinned again and saved: the estimate keeps its own food.
     await pinCreating(db, entryPin((await db.foodEntries.get(sosse.id))!) as PinSource);
-    expect(await saveGroupDraft(db, (await readGroupDraft(db, 'g1'))!)).toBe(true);
+    expect(await saveGroupDraft(db, (await readGroupDraft(db, 'g1'))!)).toBeTruthy();
     expect((await db.foodEntries.get(sosse.id))?.foodId).toBeTruthy();
     expect((await db.foodEntries.get(ei.id))?.quantity).toBe(2);
   });

@@ -8,10 +8,10 @@ import {
   type GoalKind,
   type Settings,
 } from '@ft/shared';
-import type { UserDb } from '@/db/dexie';
+import type { Change, UserDb } from '@/db/dexie';
 import { saveSettings } from '@/db/settings';
 import { writeWeight, type WeightWrite } from '@/db/weights';
-import { saveRecord } from '@/db/write';
+import { saveRecord, trackChange } from '@/db/write';
 
 /**
  * Persists the onboarding result in one transaction: profile (the goal with its weekly rate at this
@@ -19,8 +19,9 @@ import { saveRecord } from '@/db/write';
  * about (`saveSettings`), so what another device changed meanwhile (meal names, poses, creatine
  * phases, start of the day) stays. Running the calculator again keeps what it did not ask about: a
  * weight that is only the prefilled last entry is not written as today's measurement, and the
- * micronutrient targets of the goal valid so far carry over. Returns the weight it wrote (null: none), for
- * the way back when it replaced one of today.
+ * micronutrient targets of the goal valid so far carry over. Returns the weight it wrote (null: none) and,
+ * when the calculator ran before, everything it wrote for the way back (`undoChange`): the first run has none, it
+ * would lead back into the calculator.
  */
 export async function saveOnboarding(
   db: UserDb,
@@ -35,9 +36,10 @@ export async function saveOnboarding(
     target: DayTarget;
     today: string;
   },
-): Promise<WeightWrite | null> {
+): Promise<{ weight: WeightWrite | null; change: Change | null }> {
   const { profile, weightKg, target, today } = input;
   return db.transaction('rw', [db.settings, db.weightEntries, db.goals, db.outbox], async () => {
+    const change = trackChange();
     const prev = await db.settings.get(SETTINGS_ID);
     await saveSettings(db, {
       ...profile,
@@ -47,7 +49,7 @@ export async function saveOnboarding(
     const todays = await db.weightEntries.get(dayId.weight(today));
     const latest = (await db.weightEntries.filter((w) => !w.deleted).sortBy('date')).at(-1);
     const known = todays && !todays.deleted ? todays.kg : latest?.kg;
-    const written = known !== weightKg ? await writeWeight(db, today, weightKg) : null;
+    const weight = known !== weightKg ? await writeWeight(db, today, weightKg) : null;
     const current = goalForDate(await db.goals.toArray(), today);
     await saveRecord(db, 'goals', {
       id: dayId.goal(today),
@@ -55,6 +57,6 @@ export async function saveOnboarding(
       days: uniformWeek(target),
       micros: current?.micros ?? {},
     });
-    return written;
+    return { weight, change: prev?.onboardedAt ? change : null };
   });
 }

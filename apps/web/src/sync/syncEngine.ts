@@ -31,9 +31,11 @@ import {
   type PullResult,
   type PushResult,
   type SyncTable,
+  type WeightEntry,
 } from '@ft/shared';
 import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
+import { takeWeight } from '../db/weights';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
 import { markOldEntries, pruneShoppingDrafts } from '../db/shopping';
@@ -521,9 +523,23 @@ export class SyncEngine {
             const t = this.db.syncTable(table);
             const local = await t.get(data.id);
             if (incomingWins(local, data)) {
-              await t.put(data);
+              const key = `${table}:${data.id}`;
+              const taken =
+                table === 'weightEntries'
+                  ? takeWeight(
+                      local as WeightEntry | undefined,
+                      data as WeightEntry,
+                      (await this.db.outbox.get(key)) !== undefined,
+                    )
+                  : data;
+              await t.put(taken);
+              if (taken.updatedAt !== data.updatedAt) {
+                // It took over what only this device knew: that goes up, in this run.
+                await this.db.outbox.put({ key, table, id: taken.id, updatedAt: taken.updatedAt });
+                this.again = true;
+              }
               // Our pending version lost against a newer one from another device.
-              await this.db.outbox.delete(`${table}:${data.id}`);
+              else await this.db.outbox.delete(key);
               applied++;
             }
           }

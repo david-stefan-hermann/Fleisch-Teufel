@@ -123,7 +123,12 @@ describe('a weight that replaces another one', () => {
     undo();
     await waitFor(async () => expect((await stored(YESTERDAY))?.kg).toBe(82.5));
     const after = (await stored(YESTERDAY))!;
-    expect(after).toEqual({ ...before, updatedAt: after.updatedAt });
+    expect(after).toEqual({
+      ...before,
+      updatedAt: after.updatedAt,
+      // The undone value is not shown among the earlier ones, only noted for the sync.
+      history: [{ kg: 81, replacedAt: changed.updatedAt, hidden: true }],
+    });
     // A new version, queued for the other devices.
     expect(after.updatedAt).toBeGreaterThan(changed.updatedAt);
     expect(await sessionDb.outbox.get(`weightEntries:${after.id}`)).toMatchObject({

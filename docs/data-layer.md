@@ -31,10 +31,20 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Always write synced tables through `saveRecord` / `patchRecord` / `deleteRecord` (`apps/web/src/db/write.ts`).
   They bump `updatedAt` monotonically, validate with Zod and enqueue the outbox **in one transaction**.
   Never `db.<table>.put()` a synced record directly: it would never upload.
+- A weight is written only through `db/weights.ts` (`writeWeight`), never `saveRecord` or
+  `patchRecord` with a new `kg`: they keep the replaced value in `history` (`docs/sync.md`, "Frühere Werte eines Gewichts").
+  It is the one table whose losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull,
+  `importRecord`).
 - A one-time takeover that fills a derived field of old records (`db/groupPhotos.ts`) writes through
   `backfillRecord`: the version moves by 1 ms only, so devices doing it at once converge and an edit another
   device has not uploaded yet wins. Never for something a person did: it would lose against older edits.
 - Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
+- A save that writes over stored values can be taken back: collect what it writes with `trackChange()` inside its
+  transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every
+  record back in one transaction, all or nothing: a record changed since, here or by a pull, leaves everything as it is
+  and the answer is false. What the save created becomes a tombstone that never shows in the trash; of the settings only
+  the fields the save changed go back. Never write an undo of a change by hand. Text that saves itself while typing (the
+  day's note) has no such toast.
 - Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through
   `usePinAction(usePinIndex())` (or a maker of `useRowSwipe`), one live index per page or card, never per row. A pin
   that changes entries an open device draft is based on lets that draft follow (`followGroupDraft`,

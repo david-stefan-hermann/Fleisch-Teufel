@@ -27,7 +27,9 @@ import {
 import type { AssistantTurn, UserDb } from '@/db/dexie';
 import { readDay } from '@/db/diaryMeals';
 import { readShoppingByUse, readShoppingDraft } from '@/db/shopping';
-import { runUndo } from '@/db/undo';
+import { runUndo, undoTables } from '@/db/undo';
+import { showProblem } from '@/features/shopping/problem';
+import { notifyNewer } from '@/lib/notifyChanged';
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { api, ApiError, OfflineError, TimeoutError, errorMessage } from '@/lib/api';
 import { historyOf, remember } from '@/features/shopping/actions';
@@ -386,6 +388,9 @@ async function finishTurn(db: UserDb, turn: AssistantTurn, answer: AssistantTurn
 
 class Discarded extends Error {}
 
+/** What a message calls something a turn wrote. */
+const TURN_ENTRY = 'Eintrag';
+
 /** What the turns did on shopping lists, as the pages of the lists offer to take it back. */
 const onLists = new WeakMap<UserDb, Map<number, (() => Promise<void>)[]>>();
 
@@ -399,8 +404,9 @@ function rememberShopping(db: UserDb, localId: number, { applied, shopping }: Ap
     if (!entry) return [];
     entry.undo = async () => {
       if ((await db.assistantTurns.get(localId))?.undoneAt) return;
-      if (applied.length === 1 && shopping.length === 1) await undoTurn(db, localId);
-      else await runUndo(db, undo);
+      const newer = () => showProblem(listId, NEWER);
+      if (applied.length === 1 && shopping.length === 1) await undoTurn(db, localId, newer);
+      else if ((await runUndo(db, undo)).left > 0) newer();
     };
     return [() => historyOf(db).run(listId, entry)];
   });
@@ -409,20 +415,38 @@ function rememberShopping(db: UserDb, localId: number, { applied, shopping }: Ap
   onLists.set(db, turns.set(localId, forget));
 }
 
-/** "Rückgängig" from the toast or the history: the turn's writes are taken back. */
-export async function undoTurn(db: UserDb, localId: number): Promise<boolean> {
+/** What a page without toasts says when a newer change stays (`notifyNewer` elsewhere). */
+const NEWER = `${TURN_ENTRY} inzwischen neu geändert`;
+
+/**
+ * "Rückgängig" from the toast or the history: the turn's writes are taken back, each operation as a whole. One
+ * whose records changed since stays, `newer` says so. False when nothing was taken back: then the turn does not count
+ * as undone.
+ */
+export async function undoTurn(
+  db: UserDb,
+  localId: number,
+  newer: () => void = () => notifyNewer(TURN_ENTRY),
+): Promise<boolean> {
   const turn = await db.assistantTurns.get(localId);
   if (!turn?.undo?.length || turn.undoneAt) return false;
   const steps = turn.undo;
-  const tables = [...new Set(steps.map((s) => db.syncTable(s.table)))];
+  let left = 0;
   // Together: a turn never shows "Rückgängig" again after its writes were taken back.
-  const done = await db.transaction('rw', [...tables, db.outbox, db.assistantTurns], async () => {
-    const now = await db.assistantTurns.get(localId);
-    if (!now || now.undoneAt) return false;
-    await runUndo(db, steps);
-    await db.assistantTurns.update(localId, { undoneAt: Date.now() });
-    return true;
-  });
+  const done = await db.transaction(
+    'rw',
+    [...undoTables(db, steps), db.outbox, db.assistantTurns],
+    async () => {
+      const now = await db.assistantTurns.get(localId);
+      if (!now || now.undoneAt) return false;
+      const r = await runUndo(db, steps);
+      left = r.left;
+      if (r.undone === 0) return false;
+      await db.assistantTurns.update(localId, { undoneAt: Date.now() });
+      return true;
+    },
+  );
+  if (left > 0) newer();
   if (!done) return false;
   for (const forget of onLists.get(db)?.get(localId) ?? []) await forget();
   onLists.get(db)?.delete(localId);

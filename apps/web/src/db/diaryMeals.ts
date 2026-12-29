@@ -337,13 +337,22 @@ function unrecordedSlot(id: string): number | null {
   return parseUnrecordedMealId(id)?.slot ?? null;
 }
 
+/**
+ * Whether a meal is written down. A record that is a tombstone (the undo of the change that wrote it, `undoChange`)
+ * is none: the meal gets it again, and its entries its id.
+ */
+async function hasRecord(db: UserDb, id: string): Promise<boolean> {
+  const record = await db.diaryMeals.get(id);
+  return !!record && !record.deleted;
+}
+
 /** Inside the write transaction: creates the meal of the target if needed, gives the entry's fields. */
 export async function applyLogTarget(
   db: UserDb,
   target: LogTarget,
 ): Promise<{ meal: number; diaryMealId: string | null }> {
   const diaryMealId = target.diaryMealId ?? null;
-  if (diaryMealId && target.create && !(await db.diaryMeals.get(diaryMealId))) {
+  if (diaryMealId && target.create && !(await hasRecord(db, diaryMealId))) {
     if (target.keep) await keepSharedSlot(db, target.keep);
     await saveRecord(db, 'diaryMeals', {
       id: diaryMealId,
@@ -364,7 +373,7 @@ export async function applyLogTarget(
  */
 async function keepSharedSlot(db: UserDb, keep: KeptMeal): Promise<void> {
   const { entryIds, ...meal } = keep;
-  if (!(await db.diaryMeals.get(meal.id))) await saveRecord(db, 'diaryMeals', meal);
+  if (!(await hasRecord(db, meal.id))) await saveRecord(db, 'diaryMeals', meal);
   await attachEntries(db, meal, entryIds);
 }
 
@@ -398,7 +407,7 @@ function recordOf(meal: DayMeal): Omit<DiaryMeal, 'updatedAt' | 'deleted'> {
 async function keepMeal(db: UserDb, meal: DiaryDayMeal, day: readonly DiaryDayMeal[]): Promise<void> {
   const begun = queuedNewMeal(meal) !== null;
   if (unrecordedSlot(meal.id) === null && !begun) return;
-  if (await db.diaryMeals.get(meal.id)) return;
+  if (await hasRecord(db, meal.id)) return;
   if (begun) {
     const { keep } = keepSharing(day, meal.date, meal.slot);
     if (keep && keep.id !== meal.id) await keepSharedSlot(db, keep);
@@ -561,7 +570,8 @@ export async function writeMeal(
   patch: Partial<Pick<DiaryMeal, 'name' | 'eatenAt' | 'timeEdited' | 'bolus'>>,
 ): Promise<void> {
   await db.transaction('rw', [db.diaryMeals, db.foodEntries, db.outbox], async () => {
-    const own = (prev: DiaryMeal | undefined) => (prev?.date === meal.date ? prev : undefined);
+    const own = (prev: DiaryMeal | undefined) =>
+      prev?.date === meal.date && !prev.deleted ? prev : undefined;
     const first = !own(await db.diaryMeals.get(meal.id));
     await upsertRecord(db, 'diaryMeals', meal.id, (prev) => ({ ...(own(prev) ?? recordOf(meal)), ...patch }));
     if (first)
@@ -595,7 +605,7 @@ export async function chooseMealName(
   const name = chosen.trim();
   return db.transaction('rw', [db.diaryMeals, db.foodEntries, db.settings, db.outbox], async () => {
     const stored = await db.diaryMeals.get(meal.id);
-    const current = (stored?.date === meal.date ? stored.name : undefined) ?? meal.name;
+    const current = (stored?.date === meal.date && !stored.deleted ? stored.name : undefined) ?? meal.name;
     if (current !== name) await renameDiaryMeal(db, meal, name);
     return listMealName(db, name);
   });

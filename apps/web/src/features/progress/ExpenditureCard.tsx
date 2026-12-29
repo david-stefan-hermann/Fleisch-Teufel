@@ -16,8 +16,9 @@ import {
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
+import { changing } from '@/db/change';
 import { EmptyState, Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { FooterRow } from '@/components/tappable';
@@ -79,8 +80,12 @@ export function ExpenditureCard({
 
   async function apply() {
     if (suggested === null || weightKg === null) return;
-    await applyTargetKcal(db, { kcal: suggested, weightKg, settings, goals, today });
-    notify.success(`Ziel ab heute ${fmt0(suggested)} kcal`, {
+    const change = await changing(db, [db.goals], () =>
+      applyTargetKcal(db, { kcal: suggested, weightKg, settings, goals, today }),
+    );
+    // The card suggests nothing without a goal (`diff` is 0 then).
+    notifyChanged(db, 'Ziel', change, {
+      message: `Ziel ab heute von ${fmt0(currentAvg!)} auf ${fmt0(suggested)}\u00a0kcal geändert`,
       description: 'Makros nach deinem Plan',
     });
   }
