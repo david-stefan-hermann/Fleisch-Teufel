@@ -11,7 +11,7 @@ import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { MealEditor } from '@/features/meals/MealEditor';
-import { MealLogView } from '@/features/meals/MealLogView';
+import { MealLogEditor } from '@/features/meals/MealLogEditor';
 import { TrashPage } from '@/features/more/TrashPage';
 
 /**
@@ -25,9 +25,9 @@ import { TrashPage } from '@/features/more/TrashPage';
  *   `trainingDraftPhoto:<id>`), the draft says `pending` and "Speichern" lights up; the X drops it again
  *   (the page is unchanged); "Speichern" stores it in `photos` (waiting for upload) and names it on the
  *   record, and the draft keys are gone.
- * - The log views ("Meal eintragen", "Training eintragen"): the photo stands on top as the first card
- *   (`SavedPicture size="hero"`), right before the list ("Zutaten" / "Aktivitäten"); without a photo
- *   there is no hero.
+ * - The log pages: "Meal eintragen" is the meal editor, so its first card is the same `DraftPhoto` (the tiles
+ *   without a photo); "Training eintragen" shows the photo on top as `SavedPicture size="hero"` and nothing
+ *   without one, until the training editor gets that second mode too.
  * - Deleting keeps the photo on the tombstone (the trash row shows it), restoring brings it back.
  *
  * Remaining differences, each with its reason:
@@ -58,6 +58,8 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: () => route.search,
   useBlocker: () => ({ status: 'idle' }),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
 // Which draft keys the library's photo card was drawn for: both editors take the one `DraftPhoto`.
@@ -433,9 +435,9 @@ describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {
 
     const without = async () => {
       const m = render(
-        <MealLogView meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />,
+        <MealLogEditor meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />,
       );
-      await screen.findByText('Zutaten');
+      await screen.findByRole('button', { name: 'Foto aufnehmen' });
       const meal = hero('Beintag-Bowl');
       m.unmount();
       const t = render(
@@ -451,7 +453,9 @@ describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {
 
     await saveMeal('mp');
     await saveTraining(sessionDb, { name: 'Beintag', items: [activity], photoId: 'tp' }, ids.training);
-    const m = render(<MealLogView meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />);
+    const m = render(
+      <MealLogEditor meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />,
+    );
     await waitFor(() => expect(hero('Beintag-Bowl').tag).toBe('IMG'));
     const meal = hero('Beintag-Bowl');
     m.unmount();
@@ -459,7 +463,8 @@ describe('"Meal eintragen" and "Training eintragen": the photo on top', () => {
     await waitFor(() => expect(hero('Beintag').tag).toBe('IMG'));
     const training = hero('Beintag');
 
-    expect(meal).toEqual({ at: 0, tag: 'IMG', next: 'Zutaten', alone: true });
+    // The editor's photo card: "Ändern" and the X on it, the ingredient cards (without a title) after it.
+    expect({ at: meal.at, tag: meal.tag }).toEqual({ at: 0, tag: 'IMG' });
     expect(training).toEqual({ at: 0, tag: 'IMG', next: 'Aktivitäten', alone: true });
   });
 });

@@ -12,7 +12,7 @@ import { SportPage } from '@/features/exercise/SportPage';
 import { TrainingLogView } from '@/features/exercise/TrainingLogView';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
-import { MealLogView } from '@/features/meals/MealLogView';
+import { MealLogEditor } from '@/features/meals/MealLogEditor';
 
 /**
  * Every way of logging says "„X“ eingetragen" (without kcal) with "Rückgängig", which takes back exactly
@@ -261,7 +261,7 @@ describe('logging from a page: „X“ eingetragen, and "Rückgängig" takes exa
 
   it('"Meal eintragen", also into a new meal: that one is empty again', async () => {
     await logsAndTakesBack(async () => {
-      render(<MealLogView meal={await meal(ids.meal)} date={DAY} mealIndex={2} dm="new" />);
+      render(<MealLogEditor meal={await meal(ids.meal)} date={DAY} mealIndex={2} dm="new" />);
       await press();
     }, /^„Bowl“ eingetragen$/);
     expect((await readDay(sessionDb, DAY)).map((m) => m.name)).toEqual(['Frühstück', 'Mittagessen']);

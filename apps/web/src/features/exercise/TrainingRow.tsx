@@ -12,7 +12,7 @@ import { fmt0 } from '@/lib/format';
  * editor of a saved training): the sport, below it duration · intensity · note, "+N" kcal, the arrow,
  * optionally an action at the end (the caller offers undo): `removeKind="delete"` the red trash of an
  * editor (removes it from the saved training, like `EditableNameList`), `"leaveOut"` the X of logging
- * (leaves it out of this entry only, like `MealLogView`); every activity can go, the last one too.
+ * (leaves it out of this entry only, like `MealAddView`); every activity can go, the last one too.
  * `changed` marks a row that differs from the saved values.
  *
  * The head line swipes like every list row (`SwipeRow`; the open fields below do not): `onSwipe` the left

@@ -1,4 +1,5 @@
 import type { UseNavigateResult } from '@tanstack/react-router';
+import { continueLogVisit } from './logVisit';
 
 /**
  * Target of the food search when it is not the diary: a saved meal being edited, the ingredient
@@ -7,10 +8,12 @@ import type { UseNavigateResult } from '@tanstack/react-router';
  * (and barcode scan), so the normal search UI can be reused. The training search has its own
  * targets: a saved training being edited (`?into=training:<id>`) or a logged training package being
  * edited (`?into=tgroup:<id>`, its day is the `date` search param), both on `/exercise` and `/sport/$typeKey`.
+ * A saved meal being logged (`?into=log:<id>:<visit>`) takes ingredients for that entry only.
  * A shopping list (`?into=shopping:<id>`) takes only the names of foods: the search page `/add` alone knows it.
  */
 export type Into =
   | { kind: 'meal'; mealId: string }
+  | { kind: 'log'; mealId: string; visit: string }
   | { kind: 'ai'; localId: number }
   | { kind: 'group'; groupId: string }
   | { kind: 'training'; templateId: string }
@@ -18,6 +21,7 @@ export type Into =
   | { kind: 'shopping'; listId: string };
 
 const MEAL = /^meal:([A-Za-z0-9_-]{1,64})$/;
+const LOG = /^log:([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64})$/;
 const AI = /^ai:(\d{1,9})$/;
 const GROUP = /^group:([A-Za-z0-9_-]{1,64})$/;
 const TRAINING = /^training:([A-Za-z0-9_-]{1,64})$/;
@@ -53,6 +57,8 @@ export function parseInto(v: unknown): Into | null {
   if (typeof v !== 'string') return null;
   const m = MEAL.exec(v);
   if (m) return { kind: 'meal', mealId: m[1]! };
+  const l = LOG.exec(v);
+  if (l) return { kind: 'log', mealId: l[1]!, visit: l[2]! };
   const a = AI.exec(v);
   if (a) return { kind: 'ai', localId: Number(a[1]) };
   const g = GROUP.exec(v);
@@ -70,6 +76,8 @@ export function formatInto(into: Into): string {
   switch (into.kind) {
     case 'meal':
       return `meal:${into.mealId}`;
+    case 'log':
+      return `log:${into.mealId}:${into.visit}`;
     case 'ai':
       return `ai:${into.localId}`;
     case 'group':
@@ -150,7 +158,15 @@ export function openTarget(
 ): void {
   if (target.kind === 'meal')
     void navigate({ to: '/meals/$mealId', params: { mealId: target.mealId }, replace: true });
-  else if (target.kind === 'training')
+  else if (target.kind === 'log') {
+    continueLogVisit(target.visit);
+    void navigate({
+      to: '/meals/$mealId',
+      params: { mealId: target.mealId },
+      search: { date, meal, dm },
+      replace: true,
+    });
+  } else if (target.kind === 'training')
     void navigate({ to: '/trainings/$templateId', params: { templateId: target.templateId }, replace: true });
   else if (target.kind === 'trainingGroup')
     void navigate({

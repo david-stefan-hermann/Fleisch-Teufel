@@ -92,6 +92,18 @@ async function logOats(page: Page) {
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toBeVisible();
 }
 
+/** Saves the breakfast as an own meal. */
+async function saveBreakfastAs(page: Page, name: string) {
+  await page.goto('/');
+  await page.getByRole('link', { name: /^Frühstück/ }).tap();
+  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
+  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
+  await dialog.getByLabel('Name').fill(name);
+  await dialog.getByRole('button', { name: 'Meal speichern' }).tap();
+  await expect(page.getByText(`„${name}“ gespeichert`)).toBeVisible();
+}
+
 test('the search picks the diary meal: a food lands there', async ({ page }) => {
   await register(page);
   await quickAdd(page, 0, 'Joghurt', '150');
@@ -121,15 +133,7 @@ test('the search picks the diary meal: a saved meal lands there', async ({ page 
   await register(page);
   await quickAdd(page, 0, 'Joghurt', '150');
   await quickAdd(page, 2, 'Suppe', '200');
-  // A saved meal "Bowl" from the breakfast.
-  await page.goto('/');
-  await page.getByRole('link', { name: /^Frühstück/ }).tap();
-  await page.getByRole('button', { name: 'Aktionen für Frühstück' }).tap();
-  await page.getByRole('menuitem', { name: 'Als Meal speichern' }).tap();
-  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
-  await dialog.getByLabel('Name').fill('Bowl');
-  await dialog.getByRole('button', { name: 'Meal speichern' }).tap();
-  await expect(page.getByText('„Bowl“ gespeichert')).toBeVisible();
+  await saveBreakfastAs(page, 'Bowl');
 
   // The same way as a food: "Meal eintragen" logs into the picked meal.
   await searchFrom(page, 'Abendessen');
@@ -145,6 +149,70 @@ test('the search picks the diary meal: a saved meal lands there', async ({ page 
   // A meal of one ingredient is a group of one (plan 2026-12-angleichung, A): breakfast has "Bowl" now.
   await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '1 Zutat von Bowl' })).toBeVisible();
   await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /Bowl/ })).toHaveCount(0);
+});
+
+test('a saved meal changed while logging: only the entry has it, leaving asks, opened again it is whole', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await quickAdd(page, 0, 'Honig', '60');
+  await saveBreakfastAs(page, 'Bowl');
+  const openBowl = async () => {
+    await page.goto('/add?meal=2&tab=mine');
+    await page.getByRole('link', { name: /Bowl/ }).tap();
+    await expect(pageTitle(page, 'Bowl')).toBeVisible();
+  };
+  const trash = (name: string) => page.getByRole('button', { name: `${name} entfernen` });
+  const ask = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+
+  // A look and another portion are no change: going back asks nothing.
+  await openBowl();
+  await page.getByRole('button', { name: /^50\s%$/ }).tap();
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await expect(page).toHaveURL(/\/add\?/);
+  await expect(ask).toHaveCount(0);
+
+  // An ingredient less, one more through the search, which leads back here with both changes.
+  await openBowl();
+  await trash('Honig').tap();
+  await expect(trash('Honig')).toHaveCount(0);
+  const logUrl = page.url();
+  await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+  await page.getByLabel('Lebensmittel suchen').fill('haferflocken');
+  await page.getByRole('link', { name: /^Hafer Flocken BLS/ }).tap();
+  await page.getByLabel('Menge', { exact: true }).fill('50');
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  await expect(page).toHaveURL(logUrl);
+  await expect(trash('Hafer Flocken')).toBeVisible();
+  await expect(trash('Joghurt')).toBeVisible();
+  await expect(trash('Honig')).toHaveCount(0);
+  // They survive a reload and another diary meal.
+  await page.reload();
+  await expect(trash('Hafer Flocken')).toBeVisible();
+  await pick(page, 'Frühstück');
+  await expect(trash('Hafer Flocken')).toBeVisible();
+  await expect(ask).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await expect(ask).toContainText('Du hast Bowl für diesen Eintrag geändert.');
+  await ask.getByRole('button', { name: 'Weiter bearbeiten' }).tap();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '2 Zutaten von Bowl' })).toBeVisible();
+
+  // The own meal has its two ingredients, and opened again nothing of the last time is left.
+  await openBowl();
+  await expect(trash('Honig')).toBeVisible();
+  await expect(trash('Hafer Flocken')).toHaveCount(0);
+  await trash('Joghurt').tap();
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await ask.getByRole('button', { name: 'Verwerfen' }).tap();
+  await expect(page).toHaveURL(/\/add\?/);
+  await page.goto('/meals');
+  await expect(page.getByRole('link', { name: /Bowl/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /Bowl/ })).toContainText(/2\sZutaten/);
 });
 
 test('a food lands in the meal it came from, or in the one picked on the food page', async ({ page }) => {

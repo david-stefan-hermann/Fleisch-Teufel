@@ -12,7 +12,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 
 /**
  * "Änderungen verwerfen?" when leaving an editor with unsaved changes (meal editor, training editor),
- * driven by a router blocker: keep editing, discard, or save and leave.
+ * "Meal eintragen", driven by a router blocker: keep editing, discard, or save (log) and leave.
  */
 export function DiscardDialog({
   open,
@@ -21,6 +21,7 @@ export function DiscardDialog({
   onDiscard,
   onSave,
   apply = false,
+  logging = false,
   canSave = true,
 }: {
   open: boolean;
@@ -32,6 +33,8 @@ export function DiscardDialog({
   onSave: () => Promise<void> | void;
   /** Editing a diary entry: the action is "Übernehmen" instead of "Speichern" (wording rule). */
   apply?: boolean;
+  /** Logging a saved thing with changes for this entry only: the action is "Eintragen". */
+  logging?: boolean;
   /** False while the form holds a value it refuses: saving is disabled, the error shows at its field. */
   canSave?: boolean;
 }) {
@@ -53,9 +56,11 @@ export function DiscardDialog({
         <DialogHeader>
           <DialogTitle>Änderungen verwerfen?</DialogTitle>
           <DialogDescription>
-            {apply
-              ? `Du hast ${name} geändert. Wenn du die Änderungen nicht übernimmst, gehen sie verloren.`
-              : `Du hast ${name} geändert. Ohne Speichern gehen die Änderungen verloren.`}
+            {logging
+              ? `Du hast ${name} für diesen Eintrag geändert. Ohne Eintragen gehen die Änderungen verloren.`
+              : apply
+                ? `Du hast ${name} geändert. Wenn du die Änderungen nicht übernimmst, gehen sie verloren.`
+                : `Du hast ${name} geändert. Ohne Speichern gehen die Änderungen verloren.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -71,7 +76,7 @@ export function DiscardDialog({
             Verwerfen
           </Button>
           <Button disabled={busy || !canSave} busy={running === 'save'} onClick={() => start('save', onSave)}>
-            {apply ? 'Übernehmen' : 'Speichern'}
+            {logging ? 'Eintragen' : apply ? 'Übernehmen' : 'Speichern'}
           </Button>
         </DialogFooter>
       </DialogContent>

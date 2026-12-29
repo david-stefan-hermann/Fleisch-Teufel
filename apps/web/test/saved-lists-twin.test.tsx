@@ -19,7 +19,8 @@ import { TrainingSearchPage } from '@/features/exercise/TrainingSearchPage';
 import { TrainingsPage } from '@/features/exercise/TrainingsPage';
 import { MealRow } from '@/features/foods/AddFoodPage';
 import { MealItemCard } from '@/features/meals/IngredientCard';
-import { MealLogView } from '@/features/meals/MealLogView';
+import { MealAddView } from '@/features/meals/MealAddView';
+import { MealLogEditor } from '@/features/meals/MealLogEditor';
 import { MealsPage } from '@/features/meals/MealsPage';
 import { CustomFoodsPage } from '@/features/foods/CustomFoodsPage';
 import { CustomSportsPage } from '@/features/exercise/CustomSportsPage';
@@ -43,9 +44,9 @@ const LIVE = { timeout: 5_000 };
  *
  * - a saved meal in the food search (`MealRow`) and a saved training in the training search; a sport row
  *   is the food row's twin without a picture;
- * - "Meal eintragen" (`MealLogView`) and "Training eintragen" (`TrainingLogView`): the head starts with
- *   the pin and ends with the pencil; every ingredient / activity row copies, pins its food / sport, shows
- *   the mark before its title and leaves out to the left;
+ * - "Meal eintragen" (`MealLogEditor`) and "Training eintragen" (`TrainingLogView`): one ⋯ with "Bearbeiten"
+ *   and the pin; an ingredient row of a saved meal taken apart (`MealAddView`) and an activity row copy, pin
+ *   their food / sport, show the mark before the title and leave out to the left;
  * - an ingredient card of the meal editor (`MealItemCard`, as `MealEditor` renders it) and an activity row
  *   of the training editor: the head line copies and pins, the mark before the title, no left swipe (D16),
  *   the visible red trash.
@@ -60,11 +61,14 @@ const LIVE = { timeout: 5_000 };
  * 1. The training search has no "+" at the end of a row: a sport or a saved training is logged on its
  *    page (duration, intensity), a food row's "+" logs the last amount at once. Older than the pins.
  * 2. An activity row is a button that opens its fields (`TrainingRow`, `RowButton`), an ingredient row of
- *    "Meal eintragen" an `ItemRow onOpen` that opens its nutrients: the same row anatomy (title, subline,
+ *    `MealAddView` an `ItemRow onOpen` that opens its nutrients: the same row anatomy (title, subline,
  *    kcal, arrow, X), built by two components.
  * 3. In the editors an ingredient is a card of its own (`IngredientCard`, with the amount editor always
  *    open below), an activity a row in one card that opens its fields: the swipe, the mark and the trash
  *    are the same, the frame differs because an ingredient's amount editor needs a card.
+ * 4. For now: "Meal eintragen" is the meal editor (cards with the red trash, "Zutat hinzufügen"), "Training
+ *    eintragen" still its own page (rows with the X and the left swipe, no "Aktivität hinzufügen"). It goes when
+ *    the training editor gets the same second mode.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -83,6 +87,8 @@ vi.mock('@tanstack/react-router', () => ({
   useSearch: () => route.search,
   useBlocker: () => ({ status: 'idle' }),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
 // The undo toasts and error toasts, newest last (copy and pin keep the real notify).
@@ -419,7 +425,7 @@ describe('the food search and the training search: one row anatomy', () => {
 describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy', () => {
   it('the head is one ⋯: "Bearbeiten", then the pin ("Lösen" for a pinned thing)', async () => {
     const meal = (await sessionDb.meals.get(ids.meal))!;
-    const m = render(<MealLogView meal={meal} date={DAY} mealIndex={0} />);
+    const m = render(<MealLogEditor meal={meal} date={DAY} mealIndex={0} />);
     await within(await screen.findByRole('banner')).findByRole('button', { name: /^Aktionen für / });
     await waitFor(async () => expect((await headItems()).map((i) => i.text)).toContain('Lösen'));
     const mealHead = (await headItems()).map((i) => i.text);
@@ -443,7 +449,9 @@ describe('"Meal eintragen" and "Training eintragen": one head, one row anatomy',
     });
     await setPinned(sessionDb, { kind: 'food', ref: 'bls:Ei', name: 'Ei' }, true);
     const meal = (await sessionDb.meals.get(ids.meal))!;
-    const m = render(<MealLogView meal={meal} date={DAY} mealIndex={0} />);
+    const m = render(
+      <MealAddView meal={meal} date={DAY} mealIndex={0} into={{ kind: 'meal', mealId: 'other' }} />,
+    );
     await screen.findByRole('button', { name: '„Ei“ nicht mehr anpinnen' }, LIVE);
     const mealRow = rowAnatomy(screen.getByRole('list', { name: 'Zutaten' }), 'Ei');
     m.unmount();
@@ -634,13 +642,15 @@ describe('removing the last part: the editors are twins', () => {
 });
 
 describe('removing the last part: "Meal eintragen" and "Training eintragen" are twins', () => {
-  it('the X and the swipe stay on the last part; it goes with undo; logging waits', async () => {
-    const m = render(<MealLogView meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />);
+  it('the last part goes with undo; logging waits', async () => {
+    const m = render(
+      <MealLogEditor meal={(await sessionDb.meals.get(ids.meal))!} date={DAY} mealIndex={0} />,
+    );
     const meal = await removeLast({
-      remove: '„Ei“ weglassen',
-      swipe: 'Ei für diesen Eintrag entfernen',
-      add: null,
-      sums: 'Nährwerte',
+      remove: 'Ei entfernen',
+      swipe: null,
+      add: 'Zutat hinzufügen',
+      sums: 'Summe',
     });
     const mealFooter = !footerButton().disabled;
     m.unmount();
@@ -661,7 +671,12 @@ describe('removing the last part: "Meal eintragen" and "Training eintragen" are 
       after: { gone: true, errors: [], add: null, sums: false, footer: false, page: true },
       undone: { back: true },
     };
-    expect(meal).toEqual({ ...common, after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [] } });
+    // Difference 4: the editor's trash without a swipe, and its add button, which stays.
+    expect(meal).toEqual({
+      ...common,
+      before: { ...common.before, swipe: null },
+      after: { ...common.after, add: true, toasts: ['„Ei“ entfernt'], headSaves: [] },
+    });
     // Plan D1: neither log page has a save icon.
     expect(training).toEqual({
       ...common,

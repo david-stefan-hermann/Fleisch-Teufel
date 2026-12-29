@@ -47,7 +47,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 ## `TotalAmount` (`components/TotalAmount.tsx`)
 
-"Gesamtmenge" of the AI review, the meal editor, the diary group editor and logging a saved meal (`MealLogView`):
+"Gesamtmenge" of the AI review, the meal editor, the diary group editor and logging a saved meal:
 percentage, quick factors and a field in grams ("Gegessen gesamt"; in the meal editor "Menge gesamt"; for a recipe
 "Gegessen (gekocht)"; 1 to 9 999 g against the sum of the reference grams, ml count as g) that sets any factor. No
 slider. The component holds no draft: `onCommit` is for the page's write.

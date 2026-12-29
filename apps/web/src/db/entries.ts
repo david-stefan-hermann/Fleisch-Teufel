@@ -542,11 +542,13 @@ export async function logItems(
      * of this moment with `mealId`, else no list.
      */
     photoIds?: readonly string[] | null;
+    /** The id of the group, when the caller needs it before (`logMealDraft`). */
+    groupId?: string;
   } = {},
 ): Promise<string[]> {
   const factor = opts.factor ?? 1;
   const groupName = opts.groupName?.trim().slice(0, 120) || null;
-  const groupId = opts.mealId || groupName ? uuidv7() : null;
+  const groupId = opts.mealId || groupName ? (opts.groupId ?? uuidv7()) : null;
   const now = Date.now();
   const ids: string[] = [];
   // One transaction: the app being killed or one invalid item never leaves half a group behind.

@@ -438,3 +438,35 @@ test('a scanned ingredient: known and unknown barcode, back from the scanner, th
   await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
   expect(await position()).toBe(groupAt);
 });
+
+test('a meal logged with its own name and photo: the own meal stays, "aktualisieren" can take them over', async ({
+  page,
+}) => {
+  await register(page);
+  await lunch(page);
+  await page.goto('/add?meal=2&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).tap();
+  await rename(page, 'Bowl mit Foto');
+  await page.locator('main input[type=file]').nth(1).setInputFiles('public/pwa-192x192.png');
+  await expect(page.getByRole('img', { name: 'Foto von Bowl mit Foto' })).toBeVisible();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const meals = () =>
+    page.evaluate(async () => {
+      const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+      type Row = { name: string; groupName?: string | null; photoId: string | null; mealId?: string | null };
+      const all = changes as { table: string; data: Row }[];
+      const entry = all.find((c) => c.table === 'foodEntries' && c.data.groupName === 'Bowl mit Foto')?.data;
+      const status = entry?.photoId ? (await fetch(`/api/photos/${entry.photoId}`)).status : null;
+      return {
+        linked: !!entry?.mealId,
+        status,
+        meals: all.filter((c) => c.table === 'meals').map((c) => [c.data.name, c.data.photoId]),
+      };
+    });
+  await expect
+    .poll(meals, { timeout: 15_000 })
+    .toEqual({ linked: true, status: 200, meals: [['Bowl', null]] });
+  await page.getByRole('link', { name: 'Bowl mit Foto', exact: true }).tap();
+  await expect.poll(() => pageMenuItems(page)).toContain('„Bowl“ aktualisieren');
+});

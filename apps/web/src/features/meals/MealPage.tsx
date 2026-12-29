@@ -6,12 +6,13 @@ import { currentMeals } from '@/db/currentFood';
 import { newMealPlaceholder, readMealDraft } from '@/db/mealDraft';
 import { parseFoodInto } from '@/lib/into';
 import { MealEditor } from './MealEditor';
-import { MealLogView } from './MealLogView';
+import { MealAddView } from './MealAddView';
+import { MealLogEditor } from './MealLogEditor';
 
 /**
- * A saved meal. With day and meal in the URL (food search, tab "Eigene") it is logged
- * (`MealLogView`), with `into` as well its ingredients are added to that target instead; without them
- * (Mehr → Meals) it is edited (`MealEditor`), also a new meal that has only its draft.
+ * A saved meal. With day and meal in the URL (food search, tab "Eigene") it is logged with the editor's content
+ * (`MealLogEditor`), with `into` as well its ingredients are added to that target instead (`MealAddView`);
+ * without them (Mehr → Meals) it is edited (`MealEditor`), also a new meal that has only its draft.
  */
 export function MealPage() {
   const { mealId } = useParams({ from: '/authed/meals/$mealId' });
@@ -33,18 +34,14 @@ export function MealPage() {
   if (meal === undefined || isNew === undefined) return null;
   if (!meal && isNew) return <MealEditor meal={newMealPlaceholder(mealId, fresh?.pasted)} />;
   if (!meal || meal.deleted) return <NotFoundPage title="Meal" what="Meal nicht gefunden" />;
-  if (search.date !== undefined && search.meal !== undefined)
-    // A change of the meal (sync) is taken over while nothing was changed here, else the view asks.
-    return (
-      <MealLogView
-        key={meal.id}
-        meal={meal}
-        date={search.date}
-        mealIndex={search.meal}
-        dm={search.dm}
-        mealName={search.mn}
-        into={parseFoodInto(search.into)}
-      />
+  if (search.date !== undefined && search.meal !== undefined) {
+    const place = { date: search.date, mealIndex: search.meal, dm: search.dm };
+    const into = parseFoodInto(search.into);
+    return into ? (
+      <MealAddView key={meal.id} meal={meal} {...place} into={into} />
+    ) : (
+      <MealLogEditor key={meal.id} meal={meal} {...place} mealName={search.mn} />
     );
+  }
   return <MealEditor meal={meal} fromLog={search.from === 'log'} />;
 }
