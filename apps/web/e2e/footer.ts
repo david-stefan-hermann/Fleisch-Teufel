@@ -5,6 +5,7 @@ import { expect, type Page } from '@playwright/test';
  * the footer: a tap in that moment lands on the toast, so the last one has to be gone first.
  */
 export async function tapFooter(page: Page, name: string) {
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  // A toast with "Rückgängig" stays 10 s.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 });
   await page.getByRole('button', { name, exact: true }).tap();
 }

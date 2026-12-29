@@ -1384,7 +1384,11 @@ test('clipboard: swipe right copies a diary row, paste into other meals and days
   await pasteInto(page, 'Abendessen', 'Bowl', { how: 'tap' });
   await expect(page.getByText('„Bowl“ in Abendessen eingetragen')).toBeVisible();
   await expect(bowlRows).toHaveCount(2);
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '„Bowl“ in Abendessen eingetragen' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(bowlRows).toHaveCount(1);
   await pasteInto(page, 'Abendessen', 'Bowl');
   await expect(bowlRows).toHaveCount(2);

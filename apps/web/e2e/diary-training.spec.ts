@@ -646,7 +646,11 @@ test('swipe to delete a diary entry with undo, the date opens the calendar', asy
   await expect(page).not.toHaveURL(/quick-add/);
   await page.getByRole('button', { name: 'Croissant löschen' }).click();
   await expect(page.getByText('Croissant', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'gelöscht' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(page.getByText('Croissant', { exact: true })).toBeVisible();
 
   // No separate calendar button and no date field: the date itself opens the calendar (calendar.spec.ts).
@@ -1087,7 +1091,11 @@ test('drag an entry to another meal, with undo', async ({ page }) => {
   // (the closed delete button is aria-hidden, so it is found by its label, not its role)
   await expect(page.locator('button[aria-label="Banane löschen"]')).toHaveAttribute('tabindex', '-1');
 
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'zu Mittagessen verschoben' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .click();
   await expect(mealCard(page, 'Frühstück').getByText('Banane', { exact: true })).toBeVisible();
   await expect(mealCard(page, 'Mittagessen').getByText('Banane', { exact: true })).toHaveCount(0);
 
