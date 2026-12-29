@@ -62,7 +62,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
       <SectionBody>
         <div className="flex flex-wrap items-end gap-4">
           <PoseFilterChips poses={poses} value={pose} onChange={setPose} />
-          <Field label="Darstellung">
+          <Field label="Darstellung" className="w-full sm:w-72">
             {(labelId) => (
               <RangeSwitch
                 aria-labelledby={labelId}
