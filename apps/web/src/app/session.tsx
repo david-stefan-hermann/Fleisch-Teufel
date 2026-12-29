@@ -96,6 +96,9 @@ function storeServerInfo(info: ServerInfo) {
 // A progress photo the server refused because the account's photo storage is full: one toast.
 onMediaQuota((e) => notify.error(errorMessage(e), { id: 'media-quota' }));
 
+/** "Rückgängig" writes into the database of the account it was offered in: it ends with that session. */
+const leaveToasts = () => void notify.dismiss();
+
 function open(user: PublicUser, onUnauthorized: () => void): Session {
   const db = new UserDb(userDbName(user.id));
   const sync = new SyncEngine(db, {
@@ -203,6 +206,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         session.sync.schedule(0);
         return;
       }
+      leaveToasts();
       session?.db.close();
       setSession(open(user, () => setNeedsReauth(true)));
     },
@@ -211,6 +215,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(
     async (opts: { wipeLocal?: boolean } = {}) => {
+      leaveToasts();
       // The reminder belongs to the account, not the device: it goes with the sign-out (best effort).
       await disableReminder();
       try {
