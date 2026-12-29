@@ -159,10 +159,21 @@ more follows fades out over 24 px, a mask, nothing over the tiles; children are 
 card, training card), "Zuletzt · <Mahlzeit>" below "Mahlzeit hinzufügen". `picture` (`SavedPicture size="tile"`,
 `alt=""`: the title names the tile) only for a thing with a photo, at the start over both lines; the tile stays 44 px
 high and grows from at most 192 to 224 px wide, so the title keeps its room. `icon` (history, check, pin, bookmark)
-stays before the title beside the picture, never on the photo
+stays before the title beside the picture, never on the photo. The sign comes from `suggestionIcon` (same file),
+the same for meals and trainings: check (chosen), history ("Wie gestern"), pin (pinned food, sport, meal or
+training), bookmark (saved meal or training), else none
 
 **Never:** a placeholder or a free space in a tile without a photo, a mark on the picture, a second photo or
 `PhotoCount` in a tile
+
+### The saved things of an "Eigene" search tab (meals, trainings)
+
+`SavedSection` (`components/SavedSection.tsx`): a disclosure row "Meals (N)" / "Trainings (N)", inside it the
+`DashedAddButton` "Neues …" (not while adding to something else) and the list; open at first, remembered per
+device. The own foods or sports follow below it under their `ListHeading`. Food search and training search are
+built this way alike
+
+**Never:** a section of one search that the other builds by hand
 
 ### The round mark before a row that is not a food (steps, bolus), the check of a marked glucose row
 
@@ -202,7 +213,9 @@ ms from 44 px on makes the pin available (a 16 px edge in `primary`), pulled `PI
 `2026-12-anpinnen-wischen-suche.md`, "Release outcomes"). Swipe or scroll: decided once after `SLOP_PX` 8 px of
 finger distance, horizontal when `abs(dx) > abs(dy) * AXIS_BIAS` (0.8) and the row can move that way, then claimed
 for good (touch events, a non-passive `touchmove` prevents every move from the lock on; the mouse through pointer
-events). Nothing renders while the finger is down (refs, one frame writes transforms only). Keyboard and screen
+events). The left screen edge is the system's: a finger that begins within `BACK_EDGE_PX` 24 px of it (screen, not row)
+never moves, copies or pins a row and is never prevented, so iOS can take it as "back"; tap and vertical scroll work
+there as everywhere. No own back gesture. Nothing renders while the finger is down (refs, one frame writes transforms only). Keyboard and screen
 readers: visually hidden buttons „„…“ kopieren“ and the pin's label after the row, a focus shows the pose. `onPage`
 see-through at rest, `bg-background` while moved; `disabled` during a diary drag or a selection. Every row that
 stands for food or training has copy and pin; the exceptions (steps row, pending analysis, bolus row: left only;

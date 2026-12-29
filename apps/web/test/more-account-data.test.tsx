@@ -254,6 +254,58 @@ describe('DataPage restore', () => {
     await act(async () => finish());
     parse.mockRestore();
   });
+
+  it('stays locked after leaving the page and coming back, and is free once the restore failed', async () => {
+    let fail!: () => void;
+    sync.sync.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error()))));
+    const parse = vi.spyOn(await import('@/db/backup'), 'parseBackup').mockReturnValue({} as never);
+    await renderPage();
+    await act(async () => pickBackup());
+    await waitFor(() => expect(sync.sync).toHaveBeenCalledOnce());
+    cleanup();
+    await renderPage();
+    expect(restoreButton().getAttribute('aria-busy')).toBe('true');
+    expect(restoreButton().querySelector('[data-slot="spinner"]')).not.toBeNull();
+    for (const b of writing()) expect(b.disabled, b.textContent).toBe(true);
+    await act(async () => pickBackup());
+    expect(parse).toHaveBeenCalledOnce();
+    await act(async () => fail());
+    expect(notify.error).toHaveBeenCalledWith('Wiederherstellen braucht eine Verbindung zum Server');
+    for (const b of [...writing(), restoreButton()]) expect(b.disabled, b.textContent).toBe(false);
+    parse.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------- copying the log
+
+describe('DataPage "Kopieren" without the Clipboard API (plain http)', () => {
+  beforeEach(() => {
+    clearErrorLog();
+    recordError(new Error('boom'), 'window');
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
+  it.each([
+    [true, 'success', 'Protokoll kopiert'],
+    [false, 'error', 'Kopieren nicht möglich'],
+  ] as const)('says what happened when the copy command answers %s', async (works, kind, message) => {
+    let copied = '';
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: () => {
+        copied = (document.activeElement as HTMLTextAreaElement).value;
+        return works;
+      },
+    });
+    render(<DataPage />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Kopieren' }));
+    });
+    expect(copied).toContain('boom');
+    expect(notify[kind]).toHaveBeenCalledWith(message);
+  });
 });
 
 // ---------------------------------------------------------------- refused records

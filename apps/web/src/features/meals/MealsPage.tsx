@@ -16,7 +16,7 @@ import { deleteRecord, restoreRecord } from '@/db/write';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmtIngredients } from '@/lib/format';
+import { compareByName, fmt0, fmtIngredients } from '@/lib/format';
 import { mealKcal } from './logMeal';
 
 /**
@@ -33,9 +33,7 @@ export function MealsPage() {
   const atShow = usePinSnapshot(pinIndex, 'mount');
   const byName = useLiveQuery(
     async () =>
-      (await currentMeals(db, await db.meals.filter((m) => !m.deleted).toArray())).sort((a, b) =>
-        a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
-      ),
+      (await currentMeals(db, await db.meals.filter((m) => !m.deleted).toArray())).sort(compareByName),
     [db],
   );
   const meals =

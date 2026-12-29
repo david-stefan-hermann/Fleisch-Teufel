@@ -271,11 +271,14 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await page.getByLabel('Menge', { exact: true }).first().fill('100');
   // Attached to a live saved meal: the head icon says it updates that meal (plan D3).
-  // The update acts at once and keeps the meal's name (plan 2026-12-angleichung, B); "Als neues Meal
-  // speichern" stands beside it.
+  // The update keeps the meal's name (plan 2026-12-angleichung, B); "Als neues Meal speichern" stands beside
+  // it. It asks here, because the meal gets 100 g of 350 g less.
   expect(await pageMenuItems(page)).toContain('Als neues Meal speichern');
   await pickFromPage(page, '„Reis mit Hähnchen“ aktualisieren', { how: 'tap' });
   await expect(dialog).toHaveCount(0);
+  const ask = page.getByRole('dialog', { name: '„Reis mit Hähnchen“ aktualisieren?' });
+  await expect(ask).toContainText(/von 350\sg auf 250\sg/);
+  await ask.getByRole('button', { name: 'Aktualisieren' }).tap();
   // The toast of the first save may still show: the last one is this update's.
   await expect(page.getByText('„Reis mit Hähnchen“ gespeichert').last()).toBeVisible();
   await expect(page).not.toHaveURL(/\/diary-group\//);
@@ -284,4 +287,59 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await expect(page.getByRole('link', { name: /Reis/ })).toHaveCount(1);
   await page.getByRole('link', { name: /Reis mit Hähnchen/ }).click();
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('100');
+});
+
+test('a photo added to a logged meal goes into the own meal; a smaller amount asks first', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await register(page);
+  await lunch(page);
+  const row = page.getByRole('link', { name: 'Bowl', exact: true });
+  await row.tap();
+  await expect(page).toHaveURL(/\/diary-group\//);
+  expect(await pageMenuItems(page)).not.toContain('„Bowl“ aktualisieren');
+
+  // Only a photo is added: the update is offered and acts at once.
+  await page.getByRole('button', { name: 'Foto aufnehmen oder wählen' }).tap();
+  const sheet = page.getByRole('dialog', { name: 'Foto aufnehmen oder wählen' });
+  await sheet.locator('input[type=file]').setInputFiles('public/pwa-192x192.png');
+  await sheet.getByRole('button', { name: 'Hinzufügen (1 Foto)' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).toContain('„Bowl“ aktualisieren');
+  await pickFromPage(page, '„Bowl“ aktualisieren', { how: 'tap' });
+  await expect(page).not.toHaveURL(/\/diary-group\//);
+
+  // The meal has the photo and its ingredients, on the server too.
+  const meal = () =>
+    page.evaluate(async () => {
+      const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+      type Meal = { name: string; photoId: string | null; items: { name: string }[] };
+      const found = (changes as { table: string; data: Meal }[])
+        .filter((c) => c.table === 'meals')
+        .map((c) => c.data)
+        .find((m) => m.name === 'Bowl');
+      const status = found?.photoId ? (await fetch(`/api/photos/${found.photoId}`)).status : null;
+      return { status, items: found?.items.map((i) => i.name) };
+    });
+  await expect.poll(meal, { timeout: 15_000 }).toEqual({ status: 200, items: ['Joghurt', 'Beeren'] });
+  await row.tap();
+  await expect(page.getByRole('button', { name: 'Foto 1 anzeigen' })).toBeVisible();
+  expect(await pageMenuItems(page)).not.toContain('„Bowl“ aktualisieren');
+
+  // One of two ingredients gone: the question names both amounts (kcal, quick entries have no weight).
+  await page.getByRole('button', { name: 'Joghurt entfernen' }).tap();
+  await pickFromPage(page, '„Bowl“ aktualisieren', { how: 'tap' });
+  const ask = page.getByRole('dialog', { name: '„Bowl“ aktualisieren?' });
+  await expect(ask).toContainText(/von 200\skcal auf 50\skcal/);
+  await ask.getByRole('button', { name: 'Abbrechen' }).tap();
+  await expect(ask).toHaveCount(0);
+  // Taking the removal back leaves nothing to update.
+  await page.getByRole('button', { name: 'Rückgängig' }).last().tap();
+  await expect.poll(() => pageMenuItems(page)).not.toContain('„Bowl“ aktualisieren');
+  await page.getByRole('button', { name: 'Joghurt entfernen' }).tap();
+  await pickFromPage(page, '„Bowl“ aktualisieren', { how: 'tap' });
+  await ask.getByRole('button', { name: 'Aktualisieren' }).tap();
+  await expect(page).not.toHaveURL(/\/diary-group\//);
+  await expect.poll(meal, { timeout: 15_000 }).toEqual({ status: 200, items: ['Beeren'] });
 });

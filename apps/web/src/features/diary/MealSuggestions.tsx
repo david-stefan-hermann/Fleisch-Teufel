@@ -1,9 +1,8 @@
 import { get, N, sameMealName } from '@ft/shared';
-import { IconHistory } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify } from '@/lib/notify';
 import { SavedPicture } from '@/components/SavedPicture';
-import { SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
+import { suggestionIcon, SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
 import { prepareMealTarget, type MealRef } from '@/db/diaryMeals';
@@ -85,7 +84,7 @@ export function MealSuggestions({
             <Chip
               title="Wie gestern"
               detail={`${yesterday.name} ${fmtTime(yesterday.eatenAt)} · ${fmt0(yesterday.kcal)} kcal`}
-              icon={<IconHistory className="size-4 shrink-0" aria-hidden />}
+              icon={suggestionIcon({ history: true })}
               disabled={busy}
               onClick={() => void run(() => copyYesterdayWithToast(db, yesterday, target, mealName))}
             />
@@ -101,6 +100,7 @@ export function MealSuggestions({
                 title={s.name}
                 detail={`${amount} · ${fmt0(kcal)} kcal`}
                 photoId={s.photoId}
+                icon={suggestionIcon(s)}
                 disabled={busy}
                 onClick={() => void logOne(s)}
               />

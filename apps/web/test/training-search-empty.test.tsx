@@ -75,4 +75,17 @@ describe('the training search without a row to show', () => {
     expect(screen.queryByText('Eigene Sportarten')).toBeNull();
     expect(screen.queryByText('Nichts Eigenes gefunden')).toBeNull();
   });
+
+  it('"Eigene" holds the saved trainings in a section with their count and "Neues Training"', async () => {
+    const item = { typeKey: 'strength', typeName: 'Krafttraining', minutes: 30, note: null } as const;
+    await saveTraining(db, { name: 'Zirkel', items: [{ ...item, intensity: 'moderate' }] });
+    open({ tab: 'mine' });
+    const head = await screen.findByRole('button', { name: 'Trainings (1)' });
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(head);
+    expect(screen.queryByRole('button', { name: 'Neues Training' })).toBeNull();
+    expect(screen.queryByText('Zirkel')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Eigene Sportart anlegen' })).toBeTruthy();
+    localStorage.clear();
+  });
 });

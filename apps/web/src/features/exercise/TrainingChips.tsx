@@ -1,7 +1,5 @@
-import { IconCheck, IconPinned, IconSavedItem } from '@/components/icons';
-import type { ReactNode } from 'react';
 import { SavedPicture } from '@/components/SavedPicture';
-import { SuggestionTile } from '@/components/SuggestionTile';
+import { suggestionIcon, SuggestionTile } from '@/components/SuggestionTile';
 
 /**
  * A badge for a training suggestion or a saved training: name on top, duration and intensity below.
@@ -14,6 +12,7 @@ export function TrainingChip({
   detail,
   saved,
   pinned,
+  history,
   pressed,
   photoId = null,
   disabled,
@@ -24,8 +23,10 @@ export function TrainingChip({
   detail: string;
   /** A saved training (bookmark icon) rather than one from the diary. */
   saved?: boolean;
-  /** A pinned saved training (pin icon). */
+  /** A pinned sport or saved training (pin icon). */
   pinned?: boolean;
+  /** "Wie gestern" (history icon). */
+  history?: boolean;
   /** Toggle chips: whether the training is selected (shows a check). */
   pressed?: boolean;
   /** The photo a tap would log; null: the tile has no picture. */
@@ -34,18 +35,11 @@ export function TrainingChip({
   ariaLabel?: string;
   onClick: () => void;
 }) {
-  const icon: ReactNode = pressed ? (
-    <IconCheck className="size-4 shrink-0 text-exercise" aria-hidden />
-  ) : pinned ? (
-    <IconPinned className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-  ) : saved ? (
-    <IconSavedItem className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-  ) : null;
   return (
     <SuggestionTile
       title={title}
       detail={detail}
-      icon={icon}
+      icon={suggestionIcon({ pressed, history, pinned, saved })}
       picture={photoId ? <SavedPicture kind="training" size="tile" photoId={photoId} alt="" /> : null}
       disabled={disabled}
       onClick={onClick}

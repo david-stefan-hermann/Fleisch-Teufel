@@ -41,7 +41,7 @@ import {
 } from '@ft/shared';
 import { currentDraft } from './aiDraft';
 import type { AiDraftRow, UserDb } from './dexie';
-import { entriesToMealItems } from './entries';
+import { entriesToMealItems, QUICK_FOOD_PORTION } from './entries';
 import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
 import { followTrainingDraft } from './trainingDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
@@ -201,9 +201,6 @@ export function quickFoodName(entry: Pick<FoodEntry, 'name' | 'note' | 'nutrient
   return `Schnelleingabe ${kcal} kcal`;
 }
 
-/** The own portion of a food made from a quick entry: its values count for an assumed 100 g. */
-export const QUICK_FOOD_PORTION = { label: 'Portion', grams: 100 } as const;
-
 /** Equal values per 100 g (each to 0.01; a missing value counts as 0). */
 function sameValues(a: NutrientMap, b: NutrientMap): boolean {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
@@ -302,7 +299,7 @@ async function attachInGroup(
   attach: () => Promise<void>,
 ): Promise<void> {
   const { groupId, date } = group;
-  let undoBefore = 0;
+  let undoBefore = '';
   undo.push(() => followGroupDraft(db, groupId, date, undoBefore, restore));
   const before = groupVersion(await groupEntries(db, groupId, date));
   await attach();
@@ -570,7 +567,7 @@ async function attachInTrainingGroup(
   attach: () => Promise<void>,
 ): Promise<void> {
   const { groupId, date } = group;
-  let undoBefore = 0;
+  let undoBefore = '';
   undo.push(() => followTrainingGroupDraft(db, groupId, date, undoBefore));
   const before = groupVersion(await trainingGroupEntries(db, groupId, date));
   await attach();

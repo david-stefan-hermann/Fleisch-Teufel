@@ -6,7 +6,8 @@ import { goBackOr } from '@/lib/history';
 export type LeaveTarget = Parameters<ShouldBlockFn>[0]['next'];
 
 /**
- * The blocker below `useLeaveGuard` (forms) and `useDraftLeave` (editors over a device draft): `asks` (from `useCallback`) says whether
+ * The blocker below `useLeaveGuard` (forms), `useDraftLeave` (editors over a device draft) and the group and package
+ * pages: `asks` (from `useCallback`) says whether
  * a navigation has to wait for the answer. `leave()` right before the page goes by itself (saved, deleted):
  * the form still differs from the stored values then, and nothing is asked.
  */

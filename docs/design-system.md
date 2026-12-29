@@ -159,6 +159,7 @@ the area file named above each group.
 - "… hinzufügen" / "… anlegen" inside an editor or list (ingredient, activity, own food, new training, a meal of
   the diary): `DashedAddButton`
 - A suggestion one tap logs: `SuggestionTile`, `SuggestionRow`
+- The saved things of an "Eigene" search tab (meals, trainings): `SavedSection`
 - The round mark before a row that is not a food (steps, bolus), the check of a marked glucose row: `RowIcon`
 - One ingredient in an editor (saved meal, diary group, AI review): `IngredientCard`, `MealItemCard`
 - A row at the foot of a card, a disclosure, a collapsing card title: `FooterRow`, `DisclosureRow`, `SectionToggle`
@@ -302,6 +303,10 @@ the area file named above each group.
   computed value). Allowed: consequences of an action in a dialog, limits not visible elsewhere, steps the system
   enforces (iOS install), information about the data (formulas, "Zuletzt …", "N× eingetragen").
 - Tap targets at least 44 px, type in input fields never below 16 px.
+- **Nothing is marked**: one rule on `body` in `index.css` turns text selection and the long press menu of iOS off,
+  so a tap on a button or a row never marks text. On: `input`, `textarea`, `contenteditable`, and a value that is
+  copied into another app, which takes `select-all` (`CopyField`, `InlineCode`, the app address of `AppBanners`); a
+  page needs no `select-none` of its own and writes no other rule (`test/no-select.test.ts`, `e2e/no-select.spec.ts`).
 - **No scrollbars**: no scrolling box draws a bar (the page, dialogs, menus, select lists, the sideways rows); one
   rule in the base layer of `index.css` (`*` with `scrollbar-width: none`; never `::-webkit-scrollbar`, which gives
   WebKit's scrolling boxes custom bars and let the sideways rows run out over the card on the iPhone), never a class

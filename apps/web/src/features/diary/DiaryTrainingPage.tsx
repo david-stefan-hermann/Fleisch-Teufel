@@ -7,16 +7,9 @@ import {
   type ExerciseEntry,
   type TrainingItem,
 } from '@ft/shared';
-import {
-  useBlocker,
-  useNavigate,
-  useParams,
-  useRouter,
-  useSearch,
-  type ShouldBlockFn,
-} from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -28,7 +21,7 @@ import { ItemList } from '@/components/ItemRow';
 import { NameTitle } from '@/components/NameTitle';
 import { Page, Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { readDraftPhotos } from '@/db/draftPhotos';
+import { addedPhotoId, readDraftPhotos } from '@/db/draftPhotos';
 import { groupVersion } from '@/db/groupDraft';
 import { trainingGroupPin } from '@/db/pins';
 import {
@@ -52,6 +45,7 @@ import { describe, entryTypeOption } from '@/features/exercise/training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { useTrainingWeight } from '@/hooks/data';
+import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -83,7 +77,7 @@ interface TrainingGroupData {
  * only these diary entries, never the saved training. Nothing is written until "Änderungen
  * übernehmen"; the draft lives in `kv` (see `db/trainingGroupDraft.ts`) and leaving with changes asks
  * first. The save items (`saveItems`) keep what the editor shows as a saved training (updating the one
- * the package came from at once, or a new one with a name) and attach the entries to it.
+ * the package came from at once, also when only a photo was added, or a new one with a name) and attach the entries to it.
  * "Wiederherstellen" brings back the logged activities removed in the draft.
  */
 export function DiaryTrainingPage() {
@@ -209,21 +203,19 @@ function DiaryTrainingForm({
   // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
   // package is not deleted by that (its trash does it), the actions that need an activity wait.
   const valid = draft.items.length > 0 && draft.items.every((i) => !!i.minutes && validOwnKcal(i.own));
-  // Set right before leaving after a save or delete: the entries still show the old state then.
-  const leaving = useRef(false);
   const into = formatInto({ kind: 'trainingGroup', groupId: draft.groupId });
   // The way through the training search keeps the draft, so it does not count as leaving.
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) =>
-      !leaving.current &&
-      dirty &&
-      !(
-        (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
-        (next.search as { into?: string }).into === into
-      ),
-    [dirty, into],
+  const { blocker, leave } = useLeaveBlocker(
+    useCallback(
+      (next: LeaveTarget) =>
+        dirty &&
+        !(
+          (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
+          (next.search as { into?: string }).into === into
+        ),
+      [dirty, into],
+    ),
   );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
 
   const dayKg = dayWeight.kg;
   const totalKcal = draft.items.reduce((s, i) => s + itemKcal(i, dayKg), 0);
@@ -253,15 +245,19 @@ function DiaryTrainingForm({
   /** Taking over the changes closes the editor (back to the diary). */
   async function saveAndClose() {
     if (!(await save())) return;
-    leaving.current = true;
+    leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);
   }
 
   /** The live saved training the package is attached to (its save icon updates it), else null. */
   const savedTraining = template && !template.deleted ? { name: template.name } : null;
-  /** The package is its saved training (same activities and minutes): nothing to save or update (H2). */
-  const isSaved = !!savedTraining && !!template && activitiesMatchSaved(draft.items, template.items);
+  /** The package is its saved training (same activities and minutes, no photo added): nothing to save (H2). */
+  const isSaved =
+    !!savedTraining &&
+    activitiesMatchSaved(draft.items, template!.items) &&
+    photos.added.length === 0 &&
+    addedPhotoId(photos.stored, draft.groupId, { id: templateId!, photoId: template!.photoId }) === null;
   /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTraining(name: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
@@ -271,7 +267,7 @@ function DiaryTrainingForm({
       return;
     }
     notify.success(`„${name}“ gespeichert`);
-    leaving.current = true;
+    leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);
   }
@@ -295,7 +291,7 @@ function DiaryTrainingForm({
     await clearTrainingGroupDraft(db, draft.groupId);
     activities.dismiss();
     await removeTrainingsWithUndo(db, entries, `„${title}“`);
-    leaving.current = true;
+    leave();
     goBackOr(router.history, 1, back);
   }
 

@@ -223,7 +223,7 @@ test('the picker of /entry and /quick-add moves the entry on "Änderungen übern
   await expect(mealCard(page, 'Frühstück').getByText('Hafer Flocken', { exact: true })).toHaveCount(0);
 });
 
-test('leaving a changed entry asks: by the back arrow, by the browser, for a picked meal; pinning does not', async ({
+test('leaving a changed entry asks: by the back arrow, by the browser, for a picked meal; pinning keeps the change', async ({
   page,
 }) => {
   await register(page);
@@ -253,7 +253,7 @@ test('leaving a changed entry asks: by the back arrow, by the browser, for a pic
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /^Joghurt/ })).toBeVisible();
 
-  // Untouched: no question. Pinned with a change in the form: on to the food page, and back from there.
+  // Untouched: no question. Pinned with a change in the form: the form stays, the change is still unsaved.
   await row('Suppe').tap();
   await expect(page.getByLabel('Kalorien')).toHaveValue('200');
   await page.goBack();
@@ -261,11 +261,19 @@ test('leaving a changed entry asks: by the back arrow, by the browser, for a pic
   await row('Suppe').tap();
   await page.getByLabel('Kalorien').fill('210');
   await pickFromPage(page, 'Anpinnen', { how: 'tap' });
-  await expect(page).toHaveURL(/\/entry\//);
+  await expect(page.getByText(/angepinnt/)).toBeVisible();
+  await expect(page).toHaveURL(/\/quick-add\?/);
+  await expect(page.getByLabel('Kalorien')).toHaveValue('210');
   await expect(question).toHaveCount(0);
   await page.goBack();
+  await question.getByRole('button', { name: 'Übernehmen' }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
-  await expect(question).toHaveCount(0);
+  await expect(row('Suppe')).toContainText('210');
+
+  // Taken over into the pinned food's entry: its own page now, with nothing to take over.
+  await row('Suppe').tap();
+  await expect(page).toHaveURL(/\/entry\//);
+  await expect(page.getByRole('button', { name: 'Änderungen übernehmen' })).toBeDisabled();
 });
 
 test.describe('with a mocked analysis', () => {

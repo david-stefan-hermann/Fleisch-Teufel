@@ -15,6 +15,7 @@ import {
 import { patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
+import { anatomy, closeMenu, openMenu, pickItem } from './headMenu';
 
 /**
  * Twins (owner: "the same kind of thing looks and behaves the same"): the photo area on the page of a logged
@@ -77,6 +78,10 @@ interface Side {
   seed(): Promise<void>;
   lists(): Promise<(string[] | null | undefined)[]>;
   savedPhoto(): Promise<string | null | undefined>;
+  /** The saved thing gets another photo in its own editor. */
+  changeSavedPhoto(photoId: string): Promise<unknown>;
+  /** The parts of the saved thing, as stored. */
+  savedParts(): Promise<string>;
   /** Another device changes a part. */
   elsewhere(): Promise<unknown>;
   /** Puts an open draft without changes, as an older app version stored it (no photo fields). */
@@ -121,6 +126,8 @@ const meal: Side = {
   },
   lists: async () => (await groupEntries(db, 'g1', DAY)).map((e) => e.photoIds),
   savedPhoto: async () => (await db.meals.get('saved'))!.photoId,
+  changeSavedPhoto: (photoId) => patchRecord(db, 'meals', 'saved', { photoId }),
+  savedParts: async () => JSON.stringify((await db.meals.get('saved'))!.items),
   elsewhere: () => patchRecord(db, 'foodEntries', 'e1', { grams: 120, quantity: 1.2 }),
   oldDraft: async () =>
     db.kv.put({
@@ -157,6 +164,11 @@ const training: Side = {
   },
   lists: async () => (await trainingGroupEntries(db, route.groupId, DAY)).map((e) => e.photoIds),
   savedPhoto: async () => (await db.exerciseTemplates.get('saved'))!.photoId,
+  changeSavedPhoto: (photoId) => patchRecord(db, 'exerciseTemplates', 'saved', { photoId }),
+  savedParts: async () => {
+    const { minutes, extraItems } = (await db.exerciseTemplates.get('saved'))!;
+    return JSON.stringify([minutes, extraItems]);
+  },
   elsewhere: async () =>
     patchRecord(db, 'exerciseEntries', (await trainingGroupEntries(db, route.groupId, DAY))[1]!.id, {
       note: 'Hügel',
@@ -301,6 +313,73 @@ describe('the photo area of a logged meal group and a logged training package', 
     expect(seen.again).toEqual(seen.start);
     expect(seen.reloaded).toEqual(seen.swapped);
     expect(JSON.parse(seen.sheet!).slice(0, 2)).toEqual([4, 'Bis zu 5 Fotos insgesamt']);
+  }, 40_000);
+
+  it('an added photo alone offers „„…“ aktualisieren“; it replaces the photo of the saved thing', async () => {
+    const seen = await both(async (side) => {
+      const MENU = /^Aktionen für /;
+      const offers = async () => {
+        const rows = anatomy(await openMenu(screen.getByRole('banner'), MENU));
+        await closeMenu();
+        return rows.some((r) => r.text === '„Montag“ aktualisieren');
+      };
+      let view = await open(side);
+      const parts = await side.savedParts();
+      const start = await offers();
+      await click('Foto 1 entfernen');
+      const removed = await offers();
+      await act(async () => toasts.undo.at(-1)!.back());
+      await settle();
+      await click(ADD);
+      await click('Hinzufügen (1 Foto)');
+      const waiting = await offers();
+      // Taken over by the entry first: the saved thing keeps its photo, the item is still there.
+      fireEvent.click(footer());
+      await waitFor(async () => expect((await side.lists())[0]).toHaveLength(2));
+      const kept = await side.savedPhoto();
+      view.unmount();
+      view = await open(side);
+      const applied = await offers();
+      await pickItem(MENU, '„Montag“ aktualisieren');
+      const added = (await side.lists())[0]!.at(-1)!;
+      await waitFor(async () => expect(await side.savedPhoto()).toBe(added));
+      const same = (await side.savedParts()) === parts;
+      view.unmount();
+      await open(side);
+      const done = await offers();
+      // Another photo in the saved thing's own editor is no change of the logged one.
+      await side.changeSavedPhoto(uuidv7());
+      await settle();
+      const newer = await offers();
+      const lists = (await side.lists()).map((l) => l!.map((id) => (id === added ? 'new' : id)));
+      return {
+        start,
+        removed,
+        waiting,
+        kept,
+        applied,
+        same,
+        done,
+        newer,
+        lists,
+        old: await db.photos.count(),
+      };
+    });
+    expect(seen).toEqual({
+      start: false,
+      removed: false,
+      waiting: true,
+      kept: 'p0',
+      applied: true,
+      same: true,
+      done: false,
+      newer: false,
+      lists: [
+        ['p0', 'new'],
+        ['p0', 'new'],
+      ],
+      old: 2,
+    });
   }, 40_000);
 
   it('removing the last one writes an empty list that stays; the saved thing keeps its photo', async () => {
@@ -453,6 +532,36 @@ describe('the photo area of a logged meal group and a logged training package', 
       expect(kept.canSave).toBe(true);
       expect(reloaded).toEqual(start);
       return { start, kept, reloaded };
+    });
+  });
+
+  it('a draft of an older app version (a sum as its base) asks once when changed, else goes silently', async () => {
+    await both(async (side) => {
+      const makeOld = async (change: object) => {
+        await side.oldDraft();
+        const { value } = (await db.kv.get(side.draftKey()))!;
+        await db.kv.put({
+          key: side.draftKey(),
+          value: { ...(value as object), baseUpdatedAt: 3e12, ...change },
+        });
+      };
+      const banner = () => screen.queryByRole('button', { name: 'Neu laden' });
+      await makeOld({});
+      let view = await open(side);
+      expect(banner()).toBeNull();
+      expect(await db.kv.get(side.draftKey())).toBeUndefined();
+      view.unmount();
+
+      await makeOld({ name: 'Dienstag' });
+      view = render(<side.Page />);
+      await click('Meine Änderungen behalten');
+      await waitFor(() => expect(banner()).toBeNull());
+      view.unmount();
+      render(<side.Page />);
+      await screen.findByRole('button', { name: 'Dienstag, Name ändern' });
+      await settle();
+      expect(banner()).toBeNull();
+      expect(footer().disabled).toBe(false);
     });
   });
 });

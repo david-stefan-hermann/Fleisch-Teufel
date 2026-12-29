@@ -4,13 +4,17 @@
  * "Änderungen übernehmen"; the draft lives on this device in `kv` so it survives the way through the
  * ingredient search (`/add?into=group:<id>` → food page → back) and a reload.
  *
- * Saving changes only these diary entries, never the saved meal they came from; only "Als Meal
- * speichern" (`saveGroupAsMeal`) writes a saved meal, on purpose.
+ * Saving changes only these diary entries, never the saved meal they came from; only the save items of the
+ * page (`saveGroupAsMeal`) write a saved meal, on purpose.
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import {
+  get,
   groupPicture,
+  mealNutrients,
+  mealRawGrams,
+  N,
   ownPhotoIds,
   uuidv7,
   type AiAnalysisResult,
@@ -21,7 +25,14 @@ import {
 } from '@ft/shared';
 import { draftFromResult } from './aiDraft';
 import type { UserDb } from './dexie';
-import { photosEdited, readDraftPhotos, storeDraftedPhotos, type PhotoDraft } from './draftPhotos';
+import {
+  addedPhotoId,
+  photosEdited,
+  readDraftPhotos,
+  storeDraftedPhotos,
+  type PhotoDraft,
+} from './draftPhotos';
+import { recordsVersion, type RecordVersion } from './editorDraft';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
 import { deleteRecord, patchRecord, saveRecord } from './write';
@@ -37,25 +48,24 @@ export interface GroupDraft extends PhotoDraft {
   items: GroupDraftItem[];
   /** Set by "Neu analysieren": the analysis the new ingredients come from. */
   aiAnalysisId?: string;
-  /** `groupVersion` of the entries the draft started from (see `MealDraft.baseUpdatedAt`). */
-  baseUpdatedAt?: number;
+  /**
+   * `groupVersion` of the entries the draft started from (see `EditorDraftBase.baseUpdatedAt`). A number in a
+   * draft of an older app version: it equals no version, so that draft counts as stale once.
+   */
+  baseUpdatedAt?: RecordVersion;
 }
 
 /**
- * The version of a group: the sum of its live entries' versions. Any change to any entry bumps it,
- * and so does an entry leaving (deleted on another device) or joining, even when the remaining ones
- * share the newest version (two ingredients logged in the same millisecond, the newer one deleted:
- * the maximum would not move). Epoch milliseconds times a handful of entries stay exact in a double.
- * Also the version of a logged training package (`trainingGroupDraft.ts`).
+ * The version of a group: its live entries, each with its own version (`recordsVersion`). Any change to any
+ * entry moves it, and so does an entry leaving (deleted on another device) or joining. Also the version of a
+ * logged training package (`trainingGroupDraft.ts`).
  */
-export function groupVersion(entries: readonly { updatedAt: number }[]): number {
-  return entries.reduce((s, e) => s + e.updatedAt, 0);
-}
+export const groupVersion = recordsVersion;
 
 /** Whether the group's entries changed since the draft was started (another device, or a pull). */
 export function isGroupDraftStale(
   draft: GroupDraft,
-  entries: readonly Pick<FoodEntry, 'updatedAt'>[],
+  entries: readonly Pick<FoodEntry, 'id' | 'updatedAt'>[],
 ): boolean {
   return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== groupVersion(entries);
 }
@@ -107,7 +117,7 @@ export async function followGroupDraft(
   db: UserDb,
   groupId: string,
   date: string,
-  before: number,
+  before: RecordVersion,
   fields: ReadonlyMap<string, Partial<MealItem>>,
 ): Promise<void> {
   const draft = await readGroupDraft(db, groupId);
@@ -235,6 +245,47 @@ export function groupMatchesMeal(draft: Pick<GroupDraft, 'items'>, meal: Pick<Me
   return itemsMatchSaved(draft.items, meal.items);
 }
 
+/** The total amount of a saved meal and what an update from a logged group would make of it. */
+export interface AmountChange {
+  /** Grams; kcal when an ingredient has no weight (a quick entry), so nothing is left out of the sum. */
+  unit: 'g' | 'kcal';
+  from: number;
+  to: number;
+}
+
+type Amounts = readonly Pick<MealItem, 'grams' | 'nutrients'>[];
+
+/** How the total amount changes when `items` replace the ingredients `saved`. */
+export function amountChange(items: Amounts, saved: Amounts): AmountChange {
+  const weighed = [...items, ...saved].every((i) => i.grams !== null);
+  const total = (of: Amounts) => (weighed ? mealRawGrams(of) : get(mealNutrients(of), N.kcal));
+  return { unit: weighed ? 'g' : 'kcal', from: total(saved), to: total(items) };
+}
+
+/** From this share on an update asks before it changes the total amount of the saved meal. */
+const ASK_SHARE = 0.15;
+
+/**
+ * Whether the group was probably a portion of its meal, not a new recipe: the total amount moves by more than
+ * 15 %. Three quarters or five quarters of a meal stay above that also with a small ingredient added or left
+ * out; a corrected amount or a spice stays below.
+ */
+export function changesAmount({ from, to }: AmountChange): boolean {
+  return from > 0 && Math.abs(to - from) > from * ASK_SHARE;
+}
+
+/**
+ * The cooked weight of a meal whose ingredients are replaced: it moves with their total amount, as cooking
+ * takes or adds the same share of water. Kept as it is, a meal of half the ingredients would weigh as much as
+ * before and count half per 100 g cooked.
+ */
+function cookedGramsFor(meal: Pick<Meal, 'items' | 'cookedGrams'>, items: Amounts): number | null {
+  if (!meal.cookedGrams) return meal.cookedGrams ?? null;
+  const { from, to } = amountChange(items, meal.items);
+  if (from <= 0 || to <= 0 || from === to) return meal.cookedGrams;
+  return Math.min(100_000, Math.max(1, Math.round((meal.cookedGrams * to) / from)));
+}
+
 /**
  * Appends an ingredient to the draft ("Zutat hinzufügen" through the food search), starting a draft
  * from the logged entries when there is none. Returns false when the group is gone.
@@ -294,7 +345,7 @@ export async function saveGroupDraft(db: UserDb, draft: GroupDraft): Promise<boo
 
 /** How "Als Meal speichern" in the group editor treats the saved meal. */
 export interface GroupAsMeal {
-  /** `new`: a new meal; `update`: the meal the group was logged from takes over name and ingredients. */
+  /** `new`: a new meal; `update`: the meal the group was logged from takes over what differs. */
   mode: 'new' | 'update';
   name: string;
 }
@@ -302,9 +353,10 @@ export interface GroupAsMeal {
 /**
  * "Als Meal speichern" in the group editor: what the editor shows (the draft) becomes a saved meal and
  * the group's entries take over the draft like `saveGroupDraft`, now attached to that meal (`mealId`;
- * the own name is dropped when it equals the meal's, analysis and photos stay). `update` replaces name
- * and ingredients of the group's meal and keeps its photo (without one: the
- * group's first) and cooked weight; `new`, and `update` of a meal deleted meanwhile (a deletion is never
+ * the own name is dropped when it equals the meal's, analysis and photos stay). `update` writes only what
+ * differs: name, ingredients and, moved with their total, the cooked weight, unless the group is still its
+ * meal (`groupMatchesMeal`: a half portion never halves the meal); and the photo added to the group
+ * (`addedPhotoId`; without one the meal keeps its own, or takes the group's first). `new`, and `update` of a meal deleted meanwhile (a deletion is never
  * undone from a draft), creates a meal with the group's first photo. Days logged
  * before stay as they are. Returns the meal id, or null when the group is gone.
  */
@@ -340,24 +392,27 @@ async function writeGroup(db: UserDb, draft: GroupDraft, asMeal: GroupAsMeal | n
     // not on this device yet, what it shows is not known: it stays without a list.
     const photosChanged =
       photosEdited(shown, draft, added) || (ownPhotoIds(first) === null && (!!meal || !!asMeal));
+    let ids = shown;
     if (photosChanged) {
-      const ids = await storeDraftedPhotos(db, shown, draft, added);
+      ids = await storeDraftedPhotos(db, shown, draft, added);
       photos = { photoId: ids[0] ?? null, photoIds: ids };
     }
 
     let mealId = first.mealId;
     let groupNameValue: string | null;
     if (asMeal) {
-      const mealName = asMeal.name.trim().slice(0, 120);
+      let mealName = asMeal.name.trim().slice(0, 120);
       const items = draft.items.map(mealItem);
       // The new meal takes the photo the group shows.
       const groupPhoto = groupPicture(photos, meal).ids[0] ?? null;
       // A deleted meal is never revived from a draft: "update" of a meal deleted meanwhile saves a new one.
       if (asMeal.mode === 'update' && first.mealId && meal && !meal.deleted) {
+        const newPhoto = added.length ? ids.at(-1)! : addedPhotoId(ids, draft.groupId, meal);
+        const matches = groupMatchesMeal(draft, meal);
+        if (matches) mealName = meal.name;
         await patchRecord(db, 'meals', meal.id, {
-          name: mealName,
-          items,
-          photoId: meal.photoId ?? groupPhoto,
+          ...(!matches && { name: mealName, items, cookedGrams: cookedGramsFor(meal, items) }),
+          photoId: newPhoto ?? meal.photoId ?? groupPhoto,
         });
       } else {
         mealId = uuidv7();

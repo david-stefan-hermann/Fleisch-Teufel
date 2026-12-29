@@ -24,7 +24,8 @@ import { canShareFiles, shareOrDownloadText } from '@/features/reports/export';
 import { today } from '@/lib/day';
 import { clearErrorLog, errorLogText, restoreErrorLog, useErrorLog } from '@/lib/errorLog';
 import { errorMessage } from '@/lib/api';
-import { useSubmitting } from '@/hooks/useSubmitting';
+import { useSharedSubmitting } from '@/hooks/useSharedSubmitting';
+import { copyText } from '@/lib/copyText';
 import { fmtAgo, fmt0, fmtBytes, fmtTime, fmtDate } from '@/lib/format';
 import type { RejectedRecord } from '@/sync/syncEngine';
 
@@ -50,8 +51,9 @@ export function DataPage() {
   const restoreInput = useRef<HTMLInputElement>(null);
   const [allErrors, setAllErrors] = useState(false);
   // One guard for everything that writes, deletes, syncs or builds a file, the restore included: a double tap
-  // runs once, the pressed button shows the spinner, the others wait, and none starts beside another.
-  const { busy, run, active } = useSubmitting();
+  // runs once, the pressed button shows the spinner, the others wait, and none starts beside another. It
+  // hangs on the running action, so it still holds after the page was left and opened again.
+  const { busy, run, active } = useSharedSubmitting(db);
 
   async function restore(file: File) {
     try {
@@ -290,9 +292,8 @@ export function DataPage() {
             <Button
               variant="outline"
               onClick={() =>
-                void navigator.clipboard?.writeText(errorLogText(errors)).then(
-                  () => notify.success('Protokoll kopiert'),
-                  () => notify.error('Kopieren nicht möglich'),
+                void copyText(errorLogText(errors)).then((ok) =>
+                  ok ? notify.success('Protokoll kopiert') : notify.error('Kopieren nicht möglich'),
                 )
               }
             >

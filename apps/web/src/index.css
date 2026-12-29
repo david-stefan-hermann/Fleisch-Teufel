@@ -310,6 +310,27 @@
     overscroll-behavior: none;
     /* Own stacking context: the page pattern (z-index -1) paints above the body's background, not under it. */
     isolation: isolate;
+    /* Nothing is marked by touching (owner, 2026-12-28): no selection and no long press menu of iOS, so a tap
+       on a button or a row is never read as marking text. What is typed or copied stays selectable (below),
+       never by a rule on a page (test/no-select.test.ts). */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* Fields: cursor, loupe, selecting and pasting. */
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable='false']) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  /* The long press menu comes back to the fields and to the values that are copied (`select-all`, `select-text`). */
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable='false']),
+  .select-all,
+  .select-text {
+    -webkit-touch-callout: default;
   }
   /* A page that scrolls in a box of its own (`components/PageShell.tsx`): the app is as high as what the keyboard
      leaves (`lib/keyboard.ts`), a banner above the page keeps its height. Not positioned: a stacking context here

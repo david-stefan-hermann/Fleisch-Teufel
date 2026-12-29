@@ -15,6 +15,7 @@ import { logAiMeal, logItems } from '@/db/entries';
 import {
   draftFromEntries,
   groupEntries,
+  groupVersion,
   readGroupDraft,
   saveGroupAsMeal,
   saveGroupDraft,
@@ -373,11 +374,11 @@ describe('groups logged before the rule (adoptGroupPhotos)', () => {
     const [a, b] = await live(d);
     await deleteRecord(d, 'foodEntries', b!.id);
     const entries = await groupEntries(d, groupId, DAY);
-    await writeGroupDraft(d, { ...draftFromEntries(entries, 'Bowl'), baseUpdatedAt: a!.updatedAt });
+    await writeGroupDraft(d, { ...draftFromEntries(entries, 'Bowl'), baseUpdatedAt: groupVersion([a!]) });
     expect(await adoptGroupPhotos(d)).toBe(1);
     expect((await d.foodEntries.get(b!.id))!.photoIds).toBeNull();
     const after = await groupEntries(d, groupId, DAY);
-    expect((await readGroupDraft(d, groupId))!.baseUpdatedAt).toBe(after[0]!.updatedAt);
+    expect((await readGroupDraft(d, groupId))!.baseUpdatedAt).toBe(groupVersion(after));
   });
 
   it('an entry without a list beside one with takes that list, the version moves by 1 ms only', async () => {
@@ -492,7 +493,7 @@ describe('lists the first takeover emptied (restoreEmptiedGroupPhotos)', () => {
     await restoreEmptiedGroupPhotos(d);
     const draft = (await readGroupDraft(d, groupId))!;
     const entries = await groupEntries(d, groupId, DAY);
-    expect(draft.baseUpdatedAt).toBe(entries.reduce((s, e) => s + e.updatedAt, 0));
+    expect(draft.baseUpdatedAt).toBe(groupVersion(entries));
     await saveGroupDraft(d, { ...draft, removedPhotoIds: ['mp'] });
     expect(await lists(d)).toEqual([[], []]);
     expect(await restoreEmptiedGroupPhotos(d)).toBe(0);

@@ -46,7 +46,7 @@ in [`steps.md`](steps.md).
   only change that field alone), removed ones deleted, added ones new entries of the package after its last
   activity (the day renumbered with `renumberTrainingDay`, the helper of `reorderTrainings`); an activity deleted
   elsewhere is never revived; false when no live entry is left. `saveTrainingGroupAsTraining` does the same and
-  updates the package's saved training (name, pin and photo stay; without a photo it takes the package's), or, for a
+  updates the package's saved training (name and pin stay; its photo only gives way to one added to the package, without a photo it takes the package's), or, for a
   new one or one deleted meanwhile, saves a new training with the package's photo, whose id every entry of the package
   takes as `templateId`. A package without a list of its own writes what it shows as its own on saving, while its saved
   training is on this device (as `writeGroup`). Deleting a package is
@@ -90,7 +90,8 @@ in [`steps.md`](steps.md).
   within `SUGGESTION_DAYS`, then the last logging, then the name), then the `trainingHistory` suggestions by score
   without them, then "Alle Sportarten" A to Z without what stands above; "Kürzlich" lists a sport or saved training
   exactly when it would without a pin, by last date (`stats`): the pin gives no priority there and removes nothing,
-  the mark still shows; "Eigene" = saved trainings ("Neues Training") and own sports ("Eigene Sportart anlegen",
+  the mark still shows; "Eigene" = the section "Trainings (N)" (`SavedSection`, open state per device) with
+  "Neues Training" and, under their heading, the own sports ("Eigene Sportart anlegen",
   `CustomTypeDialog`), each the pinned first, then by name (a pinned built-in sport is not added). Typed text: the
   pinned matches first, then by use (`byUse`); it ends with "Eigene Sportart „q“ anlegen".
 - The order uses the pins as the list was shown (`usePinSnapshot`, taken again when the tab, the filter or the text
@@ -261,7 +262,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   since the last "Änderungen übernehmen" at its place, other changes stay, toast „Aktivitäten wiederhergestellt“ with
   undo. The save item is
   none while the package equals its live saved training (`activitiesMatchSaved`: the same activities in the same
-  order with the same minutes, intensity and note), `IconSaved` „„<Name>“ aktualisieren“ (acts at once) and "Als
+  order with the same minutes, intensity and note; and no photo was added), `IconSaved` „„<Name>“ aktualisieren“ (acts at once) and "Als
   neues Training speichern" (asks the name) while it is attached to one and differs, else
   `IconSaveForReuse` "Als Training speichern" (the rule of the group page, the AI review and the sport page; no
   colour of its own; `test/group-pages-pins.test.tsx`). The pin item (`trainingGroupPin`) pins the package's saved training (its field
@@ -275,8 +276,8 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   without the ones removed in the draft (`removedPhotoIds`), then the new ones, which wait as bytes in `kv`
   (`trainingGroupDraftPhotos:<groupId>`, `db/draftPhotos.ts`). Both count as a change (footer, blocker, conflict);
   discarding drops them. The X has "Rückgängig", as on the meal group page. "Änderungen übernehmen" writes one list onto every entry; with none left it is `[]` and stays.
-  The saved training and other packages keep theirs. "Als Training speichern" takes the first photo the page shows, an
-  update only when the training has none. Differences to the meal group page, all because they only make sense for
+  The saved training and other packages keep theirs. "Als Training speichern" takes the first photo the page shows; an
+  update the last one added to the package (`addedPhotoId`, the rule of the meal group page), else the first only when the training has none. Differences to the meal group page, all because they only make sense for
   food: no "Analysieren" / "Neu analysieren" in the ⋯, so no hint dialog, no overlay over the photo and no
   "Analysieren" footer of the photo sheet.
 - `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
@@ -293,7 +294,8 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 - Footer "Änderungen übernehmen" (disabled while unchanged or an activity holds no valid duration or refused kcal;
   `useSubmitting`, busy): `saveTrainingGroupDraft`, toast „Änderungen übernommen“, or „Den Eintrag gibt es nicht mehr“
   when the package is gone; then the page closes.
-- Saving: „„…“ aktualisieren“ updates the saved training while it exists and is not deleted, "Als (neues)
+- Saving: „„…“ aktualisieren“ updates the saved training while it exists and is not deleted (activities only when they
+  differ, so an added photo is written alone; it never asks, minutes are compared exactly), "Als (neues)
   Training speichern" saves a new one with a name (the title prefilled); `saveTrainingGroupAsTraining`, toast „„…“
   gespeichert“, the page closes. A package whose saved training was changed or deleted stays editable.
 - "Aktivität hinzufügen" (`DashedAddButton` under the rows, as in the editor): the search with
@@ -370,7 +372,8 @@ kind="training"` before the title, in the place of a meal group's photo; the ste
   saved training its saved activities (all as one group; undo deletes all). A saved training with a photo shows it
   small in its tile (`TrainingSuggestion.photoId` through `loggedPhotoIds`, what `logTrainings` would write now; a saved meal's tile
   follows the same rule, [`diary.md`](diary.md)), a
-  sport none; the pin or bookmark (the check of a selecting tile) stays before the name.
+  sport none; the pin or bookmark (the check of a selecting tile) stays before the name, the history sign on
+  "Wie gestern" (`suggestionIcon`, the same for meal tiles).
 - `trainingHistory` (`db/trainingSuggestions.ts`, 60 days, frequency and recency, same weekday higher) counts a saved
   training once per logging (`groupId`); entries of a deleted one count for their sport. `last` per sport (parts
   included), `stats` per key for "N× eingetragen" and "Kürzlich".

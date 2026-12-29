@@ -4,8 +4,8 @@
  * nothing touches the synced entries until "Änderungen übernehmen"; the draft lives on this device in
  * `kv` so it survives the way through the training search and a reload.
  *
- * Saving changes only these entries, never the saved training they came from; only "Als Training
- * speichern" (`saveTrainingGroupAsTraining`) writes a saved training, on purpose.
+ * Saving changes only these entries, never the saved training they came from; only the save items of the
+ * page (`saveTrainingGroupAsTraining`) write a saved training, on purpose.
  *
  * Computed kcal follow the weight of the package's day (`readTrainingWeight`, plan
  * "trainingspaket-seite" F3): an activity whose duration and intensity stay keeps its stored MET,
@@ -31,7 +31,14 @@ import {
   uuidv7,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
-import { photosEdited, readDraftPhotos, storeDraftedPhotos, type PhotoDraft } from './draftPhotos';
+import {
+  addedPhotoId,
+  photosEdited,
+  readDraftPhotos,
+  storeDraftedPhotos,
+  type PhotoDraft,
+} from './draftPhotos';
+import type { RecordVersion } from './editorDraft';
 import {
   liveTrainings,
   readTrainingWeight,
@@ -82,7 +89,7 @@ export interface TrainingGroupDraft extends PhotoDraft {
   name?: string;
   items: TrainingGroupDraftItem[];
   /** `groupVersion` of the entries the draft started from (see `GroupDraft.baseUpdatedAt`). */
-  baseUpdatedAt?: number;
+  baseUpdatedAt?: RecordVersion;
 }
 
 export const trainingGroupDraftKey = (groupId: string) => `trainingGroupDraft:${groupId}`;
@@ -172,7 +179,7 @@ export function draftFromTrainingEntries(entries: readonly ExerciseEntry[], name
 /** Whether the package's entries changed since the draft was started (another device, or a pull). */
 export function isTrainingGroupDraftStale(
   draft: TrainingGroupDraft,
-  entries: readonly { updatedAt: number }[],
+  entries: readonly Pick<ExerciseEntry, 'id' | 'updatedAt'>[],
 ): boolean {
   return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== groupVersion(entries);
 }
@@ -200,7 +207,7 @@ export async function followTrainingGroupDraft(
   db: UserDb,
   groupId: string,
   date: ISODate,
-  before: number,
+  before: RecordVersion,
 ): Promise<void> {
   const draft = await readTrainingGroupDraft(db, groupId);
   if (!draft || draft.baseUpdatedAt !== before) return;
@@ -346,7 +353,7 @@ export async function saveTrainingGroupDraft(db: UserDb, draft: TrainingGroupDra
 
 /** How saving on the package page treats the saved training (the `save` items of `HeadMenu`). */
 export interface TrainingGroupAsTraining {
-  /** `new`: a new saved training; `update`: the one the package was logged from takes over the activities. */
+  /** `new`: a new saved training; `update`: the one the package was logged from takes over what differs. */
   mode: 'new' | 'update';
   /** Name of a new training (an update keeps the training's name). */
   name: string;
@@ -355,8 +362,8 @@ export interface TrainingGroupAsTraining {
 /**
  * "Als Training speichern" on the package page: the activities the page shows (the draft) become a
  * saved training and the entries take over the draft like `saveTrainingGroupDraft`. `update` replaces
- * the activities of the package's saved training (name and pin stay, and its photo; without one it takes
- * the package's first); `new`, and `update` of one deleted meanwhile (a deletion is never undone from a
+ * the activities of the package's saved training when they differ and its photo with the one added to the
+ * package (`addedPhotoId`; without one it keeps its own, or takes the package's first); name and pin stay. `new`, and `update` of one deleted meanwhile (a deletion is never undone from a
  * draft), saves a new training (unpinned, with the package's first photo) and every entry of the package gets its `templateId`. Days logged before stay as they are. Returns the
  * saved training's id, or null when the package is gone.
  */
@@ -430,13 +437,17 @@ async function writeTrainingGroup(
       if (asTraining) {
         const saved = items.map(trainingItem);
         let trainingName = asTraining.name.trim().slice(0, 80);
+        const newPhoto =
+          template &&
+          (addedPhotos.length ? photoIds?.at(-1) : addedPhotoId(photoIds ?? shown, draft.groupId, template));
+        const trainingPhoto = newPhoto || (!template?.photoId && photoIds?.[0]);
         // A deleted training is never revived from a draft: "update" of one deleted meanwhile saves a new one.
         if (
           asTraining.mode === 'update' &&
           template &&
           (await updateTraining(db, template.id, {
-            items: saved,
-            ...(!template.photoId && photoIds?.[0] && { photoId: photoIds[0] }),
+            ...(!packageMatchesTraining(draft, template) && { items: saved }),
+            ...(trainingPhoto && { photoId: trainingPhoto }),
           }))
         )
           trainingName = template.name;
