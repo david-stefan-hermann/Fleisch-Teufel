@@ -4,12 +4,14 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveTraining } from '@/db/entries';
+import { foodDrafts, startNewFood } from '@/db/foodDraft';
 import { newMealPlaceholder, readMealDraft, startNewMeal } from '@/db/mealDraft';
 import { setPinned } from '@/db/pins';
 import { readTrainingDraft, startNewTraining } from '@/db/trainingDraft';
 import { patchRecord, saveRecord } from '@/db/write';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
+import { foodStart } from '@/features/foods/customFoodForm';
 import { MealEditor } from '@/features/meals/MealEditor';
 import { IconDelete, IconPinned } from '@/components/icons';
 import { confirmName, findNameTitle, openRename, renameTo } from './rename';
@@ -193,7 +195,7 @@ describe('the heads of the three editors are one head', () => {
     await screen.findByRole('button', { name: 'Aktivität hinzufügen' });
     const trainingNew = headControls();
     t.unmount();
-    route.params = { id: 'new' };
+    route.params = { id: await startNewFood(sessionDb, foodStart(null)) };
     render(<CustomFoodPage />);
     await findNameTitle();
     const foodNew = headControls();
@@ -243,6 +245,7 @@ describe('the head pin acts at once, beside the draft', () => {
       expect(screen.queryByRole('button', { name: 'Neu laden' })).toBeNull();
       if (kind === 'meal')
         expect((await readMealDraft(sessionDb, ids.meal))!.name).toBe('Overnight Oats neu');
+      if (kind === 'food') expect((await foodDrafts.read(sessionDb, ids.food))!.name).toBe('Magerquark neu');
       if (kind === 'training') {
         const draft = (await readTrainingDraft(sessionDb, ids.training))!;
         expect(draft.name).toBe('Beintag neu');
@@ -272,6 +275,7 @@ describe('the head pin acts at once, beside the draft', () => {
       expect(await pinned(kind)).toBe(true);
       if (kind === 'meal') expect(await readMealDraft(sessionDb, ids.meal)).toBeNull();
       if (kind === 'training') expect(await readTrainingDraft(sessionDb, ids.training)).toBeNull();
+      if (kind === 'food') expect(await foodDrafts.read(sessionDb, ids.food)).toBeNull();
     });
   }
 

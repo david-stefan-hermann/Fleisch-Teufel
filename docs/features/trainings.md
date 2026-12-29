@@ -68,8 +68,9 @@ in [`steps.md`](steps.md).
   gets another MET value or is deleted. Its page and its package page read the entry, never the sport
   (`entryTypeOption`), also for a changed duration.
 - **What offers a sport shows it as it is now**: saved trainings (`currentTrainings`, `trainingWithCurrentSports` in
-  `db/sports.ts`, the twin of `db/currentFood.ts`; read only, nothing is written back) in `/trainings`, the search, the
-  suggestions, the editor and the trash.
+  `db/sports.ts`, the twin of `db/currentFood.ts`, the rule itself in `packages/shared/src/currentCopies.ts`; read only,
+  nothing is written back) in `/trainings`, the search, the suggestions, the editor, the trash and the assistant's
+  `search_trainings` on the server.
 - A deleted sport leaves the lists, "Häufig", "Kürzlich" and "Zuletzt" without taking a place there; its pin record
   stays, so "Rückgängig" brings back everything. A saved training keeps the activity with its stored name (in the
   editor with the intensity locked); logging or copying it leaves the activity out and says so (`missingSportsText`,
@@ -211,7 +212,7 @@ kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
   neither copies nor pins);
   "Aktivität hinzufügen" = the search with `into=training:<id>` (`lib/into.ts`; the router accepts that target only on
   `/exercise` and `/sport`). The sport page appends with `addActivityToTraining` and `returnFromInto`.
-- "Verbrauch beim aktuellen Gewicht". Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
+- "Verbrauch beim aktuellen Gewicht" as soon as an activity is there, also for a new training. Head: a ⋯ [Anpinnen, separator, "Training löschen"] for a stored training, nothing for a new
   one, the twin of the meal and own food editors (`test/editor-heads-twin.test.tsx`). The pin item (`trainingPin`) acts
   at once with the toast of every pin, never through the draft or "Speichern", so "Verwerfen" keeps it; no pin switch
   in the form. The draft has no `pinned` (a draft of an older app version that still carries it is read without it)
@@ -244,7 +245,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 
 - Edits only the package's entries, never the saved training, except through its save item. Built like the diary
   group editor ([`diary.md`](diary.md)): reads entries, saved training (also a deleted one), draft and the
-  day's weight, nothing while it reads; no live entry: `NotFoundPage` "Eintrag nicht gefunden"; a stale draft without
+  day's weight, nothing while it reads; no live entry: `NotFoundPage` titled "Eintrag", "Eintrag nicht gefunden"; a stale draft without
   changes is dropped, one with changes gets `ConflictBanner`; the form is keyed by the draft's base and writes
   through to `kv` on every change.
 - Title: the saved training's current name (deleted ones included), else the sports (`trainingGroupTitle`); no name

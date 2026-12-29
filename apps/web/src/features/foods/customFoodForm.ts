@@ -8,15 +8,25 @@ import {
   LABEL_NUTRIENT_KEYS,
   sodiumMgFromSalt,
   type AiLabelResult,
+  type CustomFood,
   type NutrientMap,
   type Portion,
   portionKey,
 } from '@ft/shared';
+import {
+  FORM_CODES,
+  listedPortions,
+  type BasisState,
+  type FoodStart,
+  type FormCode,
+  type FormValues,
+  type NutrientFormState,
+} from '@/db/foodDraft';
 import { fmt2, parseDecimal } from '@/lib/format';
 
-/**
- * Nutrient form of a custom food (pure functions, the page holds the state). Ten values: energy in
- * kcal and kJ, the macros with sugar and saturated fat, fiber, salt and sodium. Couplings:
+/*
+ * Nutrient form of a custom food (pure functions; the state is part of the draft, `db/foodDraft.ts`). Ten
+ * values: energy in kcal and kJ, the macros with sugar and saturated fat, fiber, salt and sodium. Couplings:
  *
  * - kcal come from the macros (EU formula incl. fiber) until kcal or kJ are typed; clearing them or
  *   "aus Makros berechnen" hands the energy back to the macros.
@@ -26,19 +36,13 @@ import { fmt2, parseDecimal } from '@/lib/format';
  * No mode is stored: on opening, kcal count as automatic when they match the formula
  * (`isAutoKcal`), kJ and sodium when they match their derivation.
  */
-export const FORM_CODES = [
-  'kcal',
-  'kj',
-  'protein',
-  'carbs',
-  'sugar',
-  'fat',
-  'satFat',
-  'fiber',
-  'salt',
-  'sodium',
-] as const;
-export type FormCode = (typeof FORM_CODES)[number];
+export {
+  FORM_CODES,
+  type BasisState,
+  type FormCode,
+  type FormValues,
+  type NutrientFormState,
+} from '@/db/foodDraft';
 
 /** Nutrient codes (BLS) of the form fields. */
 export const FORM_NUTRIENT: Record<FormCode, string> = {
@@ -56,18 +60,6 @@ export const FORM_NUTRIENT: Record<FormCode, string> = {
 
 /** Fields whose change moves the automatic kcal. */
 const ENERGY_FIELDS: readonly FormCode[] = ['protein', 'carbs', 'fat', 'fiber'];
-
-export type FormValues = Record<FormCode, number | null>;
-
-export interface NutrientFormState {
-  values: FormValues;
-  /** kcal are the formula result of the macros. */
-  kcalAuto: boolean;
-  /** kJ are derived from the kcal (false: typed kJ, the kcal come from them). */
-  kjAuto: boolean;
-  /** Sodium is derived from the salt (false: typed sodium, the salt comes from it). */
-  sodiumAuto: boolean;
-}
 
 const KJ_TOLERANCE = 1;
 const SODIUM_TOLERANCE_MG = 1;
@@ -132,6 +124,26 @@ function statesFromValues(given: FormValues): NutrientFormState {
   return state;
 }
 
+/** The form of a food (own or copied, `added`: its portions of the food page), or an empty one (null). */
+export function foodStart(
+  food: Pick<CustomFood, 'name' | 'brand' | 'barcode' | 'unit' | 'nutrients' | 'portions'> | null,
+  added: readonly Portion[] = [],
+): FoodStart {
+  return {
+    name: food?.name ?? '',
+    brand: food?.brand ?? '',
+    barcode: food?.barcode ?? '',
+    unit: food?.unit ?? 'g',
+    basis: {
+      mode: 'per100',
+      servingGrams: null,
+      nutrients: initFromFood(food?.nutrients ?? null),
+      base: null,
+    },
+    portions: food ? listedPortions(food, added) : [],
+  };
+}
+
 /** One field typed by the user (null: emptied), with all couplings applied. */
 export function setField(state: NutrientFormState, code: FormCode, v: number | null): NutrientFormState {
   const values = { ...state.values, [code]: v };
@@ -175,19 +187,6 @@ export function toNutrients(state: NutrientFormState, factor: number): NutrientM
     out[code] = Math.round(v * factor * 1000) / 1000;
   }
   return out;
-}
-
-/** The values and what they are for: 100 g, or one portion of `servingGrams`. */
-export interface BasisState {
-  mode: 'per100' | 'perPortion';
-  servingGrams: number | null;
-  nutrients: NutrientFormState;
-  /**
-   * Per portion only: the same values per 100 g, when the form had values as "pro Portion" was chosen. They
-   * are what is saved, and what the fields show for the portion follows from them. Null when the values were
-   * typed (or read from a label) per portion: then they count for whatever size is given.
-   */
-  base: NutrientFormState | null;
 }
 
 const scaleState = (s: NutrientFormState, factor: number): NutrientFormState => {

@@ -75,7 +75,7 @@ export function ExpenditureCard({
   const diff = suggested !== null && currentAvg !== null ? suggested - currentAvg : 0;
   const dismissed = dismissedUntil !== null && dismissedUntil > today;
   const showSuggestion = suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed && !hold;
-  const holdLine = hold && <p className="text-xs text-muted-foreground">{holdNote(hold, today)}</p>;
+  const holdLine = hold && <Footnote>{holdNote(hold, today)}</Footnote>;
 
   async function apply() {
     if (suggested === null || weightKg === null) return;

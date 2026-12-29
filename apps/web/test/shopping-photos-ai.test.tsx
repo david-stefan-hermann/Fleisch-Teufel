@@ -358,7 +358,7 @@ describe('sorting with the AI', () => {
         'Das Tagesbudget für die KI ist aufgebraucht. Morgen geht es weiter',
       ],
       [new TimeoutError(), 'Der Server hat zu lange nicht geantwortet. Versuche es erneut'],
-      [new OfflineError(), 'Keine Verbindung zum Server. Prüfe WLAN bzw. WireGuard und versuche es erneut'],
+      [new OfflineError(), 'Keine Verbindung zum Server'],
     ] as const) {
       sortCall.mockReset().mockRejectedValue(error);
       await start();

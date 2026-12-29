@@ -1,4 +1,5 @@
-import { useId, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { Field } from '@/components/Field';
 import { IconCopy } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { copyText } from '@/lib/copyText';
@@ -12,7 +13,6 @@ import { notify } from '@/lib/notify';
  * the toast says that copying failed.
  */
 export function CopyField({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
-  const id = useId();
   const code = useRef<HTMLElement>(null);
   async function copy() {
     if (await copyText(value)) {
@@ -30,10 +30,7 @@ export function CopyField({ label, value, hint }: { label: string; value: string
     notify.error('Kopieren nicht möglich');
   }
   return (
-    <div className="grid gap-1.5" role="group" aria-labelledby={`${id}-label`}>
-      <span id={`${id}-label`} className="text-sm leading-none font-medium">
-        {label}
-      </span>
+    <Field label={label} hint={hint}>
       <div className="flex items-center gap-2 rounded-md border border-input bg-input-fill/30 py-1.5 pr-1.5 pl-3">
         <code ref={code} className="min-w-0 flex-1 font-mono text-sm leading-snug break-all select-all">
           {value}
@@ -43,7 +40,6 @@ export function CopyField({ label, value, hint }: { label: string; value: string
           Kopieren
         </Button>
       </div>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+    </Field>
   );
 }

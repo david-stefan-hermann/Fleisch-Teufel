@@ -6,7 +6,7 @@ import { useSessionContext } from '@/app/session';
 export function AboutPage() {
   const { serverInfo } = useSessionContext();
   return (
-    <Page title="Über" back="/more" withTabBar={false}>
+    <Page title="Über Fleisch-Teufel" back="/more" withTabBar={false}>
       <BrandHeader className="mb-6">
         <p>
           App {__APP_VERSION__}

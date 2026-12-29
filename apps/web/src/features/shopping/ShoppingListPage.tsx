@@ -275,11 +275,10 @@ function ListView({
             items={[
               taking.item,
               aiItem(null),
-              {
+              entries.length > 0 && {
                 kind: 'view',
                 label: 'Auswählen',
                 icon: IconSelect,
-                disabled: entries.length === 0,
                 onSelect: () => {
                   void finish();
                   start();

@@ -48,14 +48,12 @@ export function DataPage() {
   const rejectedPhotos = useLiveQuery(() => countRejectedPhotos(db), [db]);
   const errors = useErrorLog();
   const restoreInput = useRef<HTMLInputElement>(null);
-  const [restoring, setRestoring] = useState(false);
   const [allErrors, setAllErrors] = useState(false);
-  // One guard for the card buttons that talk to the server or build a file: a double tap runs once, the
-  // pressed button shows the spinner, the others wait.
+  // One guard for everything that writes, deletes, syncs or builds a file, the restore included: a double tap
+  // runs once, the pressed button shows the spinner, the others wait, and none starts beside another.
   const { busy, run, active } = useSubmitting();
 
   async function restore(file: File) {
-    setRestoring(true);
     try {
       const backup = parseBackup(await file.text());
       // The device must know every newer change and deletion first, or the backup would undo them.
@@ -74,8 +72,6 @@ export function DataPage() {
       });
     } catch (e) {
       notify.error(e instanceof Error && !(e instanceof TypeError) ? e.message : errorMessage(e));
-    } finally {
-      setRestoring(false);
     }
   }
   const rejected = useLiveQuery(
@@ -226,7 +222,7 @@ export function DataPage() {
           <div className="grid gap-1">
             <Button
               variant="outline"
-              disabled={busy || restoring}
+              disabled={busy}
               busy={active === 'backup'}
               onClick={() =>
                 void run(async () => {
@@ -246,12 +242,12 @@ export function DataPage() {
           <FileInput
             ref={restoreInput}
             accept="application/json,.json"
-            onFiles={([file]) => file && void restore(file)}
+            onFiles={([file]) => file && void run(() => restore(file), 'restore')}
           />
           <Button
             variant="outline"
             disabled={busy}
-            busy={restoring}
+            busy={active === 'restore'}
             onClick={() => restoreInput.current?.click()}
           >
             <IconUpload aria-hidden /> Aus JSON-Sicherung wiederherstellen
@@ -302,7 +298,7 @@ export function DataPage() {
             >
               <IconCopy aria-hidden /> Kopieren
             </Button>
-            <Button variant="outline" onClick={clearLog}>
+            <Button variant="outline" disabled={busy} onClick={clearLog}>
               Protokoll leeren
             </Button>
           </CardActions>

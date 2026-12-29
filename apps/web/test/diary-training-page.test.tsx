@@ -149,6 +149,9 @@ describe('DiaryTrainingPage', () => {
     render(<DiaryTrainingPage />);
     expect(await screen.findByRole('button', { name: 'Push Day, Name ändern' })).toBeTruthy();
     expect(shownActivities()).toEqual(['Krafttraining entfernen', 'Laufen / Joggen entfernen']);
+    // The library's list (`ItemList`): one list, named after its card, a row per activity.
+    const list = screen.getByRole('list', { name: 'Aktivitäten' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     // Only the open row has fields.
     expect(screen.getAllByLabelText('Dauer')).toHaveLength(1);
     const total = trainingKcal(STRENGTH.moderate, 70, 45) + trainingKcal(RUN.light, 70, 20);
@@ -160,6 +163,8 @@ describe('DiaryTrainingPage', () => {
     params.groupId = 'nope';
     render(<DiaryTrainingPage />);
     expect(await screen.findByText('Eintrag nicht gefunden')).toBeTruthy();
+    // The head names the kind of page, as on the meal group page.
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Eintrag');
   });
 
   it('titles a package without a saved training with its sports', async () => {

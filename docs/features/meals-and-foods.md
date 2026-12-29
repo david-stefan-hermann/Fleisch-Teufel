@@ -13,13 +13,14 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 
 - An ingredient is stored with a copy of its food, and every read of a saved meal lays the food of now over it
   (`currentMeals`, `currentItems` in `db/currentFood.ts`): `/meals`, the food search, "Meal eintragen", the editor and
-  its draft, the assistant's logging. So a changed name, brand or value shows and is logged at once, the amount and the
+  its draft, the assistant's logging and its `search_foods` on the server (own foods; the rule is in
+  `packages/shared/src/currentCopies.ts`). So a changed name, brand or value shows and is logged at once, the amount and the
   weight of its portion stay. The record is not rewritten, and a changed food is no unsaved change of a draft
   (`isDirty`). A deleted food keeps the copy. A new place that reads `db.meals` for its ingredients goes through these
   functions (`test/current-food.test.tsx`).
 - The name of a meal, a training and an own food is the page's title on the page ground (`NameTitle` in
   `RecordTitle`, above the first card, it wraps); the head names the kind ("Meal", "Training", "Eigenes
-  Lebensmittel"). A tap on the name opens "Umbenennen" and writes the name into the draft (the form for an own food); there is no name field in
+  Lebensmittel"). A tap on the name opens "Umbenennen" and writes the name into the draft; there is no name field in
   the content. "Speichern" of a record without a name opens the same dialog worded "Meal speichern" / "Training
   speichern" / "Lebensmittel speichern" (`useNameAsk`, `hooks/useNameAsk.ts`); its confirm takes the name and saves,
   "Abbrechen" stores nothing. A pasted copy keeps its name and saves at once. The save of `DiscardDialog` is off for
@@ -64,7 +65,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   name (never „(Kopie)“): `/meals` a new meal draft (`startNewMeal(db, mealPaste(clip))`) with the ingredients and
   the first photo (shared by id; the draft's `pasted` is what it started with, so "Speichern" is ready at once, a
   removed photo stays removed, and the untouched copy leaves without a question and leaves no draft);
-  `/custom-foods` `/custom-food/new?copy=<foodId>`, the way of "Werte korrigieren" (badge „Kopie von „<Name>““, only
+  `/custom-foods` `/custom-food/new?copy=<foodId>`, which starts such a draft too, the way of "Werte korrigieren" (badge „Kopie von „<Name>““, only
   an Open Food Facts product brings its barcode). Nothing is stored until "Speichern"; pasting keeps the clipboard.
 - Ingredient cards (meal editor, AI review; `MealItemCard swipe`, `IngredientCard onCopy pin pinned`) copy the
   ingredient as it is and pin its food on their head; an estimate pins by saving an own food first.
@@ -108,7 +109,16 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - "pro 100 g" / "pro Portion" never relabels values, it converts them (`switchBasis`): the food stays the same. The
   values per 100 g are kept beside the fields (`BasisState.base`) and saved; until "Portionsgröße" is given no value
   fields show. Values typed or read per portion into an empty form count for the size given.
-- "Portionen": a tap on a row changes it (`PortionDialog`), the red trash deletes it. A portion typed below and not added
+- The editor writes a device draft (`db/foodDraft.ts`, `kv` `foodDraft:<id>`, one kind of `db/editorDraft.ts` like the
+  meal and training editors), so every field survives a reload, also a half typed portion; only `saveFoodDraft`
+  touches the synced record, and never one deleted meanwhile. The draft carries `baseUpdatedAt` (`ConflictBanner`): the
+  version of the food and of the portions added on the food page (`readOwnFood`), which its list shows and takes over
+  (`test/editor-draft-twin.test.tsx`, `test/food-draft.test.tsx`).
+- `/custom-food/new` is only the entry of every link to a new food: it starts the draft from its URL (`name`, `barcode`,
+  `copy`; `startNewFood`) and replaces itself with `/custom-food/<id>`, keeping the target (`date`, `meal`, `dm`, `mn`,
+  `into`) and `label`.
+- "Portionen": a tap on a row changes it (`PortionDialog`), the red trash removes it (`useRemoveWithUndo`, toast
+  „„…“ entfernt“; one added under its name meanwhile gives way on undo). A portion typed below and not added
   with the plus is saved with the food; half of one is refused at its field. A name the list has gets the new weight
   ([`amounts.md`](amounts.md), "One portion per name").
 - Barcode scan via `BarcodeScanSheet`, label photos via `LabelCaptureSheet` (barcode detection and the label call on
@@ -116,9 +126,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   `.field-flash`. The barcode duplicate hint is informational only.
 - The label reading is described in [`ai-analysis.md`](ai-analysis.md).
 - Leaving with changes asks with `DiscardDialog` through a router blocker, like the meal and training editors (new
-  and existing foods): only when something differs from what the form opened with (a prefilled new form left
-  untouched leaves without a question; a filled label counts as a change); "Speichern" is off while a field holds a
-  refused value. Saving and deleting leave without asking. A removed portion has its own undo ("„…“ gelöscht").
+  and existing foods): only when something differs from the food, or for a new one from what it started with (a
+  prefilled new form left untouched leaves without a question and leaves no draft; a filled label counts as a change); "Speichern" is off while a field holds a
+  refused value. Saving and deleting leave without asking.
 - A copy (`?copy=<id>`: "Werte korrigieren" of a product, or pasted on `/custom-foods`) opens prefilled with the
   badge „Kopie von „<Name>““ for any source; only an Open Food Facts product brings its barcode.
 - Head: a ⋯ [Anpinnen, separator, "Lebensmittel löschen"] for a stored food (the pin item with `foodPin`, at once with the toast of every pin,
