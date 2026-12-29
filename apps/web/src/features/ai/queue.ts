@@ -28,13 +28,15 @@ import { api, ApiError, OfflineError, TimeoutError, errorMessage } from '@/lib/a
 /**
  * One meal analysis: all photos in one request (field `image` repeated), with the optional hint and
  * the values the person typed for the whole meal (field `typed`, JSON; a clue for the amounts).
- * `requestId` makes a repeated request free: the server answers it with the stored result.
+ * `requestId` makes a repeated request free: the server answers it with the stored result. `signal` drops the
+ * answer (the server finishes the call).
  */
 export async function analyzePhotos(
   images: readonly Blob[],
   text: string,
   typed?: AiTypedValues | null,
   requestId?: string,
+  signal?: AbortSignal,
 ): Promise<AiAnalysisResult> {
   const form = new FormData();
   images.forEach((image, i) =>
@@ -44,7 +46,12 @@ export async function analyzePhotos(
   const values = cleanTypedValues(typed);
   if (values) form.set('typed', JSON.stringify(values));
   if (requestId) form.set('requestId', requestId);
-  return api<AiAnalysisResult>('/api/ai/analyze', { method: 'POST', body: form, timeoutMs: 120_000 });
+  return api<AiAnalysisResult>('/api/ai/analyze', {
+    method: 'POST',
+    body: form,
+    timeoutMs: 120_000,
+    ...(signal && { signal }),
+  });
 }
 
 /** A stored photo as an in-memory Blob (a fresh object, always readable). */

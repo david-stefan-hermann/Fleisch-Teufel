@@ -23,7 +23,7 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
-import { draftFromResult } from './aiDraft';
+import { chosenFoods } from './aiDraft';
 import type { UserDb } from './dexie';
 import {
   addedPhotoId,
@@ -167,16 +167,12 @@ export function groupDraftFromAnalysis(
   result: AiAnalysisResult,
   keepName: boolean,
 ): { draft: GroupDraft; foods: Food[] } | null {
-  const review = draftFromResult({ meal: 0, result });
-  const chosen = review.rows.flatMap((r) => {
-    const food = r.candidates.find((c) => c.id === r.foodId);
-    return food && r.grams && r.grams > 0 ? [{ food, grams: r.grams }] : [];
-  });
+  const chosen = chosenFoods(result);
   if (chosen.length === 0) return null;
   return {
     draft: {
       ...draft,
-      name: keepName || !result.dishName ? draft.name : review.mealName.slice(0, 120),
+      name: keepName || !result.dishName ? draft.name : result.dishName.slice(0, 120),
       items: aiMealItems(chosen).map((i) => ({ ...i, entryId: null })),
       aiAnalysisId: result.analysisId,
     },

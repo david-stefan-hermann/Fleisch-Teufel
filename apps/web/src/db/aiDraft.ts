@@ -81,6 +81,14 @@ export interface AiItem {
   portion?: Portion | null;
 }
 
+/** What an unchanged review of an analysis takes: the first candidate of every item at the model's grams. */
+export function chosenFoods(result: AiAnalysisResult): AiItem[] {
+  return draftFromResult({ meal: 0, result }).rows.flatMap((r) => {
+    const food = r.candidates.find((c) => c.id === r.foodId);
+    return food && r.grams && r.grams > 0 ? [{ food, grams: r.grams }] : [];
+  });
+}
+
 /** A row the person added (no confidence): one food, the given grams, counted in grams. */
 export function userRow(name: string, food: Food, grams: number, portion: Portion | null = null): AiDraftRow {
   return {
@@ -144,6 +152,26 @@ export async function addFoodsToDraft(
       // One millisecond for all of them: the index keeps the keys apart.
       return { ...row, key: `${row.key}-${i}` };
     });
+    return { ...rest, rows: [...d.rows, ...rows] };
+  });
+}
+
+/**
+ * Adds the rows of another analysis (photos taken in the food search) below those of the review, with their
+ * candidates and confidence; name, meal and photos of the review stay. Returns false when the review is gone.
+ */
+export async function addAnalysisToDraft(
+  db: UserDb,
+  localId: number,
+  result: AiAnalysisResult,
+): Promise<boolean> {
+  // Keys of their own: `ai-<n>` are the rows of the review's analysis (`draftChoices`).
+  const rows = draftFromResult({ meal: 0, result }).rows.map((r) => ({
+    ...r,
+    key: `${result.analysisId}:${r.key}`,
+  }));
+  return updateDraft(db, localId, (d) => {
+    const { searchRowKey: _drop, ...rest } = d;
     return { ...rest, rows: [...d.rows, ...rows] };
   });
 }

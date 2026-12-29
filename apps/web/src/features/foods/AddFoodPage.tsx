@@ -9,9 +9,9 @@ import {
   type MealItem,
   type Portion,
 } from '@ft/shared';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconBarcode, IconCheck, IconOffline, IconOnline } from '@/components/icons';
+import { IconAdd, IconBarcode, IconCamera, IconCheck, IconOffline, IconOnline } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { notify } from '@/lib/notify';
 import { notifyLogged } from '@/lib/notifyLogged';
@@ -25,6 +25,7 @@ import { SavedPicture } from '@/components/SavedPicture';
 import { EmptyState, ListHeading, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/Spinner';
+import { warmUpCamera } from '@/components/cameraWarmup';
 import { SearchScopeTabs } from '@/components/SearchScopeTabs';
 import { addFoodsToDraft, addFoodToDraft } from '@/db/aiDraft';
 import { foodItem } from '@/db/clipboard';
@@ -59,6 +60,7 @@ import {
   type RecentFood,
   type SearchRow,
 } from '@/foods/foodService';
+import { useAiStatus } from '@/hooks/useAiStatus';
 import { useDebounced } from '@/hooks/useDebounced';
 import { useToday, useUserPortions } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
@@ -66,8 +68,9 @@ import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { ApiError, OfflineError } from '@/lib/api';
 import { compareByName, fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
-import { parseFoodInto, parseShoppingInto, type FoodInto } from '@/lib/into';
+import { openTarget, parseFoodInto, parseShoppingInto, returnFromInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl } from '@/lib/logFlow';
+import { IngredientPhotoSheet } from '@/features/ai/IngredientPhotoSheet';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { addItemsToTarget, targetGoneText } from '@/features/meals/addToTarget';
 import { aiItemOf } from '@/features/meals/MealAddView';
@@ -313,6 +316,17 @@ export function AddFoodPage() {
         resetScroll: false,
       });
   }
+  // Photos of further ingredients, for every target alike. "Selbst suchen" of a review row looks for the one food of
+  // that row: a photo, which only adds, has no place there.
+  const router = useRouter();
+  const ai = useAiStatus();
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const reviewId = into?.kind === 'ai' ? into.localId : null;
+  const forRow = useLiveQuery(
+    async () => reviewId !== null && !!(await db.aiQueue.get(reviewId))?.draft?.searchRowKey,
+    [db, reviewId],
+    reviewId !== null,
+  );
   const targetGone = () => notify.error(targetGoneText(into));
 
   /** "+" on a recent food: logs the last amount again, with undo like every diary action. */
@@ -444,16 +458,38 @@ export function AddFoodPage() {
         </div>
       }
     >
-      {/* The other ways to add to the target, beside the search (as under the camera of `/photo`): a second
-          button takes its half of the line by itself. */}
+      {/* The other ways to add to the target, beside the search (as under the camera of `/photo`): side by side
+          where both words fit, one below the other on a narrower phone; one alone takes the whole line. */}
       {into && (
-        <div className="mb-4 grid auto-cols-fr grid-flow-col gap-2" data-add-ways="">
+        <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(10.4rem,1fr))] gap-2" data-add-ways="">
           <Button variant="outline" size="lg" asChild>
             <Link to="/scan" search={linkSearch}>
               <IconBarcode aria-hidden /> Barcode scannen
             </Link>
           </Button>
+          {ai !== 'off' && !forRow && (
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={ai !== 'on'}
+              aria-label={ai === 'offline' ? 'Foto aufnehmen (nur online)' : undefined}
+              onClick={() => {
+                warmUpCamera();
+                setPhotoOpen(true);
+              }}
+            >
+              <IconCamera aria-hidden /> Foto aufnehmen
+            </Button>
+          )}
         </div>
+      )}
+      {into && photoOpen && (
+        <IngredientPhotoSheet
+          into={into}
+          date={date}
+          onAdded={() => returnFromInto(router.history, () => openTarget(navigate, into, date, meal, dm))}
+          onClose={() => setPhotoOpen(false)}
+        />
       )}
       <div id="food-search-results" data-flush-host="" role="tabpanel" aria-label="Ergebnisse">
         {searching && (

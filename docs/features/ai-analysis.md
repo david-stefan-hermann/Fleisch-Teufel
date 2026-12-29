@@ -111,6 +111,22 @@ Every image is compressed before it is stored or sent:
   a saved meal keeps the ingredients it took over.
 - The rows whose food was changed are learned (see "Server").
 
+## Ingredients from a photo
+
+"Foto aufnehmen" of the food search with a target (`into`: a saved meal, a meal being logged, a diary group, a review):
+`features/ai/IngredientPhotoSheet.tsx` on `PhotoCaptureSheet`, one `analyzePhotos` call, `addAnalysisToTarget`
+(`features/meals/addToTarget.ts`), then back to the editor.
+
+- What it found is added below the ingredients of the target's draft, never in place of them (unlike „Neu analysieren“).
+  Name and photos of the target stay, also of one without a photo: the photos live in memory only.
+- A review takes the rows with their candidates and confidence (they are not learned); every other target takes the first
+  candidate at the model's grams.
+- Never queued: a result that comes later could meet another draft. Offline the button is disabled.
+- X ("Abbrechen") during the analysis and leaving the page drop the answer. After a failure the sheet keeps the photos;
+  only the person sends them again, with the same `requestId` while they are the same photos, so an analysis the server
+  finished meanwhile is not paid twice.
+- `test/add-photo-button.test.tsx`, `e2e/meals-unified.spec.ts`.
+
 ## Hint fields
 
 `HintField` (`components/HintField.tsx`, on `TextAreaField compact`): label and count built in, `onChange(text)`, one

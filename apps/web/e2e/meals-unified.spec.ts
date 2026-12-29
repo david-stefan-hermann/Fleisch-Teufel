@@ -470,3 +470,136 @@ test('a meal logged with its own name and photo: the own meal stays, "aktualisie
   await page.getByRole('link', { name: 'Bowl mit Foto', exact: true }).tap();
   await expect.poll(() => pageMenuItems(page)).toContain('„Bowl“ aktualisieren');
 });
+
+test.describe('with a mocked analysis', () => {
+  // In WebKit a request of a page the service worker controls goes past `page.route`.
+  test.use({ serviceWorkers: 'block' });
+
+  test('ingredients from a photo: added below the draft, back in the editor, cancelled without a trace', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await register(page);
+    await lunch(page);
+    await page.route('**/api/ai/status', (r) =>
+      r.fulfill({ json: { enabled: true, model: 'claude-opus-5-5' } }),
+    );
+    const found = (name: string, grams: number) => ({
+      name,
+      grams,
+      confidence: 'high',
+      preparation: null,
+      packaged: false,
+      searchTerms: [],
+      candidates: [
+        {
+          score: 1,
+          food: {
+            id: `bls:${name.replaceAll(' ', '-')}`,
+            source: 'bls',
+            sourceId: name,
+            name,
+            nameEn: null,
+            brand: null,
+            group: null,
+            unit: 'g',
+            nutrients: { ENERCC: 130 },
+            portions: [],
+          },
+        },
+      ],
+    });
+    let calls = 0;
+    let hold: Promise<void> | null = null;
+    await page.route('**/api/ai/analyze', async (r) => {
+      calls++;
+      await hold;
+      // A cancelled request takes no answer any more.
+      await r
+        .fulfill({
+          json: {
+            analysisId: `00000000-0000-7000-8000-00000000000${calls}`,
+            dishName: 'Reis mit Linsen',
+            items: [found('Reis vom Foto', 200), found('Linsen vom Foto', 150)],
+            notes: null,
+            model: 'claude-opus-5-5',
+            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 },
+          },
+        })
+        .catch(() => {});
+    });
+    const position = () => page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
+    const sheet = page.getByRole('dialog', { name: 'Foto aufnehmen oder wählen' });
+    const takePhoto = async () => {
+      await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+      await page.getByRole('button', { name: 'Foto aufnehmen' }).tap();
+      await sheet.locator('input[type=file]').setInputFiles('public/pwa-192x192.png');
+      await sheet.getByRole('button', { name: 'Analysieren (1 Foto)' }).tap();
+    };
+    const shown = (name: string) => page.getByText(name, { exact: true });
+
+    // The logged group: its ingredients and its name stay, two more below them.
+    await mealCard(page, 'Mittagessen').getByRole('link', { name: 'Bowl', exact: true }).tap();
+    await expect(page).toHaveURL(/\/diary-group\//);
+    const groupUrl = page.url();
+    const groupAt = await position();
+    await takePhoto();
+    await expect(page).toHaveURL(groupUrl);
+    expect(await position()).toBe(groupAt);
+    for (const name of ['Joghurt', 'Beeren', 'Reis vom Foto', 'Linsen vom Foto'])
+      await expect(shown(name)).toBeVisible();
+    await expect(nameTitle(page)).toHaveText('Bowl');
+    // The photo itself stays out of the group.
+    await expect(page.getByRole('button', { name: 'Foto aufnehmen oder wählen' })).toBeVisible();
+    await page.getByRole('button', { name: 'Änderungen übernehmen' }).tap();
+    await expect(page).toHaveURL(/\/(\?.*)?$/);
+
+    // Logging the own meal: cancelled during the analysis, nothing arrives later; then once more.
+    await page.goto('/add?meal=2&tab=mine');
+    await page.getByRole('link', { name: /Bowl/ }).tap();
+    await expect(page.getByRole('button', { name: 'Eintragen', exact: true })).toBeVisible();
+    let release = () => {};
+    hold = new Promise<void>((r) => (release = r));
+    await takePhoto();
+    await expect(sheet.getByText('Analysiere Foto…')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Abbrechen' }).tap();
+    await expect(sheet).toHaveCount(0);
+    release();
+    hold = null;
+    await page.getByRole('button', { name: 'Zurück' }).tap();
+    await expect(shown('Beeren')).toBeVisible();
+    await expect(shown('Reis vom Foto')).toHaveCount(0);
+    await takePhoto();
+    await expect(sheet).toHaveCount(0);
+    await expect(shown('Reis vom Foto')).toHaveCount(1);
+    await expect(shown('Joghurt')).toBeVisible();
+    await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+    await expect(page).toHaveURL(/\/(\?.*)?$/);
+    expect(calls).toBe(3);
+    // The own meal is what it was.
+    await page.goto('/meals');
+    await page.getByRole('link', { name: /Bowl/ }).tap();
+    await expect(shown('Beeren')).toBeVisible();
+    await expect(shown('Reis vom Foto')).toHaveCount(0);
+
+    // Both ways to add: side by side, one below the other where their words do not fit half the line.
+    await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+    await expect(page.getByRole('button', { name: 'Foto aufnehmen' })).toBeEnabled();
+    for (const [width, lines] of [
+      [390, 1],
+      [375, 1],
+      [320, 2],
+    ] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      const ways = page.locator('[data-add-ways] > *');
+      const boxes = await ways.evaluateAll((all) =>
+        all.map((b) => ({
+          top: Math.round(b.getBoundingClientRect().top),
+          cut: b.scrollWidth > b.clientWidth,
+        })),
+      );
+      expect(boxes.map((b) => b.cut)).toEqual([false, false]);
+      expect(new Set(boxes.map((b) => b.top)).size).toBe(lines);
+    }
+  });
+});
