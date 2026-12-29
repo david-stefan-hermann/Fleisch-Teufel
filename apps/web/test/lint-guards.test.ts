@@ -339,3 +339,17 @@ describe('the head cluster (plan 2026-12-koepfe-ein-menue, H6)', () => {
     expect(css).toMatch(/\.head-icons > \[data-size='icon'\] \{\s*width: var\(--head-icon-pitch\);/);
   });
 });
+
+/**
+ * `radix-ui` and `vaul` (the assistant's drawer) share one copy of every Radix package. With two, each keeps its own
+ * stack of layers and focus traps, so a dialog or menu over the drawer no longer knows the drawer below it. A
+ * bump of `radix-ui` alone leaves `vaul` on the old copy in the lockfile.
+ */
+it('the lockfile holds one version of every Radix package', () => {
+  const lock = readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8');
+  const versions = new Map<string, Set<string>>();
+  for (const [, name, version] of lock.matchAll(/^ {2}'(@radix-ui\/[^@']+)@([^('"]+)/gm))
+    versions.set(name!, (versions.get(name!) ?? new Set()).add(version!));
+  expect(versions.size).toBeGreaterThan(20);
+  expect([...versions].filter(([, v]) => v.size > 1).map(([name, v]) => [name, ...v])).toEqual([]);
+});
