@@ -115,7 +115,7 @@ test.describe('diary rows copy and pin by swiping', () => {
     await page.getByRole('link', { name: /Bowl/ }).click();
     await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
     // The logging toast first: one that shows late would count as an outcome of the swipe below.
-    await expect(page.getByText(/^„Bowl“: \d+ kcal$/)).toBeVisible();
+    await expect(page.getByText('„Bowl“ eingetragen')).toBeVisible();
 
     const cdp = await page.context().newCDPSession(page);
     const lunch = mealCard(page, 'Mittagessen');
@@ -184,7 +184,7 @@ test.describe('diary rows copy and pin by swiping', () => {
     await expect(page).toHaveURL(/[?&]q=Gym(&|$)/);
     await page.getByRole('link', { name: /Gym-Besuch/ }).click();
     await page.getByRole('button', { name: /^Eintragen/ }).click();
-    await expect(page.getByText(/^„Gym-Besuch“: \d+ kcal$/)).toBeVisible();
+    await expect(page.getByText('„Gym-Besuch“ eingetragen')).toBeVisible();
 
     const cdp = await page.context().newCDPSession(page);
     const card = mealCard(page, 'Training');

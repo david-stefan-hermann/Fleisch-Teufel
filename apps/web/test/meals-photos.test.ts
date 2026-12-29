@@ -735,12 +735,12 @@ describe('AI review: re-analyze with the hint', () => {
     // Saved as a meal in the review: the meal takes over the ingredients, the entries are attached.
     const mealId = uuidv7();
     const args = { item: queued, name: 'Nudeln', items, meal: 2, savedMealId: mealId };
-    const ids = await logReview(d, args);
+    const { ids } = (await logReview(d, args))!;
     expect(ids).toHaveLength(1);
     expect(await d.aiQueue.count()).toBe(0);
     expect(await d.aiPhotos.count()).toBe(0);
     const [entry] = await d.foodEntries.toArray();
-    expect(entry).toMatchObject({ id: ids![0], mealId, meal: 2, aiAnalysisId: 'a-Nudeln' });
+    expect(entry).toMatchObject({ id: ids[0], mealId, meal: 2, aiAnalysisId: 'a-Nudeln' });
     expect(entry!.photoIds).toHaveLength(1);
     const counts = () =>
       Promise.all([d.foodEntries.count(), d.meals.count(), d.photos.count(), d.outbox.count()]);
@@ -757,20 +757,22 @@ describe('AI review: re-analyze with the hint', () => {
     server(analysis('Nudeln', 250), analysis('Nudeln', 300));
     const first = (await d.aiQueue.get(await analyzed(d)))!;
     const items = [{ food: food('bls:Nudeln', 'Nudeln', 150), grams: 250 }];
-    const [old] = (await logReview(d, { item: first, name: 'Nudeln', items, meal: 1, savedMealId: null }))!;
+    const [old] = (await logReview(d, { item: first, name: 'Nudeln', items, meal: 1, savedMealId: null }))!
+      .ids;
     // "Ich hab Fotos davon": new photos for the logged entry; until they are logged it stays.
     const id = await enqueuePhotos(d, { date: '2026-10-07', meal: 1, text: '', replaces: [old!] }, [jpeg()]);
     await processQueue(d);
     expect((await d.foodEntries.get(old!))!.deleted).toBe(false);
-    const ids = await logReview(d, {
+    const logged = (await logReview(d, {
       item: (await d.aiQueue.get(id))!,
       name: 'Nudeln',
       items,
       meal: 1,
       savedMealId: null,
-    });
+    }))!;
+    expect(logged.replaced).toEqual([old]);
     expect((await d.foodEntries.get(old!))!.deleted).toBe(true);
-    expect((await d.foodEntries.get(ids![0]!))!.deleted).toBe(false);
+    expect((await d.foodEntries.get(logged.ids[0]!))!.deleted).toBe(false);
   });
 
   it('keeps a review saved as a meal linked to it (with its name)', async () => {

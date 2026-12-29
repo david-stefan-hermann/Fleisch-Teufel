@@ -15,6 +15,7 @@ import { IconRemove } from '@/components/icons';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { RowArrow } from '@/components/tappable';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
@@ -149,8 +150,7 @@ export function MealLogView({
       factor,
       mealId: meal.id,
     });
-    // The toast of "Training eintragen" (D3): the thing and its kcal.
-    notify.success(`„${meal.name}“: ${fmt0(get(totals, N.kcal))} kcal`);
+    notifyLogged(db, 'foodEntries', ids, `„${meal.name}“`);
     await returnToDiary({ date, focus: { rows: ids, mealId: mealIdOf(place) } });
   }
 

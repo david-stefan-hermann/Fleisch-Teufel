@@ -1,6 +1,6 @@
 import { get, N, sameMealName } from '@ft/shared';
 import type { ReactNode } from 'react';
-import { notify } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { SavedPicture } from '@/components/SavedPicture';
 import { suggestionIcon, SuggestionRow, SuggestionTile } from '@/components/SuggestionTile';
 import { useDb } from '@/app/session';
@@ -13,14 +13,10 @@ import {
   type MealSuggestions as MealSuggestionsData,
   type YesterdayMeal,
 } from '@/db/suggestions';
-import { deleteRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { cn } from '@/lib/utils';
 import { fmt0, fmtIngredients, fmtTime } from '@/lib/format';
 import { entryAmountLabel } from './MealCard';
-
-const undo = (db: UserDb, ids: string[]) => () =>
-  void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id)));
 
 /** "Wie gestern": logs the whole meal of the day before (`from`) into this meal, with undo. */
 export async function copyYesterdayWithToast(
@@ -31,10 +27,10 @@ export async function copyYesterdayWithToast(
 ): Promise<void> {
   const ids = await copyMealFromDay(db, from, await prepareMealTarget(db, into));
   if (ids.length === 0) return;
-  const message = sameMealName(from.name, mealName)
-    ? `„${mealName}“ von gestern eingetragen`
-    : `„${from.name}“ von gestern in ${mealName} eingetragen`;
-  notify.undo(message, undo(db, ids));
+  const what = sameMealName(from.name, mealName)
+    ? `„${mealName}“ von gestern`
+    : `„${from.name}“ von gestern in ${mealName}`;
+  notifyLogged(db, 'foodEntries', ids, what);
 }
 
 /**
@@ -67,7 +63,7 @@ export function MealSuggestions({
   const logOne = (s: MealSuggestion) =>
     run(async () => {
       const ids = await logSuggestion(db, s, await prepareMealTarget(db, target));
-      notify.undo(`„${s.name}“ in ${mealName} eingetragen`, undo(db, ids));
+      notifyLogged(db, 'foodEntries', ids, `„${s.name}“ in ${mealName}`);
     });
 
   return (
