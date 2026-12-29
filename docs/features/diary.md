@@ -51,7 +51,8 @@ arrows (days change in the week strip, further ones in the calendar the date ope
   (`photoIds`: the analysed photos, or the saved meal's photo at logging time; `photoId` is always the first; an
   older record has only `photoId`). Every way of logging a saved meal (log page, food search, pins, suggestions,
   "Wie gestern", paste, assistant, AI review) goes through `logItems`, which writes the meal's photo of that moment
-  into the group's own list (an empty list when the meal has none); a group that becomes a saved meal's (its pin,
+  into the group's own list (an empty list when the meal has none; the log page writes the photo picked or removed
+  there instead); a group that becomes a saved meal's (its pin,
   "Als Meal speichern") keeps its photos as its own the same way. A later photo change, photo removal or deletion of
   the saved meal never reaches a logged group. Which photos a logged group shows is one rule, `groupPicture`
   (`packages/shared/src/diary.ts`), read by the row, the group editor, its save, the day image and `logItems`:
@@ -134,7 +135,8 @@ meal, except through its save item.
   "Änderungen übernehmen"; no name field).
 - Head: one ⋯ (`HeadMenu`) [Wiederherstellen, Analysieren or Neu analysieren, save, Anpinnen, separator, "Eintrag
   löschen"], the
-  order of the package page; no meal picker (the group stays in its diary meal; moving is the diary's drag). The
+  order of the package page plus the analysis item. Left of it `HeaderMealPicker` shows the diary meal the group is
+  in; a pick moves the whole group at once ([`diary-meals.md`](diary-meals.md)). The
   pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
   save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
   one proportion within 1 % or 0.5 g, so a half portion is still that meal; and no photo was added), `IconSaved` „„<Name>“ aktualisieren“
@@ -178,7 +180,8 @@ meal, except through its save item.
   deleting, discarding, leaving, an analysis and a fifth photo close the toast. The saved meal keeps its photo. Saving a group of a saved meal that has no list of its own writes what it
   shows as its own. "Als Meal speichern" gives a new meal the first photo the group shows.
   Saving waits for photos still on their way into the draft ([`meals-and-foods.md`](meals-and-foods.md)).
-- The analysis is always the first item of the ⋯ (`test/group-analyse.test.tsx`): a group with photos (its own or one standing in: what the page shows is what is sent) has "Neu
+- Every group can be analysed from the ⋯, first item unless "Wiederherstellen" stands before it
+  (`test/group-analyse.test.tsx`): a group with photos (its own or one standing in: what the page shows is what is sent) has "Neu
   analysieren" with all of them (dialog with an optional hint, one more Claude call, online only); a group without
   photos has "Analysieren", which opens `PhotoCaptureSheet` (its footer "Analysieren (N Fotos)") and analyses the
   photos it took (they join the draft as added photos). The budget goes through `aiGate`; a timeout is said once

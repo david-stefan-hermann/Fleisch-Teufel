@@ -35,8 +35,8 @@ in all six looks. The week strip gives it the `weekday`; in the calendar it lies
 
 ### A time of day
 
-`TimeField` (same file); `step` in seconds; `onFocus`/`onBlur` for a page that saves the time only when the field
-is left; a time behind a text (the time above a diary meal) `TimeTrigger` (same file: the native field over the
+`TimeField` (`components/DateField.tsx`); `step` in seconds; `onFocus`/`onBlur` for a page that saves the time only when the field
+is left; a time behind a text (the time above a diary meal) `TimeTrigger` (`components/DateField.tsx`: the native field over the
 text, `onCommit` only when the field is left with another time, `onUnchanged` when a tap opened it and it was left
 on the same time: the night question)
 
@@ -278,7 +278,7 @@ names
 
 ### Stepping a period back and forth
 
-`PeriodNav` (same file: the period in the middle, 40 px arrows with 44 px areas; the arrow at the end is
+`PeriodNav` (`components/RangeSwitch.tsx`: the period in the middle, 40 px arrows with 44 px areas; the arrow at the end is
 `aria-disabled`, it keeps the focus)
 
 **Never:** hand-placed arrow buttons
