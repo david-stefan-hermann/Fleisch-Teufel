@@ -479,10 +479,17 @@ for (const edge of ['left', 'right'] as const)
       await iosSwipe(page, from, line(from, edge === 'left' ? 20 : -20, -120, 12));
       const lifted = await top();
       expect(lifted).toBeGreaterThan(90);
-      // It glides on after the flick and comes to rest; a rested finger leaves it where it is.
-      await page.waitForTimeout(1500);
+      // It glides on after the flick and comes to rest; a rested finger leaves it where it is. The glide goes by frames, and
+      // under load WebKit draws none for seconds: the test waits for its frames, not for a time.
+      await expect.poll(top, { timeout: 30_000 }).toBeGreaterThan(lifted);
+      await page.evaluate(async () => {
+        const box = document.querySelector('[data-page-shell]') ?? document.scrollingElement!;
+        for (let still = 0, last = -1; still < 10; last = box.scrollTop) {
+          await new Promise(requestAnimationFrame);
+          still = box.scrollTop === last ? still + 1 : 0;
+        }
+      });
       const glided = await top();
-      expect(glided).toBeGreaterThan(lifted);
       await iosSwipe(page, from, [
         ...line(from, 0, 60),
         ...Array.from({ length: 10 }, () => [from[0], from[1] + 60] as const),
