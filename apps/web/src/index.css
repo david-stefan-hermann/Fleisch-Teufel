@@ -426,6 +426,10 @@
 [data-sonner-toaster] [data-sonner-toast]:not([data-visible='false']) {
   pointer-events: auto;
 }
+/* A toast that leaves slides down over the tab bar or the footer while it fades: the tap there is meant for the button. */
+[data-sonner-toaster] [data-sonner-toast][data-removed='true'] {
+  pointer-events: none;
+}
 
 /* Native search clear button in the neutral ink instead of the platform blue. */
 input[type='search']::-webkit-search-cancel-button {
