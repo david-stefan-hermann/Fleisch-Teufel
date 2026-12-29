@@ -1,8 +1,9 @@
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EntryComposer, type EntryComposerHandle, type EntryComposerProps } from '@/components/EntryComposer';
 import { IconLibrary } from '@/components/icons';
+import { watchKeyboard } from '@/lib/keyboard';
 import { openMenu } from './headMenu';
 
 vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
@@ -20,6 +21,9 @@ function Host({
     <>
       <button type="button" onClick={() => ref.current?.focus()}>
         fokussieren
+      </button>
+      <button type="button" onClick={() => ref.current?.sent()}>
+        gesendet
       </button>
       <EntryComposer
         ref={ref}
@@ -149,6 +153,43 @@ describe('EntryComposer', () => {
     expect(fireEvent.mouseDown(line)).toBe(false);
     // In the field the system sets the cursor.
     expect(fireEvent.mouseDown(field())).toBe(true);
+  });
+
+  it('after a send no tap gets through at the place of the arrow, until the field is tapped again', () => {
+    const vv = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0 });
+    vi.stubGlobal('visualViewport', vv);
+    const unwatch = watchKeyboard();
+    const onSubmit = vi.fn();
+    render(<Host start="Milch" onSubmit={onSubmit} />);
+    const arrow = screen.getByRole('button', { name: 'Eintrag anlegen' });
+    const at = { clientX: 354, clientY: 302 };
+    const tapArrow = () => {
+      const lift = createEvent.pointerUp(arrow);
+      Object.defineProperties(lift, { clientX: { value: at.clientX }, clientY: { value: at.clientY } });
+      fireEvent(arrow, lift);
+      fireEvent.click(arrow, at);
+    };
+    const openKeyboard = () => {
+      act(() => field().focus());
+      act(() => {
+        vv.height = window.innerHeight - 300;
+        vv.dispatchEvent(new Event('resize'));
+      });
+    };
+    openKeyboard();
+    tapArrow();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'gesendet' }));
+    expect(document.activeElement).not.toBe(field());
+    // The second tap of a double tap.
+    tapArrow();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    // The next entry, typed and sent at once: the arrow stands there again.
+    openKeyboard();
+    tapArrow();
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    unwatch();
+    vi.unstubAllGlobals();
   });
 
   it('focus() puts the cursor behind the text', () => {
