@@ -38,7 +38,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `2026-12-koepfe-ein-menue.md`, H7): on the food page and "Meal eintragen" a pick goes into the URL
   (`useMealPickInUrl`, `replace`) and changes where this log lands; on `/entry` and `/quick-add` it moves the entry
   on "Änderungen übernehmen" (`updateFoodEntry` / `saveQuickEntry` with a `MealRef`: `prepareMealTarget` before the
-  transaction, `placeMovedEntry` inside; a new meal's name goes in the `MealRef`). On the diary group page the picker
+  transaction, `placeMovedEntry` inside; a new meal's name goes in the `MealRef`), and the toast „„…“ geändert“ takes values and
+  move back together. On the diary group page the picker
   shows the meal the group is in and a pick moves the whole group at once (see [`diary-meals.md`](diary-meals.md)).
   No picker with `into`, none on the package page (trainings are in no diary meal) and none on `/entry` or
   `/quick-add` of a part of a group (a group moves only as a whole: by dragging its row or on its page).

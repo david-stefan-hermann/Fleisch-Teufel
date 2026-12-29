@@ -18,6 +18,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { FooterRow, SwitchRow, TextLink } from '@/components/tappable';
 import { CardActions } from '@/components/CardActions';
 import { useDb } from '@/app/session';
@@ -29,6 +30,7 @@ import { NumberField } from '@/components/NumberField';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
+import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { upsertRecord } from '@/db/write';
 import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data';
@@ -127,14 +129,17 @@ function GoalsForm({
 
   const { busy: saving, run } = useSubmitting();
   async function save() {
-    await saveSettings(db, { macroPlan: plan });
-    await upsertRecord(db, 'goals', dayId.goal(today), () => ({
-      id: dayId.goal(today),
-      validFrom: today,
-      days: weekDays,
-      micros,
-    }));
-    notify.success('Ziele gespeichert, gelten ab heute');
+    const change = await changing(db, [db.settings, db.goals], async () => {
+      await saveSettings(db, { macroPlan: plan });
+      await upsertRecord(db, 'goals', dayId.goal(today), () => ({
+        id: dayId.goal(today),
+        validFrom: today,
+        days: weekDays,
+        micros,
+      }));
+    });
+    if (current) notifyChanged(db, 'Ziele', change, { message: 'Ziele geändert, gelten ab heute' });
+    else notify.success('Ziele gespeichert, gelten ab heute');
   }
 
   return (

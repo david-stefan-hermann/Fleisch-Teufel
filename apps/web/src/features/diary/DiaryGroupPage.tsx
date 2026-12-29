@@ -12,6 +12,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -216,12 +217,12 @@ function DiaryGroupForm({
 
   async function saveNow(): Promise<boolean> {
     photoUndo.dismiss();
-    const ok = await saveGroupDraft(db, draft);
-    if (!ok) {
+    const change = await saveGroupDraft(db, draft);
+    if (!change) {
       notify.error('Den Eintrag gibt es nicht mehr');
       return false;
     }
-    notify.success('Änderungen übernommen');
+    notifyChanged(db, `„${name}“`, change);
     return true;
   }
   const save = useAfterPhoto(photos.draftKey, saveNow, false);

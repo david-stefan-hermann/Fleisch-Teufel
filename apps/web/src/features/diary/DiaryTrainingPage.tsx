@@ -11,6 +11,7 @@ import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-ro
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { DashedAddButton } from '@/components/tappable';
@@ -226,12 +227,12 @@ function DiaryTrainingForm({
 
   async function saveNow(): Promise<boolean> {
     photoUndo.dismiss();
-    const ok = await saveTrainingGroupDraft(db, draft);
-    if (!ok) {
+    const change = await saveTrainingGroupDraft(db, draft);
+    if (!change) {
       notify.error('Den Eintrag gibt es nicht mehr');
       return false;
     }
-    notify.success('Änderungen übernommen');
+    notifyChanged(db, `„${name}“`, change);
     return true;
   }
   const save = useAfterPhoto(photos.draftKey, saveNow, false);
