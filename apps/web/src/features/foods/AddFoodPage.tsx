@@ -31,9 +31,8 @@ import { foodItem } from '@/db/clipboard';
 import { currentMeals } from '@/db/currentFood';
 import type { UserDb } from '@/db/dexie';
 import { applyLogTarget, mealIdOf } from '@/db/diaryMeals';
-import { addItemToMeal, logFoodEntry, logItems } from '@/db/entries';
-import { addItemsToGroupDraft, addItemToGroupDraft } from '@/db/groupDraft';
-import { addItemsToMealDraft, mealItem, startNewMeal } from '@/db/mealDraft';
+import { logFoodEntry, logItems } from '@/db/entries';
+import { mealItem, startNewMeal } from '@/db/mealDraft';
 import { pinFetches, pinKey, type PinIndex } from '@/db/pins';
 import { saveRecord } from '@/db/write';
 import {
@@ -70,7 +69,8 @@ import { compareByName, fmt0, fmtIngredients, NO_VALUE } from '@/lib/format';
 import { parseFoodInto, parseShoppingInto, type FoodInto } from '@/lib/into';
 import { prepareFlowTarget, useMealPickInUrl } from '@/lib/logFlow';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { aiItemOf } from '@/features/meals/MealLogView';
+import { addItemsToTarget, targetGoneText } from '@/features/meals/addToTarget';
+import { aiItemOf } from '@/features/meals/MealAddView';
 import { useLeaveShoppingList } from '@/features/shopping/useShoppingList';
 import { useShoppingPick, type ShoppingPick } from '@/features/shopping/useShoppingPick';
 import { SearchField } from '@/components/SearchField';
@@ -143,7 +143,7 @@ export function AddFoodPage() {
   const swipe = useRowSwipe(pinIndex);
   const atShow = usePinSnapshot(pinIndex, `${tab}|${filter ?? ''}|${q}`);
   // A saved meal goes into a meal, an AI review or a diary group as its ingredients; only not into itself.
-  const ownMealId = into?.kind === 'meal' ? into.mealId : null;
+  const ownMealId = into?.kind === 'meal' || into?.kind === 'log' ? into.mealId : null;
   // Waits for the history (previously logged foods rank first from the first result on) and the pins.
   const local = useLiveQuery(
     async () =>
@@ -313,14 +313,7 @@ export function AddFoodPage() {
         resetScroll: false,
       });
   }
-  const targetGone = () =>
-    notify.error(
-      into?.kind === 'group'
-        ? 'Den Eintrag gibt es nicht mehr'
-        : into?.kind === 'ai'
-          ? 'Die Analyse gibt es nicht mehr'
-          : 'Das Meal gibt es nicht mehr',
-    );
+  const targetGone = () => notify.error(targetGoneText(into));
 
   /** "+" on a recent food: logs the last amount again, with undo like every diary action. */
   async function quickRelog(r: RecentFood) {
@@ -358,11 +351,9 @@ export function AddFoodPage() {
     const item = foodItem(full, rowFoodAmount(full, history?.usage, userPortions.get(full.id)));
     if (into) {
       const ok =
-        into.kind === 'meal'
-          ? await addItemToMeal(db, into.mealId, item)
-          : into.kind === 'group'
-            ? await addItemToGroupDraft(db, into.groupId, date, item)
-            : await addFoodToDraft(db, into.localId, full, item.grams ?? 100, itemUnit(item));
+        into.kind === 'ai'
+          ? await addFoodToDraft(db, into.localId, full, item.grams ?? 100, itemUnit(item))
+          : await addItemsToTarget(db, into, [item], date);
       if (!ok) return targetGone();
       await rememberFood(db, full);
       notify.success(`„${full.name}“ hinzugefügt`);
@@ -384,15 +375,13 @@ export function AddFoodPage() {
   async function quickLogMeal(saved: Meal) {
     if (into) {
       const ok =
-        into.kind === 'meal'
-          ? await addItemsToMealDraft(db, into.mealId, saved.items)
-          : into.kind === 'group'
-            ? await addItemsToGroupDraft(db, into.groupId, date, saved.items)
-            : await addFoodsToDraft(
-                db,
-                into.localId,
-                await Promise.all(saved.items.map((i) => aiItemOf(db, i))),
-              );
+        into.kind === 'ai'
+          ? await addFoodsToDraft(
+              db,
+              into.localId,
+              await Promise.all(saved.items.map((i) => aiItemOf(db, i))),
+            )
+          : await addItemsToTarget(db, into, saved.items, date);
       if (!ok) return targetGone();
       notify.success(`„${saved.name}“: ${fmtIngredients(saved.items.length)} hinzugefügt`);
       return;
@@ -636,8 +625,7 @@ const itemUnit = (i: MealItem): Portion | null =>
  */
 async function addRecentToTarget(db: UserDb, into: FoodInto, r: RecentFood, date: string): Promise<boolean> {
   const item = mealItem(r.last);
-  if (into.kind === 'meal') return addItemToMeal(db, into.mealId, item);
-  if (into.kind === 'group') return addItemToGroupDraft(db, into.groupId, date, item);
+  if (into.kind !== 'ai') return addItemsToTarget(db, into, [item], date);
   const food = await getFood(db, r.foodId);
   if (food) await addFoodToDraft(db, into.localId, food, item.grams ?? 100, itemUnit(item));
   return true;

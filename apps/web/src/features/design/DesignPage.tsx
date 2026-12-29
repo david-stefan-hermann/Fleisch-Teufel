@@ -743,7 +743,16 @@ export function DesignPage() {
     notify.undo(`„${r}“ entfernt`, () => setRows(before));
   };
   const [dialog, setDialog] = useState<
-    'form' | 'confirm' | 'record' | 'name' | 'nameRefused' | 'reanalyze' | 'discard' | 'discardInvalid' | null
+    | 'form'
+    | 'confirm'
+    | 'record'
+    | 'name'
+    | 'nameRefused'
+    | 'reanalyze'
+    | 'discard'
+    | 'discardInvalid'
+    | 'discardLog'
+    | null
   >(null);
   const [redoHint, setRedoHint] = useState('');
   const [compact, setCompact] = useState<number | null>(12.5);
@@ -3349,7 +3358,7 @@ export function DesignPage() {
           </Button>
         </Piece>
         <Piece
-          name="DiscardDialog canSave"
+          name="DiscardDialog canSave logging"
           use="ungespeicherte Änderungen beim Verlassen; mit einem abgelehnten Wert ohne Speichern"
         >
           <div className="flex flex-wrap gap-2">
@@ -3358,6 +3367,9 @@ export function DesignPage() {
             </Button>
             <Button variant="outline" onClick={() => setDialog('discardInvalid')}>
               Mit Fehler verlassen
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('discardLog')}>
+              Eintragen verlassen
             </Button>
           </div>
         </Piece>
@@ -3554,6 +3566,14 @@ export function DesignPage() {
         open={dialog === 'discardInvalid'}
         name="Bowl"
         canSave={false}
+        onKeepEditing={() => setDialog(null)}
+        onDiscard={() => setDialog(null)}
+        onSave={() => setDialog(null)}
+      />
+      <DiscardDialog
+        open={dialog === 'discardLog'}
+        name="Bowl"
+        logging
         onKeepEditing={() => setDialog(null)}
         onDiscard={() => setDialog(null)}
         onSave={() => setDialog(null)}

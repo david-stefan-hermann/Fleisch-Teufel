@@ -11,16 +11,20 @@ export function useDraftLeave({
   isNew,
   into,
   searches,
+  stays,
   clear,
   save,
   onLeave,
 }: {
   dirty: boolean;
+  /** Nothing keeps the draft but its changes (a new thing, an entry being logged): untouched, it goes with the page. */
   isNew: boolean;
   /** The editor as the target of its search (`into` in the URL). */
   into?: string;
   /** Whether a path belongs to that search (a function outside the component). */
   searches?: (pathname: string) => boolean;
+  /** Whether a navigation only changes the URL of this page (a function outside the component). */
+  stays?: (next: LeaveTarget) => boolean;
   /** Drops the draft (from `useCallback`: the blocker is registered again when it changes). */
   clear: () => Promise<void>;
   /** Saves; false when that was not possible, then the page stays. */
@@ -32,11 +36,11 @@ export function useDraftLeave({
     (next: LeaveTarget) => {
       const toSearch =
         into !== undefined && !!searches?.(next.pathname) && (next.search as { into?: string }).into === into;
-      if (toSearch) return false;
+      if (toSearch || stays?.(next)) return false;
       if (isNew && !dirty) void clear();
       return dirty;
     },
-    [dirty, into, searches, isNew, clear],
+    [dirty, into, searches, stays, isNew, clear],
   );
   const { blocker, leave } = useLeaveBlocker(asks);
   return {

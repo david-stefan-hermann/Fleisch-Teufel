@@ -27,25 +27,38 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   a record without a name (`test/name-title-twin.test.tsx`).
 - "Neues Meal" on `/meals` (`startNewMeal`): a draft with `isNew`, no record until "Speichern" with an ingredient
   (the name is asked then); left without input it is dropped.
-- `/meals/$mealId` with `date` and `meal` logs (`MealLogView`, the photo on top as `SavedPicture size="hero"`): a swipe
-  (the X behind the row, `leftKind="leaveOut"`) or the X at its end leaves an ingredient out of this entry only
-  (`useRemoveWithUndo`, toast „„…“ entfernt“ with undo), the last one too: the list is then empty, the cards
-  "Nährwerte" and "Menge" go and the footer "Eintragen" (with `into`: "Hinzufügen") is disabled until
-  "Rückgängig" brings one back; a right swipe copies the ingredient at the amount the view would log and pins its
-  food. While an ingredient is left out, the page ⋯ holds "Wiederherstellen" (`IconRestore`, also on an emptied
-  list; the card head of "Zutaten" stays empty): it brings every left out ingredient back at its place, the total amount stays, the removal
-  toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig"; no footnote names what is left out. On top `UsageMeta` ("N× eingetragen", "Zuletzt …": `mealLogStats`, the
-  loggings of the meal within `SUGGESTION_DAYS`), the toast of logging is „„<Name>“ eingetragen“ with undo (`notifyLogged`). A change of the meal on
-  another device is taken over while nothing was changed here; after a change `ConflictBanner logging` asks and the
-  view keeps the ingredients the choices were made on until "Neu laden" or "Meine Änderungen behalten" (left out
-  ones by position). Its head is [`HeaderMealPicker`] [⋯ Wiederherstellen while one is left out, "Bearbeiten",
-  "Anpinnen"], no save item: the meal is saved, "Bearbeiten" changes it (the
-  twin of "Training eintragen", which has no picker, `test/log-views-twin.test.tsx`). It logs into the diary meal of
-  its URL (`date`, `meal`, `dm`), carried on from the food search; a pick in its head changes that meal in the URL
-  (`useMealPickInUrl`); no "Mahlzeit" field. With `into` neither picker nor "Bearbeiten", only "Anpinnen". The card "Menge" holds only `TotalAmount`. The footer reads exactly
-  "Eintragen" (no kcal, no meal name; the sum stands in "Nährwerte"), with `into` exactly "Hinzufügen"; a meal of
-  0 kcal that has parts stays loggable (`test/log-target-twin.test.tsx`). Without `date`/`meal` the page edits (`MealEditor`, its
-  photo card `DraftPhoto`, the same as the training editor's). The editor's head is a ⋯ [Anpinnen, separator, "Meal löschen"] for a
+- `/meals/$mealId` is one editor in two modes (`MealPage.tsx`). Both show the same parts (`MealParts`: the photo card
+  `DraftPhoto`, the ingredient cards, "Zutat hinzufügen", one card with the total amount and "Summe") under a
+  `NameTitle`: with `date` and `meal` "Eintragen" (`MealLogEditor`), without them "Meal bearbeiten" (`MealEditor`).
+- "Eintragen" logs unchanged what the meal is. What is changed there (name, photo, an ingredient, an amount) goes into the
+  logged group only: the saved meal, its record and the draft of its editor are never written and no new meal is
+  made. The group keeps `mealId`, so it counts for "N× eingetragen" and offers „„<Meal>“ aktualisieren“; a changed
+  name is its `groupName`, a picked photo its own (stored in one transaction with the entries), a removed one leaves
+  it without (`logMealDraft` in `db/mealLogDraft.ts`, `test/meal-log-draft.test.ts`).
+- The portion (`TotalAmount`: "Gegessen gesamt", for a recipe "Gegessen (gekocht)") is no change. The cards show and take
+  the amounts eaten, which are the amounts logged; the draft keeps those of the whole meal and `factor`
+  (`portioned`, `unportioned`).
+- Its draft belongs to one visit of the page (`hooks/useLogVisit.ts`, `lib/logVisit.ts`): it survives the way through the
+  search (`into=log:<id>:<visit>`), a pick of the diary meal and a reload, and opening the meal again starts from its
+  record. Leaving with a change asks (`DiscardDialog logging`: "Eintragen", "Verwerfen"), also on the way to
+  "Bearbeiten"; after a look or another portion alone nothing is asked and the draft goes
+  (`test/meal-log-editor.test.tsx`).
+- While an ingredient of the meal is missing, the page ⋯ holds "Wiederherstellen" (`IconRestore`, also on an emptied
+  list): it brings every missing one back at its place, the total amount and added ingredients stay, the removal
+  toasts close and „Zutaten wiederhergestellt“ offers "Rückgängig". On top `UsageMeta` ("N× eingetragen", "Zuletzt
+  …": `mealLogStats`, the loggings of the meal within `SUGGESTION_DAYS`); the toast of logging is „„<Name>“
+  eingetragen“ with undo (`notifyLogged`). A change of the meal on another device is taken over while nothing was
+  changed here; after a change or another portion `ConflictBanner logging` asks.
+- Its head is [`HeaderMealPicker`] [⋯ "Wiederherstellen", "Bearbeiten", "Anpinnen"]. It logs into the diary meal of its
+  URL (`date`, `meal`, `dm`), carried on from the food search; a pick in its head changes that meal in the URL
+  (`useMealPickInUrl`). No recipe card, no "Als Lebensmittel speichern", no "Meal löschen": they belong to the saved
+  meal. The footer reads exactly "Eintragen", disabled without an ingredient; a meal of 0 kcal that has parts stays
+  loggable (`test/log-target-twin.test.tsx`).
+- With `into` (a meal as ingredients of another meal, an analysis or a logged group) the page is `MealAddView`: rows that
+  can be left out by a swipe or the X, "Menge" and "Hinzufügen", neither picker nor "Bearbeiten"
+  (`test/meal-add-view.test.tsx`).
+- The "+" of a list row logs the meal at 1× at once.
+- The head of "Meal bearbeiten" is a ⋯ [Anpinnen, separator, "Meal löschen"] for a
   stored meal and empty for a new one, as the training and own food editors (`test/editor-heads-twin.test.tsx`): the pin acts at
   once with the toast of every pin (a record of `pins`, never the draft), so "Verwerfen" keeps it. A saved meal's picture in lists is
   `SavedPicture kind="meal"` (named "Meal").
@@ -84,8 +97,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   ingredient is back. "Speichern", "Als Lebensmittel speichern" and the save of `DiscardDialog` are disabled meanwhile
   (`saveMealDraft` throws for an empty draft, the page never calls it then); "Verwerfen" drops the draft as always. A
   draft stored with no ingredient opens the same way.
-- Ingredients show `NutrientsDisclosure` ("Nährwerte", collapsed). "Meal eintragen" opens one ingredient row at a
-  time.
+- Ingredients show `NutrientsDisclosure` ("Nährwerte", collapsed).
 - Naming in the UI: "Meals" and "Trainings", never "Gespeicherte Meals" / "Gespeicherte Trainings".
 
 ## Recipe mode
@@ -94,7 +106,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - The meal editor has the field under "Rezept" and at the foot of that card the worded button "Als Lebensmittel
   speichern" (`CardActions`, outline; disabled without an ingredient; `saveMealAsFood`: an own food per 100 g cooked,
   with the portion "Ganzes Rezept").
-- `MealLogView` takes "Gegessen (gekocht)" in grams when the weight is known.
+- Logging takes "Gegessen (gekocht)" in grams when the weight is known.
 
 ## Own food editor
 

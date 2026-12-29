@@ -59,11 +59,12 @@ laden" / "N ältere", `listRef` the `ul` for a page that measures its rows, `dat
 
 In an editor the red trash (in the editor's draft through `useRemoveWithUndo`, `hooks/useRemoveWithUndo.ts`):
 `Button variant="ghost" size="icon-lg"` with `IconDelete className="size-5 text-destructive"` (`IngredientCard`,
-`TrainingRow removeKind="delete"`, the portions of the custom food editor). Left out of this logging only: the grey
-X `IconRemove` ("„…“ weglassen"; `MealLogView`, `TrainingRow removeKind="leaveOut"`, also through
+`TrainingRow removeKind="delete"`, the portions of the custom food editor), also on "Meal eintragen", the meal editor for
+one entry. A row left out of this logging only: the grey
+X `IconRemove` ("„…“ weglassen"; `MealAddView`, `TrainingRow removeKind="leaveOut"`, also through
 `useRemoveWithUndo`); while a part is removed, the page ⋯ holds the item `restore` "Wiederherstellen"
 (`IconRestore`, `useRemoveWithUndo().restore`, the card head stays empty): on "Meal eintragen" and "Training
-eintragen" every left out part, on the diary group page and the package page every logged part removed in the open
+eintragen" every missing part of the saved thing, on the diary group page and the package page every logged part removed in the open
 draft since the last "Änderungen übernehmen" (not after an analysis replaced the ingredients; `restoreInto`), each
 back at its place, the total amount and changed values stay, one undo toast „Zutaten wiederhergestellt“ /
 „Aktivitäten wiederhergestellt“ (`test/log-views-twin.test.tsx`, `test/group-pages-pins.test.tsx`). Both in

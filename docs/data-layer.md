@@ -45,6 +45,9 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `useEditorDraft`, `useDraftForm` and `useDraftLeave` (`hooks/`). The names of the keys in `kv` never change (drafts lie
   on devices); an older shape is read by the kind's `normalize`. A second kind of draft over the same record takes a
   store with a name of its own (`test/editor-draft-twin.test.tsx`).
+- What is changed while logging a saved meal is such a second kind (`mealLogDraft.ts`), kept per visit of the page:
+  `visitSlot(id, visit)`. Nothing leads back to the draft of an ended visit; `pruneVisitDrafts` removes it a day
+  later. It is never counted as unsaved work of the device (`db/localOnly.ts`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
   `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a

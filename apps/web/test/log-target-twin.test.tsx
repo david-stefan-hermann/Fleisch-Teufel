@@ -14,7 +14,8 @@ import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
 import { settledMenu } from './headMenu';
-import { MealLogView } from '@/features/meals/MealLogView';
+import { MealAddView } from '@/features/meals/MealAddView';
+import { MealLogEditor } from '@/features/meals/MealLogEditor';
 
 /**
  * Twins of logging (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, F, F1 to F5; owner: "the same
@@ -265,8 +266,10 @@ const pages = {
     route.search = { date: DAY, meal: 1, dm: day.lunch, ...search };
     return render(<FoodLogPage />);
   },
-  mealLog: async (into: Parameters<typeof MealLogView>[0]['into'] = null, id = ids.meal) =>
-    render(<MealLogView meal={await meal(id)} date={DAY} mealIndex={1} dm={day.lunch} into={into} />),
+  mealLog: async (id = ids.meal) =>
+    render(<MealLogEditor meal={await meal(id)} date={DAY} mealIndex={1} dm={day.lunch} />),
+  mealInto: async (into: Parameters<typeof MealAddView>[0]['into']) =>
+    render(<MealAddView meal={await meal(ids.meal)} date={DAY} mealIndex={1} dm={day.lunch} into={into} />),
   trainingLog: async () =>
     render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(ids.training))!} date={DAY} />),
   sport: (search: Record<string, unknown> = {}) => {
@@ -357,7 +360,7 @@ describe('the target diary meal is chosen at the right end of the head, before t
     await screen.findByText('Proteinriegel', {}, LIVE);
     expect(picker()).toBeNull();
     cleanup();
-    await pages.mealLog({ kind: 'ai', localId: ids.localId });
+    await pages.mealInto({ kind: 'ai', localId: ids.localId });
     await screen.findByText('Zutaten');
     expect(picker()).toBeNull();
   });
@@ -573,7 +576,7 @@ describe('footer words: "Eintragen" for every log, "Hinzufügen" for every `into
     const labels: Record<string, string[]> = {};
     for (const [name, open, ready] of [
       ['food page', () => pages.food(), 'Proteinriegel'],
-      ['Meal eintragen', () => pages.mealLog(), 'Zutaten'],
+      ['Meal eintragen', () => pages.mealLog(), 'Zutat hinzufügen'],
       ['Training eintragen', pages.trainingLog, 'Aktivitäten'],
       ['sport page', () => pages.sport(), 'Laufen / Joggen'],
       ['AI review', pages.review, 'Summe'],
@@ -600,9 +603,9 @@ describe('footer words: "Eintragen" for every log, "Hinzufügen" for every `into
       ['food page into meal', () => pages.food({ into: `meal:${ids.meal}` }), 'Proteinriegel'],
       ['food page into group', () => pages.food({ into: `group:${uuidv7()}` }), 'Proteinriegel'],
       ['food page into analysis', () => pages.food({ into: `ai:${ids.localId}` }), 'Proteinriegel'],
-      ['meal into meal', () => pages.mealLog({ kind: 'meal', mealId: ids.zeroMeal }), 'Zutaten'],
-      ['meal into group', () => pages.mealLog({ kind: 'group', groupId: uuidv7() }), 'Zutaten'],
-      ['meal into analysis', () => pages.mealLog({ kind: 'ai', localId: ids.localId }), 'Zutaten'],
+      ['meal into meal', () => pages.mealInto({ kind: 'meal', mealId: ids.zeroMeal }), 'Zutaten'],
+      ['meal into group', () => pages.mealInto({ kind: 'group', groupId: uuidv7() }), 'Zutaten'],
+      ['meal into analysis', () => pages.mealInto({ kind: 'ai', localId: ids.localId }), 'Zutaten'],
       ['sport into training', () => pages.sport({ into: `training:${ids.training}` }), 'Laufen / Joggen'],
       ['sport into package', () => pages.sport({ into: `tgroup:${uuidv7()}` }), 'Laufen / Joggen'],
     ] as const) {
@@ -616,10 +619,10 @@ describe('footer words: "Eintragen" for every log, "Hinzufügen" for every `into
   });
 
   it('an emptied "Meal eintragen" keeps "Eintragen", disabled; a meal of 0 kcal with parts stays loggable', async () => {
-    await pages.mealLog(null, ids.zeroMeal);
-    await screen.findByText('Zutaten');
+    await pages.mealLog(ids.zeroMeal);
+    await screen.findByText('Zutat hinzufügen');
     expect(footer()).toEqual([{ text: 'Eintragen', disabled: false }]);
-    fireEvent.click(screen.getByRole('button', { name: '„Wasser“ weglassen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wasser entfernen' }));
     await waitFor(() => expect(footer()).toEqual([{ text: 'Eintragen', disabled: true }]));
   });
 });

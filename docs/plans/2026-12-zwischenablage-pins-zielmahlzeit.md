@@ -67,7 +67,8 @@ New: `RowTitle` (B, C) and `IconRestore` (E), both approved by the owner on 2026
 - A meal with 0 kcal that has parts stays loggable (`MealLogView` disables only on `empty`, `MealLogView.tsx:126`).
 - The footer button of "Meal eintragen" and "Training eintragen" reads exactly "Eintragen" (F4): no kcal number, no
   target, written identically on both, also while disabled.
-- "Meal eintragen" and "Training eintragen" get no add button; the pencil leads to the editor.
+- "Training eintragen" gets no add button; the pencil leads to the editor. (Lifted for "Meal eintragen", which is the
+  meal editor in a second mode: `docs/features/meals-and-foods.md`.)
 - "Meal eintragen" has no diary meal picker (F).
 
 They go into `docs/features/meals-and-foods.md` and `trainings.md` in block 5, each with a vitest in the log views

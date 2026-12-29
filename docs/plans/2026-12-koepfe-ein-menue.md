@@ -379,7 +379,8 @@ conditions on photos and `aiAnalysisId`. The pre-log pages are two components (`
   analysis being checked; open question H3-c).
 - What stays separate: the AI review (an unlogged analysis with candidates, learning and the queue item) and "Meal
   eintragen" (logs a saved meal without changing it, leaves out for this log only). They follow the family's parts:
-  the review gets the dish name as its title (H4), ⋯ (H1); "Meal eintragen" keeps its leave out model.
+  the review gets the dish name as its title (H4), ⋯ (H1); "Meal eintragen" keeps its leave out model
+  (lifted: it is the meal editor in a second mode, `docs/features/meals-and-foods.md`).
 
 **Open questions.**
 
@@ -433,7 +434,8 @@ Twin: the same menu items for a meal group and an AI group (`head-menu-twin`).
   names it. "Speichern" without a name opens the same dialog first and saves on its confirm (the model: the save
   dialogs, which ask the name at saving). A pasted copy keeps its name (A2). The own food's errors for the name move
   into the dialog (under its field).
-- Not a target: "Meal eintragen" and "Training eintragen" (renaming the saved thing is "Bearbeiten"), the food page
+- Not a target: "Training eintragen" (renaming the saved thing is "Bearbeiten"; on "Meal eintragen" a tap names this
+  entry), the food page
   of a database food, the diary card titles.
 
 **Open questions.**
