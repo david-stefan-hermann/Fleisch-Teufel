@@ -97,8 +97,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   and there is no picker, on the pages behind it neither (no diary meal involved). Reached from the camera page (pushed; back returns to the
   camera); `test/log-target-twin.test.tsx`, `e2e/log-target.spec.ts`.
 - With `into` a row of other ways to add stands under the head, above the results, as under the camera of `/photo`
-  (equal columns, outline, `lg`, labelled): "Barcode scannen" (`/scan`, pushed, keeps `into`). None without a target
-  or for a shopping list (`test/add-scan-button.test.tsx`).
+  (equal columns, one below the other where the words do not fit; outline, `lg`, labelled): "Barcode scannen" (`/scan`, pushed, keeps `into`), then "Foto aufnehmen" (a sheet over the
+  page, [`ai-analysis.md`](ai-analysis.md#ingredients-from-a-photo)): disabled offline, missing while the AI is off on
+  the server and for "Selbst suchen" of a review row (that search replaces one food, a photo only adds). None without a
+  target or for a shopping list (`test/add-scan-button.test.tsx`, `test/add-photo-button.test.tsx`).
 - For a shopping list (`into=shopping:<id>`, only on `/add`) the title is "Eintrag hinzufügen": a tap puts the name on the
   list; no picker, no amounts, no "+", no swipe, no Meals, no way to another page ([`shopping.md`](shopping.md)).
 - Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in

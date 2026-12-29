@@ -51,6 +51,7 @@ import {
 import { mealIdOf, readDay, type MealPick } from '@/db/diaryMeals';
 import { loadPhoto } from '@/db/photos';
 import { groupPin } from '@/db/pins';
+import { analysisError } from '@/features/ai/analysisError';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
@@ -61,7 +62,7 @@ import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
+import { endpoints } from '@/lib/api';
 import { fmtGrams, fmtKcal } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
@@ -373,13 +374,7 @@ function DiaryGroupForm({
       for (const food of next.foods) if (!food.estimated) await rememberFood(db, food);
       notify.success('Analyse fertig');
     } catch (e) {
-      notify.error(
-        e instanceof OfflineError
-          ? `Offline. ${word} geht nur mit Verbindung`
-          : e instanceof TimeoutError
-            ? 'Die Analyse hat zu lange gedauert'
-            : errorMessage(e),
-      );
+      notify.error(analysisError(e, word));
     } finally {
       setBusy(false);
     }
