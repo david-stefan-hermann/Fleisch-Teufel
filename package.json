@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@12.10.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @ft/api --filter @ft/web dev",
