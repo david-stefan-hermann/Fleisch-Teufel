@@ -82,7 +82,7 @@ tools/bls-import  BLS-4.0-XLSX → JSON (voll für den Server, kompakt für die 
 
 ## Entwicklung
 
-Voraussetzungen: Node 22, pnpm (`corepack enable`). Kein Docker nötig, die Entwicklungsdatenbank ist ein
+Voraussetzungen: Node 22.12 oder neuer, pnpm (`corepack enable`). Kein Docker nötig, die Entwicklungsdatenbank ist ein
 eingebettetes PostgreSQL 17.
 
 ```bash
