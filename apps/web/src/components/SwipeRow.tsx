@@ -3,6 +3,7 @@ import { IconCopy, IconDelete, IconPinned, IconRemove, IconUnpin } from '@/compo
 import {
   ACTION_WIDTH,
   ARM_MS,
+  BACK_EDGE_PX,
   blend,
   COPY_AT,
   COPY_ZONE_END,
@@ -89,6 +90,9 @@ const reducedMotion = () =>
  * (`preventDefault` from the move that locks the axis on), the mouse through pointer events with capture.
  * While the finger is down nothing renders: the gesture lives in refs and one animation frame per move
  * writes transforms (and one opacity) only, so no layout runs during a drag.
+ *
+ * A finger that begins within `BACK_EDGE_PX` of the left screen edge is not the row's (iOS takes it as
+ * "back"): the row neither moves nor calls `preventDefault`; a tap there still opens (or closes) the row.
  *
  * Keyboard and screen readers get visually hidden buttons after the row („„…“ kopieren“ and the pin's
  * label); a focus on one shows the row in that action's pose, Enter or Space runs it, Escape returns it.
@@ -310,6 +314,8 @@ function createMachine(el: Nodes, a: SwipeActions, live: Live) {
   let o = 0;
   let leftOpen = false;
   let swallow = false;
+  /** The finger began at the screen edge while the left side was open: its tap closes the row. */
+  let edgeClose = false;
   let instant = false;
 
   const setSide = (side: 'idle' | 'right' | 'left') => {
@@ -541,6 +547,12 @@ function createMachine(el: Nodes, a: SwipeActions, live: Live) {
     if (e.touches.length !== 1) return; // a second finger never starts or joins a swipe
     const t = e.changedTouches[0];
     if (!t) return;
+    if (t.clientX < BACK_EDGE_PX) {
+      swallow = false; // left over from a swipe that gave no click
+      edgeClose = leftOpen;
+      return;
+    }
+    edgeClose = false;
     begin('touch', t.identifier, t.clientX, t.clientY);
   };
   const onTouchMove = (e: TouchEvent) => {
@@ -557,6 +569,7 @@ function createMachine(el: Nodes, a: SwipeActions, live: Live) {
   };
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    edgeClose = false;
     begin('mouse', e.pointerId, e.clientX, e.clientY);
   };
   const onPointerMove = (e: PointerEvent) => {
@@ -572,8 +585,9 @@ function createMachine(el: Nodes, a: SwipeActions, live: Live) {
   // A mouse swipe over a link would otherwise start the browser's native link drag.
   const onDragStart = (e: DragEvent) => e.preventDefault();
   const onClick = (e: MouseEvent) => {
-    if (!swallow) return;
-    swallow = false;
+    if (!swallow && !edgeClose) return;
+    if (edgeClose) closeLeft();
+    swallow = edgeClose = false;
     e.preventDefault();
     e.stopPropagation();
   };
