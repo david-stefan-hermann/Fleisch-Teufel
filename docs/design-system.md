@@ -134,6 +134,7 @@ the area file named above each group.
 - The day a form is for, the state of a page, marks over the content: `PageMeta`, `DayNote`
 - The title of a record page (every record page, see "A page"): `RecordTitle`
 - Numbered steps of a setup (shortcut, Android webhook): `StepList`, `InlineCode`
+- The one access of a program that sends data (steps, glucose), with its setup: `AccessSetup`
 - A record's name that is renamed by a tap on it: `NameTitle`
 - The name of a list as the title of its page head, renamed by a tap: `HeadName`
 - Changing a text in the page's `EntryComposer` (an entry, a list in the overview): `EditButton`

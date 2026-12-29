@@ -48,6 +48,7 @@ import { GroupPart, GroupRow, GroupRowBody } from '@/components/GroupRow';
 import { MealGroupIcon, NutrientSummary } from '@/features/diary/MealCard';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
+import { AccessSetup, type AccessStatus } from '@/components/AccessSetup';
 import { CopyField } from '@/components/CopyField';
 import { Field, TextAreaField, TextField } from '@/components/Field';
 import { NameDialog, NameField } from '@/components/NameDialog';
@@ -715,6 +716,48 @@ function SortPieces() {
         />
       </Piece>
     </Section>
+  );
+}
+
+/** `AccessSetup` with and without an access, over a state of its own instead of a server. */
+function AccessPieces() {
+  return (
+    <>
+      <AccessPiece
+        title="Programm mit Zugang"
+        start={{ configured: true, createdAt: NOON, lastUsedAt: NOON }}
+      />
+      <AccessPiece
+        title="Programm ohne Zugang"
+        start={{ configured: false, createdAt: null, lastUsedAt: null }}
+      />
+    </>
+  );
+}
+
+/** A fixed moment, so the pictures of the gallery stay the same. */
+const NOON = new Date(2026, 10, 3, 12).getTime();
+
+function AccessPiece({ title, start }: { title: string; start: AccessStatus }) {
+  const [status, setStatus] = useState(start);
+  return (
+    <AccessSetup
+      title={title}
+      status={status}
+      fetchStatus={async () => status}
+      createToken={async () => {
+        setStatus({ configured: true, createdAt: NOON, lastUsedAt: null });
+        return { token: 'beispiel-zugang' };
+      }}
+      deleteToken={async () => setStatus({ configured: false, createdAt: null, lastUsedAt: null })}
+      tokenFields={(token) => ({
+        secret: { label: 'Zugang', value: token },
+        address: 'https://fleisch-teufel.example/api/steps/import',
+      })}
+      replaceNote="Der bisherige Zugang hört sofort auf zu gelten; das Programm braucht den neuen."
+      deleteNote="Das Programm kann dann nichts mehr senden."
+      steps={[{ title: 'Adresse', detail: 'von oben' }, { title: 'Verbindung testen' }]}
+    />
   );
 }
 
@@ -2124,6 +2167,9 @@ export function DesignPage() {
           ]}
         />
       </Section>
+
+      <Heading>AccessSetup</Heading>
+      <AccessPieces />
 
       <Section title="Eingeklappter Assistent">
         <Piece name="AssistantTab" use="Lasche am Rand: Figur oder runder Knopf, mit wartenden Aufnahmen">

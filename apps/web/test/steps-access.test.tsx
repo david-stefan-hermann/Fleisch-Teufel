@@ -8,7 +8,7 @@ import { StepsSettingsPage } from '@/features/steps/StepsSettingsPage';
 import { OfflineError } from '@/lib/api';
 import { stepsApi } from '@/lib/steps';
 
-/** The steps access: "unknown" is never "not configured", and no access is ended without a question. */
+/** The steps access (`AccessSetup`, like `glucose-access.test.tsx`): "unknown" is never "not configured", and no access is ended without a question. */
 
 let db: UserDb;
 vi.mock('@/app/session', () => ({
@@ -113,6 +113,30 @@ it('no answer to the question before creating: nothing is created, the error sho
   await waitFor(() => expect(errors).toHaveLength(1));
   expect(errors[0]).toMatch(/^Keine Verbindung zum Server/);
   expect(create).not.toHaveBeenCalled();
+});
+
+it('asks again when the app comes back, for example from the shortcut', async () => {
+  server = made;
+  render(<StepsSettingsPage />);
+  expect(await screen.findByText('noch nie')).toBeTruthy();
+  server = { ...made, lastUsedAt: Date.now() };
+  fireEvent(document, new Event('visibilitychange'));
+  expect(await screen.findByText(/^heute, \d\d:\d\d$/)).toBeTruthy();
+});
+
+it('the last calls stand there with an access, not beside a new token', async () => {
+  server = {
+    ...made,
+    recent: [{ at: Date.now(), days: 7, written: 2, withDistance: 7, error: null, warnings: [] }],
+  };
+  render(<StepsSettingsPage />);
+  expect(await screen.findByText('7 Tage · 2 geändert · 7 mit Strecke')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zugang ersetzen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Zugang ersetzen?' });
+  expect(within(dialog).getByText(/der Kurzbefehl braucht den neuen/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Ersetzen' }));
+  expect(await screen.findByText('ftst_new')).toBeTruthy();
+  expect(screen.queryByText('Letzte Abrufe')).toBeNull();
 });
 
 it('/more: an unknown status has no hint, a known one has', async () => {

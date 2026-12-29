@@ -85,8 +85,8 @@ visible.
 
 ## Access for Zukka (`features/glucose/GlucoseSettingsPage.tsx`, `/settings/glucose`)
 
-- Mehr → "Blutzucker", only with `features.bolus` (another account gets no row, and `NotFoundPage` on the address). The twin
-  of Mehr → Schritte (`StepsSettingsPage`): a change of one belongs into the other.
+- Mehr → "Blutzucker", only with `features.bolus` (another account gets no row, and `NotFoundPage` on the address). The
+  access is the building block `AccessSetup`, shared with Mehr → Schritte: what both do is changed there.
 - Creating shows the password once with the address (the origin, without a path); it is never stored on the device. One made on
   another device leads to the question "Zugang ersetzen?"; without an answer of the server nothing is created. Replacing and
   deleting ask first.
