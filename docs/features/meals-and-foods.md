@@ -106,6 +106,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - The meal editor has the field under "Rezept" and at the foot of that card the worded button "Als Lebensmittel
   speichern" (`CardActions`, outline; disabled without an ingredient; `saveMealAsFood`: an own food per 100 g cooked,
   with the portion "Ganzes Rezept").
+- "Menge gesamt" of the meal editor moves the cooked weight with the ingredients (`cookedGramsFor`, as updating a meal
+  from the diary does), so the values per 100 g cooked stay right; a weight typed in counts for the amounts shown.
 - Logging takes "Gegessen (gekocht)" in grams when the weight is known.
 
 ## Own food editor

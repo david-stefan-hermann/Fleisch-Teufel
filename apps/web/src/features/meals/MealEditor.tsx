@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
 import { draftFromMeal, isDirty, mealDrafts, saveMealDraft, type MealDraft } from '@/db/mealDraft';
 import { saveMealAsFood } from '@/db/entries';
+import { cookedGramsFor } from '@/db/groupDraft';
 import type { KeyedItem } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
@@ -85,17 +86,30 @@ function MealEditorForm({
     }),
     meal,
   );
-  // "Gesamtmenge" scales the amounts of the last manual change (`scaleBase`), like the AI review.
+  // "Gesamtmenge" scales the amounts of the last manual change (`scaleBase`), like the AI review. The weight after
+  // cooking moves with them (`cookedGramsFor`), so the values per 100 g cooked stay right.
   const [scale, setScale] = useState(1);
-  const [scaleBase, setScaleBase] = useState<MealItem[]>(draft.items);
+  const [scaleBase, setScaleBase] = useState<{ items: MealItem[]; cookedGrams: number | null }>({
+    items: draft.items,
+    cookedGrams: draft.cookedGrams ?? null,
+  });
   const commitItems = (items: MealItem[]) => {
     commit({ items });
     setScale(1);
-    setScaleBase(items);
+    setScaleBase({ items, cookedGrams: draft.cookedGrams ?? null });
   };
   const commitScale = (factor: number) => {
+    const items = scaleItems(scaleBase.items, factor);
     setScale(factor);
-    commit({ items: scaleItems(scaleBase, factor) });
+    commit({ items, cookedGrams: cookedGramsFor(scaleBase, items) });
+  };
+  const commitCooked = (cookedGrams: number | null) => {
+    commit({ cookedGrams });
+    // Typed for the amounts shown; the base keeps the weight that fits its own.
+    setScaleBase({
+      ...scaleBase,
+      cookedGrams: cookedGramsFor({ items: draft.items, cookedGrams }, scaleBase.items),
+    });
   };
   // The trash of an ingredient: gone at once, "Rückgängig" puts it back at its place.
   const ingredients = useRemoveWithUndo<MealItem>(draft.items, commitItems);
@@ -244,7 +258,7 @@ function MealEditorForm({
           <TotalAmount
             id="meal-scale"
             scale={scale}
-            baseGrams={mealRawGrams(scaleBase)}
+            baseGrams={mealRawGrams(scaleBase.items)}
             label="Menge gesamt"
             onCommit={commitScale}
           />
@@ -257,7 +271,7 @@ function MealEditorForm({
             unit="g"
             integer
             value={cooked}
-            onValueChange={(v) => commit({ cookedGrams: v && v > 0 ? Math.round(v) : null })}
+            onValueChange={(v) => commitCooked(v && v > 0 ? Math.round(v) : null)}
             hint={rawGrams > 0 ? `Zutaten roh ${fmtGrams(rawGrams)}` : undefined}
           />
           {per100 && (

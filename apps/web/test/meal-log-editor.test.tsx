@@ -6,6 +6,7 @@ import { UserDb } from '@/db/dexie';
 import { readMealDraft } from '@/db/mealDraft';
 import { addItemsToMealLog } from '@/db/mealLogDraft';
 import { patchRecord, saveRecord } from '@/db/write';
+import { MealEditor } from '@/features/meals/MealEditor';
 import { MealPage } from '@/features/meals/MealPage';
 import { openTarget, parseInto } from '@/lib/into';
 import { anatomy, headItem, openMenu } from './headMenu';
@@ -265,5 +266,36 @@ describe('"Eintragen": the meal editor for one entry', () => {
     await removeItem('Reis');
     await removeItem('Speck');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Eintragen' }).disabled).toBe(true);
+  });
+});
+
+describe('"Meal bearbeiten": the cooked weight follows the total amount', () => {
+  const draft = () => readMealDraft(sessionDb, id);
+
+  it('moves in proportion, also back and after a weight typed in between', async () => {
+    render(<MealEditor meal={stored} />);
+    await screen.findByRole('button', { name: 'Speichern' });
+    await settle();
+    await portion(/^50/);
+    await waitFor(async () => expect((await draft())?.cookedGrams).toBe(250));
+    expect((await draft())!.items.map((i) => i.grams)).toEqual([100, 50]);
+    // Typed for the half: the whole weighs twice as much.
+    const field = screen.getByLabelText('Gewicht nach dem Kochen (optional)');
+    fireEvent.change(field, { target: { value: '300' } });
+    fireEvent.blur(field);
+    await waitFor(async () => expect((await draft())?.cookedGrams).toBe(300));
+    await portion(/^100/);
+    await waitFor(async () => expect((await draft())?.cookedGrams).toBe(600));
+    expect((await draft())!.items.map((i) => i.grams)).toEqual([200, 100]);
+  });
+
+  it('stays empty when there is none', async () => {
+    await patchRecord(sessionDb, 'meals', id, { cookedGrams: null });
+    render(<MealEditor meal={(await sessionDb.meals.get(id))!} />);
+    await screen.findByRole('button', { name: 'Speichern' });
+    await settle();
+    await portion(/^150/);
+    await waitFor(async () => expect((await draft())!.items[0]!.grams).toBe(300));
+    expect((await draft())!.cookedGrams).toBeNull();
   });
 });
