@@ -3,6 +3,8 @@ import { SwitchRow } from '@/components/tappable';
 import { IconReminder } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
+import { useDb } from '@/app/session';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { TimeField } from '@/components/DateField';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -18,16 +20,28 @@ import {
   type ReminderSettings,
 } from '@/lib/reminder';
 
+type Stored = ReminderSettings | null;
+
+/**
+ * "Rückgängig" outlives the page. `takeBack` is that of the page opened last, also after it was left: it knows what
+ * the person asked for last. A page opened again reads only once `settling`, the steps still running, is over.
+ */
+const latest: { takeBack: (from: Stored, to: Stored) => Promise<boolean>; settling: Promise<unknown> } = {
+  takeBack: () => Promise.resolve(false),
+  settling: Promise.resolve(),
+};
+
 /**
  * Mehr → Erinnerung: one optional notification a day at a chosen time, only when nothing was logged
  * yet that day, per device. Forgetting is the most common reason diaries stay empty; this is the
  * whole feature, nothing else nudges.
  */
 export function ReminderPage() {
+  const db = useDb();
   const blocker = reminderBlocker();
   const [server, setServer] = useState<boolean | 'offline' | null>(null);
   // Unsupported browsers have nothing to read; everywhere else the state comes from the browser and server.
-  const [current, setCurrent] = useState<ReminderSettings | null | undefined>(() =>
+  const [current, setCurrent] = useState<Stored | undefined>(() =>
     blocker === 'unsupported' ? null : undefined,
   );
   const [time, setTime] = useState(DEFAULT_REMIND_AT);
@@ -36,10 +50,12 @@ export function ReminderPage() {
   const { run } = useSubmitting();
   // `want` is what the person asked for last, `stored` what browser and server hold. `settle` walks
   // from one to the other one step at a time, so a switch tap during a time save is never lost and an
-  // older step never undoes a newer choice.
-  const want = useRef<{ on: boolean; at: string }>({ on: false, at: DEFAULT_REMIND_AT });
-  const stored = useRef<ReminderSettings | null>(null);
+  // older step never undoes a newer choice. `undo`: asked for by "Rückgängig", which offers no other one.
+  const want = useRef<{ on: boolean; at: string; undo?: true }>({ on: false, at: DEFAULT_REMIND_AT });
+  const stored = useRef<Stored>(null);
   const shownTime = useRef(DEFAULT_REMIND_AT);
+  /** Done once the page knows what is stored. */
+  const loaded = useRef<Promise<unknown>>(Promise.resolve());
   // Whether the time field has focus (its picker may be open); refs are detached before unmount cleanups.
   const timeFocused = useRef(false);
 
@@ -50,15 +66,15 @@ export function ReminderPage() {
       () => alive && setServer('offline'),
     );
     if (blocker !== 'unsupported')
-      readReminder().then(
+      // Also after the page was left: its "Rückgängig" needs to know.
+      loaded.current = latest.settling.then(readReminder).then(
         (r) => {
-          if (!alive) return;
           stored.current = r;
           want.current = { on: !!r, at: r?.remindAt ?? shownTime.current };
           setCurrent(r);
           if (r) showTime(r.remindAt);
         },
-        () => alive && setCurrent(null),
+        () => setCurrent(null),
       );
     return () => {
       alive = false;
@@ -71,6 +87,7 @@ export function ReminderPage() {
     leave.current = () => {
       if (timeFocused.current) saveTime();
     };
+    latest.takeBack = takeBack;
   });
   useEffect(() => () => leave.current(), []);
 
@@ -84,11 +101,9 @@ export function ReminderPage() {
   }
 
   /** Subscribes and stores the time; null after a failure (already toasted). */
-  async function turnOn(at: string, moved: boolean): Promise<ReminderSettings | null> {
+  async function turnOn(at: string): Promise<Stored> {
     try {
-      const next = await enableReminder(at);
-      notify.success(moved ? `Erinnerung um ${at}` : `Erinnerung täglich um ${at} Uhr`);
-      return next;
+      return await enableReminder(at);
     } catch (e) {
       if (e instanceof ReminderError) {
         if (e.reason === 'permission')
@@ -102,9 +117,38 @@ export function ReminderPage() {
     }
   }
 
-  function keep(next: ReminderSettings | null) {
+  /** A step is done: the page takes it over and offers the way back, unless the step was one. */
+  function keep(next: Stored, undone: boolean) {
+    const from = stored.current;
     stored.current = next;
     setCurrent(next);
+    if (undone) return;
+    notifyChanged(db, 'Erinnerung', () => latest.takeBack(from, next), {
+      message: !next
+        ? 'Erinnerung aus'
+        : from
+          ? `Erinnerung von ${from.remindAt} auf ${next.remindAt} Uhr geändert`
+          : `Erinnerung täglich um ${next.remindAt} Uhr`,
+    });
+  }
+
+  /**
+   * "Rückgängig" of the step `from` → `to`: switch, time and subscription go back together, by the same way as a
+   * choice on the page. False when the person chose something else since.
+   */
+  async function takeBack(from: Stored, to: Stored): Promise<boolean> {
+    await loaded.current;
+    const w = want.current;
+    const is = (r: Stored) =>
+      stored.current?.remindAt === r?.remindAt && (w.on ? w.at : undefined) === r?.remindAt;
+    if (is(from)) return true;
+    if (!is(to)) return false;
+    want.current = { on: !!from, at: from?.remindAt ?? w.at, undo: true };
+    if (from) showTime(from.remindAt);
+    setWantOn(!!from);
+    // A failure has its own toast, and the page shows what is stored.
+    await settle();
+    return true;
   }
 
   /**
@@ -121,18 +165,18 @@ export function ReminderPage() {
   }
 
   function settle() {
-    return run(async () => {
+    const steps = run(async () => {
       try {
         for (;;) {
           const w = want.current;
           const s = stored.current;
           if (w.on && s?.remindAt !== w.at) {
-            const next = await turnOn(w.at, !!s);
+            const next = await turnOn(w.at);
             if (!next) {
               if (rollBack('on')) continue;
               return;
             }
-            keep(next);
+            keep(next, !!w.undo);
           } else if (!w.on && s) {
             try {
               await disableReminder();
@@ -141,14 +185,15 @@ export function ReminderPage() {
               rollBack('off');
               return;
             }
-            keep(null);
-            notify('Erinnerung aus');
+            keep(null, !!w.undo);
           } else return;
         }
       } finally {
         setWantOn(null);
       }
     });
+    latest.settling = Promise.all([latest.settling, steps]);
+    return steps;
   }
 
   function toggle(v: boolean) {

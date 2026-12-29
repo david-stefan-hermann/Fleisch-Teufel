@@ -34,8 +34,12 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
 
 - Web app: `apps/web/src/features/more/ReminderPage.tsx`, `apps/web/src/lib/reminder.ts`. One notification a day at a
   chosen local time. The time is saved when the field loses focus, at once when it has none (Android's dialog), and
-  when leaving; toast "Erinnerung um HH:MM" (switched on: "Erinnerung täglich um HH:MM Uhr"); no "Übernehmen". Switch
+  when leaving; no "Übernehmen". Switch
   and time settle one step at a time towards the last choice; a failed step shows the stored state again.
+- Every step has a toast with "Rückgängig" ("Erinnerung von 20:00 auf 07:30 Uhr geändert", "Erinnerung täglich um 20:00
+  Uhr", "Erinnerung aus"). It goes the way of a choice on the page (`takeBack`), so switch, time, browser subscription and
+  server stay in step, also after the page was left; a newer choice stays. A page opened again reads only when the
+  steps still running are over.
 - Sent only when nothing is logged that day (the app's day of the account, `appDay` with
   `userSettings.dayStartHour`; `lastSentOn` stays the calendar date).
 - Per device (`push_subscriptions`, server only); `push.ts` sends every minute.
