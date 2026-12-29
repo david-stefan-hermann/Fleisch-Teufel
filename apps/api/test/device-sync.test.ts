@@ -9,6 +9,7 @@ import {
   groupPicture,
   shoppingGroupKey,
   SYNC_TABLES,
+  earlierWeights,
   uuidv7,
   type ExerciseEntry,
   type FoodEntry,
@@ -264,6 +265,104 @@ describe('device ↔ server sync', () => {
     expect(await undoWeight(a.db, second)).toBe(false);
     expect(await a.db.weightEntries.get(record.id)).toEqual(record);
     expect(await a.db.outbox.count()).toBe(0);
+  });
+
+  describe('two devices change the weight of one day', () => {
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    let day = 1;
+    /** Two devices that both have 82 kg for a fresh day. */
+    async function pair() {
+      const date = `2026-08-${String(day++).padStart(2, '0')}`;
+      const a = device('wa');
+      const b = device('wb');
+      await writeWeight(a.db, date, 82);
+      await a.engine.sync();
+      await b.engine.sync();
+      const values = async (d: typeof a) => {
+        const w = (await d.db.weightEntries.get(dayId.weight(date)))!;
+        return [
+          w.kg,
+          ...earlierWeights(w)
+            .map((e) => e.kg)
+            .sort(),
+        ];
+      };
+      const settle = async () => {
+        for (const d of [a, b, a, b]) await d.engine.sync();
+        expect(await a.db.weightEntries.toArray()).toEqual(await b.db.weightEntries.toArray());
+        expect([await a.db.outbox.count(), await b.db.outbox.count()]).toEqual([0, 0]);
+      };
+      return { a, b, date, values, settle };
+    }
+
+    it.each(['the older change first', 'the newer change first'])(
+      'both values are on both devices, %s',
+      async (order) => {
+        const { a, b, date, values, settle } = await pair();
+        await writeWeight(a.db, date, 81);
+        await tick();
+        await writeWeight(b.db, date, 80);
+        if (order.includes('newer')) await b.engine.sync();
+        await settle();
+        expect(await values(a)).toEqual([80, 81, 82]);
+        expect(await values(b)).toEqual([80, 81, 82]);
+      },
+    );
+
+    it('restored on one device it is restored on the other, an undone change shows on neither', async () => {
+      const { a, b, date, values, settle } = await pair();
+      await writeWeight(a.db, date, 81);
+      await settle();
+      const restored = await writeWeight(b.db, date, 82);
+      await settle();
+      expect(await values(a)).toEqual([82, 81]);
+      expect(await undoWeight(b.db, restored)).toBe(true);
+      await settle();
+      expect(await values(a)).toEqual([81, 82]);
+      const change = await writeWeight(a.db, date, 79);
+      await settle();
+      expect(await undoWeight(a.db, change)).toBe(true);
+      await settle();
+      expect(await values(b)).toEqual([81, 82]);
+    });
+
+    it('deleted here, changed there: the change is among the earlier values', async () => {
+      const { a, b, date, values, settle } = await pair();
+      await writeWeight(a.db, date, 81);
+      await tick();
+      await deleteRecord(b.db, 'weightEntries', dayId.weight(date));
+      await settle();
+      await restoreRecord(a.db, 'weightEntries', dayId.weight(date));
+      await settle();
+      expect(await values(b)).toEqual([82, 81]);
+    });
+
+    it('a change made while the pull with a newer one is on its way is not lost', async () => {
+      const { a, b, date, values, settle } = await pair();
+      const mine = await writeWeight(a.db, date, 81);
+      await tick();
+      await writeWeight(b.db, date, 80);
+      await b.engine.sync();
+      // Pulled without a push before it: the server never saw 81.
+      await a.engine.pull();
+      expect(await values(a)).toEqual([80, 81, 82]);
+      expect((await a.db.outbox.get(`weightEntries:${mine.record.id}`))?.updatedAt).toBeGreaterThan(
+        mine.record.updatedAt,
+      );
+      await settle();
+      expect(await values(b)).toEqual([80, 81, 82]);
+    });
+
+    it('an app version without the field neither loses the earlier values nor its own change', async () => {
+      const { a, b, date, values, settle } = await pair();
+      await writeWeight(a.db, date, 81);
+      await settle();
+      // It lays its fields over the stored record and notes nothing.
+      await patchRecord(b.db, 'weightEntries', dayId.weight(date), { kg: 80 });
+      await settle();
+      expect(await values(a)).toEqual([80, 81, 82]);
+      expect(await values(b)).toEqual([80, 81, 82]);
+    });
   });
 
   it('keeps a newer local edit when an older remote version arrives', async () => {

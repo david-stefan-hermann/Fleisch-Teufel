@@ -1,4 +1,4 @@
-/** The migrations of the shopping lists run on a database of the version before, with data in it. */
+/** The migrations since the shopping lists run on a database of the version before, with data in it. */
 import { SYNC_TABLES } from '@ft/shared';
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -123,4 +123,33 @@ it('adds the mark of a tick that was put away; older ticks have none', async () 
   expect([...(await db.execute(sql`select * from shopping_checks`))]).toMatchObject([
     { id: 'sc:a', done_at: '5', hidden_at: null },
   ]);
+});
+
+it('adds the earlier values of a weight; the image before runs on with the column', async () => {
+  const before33 = migrationsUpTo(33, '0032_glucose-readings');
+  await migrate(db, { migrationsFolder: before33 });
+  const [user] = (await db.execute(
+    sql`insert into users (email, password_hash) values ('weights@example.com', 'x') returning id`,
+  )) as unknown as { id: string }[];
+  const write = (kg: number, version: number) =>
+    // The upsert of an image that does not know the column.
+    db.execute(sql`insert into weight_entries (user_id, id, updated_at, date, kg)
+      values (${user!.id}, 'w:2026-12-01', ${version}, '2026-12-01', ${kg})
+      on conflict (user_id, id) do update set updated_at = excluded.updated_at, kg = excluded.kg`);
+  await write(80, 1);
+  const before = await snapshot();
+  await migrate(db, { migrationsFolder: migrationsUpTo(34, '0033_weight-history') });
+  const after = await snapshot();
+  for (const table of Object.keys(before))
+    if (table !== 'weight_entries') expect(after[table], table).toEqual(before[table]);
+  const rows = async () => [...(await db.execute(sql`select kg, history from weight_entries`))];
+  expect(await rows()).toEqual([{ kg: 80, history: null }]);
+
+  const history = [{ kg: 80, replacedAt: 2 }];
+  await db.execute(sql`update weight_entries set history = ${JSON.stringify(history)}::jsonb`);
+  await migrate(db, { migrationsFolder: before33 });
+  await write(79, 3);
+  expect(await rows()).toEqual([{ kg: 79, history }]);
+  await db.execute(sql`delete from users`);
+  expect(await rows()).toEqual([]);
 });

@@ -1,5 +1,6 @@
 /** CSV export built on the device from IndexedDB (feature #11). */
 import {
+  earlierWeights,
   get,
   INTENSITY_LABELS_DE,
   N,
@@ -168,6 +169,13 @@ export function weightsCsv(weights: WeightEntry[], dialect: CsvDialect): string 
     [
       { header: 'Datum', value: (w) => w.date },
       { header: 'Gewicht (kg)', value: (w) => w.kg },
+      {
+        header: 'Frühere Werte (kg)',
+        value: (w) =>
+          earlierWeights(w)
+            .map(({ kg }) => (dialect === 'excel-de' ? String(kg).replace('.', ',') : String(kg)))
+            .join(' / '),
+      },
     ],
     dialect,
   );

@@ -4,12 +4,14 @@
  * so a crash can never leave a change that is not scheduled for upload.
  */
 import {
+  absorbWeight,
   incomingWins,
   nextVersion,
   requiredId,
   SYNC_SCHEMAS,
   type SyncRecordMap,
   type SyncTable,
+  type WeightEntry,
 } from '@ft/shared';
 import type { UserDb } from './dexie';
 
@@ -137,17 +139,21 @@ function validate(table: SyncTable, record: SyncRecordMap[SyncTable]): void {
 /**
  * Takes a record from a JSON backup as it is, with the version it had (`updatedAt` is kept), so the
  * last-write-wins rule decides against the device and later the server: a newer change or deletion
- * there always beats the backup. Returns false when the device's record wins (nothing written).
+ * there always beats the backup. A weight that is replaced stays among the day's earlier ones (`absorbWeight`).
+ * Returns false when the device's record wins (nothing written).
  */
 export async function importRecord<T extends SyncTable>(
   db: UserDb,
   table: T,
-  record: SyncRecordMap[T],
+  backup: SyncRecordMap[T],
 ): Promise<boolean> {
-  validate(table, record);
+  validate(table, backup);
   return db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
     const t = db.syncTable(table);
-    if (!incomingWins(await t.get(record.id), record)) return false;
+    const local = await t.get(backup.id);
+    if (!incomingWins(local, backup)) return false;
+    const record =
+      table === 'weightEntries' && local ? absorbWeight(backup as WeightEntry, local as WeightEntry) : backup;
     await t.put(record);
     await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
     return true;
