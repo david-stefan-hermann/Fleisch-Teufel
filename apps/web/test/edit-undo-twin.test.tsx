@@ -699,6 +699,10 @@ describe('things kept for reuse', () => {
     await act(async () => history.push(`/meals/${kept.meal}`));
     await screen.findByRole('button', { name: 'Mittwochsbowl, Name ändern' });
     toasts.undo[0]!.onUndo();
+    // The undo was this device's: the banner blames no other one.
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /^Inzwischen geändert\. Deine Änderungen hier/,
+    );
     fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }));
     await screen.findByRole('button', { name: 'Montagsbowl, Name ändern' });
     expect(await readMealDraft(db, kept.meal)).toBeNull();

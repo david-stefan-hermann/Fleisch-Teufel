@@ -138,7 +138,7 @@ describe('N16 states are announced', () => {
 
   it('the conflict banner is an alert, read when it appears', () => {
     render(<ConflictBanner onReload={() => {}} onKeep={() => {}} />);
-    expect(screen.getByRole('alert').textContent).toContain('Auf einem anderen Gerät geändert');
+    expect(screen.getByRole('alert').textContent).toContain('Inzwischen geändert');
   });
 
   it('the sync cloud keeps a live region that speaks only of errors', () => {

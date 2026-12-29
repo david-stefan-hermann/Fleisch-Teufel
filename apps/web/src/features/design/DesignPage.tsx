@@ -3243,7 +3243,7 @@ export function DesignPage() {
               </Button>
             }
           >
-            Auf einem anderen Gerät geändert
+            Inzwischen geändert
           </Callout>
           <Callout tone="error">E-Mail oder Passwort falsch</Callout>
           <Callout tone="error" onClose={() => {}}>
@@ -3255,7 +3255,7 @@ export function DesignPage() {
         </SectionBody>
         <Piece
           name="ConflictBanner"
-          use="ein Editor, dessen Datensatz auf einem anderen Gerät geändert wurde"
+          use="ein Editor, dessen Datensatz sich inzwischen geändert hat (anderes Gerät, „Rückgängig“)"
         >
           {conflict ? (
             <ConflictBanner onReload={() => setConflict(false)} onKeep={() => setConflict(false)} />

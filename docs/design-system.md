@@ -222,7 +222,7 @@ the area file named above each group.
 - A grey line about the data (source, model and cost, per 100 g, online state, when a day was closed): `Footnote`
 - An analysis running over a photo (meal, label); without a photo under it (a typed description):
   `AnalyzingOverlay`
-- A record changed on another device while an editor holds unsaved changes: `ConflictBanner`
+- A record changed (on another device, by an undo) while an editor holds unsaved changes: `ConflictBanner`
 - A page waiting for a server request: `PageSkeleton`
 - A grey placeholder block inside a server-loaded part of a page: `Skeleton`
 - A loading or busy sign (an action or a load running): `Spinner`

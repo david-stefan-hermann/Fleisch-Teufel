@@ -64,7 +64,7 @@ the line was 14 px)
 `AnalyzingOverlay` (in a `relative` box over the picture, `role="status"` with the title only);
 `AnalyzingOverlay box`
 
-### A record changed on another device while an editor holds unsaved changes
+### A record changed (on another device, by an undo) while an editor holds unsaved changes
 
 `ConflictBanner` ("Neu laden" / "Meine Änderungen behalten", above the editor); on "Meal eintragen" and "Training
 eintragen" `logging` (the choices of this logging came from the old state): an untouched page takes the change over
