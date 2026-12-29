@@ -182,6 +182,20 @@ source badge, group); a name renamed by a tap is `NameTitle`, another target the
 
 `StepList` (`components/StepList.tsx`: `steps` with `title` and `detail`), code words in `InlineCode`
 
+### The one access of a program that sends data to the app (steps, glucose)
+
+`AccessSetup` (`components/AccessSetup.tsx`) as the content of the settings page: the card with the state ("Zuletzt
+empfangen", "Eingerichtet" or "nicht eingerichtet") and "Zugang erstellen", "Zugang ersetzen", "Zugang löschen"; right
+after creating the token and the address in `CopyField`s ("Nur jetzt sichtbar"); below it the card "Einrichten" with
+the numbered steps, open while there is no access or its token is on the screen. The page gives the words of the program
+(`title`, `tokenFields` labelled like the program's own fields, `replaceNote`, `deleteNote`, `steps`), the calls to the
+server and, where there is more, an `action` above the buttons and `details` cards. Creating asks the server first and
+replaces only after a question; the status is asked again when the device is online again and when the app comes back to
+the foreground; without any known status "Nur online verfügbar"
+
+**Never:** an own page part with these buttons, the token kept or stored by the page. Several named accesses of one
+account are a list (`features/shopping/AccessPage.tsx`)
+
 ### A record's name that is renamed by a tap on it
 
 `NameTitle` (`components/NameTitle.tsx`): the name (or `empty`) as an `InlineTarget inTitle` in `RecordTitle` on

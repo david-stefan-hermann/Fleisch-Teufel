@@ -1286,7 +1286,7 @@ test('steps from Apple Health: access, import by the shortcut, typed kcal stay, 
   await page.goto('/more');
   await expect(page.getByRole('link', { name: /Schritte.*Nicht eingerichtet/ })).toBeVisible();
   await page.getByRole('link', { name: /^Schritte/ }).click();
-  await expect(page.getByRole('heading', { name: 'Kurzbefehl' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Einrichten' })).toBeVisible();
   await expect(page.getByText('Gruppieren nach Tag').first()).toBeVisible();
   await page.getByRole('button', { name: 'Zugang erstellen' }).click();
   const token = (await page.locator('code', { hasText: /^ftst_/ }).textContent())!;
