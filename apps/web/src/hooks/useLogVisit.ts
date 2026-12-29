@@ -22,6 +22,6 @@ export function useLogVisit<D extends EditorDraftBase>(
   useEffect(() => {
     if (entry) writeLogVisit(visit, entry);
   }, [visit, entry]);
-  useEffect(() => void pruneVisitDrafts(db, drafts), [db, drafts]);
+  useEffect(() => void pruneVisitDrafts(db, drafts, visit), [db, drafts, visit]);
   return visit;
 }

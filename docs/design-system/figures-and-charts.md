@@ -8,11 +8,12 @@ its lookup table for this area: what to use, how, and what never to use instead.
 
 ### A row of figures (week, bolus, progress, reports, a closed day)
 
-`StatGrid` (`columns` 1 to 4, rows 16 px apart; in a card inside `SectionBody`) with `Stat`
+`StatGrid` (`columns` 1 to 4, four of them two by two on a phone; rows 16 px apart; in a card inside `SectionBody`) with `Stat`
 (`components/StatGrid.tsx`): label above in 12 px, figure 20 px bold, `unit` small behind it, `sub` 11 px: one
-line, or a list of short lines (one line each, never wrapped), `tone` good/over/warn/primary; `size="lg"` 30 px the
+line, or a list of short lines (one line each); nothing is cut off, a line too long for its column wraps, `tone` good/over/warn/primary; `size="lg"` 30 px the
 one figure of a card or view (expenditure, the change in the history comparison), `size="xl"` 36 px the figure a
-dialog is about; `align="start"` for figures read from the left
+dialog is about; `align="start"` for figures read from the left. A date in a figure carries its year only when it
+is not the current one (`fmtDayDotYear`)
 
 ### Label and value pairs
 
@@ -48,6 +49,10 @@ switched by its 44 px row); an own SVG chart in `ChartFrame` with `ChartLegend` 
 entry with its value at the right end (the forecast's day); marks `point`, `dot`, `line`, `thickLine`, `dash`,
 `band`, `region`; `onToggle` makes an entry a button with `aria-pressed`, then every entry is 44 px high); never
 uPlot's own legend or a hand-built list of swatches
+
+An own SVG chart is drawn in screen pixels: its `viewBox` takes the measured width of the box around it
+(`useChartWidth`, `hooks/useChartWidth.ts`), never a fixed drawing that is scaled, so `text-micro` and the 44 px grab
+areas have their real size on a phone too. x labels that would touch are left out.
 
 ### The controls of an own SVG chart
 

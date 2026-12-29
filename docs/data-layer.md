@@ -48,7 +48,7 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - What is changed while logging a saved meal or training is such a second kind (`mealLogDraft.ts`,
   `trainingLogDraft.ts`), kept per visit of the page:
   `visitSlot(id, visit)`. Nothing leads back to the draft of an ended visit; `pruneVisitDrafts` removes it a day
-  later. It is never counted as unsaved work of the device (`db/localOnly.ts`).
+  later, never the one of the page that is open. It is never counted as unsaved work of the device (`db/localOnly.ts`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
   `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a

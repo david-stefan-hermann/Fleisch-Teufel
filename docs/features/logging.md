@@ -116,6 +116,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
   `features/meals/addToTarget.ts`).
 - `?into=log:<mealId>:<visit>` adds to a saved meal while it is logged, for that entry only
   ([`meals-and-foods.md`](meals-and-foods.md)); its day and diary meal stay in the URL (`date`, `meal`, `dm`).
+- With one of these targets `/add` also offers "Barcode scannen" (`/scan` with the same `into`), so "Zutat
+  hinzufügen" of every such editor reaches the scanner; a shopping list has no such button.
 - On `/meals/$mealId`, `MealAddView` adds the saved meal's kept, scaled ingredients one by one via
   `addItemsToMealDraft` / `addItemsToGroupDraft` / `addFoodsToDraft` / `addItemsToMealLog`; the meal being edited or logged is not listed.
 - With a target `/food/$foodId` and `/meals/$mealId` show no picker and no "Bearbeiten"; the item "Anpinnen" of

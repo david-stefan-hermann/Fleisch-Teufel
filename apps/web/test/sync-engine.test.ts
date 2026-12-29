@@ -234,13 +234,21 @@ describe('SyncEngine: no repeated uploads', () => {
 
   it('settles with the app open in two tabs', async () => {
     const name = `tabs-${uuidv7()}`;
-    const other = setup({}, name);
-    const { db, pushes, start } = setup(
-      {
-        push: async (n) => {
-          if (n === 1) await note(other.db, 1, 'second');
-        },
+    // Either tab may upload first: during that push the record is written again in the other one.
+    let written = false;
+    const writeIn = (tab: () => UserDb) => ({
+      push: async () => {
+        if (written) return;
+        written = true;
+        await note(tab(), 1, 'second');
       },
+    });
+    const other = setup(
+      writeIn(() => db),
+      name,
+    );
+    const { db, pushes, start } = setup(
+      writeIn(() => other.db),
       name,
     );
     await start();

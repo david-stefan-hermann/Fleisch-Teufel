@@ -9,6 +9,7 @@ import { patchRecord, saveRecord } from '@/db/write';
 import { MealEditor } from '@/features/meals/MealEditor';
 import { MealPage } from '@/features/meals/MealPage';
 import { openTarget, parseInto } from '@/lib/into';
+import { writeLogVisit } from '@/lib/logVisit';
 import { anatomy, headItem, openMenu } from './headMenu';
 import { renameTo, shownName } from './rename';
 
@@ -34,7 +35,11 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => route.navigate,
   useParams: () => route.params,
   useSearch: () => route.search,
-  useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
+  useRouter: () => ({
+    history: { length: 1, back: vi.fn(), go: vi.fn(), location: { state: {} } },
+    // The way back to the diary never ends here: the page stays as it is while it runs.
+    navigate: () => new Promise(() => {}),
+  }),
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
     select({
       location: {
@@ -154,6 +159,31 @@ describe('"Eintragen": the meal editor for one entry', () => {
     expect(asks({ pathname: '/add', search: { into } })).toBe(false);
     expect(asks({ pathname: '/add', search: { into: `meal:${id}` } })).toBe(true);
     expect(asks({ pathname: '/add', search: {} })).toBe(true);
+    // The same page for another meal is another page: these changes would be gone without a word.
+    expect(asks({ pathname: `/meals/${uuidv7()}`, search: { date: DAY, meal: 0 } })).toBe(true);
+  });
+
+  it('logs once, also when the meal changed elsewhere and the form starts anew behind the tap', async () => {
+    await open();
+    await portion(/^50/);
+    await act(async () => void (await patchRecord(sessionDb, 'meals', id, { name: 'Bowl neu' })));
+    await screen.findByRole('button', { name: 'Neu laden' });
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(async () => expect(await entries()).toHaveLength(2));
+    await settle();
+    // The page still shows until the diary is there: a second tap must not log the meal again.
+    fireEvent.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await settle();
+    expect(await entries()).toHaveLength(2);
+  });
+
+  it('a page open for more than a day keeps the changes of its own visit on the way back', async () => {
+    const visit = uuidv7(Date.now() - 25 * 60 * 60 * 1000);
+    writeLogVisit(visit, route.entry);
+    await addItemsToMealLog(sessionDb, id, visit, [item('Ei', 60, 150)]);
+    await open();
+    expect(ingredients()).toEqual(['Reis', 'Speck', 'Ei']);
+    expect(await draftKeys()).toHaveLength(1);
   });
 
   it('opened again it starts from the meal; the same history entry (a reload) keeps the changes', async () => {

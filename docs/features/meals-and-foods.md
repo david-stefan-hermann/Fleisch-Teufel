@@ -41,7 +41,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - Its draft belongs to one visit of the page (`hooks/useLogVisit.ts`, `lib/logVisit.ts`): it survives the way through the
   search (`into=log:<id>:<visit>`), a pick of the diary meal and a reload, and opening the meal again starts from its
   record. Leaving with a change asks (`DiscardDialog logging`: "Eintragen", "Verwerfen"), also on the way to
-  "Bearbeiten"; after a look or another portion alone nothing is asked and the draft goes
+  "Bearbeiten" or to the same page of another meal; after a look or another portion alone nothing is asked and the draft goes
   (`test/meal-log-editor.test.tsx`).
 - While an ingredient of the meal is missing, the page ⋯ holds "Wiederherstellen" (`IconRestore`, also on an emptied
   list): it brings every missing one back at its place, the total amount and added ingredients stay, the removal

@@ -21,6 +21,8 @@ import { PHASE_LEGEND, towardsGoal } from './VerlaufView';
 import {
   axisTicks,
   CHART_W,
+  chartHeight,
+  fitTicks,
   dayAxis,
   gridLines,
   WEIGHT_H,
@@ -28,6 +30,7 @@ import {
   yScale,
   type Pad,
 } from './verlaufChart';
+import { useChartWidth } from '@/hooks/useChartWidth';
 
 /** Milliseconds per photo. */
 const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
@@ -40,6 +43,8 @@ const SPEED_OPTIONS: { value: Speed; label: string }[] = [
 /** Big images loaded at the same time ahead of playing. */
 const PRELOAD_PARALLEL = 4;
 const PAD: Pad = { left: 44, right: 14, top: 14, bottom: 28 };
+/** The chart on a phone (`chartHeight`). */
+const CHART_MIN_H = 240;
 
 /**
  * Loads the big images of a series in the background, at most four at a time, so the time lapse does not
@@ -239,13 +244,15 @@ function TimelapseChart({
   const id = useId();
   const { trend, today, regions } = data;
   const from: ISODate = series[0]!.date;
-  const axis = dayAxis(from, today, PAD);
+  const [width, measure] = useChartWidth(CHART_W);
+  const height = chartHeight(width, WEIGHT_H, CHART_MIN_H);
+  const axis = dayAxis(from, today, PAD, width);
   const before = weightOn(trend, from);
   const inside = trend.filter((p) => p.date >= from && p.date <= today);
   const line =
     before !== undefined && inside[0]?.date !== from ? [{ date: from, kg: before }, ...inside] : inside;
   const yr = weightRange(line.map((p) => p.kg));
-  const bottom = WEIGHT_H - PAD.bottom;
+  const bottom = height - PAD.bottom;
   const y = yScale(yr, PAD.top, bottom);
   const shown = series[index]!;
   const done = line.filter((p) => p.date <= shown.date);
@@ -264,8 +271,9 @@ function TimelapseChart({
   const svg = (
     <svg
       aria-hidden
-      viewBox={`0 0 ${CHART_W} ${WEIGHT_H}`}
-      className="block h-auto w-full select-none"
+      viewBox={`0 0 ${width} ${height}`}
+      height={height}
+      className="block w-full select-none"
       data-testid="timelapse-chart"
     >
       <defs>
@@ -275,7 +283,7 @@ function TimelapseChart({
       </defs>
       {gridLines(yr, tickStep(yr[1] - yr[0])).map((v) => (
         <g key={v}>
-          <line x1={PAD.left} x2={CHART_W - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
+          <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
           <text
             x={PAD.left - 8}
             y={y(v) + 4}
@@ -287,11 +295,11 @@ function TimelapseChart({
           </text>
         </g>
       ))}
-      {axisTicks(from, today).map((t) => (
+      {fitTicks(axisTicks(from, today), axis.x, width).map((t) => (
         <text
           key={t.date}
-          x={axis.x(t.date)}
-          y={WEIGHT_H - 8}
+          x={t.x}
+          y={height - 8}
           textAnchor="middle"
           className="text-micro"
           fill="var(--muted-foreground)"
@@ -345,7 +353,7 @@ function TimelapseChart({
     </svg>
   );
   return (
-    <ChartFrame>
+    <ChartFrame ref={measure}>
       {svg}
       <ChartLegend layout="inline" className="mt-1 px-2" items={legend} />
     </ChartFrame>

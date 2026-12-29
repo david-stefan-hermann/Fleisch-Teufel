@@ -1,12 +1,20 @@
 import { addDays, diffDays, startOfWeek, type ISODate } from '@ft/shared';
 import { niceRange } from '../forecastChart';
 
-/** Size of the weight chart (SVG `viewBox`; the chart scales with its column). */
+/**
+ * The width the charts are drawn for on a computer; the `viewBox` takes the measured width of the box
+ * (`useChartWidth`), and the heights below follow it (`chartHeight`).
+ */
 export const CHART_W = 900;
 export const WEIGHT_H = 420;
 export const KCAL_H = 200;
 /** The photo bar sits above the plot of the weight chart. */
 export const THUMB = { w: 44, h: 59, top: 8 } as const;
+/** Least space between the centres of two x labels ("22.12." is about 30 px). */
+const MIN_LABEL_GAP = 40;
+/** Room a centred x label needs right of its centre; January may carry its year. */
+const LABEL_HALF = 18;
+const YEAR_LABEL_HALF = 28;
 /** Closer photo days than this (px) share one picture: the first keeps it, the points stay. */
 export const MIN_THUMB_GAP = 50;
 /** Days the forecast reaches beyond today. */
@@ -104,6 +112,32 @@ function nextMonth(firstOfMonth: ISODate): ISODate {
   const y = Number(firstOfMonth.slice(0, 4));
   const m = Number(firstOfMonth.slice(5, 7));
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+}
+
+/**
+ * The height of a chart of a given width: the proportion of the computer's drawing, never above its height
+ * there and never below `min` (a phone).
+ */
+export function chartHeight(width: number, base: number, min: number): number {
+  return Math.round(Math.max(min, Math.min(base, (width * base) / CHART_W)));
+}
+
+/**
+ * The x labels that fit side by side: a label closer than `MIN_LABEL_GAP` to the one before is left out,
+ * and one at the right edge is moved inside.
+ */
+export function fitTicks<T extends { date: ISODate; kind?: 'month' | 'day' }>(
+  ticks: readonly T[],
+  x: (date: ISODate) => number,
+  width: number,
+): (T & { x: number })[] {
+  const out: (T & { x: number })[] = [];
+  for (const t of ticks) {
+    const year = t.kind === 'month' && t.date.slice(5, 7) === '01';
+    const at = Math.min(x(t.date), width - (year ? YEAR_LABEL_HALF : LABEL_HALF));
+    if (at - (out.at(-1)?.x ?? -Infinity) >= MIN_LABEL_GAP) out.push({ ...t, x: at });
+  }
+  return out;
 }
 
 /** Grid lines of a value range with the given step. */

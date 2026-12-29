@@ -335,13 +335,161 @@ test('a photo added to a logged meal goes into the own meal; a smaller amount as
   await ask.getByRole('button', { name: 'Abbrechen' }).tap();
   await expect(ask).toHaveCount(0);
   // Taking the removal back leaves nothing to update.
-  await page.getByRole('button', { name: 'Rückgängig' }).last().tap();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '„Joghurt“ entfernt' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .tap();
   await expect.poll(() => pageMenuItems(page)).not.toContain('„Bowl“ aktualisieren');
   await page.getByRole('button', { name: 'Joghurt entfernen' }).tap();
   await pickFromPage(page, '„Bowl“ aktualisieren', { how: 'tap' });
   await ask.getByRole('button', { name: 'Aktualisieren' }).tap();
   await expect(page).not.toHaveURL(/\/diary-group\//);
   await expect.poll(meal, { timeout: 15_000 }).toEqual({ status: 200, items: ['Beeren'] });
+});
+
+test('a scanned ingredient: known and unknown barcode, back from the scanner, the draft stays', async ({
+  page,
+}) => {
+  await register(page);
+  await lunch(page);
+  await page.route('**/api/ai/status', (r) => r.fulfill({ json: { enabled: false, model: null } }));
+  await page.route('**/api/foods/barcode/**', (r) =>
+    r.request().url().endsWith('4000417025005')
+      ? r.fulfill({
+          json: {
+            food: {
+              id: 'off:4000417025005',
+              source: 'off',
+              sourceId: '4000417025005',
+              name: 'Schokolade Scan',
+              nameEn: null,
+              brand: null,
+              group: null,
+              unit: 'g',
+              nutrients: { ENERCC: 500 },
+              portions: [],
+            },
+          },
+        })
+      : r.fulfill({ status: 404, json: { error: 'not_found' } }),
+  );
+  // The position in the history: the way through search and scanner leaves nothing behind the editor.
+  const position = () => page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
+  const openScanner = async () => {
+    await page.getByRole('button', { name: 'Zutat hinzufügen' }).click();
+    await page.getByRole('link', { name: 'Barcode scannen' }).click();
+    await expect(page).toHaveURL(/\/scan\?.*into=/);
+  };
+  const enterCode = async (code: string) => {
+    await page.getByLabel('Code eingeben').fill(code);
+    await page.getByRole('button', { name: 'Suchen', exact: true }).click();
+  };
+  const add = page.getByRole('button', { name: 'Hinzufügen', exact: true });
+  const back = page.getByRole('button', { name: 'Zurück' });
+
+  await page.goto('/meals');
+  await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
+  await expect(pageTitle(page, 'Neues Meal')).toBeVisible();
+  const editorUrl = page.url();
+  const editorAt = await position();
+
+  await openScanner();
+  await enterCode('4000417025005');
+  await add.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+
+  // Unknown product: an own food first, then into the meal. The unsaved first ingredient is still there.
+  await openScanner();
+  await enterCode('4000417099990');
+  await page.getByRole('button', { name: 'Produkt anlegen' }).click();
+  await expect(page.getByLabel('Barcode (optional)')).toHaveValue('4000417099990');
+  await rename(page, 'Eigener Riegel');
+  await page.getByLabel('Kalorien', { exact: true }).fill('400');
+  await page.getByRole('button', { name: /^Speichern/ }).click();
+  await add.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  await expect(page.getByText('Eigener Riegel', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+
+  // Back without a code: to the search, then to the editor.
+  await openScanner();
+  await back.click();
+  await expect(page).toHaveURL(/\/add\?/);
+  await back.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Eigener Riegel', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The diary group editor, the second target with a way through the scanner.
+  await page.goto('/');
+  await mealCard(page, 'Mittagessen').getByRole('link', { name: 'Bowl', exact: true }).click();
+  await expect(page).toHaveURL(/\/diary-group\//);
+  const groupUrl = page.url();
+  const groupAt = await position();
+  await openScanner();
+  await enterCode('4000417025005');
+  await add.click();
+  await expect(page).toHaveURL(groupUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  expect(await position()).toBe(groupAt);
+});
+
+test('a scanned ingredient while a meal is logged goes into that entry, not into the meal', async ({
+  page,
+}) => {
+  await register(page);
+  await lunch(page);
+  await page.route('**/api/foods/barcode/**', (r) =>
+    r.fulfill({
+      json: {
+        food: {
+          id: 'off:4000417025005',
+          source: 'off',
+          sourceId: '4000417025005',
+          name: 'Schokolade Scan',
+          nameEn: null,
+          brand: null,
+          group: null,
+          unit: 'g',
+          nutrients: { ENERCC: 500 },
+          portions: [],
+        },
+      },
+    }),
+  );
+  await page.goto('/add?meal=2&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).tap();
+  await expect(page.getByRole('button', { name: 'Eintragen', exact: true })).toBeVisible();
+  const logUrl = page.url();
+  await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+  await page.getByRole('link', { name: 'Barcode scannen' }).tap();
+  await expect(page).toHaveURL(/\/scan\?.*into=log/);
+  await page.getByLabel('Code eingeben').fill('4000417025005');
+  await page.getByRole('button', { name: 'Suchen', exact: true }).tap();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  await expect(page).toHaveURL(logUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const scanned = () =>
+    page.evaluate(async () => {
+      const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+      type Row = { name: string; mealId?: string | null; items?: { name: string }[] };
+      const all = changes as { table: string; data: Row }[];
+      const inMeals = all.filter((c) => c.table === 'meals').flatMap((c) => c.data.items ?? []);
+      return {
+        entries: all
+          .filter((c) => c.table === 'foodEntries' && c.data.name === 'Schokolade Scan')
+          .map((c) => !!c.data.mealId),
+        inMeals: inMeals.some((i) => i.name === 'Schokolade Scan'),
+      };
+    });
+  await expect.poll(scanned, { timeout: 15_000 }).toEqual({ entries: [true], inMeals: false });
 });
 
 test('a meal logged with its own name and photo: the own meal stays, "aktualisieren" can take them over', async ({
