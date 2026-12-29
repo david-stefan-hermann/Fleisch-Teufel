@@ -14,6 +14,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconTraining } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { DashedAddButton, diaryRowClass } from '@/components/tappable';
 import { useDb } from '@/app/session';
@@ -99,8 +100,8 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
   const onCopy = (title: string, list: ExerciseEntry[]) =>
     void copyTrainingToClipboard(db, title, list).then(() => notifyCopied(title));
   /** Logs copied trainings on this day (kcal with its weight), with undo. */
-  const logCopies = (parts: readonly TrainingPart[], message: string) =>
-    run(() => logCopiesWithUndo(db, date, parts, message));
+  const logCopies = (parts: readonly TrainingPart[], what: string) =>
+    run(() => logCopiesWithUndo(db, date, parts, what));
   const steps = stepsEntryOf(exercises, date);
   const trainings = exercises.filter((e) => !isStepsEntry(e));
   const yesterdayTrainings = yesterday?.filter((e) => !isStepsEntry(e)) ?? [];
@@ -117,7 +118,7 @@ function ExerciseCardContent({ date, exercises, clipboard }: ExerciseCardProps) 
         history
         disabled={busy}
         ariaLabel={`Wie gestern, ${yesterdayDetail}, eintragen`}
-        onClick={() => void logCopies(yesterdayParts, 'Trainings von gestern eingetragen')}
+        onClick={() => void logCopies(yesterdayParts, 'Trainings von gestern')}
       />
     </li>
   );
@@ -323,11 +324,12 @@ export async function logCopiesWithUndo(
   db: UserDb,
   date: ISODate,
   parts: readonly TrainingPart[],
-  message: string,
+  /** What the toast says was logged (`notifyLogged`). */
+  what: string,
 ): Promise<void> {
   const { kg } = await readTrainingWeight(db, date);
   const ids = await logTrainings(db, date, copiesOf(parts, kg));
-  notify.undo(message, () => void Promise.all(ids.map((id) => deleteRecord(db, 'exerciseEntries', id))));
+  notifyLogged(db, 'exerciseEntries', ids, what);
 }
 
 /** Deletes trainings in one transaction, with undo for exactly these. `title` is what the toast names (a name in „…“). */

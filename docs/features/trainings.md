@@ -122,7 +122,7 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   with `into` "Hinzufügen" (no kcal field: a saved training
   always computes, a package computes on its page; `addActivityToTraining` or `addActivityToTrainingGroup`, then
   `returnFromInto`); editing "Änderungen übernehmen" plus
-  trash. A new entry is reported with its kcal („„Joggen“: 300 kcal“), a changed one with „Änderungen übernommen“, as
+  trash. A new entry is reported as „„Joggen“ eingetragen“ with undo (`notifyLogged`), a changed one with „Änderungen übernommen“, as
   every changed entry.
 - Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) ["Bearbeiten" for an own sport, save, Anpinnen,
   separator, "Eintrag löschen" for an entry or "Sportart löschen" for an own sport]. The two items of an own sport show
@@ -181,7 +181,7 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
 - A change of the saved training on another device (`trainingFormVersion`, the pin is none) is taken over while
   nothing was changed here; after a change `ConflictBanner logging` asks ("Neu laden" / "Meine Änderungen behalten",
   kept activities by position), the twin of "Meal eintragen" (`test/log-views-twin.test.tsx`). The toast of logging
-  is „„<Name>“: N kcal“ on both.
+  is „„<Name>“ eingetragen“ with undo (`notifyLogged`) on both.
 - Head, the twin of "Meal eintragen" without its meal picker: ⋯ [Wiederherstellen while an activity is left out,
   "Bearbeiten", "Anpinnen"]; the pin item
   (`trainingPin`) pins the saved training. No save item: the training is saved, a change here is for this entry

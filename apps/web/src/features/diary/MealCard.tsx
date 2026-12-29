@@ -16,6 +16,7 @@ import { Link, type LinkProps } from '@tanstack/react-router';
 import { IconBolus, IconCamera, IconFood, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { notify, notifyCopied } from '@/lib/notify';
+import { notifyLogged } from '@/lib/notifyLogged';
 import { DashedAddButton, diaryRowClass } from '@/components/tappable';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { useDb } from '@/app/session';
@@ -381,10 +382,7 @@ export async function pasteWithToast(
   mealName: string,
 ): Promise<void> {
   const ids = await pasteClipboard(db, clip, await prepareMealTarget(db, into));
-  notify.undo(
-    `„${clip.name}“ in ${mealName} eingetragen`,
-    () => void Promise.all(ids.map((id) => deleteRecord(db, 'foodEntries', id))),
-  );
+  notifyLogged(db, 'foodEntries', ids, `„${clip.name}“ in ${mealName}`);
 }
 
 /** Soft-deletes diary entries with an undo toast. */

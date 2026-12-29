@@ -99,7 +99,7 @@ describe('logCopiesWithUndo (paste, "Wie gestern")', () => {
       await logOne('2026-10-20', running(90)),
       await logOne('2026-10-20', running(90, 30, 500)),
     ];
-    await logCopiesWithUndo(sessionDb, DAY, trainingParts(source), 'eingetragen');
+    await logCopiesWithUndo(sessionDb, DAY, trainingParts(source), 'Trainings');
     const [computed, typed] = await live(DAY);
     expect(computed).toMatchObject({ weightKg: 82, kcal: trainingKcal(RUN_MET, 82, 30) });
     expect(typed).toMatchObject({ weightKg: 82, kcal: 500 });

@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils';
 /**
  * Every toast of the app (design system E32, E33). Pages never import `sonner` (ESLint).
  *
- * - `notify.undo(message, onUndo)`: something was done that can be taken back (deleted, moved, logged
- *   by one tap). Neutral, with "Rückgängig".
+ * - `notify.undo(message, onUndo)`: something was done that can be taken back (deleted, moved, logged).
+ *   Neutral, with "Rückgängig". Whatever logs into the diary says so through `notifyLogged`
+ *   (`lib/notifyLogged.ts`).
  * - `notify.success(message)`: something was saved or sent and there is nothing to take back.
  * - `notify.error(message)`: something failed in the background. A mistake in a field is shown under
  *   the field instead.

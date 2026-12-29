@@ -279,7 +279,11 @@ the area file named above each group.
   with an action; success without undo green; a mistake in a field is shown under the field, not in a toast. The name
   of the record the toast is about stands in „…“ („„Frühstück“ gelöscht“, „„Apfel“ in neue Mahlzeit „Abendessen“
   verschoben“); a target is named without „…“ („„Apfel“ zu Mittagessen verschoben“, „… in Mittagessen
-  eingetragen“).
+  eingetragen“). Every log into the diary says „„<Name>“ eingetragen“ through `notifyLogged` (`lib/notifyLogged.ts`):
+  no kcal, always with "Rückgängig", which takes back exactly those entries. A target ("in Mittagessen", "in neue
+  Mahlzeit „…“") only on a one-tap log from a meal card; "von gestern" and "analysiert und eingetragen" say where the
+  entries came from; a quick entry and a photo without a name say „N kcal eingetragen“. Trainings of the day before
+  say "Trainings von gestern eingetragen".
 - **Messages end without a period**: toasts, the line under a field (error, hint, `FieldNote`), a `Footnote`, a
   `Callout` warn or error, camera and microphone errors, `errorMessage`, refusals. One sentence has none; two sentences keep the period
   between them and none at the end; "?", "…" and abbreviations like "Min." stay (`test/message-periods.test.ts`).
