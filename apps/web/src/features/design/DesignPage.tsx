@@ -2805,7 +2805,7 @@ export function DesignPage() {
           </StatGrid>
         </Piece>
         <Piece name='Stat size="lg" align="start"' use="die eine große Zahl einer Seite (Bedarf)">
-          <StatGrid columns={2}>
+          <StatGrid columns={2} className="grid-cols-[auto_auto] justify-between">
             <Stat
               size="lg"
               align="start"
@@ -2813,7 +2813,7 @@ export function DesignPage() {
               value={
                 <>
                   {fmt0(2380)}
-                  <span className="text-stat font-semibold text-muted-foreground"> ± 60</span>
+                  <span className="text-stat font-semibold text-muted-foreground">{' ±\u00a060'}</span>
                 </>
               }
               unit="kcal"
