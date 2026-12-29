@@ -1,8 +1,9 @@
-import type { MealItem, TrainingItem } from '@ft/shared';
+import { uuidv7, type MealItem, type TrainingItem } from '@ft/shared';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HeadMenu, saveItems } from '@/components/HeadMenu';
-import { groupMatchesMeal, itemsMatchSaved } from '@/db/groupDraft';
+import { addedPhotoId } from '@/db/draftPhotos';
+import { amountChange, changesAmount, groupMatchesMeal, itemsMatchSaved } from '@/db/groupDraft';
 import { activitiesMatchSaved, packageMatchesTraining } from '@/db/trainingGroupDraft';
 import { openMenu } from './headMenu';
 
@@ -74,6 +75,50 @@ describe('itemsMatchSaved and groupMatchesMeal: the logged ingredients are their
 
   it('an empty list is never a saved meal', () => {
     expect(itemsMatchSaved([], MEAL)).toBe(false);
+  });
+});
+
+describe('changesAmount: an update asks before it changes the total amount of the meal', () => {
+  const of = (...grams: number[]) => MEAL.map((i, k) => ({ ...i, grams: grams[k]! }));
+
+  it('reads grams, and kcal when an ingredient has no weight', () => {
+    expect(amountChange(of(30, 100, 40), MEAL)).toEqual({ unit: 'g', from: 280, to: 170 });
+    const quick = item(null, 'Kuchen', null);
+    expect(amountChange([quick], [quick, MEAL[0]!])).toEqual({ unit: 'kcal', from: 200, to: 100 });
+  });
+
+  it('asks from three quarters down and five quarters up, also beside a small change', () => {
+    const asks = (to: number) => changesAmount({ unit: 'g', from: 280, to });
+    expect([140, 210, 210 + 25, 350, 560, 0].map(asks)).toEqual([true, true, true, true, true, true]);
+    expect([280, 300, 250].map(asks)).toEqual([false, false, false]);
+    expect(changesAmount({ unit: 'kcal', from: 0, to: 100 })).toBe(false);
+  });
+});
+
+describe('addedPhotoId: the photo of a logged thing its saved one takes over', () => {
+  const [saved, first, group, added, later] = [1000, 2000, 3000, 4000, 5000].map((ms) => uuidv7(ms)) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+
+  it('one added after logging, the last of several', () => {
+    expect(addedPhotoId([first, added], group, { id: saved, photoId: first })).toBe(added);
+    expect(addedPhotoId([added, later], group, { id: saved, photoId: null })).toBe(later);
+  });
+
+  it('none it was logged with, also when the saved thing changed or lost its photo since', () => {
+    expect(addedPhotoId([first], group, { id: saved, photoId: later })).toBeNull();
+    expect(addedPhotoId([first], group, { id: saved, photoId: null })).toBeNull();
+    expect(addedPhotoId([], group, { id: saved, photoId: first })).toBeNull();
+  });
+
+  it('none once taken over, and none older than the photo or the making of the saved thing', () => {
+    expect(addedPhotoId([first, added], group, { id: saved, photoId: added })).toBeNull();
+    expect(addedPhotoId([first, added], group, { id: saved, photoId: later })).toBeNull();
+    expect(addedPhotoId([first, added], group, { id: later, photoId: first })).toBeNull();
   });
 });
 

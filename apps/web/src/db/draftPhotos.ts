@@ -7,6 +7,7 @@
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
+import { madeAfter } from '@ft/shared';
 import type { UserDb } from './dexie';
 import { storePhotoBytes } from './photos';
 
@@ -92,4 +93,23 @@ export async function storeDraftedPhotos(
   const ids = keptPhotoIds(shown, draft);
   for (const p of added) ids.push(await storePhotoBytes(db, p.bytes, p.type));
   return ids;
+}
+
+/**
+ * The stored photo of a logged thing that „„…“ aktualisieren“ gives its saved meal or training, null without
+ * one: the last of `ids` (added photos stand behind), when a person added it to the logged thing and the saved
+ * one has nothing newer. Both follow from the times in the ids: a photo the thing was logged with is older than
+ * its group (`groupId`), or than a saved thing made from it. So a saved thing that got another photo since is
+ * no change of the logged one, and after the update nothing is left to take over. A photo still waiting in the
+ * draft always counts; the caller knows it before it has an id.
+ */
+export function addedPhotoId(
+  ids: readonly string[],
+  groupId: string,
+  saved: { id: string; photoId?: string | null },
+): string | null {
+  const last = ids.at(-1);
+  if (!last || last === saved.photoId) return null;
+  const older = [groupId, saved.id, saved.photoId].filter((id) => !!id) as string[];
+  return older.every((id) => madeAfter(last, id)) ? last : null;
 }

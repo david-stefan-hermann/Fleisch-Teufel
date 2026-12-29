@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DiscardDialog } from '@/components/DiscardDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { HeaderMealPicker } from '@/components/HeaderMealPicker';
@@ -32,8 +33,10 @@ import { ConflictBanner } from '@/components/ConflictBanner';
 import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { readDraftPhotos } from '@/db/draftPhotos';
+import { addedPhotoId, readDraftPhotos } from '@/db/draftPhotos';
 import {
+  amountChange,
+  changesAmount,
   clearGroupDraft,
   draftFromEntries,
   groupVersion,
@@ -65,6 +68,7 @@ import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { restoreInto, useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { endpoints, errorMessage, OfflineError, TimeoutError } from '@/lib/api';
+import { fmtGrams, fmtKcal } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
@@ -93,7 +97,8 @@ interface GroupData {
  * replaces the ingredients of the draft. It changes only these diary entries, never the saved meal. Nothing is written until
  * "Änderungen übernehmen"; the draft lives in `kv` (see `db/groupDraft.ts`) and leaving with changes
  * asks first. The save items (`saveItems`) keep what the editor shows as a saved meal (updating the meal
- * the group came from at once, or a new one with a name) and attach the entries to it. "Wiederherstellen"
+ * the group came from, also when only a photo was added, or a new one with a name) and attach the entries to
+ * it; an update that changes the total amount of the meal asks first (`changesAmount`). "Wiederherstellen"
  * brings back the logged ingredients removed in the draft. The head's `HeaderMealPicker` shows the diary meal the
  * group is in; a pick moves the whole group at once (`moveRowWithUndo`, as a drag of its row).
  */
@@ -243,8 +248,18 @@ function DiaryGroupForm({
 
   /** The live saved meal the group is attached to (its save icon updates it), else null. */
   const savedMeal = first.mealId && meal && !meal.deleted ? { name: meal.name } : null;
-  /** The group is its saved meal (same parts, one proportion): nothing to save or update (H2). */
-  const isSaved = !!savedMeal && !!meal && groupMatchesMeal(draft, meal);
+  /** Same parts in one proportion: an update leaves the ingredients of the saved meal alone (H2). */
+  const sameItems = !!savedMeal && groupMatchesMeal(draft, meal!);
+  /** Then only a photo added to the group is left to take over; without one nothing to save or update. */
+  const isSaved =
+    sameItems && photos.added.length === 0 && addedPhotoId(stored, draft.groupId, meal!) === null;
+  /** The total amount an update would change by much (a portion was logged, not the whole meal), else null. */
+  const change = savedMeal && !sameItems && hasItems ? amountChange(draft.items, meal!.items) : null;
+  const amount = change && changesAmount(change) ? change : null;
+  const [asking, setAsking] = useState(false);
+  // An undo in a toast can take the difference back under the open question: it goes with it.
+  if (asking && !amount) setAsking(false);
+  const fmtAmount = amount?.unit === 'kcal' ? fmtKcal : fmtGrams;
   /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMeal(mealName: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
@@ -441,7 +456,7 @@ function DiaryGroupForm({
                   equal: isSaved,
                   defaultName: name,
                   disabled: !hasItems || busy || saving,
-                  onUpdate: () => saveAsMeal(savedMeal!.name, 'update'),
+                  onUpdate: () => (amount ? setAsking(true) : saveAsMeal(savedMeal!.name, 'update')),
                   onSaveNew: (mealName) => saveAsMeal(mealName, 'new'),
                 },
               },
@@ -529,6 +544,16 @@ function DiaryGroupForm({
           </Section>
         )}
       </div>
+      {amount && (
+        <ConfirmDialog
+          open={asking}
+          onOpenChange={setAsking}
+          title={`„${savedMeal!.name}“ aktualisieren?`}
+          description={`Die Gesamtmenge ändert sich von ${fmtAmount(amount.from)} auf ${fmtAmount(amount.to)}.`}
+          confirmLabel="Aktualisieren"
+          onConfirm={() => saveAsMeal(savedMeal!.name, 'update')}
+        />
+      )}
       <DiscardDialog
         open={blocker.status === 'blocked'}
         name={data.name}

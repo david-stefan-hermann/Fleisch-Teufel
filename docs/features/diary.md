@@ -137,12 +137,21 @@ meal, except through its save item.
   order of the package page; no meal picker (the group stays in its diary meal; moving is the diary's drag). The
   pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
   save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
-  one proportion within 1 % or 0.5 g, so a half portion is still that meal), `IconSaved` „„<Name>“ aktualisieren“
-  while it is attached to one and differs (it acts at once, toast „„<Name>“ gespeichert“), followed by "Als neues
+  one proportion within 1 % or 0.5 g, so a half portion is still that meal; and no photo was added), `IconSaved` „„<Name>“ aktualisieren“
+  while it is attached to one and differs (it acts at once, except below, toast „„<Name>“ gespeichert“), followed by "Als neues
   Meal speichern" (asks the name), else `IconSaveForReuse` "Als Meal speichern" (asks the name; the one save rule
   `saveItems` of the package page, the AI review, the sport page and the card menus; no colour of its own).
 - Saving (`saveGroupAsMeal`): what the editor shows becomes a new meal or updates the meal the group was logged from
-  (keeping its name, photo and cooked weight). The entries take over the draft and
+  (keeping its name). The update writes only what differs:
+  - Ingredients only while the group is not its meal (`groupMatchesMeal`), so a half portion with a new photo never
+    halves the meal. When they move the meal's total amount by more than 15 % (`changesAmount`; grams, or kcal when an
+    ingredient has no weight), `ConfirmDialog` asks first and names the old and the new amount. The cooked weight moves
+    with the total amount, so the values per 100 g cooked stay right.
+  - The photo added to the group replaces the meal's, of several the last (`addedPhotoId` in `db/draftPhotos.ts`),
+    also one an earlier "Änderungen übernehmen" already gave the entries. Whether it was added after logging, and is newer than
+    the meal's, follows from the times in the ids: another photo the meal got since never offers the update. A photo
+    removed from the group stays on the meal. The old photo stays with every entry that names it.
+- The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
 - Otherwise it edits amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
