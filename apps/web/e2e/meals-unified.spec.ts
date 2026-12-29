@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shiftDay } from './days';
 import { pageMenuItems, pasteInto, pickFromPage } from './headMenu';
-import { nameTitle, pageTitle, saveNamed } from './rename';
+import { nameTitle, pageTitle, rename, saveNamed } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
 
 async function register(page: Page) {
@@ -284,4 +284,95 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await expect(page.getByRole('link', { name: /Reis/ })).toHaveCount(1);
   await page.getByRole('link', { name: /Reis mit Hähnchen/ }).click();
   await expect(page.getByLabel('Menge', { exact: true }).first()).toHaveValue('100');
+});
+
+test('a scanned ingredient: known and unknown barcode, back from the scanner, the draft stays', async ({
+  page,
+}) => {
+  await register(page);
+  await lunch(page);
+  await page.route('**/api/ai/status', (r) => r.fulfill({ json: { enabled: false, model: null } }));
+  await page.route('**/api/foods/barcode/**', (r) =>
+    r.request().url().endsWith('4000417025005')
+      ? r.fulfill({
+          json: {
+            food: {
+              id: 'off:4000417025005',
+              source: 'off',
+              sourceId: '4000417025005',
+              name: 'Schokolade Scan',
+              nameEn: null,
+              brand: null,
+              group: null,
+              unit: 'g',
+              nutrients: { ENERCC: 500 },
+              portions: [],
+            },
+          },
+        })
+      : r.fulfill({ status: 404, json: { error: 'not_found' } }),
+  );
+  // The position in the history: the way through search and scanner leaves nothing behind the editor.
+  const position = () => page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
+  const openScanner = async () => {
+    await page.getByRole('button', { name: 'Zutat hinzufügen' }).click();
+    await page.getByRole('link', { name: 'Barcode scannen' }).click();
+    await expect(page).toHaveURL(/\/scan\?.*into=/);
+  };
+  const enterCode = async (code: string) => {
+    await page.getByLabel('Code eingeben').fill(code);
+    await page.getByRole('button', { name: 'Suchen', exact: true }).click();
+  };
+  const add = page.getByRole('button', { name: 'Hinzufügen', exact: true });
+  const back = page.getByRole('button', { name: 'Zurück' });
+
+  await page.goto('/meals');
+  await page.getByRole('button', { name: 'Neues Meal', exact: true }).click();
+  await expect(pageTitle(page, 'Neues Meal')).toBeVisible();
+  const editorUrl = page.url();
+  const editorAt = await position();
+
+  await openScanner();
+  await enterCode('4000417025005');
+  await add.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+
+  // Unknown product: an own food first, then into the meal. The unsaved first ingredient is still there.
+  await openScanner();
+  await enterCode('4000417099990');
+  await page.getByRole('button', { name: 'Produkt anlegen' }).click();
+  await expect(page.getByLabel('Barcode (optional)')).toHaveValue('4000417099990');
+  await rename(page, 'Eigener Riegel');
+  await page.getByLabel('Kalorien', { exact: true }).fill('400');
+  await page.getByRole('button', { name: /^Speichern/ }).click();
+  await add.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  await expect(page.getByText('Eigener Riegel', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+
+  // Back without a code: to the search, then to the editor.
+  await openScanner();
+  await back.click();
+  await expect(page).toHaveURL(/\/add\?/);
+  await back.click();
+  await expect(page).toHaveURL(editorUrl);
+  await expect(page.getByText('Eigener Riegel', { exact: true })).toBeVisible();
+  expect(await position()).toBe(editorAt);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The diary group editor, the second target with a way through the scanner.
+  await page.goto('/');
+  await mealCard(page, 'Mittagessen').getByRole('link', { name: 'Bowl', exact: true }).click();
+  await expect(page).toHaveURL(/\/diary-group\//);
+  const groupUrl = page.url();
+  const groupAt = await position();
+  await openScanner();
+  await enterCode('4000417025005');
+  await add.click();
+  await expect(page).toHaveURL(groupUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  expect(await position()).toBe(groupAt);
 });
