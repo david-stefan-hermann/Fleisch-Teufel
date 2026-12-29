@@ -118,3 +118,22 @@ test('the undo toast takes a finger right after the dialog that deleted closes',
   await expect(toast).toHaveCount(0);
   await expect(weightRow(page)).toBeVisible();
 });
+
+test('a leaving toast takes no tap meant for the bar it slides over', async ({ page }) => {
+  await register(page);
+  const { tap } = await touchTools(page);
+  const toast = await logAndDelete(page);
+  await expect(toast).toBeVisible();
+  const undo = await restingBox(toast.getByRole('button', { name: 'Rückgängig' }));
+  const more = (await page.getByRole('navigation').last().getByRole('link', { name: 'Mehr' }).boundingBox())!;
+  const [x, y] = [more.x + more.width / 2, more.y + more.height / 2];
+  await tap(undo.x + undo.width / 2, undo.y + undo.height / 2);
+  // It fades out while it slides down over the bar: the tap comes as soon as it has reached the tab (sonner lays a
+  // `::before` of twice its height around a toast that leaves). Gone already on a slow machine: the tap counts as well.
+  await page.waitForFunction((y) => {
+    const leaving = document.querySelector('[data-sonner-toast]')?.getBoundingClientRect();
+    return !leaving || leaving.bottom + leaving.height / 2 > y + 4;
+  }, y);
+  await tap(x, y);
+  await expect(page).toHaveURL(/\/more$/);
+});
