@@ -123,6 +123,20 @@ describe('an emptied note', () => {
     await waitFor(async () => expect((await stored()).note).toBe('Gut geschlafen'));
   });
 
+  it('emptied down to a space, then the space too: the whole text still comes back', async () => {
+    await saveDayNote(sessionDb, DATE, 'Gut geschlafen');
+    render(<NoteCard date={DATE} />);
+    await type(' ');
+    await pause();
+    expect(toasts.undo).toHaveLength(1);
+    await type('');
+    await pause();
+    expect(toasts.undo).toHaveLength(1);
+    await undo();
+    await waitFor(async () => expect((await stored()).note).toBe('Gut geschlafen'));
+    expect(toasts.notes).toEqual([]);
+  });
+
   it('a first note comes back too, though its last words were never stored', async () => {
     render(<NoteCard date={DATE} />);
     await type('Gut geschlafen');

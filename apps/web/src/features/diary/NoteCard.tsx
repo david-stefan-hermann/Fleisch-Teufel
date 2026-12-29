@@ -177,7 +177,9 @@ async function flush(db: UserDb, date: ISODate, unsaved: Unsaved): Promise<void>
     const undo = async () => {
       // What is being typed right now is newer than the emptied note.
       await flush(db, date, unsaved);
-      return undoChange(db, whole);
+      // Emptied down to a space and that deleted later: still the same deletion, back to the same text.
+      const last = deleting?.change;
+      return undoChange(db, last?.[0]!.prev === whole[0]!.prev ? last! : whole);
     };
     notifyChanged(db, 'Notiz', undo, { message: 'Notiz geleert' });
   } catch (e) {
