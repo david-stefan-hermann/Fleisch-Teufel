@@ -19,6 +19,7 @@ import { deleteRecord, saveRecord } from '@/db/write';
 import { AddFoodPage } from '@/features/foods/AddFoodPage';
 import { OfflineError, TimeoutError } from '@/lib/api';
 import { today } from '@/lib/day';
+import { readLogVisit, writeLogVisit } from '@/lib/logVisit';
 
 /**
  * "Foto aufnehmen" on `/add`: with a target that takes a food (`into`) one analysis of new photos adds what it
@@ -365,6 +366,30 @@ describe('never twice, never elsewhere', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/meals/m1'));
     expect(analyze).toHaveBeenCalledTimes(1);
     expect((await targets['meal:m1']())!.items).toEqual(ADDED);
+  });
+
+  it('a long analysis while a meal is logged lands in the visit it began in, not in a newer one', async () => {
+    const [mine, newer] = [uuidv7(Date.now() - 25 * 60 * 60 * 1000), uuidv7()];
+    const meal = (await db.meals.get('m1'))!;
+    await mealLogDrafts.write(db, { ...mealLogStart(mine)(meal), name: 'Mein Besuch' });
+    const answer = pending();
+    const router = open(`log:m1:${mine}`);
+    await openSheet();
+    press('Analysieren');
+    await waitFor(() => expect(analyze).toHaveBeenCalled());
+    // Meanwhile the same meal is opened anew (another window).
+    await mealLogDrafts.write(db, { ...mealLogStart(newer)(meal), name: 'Neuer Besuch' });
+    writeLogVisit(newer, null);
+    await answer();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/meals/m1'));
+    const names = async (visit: string) =>
+      (await mealLogDrafts.read(db, visitSlot('m1', visit)))!.items.map((i) => i.name);
+    expect(await names(mine)).toEqual(['Alt', 'Linsen', 'Reis']);
+    expect(await names(newer)).toEqual(['Alt']);
+    // The way back goes on with that visit; the meal itself and its editor know nothing of it.
+    expect(readLogVisit('the entry it opens under')).toBe(mine);
+    expect(await targets['meal:m1']()).toBeNull();
+    expect((await db.meals.get('m1'))!.items).toHaveLength(1);
   });
 
   it('"Abbrechen" during the analysis: its answer is dropped', async () => {
