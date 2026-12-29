@@ -1,7 +1,13 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-const COLUMNS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' } as const;
+// Four figures need more width than a phone has: two by two below `sm`.
+const COLUMNS = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-2 sm:grid-cols-4',
+} as const;
 
 /**
  * A row of figures (plan K2, design system Z3): the week in review, the bolus, a closed day, the
@@ -14,7 +20,7 @@ export function StatGrid({
   className,
   children,
 }: {
-  /** 1 for a single figure (the one a dialog is about, `Stat size="xl"`; the change in the history comparison). */
+  /** 4 stands as two rows of two on a phone; 1 for a single figure (the one a dialog is about, `Stat size="xl"`; the change in the history comparison). */
   columns: 1 | 2 | 3 | 4;
   className?: string;
   children: ReactNode;
@@ -43,9 +49,8 @@ const TONE = {
 
 /**
  * One figure: its label above (12 px grey), the figure (20 px bold, `lg` 30, `xl` 36), the unit small
- * behind it, and optional grey lines under it (`sub`, 11 px). A string wraps rather than cutting a date
- * off; a list is one line per entry, each kept whole ("84 kg am 18.12.", "BMI 25,4"), so a row of
- * figures never breaks a line in the middle of a phrase.
+ * behind it, and optional grey lines under it (`sub`, 11 px). Nothing is cut off: a string wraps; a list
+ * is one line per entry ("84 kg am 18.12.", "BMI 25,4"), and an entry too long for its column wraps.
  */
 export function Stat({
   label,
@@ -61,7 +66,7 @@ export function Stat({
   value: ReactNode;
   /** Right behind the figure, small and grey ("kg", "kcal"). */
   unit?: string;
-  /** One line (wraps) or a list of short lines (one each, never broken). */
+  /** One line or a list of short lines (one each); both wrap when the column is too narrow. */
   sub?: ReactNode | readonly ReactNode[];
   tone?: keyof typeof TONE;
   size?: keyof typeof VALUE_SIZE;
@@ -83,7 +88,7 @@ export function Stat({
       </dd>
       {Array.isArray(sub)
         ? sub.filter(Boolean).map((line, i) => (
-            <dd key={i} data-slot="stat-sub" className="text-micro truncate text-muted-foreground">
+            <dd key={i} data-slot="stat-sub" className="text-micro break-words text-muted-foreground">
               {line}
             </dd>
           ))
