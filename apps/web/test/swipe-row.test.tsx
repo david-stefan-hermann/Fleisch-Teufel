@@ -208,7 +208,7 @@ describe('SwipeRow swipe or scroll', () => {
     expect(f.to(102, 310)).toBe(true);
     expect(f.to(160, 312)).toBe(true); // decided vertical: never claimed later
     f.up();
-    expect(content.style.transform).toBe('translate3d(0px,0,0)');
+    expect(content.style.transform).toBe('translate3d(0px, 0px, 0px)');
     expect(calls.copied).toBe(0);
   });
 
@@ -310,7 +310,7 @@ describe('SwipeRow left side, mouse, keyboard', () => {
     act(() => copy.focus());
     expect(root.dataset.swipe).toBe('right');
     expect(root.hasAttribute('data-kbd')).toBe(true);
-    expect(content.style.transform).toBe('translate3d(88px,0,0)');
+    expect(content.style.transform).toBe('translate3d(88px, 0px, 0px)');
     fireEvent.click(copy);
     act(() => copy.blur());
     expect(root.hasAttribute('data-kbd')).toBe(false);

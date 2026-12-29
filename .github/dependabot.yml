@@ -15,6 +15,10 @@ updates:
       # The types follow the Node major the app runs on (Dockerfile, CI: 22); raise all of them together.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Vitest 5.1.2 cannot read Blobs under jsdom 31.3 (vitest-dev/vitest#12288, fixed by #12353, not yet released).
+      # Remove together with the `~31.2.0` pin in apps/web once a Vitest release has the fix.
+      - dependency-name: jsdom
+        versions: ['31.3.x']
 
   - package-ecosystem: github-actions
     directory: /
