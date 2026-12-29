@@ -40,10 +40,6 @@ test('a changed weight and one logged over it come back', async ({ page }) => {
   await expect(row(page, '81,25')).toBeVisible();
   const changed = toast(page, 'Gewicht von 82,5 auf 81,25 kg geändert');
   await expect(changed).toBeVisible();
-  if (process.env.SHOT) {
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: process.env.SHOT });
-  }
   await changed.getByRole('button', { name: 'Rückgängig' }).tap();
   await expect(row(page, '82,5')).toBeVisible();
   await expect(changed).toHaveCount(0);

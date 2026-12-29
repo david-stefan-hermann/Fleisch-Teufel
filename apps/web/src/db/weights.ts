@@ -1,5 +1,5 @@
 /** Body weight writes. Free of `@/` aliases (API tests import `db/*`). */
-import { dayId, type ISODate, type WeightEntry } from '@ft/shared';
+import { dayId, stableStringify, type ISODate, type WeightEntry } from '@ft/shared';
 import type { UndoStep, UserDb } from './dexie';
 import { saveRecord, upsertRecord } from './write';
 
@@ -28,18 +28,38 @@ export async function writeWeight(db: UserDb, date: ISODate, kg: number): Promis
 }
 
 /**
+ * What `undoWeight` restored, per database: the version a record had to the version it came back under. Changes
+ * undone one after the other lead back step by step through it. In memory, like the toasts that offer the undo.
+ */
+const restoredAs = new WeakMap<UserDb, Map<string, number>>();
+
+/** The version under which the content of `record` is stored now if nothing but undos came after it. */
+function versionNow(db: UserDb, record: WeightEntry): number {
+  const known = restoredAs.get(db);
+  let version = record.updatedAt;
+  for (let next; (next = known?.get(`${record.id}:${version}`)) !== undefined;) version = next;
+  return version;
+}
+
+const content = (record: WeightEntry) => stableStringify({ ...record, updatedAt: 0 });
+
+/**
  * Puts the replaced record back as it was (every field, a tombstone too) under a new version. Only while the
- * day still holds what was written: a newer change, here or from another device, stays and the answer is false.
- * The content decides, not the version, so changes undone one after the other lead back step by step.
+ * day still holds what was written: a newer change, here or pulled from another device, stays and the answer is
+ * false, also when it has the same value. An older version with the same content is the written one, too: the
+ * sync gave it the time of the server because the clock of this device is ahead.
  */
 export async function undoWeight(db: UserDb, { prev, record }: WeightWrite): Promise<boolean> {
   if (!prev) return false;
-  return db.transaction('rw', [db.weightEntries, db.outbox], async () => {
+  const restored = await db.transaction('rw', [db.weightEntries, db.outbox], async () => {
     const now = await db.weightEntries.get(record.id);
-    if (!now || now.kg !== record.kg || now.deleted !== record.deleted) return false;
-    await saveRecord(db, 'weightEntries', prev);
-    return true;
+    if (!now || now.updatedAt > versionNow(db, record) || content(now) !== content(record)) return null;
+    return saveRecord(db, 'weightEntries', prev);
   });
+  if (!restored) return false;
+  const known = restoredAs.get(db) ?? new Map<string, number>();
+  restoredAs.set(db, known.set(`${prev.id}:${prev.updatedAt}`, restored.updatedAt));
+  return true;
 }
 
 /**

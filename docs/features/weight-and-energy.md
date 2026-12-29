@@ -40,7 +40,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   says "Gewicht von 82 auf 81 kg geändert" with "Rückgängig" (`notifyWeightReplaced`, `lib/notifyWeight.ts`), which
   puts the old record back with every field. A new entry over a deleted one still in the trash says "… kg eingetragen"
   with "Rückgängig" and puts the tombstone back. If the weight changed again meanwhile, here or on another device,
-  the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
+  also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
   "… kg eingetragen" without undo.
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 

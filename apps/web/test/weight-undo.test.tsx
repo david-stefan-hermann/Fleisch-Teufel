@@ -185,6 +185,33 @@ describe('a weight that replaces another one', () => {
     expect(await stored(YESTERDAY)).toEqual(now);
   });
 
+  it.each([
+    ['the same value typed again after another one', [{ kg: 80 }, { kg: 81 }]],
+    ['a newer record with the same value', [{ future: 'y' }]],
+  ])('leaves %s alone', async (_what, newer) => {
+    await seed(YESTERDAY, 82);
+    render(<ProgressPage />);
+    await change('81');
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
+    for (const fields of newer)
+      await patchRecord(sessionDb, 'weightEntries', dayId.weight(YESTERDAY), fields as never);
+    const now = await stored(YESTERDAY);
+    undo();
+    await waitFor(() => expect(toasts.note).toHaveBeenCalledWith('Gewicht inzwischen neu geändert'));
+    expect(await stored(YESTERDAY)).toEqual(now);
+  });
+
+  it('still works after the sync stamped the change with the time of the server (clock ahead)', async () => {
+    await seed(YESTERDAY, 82);
+    render(<ProgressPage />);
+    await change('81');
+    await waitFor(() => expect(toasts.undo).toHaveBeenCalled());
+    const changed = (await stored(YESTERDAY))!;
+    await sessionDb.weightEntries.put({ ...changed, updatedAt: changed.updatedAt - 600_000 });
+    undo();
+    await waitFor(async () => expect((await stored(YESTERDAY))?.kg).toBe(82));
+  });
+
   it('nothing to take back: the same value again, a day without a weight', async () => {
     await seed(YESTERDAY, 82);
     render(<ProgressPage />);
