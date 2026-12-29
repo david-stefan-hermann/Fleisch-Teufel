@@ -1184,7 +1184,8 @@ test('weight: measuring tape snaps to 0,05 kg, exact value with two decimals', a
   await dialog.getByLabel('Genauer Wert').blur();
   await expect(dialog.getByLabel('Genauer Wert')).toHaveValue('84,30');
   await dialog.getByRole('button', { name: 'Eintragen' }).click();
-  await expect(page.getByText('84,3 kg eingetragen')).toBeVisible();
+  // The day had a weight: the toast names both.
+  await expect(page.getByText('Gewicht von 84,5 auf 84,3 kg geändert')).toBeVisible();
 });
 
 test('dialog scrolls its middle part on a short screen, the buttons stay visible', async ({ page }) => {
