@@ -68,8 +68,11 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   first in their sections (`pinnedFirst`); nothing else pinned joins. "Kürzlich" shows a food exactly when it
   would without a pin, at the same place: the pin gives no priority there and removes nothing, the row still shows
   `PinMark` before the name (`recentRows`). Row names are one line (`RowTitle`): a long food name runs on its first
-  appearance instead of wrapping. Typed text gives a pinned match `PIN_BOOST` (45) in `searchLocal` and `mergeOnline`; typed text
-  filtered to a tab follows the tab (`filterTabRows`). A pinned catalog product not on the device yet shows the
+  appearance instead of wrapping. Typed text shows the pinned matches first, above
+  foods logged often, among themselves by match (`pinnedMatchesFirst` in `searchLocal` and `mergeOnline`, the twin
+  of the training search); a pinned one that matches only through a typo leads only while nothing matches properly
+  (else it gets `PIN_BOOST`), and a pinned product that arrives from the server stands first below the `keptRows`.
+  Typed text filtered to a tab follows the tab (`filterTabRows`). A pinned catalog product not on the device yet shows the
   pin's name with the `Spinner` while `ensurePinnedFoods` fetches it, else `NO_VALUE`; pinning one from a row
   puts it into `foodCache`.
 - The order uses the pins as the list was shown (`usePinSnapshot`, taken when the page opens or the tab, scope or
