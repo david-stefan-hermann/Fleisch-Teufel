@@ -100,16 +100,7 @@ export function progressMediaRoutes(deps: Deps) {
     return c.json({ ok: true, id });
   });
 
-  app.on('HEAD', '/:id', async (c) => {
-    const id = c.req.param('id');
-    if (!ID.test(id)) return c.body(null, 400);
-    const [row] = await db
-      .select({ bytes: progressMedia.bytes })
-      .from(progressMedia)
-      .where(and(eq(progressMedia.userId, c.get('user').id), eq(progressMedia.id, id)));
-    return c.body(null, row ? 200 : 404);
-  });
-
+  // Answers HEAD too: Hono runs the GET route for it and drops the body.
   app.get('/:id', async (c) => {
     const id = c.req.param('id');
     if (!ID.test(id)) return c.json({ error: 'invalid_id' }, 400);
