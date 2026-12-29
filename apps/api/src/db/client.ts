@@ -8,8 +8,16 @@ import * as schema from './schema.js';
 
 export type Db = PostgresJsDatabase<typeof schema> & { $client: postgres.Sql };
 
+/**
+ * Seconds the pool waits after its `attempt`th failed connection in a row; until then it refuses queries at once.
+ * The driver's own limit is 20 seconds, and ten connections that fail together count as ten attempts: after a short
+ * restart of the database the server would answer 500 for that long.
+ */
+const MAX_BACKOFF_S = 2;
+const backoff = (attempt: number) => (0.5 + Math.random() / 2) * Math.min(3 ** attempt / 100, MAX_BACKOFF_S);
+
 export function createDb(url: string, opts: { max?: number } = {}): Db {
-  const client = postgres(url, { max: opts.max ?? 10, onnotice: () => {} });
+  const client = postgres(url, { max: opts.max ?? 10, onnotice: () => {}, backoff });
   return drizzle({ client, schema, casing: 'snake_case' }) as Db;
 }
 
