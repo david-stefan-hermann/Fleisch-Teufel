@@ -326,7 +326,7 @@ describe('DiaryTrainingPage', () => {
     const template = (await db.exerciseTemplates.get(templateId))!;
     expect(template.name).toBe('Push Day');
     expect(template.minutes).toBe(60);
-    expect(said).toContainEqual({ kind: 'success', message: '„Push Day“ gespeichert' });
+    expect(undos.map((u) => u.message)).toEqual(['„Push Day“ geändert']);
   });
 
   it('saves a new training and attaches the entries to it', async () => {

@@ -231,7 +231,7 @@ describe('the photo is edited on the group only', () => {
     const id = (await saveGroupAsMeal(d, draftFromEntries(entries, 'Bowl'), {
       mode: 'new',
       name: 'Bowl 2',
-    }))!;
+    }))!.mealId;
     expect((await d.meals.get(id))!.photoId).toBe('mp');
     expect((await d.meals.get('m1'))!.photoId).toBe('mp2');
     for (const e of await live(d)) expect(e).toMatchObject({ mealId: id, photoIds: ['mp'] });
@@ -244,7 +244,7 @@ describe('the photo is edited on the group only', () => {
     const id = (await saveGroupAsMeal(d, draftFromEntries(entries, 'Teller'), {
       mode: 'new',
       name: 'Teller',
-    }))!;
+    }))!.mealId;
     await photo(d, 'mp');
     await patchRecord(d, 'meals', id, { photoId: 'mp' });
     const after = await live(d);

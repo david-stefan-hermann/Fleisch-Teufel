@@ -1,8 +1,9 @@
-import { DAY_START_HOURS, dayStartOf } from '@ft/shared';
-import { notify } from '@/lib/notify';
+import { DAY_START_HOURS, dayStartOf, SETTINGS_ID } from '@ft/shared';
+import { notifyChanged } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { useSettings } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -12,7 +13,7 @@ export const dayStartLabel = (hour: number) => `${hour} Uhr`;
 
 /**
  * The hour the app's day begins at, for the whole account (`settings.dayStartHour`). One value, so it
- * acts at once (plan V2): the pick is saved and a toast says it. Same card as "Eintragen ab" of the
+ * acts at once (plan V2): the pick is saved and a toast says it, with "Rückgängig". Same card as "Eintragen ab" of the
  * steps settings: the card title names the choice, the select below carries it as its name.
  */
 export function DayStartPage() {
@@ -29,8 +30,16 @@ export function DayStartPage() {
   function pick(hour: number) {
     if (hour === saved) return;
     void run(async () => {
-      await saveSettings(db, { dayStartHour: hour });
-      notify.success(`Tagesbeginn ${dayStartLabel(hour)}`);
+      let before = saved;
+      const change = await changing(db, [db.settings], async () => {
+        before = dayStartOf((await db.settings.get(SETTINGS_ID))?.dayStartHour);
+        if (before !== hour) await saveSettings(db, { dayStartHour: hour });
+      });
+      // Nothing written: another device chose the same hour a moment ago.
+      if (change.length > 0)
+        notifyChanged(db, 'Tagesbeginn', change, {
+          message: `Tagesbeginn von ${before} auf ${dayStartLabel(hour)} geändert`,
+        });
     });
   }
 

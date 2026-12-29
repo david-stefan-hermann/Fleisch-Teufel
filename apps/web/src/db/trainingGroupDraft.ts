@@ -367,14 +367,15 @@ export interface TrainingGroupAsTraining {
  * the activities of the package's saved training when they differ and its photo with the one added to the
  * package (`addedPhotoId`; without one it keeps its own, or takes the package's first); name and pin stay. `new`, and `update` of one deleted meanwhile (a deletion is never undone from a
  * draft), saves a new training (unpinned, with the package's first photo) and every entry of the package gets its `templateId`. Days logged before stay as they are. Returns the
- * saved training's id, or null when the package is gone.
+ * saved training's id (another than the package's when a training was created) and what it wrote (`undoChange`), or
+ * null when the package is gone.
  */
 export async function saveTrainingGroupAsTraining(
   db: UserDb,
   draft: TrainingGroupDraft,
   asTraining: TrainingGroupAsTraining,
-): Promise<string | null> {
-  return (await writeTrainingGroup(db, draft, asTraining))?.templateId ?? null;
+): Promise<{ templateId: string; change: Change } | null> {
+  return writeTrainingGroup(db, draft, asTraining);
 }
 
 /** An activity of the draft as an activity of a saved training. */

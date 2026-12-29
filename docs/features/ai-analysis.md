@@ -98,7 +98,7 @@ Every image is compressed before it is stored or sent:
 - The head is [`HeaderMealPicker`] [⋯ "Aktionen für <Name>"]; the ⋯ holds "Neu analysieren" (after a change to
   the ingredients it asks first, `ReanalyzeDialog` with the one line „Das Ergebnis ersetzt die Zutaten“) and the save item: `IconSaveForReuse` "Als Meal speichern", for
   items taken from a live meal that differ from it now `IconSaved` „„<Name>“ aktualisieren“ (the saved meal's name: the
-  update acts at once, takes the ingredients and keeps that name, as on the group page; a meal deleted meanwhile gets
+  update acts at once, takes the ingredients and keeps that name, as on the group page, with "Rückgängig" (`notifySaved`); a meal deleted meanwhile gets
   a new one; "Als neues Meal speichern" beside it asks a name), none when they equal it
   (`reviewMatchesMeal`, the rule of the group pages, `test/save-offer-twin.test.tsx`); the picker is the diary meal it
   logs into, left of the ⋯ as on every page that logs (no "Mahlzeit" field in the content); a pick is written into the

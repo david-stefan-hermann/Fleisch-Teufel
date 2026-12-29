@@ -1956,7 +1956,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const draft = draftFromEntries(entries, 'Curry vom Foto');
     // An open change in the editor goes into the meal and the entries.
     draft.items[0] = { ...rescaleItem(draft.items[0]!, 150), entryId: draft.items[0]!.entryId };
-    const mealId = (await saveGroupAsMeal(d, draft, { mode: 'new', name: 'Curry vom Foto' }))!;
+    const mealId = (await saveGroupAsMeal(d, draft, { mode: 'new', name: 'Curry vom Foto' }))!.mealId;
     const meal = (await d.meals.get(mealId))!;
     expect(meal).toMatchObject({ name: 'Curry vom Foto', photoId: 'p1', cookedGrams: null });
     expect(meal.items.map((i) => [i.name, i.grams])).toEqual([
@@ -1980,7 +1980,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const entries = await groupEntries(d, groupId, DATE);
     const draft = { ...draftFromEntries(entries, 'Bowl'), name: 'Bowl XL' };
     draft.items = [draft.items[0]!, { ...food('Mais', 90), entryId: null }];
-    expect(await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' })).toBe('m1');
+    expect((await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' }))?.mealId).toBe('m1');
     const meal = (await d.meals.get('m1'))!;
     expect(meal).toMatchObject({ name: 'Bowl XL', photoId: 'p1', cookedGrams: 500, deleted: false });
     expect(meal.items.map((i) => i.name)).toEqual(['Reis', 'Mais']);
@@ -2009,7 +2009,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const { d, items, groupId, draft } = await bowlWithNewPhoto(0.5);
     // Renamed on another device meanwhile: only the photo is written.
     await patchRecord(d, 'meals', 'm1', { name: 'Schale' });
-    expect(await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl' })).toBe('m1');
+    expect((await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl' }))?.mealId).toBe('m1');
     const after = await groupEntries(d, groupId, DATE);
     const added = after[0]!.photoIds!.at(-1)!;
     expect(after.map((e) => [e.grams, e.photoIds])).toEqual([
@@ -2061,7 +2061,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const groupId = (await d.foodEntries.toCollection().first())!.groupId!;
     const entries = await groupEntries(d, groupId, DATE);
     const draft = { ...draftFromEntries(entries, 'Bowl'), name: 'Bowl XL' };
-    const mealId = (await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' }))!;
+    const mealId = (await saveGroupAsMeal(d, draft, { mode: 'update', name: 'Bowl XL' }))!.mealId;
     expect(mealId).not.toBe('m1');
     expect(await d.meals.get('m1')).toMatchObject({ name: 'Bowl', deleted: true });
     // The group took the meal's photo as its own when it was logged: the deletion leaves it, the new meal gets it.
@@ -2089,7 +2089,7 @@ describe('diary group editor: "Als Meal speichern"', () => {
     const mealId = (await saveGroupAsMeal(d, draftFromEntries(entries, 'AB'), {
       mode: 'new',
       name: 'Mein AB',
-    }))!;
+    }))!.mealId;
     const after = await groupEntries(d, groupId, DATE);
     const photo = after[0]!.photoId!;
     expect(photo).toBeTruthy();

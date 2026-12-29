@@ -279,8 +279,7 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   const ask = page.getByRole('dialog', { name: '„Reis mit Hähnchen“ aktualisieren?' });
   await expect(ask).toContainText(/von 350\sg auf 250\sg/);
   await ask.getByRole('button', { name: 'Aktualisieren' }).tap();
-  // The toast of the first save may still show: the last one is this update's.
-  await expect(page.getByText('„Reis mit Hähnchen“ gespeichert').last()).toBeVisible();
+  await expect(page.getByText('„Reis mit Hähnchen“ geändert')).toBeVisible();
   await expect(page).not.toHaveURL(/\/diary-group\//);
 
   await page.goto('/meals');

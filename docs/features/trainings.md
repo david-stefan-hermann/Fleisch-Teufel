@@ -135,7 +135,7 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   (`saveEntryAsTraining`, one transaction; it is a package from then on, with an empty photo list), a new log after it is logged as its package. The page reads the saved training of
   its entry (`templateId`) or the one saved here: while the form's values equal it (`activitiesMatchSaved`) no save
   item shows; when they differ `IconSaved` „„<Name>“ aktualisieren“ updates it at once (toast „„<Name>“
-  gespeichert“) and "Als neues Training speichern" asks a name. No save item for a part of a package (its package
+  geändert“ with undo, the page keeps its values) and "Als neues Training speichern" asks a name. No save item for a part of a package (its package
   page saves). No sport switch. The badge "N× eingetragen" is `Badge variant="secondary"`, as everywhere.
 
 ## Own kcal (`TrainingKcal`)
@@ -301,7 +301,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
 - Saving: „„…“ aktualisieren“ updates the saved training while it exists and is not deleted (activities only when they
   differ, so an added photo is written alone; it never asks, minutes are compared exactly), "Als (neues)
   Training speichern" saves a new one with a name (the title prefilled); `saveTrainingGroupAsTraining`, toast „„…“
-  gespeichert“, the page closes. A package whose saved training was changed or deleted stays editable.
+  gespeichert“, after an update „„…“ geändert“ with undo of training and entries together (`notifySaved`), the page closes. A package whose saved training was changed or deleted stays editable.
 - "Aktivität hinzufügen" (`DashedAddButton` under the rows, as in the editor): the search with
   `into=tgroup:<groupId>` and the package's day (`lib/into.ts`, accepted only on `/exercise` and `/sport`); the
   sport page's "Hinzufügen" appends through `addActivityToTrainingGroup` (a draft started from the entries when
