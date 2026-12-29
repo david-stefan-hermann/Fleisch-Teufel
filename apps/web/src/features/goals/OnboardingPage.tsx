@@ -23,6 +23,7 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifyWeightReplaced } from '@/lib/notifyWeight';
 import { useDb } from '@/app/session';
 import { Footnote } from '@/components/Footnote';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
@@ -153,7 +154,7 @@ function OnboardingForm({
 
   async function finish() {
     if (!profileValid || target === null) return;
-    await saveOnboarding(db, {
+    const written = await saveOnboarding(db, {
       profile: {
         sex,
         birthDate,
@@ -168,6 +169,7 @@ function OnboardingForm({
       today,
     });
     notify.success('Ziele gespeichert');
+    if (written) notifyWeightReplaced(db, written);
     // Never back into the finished form.
     await navigate({ to: '/', replace: true });
   }

@@ -1,7 +1,6 @@
 import {
   addDays,
   bmi,
-  dayId,
   DEFAULT_WEIGHT_RANGE,
   DEFAULT_WEIGHT_STEP,
   exponentialTrend,
@@ -40,12 +39,14 @@ import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { TapeMeasure } from '@/components/TapeMeasure';
 import { RangeSwitch } from '@/components/RangeSwitch';
-import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
+import { writeWeight } from '@/db/weights';
+import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { LIMITS, rangeError } from '@/lib/limits';
+import { notifyWeightReplaced } from '@/lib/notifyWeight';
 import { ExpenditureCard } from './ExpenditureCard';
 import { useForecastPref } from './forecastPref';
 import { aheadDaysFor, forecastChartModel } from './forecastChart';
@@ -475,8 +476,9 @@ function WeightDialog({
             busy={busy}
             onClick={() =>
               void run(async () => {
-                await saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg: round(value!, 2) });
-                notify.success(entry ? 'Änderungen übernommen' : `${fmt2(value!)} kg eingetragen`);
+                const written = await writeWeight(db, date, value!);
+                if (!notifyWeightReplaced(db, written))
+                  notify.success(entry ? 'Änderungen übernommen' : `${fmt2(value!)} kg eingetragen`);
                 onOpenChange(false);
               })
             }

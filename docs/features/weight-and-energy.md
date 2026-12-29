@@ -35,7 +35,13 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
 - "Ziele speichern" of the onboarding needs calories and all three macros. A body weight (there and in the
   weight dialog) is `LIMITS.weightKg`, 20 to 400 kg.
-- A changed weight entry says "Änderungen übernommen", a new one "… kg eingetragen".
+- A weight is written only through `writeWeight` (`db/weights.ts`; the assistant's `setWeight` builds on it). One weight
+  per day: whatever replaces one (a changed entry, a new entry on a day that has one, the weight of the onboarding)
+  says "Gewicht von 82 auf 81 kg geändert" with "Rückgängig" (`notifyWeightReplaced`, `lib/notifyWeight.ts`), which
+  puts the old record back with every field. A new entry over a deleted one still in the trash says "… kg eingetragen"
+  with "Rückgängig" and puts the tombstone back. If the weight changed again meanwhile, here or on another device,
+  also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
+  "… kg eingetragen" without undo.
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 
 ## Expenditure from own data (shared `expenditure.ts`)
