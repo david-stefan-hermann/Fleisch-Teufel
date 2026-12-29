@@ -55,18 +55,20 @@ import {
 import { itemsMatchSaved } from '@/db/groupDraft';
 import type { AiDraft, AiDraftRow, AiQueueItem } from '@/db/dexie';
 import { mealIdOf } from '@/db/diaryMeals';
+import { runPhotoJob } from '@/db/photoJobs';
 import { aiMealItems, createAiMeal } from '@/db/entries';
 import { patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
 import { useGoals, useToday } from '@/hooks/data';
+import { useAfterPhoto } from '@/hooks/useAfterPhoto';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { basePortion, editorPortions, isBasePortion } from '@/lib/amounts';
-import { endpoints } from '@/lib/api';
+import { endpoints, errorMessage } from '@/lib/api';
 import { fmt0 } from '@/lib/format';
 import { rememberIntoStart } from '@/lib/into';
 import { useReturnToDiary } from '@/lib/logFlow';
@@ -77,6 +79,7 @@ import {
   addQueuePhotos,
   loadQueueImages,
   logReview,
+  queuePhotosKey,
   reanalyze,
   removeQueuePhoto,
   restoreQueuePhoto,
@@ -215,7 +218,13 @@ export function ResultEditor({
   const [askRedo, setAskRedo] = useState(false);
   const { busy: logging, run } = useSubmitting();
 
-  async function redo() {
+  // What reads the photos of the review waits for those still on their way into it.
+  const photosKey = queuePhotosKey(item.localId!);
+  const redo = useAfterPhoto(photosKey, redoNow, undefined);
+  const saveAsMeal = useAfterPhoto(photosKey, saveAsMealNow, undefined);
+  const log = useAfterPhoto(photosKey, logNow, undefined);
+
+  async function redoNow() {
     setAskRedo(false);
     const status = await reanalyze(db, item.localId!, hint);
     if (status === 'pending') notify('Offline. Das Foto wird analysiert, sobald du wieder verbunden bist');
@@ -230,7 +239,7 @@ export function ResultEditor({
    * gives it the current ingredients and keeps its name (as the group page), "Als neues Meal speichern"
    * makes another one.
    */
-  async function saveAsMeal(newName: string, mode: 'new' | 'update') {
+  async function saveAsMealNow(newName: string, mode: 'new' | 'update') {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
     let id = await liveSavedMealId();
     if (id && mode === 'update') {
@@ -247,7 +256,9 @@ export function ResultEditor({
    * "Eintragen": attached to the saved meal (which takes over the current ingredients) when
    * the review was saved, otherwise as one named group without a meal. Both keep the photo.
    */
-  async function log() {
+  async function logNow() {
+    // Emptied while a photo was awaited.
+    if (resolved.length === 0) return;
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
     photoUndo.dismiss();
     // Entries, photos and the removal of the analysis in one transaction (`logReview`).
@@ -392,7 +403,9 @@ export function ResultEditor({
           hint={`Bis zu ${MAX_ANALYSIS_PHOTOS} Fotos insgesamt`}
           onSubmit={(blobs) => {
             setSheet(false);
-            void addQueuePhotos(db, item.localId!, blobs);
+            void runPhotoJob(photosKey, async () => {
+              await addQueuePhotos(db, item.localId!, blobs);
+            }).catch((e) => notify.error(errorMessage(e)));
           }}
           onClose={() => setSheet(false)}
         />

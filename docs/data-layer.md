@@ -47,7 +47,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   store with a name of its own (`test/editor-draft-twin.test.tsx`).
 - A photo on its way into a draft (read, compressed, stored) runs as `runPhotoJob` under the key of that draft
   (`db/photoJobs.ts`). Clearing a draft calls `dropPhotoJob`, and the job asks `wanted()` before it writes: a late photo
-  never begins a dropped draft again. Pages save through `useAfterPhoto`.
+  never begins a dropped draft again. Pages save through `useAfterPhoto`. The review's photos (`aiPhotos`) run the same
+  way under `queuePhotosKey`; `addQueuePhotos` adds none to an item that is gone.
 - What is changed while logging a saved meal or training is such a second kind (`mealLogDraft.ts`,
   `trainingLogDraft.ts`), kept per visit of the page:
   `visitSlot(id, visit)`. Nothing leads back to the draft of an ended visit; `pruneVisitDrafts` removes it a day

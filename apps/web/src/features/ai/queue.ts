@@ -20,6 +20,7 @@ import { notifyLogged } from '@/lib/notifyLogged';
 import { draftFromResult, type AiItem } from '@/db/aiDraft';
 import type { AiPhoto, AiQueueItem, UserDb } from '@/db/dexie';
 import { prepareMealTarget, type MealRef } from '@/db/diaryMeals';
+import { dropPhotoJob } from '@/db/photoJobs';
 import { logAiItemsRows, logAiMeal, readPhotoBytes } from '@/db/entries';
 import { deleteRecord } from '@/db/write';
 import { rememberFood } from '@/foods/foodService';
@@ -459,14 +460,18 @@ export async function enqueueDescription(
   })) as number;
 }
 
+/** The photo job (`db/photoJobs.ts`) of the photos on their way into a queue item. */
+export const queuePhotosKey = (localId: number) => `aiPhotos:${localId}`;
+
 /**
  * Adds photos to a queue item (review "Fotos hinzufügen"); they are analysed with the next ↻. Never
- * more than `MAX_ANALYSIS_PHOTOS` in total (two quick shutter taps could overshoot the sheet's count).
- * Returns how many were added.
+ * more than `MAX_ANALYSIS_PHOTOS` in total (two quick shutter taps could overshoot the sheet's count), and none
+ * to an item that is gone. Returns how many were added.
  */
 export async function addQueuePhotos(db: UserDb, localId: number, images: readonly Blob[]): Promise<number> {
   const rows = await photoRows(localId, images);
-  return db.transaction('rw', db.aiPhotos, async () => {
+  return db.transaction('rw', [db.aiQueue, db.aiPhotos], async () => {
+    if (!(await db.aiQueue.get(localId))) return 0;
     const have = await db.aiPhotos.where('localId').equals(localId).count();
     const taken = rows.slice(0, Math.max(0, MAX_ANALYSIS_PHOTOS - have));
     if (taken.length) await db.aiPhotos.bulkAdd(taken);
@@ -498,8 +503,9 @@ export async function leaveAnalysis(db: UserDb, localId: number): Promise<void> 
   void processQueue(db);
 }
 
-/** Removes a queue item and its photos (discarded, or saved to the diary). */
+/** Removes a queue item and its photos, also ones on their way (discarded, or saved to the diary). */
 export async function discardQueueItem(db: UserDb, localId: number): Promise<void> {
+  dropPhotoJob(queuePhotosKey(localId));
   await db.transaction('rw', [db.aiQueue, db.aiPhotos, db.aiImages], async () => {
     await db.aiQueue.delete(localId);
     await db.aiPhotos.where('localId').equals(localId).delete();
