@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tapFooter } from './footer';
 import { addFoodTo, pageMenuItems, pickFromPage } from './headMenu';
+import { dialogsGone } from './layers';
 import { nameTitle, pageTitle, saveNamed } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
 
@@ -198,6 +199,7 @@ test('a saved meal changed while logging: only the entry has it, leaving asks, o
   await page.getByRole('button', { name: 'Zurück' }).tap();
   await expect(ask).toContainText('Du hast Bowl für diesen Eintrag geändert.');
   await ask.getByRole('button', { name: 'Weiter bearbeiten' }).tap();
+  await dialogsGone(page);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '2 Zutaten von Bowl' })).toBeVisible();
@@ -318,6 +320,7 @@ test('a saved training changed while logging: only the entry has it, leaving ask
   await page.getByRole('button', { name: 'Zurück' }).tap();
   await expect(ask).toContainText('Du hast Beintag für diesen Eintrag geändert.');
   await ask.getByRole('button', { name: 'Weiter bearbeiten' }).tap();
+  await dialogsGone(page);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await page.getByRole('link', { name: 'Beintag', exact: true }).tap();
