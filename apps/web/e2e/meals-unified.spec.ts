@@ -335,7 +335,11 @@ test('a photo added to a logged meal goes into the own meal; a smaller amount as
   await ask.getByRole('button', { name: 'Abbrechen' }).tap();
   await expect(ask).toHaveCount(0);
   // Taking the removal back leaves nothing to update.
-  await page.getByRole('button', { name: 'Rückgängig' }).last().tap();
+  await page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: '„Joghurt“ entfernt' })
+    .getByRole('button', { name: 'Rückgängig' })
+    .tap();
   await expect.poll(() => pageMenuItems(page)).not.toContain('„Bowl“ aktualisieren');
   await page.getByRole('button', { name: 'Joghurt entfernen' }).tap();
   await pickFromPage(page, '„Bowl“ aktualisieren', { how: 'tap' });
