@@ -148,6 +148,34 @@ Eintrag noch nicht hochgeladen hat, verliert sie gegen einen neueren Import (Las
 Deterministische IDs sorgen dafür, dass zwei Geräte, die offline am selben Tag ein Gewicht eintragen,
 nicht zwei Einträge erzeugen, sondern auf **einen** Datensatz konvergieren.
 
+## Frühere Werte eines Gewichts
+
+`weightEntries.history` (Migration `0033`, `null` oder fehlend = keine): die Werte, die ein Tag vorher hatte, je Wert ein
+Eintrag `{ kg, replacedAt }`, älteste zuerst, höchstens `MAX_WEIGHT_HISTORY` (10). Ein Feld am Datensatz und keine eigene
+Tabelle, weil es je Tag nur einen Datensatz gibt: Papierkorb, Sicherung und Konto löschen gelten so ohne Weiteres mit, und eine
+ältere App-Version behält das Feld, statt eine fremde Tabelle zu überspringen. Alle Regeln stehen in
+`packages/shared/src/weightHistory.ts`; Prognose, Diagramme und Bedarfsrechnung lesen nur `kg`.
+
+- **Schreiben** (`writeWeight`): Der ersetzte Wert kommt dazu, der neue verschwindet aus der Liste. Derselbe Wert noch einmal
+  ändert sie nicht. Das gilt auch über einem gelöschten Eintrag. Nach „Endgültig löschen“ kommt mit einem neuen Gewicht nichts zurück.
+- **Rückgängig** hinterlässt keinen sichtbaren Eintrag. Der zurückgenommene Wert bleibt mit `hidden: true` stehen: nur daran
+  unterscheidet der Server „gesehen und zurückgenommen“ von „nie gesehen“.
+- **Zwei Geräte am selben Tag**: Es gewinnt weiter ein Datensatz. `push` auf dem Server übernimmt aber in den Gewinner, was nur der
+  Verlierer kannte (`absorbWeight`), egal welcher zuerst ankam, und speichert ihn dann mit einer um 1 ms neueren Version. So holt
+  ihn jedes Gerät mit dem nächsten Pull. Kannte der Gewinner alles (der Normalfall), bleibt er, wie er gesendet wurde. Verliert auf
+  dem Gerät eine Änderung, die der Server nie bekam, macht der Pull dasselbe (`takeWeight`), ebenso `importRecord` beim Einspielen.
+- **Ältere App-Version, neuer Server**: Sie behält das Feld (der Pull speichert den Datensatz, wie er kommt, `upsertRecord` schreibt
+  darüber), merkt sich ersetzte Werte aber nicht. Das holt der Server beim Push nach.
+- **Neue App, älterer Server** (zurück auf das Image davor): Er entfernt das Feld aus der Antwort, das Gerät behält seine Liste. Die
+  Spalte ist nullbar und bleibt stehen. Was in dieser Zeit ersetzt wird, merkt sich nur ein Gerät, auf dem noch die neue App läuft;
+  mit der alten App ist es weg.
+
+**Grenzen**: Der Server kennt nur, was hochgeladen wurde: Was ein Gerät ersetzt und nie synchronisiert, bleibt auf diesem Gerät.
+Von zwei Änderungen ist die spätere der Wert des Tages, die frühere steht unter den früheren Werten; niemand wird gefragt. Ein
+von einem anderen Gerät übernommener Wert trägt die Zeit des Gewinners. „Rückgängig“ einer Änderung, in die der Server gerade
+einen fremden Wert übernommen hat, sagt „Gewicht inzwischen neu geändert“, der alte Wert steht dann in der Liste. Ein
+„Rückgängig“ in einer älteren App-Version hinterlässt den zurückgenommenen Wert in der Liste.
+
 ## Mahlzeiten des Tages
 
 Ein Tag hat keine festen Fächer mehr, sondern so viele Mahlzeiten wie gegessen wurde (Migration `0020`, Dexie v7).
@@ -393,13 +421,14 @@ Die Hauswartung löscht Bilder, die 30 Tage nach dem Hochladen kein Foto mit `pu
 ## Tests
 
 - `packages/shared/test/sync.test.ts`: LWW-Regel, Gleichstand, Grabsteine
+- `packages/shared/test/weight-history.test.ts`: frühere Werte eines Gewichts, jede Regel
 - `apps/api/test/sync.test.ts`: Server: Round-Trip aller Tabellen, Nutzer-Isolation, LWW, Paging über
   Tabellen, ungültige Datensätze, deterministische IDs, Epoche und `reset`
 - `apps/api/test/device-sync.test.ts`: **Ende-zu-Ende**: zwei Dexie-„Geräte“ mit der echten
   `SyncEngine` gegen die echte API und PostgreSQL (Konflikte, Löschungen, Offline-Phase, 401, abgelehnte Datensätze,
   App-Update nach übersprungenen Änderungen, JSON-Wiederherstellung gegen neuere Serverdaten, Neu-Hochladen nach einem Server-Restore,
   zwei Geräte übernehmen das Foto einer alten Gruppe und eines alten Pakets, geleerte Listen kommen auf beiden zurück,
-  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten)
+  jede Zeile der Tabelle „Gleichzeitige Änderungen“ der Einkaufslisten, zwei Geräte ändern das Gewicht eines Tages)
 - `apps/api/test/shopping-migration.test.ts` und `apps/web/test/shopping.test.ts`: die Umstellung auf die Einkaufslisten
   (PostgreSQL und Dexie) auf einem Stand mit Daten der Version davor
 - `apps/web/test/sync-engine.test.ts`: wann die `SyncEngine` von selbst hochlädt (Änderungen während eines Laufs,

@@ -15,6 +15,9 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 - JSON backup restore (`db/backup.ts`): syncs first, then `importRecord` keeps each record's `updatedAt`, so LWW
   against device and server brings back only what is missing. It writes `RESTORE_CHUNK` (500) records per
   transaction, never one each: every commit makes the live queries of the open page read again.
+- The earlier values of a weight are part of its record: the JSON backup and its restore carry them, the weight CSV names
+  them in the column "Frühere Werte (kg)", deleting the account deletes them. A backup that replaces a weight keeps the
+  replaced value among them.
 - The restore and every action of the page that syncs, writes or deletes share one guard (`useSharedSubmitting(db)`):
   while one runs the others are disabled, and a restore does not start beside another. The guard hangs on the running
   action, not on the page: after leaving and coming back the page is still locked and the running button still spins,
@@ -39,6 +42,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
   ([`shopping.md`](shopping.md)).
 - "Endgültig löschen" ("Alle löschen" per section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones
   with the synced `purgedAt` (`purgeRecords`).
+- A weight restored from the trash has its earlier values again; after "Endgültig löschen" a new weight on that day starts
+  without them.
 - A trash row (`TrashLines`) has two grey lines: what the record held (cut off when too long), then "gelöscht am
   <Tag>" (`deletedOn`, the year only when not this year's) on a line of its own. A photo's title is only its day; its
   time stands in the first line beside the pose. Photos are blurred until revealed.

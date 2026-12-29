@@ -232,6 +232,13 @@
       "when": 1798468772927,
       "tag": "0032_glucose-readings",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798538442466,
+      "tag": "0033_weight-history",
+      "breakpoints": true
     }
   ]
 }

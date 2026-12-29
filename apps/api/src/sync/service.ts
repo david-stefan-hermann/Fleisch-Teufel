@@ -5,7 +5,8 @@
  * using the shared `incomingWins` rule and upserted; every stored write gets a fresh value from
  * the global `sync_seq` sequence. A per-user advisory lock serializes pushes of one user so
  * sequence values become visible in commit order, so a puller can never skip a lower value that
- * commits later.
+ * commits later. A weight keeps the values of the version that lost (`absorbWeight`), so the change of
+ * another device, or of an app version that does not know the field, does not vanish.
  *
  * Pull: returns records with change_seq > cursor across all tables, merged in sequence order. All
  * tables are read in one repeatable-read transaction (one snapshot).
@@ -16,6 +17,7 @@
  * records again and pulls from 0 (see docs/sync.md).
  */
 import {
+  absorbWeight,
   CLOCK_AHEAD,
   incomingWins,
   MAX_CLOCK_AHEAD_MS,
@@ -28,6 +30,7 @@ import {
   type PushRequest,
   type PushResult,
   type SyncTable,
+  type WeightEntry,
 } from '@ft/shared';
 import { and, asc, eq, getTableColumns, gt, inArray, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
@@ -119,8 +122,15 @@ export async function push(
       const current = new Map(existing.map((r) => [r.id as string, toWire(r)]));
       const winners: AnySyncRecord[] = [];
       for (const rec of records.values()) {
-        if (incomingWins(current.get(rec.id), rec)) winners.push(rec);
+        const stored = current.get(rec.id);
+        const wins = incomingWins(stored, rec);
+        if (wins) result.applied++;
         else result.stale.push({ table: name, id: rec.id });
+        if (name === 'weightEntries' && stored) {
+          const [winner, loser] = (wins ? [rec, stored] : [stored, rec]) as [WeightEntry, WeightEntry];
+          const kept = absorbWeight(winner, loser);
+          if (wins || kept !== winner) winners.push(kept);
+        } else if (wins) winners.push(rec);
       }
       if (winners.length === 0) continue;
       const cols = getTableColumns(t);
@@ -134,7 +144,6 @@ export async function push(
         .insert(t)
         .values(winners.map((w) => ({ ...w, userId, changeSeq: sql`nextval('sync_seq')` })) as any)
         .onConflictDoUpdate({ target: [t.userId, t.id], set });
-      result.applied += winners.length;
     }
   });
   return result;

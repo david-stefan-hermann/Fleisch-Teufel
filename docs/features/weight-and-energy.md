@@ -42,6 +42,11 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   with "Rückgängig" and puts the tombstone back. If the weight changed again meanwhile, here or on another device,
   also to the same value, the undo leaves it and says "Gewicht inzwischen neu geändert". Nothing replaced: "Änderungen übernommen" or
   "… kg eingetragen" without undo.
+- Every replaced value stays with the entry on all devices (`history`, at most 10, each value once; rules and limits in
+  [`../sync.md`](../sync.md), "Frühere Werte eines Gewichts"). The dialog "Gewicht ändern" lists them under "Frühere Werte"
+  with the time they were replaced; "Wiederherstellen" writes the value at once like any change, with the same toast and
+  "Rückgängig", and closes the dialog. No earlier values: no list. A change taken back with "Rückgängig" never shows there.
+  Read them with `earlierWeights`; everything that calculates or draws uses `kg` only.
 - `saveOnboarding` writes the settings through `saveSettings` inside its one transaction (no `base`).
 
 ## Expenditure from own data (shared `expenditure.ts`)
