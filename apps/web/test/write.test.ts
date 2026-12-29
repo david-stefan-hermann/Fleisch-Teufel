@@ -1305,7 +1305,10 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
   it('notices a deleted entry even when the remaining ones share the newest version', () => {
     // Two ingredients logged in one transaction can carry the same updatedAt; deleting the newer
     // one must still count as a change (the maximum alone would not move).
-    const same = [{ updatedAt: 1000 }, { updatedAt: 1000 }];
+    const same = [
+      { id: 'a', updatedAt: 1000 },
+      { id: 'b', updatedAt: 1000 },
+    ];
     const draft = {
       groupId: 'g',
       date: '2026-10-09',
@@ -1315,7 +1318,19 @@ describe('diary group editor (only these entries, never the saved meal)', () => 
     };
     expect(isGroupDraftStale(draft, same)).toBe(false);
     expect(isGroupDraftStale(draft, same.slice(1))).toBe(true);
-    expect(isGroupDraftStale(draft, [...same, { updatedAt: 999 }])).toBe(true);
+    expect(isGroupDraftStale(draft, [...same, { id: 'c', updatedAt: 999 }])).toBe(true);
+  });
+
+  it('notices two changes that cancel out in the sum of the versions', () => {
+    const at = (a: number, b: number) => [
+      { id: 'a', updatedAt: a },
+      { id: 'b', updatedAt: b },
+    ];
+    // One entry saved later, the other pulled from a device whose clock is behind.
+    expect(groupVersion(at(1500, 500))).not.toBe(groupVersion(at(1000, 1000)));
+    expect(groupVersion(at(1000, 500))).not.toBe(groupVersion(at(500, 1000)));
+    // The order of the entries is no change.
+    expect(groupVersion(at(1000, 500).reverse())).toBe(groupVersion(at(1000, 500)));
   });
 
   it('never brings back an ingredient another device deleted meanwhile, and notices the change', async () => {

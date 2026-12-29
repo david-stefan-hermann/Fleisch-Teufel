@@ -32,6 +32,7 @@ import {
   storeDraftedPhotos,
   type PhotoDraft,
 } from './draftPhotos';
+import { recordsVersion, type RecordVersion } from './editorDraft';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
 import { deleteRecord, patchRecord, saveRecord } from './write';
@@ -47,25 +48,24 @@ export interface GroupDraft extends PhotoDraft {
   items: GroupDraftItem[];
   /** Set by "Neu analysieren": the analysis the new ingredients come from. */
   aiAnalysisId?: string;
-  /** `groupVersion` of the entries the draft started from (see `MealDraft.baseUpdatedAt`). */
-  baseUpdatedAt?: number;
+  /**
+   * `groupVersion` of the entries the draft started from (see `EditorDraftBase.baseUpdatedAt`). A number in a
+   * draft of an older app version: it equals no version, so that draft counts as stale once.
+   */
+  baseUpdatedAt?: RecordVersion;
 }
 
 /**
- * The version of a group: the sum of its live entries' versions. Any change to any entry bumps it,
- * and so does an entry leaving (deleted on another device) or joining, even when the remaining ones
- * share the newest version (two ingredients logged in the same millisecond, the newer one deleted:
- * the maximum would not move). Epoch milliseconds times a handful of entries stay exact in a double.
- * Also the version of a logged training package (`trainingGroupDraft.ts`).
+ * The version of a group: its live entries, each with its own version (`recordsVersion`). Any change to any
+ * entry moves it, and so does an entry leaving (deleted on another device) or joining. Also the version of a
+ * logged training package (`trainingGroupDraft.ts`).
  */
-export function groupVersion(entries: readonly { updatedAt: number }[]): number {
-  return entries.reduce((s, e) => s + e.updatedAt, 0);
-}
+export const groupVersion = recordsVersion;
 
 /** Whether the group's entries changed since the draft was started (another device, or a pull). */
 export function isGroupDraftStale(
   draft: GroupDraft,
-  entries: readonly Pick<FoodEntry, 'updatedAt'>[],
+  entries: readonly Pick<FoodEntry, 'id' | 'updatedAt'>[],
 ): boolean {
   return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== groupVersion(entries);
 }
@@ -117,7 +117,7 @@ export async function followGroupDraft(
   db: UserDb,
   groupId: string,
   date: string,
-  before: number,
+  before: RecordVersion,
   fields: ReadonlyMap<string, Partial<MealItem>>,
 ): Promise<void> {
   const draft = await readGroupDraft(db, groupId);

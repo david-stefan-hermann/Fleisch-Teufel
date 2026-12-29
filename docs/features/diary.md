@@ -165,7 +165,8 @@ meal, except through its save item.
 - The head line of each ingredient card swipes right like every row: copy (`entry`) and pin its food; an estimate
   pins by saving an own food and attaching its entry (`useRowSwipe().item(item, entryId)`; an open draft follows).
 - Device draft in `db/groupDraft.ts` (`kv`); `saveGroupDraft` patches, soft-deletes and adds entries of the same
-  group. The draft carries `baseUpdatedAt` like every editor draft (`ConflictBanner`).
+  group. The draft carries `baseUpdatedAt` like every editor draft (`ConflictBanner`):
+  `groupVersion`, which names every live entry with its version.
 - Photos (`GroupPhotos`, shared with the training package page): the editor shows what `groupPicture` gives (`PhotoStrip`; a saved meal's photo standing in looks like any
   other photo, no mark) and takes new ones ("Foto aufnehmen oder wählen", `PhotoCaptureSheet`). They wait as bytes in
   `kv` (`groupDraftPhotos:<id>`, `db/draftPhotos.ts`, count as a change) and `saveGroupDraft` appends them to every entry (a photo

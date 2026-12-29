@@ -299,7 +299,7 @@ async function attachInGroup(
   attach: () => Promise<void>,
 ): Promise<void> {
   const { groupId, date } = group;
-  let undoBefore = 0;
+  let undoBefore = '';
   undo.push(() => followGroupDraft(db, groupId, date, undoBefore, restore));
   const before = groupVersion(await groupEntries(db, groupId, date));
   await attach();
@@ -567,7 +567,7 @@ async function attachInTrainingGroup(
   attach: () => Promise<void>,
 ): Promise<void> {
   const { groupId, date } = group;
-  let undoBefore = 0;
+  let undoBefore = '';
   undo.push(() => followTrainingGroupDraft(db, groupId, date, undoBefore));
   const before = groupVersion(await trainingGroupEntries(db, groupId, date));
   await attach();

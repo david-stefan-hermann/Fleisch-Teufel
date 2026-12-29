@@ -24,7 +24,7 @@ import { useToday, useTrainingWeight } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0 } from '@/lib/format';
+import { compareByName, fmt0 } from '@/lib/format';
 import { useTypeOptions } from './training';
 
 /**
@@ -44,7 +44,7 @@ export function TrainingsPage() {
   const byName = useLiveQuery(
     async () =>
       (await currentTrainings(db, await db.exerciseTemplates.filter((t) => !t.deleted).toArray())).sort(
-        (a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
+        compareByName,
       ),
     [db],
   );

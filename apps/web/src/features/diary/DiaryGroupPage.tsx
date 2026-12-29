@@ -7,14 +7,7 @@ import {
   type FoodEntry,
   type MealItem,
 } from '@ft/shared';
-import {
-  useBlocker,
-  useNavigate,
-  useParams,
-  useRouter,
-  useSearch,
-  type ShouldBlockFn,
-} from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -62,6 +55,7 @@ import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
 import { useGoals } from '@/hooks/data';
+import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -204,17 +198,14 @@ function DiaryGroupForm({
   // that need an ingredient wait.
   const hasItems = draft.items.length > 0;
   const into = `group:${draft.groupId}`;
-  // Set right before leaving after a save or delete: the entries still show the old state then.
-  const leaving = useRef(false);
   // The way through the ingredient search keeps the draft, so it does not count as leaving.
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) =>
-      !leaving.current &&
-      dirty &&
-      !(next.pathname === '/add' && (next.search as { into?: string }).into === into),
-    [dirty, into],
+  const { blocker, leave } = useLeaveBlocker(
+    useCallback(
+      (next: LeaveTarget) =>
+        dirty && !(next.pathname === '/add' && (next.search as { into?: string }).into === into),
+      [dirty, into],
+    ),
   );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
 
   const name = draft.name.trim() || data.name;
   const totals = sumNutrients(draft.items.map((i) => i.nutrients));
@@ -241,7 +232,7 @@ function DiaryGroupForm({
   /** Taking over the changes closes the editor (back to the diary or the diary meal page). */
   async function saveAndClose() {
     if (!(await save())) return;
-    leaving.current = true;
+    leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
@@ -269,7 +260,7 @@ function DiaryGroupForm({
       return;
     }
     notify.success(`„${mealName}“ gespeichert`);
-    leaving.current = true;
+    leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, back);
   }
@@ -314,7 +305,7 @@ function DiaryGroupForm({
     await clearGroupDraft(db, draft.groupId);
     ingredients.dismiss();
     await removeEntriesWithUndo(db, entries, `„${data.name}“ gelöscht`);
-    leaving.current = true;
+    leave();
     goBackOr(router.history, 1, back);
   }
 

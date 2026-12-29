@@ -11,7 +11,7 @@
  */
 import { latestPortions, ownPortions, portionKey, uuidv7, type CustomFood, type Portion } from '@ft/shared';
 import type { UserDb } from './dexie';
-import { draftStore, type EditorDraftBase, type RecordVersion } from './editorDraft';
+import { draftStore, recordsVersion, type EditorDraftBase, type RecordVersion } from './editorDraft';
 import { saveCustomFood } from './portions';
 
 /** The value fields of the form. */
@@ -104,9 +104,7 @@ export async function readOwnFood(db: UserDb, id: string): Promise<OwnFood | und
   return {
     ...food,
     added,
-    updatedAt: added.length
-      ? [food.updatedAt, ...added.map((p) => `${p.id}:${p.updatedAt}`).sort()].join(' ')
-      : food.updatedAt,
+    updatedAt: added.length ? `${food.updatedAt} ${recordsVersion(added)}` : food.updatedAt,
   };
 }
 

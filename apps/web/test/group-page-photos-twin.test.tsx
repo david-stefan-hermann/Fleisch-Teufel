@@ -534,4 +534,34 @@ describe('the photo area of a logged meal group and a logged training package', 
       return { start, kept, reloaded };
     });
   });
+
+  it('a draft of an older app version (a sum as its base) asks once when changed, else goes silently', async () => {
+    await both(async (side) => {
+      const makeOld = async (change: object) => {
+        await side.oldDraft();
+        const { value } = (await db.kv.get(side.draftKey()))!;
+        await db.kv.put({
+          key: side.draftKey(),
+          value: { ...(value as object), baseUpdatedAt: 3e12, ...change },
+        });
+      };
+      const banner = () => screen.queryByRole('button', { name: 'Neu laden' });
+      await makeOld({});
+      let view = await open(side);
+      expect(banner()).toBeNull();
+      expect(await db.kv.get(side.draftKey())).toBeUndefined();
+      view.unmount();
+
+      await makeOld({ name: 'Dienstag' });
+      view = render(<side.Page />);
+      await click('Meine Änderungen behalten');
+      await waitFor(() => expect(banner()).toBeNull());
+      view.unmount();
+      render(<side.Page />);
+      await screen.findByRole('button', { name: 'Dienstag, Name ändern' });
+      await settle();
+      expect(banner()).toBeNull();
+      expect(footer().disabled).toBe(false);
+    });
+  });
 });

@@ -21,9 +21,19 @@ import type { DraftPhoto } from './draftPhotos';
 
 /**
  * The version of what an editor shows: `updatedAt` of its record, or for an editor over several records a text
- * that names each with its own (`readOwnFood`; a sum of them could stay the same over two changes).
+ * that names each with its own (`recordsVersion`: `readOwnFood`, `groupVersion`).
  */
 export type RecordVersion = number | string;
+
+/**
+ * The version of several records: each one named with its own, in any order. A changed, added or missing record
+ * always gives another text; a sum could stay the same over two changes of devices with different clocks.
+ */
+export const recordsVersion = (records: readonly { id: string; updatedAt: number }[]): string =>
+  records
+    .map((r) => `${r.id}:${r.updatedAt}`)
+    .sort()
+    .join(' ');
 
 /** What every editor draft carries beside its own fields. `Start`: what a new draft can begin with. */
 export interface EditorDraftBase<Start = unknown> {

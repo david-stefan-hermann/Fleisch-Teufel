@@ -7,16 +7,9 @@ import {
   type ExerciseEntry,
   type TrainingItem,
 } from '@ft/shared';
-import {
-  useBlocker,
-  useNavigate,
-  useParams,
-  useRouter,
-  useSearch,
-  type ShouldBlockFn,
-} from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -52,6 +45,7 @@ import { describe, entryTypeOption } from '@/features/exercise/training';
 import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/TrainingFields';
 import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { useTrainingWeight } from '@/hooks/data';
+import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -209,21 +203,19 @@ function DiaryTrainingForm({
   // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
   // package is not deleted by that (its trash does it), the actions that need an activity wait.
   const valid = draft.items.length > 0 && draft.items.every((i) => !!i.minutes && validOwnKcal(i.own));
-  // Set right before leaving after a save or delete: the entries still show the old state then.
-  const leaving = useRef(false);
   const into = formatInto({ kind: 'trainingGroup', groupId: draft.groupId });
   // The way through the training search keeps the draft, so it does not count as leaving.
-  const shouldBlockFn = useCallback<ShouldBlockFn>(
-    ({ next }) =>
-      !leaving.current &&
-      dirty &&
-      !(
-        (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
-        (next.search as { into?: string }).into === into
-      ),
-    [dirty, into],
+  const { blocker, leave } = useLeaveBlocker(
+    useCallback(
+      (next: LeaveTarget) =>
+        dirty &&
+        !(
+          (next.pathname === '/exercise' || next.pathname.startsWith('/sport/')) &&
+          (next.search as { into?: string }).into === into
+        ),
+      [dirty, into],
+    ),
   );
-  const blocker = useBlocker({ shouldBlockFn, withResolver: true, enableBeforeUnload: false });
 
   const dayKg = dayWeight.kg;
   const totalKcal = draft.items.reduce((s, i) => s + itemKcal(i, dayKg), 0);
@@ -253,7 +245,7 @@ function DiaryTrainingForm({
   /** Taking over the changes closes the editor (back to the diary). */
   async function saveAndClose() {
     if (!(await save())) return;
-    leaving.current = true;
+    leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);
   }
@@ -275,7 +267,7 @@ function DiaryTrainingForm({
       return;
     }
     notify.success(`„${name}“ gespeichert`);
-    leaving.current = true;
+    leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);
   }
@@ -299,7 +291,7 @@ function DiaryTrainingForm({
     await clearTrainingGroupDraft(db, draft.groupId);
     activities.dismiss();
     await removeTrainingsWithUndo(db, entries, `„${title}“`);
-    leaving.current = true;
+    leave();
     goBackOr(router.history, 1, back);
   }
 

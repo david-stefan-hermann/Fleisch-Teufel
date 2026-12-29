@@ -18,6 +18,7 @@ import {
 } from '@ft/shared';
 import type { Table } from 'dexie';
 import type { UserDb } from './dexie';
+import type { RecordVersion } from './editorDraft';
 import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
 import { backfillRecord } from './write';
@@ -37,7 +38,7 @@ interface PhotoSide<E extends GroupEntry> {
   entries(groupId: string, date: string): Promise<E[]>;
   write(id: string, photoIds: string[]): Promise<unknown>;
   /** Lets an open draft of the group follow. */
-  follow(groupId: string, date: string, before: number): Promise<void>;
+  follow(groupId: string, date: string, before: RecordVersion): Promise<void>;
 }
 
 const mealSide = (db: UserDb): PhotoSide<FoodEntry> => ({

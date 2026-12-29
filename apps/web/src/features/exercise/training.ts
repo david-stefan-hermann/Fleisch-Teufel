@@ -17,7 +17,7 @@ import { useMemo } from 'react';
 import { useDb } from '@/app/session';
 import type { TrainingToLog } from '@/db/entries';
 import { currentTrainings } from '@/db/sports';
-import { fmtDate } from '@/lib/format';
+import { compareByName, fmtDate } from '@/lib/format';
 
 /** A sport to pick: one of the built-in types or an own one (`custom`, single MET value). */
 export interface TypeOption {
@@ -105,9 +105,7 @@ export function rowsToLog(
 /** Saved trainings in list order: pinned first, then by name. */
 export function sortTrainings<T extends { name: string; pinned?: boolean | null }>(list: readonly T[]): T[] {
   return [...list].sort(
-    (a, b) =>
-      Number(b.pinned === true) - Number(a.pinned === true) ||
-      a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
+    (a, b) => Number(b.pinned === true) - Number(a.pinned === true) || compareByName(a, b),
   );
 }
 

@@ -38,6 +38,7 @@ import {
   storeDraftedPhotos,
   type PhotoDraft,
 } from './draftPhotos';
+import type { RecordVersion } from './editorDraft';
 import {
   liveTrainings,
   readTrainingWeight,
@@ -88,7 +89,7 @@ export interface TrainingGroupDraft extends PhotoDraft {
   name?: string;
   items: TrainingGroupDraftItem[];
   /** `groupVersion` of the entries the draft started from (see `GroupDraft.baseUpdatedAt`). */
-  baseUpdatedAt?: number;
+  baseUpdatedAt?: RecordVersion;
 }
 
 export const trainingGroupDraftKey = (groupId: string) => `trainingGroupDraft:${groupId}`;
@@ -178,7 +179,7 @@ export function draftFromTrainingEntries(entries: readonly ExerciseEntry[], name
 /** Whether the package's entries changed since the draft was started (another device, or a pull). */
 export function isTrainingGroupDraftStale(
   draft: TrainingGroupDraft,
-  entries: readonly { updatedAt: number }[],
+  entries: readonly Pick<ExerciseEntry, 'id' | 'updatedAt'>[],
 ): boolean {
   return draft.baseUpdatedAt !== undefined && draft.baseUpdatedAt !== groupVersion(entries);
 }
@@ -206,7 +207,7 @@ export async function followTrainingGroupDraft(
   db: UserDb,
   groupId: string,
   date: ISODate,
-  before: number,
+  before: RecordVersion,
 ): Promise<void> {
   const draft = await readTrainingGroupDraft(db, groupId);
   if (!draft || draft.baseUpdatedAt !== before) return;

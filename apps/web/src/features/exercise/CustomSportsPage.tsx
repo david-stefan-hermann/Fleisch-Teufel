@@ -10,7 +10,7 @@ import { pinKey } from '@/db/pins';
 import { useToday, useTrainingWeight } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
-import { fmt2 } from '@/lib/format';
+import { compareByName, fmt2 } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { DEFAULT_SPORT_VALUES, ownTypeOption } from './training';
 import { CustomTypeDialog, deleteSportWithUndo } from './TrainingFields';
@@ -29,10 +29,7 @@ export function CustomSportsPage() {
   /** The sport whose dialog is open, null for a new one, undefined while it is closed. */
   const [editing, setEditing] = useState<CustomExerciseType | null | undefined>(undefined);
   const byName = useLiveQuery(
-    async () =>
-      (await db.exerciseTypes.filter((t) => !t.deleted).toArray()).sort((a, b) =>
-        a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }),
-      ),
+    async () => (await db.exerciseTypes.filter((t) => !t.deleted).toArray()).sort(compareByName),
     [db],
   );
   const sports =
