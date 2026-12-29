@@ -282,7 +282,7 @@ describe('what is logged stays logged', () => {
   };
 
   for (const [what, run] of Object.entries(change)) {
-    it(`an entry after ${what}: opened and saved it is the same; a new duration keeps its MET value`, async () => {
+    it(`an entry after ${what}: opened it is the same; a new duration keeps its MET value`, async () => {
       const id = await sport('Paddeln');
       const [entryId] = (await logTrainings(db, DAY, [own(id, 'Paddeln')])) as [string];
       const before = (await db.exerciseEntries.get(entryId))!;
@@ -292,13 +292,9 @@ describe('what is logged stays logged', () => {
       render(<SportPage />);
       await screen.findByRole('heading', { name: 'Paddeln' });
       expect((await headItems()).map((i) => i.text)).not.toContain('Bearbeiten');
-      await apply();
-      expect(await db.exerciseEntries.get(entryId)).toMatchObject({
-        name: 'Paddeln',
-        met: 6,
-        kcal: before.kcal,
-      });
-      toasts.success.length = 0;
+      // Nothing to take over on opening: the page shows the stored training.
+      const footer = screen.getByRole<HTMLButtonElement>('button', { name: 'Änderungen übernehmen' });
+      expect(footer.disabled).toBe(true);
       fireEvent.change(screen.getByLabelText('Dauer'), { target: { value: '60' } });
       await apply();
       expect(await db.exerciseEntries.get(entryId)).toMatchObject({

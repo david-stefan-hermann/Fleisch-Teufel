@@ -67,13 +67,19 @@ export function FoodLogPage() {
   const foodId = params.foodId ?? entry?.foodId ?? null;
   const [loaded, setLoaded] = useState<{ id: string; food: Food | null; miss: FoodMiss | null } | null>(null);
   const waitingForEntry = !!params.entryId && entry === undefined;
-  const food: Food | null | undefined = waitingForEntry
+  const found: Food | null | undefined = waitingForEntry
     ? undefined
     : !foodId
       ? null
       : loaded?.id === foodId
         ? loaded.food
         : undefined;
+  // What the open entry's form shows stays while another food of it loads (a pin gives an AI estimate its
+  // own food): the form must not be mounted anew, it holds what was not taken over yet.
+  const [shown, setShown] = useState<{ entryId: string; food: Food | null } | null>(null);
+  if (entry && found !== undefined && (shown?.entryId !== entry.id || shown.food !== found))
+    setShown({ entryId: entry.id, food: found });
+  const food = found === undefined && entry && shown?.entryId === entry.id ? shown.food : found;
 
   const slow = useDelayed(!waitingForEntry && food === undefined);
   useEffect(() => {
@@ -125,7 +131,7 @@ export function FoodLogPage() {
   }
   return (
     <FoodLogForm
-      key={effective.id + (entry?.id ?? '')}
+      key={entry?.id ?? effective.id}
       food={effective}
       entry={entry ?? null}
       defaultDate={search.date}
@@ -340,11 +346,12 @@ function FoodLogEditor({
     notify.success('Änderungen übernommen');
     if (food.id) await rememberFood(db, food);
   }
+  // What the form of a logged entry changed; a new one is left without a question.
+  const dirty =
+    !!entry &&
+    (move !== null || quantity !== unchanged.quantity || !samePortion(effectivePortion, unchanged.portion));
   const { leave, discard } = useEntryForm({
-    // A new entry is left without a question.
-    dirty:
-      !!entry &&
-      (move !== null || quantity !== unchanged.quantity || !samePortion(effectivePortion, unchanged.portion)),
+    dirty,
     date,
     save: saveEntry,
     keeps: toFoodEditor,
@@ -382,7 +389,7 @@ function FoodLogEditor({
       footer={
         <Button
           size="lg"
-          disabled={!valid || saving}
+          disabled={!valid || saving || (!!entry && !dirty)}
           busy={active === 'save'}
           onClick={() => void run(save, 'save')}
         >

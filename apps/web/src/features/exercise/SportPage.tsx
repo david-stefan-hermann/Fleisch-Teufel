@@ -344,7 +344,7 @@ function SportForm({
       footer={
         <Button
           size="lg"
-          disabled={!valid || busy}
+          disabled={!valid || busy || (!!entry && !dirty)}
           busy={active === 'save'}
           onClick={() => void run(submit, 'save')}
         >

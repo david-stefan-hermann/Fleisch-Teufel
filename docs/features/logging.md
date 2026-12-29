@@ -84,7 +84,8 @@ analysis is in [`ai-analysis.md`](ai-analysis.md), where a flow returns to after
 - `/quick-add` only edits a quick entry (same fields, full text, "Änderungen übernehmen", no analysis; the head's
   picker moves it to another meal). Without `entryId` it redirects to `/photo?form=1`. Its head is [picker] [⋯
   Anpinnen, separator, "Eintrag löschen"]: the pin item (`entryPin`) saves the entry as an own food and pins it, as the diary row's swipe; an entry that
-  is no quick entry any more (pinned here or elsewhere) redirects to its food page `/entry/$entryId`.
+  is no quick entry any more (pinned here or elsewhere) redirects to its food page `/entry/$entryId`, unless the
+  form holds changes: then it stays and saves them as the one portion of that food ([`navigation.md`](navigation.md)).
 - Copies of a quick entry keep the note (`entryToItem`: clipboard, "Wie gestern", suggestions); ingredients of a meal
   or group never carry one.
 

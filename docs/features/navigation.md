@@ -50,6 +50,11 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
   put back to what it was is no change. Never asked: logging something new, saving, deleting, "Bearbeiten" of the own
   food (amount and picked meal are stashed) and the redirect of a pinned quick entry to `/entry`
   (`test/entry-discard-twin.test.tsx`).
+- "Änderungen übernehmen" of an entry page is disabled by the same check while nothing differs; logging something new
+  is possible at once.
+- Pinning never takes over or drops what the form holds, as on the group and package pages: the changes stay unsaved.
+  `/entry` keeps its form while the pinned food of an AI estimate loads. `/quick-add` with changes stays instead of
+  redirecting, and saving then writes the values into the food entry (`saveQuickEntry`).
 - `DiscardDialog` is the question (see the design system).
 - `MealLogView` is not keyed by the meal's `updatedAt`: a synced change is taken over while untouched, else
   `ConflictBanner` asks.

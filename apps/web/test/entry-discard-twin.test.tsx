@@ -332,19 +332,6 @@ describe('what counts as leaving with a change', () => {
     await atDiary();
   });
 
-  it('pinning a changed quick entry goes to its food page without a question', async () => {
-    await open(twins['/quick-add']!.href());
-    await type('Kalorien', '55');
-    const pin = await headItem('Anpinnen');
-    await act(async () => fireEvent.click(pin));
-    await waitFor(() => expect(path()).toBe(`/entry/${ids.quick}`));
-    await screen.findByLabelText('Menge');
-    expect(question()).toBeNull();
-    await ways['Browser-Zurück']();
-    await atDiary();
-    expect(question()).toBeNull();
-  });
-
   it('logging something new never asks', async () => {
     await open(`/food/${ids.food}?date=${DAY}`);
     await type('Menge', '80');
@@ -376,6 +363,107 @@ describe('what counts as leaving with a change', () => {
     await type('Notiz (optional)', '');
     await ways['Browser-Zurück']();
     await atDiary();
+  });
+});
+
+describe('pinning keeps what was changed, and does not save it', () => {
+  const pin = async () => {
+    const item = await headItem('Anpinnen');
+    await act(async () => fireEvent.click(item));
+    await waitFor(async () => expect((await db.pins.toArray()).filter((p) => !p.deleted)).toHaveLength(1));
+    await settle();
+  };
+  const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+  const stillUnsaved = async () => {
+    expect(question()).toBeNull();
+    await ways['Browser-Zurück']();
+    await answer('Weiter bearbeiten');
+    await waitFor(() => expect(question()).toBeNull());
+  };
+  /** An AI estimate: no food yet, so pinning makes an own food of it and attaches the entry. */
+  const estimate = () => db.foodEntries.update(ids.entry, { foodId: null, source: 'ai', name: 'Gulasch' });
+
+  it.each(['/entry', '/quick-add', '/exercise-entry'])('%s', async (p) => {
+    const t = twins[p]!;
+    await open(t.href());
+    await type(t.field, t.next);
+    const here = path();
+    await pin();
+    expect(path()).toBe(here);
+    expect(value(t.field)).toBe(t.next);
+    expect(await t.stored()).toBe(t.before);
+    await stillUnsaved();
+    await ways['Browser-Zurück']();
+    await answer('Übernehmen');
+    await atDiary();
+    expect(await t.stored()).toBe(t.after);
+  });
+
+  it('/entry of an AI estimate (the own food is created)', async () => {
+    await estimate();
+    await open(twins['/entry']!.href());
+    await type('Menge', '80');
+    await pin();
+    await waitFor(async () => expect((await db.foodEntries.get(ids.entry))?.foodId).toBeTruthy());
+    await settle();
+    const { foodId } = (await db.foodEntries.get(ids.entry))!;
+    expect(value('Menge')).toBe('80');
+    expect((await db.foodEntries.get(ids.entry))?.quantity).toBe(60);
+    await stillUnsaved();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' })));
+    await atDiary();
+    expect(await db.foodEntries.get(ids.entry)).toMatchObject({ quantity: 80, foodId });
+  });
+
+  it('/quick-add: saved afterwards, the entry stays with the pinned food', async () => {
+    await open(twins['/quick-add']!.href());
+    await type('Kalorien', '55');
+    await pin();
+    const { foodId } = (await db.foodEntries.get(ids.quick))!;
+    expect(foodId).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Änderungen übernehmen' })));
+    await atDiary();
+    expect(await db.foodEntries.get(ids.quick)).toMatchObject({
+      source: 'custom',
+      foodId,
+      name: 'Kaffee',
+      quantity: 1,
+      grams: 100,
+      per100: { ENERCC: 55 },
+      nutrients: { ENERCC: 55 },
+    });
+    expect((await db.customFoods.get(foodId!))?.nutrients.ENERCC).toBe(40);
+  });
+
+  it('an untouched quick entry goes to its food page', async () => {
+    await open(twins['/quick-add']!.href());
+    await screen.findByLabelText('Kalorien');
+    await pin();
+    await waitFor(() => expect(path()).toBe(`/entry/${ids.quick}`));
+    await screen.findByLabelText('Menge');
+    await ways['Browser-Zurück']();
+    await atDiary();
+    expect(question()).toBeNull();
+  });
+});
+
+describe('"Änderungen übernehmen" waits for a change', () => {
+  const footer = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Änderungen übernehmen' });
+
+  it.each(Object.entries(twins))('%s', async (_name, t) => {
+    await open(t.href());
+    await screen.findByLabelText(t.field);
+    expect(footer().disabled).toBe(true);
+    await type(t.field, t.next);
+    expect(footer().disabled).toBe(false);
+    await type(t.field, t.was);
+    expect(footer().disabled).toBe(true);
+  });
+
+  it.each([`/food/`, `/sport/running`])('logging something new is possible at once: %s', async (href) => {
+    await open(`${href}${href === '/food/' ? ids.food : ''}?date=${DAY}`);
+    const log = await screen.findByRole<HTMLButtonElement>('button', { name: 'Eintragen' });
+    expect(log.disabled).toBe(false);
   });
 });
 
