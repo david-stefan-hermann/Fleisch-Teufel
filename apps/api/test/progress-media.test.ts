@@ -104,6 +104,27 @@ describe('progress media', () => {
     expect((await get(bob, 'pm-full-0001', 'HEAD')).status).toBe(404);
   });
 
+  it('HEAD answers with the status and headers of GET and no body', async () => {
+    expect((await put(alice, 'pm-head-0001', jpeg())).status).toBe(200);
+    const cases: [TestClient | null, string, number][] = [
+      [alice, 'pm-head-0001', 200],
+      [alice, 'pm-none-0001', 404],
+      [bob, 'pm-head-0001', 404],
+      [alice, 'short', 400],
+      [null, 'pm-head-0001', 401],
+      [alice, 'archive.zip', 200],
+    ];
+    for (const [client, id, status] of cases) {
+      const viaGet = await get(client, id);
+      const viaHead = await get(client, id, 'HEAD');
+      expect(viaHead.status, id).toBe(status);
+      expect(viaGet.status, id).toBe(status);
+      expect([...viaHead.headers], id).toEqual([...viaGet.headers]);
+      expect(viaHead.body, id).toBeNull();
+      await viaGet.body?.cancel();
+    }
+  });
+
   it('is idempotent and keeps the first version of an id', async () => {
     expect((await put(alice, 'pm-full-0002', jpeg(1000))).status).toBe(200);
     expect((await put(alice, 'pm-full-0002', jpeg(3000))).status).toBe(200);

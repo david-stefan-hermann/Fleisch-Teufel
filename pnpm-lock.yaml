@@ -204,7 +204,7 @@ importers:
         version: link:../../packages/shared
       '@hono/node-server':
         specifier: ^2.2.0
-        version: 2.2.0(hono@4.13.28)
+        version: 2.2.0(hono@5.0.6)
       '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
@@ -213,13 +213,13 @@ importers:
         version: 2.2.2
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11)
+        version: 0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0)
       hono:
-        specifier: ^4.13.26
-        version: 4.13.28
+        specifier: ^5.0.6
+        version: 5.0.6
       postgres:
-        specifier: ^3.4.11
-        version: 3.4.11
+        specifier: ^4.4.0
+        version: 4.4.0
       web-push:
         specifier: ^4.0.0
         version: 4.0.0
@@ -3792,9 +3792,9 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  hono@4.13.28:
-    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.6:
+    resolution: {integrity: sha512-1mYlei4WmYX7vg/+hN1Ok4MLmC2U6quQBOG4xBfwVIuAzmfWMckdF8N7oNqRNZrsGLF7iuhMvvxt660gf/C5SQ==}
+    engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
     resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
@@ -4416,9 +4416,9 @@ packages:
     resolution: {integrity: sha512-9ZhXKM/rw350N1ovuWHbGxnGh/SNJ4cnxHiM0rxE4VN41wsg8P8zWn9hv/buK00RP4WvlOyr/RBDiptyxVbkZQ==}
     engines: {node: '>=0.10.0'}
 
-  postgres@3.4.11:
-    resolution: {integrity: sha512-Nq+91BoO4YpEuINyPO+Vq61gyZSqLnhYxxlmTM4yFnJNljC8awbwLlIfUyWlLFLb05Vkx3pPfv6FSvCu/CA2CA==}
-    engines: {node: '>=12'}
+  postgres@4.4.0:
+    resolution: {integrity: sha512-OR7jbRWqjJO0XIKDPkNF7la2bG0ANYGYsrdOsU/CuaPmU+ACp8KsUrlrRlXA6BghcImnLswCI3NZABcdguKs6w==}
+    engines: {node: '>=18'}
 
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
@@ -6216,9 +6216,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@hono/node-server@2.2.0(hono@4.13.28)':
+  '@hono/node-server@2.2.0(hono@5.0.6)':
     dependencies:
-      hono: 4.13.28
+      hono: 5.0.6
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -8030,11 +8030,11 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.16
 
-  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@3.4.11):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(pg@8.23.1)(postgres@4.4.0):
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       pg: 8.23.1
-      postgres: 3.4.11
+      postgres: 4.4.0
 
   dunder-proto@1.0.1:
     dependencies:
@@ -8514,7 +8514,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  hono@4.13.28: {}
+  hono@5.0.6: {}
 
   hookified@1.15.1: {}
 
@@ -9068,7 +9068,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.11: {}
+  postgres@4.4.0: {}
 
   prelude-ls@1.2.1: {}
 

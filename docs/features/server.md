@@ -26,6 +26,8 @@ Paths are relative to `apps/api/src` unless they start with `apps/web/`. AI limi
   choice or live pin (`pins`, kind `food`) refers to (`catalog.dropOff`).
 - Runs the weekly OFF catalog import ([`food-search.md`](food-search.md)).
 - Sessions slide up to 400 days but end 2 years after creation.
+- After a restart of the database the pool connects again by itself, at the latest 2 seconds after the database answers
+  (`backoff` in `db/client.ts`; the driver would wait up to 20). Until then requests fail with 500 and `/health` with 503.
 - `/health` says only `{ ok }`; version and catalog size are under `/api/info`.
 
 ## Reminder (Mehr → Erinnerung)
