@@ -157,7 +157,7 @@ function budgetScope(body: unknown): unknown {
   return typeof body === 'object' && body && 'scope' in body ? body.scope : null;
 }
 
-/** German user-facing message for an error, including the next step. */
+/** German user-facing message for an error, with the next step where there is one. */
 export function errorMessage(e: unknown): string {
   if (e instanceof OfflineError) return 'Keine Verbindung zum Server';
   if (e instanceof TimeoutError) return 'Der Server hat zu lange nicht geantwortet. Versuche es erneut';
