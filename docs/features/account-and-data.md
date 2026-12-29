@@ -15,8 +15,10 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 - JSON backup restore (`db/backup.ts`): syncs first, then `importRecord` keeps each record's `updatedAt`, so LWW
   against device and server brings back only what is missing. It writes `RESTORE_CHUNK` (500) records per
   transaction, never one each: every commit makes the live queries of the open page read again.
-- The restore and every action of the page that syncs, writes or deletes share one `useSubmitting` guard: while one
-  runs the others are disabled, and a restore does not start beside another.
+- The restore and every action of the page that syncs, writes or deletes share one guard (`useSharedSubmitting(db)`):
+  while one runs the others are disabled, and a restore does not start beside another. The guard hangs on the running
+  action, not on the page: after leaving and coming back the page is still locked and the running button still spins,
+  until the action ended, with or without an error. It holds per tab.
 - The device error log (`lib/errorLog.ts`, `localStorage`): unhandled errors and rejections; call
   `recordError(e, source)` for anything worth keeping. "Protokoll leeren" with undo (`restoreErrorLog`);
   "Kopieren" uses `copyText` (`lib/copyText.ts`), so it also works over plain http.

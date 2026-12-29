@@ -69,3 +69,43 @@ test('Mehr loads with a settings record from an older app version (no poses)', a
   await expect(page.getByRole('link', { name: /^Posen/ })).toBeVisible();
   await expect(page.getByText('Die Seite konnte nicht geladen werden')).toHaveCount(0);
 });
+
+test('Daten & Sync stays locked while a restore runs, also after leaving the page', async ({ page }) => {
+  await register(page);
+  await page.goto('/more');
+  await page.getByRole('link', { name: /^Daten & Sync/ }).tap();
+
+  const button = (name: string | RegExp) => page.getByRole('button', { name });
+  const restore = button('Aus JSON-Sicherung wiederherstellen');
+  const download = page.waitForEvent('download');
+  await button(/^JSON-Sicherung/).tap();
+  const backup = await (await download).path();
+
+  // The restore syncs first: hold that request.
+  await expect(button('Jetzt synchronisieren')).toBeEnabled();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/sync/**', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await restore.tap();
+  await (await chooser).setFiles(backup);
+  await expect(restore).toHaveAttribute('aria-busy', 'true');
+
+  // Back and in again inside the app: a reload would end the restore.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Mehr' })).toBeVisible();
+  await page.getByRole('link', { name: /^Daten & Sync/ }).tap();
+  await expect(restore).toHaveAttribute('aria-busy', 'true');
+  await expect(button('Jetzt synchronisieren')).toBeDisabled();
+  await expect(button('Alles neu vom Server laden')).toBeDisabled();
+  await expect(button(/^JSON-Sicherung/)).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath('locked.png'), fullPage: true });
+
+  release();
+  await expect(page.getByText(/Datensätze wiederhergestellt/)).toBeVisible();
+  await expect(restore).toBeEnabled();
+  await expect(button('Jetzt synchronisieren')).toBeEnabled();
+});
