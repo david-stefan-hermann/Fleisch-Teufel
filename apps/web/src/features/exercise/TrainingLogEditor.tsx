@@ -23,6 +23,7 @@ import {
 } from '@/db/trainingLogDraft';
 import { trainingKey } from '@/db/trainingSuggestions';
 import { useToday, useTrainingHistory, useTrainingWeight } from '@/hooks/data';
+import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { useLogVisit } from '@/hooks/useLogVisit';
@@ -159,7 +160,9 @@ function TrainingLogForm({
   const into = formatInto({ kind: 'trainingLog', templateId: template.id, visit: draft.visit });
 
   /** Logs and says so; the ids of the entries, or null when nothing could be logged. */
-  async function log() {
+  async function logNow() {
+    // Changed while a photo was awaited.
+    if (!valid) return null;
     const { rows, missing } = rowsToLog(
       options,
       items.map((i) => ({ ...i, name: i.typeName })),
@@ -173,11 +176,14 @@ function TrainingLogForm({
     else notifyLogged(db, 'exerciseEntries', ids, `„${name}“`);
     return ids;
   }
+  const photoKey = trainingLogDrafts.key(slot);
+  const coming = usePhotoComing(photoKey);
+  const log = useAfterPhoto(photoKey, logNow, null);
 
   const clear = useCallback(() => trainingLogDrafts.clear(db, slot), [db, slot]);
   // Without `stays`: nothing here changes only the URL, and the page of another training is another entry.
   const { leave, dialog } = useDraftLeave({
-    dirty: isTrainingLogChanged(draft, template, gone),
+    dirty: isTrainingLogChanged(draft, template, gone) || coming,
     isNew: true,
     into,
     searches: isTrainingSearch,

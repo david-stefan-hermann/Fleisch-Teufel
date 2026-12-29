@@ -30,6 +30,7 @@ import type { KeyedItem } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useToday } from '@/hooks/data';
+import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
@@ -117,7 +118,9 @@ function MealEditorForm({
   // once it is stored (plan G).
   const isNew = draft.isNew === true;
   const headPin = usePinAction(usePinIndex())(isNew ? null : mealPin(meal));
-  const dirty = isDirty(draft, meal);
+  const photoKey = mealDrafts.key(meal.id);
+  const coming = usePhotoComing(photoKey);
+  const dirty = isDirty(draft, meal) || coming;
   // A meal needs an ingredient (the schema wants at least one), a new one also a name: "Speichern" asks
   // for it (`useNameAsk`), the leave dialog cannot. The last ingredient can be removed (a photo may wait in
   // the draft while the person goes on); saving waits for a new one. A new meal saves without a change
@@ -147,8 +150,9 @@ function MealEditorForm({
     notify.success(`„${foodName}“ als Lebensmittel gespeichert`);
   }
 
-  /** `d`: the draft with a name just given in the dialog (the state follows a render later). */
-  async function save(d: MealDraft = draft): Promise<boolean> {
+  /** `given`: a name just given in the dialog (the state follows a render later). */
+  async function saveNow(given: Partial<MealDraft> = {}): Promise<boolean> {
+    const d = { ...draft, ...given };
     if (!canSubmit || (isNew && !d.name.trim())) return false;
     const ok = await saveMealDraft(db, d);
     if (!ok) {
@@ -159,6 +163,7 @@ function MealEditorForm({
     notify.success(`„${d.name.trim() || name}“ gespeichert`);
     return true;
   }
+  const save = useAfterPhoto(photoKey, saveNow, false);
 
   const clear = useCallback(() => mealDrafts.clear(db, meal.id), [db, meal.id]);
   const { leave, dialog } = useDraftLeave({
@@ -173,8 +178,8 @@ function MealEditorForm({
 
   /** Saving closes the editor: back to the page that opened it ("Meal eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
-  async function saveAndClose(d: MealDraft = draft) {
-    if (!(await save(d))) return;
+  async function saveAndClose(given?: Partial<MealDraft>) {
+    if (!(await save(given))) return;
     leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/meals', ignoreBlocker: true }));
@@ -236,7 +241,7 @@ function MealEditorForm({
         onRename={async (next) => {
           commit({ name: next });
           // "Speichern" asked for the name: it saves now, with the name just given.
-          if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+          if (nameAsk.asking) await run(() => saveAndClose({ name: next }), 'save');
         }}
       />
 

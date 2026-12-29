@@ -177,6 +177,7 @@ meal, except through its save item.
   photos wait in a draft): a stored photo leaves `removedPhotoIds`, a new one gets its bytes back at its old place; saving,
   deleting, discarding, leaving, an analysis and a fifth photo close the toast. The saved meal keeps its photo. Saving a group of a saved meal that has no list of its own writes what it
   shows as its own. "Als Meal speichern" gives a new meal the first photo the group shows.
+  Saving waits for photos still on their way into the draft ([`meals-and-foods.md`](meals-and-foods.md)).
 - The analysis is always the first item of the ⋯ (`test/group-analyse.test.tsx`): a group with photos (its own or one standing in: what the page shows is what is sent) has "Neu
   analysieren" with all of them (dialog with an optional hint, one more Claude call, online only); a group without
   photos has "Analysieren", which opens `PhotoCaptureSheet` (its footer "Analysieren (N Fotos)") and analyses the

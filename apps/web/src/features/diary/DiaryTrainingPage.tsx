@@ -46,6 +46,7 @@ import { TrainingFields, TrainingKcal, validOwnKcal } from '@/features/exercise/
 import { TrainingRow } from '@/features/exercise/TrainingRow';
 import { useTrainingWeight } from '@/hooks/data';
 import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
+import { useAfterPhoto } from '@/hooks/useAfterPhoto';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -197,7 +198,8 @@ function DiaryTrainingForm({
     draft,
   );
   const photoUndo = usePhotoUndo(photos.count >= MAX_ANALYSIS_PHOTOS);
-  const dirty = isTrainingGroupDirty(draft, entries, title, template) || photos.added.length > 0;
+  const dirty =
+    isTrainingGroupDirty(draft, entries, title, template) || photos.added.length > 0 || photos.coming;
   /** The name the title shows: the draft's (renamed by a tap on it), else the package's. */
   const name = draft.name?.trim() || title;
   // Every activity needs a duration; typed kcal within the limit. The last activity can be removed: the
@@ -222,7 +224,7 @@ function DiaryTrainingForm({
   const totalMinutes = draft.items.reduce((s, i) => s + (i.minutes ?? 0), 0);
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
-  async function save(): Promise<boolean> {
+  async function saveNow(): Promise<boolean> {
     photoUndo.dismiss();
     const ok = await saveTrainingGroupDraft(db, draft);
     if (!ok) {
@@ -232,6 +234,7 @@ function DiaryTrainingForm({
     notify.success('Änderungen übernommen');
     return true;
   }
+  const save = useAfterPhoto(photos.draftKey, saveNow, false);
 
   const { busy: saving, run, active } = useSubmitting();
   // The header pin (D11), as on the meal group page: the package's saved training, or restoring it.
@@ -257,9 +260,10 @@ function DiaryTrainingForm({
     !!savedTraining &&
     activitiesMatchSaved(draft.items, template!.items) &&
     photos.added.length === 0 &&
+    !photos.coming &&
     addedPhotoId(photos.stored, draft.groupId, { id: templateId!, photoId: template!.photoId }) === null;
   /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
-  async function saveAsTraining(name: string, mode: 'new' | 'update') {
+  async function saveAsTrainingNow(name: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
     const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
     if (templateId === null) {
@@ -271,6 +275,7 @@ function DiaryTrainingForm({
     activities.dismiss();
     goBackOr(router.history, 1, back);
   }
+  const saveAsTraining = useAfterPhoto(photos.draftKey, saveAsTrainingNow, undefined);
 
   /**
    * "Wiederherstellen": every logged activity removed in the draft since the last "Änderungen übernehmen"

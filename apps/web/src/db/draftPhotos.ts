@@ -33,9 +33,18 @@ export async function readDraftPhotos(db: UserDb, key: string): Promise<DraftPho
   return (row?.value as DraftPhoto[] | undefined) ?? [];
 }
 
-/** Adds photos (already compressed) to the draft; saved with it. */
-export async function addDraftPhotos(db: UserDb, key: string, images: readonly Blob[]): Promise<void> {
+/**
+ * Adds photos (already compressed) to the draft; saved with it. `wanted` false after reading them: the draft was
+ * dropped meanwhile (`photoJobs.ts`).
+ */
+export async function addDraftPhotos(
+  db: UserDb,
+  key: string,
+  images: readonly Blob[],
+  wanted: () => boolean = () => true,
+): Promise<void> {
   const read = await Promise.all(images.map(readImage));
+  if (!wanted()) return;
   await db.transaction('rw', db.kv, () => appendDraftPhotos(db, key, read));
 }
 

@@ -215,6 +215,47 @@ test('a saved meal changed while logging: only the entry has it, leaving asks, o
   await expect(page.getByRole('link', { name: /Bowl/ })).toContainText(/2\sZutaten/);
 });
 
+/** Every photo takes this long to be read, as a big one on a phone: a tap comes before it is done. */
+async function slowPhotos(page: Page, ms: number) {
+  await page.addInitScript((wait) => {
+    const read = window.createImageBitmap.bind(window) as (...args: unknown[]) => Promise<ImageBitmap>;
+    window.createImageBitmap = async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      return read(...args);
+    };
+  }, ms);
+}
+
+test('"Eintragen" and "Speichern" right after picking a photo wait for it', async ({ page }) => {
+  await register(page);
+  await quickAdd(page, 0, 'Joghurt', '150');
+  await saveBreakfastAs(page, 'Bowl');
+  await slowPhotos(page, 2_000);
+  const pickPhoto = () =>
+    page.locator('input[type=file]:not([capture])').setInputFiles('public/pwa-192x192.png');
+
+  await page.goto('/add?meal=2&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).tap();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
+  await pickPhoto();
+  const log = page.getByRole('button', { name: 'Eintragen', exact: true });
+  await log.tap();
+  await expect(log).toBeDisabled();
+  await expect(log.locator('svg')).toBeVisible();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const row = mealCard(page, 'Abendessen').getByRole('listitem').filter({ hasText: 'Bowl' }).first();
+  await expect(row.locator('img')).toHaveCount(1);
+
+  // The editor of the saved meal: nothing but the photo is changed.
+  await page.goto('/meals');
+  await page.getByRole('link', { name: /Bowl/ }).tap();
+  await expect(pageTitle(page, 'Bowl')).toBeVisible();
+  await pickPhoto();
+  await tapFooter(page, 'Speichern');
+  await expect(page).toHaveURL(/\/meals$/);
+  await expect(page.getByRole('link', { name: /Bowl/ }).locator('img')).toHaveCount(1);
+});
+
 test('a saved training changed while logging: only the entry has it, leaving asks, opened again it is whole', async ({
   page,
 }) => {

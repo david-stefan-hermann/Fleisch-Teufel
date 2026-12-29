@@ -102,11 +102,15 @@ patches the draft's photo field); a pick is compressed (`IMAGE_PRESETS.mealPhoto
 (`on-photo`), or the tiles "Foto aufnehmen" / "Aus Mediathek"; its buttons `busy` while `onPick` runs, a failure
 the error toast
 
+A page whose draft takes photos (this card, `GroupPhotos`) counts one on its way as a change (`usePhotoComing`) and
+wraps its save in `useAfterPhoto` (`hooks/useAfterPhoto.ts`), which waits for it
+
 The X of every photo that is not saved yet (this card, a diary group or training package, the photos before an
 analysis, the AI review) has "Foto entfernt" with "Rückgängig" through `usePhotoUndo` (`hooks/usePhotoUndo.ts`); the
 page calls its `dismiss()` before it saves, discards, deletes or analyses
 
-**Never:** a photo card of its own in the editor, a `RecordPhoto` wired by the page, an X without a way back
+**Never:** a photo card of its own in the editor, a `RecordPhoto` wired by the page, an X without a way back, a save that
+does not wait for a photo on its way
 
 ### Logo and app name (About, login)
 

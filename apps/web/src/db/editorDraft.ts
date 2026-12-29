@@ -19,6 +19,7 @@
 import { uuidv7Timestamp } from '@ft/shared';
 import type { UserDb } from './dexie';
 import type { DraftPhoto } from './draftPhotos';
+import { dropPhotoJob } from './photoJobs';
 
 /**
  * The version of what an editor shows: `updatedAt` of its record, or for an editor over several records a text
@@ -70,7 +71,7 @@ export interface DraftStore<D extends EditorDraftBase> {
    * draft from an older render would undo the other change. `base` is used while none is stored.
    */
   patch(db: UserDb, base: D, patch: Partial<D>): Promise<void>;
-  /** Drops the draft and its picked photo. */
+  /** Drops the draft and its picked photo, also one still on its way (`photoJobs.ts`). */
   clear(db: UserDb, slot: string): Promise<void>;
   readPhoto(db: UserDb, slot: string): Promise<DraftPhoto | null>;
   /** Stores a picked photo, or drops it (null). */
@@ -116,6 +117,7 @@ export function draftStore<D extends EditorDraftBase>({
       });
     },
     async clear(db, slot) {
+      dropPhotoJob(key(slot));
       await db.kv.bulkDelete([key(slot), photoKey(slot)]);
     },
     async readPhoto(db, slot) {

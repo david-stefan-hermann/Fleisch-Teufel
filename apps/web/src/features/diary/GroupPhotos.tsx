@@ -13,8 +13,11 @@ import {
   removeDraftPhoto,
   type DraftPhoto,
 } from '@/db/draftPhotos';
+import { runPhotoJob } from '@/db/photoJobs';
 import { IMAGE_PRESETS } from '@/features/ai/image';
 import type { PhotoUndo } from '@/hooks/usePhotoUndo';
+import { errorMessage } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import type { GroupPhotosState } from './useGroupPhotos';
 
 /** Puts a removed new photo back among those of the draft, at its place (they stand in the order of `at`). */
@@ -122,7 +125,9 @@ export function GroupPhotos({
           onSubmit={(blobs) => {
             photos.closeSheet();
             // The photos join the draft (stored with "Änderungen übernehmen"), the analysis looks at them.
-            void addDraftPhotos(db, draftKey, blobs);
+            void runPhotoJob(draftKey, (wanted) => addDraftPhotos(db, draftKey, blobs, wanted)).catch((e) =>
+              notify.error(errorMessage(e)),
+            );
             if (sheet === 'analyse') onAnalyse?.(blobs);
           }}
           onClose={photos.closeSheet}

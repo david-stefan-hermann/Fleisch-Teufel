@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useDb } from '@/app/session';
 import type { UserDb } from '@/db/dexie';
 import type { DraftPhoto } from '@/db/draftPhotos';
+import { usePhotoComing } from '@/hooks/useAfterPhoto';
 import { isDraftStale, type DraftStore, type EditorDraftBase, type RecordVersion } from '@/db/editorDraft';
 
 /** A saved thing with an editor, as the page has it (a placeholder for a new one). */
@@ -59,6 +60,7 @@ export function useEditorDraft<R extends EditedRecord, D extends EditorDraftBase
 ) {
   const db = useDb();
   const { drafts } = kind;
+  const coming = usePhotoComing(drafts.key(slot));
   const read = useLiveQuery(
     () =>
       db.transaction('r', [...kind.tables(db), db.kv], async () => {
@@ -77,7 +79,7 @@ export function useEditorDraft<R extends EditedRecord, D extends EditorDraftBase
   const draft = read?.draft;
   const photo = read?.photo ?? null;
   const stale = !!draft && !draft.isNew && isDraftStale(draft, record);
-  const conflict = stale && (kind.isDirty(draft, record) || photo !== null);
+  const conflict = stale && (kind.isDirty(draft, record) || photo !== null || coming);
   const drop = stale && !conflict;
   useEffect(() => {
     if (drop) void drafts.clear(db, slot);

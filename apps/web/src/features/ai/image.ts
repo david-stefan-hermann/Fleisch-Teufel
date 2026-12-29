@@ -68,7 +68,26 @@ export function fitSize(
   };
 }
 
+/**
+ * Longest wait for one photo, far beyond what a big one takes on a phone: saving waits for the photo
+ * (`hooks/useAfterPhoto.ts`), so one that never ends would hold the page for good.
+ */
+export const COMPRESS_TIMEOUT_MS = 30_000;
+
+/** Fails when the image cannot be read, or not within `COMPRESS_TIMEOUT_MS`. */
 export async function compressImage(file: Blob, preset: ImagePreset = IMAGE_PRESETS.analysis): Promise<Blob> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('image timeout')), COMPRESS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([decodeAndEncode(file, preset), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function decodeAndEncode(file: Blob, preset: ImagePreset): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     return (await encodeBitmap(bitmap, preset)).blob;

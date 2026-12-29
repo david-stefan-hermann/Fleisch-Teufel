@@ -25,6 +25,7 @@ import { trainingPin } from '@/db/pins';
 import type { KeyedActivity } from '@/db/trainingLogDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useToday, useTrainingWeight } from '@/hooks/data';
+import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
@@ -108,7 +109,9 @@ function TrainingEditorForm({
   const activities = useRemoveWithUndo<KeyedActivity>(draft.items, commitItems);
 
   const isNew = draft.isNew === true;
-  const dirty = trainingEditor.isDirty(draft, template);
+  const photoKey = trainingDrafts.key(template.id);
+  const coming = usePhotoComing(photoKey);
+  const dirty = trainingEditor.isDirty(draft, template) || coming;
   // A saved training needs a name and an activity: "Speichern" of a new one without a name asks for it
   // (`useNameAsk`, as `MealEditor`), the leave dialog cannot. The last activity can be removed (a photo may
   // wait in the draft while the person goes on); saving waits for a new one. A new training saves without
@@ -122,8 +125,9 @@ function TrainingEditorForm({
 
   const name = draft.name.trim() || template.name || 'Neues Training';
 
-  /** `d`: the draft with a name just given in the dialog (the state follows a render later). */
-  async function save(d: TrainingDraft = draft): Promise<boolean> {
+  /** `given`: a name just given in the dialog (the state follows a render later). */
+  async function saveNow(given: Partial<TrainingDraft> = {}): Promise<boolean> {
+    const d = { ...draft, ...given };
     if (!canSubmit || !d.name.trim()) return false;
     if (!(await saveTrainingDraft(db, d))) {
       notify.error('Das Training gibt es nicht mehr');
@@ -133,6 +137,7 @@ function TrainingEditorForm({
     notify.success(`„${d.name.trim()}“ gespeichert`);
     return true;
   }
+  const save = useAfterPhoto(photoKey, saveNow, false);
 
   const clear = useCallback(() => trainingDrafts.clear(db, template.id), [db, template.id]);
   const { leave, dialog } = useDraftLeave({
@@ -147,8 +152,8 @@ function TrainingEditorForm({
 
   /** Saving closes the editor: back to the page that opened it ("Training eintragen" or the list). */
   const { busy: saving, run, active } = useSubmitting();
-  async function saveAndClose(d: TrainingDraft = draft) {
-    if (!(await save(d))) return;
+  async function saveAndClose(given?: Partial<TrainingDraft>) {
+    if (!(await save(given))) return;
     leave();
     activities.dismiss();
     goBackOr(router.history, 1, () => void navigate({ to: '/trainings', ignoreBlocker: true }));
@@ -213,7 +218,7 @@ function TrainingEditorForm({
         onRename={async (next) => {
           commit({ name: next });
           // "Speichern" asked for the name: it saves now, with the name just given.
-          if (nameAsk.asking) await run(() => saveAndClose({ ...draft, name: next }), 'save');
+          if (nameAsk.asking) await run(() => saveAndClose({ name: next }), 'save');
         }}
       />
 

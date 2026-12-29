@@ -289,7 +289,7 @@ describe('the meal editor and the training editor: one photo block', () => {
       await screen.findByRole('button', { name: 'Foto aufnehmen' });
       const dirty = !saveButton().disabled;
       fireEvent.click(saveButton());
-      await settle();
+      await waitFor(async () => expect((await photoId()) ?? null).toBeNull());
       return { shown, dirty, after: (await photoId()) ?? null };
     };
 
@@ -337,7 +337,8 @@ describe('"Rückgängig" after the X, the same in both editors', () => {
     },
   ];
   const removePhoto = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Foto entfernen' }));
+    // A picked photo is on its way for a moment longer than `pick` waits on a busy machine.
+    fireEvent.click(await screen.findByRole('button', { name: 'Foto entfernen' }));
     await screen.findByRole('button', { name: 'Foto aufnehmen' });
     await settle();
   };

@@ -32,6 +32,7 @@ import {
   storeDraftedPhotos,
   type PhotoDraft,
 } from './draftPhotos';
+import { dropPhotoJob } from './photoJobs';
 import { recordsVersion, type RecordVersion } from './editorDraft';
 import { aiMealItems } from './entries';
 import { mealItem } from './mealDraft';
@@ -150,8 +151,9 @@ export async function withGroupDraftFollowing<T>(
   return result;
 }
 
-/** Drops the draft and its added photos. */
+/** Drops the draft and its added photos, also one still on its way. */
 export async function clearGroupDraft(db: UserDb, groupId: string): Promise<void> {
+  dropPhotoJob(groupDraftPhotosKey(groupId));
   await db.kv.bulkDelete([groupDraftKey(groupId), groupDraftPhotosKey(groupId)]);
 }
 

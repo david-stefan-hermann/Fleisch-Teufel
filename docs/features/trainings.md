@@ -205,7 +205,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   preset `mealPhoto`) and waits as bytes plus type under `kv` `trainingDraftPhoto:<id>`, the draft says
   `photo: 'pending'` (the X: `remove` for a saved photo, else `keep`); "Speichern" stores it in `photos` (`storePhotoBytes`, in the
   transaction of the record) and names it as `photoId`. A picked photo counts as a change (blocker, conflict,
-  a new training left with only a photo). The X has "Rückgängig" ([`meals-and-foods.md`](meals-and-foods.md)).
+  a new training left with only a photo). The X has "Rückgängig", and saving
+  waits for a photo still on its way ([`meals-and-foods.md`](meals-and-foods.md)).
 - Name; "Aktivitäten" (`TrainingRow` with the red trash, removed with undo, the last one too: the list is empty,
   "Aktivität hinzufügen" stays, "Verbrauch beim aktuellen Gewicht" goes, "Speichern" and the save of `DiscardDialog`
   wait for an activity, as in the meal editor; no left swipe, like the meal editor's ingredient cards; a swipe right
