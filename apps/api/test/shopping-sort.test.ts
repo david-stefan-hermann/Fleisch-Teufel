@@ -236,6 +236,17 @@ describe('the Claude call', () => {
     }
   });
 
+  it('keeps the policy category of a refusal', async () => {
+    const reply = {
+      ...message('', 'refusal'),
+      stop_details: { type: 'refusal', category: 'cyber', explanation: null },
+    };
+    const e = await claude(reply)
+      .sortShopping(input)
+      .catch((x: unknown) => x);
+    expect((e as AiCallError).cause).toMatchObject({ category: 'cyber' });
+  });
+
   it('reports an aborted request as a timeout', async () => {
     const e = await claude(message(''))
       .sortShopping(input, AbortSignal.abort())
