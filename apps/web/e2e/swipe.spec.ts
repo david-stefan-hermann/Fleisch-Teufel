@@ -29,6 +29,40 @@ const COPIED = '„Haferflocken“ kopiert';
 const PINNED = '„Haferflocken“ angepinnt';
 const UNPINNED = '„Haferflocken“ nicht mehr angepinnt';
 
+/**
+ * One gesture and the toasts it must give. A path without a planned rest is one continuous swipe: when
+ * the browser got no move for `INPUT_STALL_MS` (the page or the test stalled under load), the finger
+ * stood still for the page and `SwipeRow` rightly saw a rest, so a wrong outcome of that attempt says
+ * nothing about the path: a pin it toggled is taken back by its undo and the gesture runs again (at
+ * most five times). A wrong outcome without such a stall, or of a path with planned rests, fails.
+ */
+const expectRuns =
+  (page: Page, gesture: (path: PathStep[]) => Promise<{ stall: number }>) =>
+  async (path: PathStep[], expected: string[]) => {
+    const continuous = path.every((step) => !('rest' in step));
+    for (let attempt = 1; ; attempt++) {
+      let stall = 0;
+      const toasts = await outcomeOf(page, async () => {
+        ({ stall } = await gesture(path));
+      });
+      const stalled = continuous && stall >= INPUT_STALL_MS;
+      if (!stalled || attempt === 5 || JSON.stringify(toasts) === JSON.stringify(expected)) {
+        expect(
+          toasts,
+          stalled ? `the browser got no move for ${stall} ms in every attempt` : undefined,
+        ).toEqual(expected);
+        return;
+      }
+      for (const text of toasts.filter((t) => t === PINNED || t === UNPINNED))
+        await page
+          .locator('[data-sonner-toast]')
+          .filter({ hasText: text })
+          .last()
+          .getByRole('button', { name: 'Rückgängig' })
+          .click();
+    }
+  };
+
 test.describe('touch (Chromium, CDP)', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright sends touch moves to Chromium only');
 
@@ -39,37 +73,7 @@ test.describe('touch (Chromium, CDP)', () => {
     await openSwipeGallery(page);
     const cdp = await page.context().newCDPSession(page);
     const row = demoRow(page, HAFER);
-    /**
-     * One gesture and the toasts it must give. A path without a planned rest is one continuous swipe: when
-     * the browser got no move for `INPUT_STALL_MS` (the page or the test stalled under load), the finger
-     * stood still for the page and `SwipeRow` rightly saw a rest, so a wrong outcome of that attempt says
-     * nothing about the path: a pin it toggled is taken back by its undo and the gesture runs again (at
-     * most five times). A wrong outcome without such a stall, or of a path with planned rests, fails.
-     */
-    const expectRun = async (path: PathStep[], expected: string[]) => {
-      const continuous = path.every((step) => !('rest' in step));
-      for (let attempt = 1; ; attempt++) {
-        let stall = 0;
-        const toasts = await outcomeOf(page, async () => {
-          ({ stall } = await swipe(page, cdp, row, path));
-        });
-        const stalled = continuous && stall >= INPUT_STALL_MS;
-        if (!stalled || attempt === 5 || JSON.stringify(toasts) === JSON.stringify(expected)) {
-          expect(
-            toasts,
-            stalled ? `the browser got no move for ${stall} ms in every attempt` : undefined,
-          ).toEqual(expected);
-          return;
-        }
-        for (const text of toasts.filter((t) => t === PINNED || t === UNPINNED))
-          await page
-            .locator('[data-sonner-toast]')
-            .filter({ hasText: text })
-            .last()
-            .getByRole('button', { name: 'Rückgängig' })
-            .click();
-      }
-    };
+    const expectRun = expectRuns(page, (path) => swipe(page, cdp, row, path));
     // 0: below 44 px nothing.
     await expectRun([{ dx: 40 }], []);
     // 1: quick to 70 px copies; quick to 200 px (band) copies.
@@ -195,15 +199,15 @@ test.describe('mouse', () => {
   test('the same outcomes and the direction rule with a mouse', async ({ page }) => {
     await openSwipeGallery(page);
     const row = demoRow(page, HAFER);
-    const run = (path: PathStep[]) => outcomeOf(page, () => mouseSwipe(page, row, path));
-    expect(await run([{ dx: 70, speed: 600 }])).toEqual([COPIED]);
-    expect(await run([{ dx: 200, speed: 600 }])).toEqual([COPIED]);
-    expect(await run([angled(40, 90)])).toEqual([COPIED]);
-    expect(await run([angled(55, 90)])).toEqual([]);
-    expect(await run([{ dx: 60 }, { rest: 260 }])).toEqual([COPIED]);
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 40 }])).toEqual([]);
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 80 }])).toEqual([PINNED]);
-    expect(await run([{ dx: 60 }, { rest: 260 }, { dx: 80 }, { dx: -64 }])).toEqual([COPIED]);
-    expect(await run([{ dx: 50 }, angled(70, 80)])).toEqual([COPIED]);
+    const expectRun = expectRuns(page, (path) => mouseSwipe(page, row, path));
+    await expectRun([{ dx: 70, speed: 600 }], [COPIED]);
+    await expectRun([{ dx: 200, speed: 600 }], [COPIED]);
+    await expectRun([angled(40, 90)], [COPIED]);
+    await expectRun([angled(55, 90)], []);
+    await expectRun([{ dx: 60 }, { rest: 260 }], [COPIED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 40 }], []);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 80 }], [PINNED]);
+    await expectRun([{ dx: 60 }, { rest: 260 }, { dx: 80 }, { dx: -64 }], [COPIED]);
+    await expectRun([{ dx: 50 }, angled(70, 80)], [COPIED]);
   });
 });

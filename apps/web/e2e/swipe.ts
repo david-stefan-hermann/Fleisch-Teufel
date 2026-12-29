@@ -153,6 +153,8 @@ export async function swipe(
   await page.waitForTimeout(32);
   const offset = await rowOffset(row);
   await opts.beforeUp?.();
+  // The wait for the lift counts as well: until then the finger stands still.
+  if (gaps.last) stall = Math.max(stall, Date.now() - gaps.last);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await page.waitForTimeout(260);
   const scrolled = (await page.evaluate(() => window.scrollY)) - scroll0;
@@ -167,15 +169,19 @@ export async function mouseSwipe(page: Page, row: Locator, path: PathStep[], sta
   let y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
+  const gaps = { last: Date.now(), max: 0 };
   for (const step of path) {
     if ('rest' in step) {
       await page.waitForTimeout(step.rest);
+      gaps.last = 0;
       continue;
     }
-    ({ x, y } = await travel(page, { x, y }, step, (tx, ty) => page.mouse.move(tx, ty)));
+    ({ x, y } = await travel(page, { x, y }, step, (tx, ty) => page.mouse.move(tx, ty), gaps));
   }
   const offset = await rowOffset(row);
   await page.mouse.up();
+  // Until the button is up the row sees a pointer that stands still.
+  const stall = Math.max(gaps.max, gaps.last && Date.now() - gaps.last);
   await page.waitForTimeout(260);
-  return { offset };
+  return { offset, stall };
 }

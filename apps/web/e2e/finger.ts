@@ -197,6 +197,9 @@ export async function fingers(page: Page) {
  * prevented, the click afterwards on whatever lies where the finger went down (on iOS 26.2 a finger that moved 37 px still gave one,
  * seen in the simulator; Playwright's engines know nothing of that). `gliding`: the page still scrolls, so its touches cannot be
  * prevented. Returns what the click hit, null without one.
+ *
+ * The events carry the time of the finger, one step of `stepMs` each, as on a device, where the glass stamps them: a page that
+ * stalls under load gets them late, but the finger never rested.
  */
 export const iosSwipe = (page: Page, from: At, way: readonly At[], { gliding = false, stepMs = 16 } = {}) =>
   page.evaluate(
@@ -216,17 +219,21 @@ export const iosSwipe = (page: Page, from: At, way: readonly At[], { gliding = f
           : new Touch({ identifier: 1, target, clientX: x, clientY: y });
       const list = (t: Touch[]) => (old ? doc.createTouchList(...t) : t) as unknown as Touch[];
       let prevented = false;
+      let time = performance.now();
+      const stamped = <E extends Event>(e: E) => Object.defineProperty(e, 'timeStamp', { value: time });
       const fire = (kind: 'down' | 'move' | 'up', [x, y]: At) => {
         target.dispatchEvent(
-          new PointerEvent(`pointer${kind}`, {
-            bubbles: true,
-            cancelable: true,
-            pointerId: 77,
-            pointerType: 'touch',
-            isPrimary: true,
-            clientX: x,
-            clientY: y,
-          }),
+          stamped(
+            new PointerEvent(`pointer${kind}`, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 77,
+              pointerType: 'touch',
+              isPrimary: true,
+              clientX: x,
+              clientY: y,
+            }),
+          ),
         );
         const t = touch(x, y);
         const on = list(kind === 'up' ? [] : [t]);
@@ -237,10 +244,13 @@ export const iosSwipe = (page: Page, from: At, way: readonly At[], { gliding = f
           targetTouches: on,
           changedTouches: list([t]),
         });
-        target.dispatchEvent(event);
+        target.dispatchEvent(stamped(event));
         prevented ||= event.defaultPrevented;
       };
-      const frame = () => new Promise((r) => setTimeout(r, stepMs));
+      const frame = async () => {
+        await new Promise((r) => setTimeout(r, stepMs));
+        time += stepMs;
+      };
       let at = from;
       fire('down', at);
       for (const next of way) {
