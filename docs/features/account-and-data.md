@@ -18,7 +18,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 - The restore and every action of the page that syncs, writes or deletes share one `useSubmitting` guard: while one
   runs the others are disabled, and a restore does not start beside another.
 - The device error log (`lib/errorLog.ts`, `localStorage`): unhandled errors and rejections; call
-  `recordError(e, source)` for anything worth keeping. "Protokoll leeren" with undo (`restoreErrorLog`).
+  `recordError(e, source)` for anything worth keeping. "Protokoll leeren" with undo (`restoreErrorLog`);
+  "Kopieren" uses `copyText` (`lib/copyText.ts`), so it also works over plain http.
 
 ## Account page
 

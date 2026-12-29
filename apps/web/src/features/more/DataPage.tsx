@@ -25,6 +25,7 @@ import { today } from '@/lib/day';
 import { clearErrorLog, errorLogText, restoreErrorLog, useErrorLog } from '@/lib/errorLog';
 import { errorMessage } from '@/lib/api';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { copyText } from '@/lib/copyText';
 import { fmtAgo, fmt0, fmtBytes, fmtTime, fmtDate } from '@/lib/format';
 import type { RejectedRecord } from '@/sync/syncEngine';
 
@@ -290,9 +291,8 @@ export function DataPage() {
             <Button
               variant="outline"
               onClick={() =>
-                void navigator.clipboard?.writeText(errorLogText(errors)).then(
-                  () => notify.success('Protokoll kopiert'),
-                  () => notify.error('Kopieren nicht möglich'),
+                void copyText(errorLogText(errors)).then((ok) =>
+                  ok ? notify.success('Protokoll kopiert') : notify.error('Kopieren nicht möglich'),
                 )
               }
             >

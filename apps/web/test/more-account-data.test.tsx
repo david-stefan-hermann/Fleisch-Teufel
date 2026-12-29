@@ -256,6 +256,38 @@ describe('DataPage restore', () => {
   });
 });
 
+// ---------------------------------------------------------------- copying the log
+
+describe('DataPage "Kopieren" without the Clipboard API (plain http)', () => {
+  beforeEach(() => {
+    clearErrorLog();
+    recordError(new Error('boom'), 'window');
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
+  it.each([
+    [true, 'success', 'Protokoll kopiert'],
+    [false, 'error', 'Kopieren nicht möglich'],
+  ] as const)('says what happened when the copy command answers %s', async (works, kind, message) => {
+    let copied = '';
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: () => {
+        copied = (document.activeElement as HTMLTextAreaElement).value;
+        return works;
+      },
+    });
+    render(<DataPage />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Kopieren' }));
+    });
+    expect(copied).toContain('boom');
+    expect(notify[kind]).toHaveBeenCalledWith(message);
+  });
+});
+
 // ---------------------------------------------------------------- refused records
 
 describe('SyncEngine.restoreRejected', () => {
