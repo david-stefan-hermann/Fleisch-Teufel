@@ -23,7 +23,7 @@ export function useDraftLeave({
   into?: string;
   /** Whether a path belongs to that search (a function outside the component). */
   searches?: (pathname: string) => boolean;
-  /** Whether a navigation only changes the URL of this page (a function outside the component). */
+  /** Whether a navigation only changes the URL of this page (a function outside the component or from `useCallback`). */
   stays?: (next: LeaveTarget) => boolean;
   /** Drops the draft (from `useCallback`: the blocker is registered again when it changes). */
   clear: () => Promise<void>;

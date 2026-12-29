@@ -439,6 +439,59 @@ test('a scanned ingredient: known and unknown barcode, back from the scanner, th
   expect(await position()).toBe(groupAt);
 });
 
+test('a scanned ingredient while a meal is logged goes into that entry, not into the meal', async ({
+  page,
+}) => {
+  await register(page);
+  await lunch(page);
+  await page.route('**/api/foods/barcode/**', (r) =>
+    r.fulfill({
+      json: {
+        food: {
+          id: 'off:4000417025005',
+          source: 'off',
+          sourceId: '4000417025005',
+          name: 'Schokolade Scan',
+          nameEn: null,
+          brand: null,
+          group: null,
+          unit: 'g',
+          nutrients: { ENERCC: 500 },
+          portions: [],
+        },
+      },
+    }),
+  );
+  await page.goto('/add?meal=2&tab=mine');
+  await page.getByRole('link', { name: /Bowl/ }).tap();
+  await expect(page.getByRole('button', { name: 'Eintragen', exact: true })).toBeVisible();
+  const logUrl = page.url();
+  await page.getByRole('button', { name: 'Zutat hinzufügen' }).tap();
+  await page.getByRole('link', { name: 'Barcode scannen' }).tap();
+  await expect(page).toHaveURL(/\/scan\?.*into=log/);
+  await page.getByLabel('Code eingeben').fill('4000417025005');
+  await page.getByRole('button', { name: 'Suchen', exact: true }).tap();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  await expect(page).toHaveURL(logUrl);
+  await expect(page.getByText('Schokolade Scan', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  const scanned = () =>
+    page.evaluate(async () => {
+      const { changes } = await (await fetch('/api/sync/pull?since=0')).json();
+      type Row = { name: string; mealId?: string | null; items?: { name: string }[] };
+      const all = changes as { table: string; data: Row }[];
+      const inMeals = all.filter((c) => c.table === 'meals').flatMap((c) => c.data.items ?? []);
+      return {
+        entries: all
+          .filter((c) => c.table === 'foodEntries' && c.data.name === 'Schokolade Scan')
+          .map((c) => !!c.data.mealId),
+        inMeals: inMeals.some((i) => i.name === 'Schokolade Scan'),
+      };
+    });
+  await expect.poll(scanned, { timeout: 15_000 }).toEqual({ entries: [true], inMeals: false });
+});
+
 test('a meal logged with its own name and photo: the own meal stays, "aktualisieren" can take them over', async ({
   page,
 }) => {

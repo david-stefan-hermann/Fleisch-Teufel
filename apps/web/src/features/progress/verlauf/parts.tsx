@@ -10,7 +10,7 @@ import { useOfferedPoses } from '../photos/hooks';
 import type { VerlaufData } from './useVerlaufData';
 import { useProgressThumb } from '../photos/ProgressImage';
 
-export const kg2 = (v: number) => `${fmt2(v)} kg`;
+export const kg2 = (v: number) => `${fmt2(v)}\u00a0kg`;
 export const signedKg = (v: number) => `${v > 0 ? '+' : ''}${fmt2(v)} kg`;
 
 /** The photo a day shows: the one picked by id, else one of the picked pose, else its first. */

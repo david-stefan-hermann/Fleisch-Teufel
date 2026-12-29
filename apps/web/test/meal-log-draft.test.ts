@@ -83,6 +83,16 @@ describe('logged unchanged', () => {
   });
 });
 
+describe('logged unchanged, an amount finer than a portion rounds', () => {
+  it('is logged as the meal has it', async () => {
+    const third = { ...item('Brot', 100, 250), portionLabel: 'Laib', portionGrams: 300, quantity: 1 / 3 };
+    await db.meals.update(meal.id, { items: [third] });
+    meal = (await db.meals.get(meal.id))!;
+    const [entry] = await rows(await logMealDraft(db, draft(), await target()));
+    expect(entry).toMatchObject({ quantity: 1 / 3, grams: 100, nutrients: third.nutrients });
+  });
+});
+
 describe('logged with a change', () => {
   const changes: [string, () => Partial<MealLogDraft>, (list: FoodEntry[]) => void][] = [
     [

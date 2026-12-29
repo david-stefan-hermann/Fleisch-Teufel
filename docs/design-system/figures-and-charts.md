@@ -8,11 +8,12 @@ its lookup table for this area: what to use, how, and what never to use instead.
 
 ### A row of figures (week, bolus, progress, reports, a closed day)
 
-`StatGrid` (`columns` 1 to 4, rows 16 px apart; in a card inside `SectionBody`) with `Stat`
+`StatGrid` (`columns` 1 to 4, four of them two by two on a phone; rows 16 px apart; in a card inside `SectionBody`) with `Stat`
 (`components/StatGrid.tsx`): label above in 12 px, figure 20 px bold, `unit` small behind it, `sub` 11 px: one
-line, or a list of short lines (one line each, never wrapped), `tone` good/over/warn/primary; `size="lg"` 30 px the
+line, or a list of short lines (one line each); nothing is cut off, a line too long for its column wraps, `tone` good/over/warn/primary; `size="lg"` 30 px the
 one figure of a card or view (expenditure, the change in the history comparison), `size="xl"` 36 px the figure a
-dialog is about; `align="start"` for figures read from the left
+dialog is about; `align="start"` for figures read from the left. A date in a figure carries its year only when it
+is not the current one (`fmtDayDotYear`)
 
 ### Label and value pairs
 

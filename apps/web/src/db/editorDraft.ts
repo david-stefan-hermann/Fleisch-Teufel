@@ -142,16 +142,21 @@ export const visitSlot = (id: string, visit: string) => `${id}:${visit}`;
 
 const LOST_VISIT_MS = 24 * 60 * 60 * 1000;
 
-/** Removes the drafts of visits begun more than a day ago: nothing leads back to them (the app was ended there). */
+/**
+ * Removes the drafts of visits begun more than a day ago: nothing leads back to them (the app was ended there).
+ * `current`, the visit of the page that asks, stays however old it is (an app left open over a day).
+ */
 export async function pruneVisitDrafts<D extends EditorDraftBase>(
   db: UserDb,
   drafts: DraftStore<D>,
+  current: string | null = null,
   now = Date.now(),
 ): Promise<void> {
   const keys = await db.kv.where('key').startsWithAnyOf(drafts.key(''), drafts.photoKey('')).primaryKeys();
-  const lost = keys.filter(
-    (key) => uuidv7Timestamp(key.slice(key.lastIndexOf(':') + 1)) < now - LOST_VISIT_MS,
-  );
+  const lost = keys.filter((key) => {
+    const visit = key.slice(key.lastIndexOf(':') + 1);
+    return visit !== current && uuidv7Timestamp(visit) < now - LOST_VISIT_MS;
+  });
   if (lost.length) await db.kv.bulkDelete(lost);
 }
 

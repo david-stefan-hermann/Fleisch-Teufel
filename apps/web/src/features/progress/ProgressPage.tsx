@@ -52,7 +52,7 @@ import { aheadDaysFor, forecastChartModel } from './forecastChart';
 import { ForecastChart } from './ForecastChart';
 import { ProgressPhotosSection } from './photos/ProgressPhotosSection';
 import { weightDelta } from './weightRow';
-import { fmt1, fmt2, fmtDate, fmtDayDot, fmtFixed, NO_VALUE } from '@/lib/format';
+import { fmt1, fmt2, fmtDate, fmtDayDotYear, fmtFixed, NO_VALUE } from '@/lib/format';
 
 const RANGES = [
   { id: '7', label: '7 T', days: 7 },
@@ -231,7 +231,7 @@ export function ProgressPage() {
                   value={trend ? fmt2(trend.kg) : NO_VALUE}
                   unit={trend ? 'kg' : undefined}
                   sub={[
-                    latest && `${kg(latest.kg)} am ${fmtDayDot(latest.date)}`,
+                    latest && `${kg(latest.kg)} am ${fmtDayDotYear(latest.date, today)}`,
                     settings?.heightCm && latest && `BMI ${fmt1(bmi(latest.kg, settings.heightCm))}`,
                   ]}
                 />

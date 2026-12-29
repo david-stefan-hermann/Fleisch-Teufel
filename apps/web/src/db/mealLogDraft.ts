@@ -62,6 +62,8 @@ export const mealLogStart =
 
 /** The ingredient at the portion eaten, as it is logged. */
 export function portioned<T extends MealItem>(item: T, factor: number): T {
+  // The whole meal is logged as it is, also an amount finer than the rounding below (1/3 of a loaf).
+  if (factor === 1) return item;
   const quantity = Math.round(item.quantity * factor * 1000) / 1000;
   return quantity === item.quantity ? item : rescaleItem(item, quantity);
 }
