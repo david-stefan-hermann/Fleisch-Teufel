@@ -657,7 +657,7 @@ const partNames = () =>
   partButtons().map((b) => b.getAttribute('aria-label')!.replace(/^„(.*)“ entfernen$/, '$1'));
 
 /**
- * Plan 2026-12-angleichung, C: "Wiederherstellen" in the ⋯ of the group page and the package page, as on
+ * "Wiederherstellen" in the ⋯ of the group page and the package page, as on
  * "Meal eintragen" and "Training eintragen", only while a logged part is removed in the open draft.
  */
 async function restoreRun(toast: string) {

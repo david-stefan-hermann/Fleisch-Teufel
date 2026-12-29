@@ -13,7 +13,7 @@ import {
 /**
  * "Neu analysieren?" before one more Claude call with the photos of an analysis (plan K9): the AI review
  * when its ingredients were changed, the diary group editor. One line says the consequence, the same on
- * both (plan 2026-12-angleichung, E: no explanation texts). With `hint` the dialog carries the analysis hint
+ * both (no explanation texts). With `hint` the dialog carries the analysis hint
  * (the group editor has no hint field of its own); the review keeps its hint on the page.
  */
 export function ReanalyzeDialog({

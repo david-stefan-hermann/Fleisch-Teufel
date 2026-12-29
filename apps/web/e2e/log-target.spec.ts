@@ -6,8 +6,8 @@ import { nameTitle, pageTitle, saveNamed } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /*
- * The target diary meal stands in the head of every page that logs food (plans
- * `2026-12-zwischenablage-pins-zielmahlzeit.md`, F, and `2026-12-koepfe-ein-menue.md`, H7): `HeaderMealPicker`
+ * The target diary meal stands in the head of every page that logs food (plan
+ * `2026-12-koepfe-ein-menue.md`, H7): `HeaderMealPicker`
  * at the right end of the camera page and the food search, left of the ⋯ on the food page, "Meal eintragen",
  * the AI review, `/entry` and `/quick-add`. The food page and "Meal eintragen" start with the meal the search
  * carried on; a pick there changes where this log lands. On `/entry` and `/quick-add` "Änderungen
@@ -147,7 +147,7 @@ test('the search picks the diary meal: a saved meal lands there', async ({ page 
   await expect(page.getByRole('combobox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
-  // A meal of one ingredient is a group of one (plan 2026-12-angleichung, A): breakfast has "Bowl" now.
+  // A meal of one ingredient is a group of one: breakfast has "Bowl" now.
   await expect(mealCard(page, 'Frühstück').getByRole('button', { name: '1 Zutat von Bowl' })).toBeVisible();
   await expect(mealCard(page, 'Abendessen').getByRole('link', { name: /Bowl/ })).toHaveCount(0);
 });

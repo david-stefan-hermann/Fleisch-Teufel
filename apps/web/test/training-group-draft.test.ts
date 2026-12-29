@@ -34,7 +34,7 @@ import { removeTrainingsWithUndo } from '@/features/diary/ExerciseCard';
 import { entryTypeOption } from '@/features/exercise/training';
 
 /*
- * Data of a logged training package (plan "trainingspaket-seite", block 3): the draft, saving it
+ * Data of a logged training package: the draft, saving it
  * with the weight of the package's day, deleting it with undo and saving it as a training.
  */
 

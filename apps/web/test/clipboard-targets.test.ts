@@ -21,8 +21,8 @@ import {
 import { saveRecord } from '@/db/write';
 
 /**
- * What the lists under "Mehr" take from the clipboard (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
- * A): Meals a copied group or diary meal, Eigene Lebensmittel one entry of a food with an id, Trainings
+ * What the lists under "Mehr" take from the clipboard:
+ * Meals a copied group or diary meal, Eigene Lebensmittel one entry of a food with an id, Trainings
  * any training. A training never reaches the food lists, food never Trainings, a single ingredient never
  * becomes a meal. And the prefilled "new" drafts store nothing until "Speichern", then keep the photo.
  */

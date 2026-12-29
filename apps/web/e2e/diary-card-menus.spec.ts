@@ -201,7 +201,7 @@ test('training ⋯ "Als Training speichern": every activity of the day, a packag
   await card.getByRole('button', { name: 'Aktionen für Training' }).tap();
   await page.getByRole('menuitem', { name: 'Als Training speichern' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Training speichern' });
-  // Only the name is asked (plan 2026-12-angleichung, B).
+  // Only the name is asked.
   await expect(dialog.getByText(/werden/)).toHaveCount(0);
   await expect(dialog.getByLabel('Name')).toHaveValue(`Training ${fmtDay(today)}`);
   await dialog.getByLabel('Name').fill('Mein Tag');

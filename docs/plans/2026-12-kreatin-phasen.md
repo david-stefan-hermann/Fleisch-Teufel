@@ -54,7 +54,7 @@ Budget ändert sich an diesen Tagen nichts.
   `features/exercise/TrainingFields.tsx` (`TrainingKcal`), `features/exercise/TrainingRow.tsx`,
   `features/meals/MealsPage.tsx`, `features/diary/MealTimeDialog.tsx`, `features/more/ProfilePage.tsx`,
   `components/tappable.tsx`, `components/Page.tsx`, `components/NumberField.tsx`, `components/SwipeToDelete.tsx`;
-  dazu der Plan `docs/plans/2026-11-bedienelemente.md` und die Lint-Regel `no-restricted-syntax` in
+  dazu die Regeln in `docs/design-system.md` und die Lint-Regel `no-restricted-syntax` in
   `eslint.config.js`.
 - Code: `packages/shared/src/expenditure.ts`, `forecast.ts` (`linearTrend`), `reports.ts` (`weightTrend`,
   `periodStats`), `weightModel.ts` (ganz), `schemas.ts` (`settingsSchema`);

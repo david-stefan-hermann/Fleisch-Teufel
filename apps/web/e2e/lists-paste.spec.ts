@@ -6,8 +6,8 @@ import { swipe, toastsSoFar, type PathStep } from './swipe';
 import { openSeeded } from './openSeeded';
 
 /**
- * Duplicating own things on the three lists under "Mehr" (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`,
- * A): copy a row (a short swipe right with real touch in Chromium; WebKit gets no touch moves from
+ * Duplicating own things on the three lists under "Mehr":
+ * copy a row (a short swipe right with real touch in Chromium; WebKit gets no touch moves from
  * Playwright, so there the row's keyboard button copies), tap the paste item of the list head's ⋯, the "new"
  * editor opens with the same name, change the name, "Speichern": both exist. The same run for Meals,
  * Eigene Lebensmittel and Trainings.

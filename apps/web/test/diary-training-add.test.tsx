@@ -27,8 +27,8 @@ import {
 } from '@/lib/into';
 
 /*
- * "Aktivität hinzufügen" on the page of a logged training package (plan "trainingspaket-seite",
- * block 6): the way of the training editor (`into`, training search, sport page "Hinzufügen",
+ * "Aktivität hinzufügen" on the page of a logged training package:
+ * the way of the training editor (`into`, training search, sport page "Hinzufügen",
  * `returnFromInto`) with the target `tgroup:<id>`.
  */
 

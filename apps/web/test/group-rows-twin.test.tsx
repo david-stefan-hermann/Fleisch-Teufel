@@ -28,7 +28,7 @@ import { diaryRowClass } from '@/components/tappable';
  * thing's, an empty list none), `PinMark` before the title once pinned, and pin by the same swipe (head: the saved
  * thing; each part: its food or sport).
  *
- * What differs on purpose (docs/plans/2026-12-trainingspaket-seite.md, "Meals and trainings"): the
+ * What differs on purpose: the
  * sign before a meal's title without a picture, the value column (macros against "+N" kcal), the parts text
  * (a package adds its duration), the part bodies and their pages, and the drag (a meal's head moves to
  * another meal, a package's whole `li` sorts the card).
@@ -298,7 +298,7 @@ describe('the twin group rows (meal group and training package)', () => {
   });
 
   it('one part is still a group: both rows keep the parts toggle and open the group or package page', async () => {
-    // Plan 2026-12-angleichung, A: logged from a saved meal or training, a group however many parts.
+    // Logged from a saved meal or training, a group however many parts.
     const router = await renderBoth({ one: 'one' });
     const seen = [];
     for (const [side, twin] of [

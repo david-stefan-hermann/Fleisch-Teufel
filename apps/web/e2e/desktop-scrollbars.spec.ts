@@ -3,7 +3,7 @@ import { openGallery } from './gallery';
 import { animationsDone } from './tapTargets';
 
 /**
- * No scrollbar anywhere (plan 2026-12-tagebuch-koepfe, point 6): on a computer, where a classic bar
+ * No scrollbar anywhere: on a computer, where a classic bar
  * takes room, the long gallery page and every scrolling box in it and in an open dialog draw none.
  * The one global rule of `index.css` does it (`test/scrollbars.test.ts`).
  */

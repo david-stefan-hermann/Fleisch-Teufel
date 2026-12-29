@@ -19,7 +19,7 @@ import { compareByName, fmt0 } from '@/lib/format';
 /**
  * Mehr → Eigene Lebensmittel: pinned first, then by name (as `/meals`); swipe right copies a food at its
  * default portion and pins it by holding; swipe left deletes it with undo (the twin of `/meals` and
- * `/trainings`, plan 2026-12-angleichung D1).
+ * `/trainings`).
  */
 export function CustomFoodsPage() {
   const db = useDb();

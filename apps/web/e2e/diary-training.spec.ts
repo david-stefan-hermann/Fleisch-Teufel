@@ -193,7 +193,7 @@ test('a sport: search, duration wheel with an exact value, own kcal, edit, save 
   // Saved and equal to the page: nothing to save or update (plan 2026-12-koepfe-ein-menue, H2).
   await expect.poll(() => pageMenuItems(page)).toEqual(['Anpinnen']);
   await page.getByRole('button', { name: 'Eintragen', exact: true }).click();
-  // Logged from a saved training: a package of one activity (plan 2026-12-angleichung, A).
+  // Logged from a saved training: a package of one activity.
   await expect(page.getByRole('link', { name: /^Abenddehnen/ })).toHaveAttribute(
     'href',
     /\/diary-training\//,
@@ -315,7 +315,7 @@ test('saved trainings with several activities: editor via the search, pin, log, 
   await expect(page.getByText('2 Aktivitäten · 1 Std. 15 Min.')).toBeVisible();
 
   // The package (45 and 30 minutes) differs from its saved training (30 and 30): the head offers the update
-  // and a new training; equal again, nothing is offered (plan 2026-12-angleichung, B).
+  // and a new training; equal again, nothing is offered.
   await pkgTitle.click();
   await expect
     .poll(() => pageMenuItems(page))
@@ -1460,7 +1460,7 @@ test('weight chart: forecasts open below it, kept per device; entries show the n
 test('logged from a saved meal or training, one part is still a group: a tap opens its group page', async ({
   page,
 }) => {
-  // Plan 2026-12-angleichung, A: the twin rule of meal groups and training packages, by finger.
+  // The twin rule of meal groups and training packages, by finger.
   await register(page);
   // A saved meal of one ingredient, logged into Mittagessen.
   await quickAdd(page, 0, 'Joghurt', '150');

@@ -18,7 +18,7 @@ import { MealAddView } from '@/features/meals/MealAddView';
 import { MealLogEditor } from '@/features/meals/MealLogEditor';
 
 /**
- * Twins of logging (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, F, F1 to F5; owner: "the same
+ * Twins of logging (owner: "the same
  * kind of thing looks and behaves the same"):
  *
  * - The diary meal a page logs into shows in its head with `HeaderMealPicker` (plan

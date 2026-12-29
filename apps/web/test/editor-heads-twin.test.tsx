@@ -18,7 +18,7 @@ import { confirmName, findNameTitle, openRename, renameTo } from './rename';
 import { anatomy, closeMenu, headControls, lucideOf, openMenu, settledMenu } from './headMenu';
 
 /**
- * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D and G; plan `2026-12-koepfe-ein-menue.md`,
+ * Twins (plan `2026-12-koepfe-ein-menue.md`,
  * H1-f): the heads of the three editors of what the searches pin, the meal editor, the training editor and
  * the own food editor, are one head: one ⋯ ("Anpinnen", a separator, the red delete word) for a stored
  * record, nothing for a new one. The pin acts at once with the toast of every pin (never through the draft

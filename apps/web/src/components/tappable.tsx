@@ -8,8 +8,8 @@ import { Spinner } from '@/components/Spinner';
 import { cn } from '@/lib/utils';
 
 /*
- * The one design language for everything tappable that is not a Button (plan
- * docs/plans/2026-11-bedienelemente.md). Highlights outside components/ui come only from here; a lint
+ * The one design language for everything tappable that is not a Button
+ * (docs/design-system.md). Highlights outside components/ui come only from here; a lint
  * rule refuses `hover:bg-accent` and `underline` anywhere else.
  */
 
