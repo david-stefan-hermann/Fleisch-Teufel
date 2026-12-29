@@ -30,7 +30,7 @@ import { Stat, StatGrid } from '@/components/StatGrid';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { Badge } from '@/components/ui/badge';
 import type { VerlaufRange } from '@/app/router';
-import { fmt0, fmt2, fmtDayDot, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
+import { fmt0, fmt2, fmtDayDot, fmtDayDotYear, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import { curvePath, tickStep } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
 import {
@@ -200,13 +200,13 @@ function Figures({ data }: { data: VerlaufData }) {
             label="Trend"
             value={last ? fmt2(last.kg) : NO_VALUE}
             unit={last ? 'kg' : undefined}
-            sub={[latest && `${kg2(latest.kg)} am ${fmtDayDot(latest.date)}`]}
+            sub={[latest && `${kg2(latest.kg)} am ${fmtDayDotYear(latest.date, today)}`]}
           />
           <Stat
             label="Veränderung"
             value={change === null ? NO_VALUE : signed(change)}
             unit={change === null ? undefined : 'kg'}
-            sub={[start && `seit ${fmtDayDot(start.date)}${start.date.slice(0, 4)}`]}
+            sub={[start && `seit ${fmtDayDotYear(start.date, today)}`]}
             tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
           />
           <Stat

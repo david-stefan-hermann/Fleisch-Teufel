@@ -93,7 +93,8 @@ export function ExpenditureCard({
     <Section title="Bedarf aus deinen Daten">
       {est ? (
         <SectionBody className="gap-2">
-          <StatGrid columns={2}>
+          {/* The figure with its tolerance is the wider one: the columns follow their contents. */}
+          <StatGrid columns={2} className="grid-cols-[auto_auto] justify-between">
             <Stat
               size="lg"
               align="start"
@@ -103,7 +104,7 @@ export function ExpenditureCard({
                   {fmt0(est.kcal)}
                   {est.uncertaintyKcal > 0 && (
                     <span className="text-stat font-semibold text-muted-foreground">
-                      {` ± ${fmt0(est.uncertaintyKcal)}`}
+                      {` ±\u00a0${fmt0(est.uncertaintyKcal)}`}
                     </span>
                   )}
                 </>

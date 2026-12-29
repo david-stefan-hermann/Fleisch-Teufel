@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Stat, StatGrid } from '@/components/StatGrid';
+import { fmtDayDotYear } from '@/lib/format';
 import { ItemList, ItemRow } from '@/components/ItemRow';
 import { weightDelta } from '@/features/progress/weightRow';
 
@@ -60,7 +61,7 @@ describe('ChartLegend', () => {
 });
 
 describe('Stat', () => {
-  it('a list of sub lines is one unbroken line each, empty ones dropped', () => {
+  it('a list of sub lines is one line each, empty ones dropped, none cut off', () => {
     render(
       <StatGrid columns={3}>
         <Stat label="Trend" value="84,46" unit="kg" sub={['84 kg am 18.12.', null, 'BMI 25,4']} />
@@ -68,7 +69,7 @@ describe('Stat', () => {
     );
     const lines = document.querySelectorAll('[data-slot=stat-sub]');
     expect([...lines].map((l) => l.textContent)).toEqual(['84 kg am 18.12.', 'BMI 25,4']);
-    for (const l of lines) expect(l.className).toContain('truncate');
+    for (const l of lines) expect(l.className).not.toContain('truncate');
   });
 
   it('a single sub still wraps', () => {
@@ -78,6 +79,13 @@ describe('Stat', () => {
       </StatGrid>,
     );
     expect(document.querySelector('[data-slot=stat-sub]')!.className).toContain('break-words');
+  });
+});
+
+describe('fmtDayDotYear', () => {
+  it('leaves the year of today out and keeps another one', () => {
+    expect(fmtDayDotYear('2026-06-30', '2026-12-29')).toBe('30.06.');
+    expect(fmtDayDotYear('2025-12-30', '2026-01-02')).toBe('30.12.2025');
   });
 });
 

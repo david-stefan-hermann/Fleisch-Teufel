@@ -92,6 +92,10 @@ export function fmtWeekdayShort(d: ISODate): string {
 /** "06.12." (photo tiles and lists). */
 export const fmtDayDot = (d: ISODate) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
+/** "06.12.", a day of another year than `today` as "06.12.2025". */
+export const fmtDayDotYear = (d: ISODate, today: ISODate) =>
+  d.slice(0, 4) === today.slice(0, 4) ? fmtDayDot(d) : fmtDate(d);
+
 /** "So. 06.12." */
 export const fmtWeekdayDot = (d: ISODate) => `${fmtWeekdayShort(d)} ${fmtDayDot(d)}`;
 
