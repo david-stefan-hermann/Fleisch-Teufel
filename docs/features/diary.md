@@ -292,6 +292,10 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 - "Tag abschließen" (`CompleteDayPage`) names the standard meals the day lacks in one row with the text link
   "Schnell schätzen" (begins the next meal, `/photo?dm=new&form=1`). Closing runs `completeDays`, its toast's
   "Rückgängig" `reopenDays`: only the closed mark is taken back, the note stays.
+- The note (`NoteCard`) saves itself while typing, without a word. Only a note that was emptied says so: "Notiz geleert" with
+  "Rückgängig" (`notifyChanged`), which brings back the text as it was before it began to get shorter, also when it was
+  deleted in steps with pauses (saved on the way). Text typed since, a change of another device and a day closed since are newer
+  and stay (`test/note-card.test.tsx`).
 - Under the diary note, "Alle vergangenen Tage abschließen" (grey, centred text link in `NoteCard`) shows while a day
   before the shown one has live entries and no `completedAt` (`openPastDays` in `db/notes.ts`,
   `useOpenPastDays`). `completeDays` closes them in one transaction (skips days closed elsewhere, keeps the note);
