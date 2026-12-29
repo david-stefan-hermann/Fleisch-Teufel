@@ -294,17 +294,19 @@ export type TrainingToLog = Omit<
  * entry, in one transaction, in the given order (`loggedAt` ascending). Rows with the same `group`
  * mark share a fresh `groupId`. What is logged is logged: every row of a package gets the package's own
  * photo list (`photoIds`, else `loggedPhotoIds`: the saved training's photo of this moment), so a later
- * change or deletion of the training never reaches it. Returns the new ids (undo deletes them).
+ * change or deletion of the training never reaches it. `groupIds`: the package ids by mark, when the caller
+ * needs one before (`logTrainingDraft`). Returns the new ids (undo deletes them).
  */
 export async function logTrainings(
   db: UserDb,
   date: ISODate,
   rows: readonly TrainingToLog[],
+  groupIds: ReadonlyMap<string, string> = new Map(),
 ): Promise<string[]> {
   const now = Date.now();
   return db.transaction('rw', [db.exerciseEntries, db.exerciseTemplates, db.outbox], async () => {
     const ids: string[] = [];
-    const groups = new Map<string, string>();
+    const groups = new Map(groupIds);
     const groupPhotos = new Map<string, string[] | null>();
     /** The list of a package's rows; a row without a mark but with a saved training is a package of its own. */
     const photosOf = async (mates: readonly TrainingToLog[]): Promise<string[] | null> => {
@@ -399,7 +401,16 @@ export function trainingFields(items: readonly TrainingItem[]) {
     minutes: first.minutes,
     intensity: first.intensity,
     note: first.note?.trim() || null,
-    extraItems: rest.length ? rest.map((i) => ({ ...i, note: i.note?.trim() || null })) : null,
+    // Only its own fields: a draft's activity also carries its key.
+    extraItems: rest.length
+      ? rest.map(({ typeKey, typeName, minutes, intensity, note }) => ({
+          typeKey,
+          typeName,
+          minutes,
+          intensity,
+          note: note?.trim() || null,
+        }))
+      : null,
   };
 }
 

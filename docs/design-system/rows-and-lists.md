@@ -59,10 +59,9 @@ laden" / "N ältere", `listRef` the `ul` for a page that measures its rows, `dat
 
 In an editor the red trash (in the editor's draft through `useRemoveWithUndo`, `hooks/useRemoveWithUndo.ts`):
 `Button variant="ghost" size="icon-lg"` with `IconDelete className="size-5 text-destructive"` (`IngredientCard`,
-`TrainingRow removeKind="delete"`, the portions of the custom food editor), also on "Meal eintragen", the meal editor for
-one entry. A row left out of this logging only: the grey
-X `IconRemove` ("„…“ weglassen"; `MealAddView`, `TrainingRow removeKind="leaveOut"`, also through
-`useRemoveWithUndo`); while a part is removed, the page ⋯ holds the item `restore` "Wiederherstellen"
+`TrainingRow`, the portions of the custom food editor), also on "Meal eintragen" and "Training eintragen", the editors
+for one entry. An ingredient left out of a saved meal added to something: the grey
+X `IconRemove` ("„…“ weglassen"; `MealAddView`, also through `useRemoveWithUndo`); while a part is removed, the page ⋯ holds the item `restore` "Wiederherstellen"
 (`IconRestore`, `useRemoveWithUndo().restore`, the card head stays empty): on "Meal eintragen" and "Training
 eintragen" every missing part of the saved thing, on the diary group page and the package page every logged part removed in the open
 draft since the last "Änderungen übernehmen" (not after an analysis replaced the ingredients; `restoreInto`), each

@@ -8,7 +8,8 @@ import { continueLogVisit } from './logVisit';
  * (and barcode scan), so the normal search UI can be reused. The training search has its own
  * targets: a saved training being edited (`?into=training:<id>`) or a logged training package being
  * edited (`?into=tgroup:<id>`, its day is the `date` search param), both on `/exercise` and `/sport/$typeKey`.
- * A saved meal being logged (`?into=log:<id>:<visit>`) takes ingredients for that entry only.
+ * A saved meal being logged (`?into=log:<id>:<visit>`) takes ingredients, a saved training being logged
+ * (`?into=tlog:<id>:<visit>`) activities for that entry only.
  * A shopping list (`?into=shopping:<id>`) takes only the names of foods: the search page `/add` alone knows it.
  */
 export type Into =
@@ -17,6 +18,7 @@ export type Into =
   | { kind: 'ai'; localId: number }
   | { kind: 'group'; groupId: string }
   | { kind: 'training'; templateId: string }
+  | { kind: 'trainingLog'; templateId: string; visit: string }
   | { kind: 'trainingGroup'; groupId: string }
   | { kind: 'shopping'; listId: string };
 
@@ -25,11 +27,12 @@ const LOG = /^log:([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64})$/;
 const AI = /^ai:(\d{1,9})$/;
 const GROUP = /^group:([A-Za-z0-9_-]{1,64})$/;
 const TRAINING = /^training:([A-Za-z0-9_-]{1,64})$/;
+const TRAINING_LOG = /^tlog:([A-Za-z0-9_-]{1,64}):([A-Za-z0-9_-]{1,64})$/;
 const TRAINING_GROUP = /^tgroup:([A-Za-z0-9_-]{1,64})$/;
 const SHOPPING = /^shopping:([A-Za-z0-9:_.-]{1,64})$/;
 
-/** A target of the training search: a saved training or a logged training package. */
-export type TrainingInto = Extract<Into, { kind: 'training' | 'trainingGroup' }>;
+/** A target of the training search: a saved training, one being logged, or a logged training package. */
+export type TrainingInto = Extract<Into, { kind: 'training' | 'trainingLog' | 'trainingGroup' }>;
 
 /** A shopping list: no editor and no diary, so the pages behind the search never see it. */
 export type ShoppingInto = Extract<Into, { kind: 'shopping' }>;
@@ -37,7 +40,8 @@ export type ShoppingInto = Extract<Into, { kind: 'shopping' }>;
 /** A target that takes a food with its amount (not the training targets, not a shopping list). */
 export type FoodInto = Exclude<Into, TrainingInto | ShoppingInto>;
 
-const isTrainingInto = (p: Into): p is TrainingInto => p.kind === 'training' || p.kind === 'trainingGroup';
+const isTrainingInto = (p: Into): p is TrainingInto =>
+  p.kind === 'training' || p.kind === 'trainingLog' || p.kind === 'trainingGroup';
 
 const isFoodInto = (p: Into): p is FoodInto => !isTrainingInto(p) && p.kind !== 'shopping';
 
@@ -65,6 +69,8 @@ export function parseInto(v: unknown): Into | null {
   if (g) return { kind: 'group', groupId: g[1]! };
   const t = TRAINING.exec(v);
   if (t) return { kind: 'training', templateId: t[1]! };
+  const tl = TRAINING_LOG.exec(v);
+  if (tl) return { kind: 'trainingLog', templateId: tl[1]!, visit: tl[2]! };
   const tg = TRAINING_GROUP.exec(v);
   if (tg) return { kind: 'trainingGroup', groupId: tg[1]! };
   const s = SHOPPING.exec(v);
@@ -84,6 +90,8 @@ export function formatInto(into: Into): string {
       return `group:${into.groupId}`;
     case 'training':
       return `training:${into.templateId}`;
+    case 'trainingLog':
+      return `tlog:${into.templateId}:${into.visit}`;
     case 'trainingGroup':
       return `tgroup:${into.groupId}`;
     case 'shopping':
@@ -103,13 +111,13 @@ export const searchIntoParam = (v: unknown): string | undefined => {
   return p ? formatInto(p) : intoParam(v);
 };
 
-/** Router validator helper of the training search: a saved training or a logged training package. */
+/** Router validator helper of the training search: keeps only its own well-formed targets. */
 export const trainingIntoParam = (v: unknown): string | undefined => {
   const p = parseInto(v);
   return p && isTrainingInto(p) ? formatInto(p) : undefined;
 };
 
-/** What a training search adds to (a saved training or a logged package), or null. */
+/** What a training search adds to, or null. */
 export const trainingTarget = (v: unknown): TrainingInto | null => {
   const p = parseInto(v);
   return p && isTrainingInto(p) ? p : null;
@@ -168,7 +176,15 @@ export function openTarget(
     });
   } else if (target.kind === 'training')
     void navigate({ to: '/trainings/$templateId', params: { templateId: target.templateId }, replace: true });
-  else if (target.kind === 'trainingGroup')
+  else if (target.kind === 'trainingLog') {
+    continueLogVisit(target.visit);
+    void navigate({
+      to: '/trainings/$templateId',
+      params: { templateId: target.templateId },
+      search: { date },
+      replace: true,
+    });
+  } else if (target.kind === 'trainingGroup')
     void navigate({
       to: '/diary-training/$groupId',
       params: { groupId: target.groupId },

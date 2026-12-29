@@ -140,6 +140,26 @@ export function draftStore<D extends EditorDraftBase>({
  */
 export const visitSlot = (id: string, visit: string) => `${id}:${visit}`;
 
+const SAVED = 'saved:';
+
+/**
+ * The parts of a saved thing with keys that say which one each is (`partOf`: its food, its sport; and the how
+ * manieth of it): "Wiederherstellen" while logging finds the missing ones by them, also after the saved thing changed.
+ */
+export function savedParts<T>(parts: readonly T[], partOf: (part: T) => string): (T & { key: string })[] {
+  const seen = new Map<string, number>();
+  return parts.map((part) => {
+    const of = partOf(part);
+    const n = seen.get(of) ?? 0;
+    seen.set(of, n + 1);
+    return { ...part, key: `${SAVED}${of}#${n}` };
+  });
+}
+
+/** Which part of the saved thing this one is; null for one added for this entry. */
+export const savedKeyOf = (part: { key?: string }): string | null =>
+  part.key?.startsWith(SAVED) ? part.key : null;
+
 const LOST_VISIT_MS = 24 * 60 * 60 * 1000;
 
 /** Removes the drafts of visits begun more than a day ago: nothing leads back to them (the app was ended there). */

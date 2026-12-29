@@ -1,24 +1,13 @@
-import { DraftPhoto } from '@/components/DraftPhoto';
-import { DashedAddButton } from '@/components/tappable';
-import {
-  DEFAULT_WEIGHT_KG,
-  formatDuration,
-  metFor,
-  trainingKcal,
-  type ExerciseTemplate,
-  type TrainingItem,
-} from '@ft/shared';
+import { DEFAULT_WEIGHT_KG, type ExerciseTemplate } from '@ft/shared';
 import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
-import { ComputedValueField } from '@/components/ComputedValueField';
 import { DiscardDialog } from '@/components/DiscardDialog';
-import { Page, Section, SectionBody } from '@/components/Page';
+import { Page } from '@/components/Page';
 import { NotFoundPage } from '@/components/NotFoundPage';
-import { ItemList } from '@/components/ItemRow';
 import { HeadMenu } from '@/components/HeadMenu';
 import { Button } from '@/components/ui/button';
 import { NameTitle } from '@/components/NameTitle';
@@ -27,45 +16,40 @@ import {
   isNewTrainingDirty,
   isTrainingDirty,
   trainingDrafts,
-  trainingFormVersion,
   newTrainingPlaceholder,
   readTrainingDraft,
   saveTrainingDraft,
   type TrainingDraft,
 } from '@/db/trainingDraft';
 import { trainingPin } from '@/db/pins';
+import type { KeyedActivity } from '@/db/trainingLogDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useToday, useTrainingWeight } from '@/hooks/data';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
-import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useNameAsk } from '@/hooks/useNameAsk';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { goBackOr } from '@/lib/history';
 import { formatInto, rememberIntoStart } from '@/lib/into';
-import { describe, useTypeOptions, type TypeOption } from './training';
-import { TrainingFields } from './TrainingFields';
-import { TrainingLogView } from './TrainingLogView';
-import { TrainingRow } from './TrainingRow';
+import { useTypeOptions } from './training';
+import { isTrainingSearch, trainingSource, withKeys } from './trainingEditorKind';
+import { TrainingLogEditor } from './TrainingLogEditor';
+import { TrainingParts } from './TrainingParts';
 
 /** The training editor for the shared draft hooks. */
 const trainingEditor: EditorKind<ExerciseTemplate, TrainingDraft> = {
+  ...trainingSource,
   drafts: trainingDrafts,
-  tables: (db) => [db.exerciseTemplates],
-  stored: (db, id) => db.exerciseTemplates.get(id),
   start: draftFromTraining,
   isDirty: (draft, t) => (draft.isNew ? isNewTrainingDirty(draft) : isTrainingDirty(draft, t)),
-  // The pin is a field of the record: it changes `updatedAt`, but nothing the form shows.
-  version: trainingFormVersion,
 };
-const isTrainingSearch = (pathname: string) => pathname === '/exercise' || pathname.startsWith('/sport/');
 
 /**
- * A saved training. With a day in the URL (training search, diary) it is logged (`TrainingLogView`);
- * without one (Mehr → Trainings, the pencil of the log view) it is edited, also a new one
- * that has only its draft ("Neues Training").
+ * A saved training. With a day in the URL (training search, diary) it is logged with the editor's content
+ * (`TrainingLogEditor`); without one (Mehr → Trainings, "Bearbeiten" while logging) it is edited, also a new
+ * one that has only its draft ("Neues Training"). Both show `TrainingParts`.
  */
 export function TrainingEditorPage() {
   const { templateId } = useParams({ from: '/authed/trainings/$templateId' });
@@ -85,8 +69,7 @@ export function TrainingEditorPage() {
     return <TrainingEditor template={newTrainingPlaceholder(templateId, fresh.pasted)} />;
   if (!template || template.deleted) return <NotFoundPage title="Training" what="Training nicht gefunden" />;
   if (search.date !== undefined)
-    // A change of the training (sync) is taken over while nothing was changed here, else the view asks.
-    return <TrainingLogView key={template.id} template={template} date={search.date} />;
+    return <TrainingLogEditor key={template.id} template={template} date={search.date} />;
   return <TrainingEditor template={template} fromLog={search.from === 'log'} />;
 }
 
@@ -111,29 +94,18 @@ function TrainingEditorForm({
   const today = useToday();
   const options = useTypeOptions();
   const weight = useTrainingWeight(today)?.kg ?? DEFAULT_WEIGHT_KG;
-  // Each activity copies (with today's weight) and pins its sport; the head pin pins the saved training
-  // at once (never through the draft, so "Verwerfen" keeps it), only once it is stored (plan G).
-  const pinIndex = usePinIndex();
-  const swipe = useRowSwipe(pinIndex, { weightKg: weight });
-  const { draft, setDraft, commit } = useDraftForm(trainingEditor, initial, template);
-  const headPin = usePinAction(pinIndex)(draft.isNew ? null : trainingPin(template));
-  // Back from "Aktivität hinzufügen" the new activity is open, else the first.
-  const [open, setOpen] = useState<number | null>(fromDraft ? initial.items.length - 1 : 0);
-  // The open row's duration field holds no valid duration: saving waits (like the sport page). A
-  // closed row shows its saved duration again, so this belongs to the open row only.
+  const { draft, setDraft, commit } = useDraftForm(
+    trainingEditor,
+    () => ({ ...initial, items: withKeys(initial.items) }),
+    template,
+  );
+  // The head pin pins the saved training at once (never through the draft, so "Verwerfen" keeps it), only once it
+  // is stored (plan G).
+  const headPin = usePinAction(usePinIndex())(draft.isNew ? null : trainingPin(template));
   const [badMinutes, setBadMinutes] = useState(false);
-  const toggle = (i: number | null) => {
-    setOpen(i);
-    setBadMinutes(false);
-  };
-  const commitItems = (items: TrainingItem[]) => commit({ items });
+  const commitItems = (items: KeyedActivity[]) => commit({ items });
   // The trash of an activity: gone at once, "Rückgängig" puts it back at its place.
-  const activities = useRemoveWithUndo<TrainingItem>(draft.items, commitItems);
-  const updateItem = (i: number, patch: Partial<TrainingItem>, persist = true) => {
-    const items = draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it));
-    if (persist) commit({ items });
-    else setDraft((d) => ({ ...d, items }));
-  };
+  const activities = useRemoveWithUndo<KeyedActivity>(draft.items, commitItems);
 
   const isNew = draft.isNew === true;
   const dirty = trainingEditor.isDirty(draft, template);
@@ -148,13 +120,6 @@ function TrainingEditorForm({
   const nameAsk = useNameAsk('Training speichern');
   const into = formatInto({ kind: 'training', templateId: template.id });
 
-  const typeOf = (key: string): TypeOption | undefined => options.find((o) => o.key === key);
-  const kcalOf = (item: TrainingItem) => {
-    const type = typeOf(item.typeKey);
-    return type ? trainingKcal(metFor(type, item.intensity), weight, item.minutes) : 0;
-  };
-  const totalKcal = draft.items.reduce((s, i) => s + kcalOf(i), 0);
-  const totalMinutes = draft.items.reduce((s, i) => s + i.minutes, 0);
   const name = draft.name.trim() || template.name || 'Neues Training';
 
   /** `d`: the draft with a name just given in the dialog (the state follows a render later). */
@@ -253,75 +218,22 @@ function TrainingEditorForm({
       />
 
       {conflict && <ConflictBanner onReload={conflict.reload} onKeep={conflict.keep} />}
-      <DraftPhoto
+      <TrainingParts
+        template={template}
         name={name}
-        draftKey={trainingDrafts.key(template.id)}
-        savedPhotoId={template.photoId}
-        state={draft.photo}
-        pending={photo}
-        store={(p) => trainingDrafts.setPhoto(db, template.id, p)}
-        onChange={(photo) => commit({ photo })}
+        draft={draft}
+        drafts={trainingDrafts}
+        slot={template.id}
+        photo={photo}
+        onPhoto={(p) => commit({ photo: p })}
+        options={options}
+        weightKg={weight}
+        openLast={fromDraft}
+        onItems={commitItems}
+        onRemove={activities.remove}
+        onAdd={addActivity}
+        onBadMinutes={setBadMinutes}
       />
-      <Section title="Aktivitäten" subtitle={totalMinutes > 0 && formatDuration(totalMinutes)}>
-        <ItemList label="Aktivitäten">
-          {draft.items.map((item, i) => {
-            const type = typeOf(item.typeKey);
-            return (
-              <li key={i}>
-                <TrainingRow
-                  title={type?.name ?? item.typeName}
-                  detail={describe(null, item.minutes, item.intensity, item.note?.trim() || null)}
-                  kcal={kcalOf(item)}
-                  open={open === i}
-                  onToggle={() => toggle(open === i ? null : i)}
-                  removeKind="delete"
-                  onRemove={() => {
-                    activities.remove(i, type?.name ?? item.typeName);
-                    toggle(null);
-                  }}
-                  {...(type &&
-                    swipe.activity(type, {
-                      minutes: item.minutes,
-                      intensity: item.intensity,
-                      note: item.note,
-                    }))}
-                >
-                  <TrainingFields
-                    name={type?.name ?? item.typeName}
-                    intensity={item.intensity}
-                    onIntensityChange={(intensity) => updateItem(i, { intensity })}
-                    // A deleted own sport is locked as it was.
-                    intensityDisabled={!type || type.custom}
-                    minutes={item.minutes}
-                    onMinutesChange={(minutes) => {
-                      setBadMinutes(minutes === null);
-                      if (minutes !== null) updateItem(i, { minutes });
-                    }}
-                    note={item.note ?? ''}
-                    onNoteChange={(note) => updateItem(i, { note })}
-                  />
-                </TrainingRow>
-              </li>
-            );
-          })}
-        </ItemList>
-        <div className="px-4 pt-1 pb-4">
-          <DashedAddButton onClick={addActivity}>Aktivität hinzufügen</DashedAddButton>
-        </div>
-      </Section>
-      {/* The sum goes with the last activity (as the meal editor's "Summe"), also of a new training. */}
-      {hasItems && (
-        <Section>
-          <SectionBody>
-            <ComputedValueField
-              label="Verbrauch beim aktuellen Gewicht"
-              computed={totalKcal}
-              unit="kcal"
-              tone="exercise"
-            />
-          </SectionBody>
-        </Section>
-      )}
       <DiscardDialog {...dialog} name={name} canSave={canSave} />
     </Page>
   );

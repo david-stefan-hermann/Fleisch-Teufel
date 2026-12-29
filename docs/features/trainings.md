@@ -106,8 +106,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   name (`RowTitle`); there are no badges "Training" or "angepinnt". Unlike a food row there is no "+" at the end: a training is
   logged on its page.
 - Ways in: "Training eintragen" of the training card's ⋯, the dashed hint, the add sheet tile.
-- With `into` ("Aktivität hinzufügen" of the editor, `training:<id>`, or of a logged package, `tgroup:<id>`) only
-  sports are listed and the head is "Aktivität hinzufügen" (the twin of "Zutat hinzufügen" of the food search); without
+- With `into` ("Aktivität hinzufügen" of the editor, `training:<id>`, of "Training eintragen", `tlog:<id>:<visit>`, or
+  of a logged package, `tgroup:<id>`) only sports are listed and the head is "Aktivität hinzufügen" (the twin of "Zutat hinzufügen" of the food search); without
   `into` the head is "Eintragen", like the camera page.
 
 ## Sport page `/sport/$typeKey?date[&into]`, editing `/exercise-entry/$entryId` (`SportPage.tsx`)
@@ -120,8 +120,8 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   weight of the entry's day (`trainingWeight`), never with the weight stored at logging. Typed kcal stay.
 - Footer "Eintragen" (`useReturnToDiary`; no kcal, as every footer that logs: the kcal stand in `TrainingKcal`);
   with `into` "Hinzufügen" (no kcal field: a saved training
-  always computes, a package computes on its page; `addActivityToTraining` or `addActivityToTrainingGroup`, then
-  `returnFromInto`); editing "Änderungen übernehmen" plus
+  always computes, a package and "Training eintragen" compute on their page; `addActivityToTraining`,
+  `addActivityToTrainingLog` or `addActivityToTrainingGroup`, then `returnFromInto`); editing "Änderungen übernehmen" plus
   trash. A new entry is reported as „„Joggen“ eingetragen“ with undo (`notifyLogged`), a changed one with „Änderungen übernommen“, as
   every changed entry.
 - Head: one ⋯ (`HeadMenu`, always, also with the pin as its only item) ["Bearbeiten" for an own sport, save, Anpinnen,
@@ -165,38 +165,34 @@ kind="training"`: its photo, or the dumbbell placeholder); a pinned sport or tra
   `useCurrentWeight` stay for what is not training kcal (profile, goals, forecasts). Steps have their own rule
   ([`steps.md`](steps.md)).
 
-## Logging a saved training `/trainings/$templateId?date` (`TrainingLogView.tsx`)
+## Logging a saved training `/trainings/$templateId?date` (`TrainingLogEditor.tsx`)
 
-- "Meal eintragen" is the meal editor in a second mode ([`meals-and-foods.md`](meals-and-foods.md)); this page is still its
-  own view without renaming, a photo of its own or adding an activity. Head, restoring, footer and toasts are twins;
-  the difference is named in `test/log-views-twin.test.tsx` (`DIFFERS`).
-
-- `TrainingRow` per activity with the saved values, one open at a time. A change shows the badge "geändert"; a swipe
-  left („<Sport> für diesen Eintrag entfernen“) or its X leaves one out today
-  (`useRemoveWithUndo`, „„<Sport>“ entfernt“ with undo), the last one too: the list is then empty, the duration
-  behind "Aktivitäten" goes and "Eintragen" is disabled until one is back. While an activity is left out, the page ⋯
-  holds "Wiederherstellen" (`IconRestore`, also on an emptied list): every left out
-  activity comes back at its place with its saved values, the changed values of the kept ones stay, the removal
-  toasts close and „Aktivitäten wiederhergestellt“ offers "Rückgängig" (the twin of "Meal eintragen",
-  `test/log-views-twin.test.tsx`). A
-  swipe right copies the activity with its values here and the weight of the day (`useRowSwipe().activity`), a rest
-  and a pull pins its sport; a pinned sport shows `PinMark` before its name.
-- On top `UsageMeta`: "N× eingetragen" and "Zuletzt …" (`useTrainingHistory`), as on "Meal eintragen".
-- A change of the saved training on another device (`trainingFormVersion`, the pin is none) is taken over while
-  nothing was changed here; after a change `ConflictBanner logging` asks ("Neu laden" / "Meine Änderungen behalten",
-  kept activities by position), the twin of "Meal eintragen" (`test/log-views-twin.test.tsx`). The toast of logging
-  is „„<Name>“ eingetragen“ with undo (`notifyLogged`) on both.
-- Head, the twin of "Meal eintragen" without its meal picker: ⋯ [Wiederherstellen while an activity is left out,
-  "Bearbeiten", "Anpinnen"]; the pin item
-  (`trainingPin`) pins the saved training. No save item: the training is saved, a change here is for this entry
-  only, "Bearbeiten" changes the saved training.
-- A saved training with a photo shows it on top: the first card, `SavedPicture
-kind="training" size="hero"`, right before "Aktivitäten"; none without a photo.
-- The footer "Eintragen" (exactly the word of "Meal eintragen", no kcal, `test/log-target-twin.test.tsx`) logs all
-  as one group. The sum of the kept activities stands as `meta` in the head of "Aktivitäten" ("N kcal", as on the
-  package page).
-- „Bearbeiten“ (⋯): the editor with `from=log`. The view is keyed by `updatedAt` and starts again from the saved values when
-  the editor saved.
+- `/trainings/$templateId` is one editor in two modes, the twin of `/meals/$mealId`
+  ([`meals-and-foods.md`](meals-and-foods.md), `test/log-views-twin.test.tsx`). Both show `TrainingParts` (the photo
+  card `DraftPhoto`, "Aktivitäten", "Aktivität hinzufügen", the sum) under a `NameTitle`: with `date` "Eintragen",
+  without it "Training bearbeiten" (`TrainingEditorPage.tsx`).
+- "Eintragen" logs unchanged what the training is. What is changed there (name, photo, an activity, duration,
+  intensity, note, kcal) goes into the logged package only: the saved training, its record and the draft of its editor
+  are never written and no new training is made. The package keeps `templateId`, so it counts for "N× eingetragen" and
+  offers „„<Training>“ aktualisieren“; a changed name is its `groupName`, a picked photo its own (stored in one
+  transaction with the entries), a removed one leaves it without (`logTrainingDraft` in `db/trainingLogDraft.ts`,
+  `test/training-log-draft.test.ts`).
+- Beside the editor's fields an open activity has `TrainingKcal`: a number typed there counts for this entry (`own` in
+  the draft, a change); kcal compute with the weight of the chosen day. The sum reads "Verbrauch gesamt" and is what
+  gets logged; in the editor it is "Verbrauch beim aktuellen Gewicht".
+- Its draft belongs to one visit of the page (`useLogVisit`, `into=tlog:<id>:<visit>`): it survives the way through the
+  search and a reload, and opening the training again starts from its record. Leaving with a change asks
+  (`DiscardDialog logging`), also on the way to "Bearbeiten"; after a look nothing is asked
+  (`test/training-log-editor.test.tsx`).
+- Every activity has the red trash with undo, the last one too: then the sum goes and "Eintragen" waits, as with an
+  invalid duration or refused kcal. While an activity of the training is missing, the page ⋯ holds "Wiederherstellen":
+  every missing one comes back at its place with its saved values, changed and added ones stay.
+- An activity whose sport was deleted is left out and named when the page opens; that is no change.
+- A change of the saved training on another device is taken over while nothing was changed here, else
+  `ConflictBanner logging` asks. A pin is none: it moves the draft along (`followTrainingLogDrafts`).
+- Head: ⋯ [Wiederherstellen, "Bearbeiten" (the editor with `from=log`), "Anpinnen"]. No meal picker (trainings have no
+  diary meal), no save item. On top `UsageMeta`; the footer reads exactly "Eintragen" (`test/log-target-twin.test.tsx`)
+  and logs all as one package.
 
 ## Editor `/trainings/$templateId` (no date; `TrainingEditorPage.tsx`, like `MealEditor`)
 
@@ -285,7 +281,7 @@ untouched copy leaves without a question and leaves no draft; nothing is stored 
   food: no "Analysieren" / "Neu analysieren" in the ⋯, so no hint dialog, no overlay over the photo and no
   "Analysieren" footer of the photo sheet.
 - `Section "Aktivitäten"` (subtitle the total duration, meta the total kcal): one `TrainingRow` per activity
-  (`removeKind="delete"`; removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it back at its place; the
+  (removing through `useRemoveWithUndo`, „„<Sport>“ entfernt“ puts it back at its place; the
   last one too: the list is empty, the head's duration and kcal go, and "Änderungen übernehmen", "Als Training
   speichern" and the save of `DiscardDialog` are disabled, so an emptied package is never deleted by saving; the
   ⋯'s "Eintrag löschen" deletes it), one open at a time, the first at the start; in it `TrainingFields` (intensity locked for an

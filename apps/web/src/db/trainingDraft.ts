@@ -80,12 +80,19 @@ export function trainingFormVersion(t: ExerciseTemplate): string {
 const itemKey = (i: TrainingItem) =>
   JSON.stringify([i.typeKey, i.typeName, i.minutes, i.intensity, i.note?.trim() || null]);
 
-/** Whether the draft differs from the saved training (name, activities, photo). */
-export function isTrainingDirty(draft: TrainingDraft, t: ExerciseTemplate): boolean {
+/**
+ * Whether the draft differs from the saved training (name, activities, photo). `items`: the activities it started
+ * from, when they are not all of the training (one whose sport was deleted is not logged).
+ */
+export function isTrainingDirty(
+  draft: TrainingDraft,
+  t: ExerciseTemplate,
+  items: readonly TrainingItem[] = trainingItemsOf(t),
+): boolean {
   return (
     draft.photo !== 'keep' ||
     (draft.name.trim() || t.name) !== t.name ||
-    draft.items.map(itemKey).join('|') !== trainingItemsOf(t).map(itemKey).join('|')
+    draft.items.map(itemKey).join('|') !== items.map(itemKey).join('|')
   );
 }
 

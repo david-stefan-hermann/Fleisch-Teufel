@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tapFooter } from './footer';
-import { addFoodTo, pickFromPage } from './headMenu';
-import { nameTitle, pageTitle } from './rename';
+import { addFoodTo, pageMenuItems, pickFromPage } from './headMenu';
+import { nameTitle, pageTitle, saveNamed } from './rename';
 import { expectQuickEntrySaved } from './quickEntry';
 
 /*
@@ -213,6 +213,89 @@ test('a saved meal changed while logging: only the entry has it, leaving asks, o
   await page.goto('/meals');
   await expect(page.getByRole('link', { name: /Bowl/ })).toHaveCount(1);
   await expect(page.getByRole('link', { name: /Bowl/ })).toContainText(/2\sZutaten/);
+});
+
+test('a saved training changed while logging: only the entry has it, leaving asks, opened again it is whole', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await register(page);
+  /** From the search to the sport and "Hinzufügen". */
+  const addSport = async (query: string, sport: RegExp) => {
+    await page.getByRole('button', { name: 'Aktivität hinzufügen' }).tap();
+    await page.getByLabel('Sportart suchen').fill(query);
+    // The results first: a tap on a row of the list before hits nothing.
+    await expect(page.getByRole('button', { name: `Eigene Sportart „${query}“ anlegen` })).toBeVisible();
+    await page.getByRole('link', { name: sport }).tap();
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).tap();
+  };
+  await page.goto('/trainings');
+  await page.getByRole('button', { name: 'Neues Training', exact: true }).tap();
+  await addSport('kraft', /^Krafttraining/);
+  await expect(pageTitle(page, 'Neues Training')).toBeVisible();
+  await addSport('dehn', /^Dehnen/);
+  await expect(pageTitle(page, 'Neues Training')).toBeVisible();
+  await saveNamed(page, 'Beintag', 'Training speichern');
+  await expect(page).toHaveURL(/\/trainings$/);
+
+  const openTraining = async () => {
+    await page.goto('/exercise?tab=mine');
+    await page.getByRole('link', { name: /Beintag/ }).tap();
+    await expect(pageTitle(page, 'Beintag')).toBeVisible();
+  };
+  const trash = (name: RegExp) => page.getByRole('button', { name });
+  const [strength, stretch, run] = [
+    /^Krafttraining.* entfernen$/,
+    /^Dehnen.* entfernen$/,
+    /^Laufen.* entfernen$/,
+  ];
+  const ask = page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+
+  // A look is no change: going back asks nothing.
+  await openTraining();
+  await expect(trash(stretch)).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await expect(page).toHaveURL(/\/exercise\?/);
+  await expect(ask).toHaveCount(0);
+
+  // An activity less, one more through the search, which leads back here with both changes.
+  await openTraining();
+  await trash(stretch).tap();
+  await expect(trash(stretch)).toHaveCount(0);
+  const logUrl = page.url();
+  await addSport('lauf', /^Laufen/);
+  await expect(page).toHaveURL(logUrl);
+  await expect(trash(run)).toBeVisible();
+  await expect(trash(strength)).toBeVisible();
+  await expect(trash(stretch)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Laufen.*Min\./ })).toHaveAttribute('aria-expanded', 'true');
+  // They survive a reload.
+  await page.reload();
+  await expect(trash(run)).toBeVisible();
+  await expect(trash(stretch)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await expect(ask).toContainText('Du hast Beintag für diesen Eintrag geändert.');
+  await ask.getByRole('button', { name: 'Weiter bearbeiten' }).tap();
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).tap();
+  await expect(page).toHaveURL(/\/(\?.*)?$/);
+  await page.getByRole('link', { name: 'Beintag', exact: true }).tap();
+  await expect(trash(run)).toBeVisible();
+  await expect(trash(stretch)).toHaveCount(0);
+  await expect.poll(() => pageMenuItems(page)).toContain('„Beintag“ aktualisieren');
+
+  // The own training has its two activities, and opened again nothing of the last time is left.
+  await openTraining();
+  await expect(page.getByText('1× eingetragen')).toBeVisible();
+  await expect(trash(stretch)).toBeVisible();
+  await expect(trash(run)).toHaveCount(0);
+  await trash(strength).tap();
+  await page.getByRole('button', { name: 'Zurück' }).tap();
+  await ask.getByRole('button', { name: 'Verwerfen' }).tap();
+  await expect(page).toHaveURL(/\/exercise\?/);
+  await page.goto('/trainings');
+  await expect(page.getByRole('link', { name: /Beintag/ })).toContainText('Kraft');
+  await expect(page.getByRole('link', { name: /Beintag/ })).toContainText('Dehnen');
 });
 
 test('a food lands in the meal it came from, or in the one picked on the food page', async ({ page }) => {

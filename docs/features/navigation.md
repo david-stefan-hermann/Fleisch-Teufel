@@ -57,5 +57,5 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
   `/entry` keeps its form while the pinned food of an AI estimate loads. `/quick-add` with changes stays instead of
   redirecting, and saving then writes the values into the food entry (`saveQuickEntry`).
 - `DiscardDialog` is the question (see the design system).
-- "Meal eintragen" keeps what is changed there per visit (`useLogVisit`): the way through its search, a pick of the
+- "Meal eintragen" and "Training eintragen" keep what is changed there per visit (`useLogVisit`): the way through its search, a pick of the
   diary meal and a reload are no leaving, "Bearbeiten" is ([`meals-and-foods.md`](meals-and-foods.md)).

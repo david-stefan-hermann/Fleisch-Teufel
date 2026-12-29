@@ -1,7 +1,7 @@
 /**
- * One visit of a page that logs a saved thing ("Meal eintragen"): from opening it until it is logged or left, also
- * over the way through the ingredient search, a pick of the diary meal and a reload. The changes made there are
- * kept under the visit (`visitSlot` in `db/editorDraft.ts`), so opening the page again never brings them back.
+ * One visit of a page that logs a saved thing ("Meal eintragen", "Training eintragen"): from opening it until it is
+ * logged or left, also over the way through the search that adds a part, a pick of the diary meal and a reload. The
+ * changes made there are kept under the visit (`visitSlot` in `db/editorDraft.ts`), so opening the page again never brings them back.
  * The visit is remembered with its history entry; `entry: null` belongs to the next page that asks.
  */
 const KEY = 'ft.logVisit';

@@ -186,7 +186,7 @@ source badge, group); a name renamed by a tap is `NameTitle`, another target the
 
 `NameTitle` (`components/NameTitle.tsx`): the name (or `empty`) as an `InlineTarget inTitle` in `RecordTitle` on
 the page ground (it wraps), labelled „<Name>, Name ändern“; the tap opens `NameDialog` "Umbenennen" with
-"Übernehmen". The one way to rename a meal (on "Meal eintragen" only this entry), a training, an own food, a diary group, a package and the AI review's
+"Übernehmen". The one way to rename a meal, a training (while logging only this entry), an own food, a diary group, a package and the AI review's
 dish (no name field in the content, `test/name-title-twin.test.tsx`); "Speichern" of a record without a name opens
 the same dialog worded "<Ding> speichern" (`asking`, from `useNameAsk` in `hooks/useNameAsk.ts`), whose confirm
 saves

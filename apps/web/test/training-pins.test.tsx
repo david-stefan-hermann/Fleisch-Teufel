@@ -12,7 +12,7 @@ import type { TrainingHistory, TrainingSuggestion } from '@/db/trainingSuggestio
 import { saveRecord } from '@/db/write';
 import { SportPage } from '@/features/exercise/SportPage';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
-import { TrainingLogView } from '@/features/exercise/TrainingLogView';
+import { TrainingLogEditor } from '@/features/exercise/TrainingLogEditor';
 import { TrainingSearchPage, trainingSearchRows } from '@/features/exercise/TrainingSearchPage';
 import { TrainingsPage } from '@/features/exercise/TrainingsPage';
 import type { TypeOption } from '@/features/exercise/training';
@@ -54,6 +54,8 @@ vi.mock('@tanstack/react-router', () => ({
   useParams: () => route.params,
   useSearch: () => route.search,
   useBlocker: () => ({ status: 'idle' }),
+  useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
+    select({ location: { pathname: '/x', search: {}, state: {} } }),
   useRouter: () => ({ history: { length: 1, back: vi.fn(), go: vi.fn() } }),
 }));
 vi.mock('@/components/DayNote', () => ({ DayNote: () => null }));
@@ -305,7 +307,8 @@ describe('"Training eintragen": header pin first, activity rows copy and pin', (
         { ...strength, typeKey: 'stretching', typeName: 'Dehnen' },
       ],
     });
-    render(<TrainingLogView template={(await sessionDb.exerciseTemplates.get(id))!} date={DAY} />);
+    render(<TrainingLogEditor template={(await sessionDb.exerciseTemplates.get(id))!} date={DAY} />);
+    await screen.findByRole('button', { name: 'Eintragen' });
     // Plan D1: no save item, the training is saved already ("Bearbeiten" changes it).
     expect((await headItems()).map((i) => i.text)).toEqual(['Bearbeiten', 'Anpinnen']);
     fireEvent.click(await headItem('Anpinnen'));

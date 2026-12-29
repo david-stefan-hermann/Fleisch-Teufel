@@ -13,14 +13,13 @@ import { TotalAmount } from '@/components/TotalAmount';
 import { Button } from '@/components/ui/button';
 import { UsageMeta } from '@/components/UsageSubtitle';
 import { mealIdOf } from '@/db/diaryMeals';
-import { visitSlot } from '@/db/editorDraft';
+import { savedKeyOf, visitSlot } from '@/db/editorDraft';
 import {
   isMealLogChanged,
   logMealDraft,
   mealLogDrafts,
   mealLogStart,
   savedItems,
-  savedKeyOf,
   type KeyedItem,
   type MealLogDraft,
 } from '@/db/mealLogDraft';

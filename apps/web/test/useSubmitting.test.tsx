@@ -78,7 +78,7 @@ describe('a failure written for the person', () => {
     const { result } = renderHook(() => useSubmitting());
     await act(async () => {
       await result.current.run(async () => {
-        // What TrainingLogView throws when "aktualisieren" finds the training deleted meanwhile.
+        // What TrainingLogEditor throws when "aktualisieren" finds the training deleted meanwhile.
         throw new MessageError('Das Training gibt es nicht mehr');
       });
     });

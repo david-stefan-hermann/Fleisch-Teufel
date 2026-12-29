@@ -388,7 +388,6 @@ function DiaryTrainingForm({
                   kcal={itemKcal(item, dayKg)}
                   open={open === i}
                   onToggle={() => setOpen(open === i ? null : i)}
-                  removeKind="delete"
                   onRemove={() => {
                     setOpen(null);
                     activities.remove(i, type.name);

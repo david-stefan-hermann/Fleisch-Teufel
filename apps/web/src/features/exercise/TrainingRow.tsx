@@ -1,23 +1,18 @@
-import { IconDelete, IconRemove } from '@/components/icons';
+import { IconDelete } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { RowArrow, RowButton, RowEnd } from '@/components/tappable';
 import { RowTitle } from '@/components/RowTitle';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { fmt0 } from '@/lib/format';
 
 /**
- * One activity as a row that opens to its fields ("Training eintragen" of a saved training, the
- * editor of a saved training): the sport, below it duration · intensity · note, "+N" kcal, the arrow,
- * optionally an action at the end (the caller offers undo): `removeKind="delete"` the red trash of an
- * editor (removes it from the saved training, like `EditableNameList`), `"leaveOut"` the X of logging
- * (leaves it out of this entry only, like `MealAddView`); every activity can go, the last one too.
- * `changed` marks a row that differs from the saved values.
+ * One activity as a row that opens to its fields (both modes of the training editor, the page of a logged
+ * package): the sport, below it duration · intensity · note, "+N" kcal, the arrow, at the end the red trash
+ * (the caller offers undo; every activity can go, the last one too).
  *
- * The head line swipes like every list row (`SwipeRow`; the open fields below do not): `onSwipe` the left
- * side, `onCopy` and `pin` the right (copy the activity, pin its sport; one maker of `useRowSwipe`,
- * `activity`); the sport is a `RowTitle` (`PinMark` fixed before it when `pinned`, a long name runs), as in
+ * The head line swipes like every list row (`SwipeRow`; the open fields below do not), only to the right:
+ * `onCopy` and `pin` (copy the activity, pin its sport; one maker of `useRowSwipe`, `activity`); the sport is a `RowTitle` (`PinMark` fixed before it when `pinned`, a long name runs), as in
  * `ItemRow` and `IngredientCard`.
  */
 export function TrainingRow({
@@ -27,10 +22,6 @@ export function TrainingRow({
   open,
   onToggle,
   onRemove,
-  removeKind = 'delete',
-  removeLabel,
-  changed,
-  onSwipe,
   onCopy,
   copyLabel,
   pin,
@@ -43,13 +34,6 @@ export function TrainingRow({
   open: boolean;
   onToggle: () => void;
   onRemove?: () => void;
-  /** Trash in an editor, X when logging (design system: a second way to a swipe). */
-  removeKind?: 'delete' | 'leaveOut';
-  /** The name of the action ("<title> entfernen" unless given). */
-  removeLabel?: string;
-  changed?: boolean;
-  /** Swipe left on the row (not on its open fields) leaves the activity out. */
-  onSwipe?: { label: string; onDelete: () => void };
   /** Swipe right on the row copies the activity. */
   onCopy?: () => void;
   /** The hidden copy button's name; default „<title>“ kopieren. */
@@ -67,11 +51,6 @@ export function TrainingRow({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <RowTitle text={title} pinned={pinned} className="font-medium" />
-            {changed && (
-              <Badge variant="secondary" className="shrink-0">
-                geändert
-              </Badge>
-            )}
           </div>
           <div className="truncate text-xs text-muted-foreground">{detail}</div>
         </div>
@@ -81,32 +60,16 @@ export function TrainingRow({
         </RowEnd>
       </RowButton>
       {onRemove && (
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          aria-label={removeLabel ?? `${title} entfernen`}
-          onClick={onRemove}
-        >
-          {removeKind === 'delete' ? (
-            <IconDelete className="size-5 text-destructive" aria-hidden />
-          ) : (
-            <IconRemove className="size-5 text-muted-foreground" aria-hidden />
-          )}
+        <Button variant="ghost" size="icon-lg" aria-label={`${title} entfernen`} onClick={onRemove}>
+          <IconDelete className="size-5 text-destructive" aria-hidden />
         </Button>
       )}
     </div>
   );
   return (
     <div>
-      {onSwipe || onCopy ? (
-        <SwipeRow
-          deleteLabel={onSwipe?.label}
-          onDelete={onSwipe?.onDelete}
-          leftKind={removeKind}
-          onCopy={onCopy}
-          copyLabel={copyLabel ?? `„${title}“ kopieren`}
-          pin={pin}
-        >
+      {onCopy ? (
+        <SwipeRow onCopy={onCopy} copyLabel={copyLabel ?? `„${title}“ kopieren`} pin={pin}>
           {header}
         </SwipeRow>
       ) : (
