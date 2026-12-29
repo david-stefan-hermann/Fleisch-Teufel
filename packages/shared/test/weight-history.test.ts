@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  absorbedCount,
+  absorbedShown,
   absorbWeight,
   earlierWeights,
   historyAfter,
@@ -74,6 +76,17 @@ describe('the history of a weight', () => {
     for (const v of [a, b, a2, p2, again]) expect(absorbWeight(p3, v)).toBe(p3);
     // Used for real afterwards it shows again.
     expect(seen(change(change(p3, 81, 8), 79, 9))).toEqual([81, 82]);
+  });
+
+  it('keeps what another device had when a change is undone, and forgets the undone value', () => {
+    const p = rec(82, 1);
+    const written = change(p, 81, 3);
+    // The server added 80, which this device never saw.
+    const now = absorbWeight(written, rec(80, 2));
+    expect([absorbedCount(written, now), absorbedShown(written, now).map((e) => e.kg)]).toEqual([1, [80]]);
+    const back = { ...p, history: historyUndone(p, now, written), updatedAt: 5 };
+    expect(seen(back)).toEqual([80]);
+    for (const v of [p, written, now]) expect(absorbWeight(back, v)).toBe(back);
   });
 
   it('does not bring back what was removed from the trash for good', () => {

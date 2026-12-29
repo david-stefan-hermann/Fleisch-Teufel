@@ -5,7 +5,7 @@
 import type { Table } from 'dexie';
 import { changeTables, undoChange } from './change';
 import type { UndoStep, UserDb } from './dexie';
-import { undoWeightStep } from './weights';
+import { patchWeight } from './weights';
 import { deleteRecord, patchRecord, restoreRecord } from './write';
 
 /** The synced tables the steps write, for a transaction around `runUndo`. */
@@ -33,7 +33,7 @@ export async function runUndo(
       }
       const table = db.syncTable(step.table);
       if (step.kind === 'patch') {
-        if (step.table === 'weightEntries') await undoWeightStep(db, step.id, step.fields);
+        if (step.table === 'weightEntries') await patchWeight(db, step.id, step.fields);
         else if (await table.get(step.id)) await patchRecord(db, step.table, step.id, step.fields as never);
         continue;
       }

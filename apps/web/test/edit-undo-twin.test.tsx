@@ -1,4 +1,13 @@
-import { dayId, stableStringify, stepsValues, SYNC_SCHEMAS, trainingKcal, uuidv7 } from '@ft/shared';
+import {
+  dayId,
+  earlierWeights,
+  stableStringify,
+  stepsValues,
+  SYNC_SCHEMAS,
+  trainingKcal,
+  uuidv7,
+  type WeightEntry,
+} from '@ft/shared';
 import {
   createBrowserHistory,
   createRootRoute,
@@ -238,12 +247,16 @@ const press = async (name: string | RegExp) => {
   await act(async () => fireEvent.click(button));
 };
 
+/** A weight without the note of an undone value (`historyUndone`), which nobody sees. */
+const seen = (r: object) => 'kg' in r && { history: earlierWeights(r as WeightEntry) };
+
 /** Every synced record without its version; a record that did not exist and a tombstone read the same. */
 async function content() {
   const all: Record<string, unknown> = {};
   for (const table of Object.keys(SYNC_SCHEMAS) as (keyof typeof SYNC_SCHEMAS)[])
     for (const r of await db.syncTable(table).toArray())
-      if (!r.deleted) all[`${table}:${r.id}`] = JSON.parse(stableStringify({ ...r, updatedAt: 0 }));
+      if (!r.deleted)
+        all[`${table}:${r.id}`] = JSON.parse(stableStringify({ ...r, updatedAt: 0, ...seen(r) }));
   return all;
 }
 

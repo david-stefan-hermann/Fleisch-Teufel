@@ -52,12 +52,32 @@ export function historyAfter(
   );
 }
 
-/** The history once the change from `prev` to `now` is taken back: that of `prev`, the undone value hidden. */
-export function historyUndone(prev: WeightEntry, now: WeightEntry): WeightHistoryEntry[] | null {
+/** Entries of `now` that `record` does not have like this: each is the reason for at most one `absorbWeight`. */
+export function absorbedCount(record: WeightEntry, now: WeightEntry): number {
+  const known = new Set((record.history ?? []).map(stableStringify));
+  return (now.history ?? []).filter((e) => !known.has(stableStringify(e))).length;
+}
+
+/** Earlier values that `now` shows and `record`, the version a change wrote, did not: from another device. */
+export function absorbedShown(record: WeightEntry, now: WeightEntry): WeightHistoryEntry[] {
+  const own = new Set((record.history ?? []).filter((e) => !e.hidden).map((e) => e.kg));
+  return (now.history ?? []).filter((e) => !e.hidden && !own.has(e.kg));
+}
+
+/**
+ * The history once the change from `prev` to `record`, stored as `now`, is taken back: that of `prev` with what other
+ * devices added since, the undone value hidden.
+ */
+export function historyUndone(
+  prev: WeightEntry,
+  now: WeightEntry,
+  record: WeightEntry = now,
+): WeightHistoryEntry[] | null {
   const entries = byKg([
     ...(prev.history ?? []).filter((e) => e.hidden),
     ...(now.history ?? []).filter((e) => e.hidden),
     { kg: now.kg, replacedAt: now.updatedAt, hidden: true },
+    ...absorbedShown(record, now),
     ...(prev.history ?? []).filter((e) => !e.hidden),
   ]);
   entries.delete(prev.kg);

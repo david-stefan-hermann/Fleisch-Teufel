@@ -2,10 +2,11 @@ import { dayId, earlierWeights, uuidv7, type WeightEntry } from '@ft/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBackup, parseBackup, restoreBackup } from '@/db/backup';
-import { UserDb } from '@/db/dexie';
+import { changing, undoChange } from '@/db/change';
+import { UserDb, type UndoStep } from '@/db/dexie';
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { runUndo } from '@/db/undo';
-import { setWeight, takeWeight, undoWeight, writeWeight } from '@/db/weights';
+import { takeWeight, weightChange, writeWeight } from '@/db/weights';
 import { deleteRecord, patchRecord, restoreRecord } from '@/db/write';
 import { purgeTrash } from '@/db/trash';
 import { ProgressPage } from '@/features/progress/ProgressPage';
@@ -99,35 +100,48 @@ describe('what is replaced is kept', () => {
     await writeWeight(db, DAY, 82);
     const a = await writeWeight(db, DAY, 81);
     const b = await writeWeight(db, DAY, 80);
-    expect(await undoWeight(db, b)).toBe(true);
+    expect(await undoChange(db, weightChange(b))).toBe(true);
     expect(await values()).toEqual([81, 82]);
-    expect(await undoWeight(db, a)).toBe(true);
+    expect(await undoChange(db, weightChange(a))).toBe(true);
     expect(await values()).toEqual([82]);
   });
 
-  it('by the assistant, whose undo leaves nothing, and keeps a value from after its turn', async () => {
+  it('by the assistant, whose undo leaves nothing, also after a value from after its turn was taken back', async () => {
+    /** As an operation of a turn writes it, with its undo step. */
+    const turn = async (kg: number): Promise<UndoStep[]> => [
+      { kind: 'change', records: await changing(db, [db.weightEntries], () => writeWeight(db, DAY, kg)) },
+    ];
     await writeWeight(db, DAY, 82);
-    const steps = await setWeight(db, DAY, 81);
-    expect(await values()).toEqual([81, 82]);
-    await runUndo(db, steps);
-    expect(await values()).toEqual([82]);
-
-    const first = await setWeight(db, DAY, 81);
-    const second = await setWeight(db, DAY, 80);
+    const first = await turn(81);
+    const second = await turn(80);
+    expect(await values()).toEqual([80, 81, 82]);
     await runUndo(db, second);
     expect(await values()).toEqual([81, 82]);
     await runUndo(db, first);
     expect(await values()).toEqual([82]);
+    // Noted for the sync: the server would take an undone value for one this device never saw.
+    expect((await stored()).history?.map((e) => [e.kg, e.hidden])).toEqual(
+      expect.arrayContaining([
+        [80, true],
+        [81, true],
+      ]),
+    );
 
-    const late = await setWeight(db, DAY, 81);
-    await writeWeight(db, DAY, 79);
-    await runUndo(db, late);
-    expect(await values()).toEqual([82, 79, 81]);
-    // A turn stored by an app version without the field.
+    const late = await turn(81);
+    const own = await writeWeight(db, DAY, 79);
+    expect(await runUndo(db, late)).toEqual({ undone: 0, left: 1 });
+    expect(await undoChange(db, weightChange(own))).toBe(true);
+    expect(await runUndo(db, late)).toEqual({ undone: 1, left: 0 });
+    expect(await values()).toEqual([82]);
+  });
+
+  it('by the undo of a turn stored before the field existed, whatever the day holds by then', async () => {
+    await writeWeight(db, DAY, 82);
+    await writeWeight(db, DAY, 81);
     await runUndo(db, [
       { kind: 'patch', table: 'weightEntries', id, fields: { kg: 78, deleted: false, purgedAt: null } },
     ]);
-    expect(await values()).toEqual([78, 82, 79, 81]);
+    expect(await values()).toEqual([78, 81, 82]);
   });
 
   it('by a backup that wins, and a backup carries the earlier values', async () => {

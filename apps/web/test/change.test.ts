@@ -1,9 +1,10 @@
-import { dayId, uuidv7 } from '@ft/shared';
+import { dayId, earlierWeights, uuidv7 } from '@ft/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { changing, undoChange } from '@/db/change';
 import { UserDb } from '@/db/dexie';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '@/db/diaryMeals';
 import { logFoodEntry, updateFoodEntry } from '@/db/entries';
+import { weightChange, writeWeight } from '@/db/weights';
 import { deleteRecord, patchRecord, saveRecord, trackChange } from '@/db/write';
 
 /** `trackChange` and `undoChange`: what a save wrote goes back exactly; the pages are in `edit-undo-twin.test.tsx`. */
@@ -64,6 +65,37 @@ describe('undoChange', () => {
     expect(await undoChange(db, second)).toBe(true);
     expect(await undoChange(db, first)).toBe(true);
     expect((await weight()).kg).toBe(82);
+  });
+
+  it('the same value entered again is a newer change; step by step all of them lead back', async () => {
+    const id = await log();
+    const eat = (quantity: number) =>
+      changing(db, [db.foodEntries], () => patchRecord(db, 'foodEntries', id, { quantity }));
+    await writeWeight(db, DAY, 82);
+    const weights = [];
+    const amounts = [];
+    for (const v of [81, 80, 81]) {
+      weights.push(weightChange(await writeWeight(db, DAY, v)));
+      amounts.push(await eat(v));
+    }
+    const now = [await entry(id), await weight()];
+    for (const [first, second] of [weights, amounts]) {
+      expect(await undoChange(db, first!)).toBe(false);
+      // What it would put back is there already: nothing to do, and the newer version stays.
+      expect(await undoChange(db, second!)).toBe(true);
+    }
+    expect([await entry(id), await weight()]).toEqual(now);
+    const seen = [];
+    for (let i = 2; i >= 0; i--) {
+      expect([await undoChange(db, weights[i]!), await undoChange(db, amounts[i]!)]).toEqual([true, true]);
+      const w = await weight();
+      seen.push([(await entry(id)).quantity, w.kg, earlierWeights(w).map((e) => e.kg)]);
+    }
+    expect(seen).toEqual([
+      [80, 80, [81, 82]],
+      [81, 81, [82]],
+      [60, 82, []],
+    ]);
   });
 
   it('a record the save created becomes a tombstone that is not in the trash', async () => {

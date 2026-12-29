@@ -159,7 +159,9 @@ Tabelle, weil es je Tag nur einen Datensatz gibt: Papierkorb, Sicherung und Kont
 - **Schreiben** (`writeWeight`): Der ersetzte Wert kommt dazu, der neue verschwindet aus der Liste. Derselbe Wert noch einmal
   ändert sie nicht. Das gilt auch über einem gelöschten Eintrag. Nach „Endgültig löschen“ kommt mit einem neuen Gewicht nichts zurück.
 - **Rückgängig** hinterlässt keinen sichtbaren Eintrag. Der zurückgenommene Wert bleibt mit `hidden: true` stehen: nur daran
-  unterscheidet der Server „gesehen und zurückgenommen“ von „nie gesehen“.
+  unterscheidet der Server „gesehen und zurückgenommen“ von „nie gesehen“. `undoChange` macht das für jeden Speichervorgang mit
+  einem Gewicht. Was der Server inzwischen von einem anderen Gerät übernommen hat, ist keine neuere Änderung und bleibt in der
+  Liste; hatte der Tag vorher kein Gewicht, bleibt der Eintrag dann stehen.
 - **Zwei Geräte am selben Tag**: Es gewinnt weiter ein Datensatz. `push` auf dem Server übernimmt aber in den Gewinner, was nur der
   Verlierer kannte (`absorbWeight`), egal welcher zuerst ankam, und speichert ihn dann mit einer um 1 ms neueren Version. So holt
   ihn jedes Gerät mit dem nächsten Pull. Kannte der Gewinner alles (der Normalfall), bleibt er, wie er gesendet wurde. Verliert auf
@@ -172,9 +174,10 @@ Tabelle, weil es je Tag nur einen Datensatz gibt: Papierkorb, Sicherung und Kont
 
 **Grenzen**: Der Server kennt nur, was hochgeladen wurde: Was ein Gerät ersetzt und nie synchronisiert, bleibt auf diesem Gerät.
 Von zwei Änderungen ist die spätere der Wert des Tages, die frühere steht unter den früheren Werten; niemand wird gefragt. Ein
-von einem anderen Gerät übernommener Wert trägt die Zeit des Gewinners. „Rückgängig“ einer Änderung, in die der Server gerade
-einen fremden Wert übernommen hat, sagt „Gewicht inzwischen neu geändert“, der alte Wert steht dann in der Liste. Ein
-„Rückgängig“ in einer älteren App-Version hinterlässt den zurückgenommenen Wert in der Liste.
+von einem anderen Gerät übernommener Wert trägt die Zeit des Gewinners. Jede Übernahme macht die Version um 1 ms neuer: nur eine
+Änderung, die auf einem anderen Gerät in denselben Millisekunden entstand, kann sie überholen, deren Wert steht dann in der Liste.
+Eine App-Version ohne das Feld kann eine Änderung nach dem Abgleich nicht mehr zurücknehmen („Gewicht inzwischen neu geändert“),
+weil der Server den ersetzten Wert nachträgt; der alte Wert steht in der Liste.
 
 ## Mahlzeiten des Tages
 
