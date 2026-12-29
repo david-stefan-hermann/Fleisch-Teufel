@@ -4,7 +4,7 @@ Status 2026-12-20: mockup v3 accepted by the owner; block 1 (building blocks and
 (food), block 4 (training), block 5 (training photos) and block 6 (docs) done; the review on a phone with real touch is
 the owner's.
 
-Mockup: `docs/plans/2026-12-anpinnen-wischen-suche-mockup.html` (v3; one file, light and dark, iPhone width; every
+Mockup (v3, not kept in the repository; one file, light and dark, iPhone width; every
 row in it really swipes with a finger or the mouse, and a panel above the phones changes the four tunable numbers
 live (hold, copy zone, pin arm, direction bias), so the owner can find the feel on the phone). Written for implementation by fresh Opus 5.5 sessions, one
 block each (see "Blocks").

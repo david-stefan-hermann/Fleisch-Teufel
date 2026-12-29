@@ -37,7 +37,7 @@ import { useSubmitting } from '@/hooks/useSubmitting';
 /**
  * The kinds of a head menu in their one order (plan 2026-12-koepfe-ein-menue, H1): whatever order a caller
  * passes, the menu shows them like this, the destructive ones last after a separator. `restore` brings back
- * the removed parts of a page (plan 2026-12-angleichung, C), next to the other kinds that bring something in. `ai`
+ * the removed parts of a page, next to the other kinds that bring something in. `ai`
  * lets Claude work on the content, `undo` takes back what was done last on a page without toasts (`ShakeUndo`), `arrange` groups or moves what is chosen.
  */
 export const HEAD_MENU_ORDER = [
@@ -112,7 +112,7 @@ interface PinItem {
 }
 
 /**
- * The save rule of a page (plan 2026-12-angleichung, B) as one item: the menu turns it into two items, one
+ * The save rule of a page as one item: the menu turns it into two items, one
  * or none (`saveItems`).
  */
 interface SaveRuleItem {
@@ -283,7 +283,7 @@ export function HeadMenu({
           }}
         >
           {plain.map(row)}
-          {/* The group after the plain items (plan 2026-12-angleichung, E), so a red item of it stays last. */}
+          {/* The group after the plain items, so a red item of it stays last. */}
           {group && grouped.length > 0 && (
             <>
               {plain.length > 0 && <DropdownMenuSeparator />}
@@ -313,7 +313,7 @@ export function HeadMenu({
 }
 
 /**
- * The save items of a page (plan 2026-12-angleichung, B; an item `{ kind: 'save', save }` of `HeadMenu`), one rule for every place of the save family (the
+ * The save items of a page (an item `{ kind: 'save', save }` of `HeadMenu`), one rule for every place of the save family (the
  * diary group page, the package page, the sport page, the AI review, the diary card menus, the clipboard):
  * attached to a live saved meal or training (`saved`) and different from it, two items, „„<Name>“
  * aktualisieren“ (`IconSaved`, acts at once through `onUpdate`, which toasts) and "Als neues … speichern";

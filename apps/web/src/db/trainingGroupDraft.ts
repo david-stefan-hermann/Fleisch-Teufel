@@ -7,8 +7,8 @@
  * Saving changes only these entries, never the saved training they came from; only the save items of the
  * page (`saveTrainingGroupAsTraining`) write a saved training, on purpose.
  *
- * Computed kcal follow the weight of the package's day (`readTrainingWeight`, plan
- * "trainingspaket-seite" F3): an activity whose duration and intensity stay keeps its stored MET,
+ * Computed kcal follow the weight of the package's day (`readTrainingWeight`):
+ * an activity whose duration and intensity stay keeps its stored MET,
  * `weightKg` and `kcal`; a changed one is computed again with the day's weight. Typed kcal stay.
  *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).

@@ -12,7 +12,7 @@ import {
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 
 /**
- * "Als Training speichern" of the diary's training card (plan 2026-12-tagebuch-koepfe, point 2): every
+ * "Als Training speichern" of the diary's training card: every
  * training of the day in diary order as the activities of one new saved training, packages taken apart,
  * steps never, no kcal kept, the entries left as they are, the first photo of any package.
  */

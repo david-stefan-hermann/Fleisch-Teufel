@@ -36,7 +36,7 @@ const REFUSED: [string, string, RegExp][] = [
   ['contentEditable', jsx('<div contentEditable />'), /TextField/],
   ['hand-built row', jsx('<ul><li className="flex items-center gap-3 px-4 py-3">x</li></ul>'), /ItemRow/],
   ['hand-built card', jsx('<div className="rounded-lg border bg-card">x</div>'), /Section/],
-  // One card head (plan 2026-12-tagebuch-koepfe, point 1): the three hand-built heads of the diary.
+  // One card head: the three hand-built heads of the diary.
   [
     'own action box of a card head',
     jsx(

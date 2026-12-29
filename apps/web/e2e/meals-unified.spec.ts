@@ -271,7 +271,7 @@ test('diary group editor: save an analysed group as a meal, then update that mea
   await page.getByRole('link', { name: 'Reis mit Hähnchen', exact: true }).click();
   await page.getByLabel('Menge', { exact: true }).first().fill('100');
   // Attached to a live saved meal: the head icon says it updates that meal (plan D3).
-  // The update keeps the meal's name (plan 2026-12-angleichung, B); "Als neues Meal speichern" stands beside
+  // The update keeps the meal's name; "Als neues Meal speichern" stands beside
   // it. It asks here, because the meal gets 100 g of 350 g less.
   expect(await pageMenuItems(page)).toContain('Als neues Meal speichern');
   await pickFromPage(page, '„Reis mit Hähnchen“ aktualisieren', { how: 'tap' });

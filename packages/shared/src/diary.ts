@@ -380,7 +380,7 @@ export type DiaryRow =
  * group from an AI analysis) into one row.
  * Rows keep the order of their first entry (`entries` must be sorted by `loggedAt`); entries
  * without `groupId` (quick adds, single foods, records from older app versions) stay single.
- * A group is a group however many entries it has (plan 2026-12-angleichung, A): a saved meal with one
+ * A group is a group however many entries it has: a saved meal with one
  * ingredient, an analysed meal with one, and a group with one entry left all open the group editor.
  */
 export function groupDiaryEntries(entries: FoodEntry[]): DiaryRow[] {

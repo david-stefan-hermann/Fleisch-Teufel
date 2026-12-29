@@ -185,7 +185,7 @@ const metaClass = 'tabular flex shrink-0 items-center gap-2 text-sm text-muted-f
  * next to the title ("N kcal", badges, a link to the record's page) and `action` at its end. Content
  * that is text or a form goes into `SectionBody`; lists (`ItemList`) stand edge to edge without it.
  *
- * The one card head (plan 2026-12-tagebuch-koepfe, point 1): pages never build its boxes. The title
+ * The one card head: pages never build its boxes. The title
  * column takes the room the action leaves (`flex-1`), the title gives way inside it (one line: a plain
  * title runs in `MarqueeText`, plan 2026-12-koepfe-ein-menue H5), `meta` and the action keep their width, so
  * title, meta and icons never lie on each other. The action is the head cluster (`head-icons`, H6); pass

@@ -398,7 +398,7 @@ type TrainingRowEntry = Pick<ExerciseEntry, 'id' | 'loggedAt'> & {
 };
 
 /**
- * The package an entry belongs to (plan 2026-12-angleichung, A): its `groupId`; an entry of a saved
+ * The package an entry belongs to: its `groupId`; an entry of a saved
  * training without one (logged from a one-activity saved training by an older app version, or a free entry
  * saved as a training on its page) is a package of its own under its entry id. A free entry has none.
  */

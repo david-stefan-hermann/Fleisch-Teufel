@@ -24,7 +24,7 @@ import { markBeforeTitle } from './fixtures/pin-mark';
 
 /**
  * Every list row of foods, meals, ingredients, sports, trainings and activities draws its name through
- * the one building block `RowTitle` (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, B and C): the pin
+ * the one building block `RowTitle`: the pin
  * mark fixed before the name and spoken after it, one line, a name too long for it runs (`MarqueeText`),
  * a name that fits stands still, `still` and reduced motion never run. The render part asks the same
  * questions of every row body; the source part fails when a page or component draws a row name or a pin

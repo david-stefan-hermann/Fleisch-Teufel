@@ -734,7 +734,7 @@ const overlap = (a: HeadBox, b: HeadBox, by = 0.5) =>
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
 
 /**
- * The one card head (plan 2026-12-tagebuch-koepfe, point 1): title text, meta and the controls of the
+ * The one card head: title text, meta and the controls of the
  * action never lie on each other, none reaches out of its card, and no word of a plain title is broken
  * over two lines (a title may wrap between words; a name runs in `MarqueeText` and never wraps). One line per finding. Pure, tested
  * in `test/head-overlap.test.ts`.

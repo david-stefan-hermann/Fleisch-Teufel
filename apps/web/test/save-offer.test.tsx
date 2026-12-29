@@ -175,7 +175,7 @@ describe('activitiesMatchSaved and packageMatchesTraining: the activities are th
   });
 });
 
-describe('one save rule for every place (plan 2026-12-angleichung, B)', () => {
+describe('one save rule for every place', () => {
   const rule = (saved: { name: string } | null, equal = false) =>
     saveItems({
       thing: 'Meal',

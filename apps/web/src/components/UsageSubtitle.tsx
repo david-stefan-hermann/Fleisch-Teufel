@@ -40,7 +40,7 @@ export function UsageSubtitle({
 
 /**
  * How often and when a saved thing was logged, on top of the page that logs it ("Meal eintragen", "Training
- * eintragen"; plan 2026-12-angleichung, D2): `PageMeta` with "N× eingetragen" (`Badge` secondary, as in the
+ * eintragen"): `PageMeta` with "N× eingetragen" (`Badge` secondary, as in the
  * searches) and "Zuletzt heute" / "Zuletzt am Dienstag". Nothing while it was never logged.
  */
 export function UsageMeta({

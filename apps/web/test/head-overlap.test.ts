@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { headClusters, headLines, headOverlaps, type HeadBox, type HeadParts } from '../e2e/tapTargets';
 
 /**
- * The pure part of the card head check (`headOverlaps` in `e2e/tapTargets.ts`, plan
- * 2026-12-tagebuch-koepfe, point 1) on the boxes of a 390 px iPhone: the card from 17 to 373, the head
+ * The pure part of the card head check (`headOverlaps` in `e2e/tapTargets.ts`)
+ * on the boxes of a 390 px iPhone: the card from 17 to 373, the head
  * 52 px high.
  */
 

@@ -18,8 +18,8 @@ import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
 import { fmt0 } from '@/lib/format';
 
 /*
- * The page of a logged training package `/diary-training/$groupId` (plan "trainingspaket-seite",
- * block 4), the training counterpart of the diary group page.
+ * The page of a logged training package `/diary-training/$groupId`,
+ * the training counterpart of the diary group page.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => db }));

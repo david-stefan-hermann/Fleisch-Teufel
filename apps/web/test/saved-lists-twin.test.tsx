@@ -309,7 +309,7 @@ function FoodSearchMeal({ meal }: { meal: Meal }) {
 
 describe('the lists under "Mehr" delete alike', () => {
   it('Meals, Trainings, own foods, own sports and shopping lists: the left swipe deletes with „„…“ gelöscht“ and "Rückgängig"', async () => {
-    // Plan 2026-12-angleichung, D1: the own foods list deletes like the two lists of saved things.
+    // The own foods list deletes like the two lists of saved things.
     await saveRecord(sessionDb, 'customFoods', {
       id: 'cf1',
       name: 'Magerquark',

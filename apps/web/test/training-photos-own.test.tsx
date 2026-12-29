@@ -37,7 +37,7 @@ import { collectShareData } from '@/features/diary/share/shareDay';
 import { rowsToLog, toLog, type TypeOption } from '@/features/exercise/training';
 
 /*
- * What is logged is logged, also for trainings (plan 2026-12-trainingsfotos-eigene-bilder), the twin of
+ * What is logged is logged, also for trainings, the twin of
  * `group-photos-own.test.tsx`: a package logged from a saved training takes the training's photo of that
  * moment into its own list on every entry (every path goes through `logTrainings`); a later change of that
  * photo, its removal or the training's deletion never reaches the package. Packages logged before the rule

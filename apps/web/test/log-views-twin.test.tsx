@@ -22,12 +22,12 @@ import {
 } from './headMenu';
 
 /**
- * Twins (plan `2026-12-zwischenablage-pins-zielmahlzeit.md`, D1, E, F4): "Meal eintragen" and "Training
+ * Twins: "Meal eintragen" and "Training
  * eintragen", the two pages that log a saved thing, changed for this entry only.
  *
  * - One head: one ⋯ with "Bearbeiten" and "Anpinnen" (plan 2026-12-koepfe-ein-menue, H1-e), no save item
  *   (the thing is saved; "Bearbeiten" changes it). "Meal eintragen" shows its diary meal left of it (H7).
- * - Restore: the item "Wiederherstellen" in the page's ⋯ (plan 2026-12-angleichung, C), only while a part is
+ * - Restore: the item "Wiederherstellen" in the page's ⋯, only while a part is
  *   left out (also on an emptied list); the card head of "Zutaten" / "Aktivitäten" stays empty. A tap brings every left out part back at its place, the total amount and the
  *   changed values of the kept parts stay, the removal toasts close and one undo toast says it;
  *   "Rückgängig" leaves them out again. No footnote „Ohne …“.

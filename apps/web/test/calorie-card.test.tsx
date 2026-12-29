@@ -100,7 +100,7 @@ describe('CalorieCard nutrients toggle', () => {
   });
 });
 
-// Plan 2026-12-tagebuch-koepfe, point 4: no badge "nicht angerechnet" anywhere; the calorie card's row
+// No badge "nicht angerechnet" anywhere; the calorie card's row
 // "Training" is the state: it adds what counts, "+ 0" in grey while nothing does.
 describe('the credit state without a badge', () => {
   afterEach(cleanup);
