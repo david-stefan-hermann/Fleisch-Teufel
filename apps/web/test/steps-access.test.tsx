@@ -124,6 +124,18 @@ it('asks again when the app comes back, for example from the shortcut', async ()
   expect(await screen.findByText(/^heute, \d\d:\d\d$/)).toBeTruthy();
 });
 
+it('a new token stays on the screen while the app was away, and is kept nowhere', async () => {
+  render(<StepsSettingsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Zugang erstellen' }));
+  expect(await screen.findByText('ftst_new')).toBeTruthy();
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(async () => expect(JSON.stringify(await db.kv.toArray())).toContain('"configured":true'));
+  expect(screen.getByText('ftst_new')).toBeTruthy();
+  expect(JSON.stringify([await db.kv.toArray(), { ...localStorage }, { ...sessionStorage }])).not.toContain(
+    'ftst_new',
+  );
+});
+
 it('the last calls stand there with an access, not beside a new token', async () => {
   server = {
     ...made,
