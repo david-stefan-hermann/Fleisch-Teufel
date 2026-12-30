@@ -63,6 +63,11 @@ again; `reveal.ts`; blurred again when the app is hidden). The progress card's �
   today; no wheels). Several photos with different times start without a time ("unverändert"; each keeps its own).
   Writes `setPhotosTime`, undo `restorePhotoTimes`.
 
+## One photo `/progress/photos/$photoId` (`PhotoPage`)
+
+The photos of the same day stand under the pose; choosing another one replaces the photo and keeps the scroll position
+(`resetScroll: false`).
+
 ## History on a computer (`/progress/verlauf`, `features/progress/verlauf`)
 
 - Offered only as the row "Großansicht" (`FooterRow` with the forward arrow) at the foot of the card
