@@ -17,6 +17,7 @@ import { watchDayStart } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { onMediaQuota } from '@/db/progressMedia';
 import { notify } from '@/lib/notify';
+import { clearScrollPlaces } from '@/lib/scrollPlaces';
 
 const USER_KEY = 'ft.user';
 /** The server's last /api/info answer: a start without connection keeps the features it offers. */
@@ -207,6 +208,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return;
       }
       leaveToasts();
+      clearScrollPlaces();
       session?.db.close();
       setSession(open(user, () => setNeedsReauth(true)));
     },
@@ -231,6 +233,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       // Also what came while the server was asked (a step of the reminder that was still running).
       leaveToasts();
+      clearScrollPlaces();
       setSession(null);
     },
     [session],

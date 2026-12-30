@@ -128,7 +128,6 @@ export function PageShell({
         <div
           ref={ref}
           data-page-shell=""
-          data-scroll-restoration-id="page"
           className={cn(
             'absolute inset-0 pt-[var(--head-h)] overflow-x-hidden overflow-y-auto [overflow-anchor:none]',
             // The footer's line lies on the last line of the list, so the two never show as a double one.
@@ -136,7 +135,14 @@ export function PageShell({
             rubberBand ? 'overscroll-contain' : 'overscroll-none',
           )}
         >
-          <div className={cn('flex flex-col', rubberBand ? 'min-h-[calc(100%+1px)]' : 'min-h-full')}>
+          <div
+            className={cn(
+              'flex flex-col',
+              rubberBand
+                ? 'min-h-[max(100%+1px,var(--page-reserve,0px))]'
+                : 'min-h-[max(100%,var(--page-reserve,0px))]',
+            )}
+          >
             {children}
           </div>
         </div>

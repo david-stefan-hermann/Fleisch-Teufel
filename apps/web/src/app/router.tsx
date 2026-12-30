@@ -19,6 +19,7 @@ import { today } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
+import { watchScrollPlaces } from '@/lib/scrollPlaces';
 import { useSessionContext } from './session';
 import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
@@ -472,10 +473,12 @@ const routeTree = rootRoute.addChildren([loginRoute, authed.addChildren(Object.v
 export const router = createRouter({
   routeTree,
   defaultPreload: false,
-  scrollRestoration: true,
+  // The positions of the pages are kept by `lib/scrollPlaces.ts`; the router takes a new page to its top.
+  scrollRestoration: false,
   defaultNotFoundComponent: () => <Navigate to="/" />,
   defaultErrorComponent: RouteError,
 });
+watchScrollPlaces(router);
 
 /**
  * A page failed to render or load (typically a chunk of an older build after an update): `ErrorPage`
