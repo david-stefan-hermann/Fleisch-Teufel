@@ -12,6 +12,7 @@ import { MonthGrid } from '@/components/MonthGrid';
 import { YearGrid } from '@/components/YearGrid';
 import { firstMarkedDay } from '@/db/calendar';
 import { UserDb } from '@/db/dexie';
+import { saveSettings } from '@/db/settings';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { CalendarPage } from '@/features/diary/calendar/CalendarPage';
 import { resetCalendarScroll } from '@/features/diary/calendar/calendarScroll';
@@ -249,6 +250,7 @@ describe('the calendar pages', () => {
   });
 
   it('draw what is logged, and a new entry at once', async () => {
+    await saveSettings(sessionDb, { goalKind: 'maintain' });
     await saveRecord(sessionDb, 'goals', {
       id: 'g:2026-01-01',
       validFrom: '2026-01-01',
@@ -278,6 +280,9 @@ describe('the calendar pages', () => {
     await waitFor(() => expect(name(day)).toMatch(/unter dem Ziel, Training eingetragen$/), {
       timeout: 5000,
     });
+    // The goal becomes losing weight: the same day is in the target.
+    await act(async () => void (await saveSettings(sessionDb, { goalKind: 'lose' })));
+    await waitFor(() => expect(name(day)).toMatch(/, im Ziel, Training eingetragen$/), { timeout: 5000 });
   });
 
   it('a day replaces the calendar in the history, the shown day only closes it', async () => {

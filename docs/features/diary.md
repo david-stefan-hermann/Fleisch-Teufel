@@ -240,7 +240,7 @@ meal, except through its save item.
   tap on a day never moves the strip). The arrows move a week in both modes.
 - Each day shows food, training and how it stands against its budget. `useStripMarks` (one live query) builds a
   `StripMark` per day with shared `stripMarkOf`: the verdict of `kcalVerdict` ("im Ziel" is 95 to 105 % of the budget,
-  rule in [`charts-and-nutrients.md`](charts-and-nutrients.md)) and `overLevel` (over 105 to 110 %, to 125 %, beyond).
+  losing weight 80 to 105 %, rule in [`charts-and-nutrients.md`](charts-and-nutrients.md)) and `overLevel` (over 105 to 110 %, to 125 %, beyond).
   An incomplete day and the running day (until it is closed) have a verdict only once they are over.
 - `StripDay` (`components/StripDay.tsx`) is the one place that draws a day, for the strip, the calendar and the example
   weeks of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (no verdict), `ring`, `ringArc` (default:

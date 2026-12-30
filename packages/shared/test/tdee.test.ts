@@ -9,6 +9,7 @@ import {
   GOAL_KINDS,
   GOALS,
   goalKindOf,
+  isLosing,
   kcalFromMacros,
   kcalTarget,
   macrosExceedKcal,
@@ -103,6 +104,9 @@ describe('goals', () => {
     expect(goalKindOf({ goalKind: null, weeklyRateKg: 0 })).toBe('maintain');
     expect(goalKindOf({ goalKind: null, weeklyRateKg: 0.25 })).toBe('gain_beginner');
     expect(goalKindOf({ goalKind: 'gain_advanced', weeklyRateKg: 0.25 })).toBe('gain_advanced');
+    expect(isLosing({ goalKind: null, weeklyRateKg: -0.5 })).toBe(true);
+    expect(isLosing({ goalKind: 'maintain', weeklyRateKg: -0.5 })).toBe(false);
+    expect(isLosing(undefined)).toBe(false);
   });
 
   it('lets the rate follow the weight while a goal is stored', () => {

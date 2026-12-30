@@ -79,6 +79,14 @@ export function goalKindOf(settings: { goalKind?: GoalKind | null; weeklyRateKg:
   return settings.weeklyRateKg < 0 ? 'lose' : settings.weeklyRateKg > 0 ? 'gain_beginner' : 'maintain';
 }
 
+/**
+ * Whether the person wants to lose weight, for `kcalVerdict`. Goal records carry no kind, so the present goal
+ * judges every day, past ones too.
+ */
+export function isLosing(settings: Parameters<typeof goalKindOf>[0] | undefined): boolean {
+  return settings !== undefined && goalKindOf(settings) === 'lose';
+}
+
 /** The weekly rate to plan with: the goal's rate at the current weight, else the stored rate. */
 export function currentWeeklyRate(
   settings: { goalKind?: GoalKind | null; weeklyRateKg: number },

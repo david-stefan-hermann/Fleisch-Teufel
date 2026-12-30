@@ -12,10 +12,13 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 
 - "Im Ziel" is one rule, shared `kcalVerdict` (`packages/shared/src/dayVerdict.ts`), for the week strip, the calendar,
   the calorie card, the reports and the kcal bars of the history view, days, weeks and averages alike: 95 to 105 % of
-  the budget (kcal target plus the credited training and steps), both ends included, in whole kcal. `over` holds at
-  once; `ok` and `under` need complete days (`isCompleteDay`); no goal, no verdict. The same for every goal, also
-  gaining. Never compare kcal with a budget anywhere else (`packages/shared/test/strip-mark.test.ts`,
-  `apps/web/test/kcal-verdict-twin.test.tsx`).
+  the budget (kcal target plus the credited training and steps), both ends included, in whole kcal. Losing weight
+  (`isLosing`) it begins at 80 % (`LOSING_FROM_PERCENT`): eating less is the aim, but below that something was most
+  likely not logged. The lower end moves only the verdict, not what counts as a complete day. `over` holds at
+  once; `ok` and `under` need complete days (`isCompleteDay`); no goal, no verdict. Never compare kcal with a budget
+  anywhere else (`packages/shared/test/strip-mark.test.ts`, `apps/web/test/kcal-verdict-twin.test.tsx`).
+- Goal records have a date but no kind of goal; the kind is in the settings alone (`goalKindOf`). So the present goal
+  judges every day, week and average, also those before a change of goal; the budget stays the one of each day.
 - Colours of a verdict: in the target green, over it red, under it grey (never red), without a verdict no colour. A word
   or an `aria-label` says the same ("im Ziel", "über dem Ziel", "unter dem Ziel").
 - `CalorieRing`: the excess arc is `--over-2` (dark red), because `--over` on the red ring cannot be told apart;
@@ -34,7 +37,7 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
   are measured at: "Ø pro Tag" at the average budget (`avgBudgetKcal`, the "Budget Ø" above it, judged by
   `avgVerdict`), the macros at `avgTargets`, the further nutrients at `averageMicroTargets` of the same days, never at
   the targets of the last day.
-- "Vollständige Tage" names the days in the target ("11 im Ziel (±5 %)", `daysOnTarget`).
+- "Vollständige Tage" names the days in the target ("11 im Ziel (±5 %)", losing weight "(80 bis 105 %)", `daysOnTarget`).
 - Tile "Training": minutes, number and kcal count the same records, all trainings without the steps; the kcal of the
   steps stand on a line of their own (always, so the page keeps its height). A training is a row of the diary's
   training card (`groupTrainingEntries`): a package counts once however many activities it has, a free entry once,

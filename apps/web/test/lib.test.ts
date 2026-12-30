@@ -613,6 +613,9 @@ describe('report chart: calories split by macros', () => {
     // Every day has its budget, also one without entries.
     expect(budget).toEqual([1800, 1800, 1800, 1800, 1800]);
     expect(kcal).toEqual({ range: [0, 2000], verdicts: ['ok', 'over', 'under', 'none', null] });
+    // Losing weight: in the target from 80 % (1 440) on.
+    const lose = buildChart([day('2026-10-07', 1700), day('2026-10-08', 1439)], 'kcal', { losing: true });
+    expect(lose.kcal!.verdicts).toEqual(['ok', 'under']);
   });
 
   it('leads a line in from the day before the period and out to the one after it, bars not', () => {

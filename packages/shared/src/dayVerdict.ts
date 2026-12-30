@@ -3,13 +3,18 @@ import type { DailyRow } from './reports.js';
 
 /**
  * The one rule for "im Ziel": what was eaten against the budget (kcal target plus the credited training and
- * steps), for losing, maintaining and gaining alike. Every place that judges a day, a week or an average asks
- * `kcalVerdict`; nothing compares kcal with a budget on its own.
+ * steps). Every place that judges a day, a week or an average asks `kcalVerdict`; nothing compares kcal with a
+ * budget on its own.
  */
 export type KcalVerdict = 'under' | 'ok' | 'over';
 
 /** "Im Ziel" reaches from 95 to 105 % of the budget, both ends included. */
 export const TARGET_FROM_PERCENT = 95;
+/**
+ * Losing weight, less than the budget is what the person wants, so the target begins lower. Not without an end:
+ * below 80 % something was most likely not logged.
+ */
+export const LOSING_FROM_PERCENT = 80;
 export const TARGET_TO_PERCENT = 105;
 
 /**
@@ -23,6 +28,8 @@ export function kcalVerdict(day: {
   complete: boolean;
   /** Without a goal of the person there is only a stand-in budget (`FALLBACK_TARGET`): no verdict. */
   hasGoal: boolean;
+  /** The person's goal is losing weight (`isLosing`): in the target from `LOSING_FROM_PERCENT` on. */
+  losing: boolean;
 }): KcalVerdict | null {
   const eaten = Math.round(day.eatenKcal);
   const budget = Math.round(day.budgetKcal);
@@ -30,7 +37,8 @@ export function kcalVerdict(day: {
   // In whole numbers: 1.05 times a budget is not exact in floating point.
   if (eaten * 100 > budget * TARGET_TO_PERCENT) return 'over';
   if (!day.complete) return null;
-  return eaten * 100 < budget * TARGET_FROM_PERCENT ? 'under' : 'ok';
+  const from = day.losing ? LOSING_FROM_PERCENT : TARGET_FROM_PERCENT;
+  return eaten * 100 < budget * from ? 'under' : 'ok';
 }
 
 /** Excess over the budget up to which a day that is over is "knapp drüber" (1) and "drüber" (2); beyond is 3. */

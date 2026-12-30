@@ -2,6 +2,7 @@ import {
   addDays,
   exponentialTrend,
   phaseSpan,
+  isLosing,
   weeklyKcal,
   type DailyRow,
   type Goal,
@@ -118,6 +119,7 @@ export function useVerlaufData(asked: VerlaufRange): VerlaufData | undefined {
         ? weeklyKcal(rows, {
             creditExercise: settings.addExerciseCalories ?? true,
             creditSteps: settings.addStepsCalories !== false,
+            losing: isLosing(settings),
             today,
           })
         : [],

@@ -2,6 +2,7 @@ import {
   addDays,
   dailyRows,
   isBlocked,
+  isLosing,
   startOfWeek,
   weekdayIndex,
   weekSummary,
@@ -75,6 +76,7 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
   const s = weekSummary(data.rows, data.weights, {
     creditExercise: settings.addExerciseCalories,
     creditSteps: settings.addStepsCalories !== false,
+    losing: isLosing(settings),
     today,
     phases: settings.waterPhases ?? [],
   });
