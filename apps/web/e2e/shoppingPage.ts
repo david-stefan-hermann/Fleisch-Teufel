@@ -30,20 +30,49 @@ export const toasts = (page: Page) => page.locator('[data-sonner-toast]');
 /** The note over the field that says what went wrong. */
 export const problem = (page: Page) => page.locator('[data-page-footer]').getByRole('alert');
 
-/** The arrow in the head of the page: a tap takes back what was done last, which its name says. */
-export const undoArrow = (page: Page) =>
-  page.locator('[data-page-head]').getByRole('button', { name: /^Rückgängig/ });
+export const pageMenu = (page: Page) =>
+  page.getByRole('button', { name: /^Aktionen für (die Liste|Einkaufslisten)$/ });
 
-/** What was done last on this page, by its name; nothing said so in a toast. */
-export async function expectDone(page: Page, label: string) {
-  await expect(undoArrow(page)).toHaveAccessibleName(`Rückgängig: ${label}`);
+type Step = 'Rückgängig' | 'Wiederholen';
+
+/** Opens the ⋯ of the page and waits until this item names this step (null: nothing to do); nothing said so in a toast. */
+async function stepItem(page: Page, step: Step, label: string | null) {
+  const item = page.getByRole('menuitem', { name: new RegExp(`^${step}`) });
+  await expect(async () => {
+    if (!(await item.isVisible())) await pageMenu(page).tap({ timeout: 2000 });
+    await expect(item).toHaveText(`${step}${label ?? ''}`, { timeout: 1000 });
+  }).toPass();
+  if (label === null) await expect(item).toBeDisabled();
+  else await expect(item).toBeEnabled();
   await expect(toasts(page)).toHaveCount(0);
+  return item;
 }
 
-/** Takes back what was done last, which has this name. */
+/** What the ⋯ of the page offers to take back and to do once more. */
+export async function expectSteps(page: Page, undo: string | null, redo: string | null) {
+  await stepItem(page, 'Rückgängig', undo);
+  await stepItem(page, 'Wiederholen', redo);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** What was done last on this page, by its name. */
+export async function expectDone(page: Page, label: string) {
+  await stepItem(page, 'Rückgängig', label);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** Takes back what was done last, which has this name, through the ⋯. */
 export async function takeBack(page: Page, label: string) {
-  await expectDone(page, label);
-  await undoArrow(page).tap();
+  await (await stepItem(page, 'Rückgängig', label)).tap();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** Does once more what was taken back last, which has this name. */
+export async function doAgain(page: Page, label: string) {
+  await (await stepItem(page, 'Wiederholen', label)).tap();
+  await expect(page.getByRole('menu')).toHaveCount(0);
 }
 
 /** Entries and group heads (as `[Name]`) from top to bottom. */

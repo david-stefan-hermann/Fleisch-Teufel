@@ -589,7 +589,7 @@ Vom Nutzer, ersetzt Abweichendes darüber:
 | Bei Namen speichert die Eingabetaste                                             | der blaue Haken der Tastatur tat nichts |
 | Abgehaktes durchgestrichen, Haken auf Rot                                        | deutlicher als nur grau                 |
 | Assistent einklappbar statt Ausweichen; auf der Seite einer Liste von selbst     | er verschwand oder wechselte den Rand   |
-| Keine Meldungen mehr, rückgängig mit dem Pfeil im Kopf (kein Schütteln)          | die Meldungen störten                   |
+| Keine Meldungen mehr, Rückgängig und Wiederholen im ⋯ (kein Schütteln)           | die Meldungen störten                   |
 
 Von uns, alle änderbar:
 

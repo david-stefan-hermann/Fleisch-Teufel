@@ -12,7 +12,6 @@ import { EmptyState, Page } from '@/components/Page';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { SortableList } from '@/components/Sortable';
-import { UndoButton } from '@/components/UndoButton';
 import { Button } from '@/components/ui/button';
 import {
   deleteShoppingLists,
@@ -44,7 +43,7 @@ export function ShoppingListsPage() {
   const lists = useLiveQuery(() => readShoppingLists(db), [db]);
   const composer = useRef<EntryComposerHandle>(null);
   const field = useShoppingChange(composer, ALL_LISTS);
-  /** The list taken back last. */
+  /** The list that came back or changed last. */
   const [returned, setReturned] = useState<string | null>(null);
   const taking = useShoppingUndo(ALL_LISTS, setReturned);
   // Deleted on another device meanwhile: there is nothing to name any more.
@@ -111,17 +110,15 @@ export function ShoppingListsPage() {
             <SelectionClose onClose={end} />
           </>
         ) : (
-          <>
-            <UndoButton {...taking} />
-            <HeadMenu
-              label="Aktionen für Einkaufslisten"
-              size="page"
-              items={[
-                lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
-                { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
-              ]}
-            />
-          </>
+          <HeadMenu
+            label="Aktionen für Einkaufslisten"
+            size="page"
+            items={[
+              ...taking,
+              lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
+              { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
+            ]}
+          />
         )
       }
       footer={

@@ -1,13 +1,25 @@
 import { splitEntries, uuidv7, type ShoppingEntry } from '@ft/shared';
-import type { UndoStep, UserDb } from '@/db/dexie';
+import type { Table } from 'dexie';
+import { changing } from '@/db/change';
+import type { Change, UndoStep, UserDb } from '@/db/dexie';
 import {
   deleteShoppingEntries,
   deleteShoppingPhotos,
   moveShoppingPhotos,
   setShoppingDone,
+  shoppingTables,
 } from '@/db/shopping';
-import { forgetDeletion, isDeletion, keepDeletion, readKeptDeletions, undoDeletion } from '@/db/shoppingUndo';
+import {
+  deletedIn,
+  forgetDeletion,
+  isDeletion,
+  keepDeletion,
+  readKeptDeletions,
+  undoDeletion,
+  undoShoppingChange,
+} from '@/db/shoppingUndo';
 import { runUndo } from '@/db/undo';
+import { trackChange } from '@/db/write';
 import { errorMessage } from '@/lib/api';
 import { fmt0, fmtPhotos, fmtShoppingEntries, shorten } from '@/lib/format';
 import { UndoHistory, type UndoEntry, type UndoRecord } from '@/lib/undoHistory';
@@ -40,7 +52,7 @@ const histories = new WeakMap<UserDb, UndoHistory>();
 const loaded = new WeakMap<UserDb, Promise<void>>();
 
 /**
- * What the shopping pages can take back (`useShoppingUndo`), until the app is closed or signed out; deletions for a day
+ * What the shopping pages can take back (`useShoppingUndo`), and do once more, until the app is closed or signed out; deletions for a day
  * (`db/shoppingUndo.ts`).
  */
 export function historyOf(db: UserDb): UndoHistory {
@@ -57,7 +69,7 @@ export function historyOf(db: UserDb): UndoHistory {
             scope,
             kept
               .filter((k) => k.scope === scope)
-              .map((k) => ({ label: k.label, undo: () => undoDeletion(db, k), records: k.records })),
+              .map((k) => entryOf(db, { ...k, undo: () => undoDeletion(db, k), kept: Promise.resolve() })),
           );
       },
       () => {
@@ -84,18 +96,93 @@ export async function rowOf(db: UserDb, records: readonly UndoRecord[]): Promise
   return null;
 }
 
+/** What the assistant adds to a step of its own: its turn counts as taken back, and no longer after "Wiederholen". */
+export interface TurnUndo {
+  tables: readonly Table[];
+  /** In the place of the steps; a change when it was taken back elsewhere already. */
+  undo: () => Promise<Change | void>;
+  /** In the transaction that did it once more (`change`: what that wrote). */
+  redone: (change: Change) => Promise<unknown>;
+}
+
+/** Said on the page when a newer change stays (`notifyNewer` elsewhere). */
+export const showNewer = (scope: string) =>
+  showProblem(scope, `${scope === ALL_LISTS ? 'Liste' : 'Eintrag'} inzwischen neu geändert`);
+
+/**
+ * One step to and fro. Taken back the first time by `undo`; from then on each way puts back exactly what the other one
+ * wrote (`undoShoppingChange`), so a newer change stays, and the page says so. With `kept` it is a deletion, which
+ * outlives the app under `key` whenever it is in force.
+ */
+function entryOf(
+  db: UserDb,
+  {
+    scope,
+    label,
+    records,
+    undo,
+    key,
+    kept,
+    turn,
+  }: {
+    scope: string;
+    label: string;
+    records: readonly UndoRecord[];
+    undo: () => Promise<unknown>;
+    key?: string;
+    kept?: Promise<unknown>;
+    turn?: TurnUndo;
+  },
+): UndoEntry {
+  const tables = [...shoppingTables(db), ...(turn?.tables ?? [])];
+  let undone: Change = [];
+  let back = undo;
+  const putBack = async (change: Change) => {
+    if ((await undoShoppingChange(db, change)) > 0) showNewer(scope);
+  };
+  return {
+    label,
+    records,
+    undo: async () => {
+      // Being kept right now: it has to be there to be forgotten.
+      await kept;
+      let elsewhere: Change | void = undefined;
+      const change = await changing(db, tables, async () => {
+        if (turn) elsewhere = await turn.undo();
+        else await back();
+        if (key) await forgetDeletion(db, key);
+      });
+      undone = elsewhere ?? change;
+      return undone.length > 0;
+    },
+    redo: async () => {
+      const change = await db.transaction('rw', tables, async () => {
+        const written = trackChange();
+        await putBack(undone);
+        if (written.length > 0) await turn?.redone(written);
+        return written;
+      });
+      if (change.length === 0) return false;
+      back = () => putBack(change);
+      if (key) kept = keepDeletion(db, { key, scope, label }, deletedIn(change)).catch(() => {});
+      return true;
+    },
+  };
+}
+
 /** Keeps what a write did for "Rückgängig" on its page (a list's id, `ALL_LISTS`); nothing when it changed nothing. */
 export function remember(
   db: UserDb,
   scope: string,
   label: string,
   undo: readonly UndoStep[] | undefined,
+  turn?: TurnUndo,
 ): UndoEntry | null {
   if (!undo?.length) return null;
   const history = historyOf(db);
-  const records = recordsOf(undo);
+  const step = { scope, label, records: recordsOf(undo), undo: () => runUndo(db, undo), turn };
   if (!isDeletion(undo)) {
-    const entry: UndoEntry = { label, undo: () => runUndo(db, undo), records };
+    const entry = entryOf(db, step);
     history.add(scope, entry);
     return entry;
   }
@@ -105,15 +192,7 @@ export function remember(
     .get(db)!
     .then(() => keepDeletion(db, { key, scope, label }, undo))
     .catch(() => {});
-  const entry: UndoEntry = {
-    label,
-    undo: async () => {
-      await kept;
-      await runUndo(db, undo);
-      await forgetDeletion(db, key);
-    },
-    records,
-  };
+  const entry = entryOf(db, { ...step, key, kept });
   history.add(scope, entry);
   return entry;
 }

@@ -250,6 +250,28 @@ describe('a turn about shopping lists', () => {
     expect(historyOf(d).last(list)).toBeNull();
   });
 
+  it('"Wiederholen" on the list does it once more: the turn counts again and can be taken back as before', async () => {
+    const d = db();
+    const list = await newList(d, 'Einkauf');
+    const history = historyOf(d);
+    const id = await run(d, [add({ listId: list, entries: ['Milch'] })]);
+    const undone = async () => (await d.assistantTurns.get(id))!.undoneAt;
+    for (const back of [
+      () => history.run(list, history.last(list)!),
+      () => undoTurn(d, id),
+      () => history.run(list, history.last(list)!),
+    ]) {
+      await back();
+      expect(await shown(d, list)).toEqual([]);
+      expect(await undone()).toBeTypeOf('number');
+      expect(history.last(list)).toBeNull();
+      await history.redo(list, history.lastUndone(list)!);
+      expect(await shown(d, list)).toHaveLength(1);
+      expect(await undone()).toBeUndefined();
+      expect(history.lastUndone(list)).toBeNull();
+    }
+  });
+
   it('on the page of the list only what is on it goes back, the diary keeps its part', async () => {
     const d = db();
     const list = await newList(d, 'Einkauf');

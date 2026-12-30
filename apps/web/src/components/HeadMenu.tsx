@@ -14,9 +14,11 @@ import {
   IconPaste,
   IconPinned,
   IconReanalyze,
+  IconRedo,
   IconRestore,
   IconSaved,
   IconSaveForReuse,
+  IconUndo,
   IconUnpin,
   type IconType,
 } from '@/components/icons';
@@ -37,9 +39,12 @@ import { useSubmitting } from '@/hooks/useSubmitting';
  * The kinds of a head menu in their one order (plan 2026-12-koepfe-ein-menue, H1): whatever order a caller
  * passes, the menu shows them like this, the destructive ones last after a separator. `restore` brings back
  * the removed parts of a page, next to the other kinds that bring something in. `ai`
- * lets Claude work on the content, `arrange` groups or moves what is chosen.
+ * lets Claude work on the content, `undo` takes back what was done last on a page without toasts and `redo` does it once
+ * more, `arrange` groups or moves what is chosen.
  */
 export const HEAD_MENU_ORDER = [
+  'undo',
+  'redo',
   'add',
   'yesterday',
   'paste',
@@ -58,6 +63,8 @@ export type HeadMenuKind = (typeof HEAD_MENU_ORDER)[number];
 
 /** The icon of each kind; `view` names its own (share, show, select), `pin` follows its state. */
 const KIND_ICON: Record<Exclude<HeadMenuKind, 'pin' | 'view'>, IconType> = {
+  undo: IconUndo,
+  redo: IconRedo,
   add: IconAdd,
   yesterday: IconHistory,
   paste: IconPaste,
@@ -85,7 +92,7 @@ interface ActionItem {
   icon?: IconType;
   /** Waits for something (save without an ingredient); a kind the place lacks is left out instead. */
   disabled?: boolean;
-  /** Under the label: one word that says why the item waits ("Offline"); else nothing. */
+  /** Under the label: one word that says why the item waits ("Offline"), what `undo` takes back and `redo` does once more; else nothing. */
   note?: string;
   /** Acts at once; the caller writes and toasts (copy `notifyCopied`, delete `notify.undo`). With `link`: runs
    *  as the link's click, before it navigates (the camera warm up of "Essen eintragen"). */

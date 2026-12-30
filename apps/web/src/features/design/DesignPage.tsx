@@ -37,7 +37,6 @@ import { HintField } from '@/components/HintField';
 import { MarqueeText } from '@/components/MarqueeText';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { PageSkeleton } from '@/components/PageSkeleton';
-import { UndoButton } from '@/components/UndoButton';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { PinMark } from '@/components/PinMark';
 import { RowTitle } from '@/components/RowTitle';
@@ -178,7 +177,6 @@ import {
 } from '@/lib/teufelIcons';
 import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
 import { usePictures } from './pictures';
-import type { UndoEntry } from '@/lib/undoHistory';
 import { notify, notifyCopied } from '@/lib/notify';
 
 /**
@@ -561,11 +559,6 @@ function EntryListPieces() {
     </Section>
   );
 }
-
-const TAKEN_BACK: UndoEntry = {
-  label: '„Milch“ gelöscht',
-  undo: async () => void notify.success('Rückgängig gemacht'),
-};
 
 const SORT_SECTIONS: SortSection[] = [
   { head: null, rows: ['Kaffee', 'Küchenrolle'] },
@@ -3145,6 +3138,13 @@ export function DesignPage() {
               label="Aktionen für die Liste"
               working
               items={[
+                {
+                  kind: 'undo',
+                  label: 'Rückgängig',
+                  note: '„Milch“ gelöscht',
+                  onSelect: () => notify.success('Rückgängig gemacht'),
+                },
+                { kind: 'redo', label: 'Wiederholen', disabled: true },
                 { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Läuft' },
                 {
                   kind: 'view',
@@ -3166,30 +3166,6 @@ export function DesignPage() {
               />
               <SelectionClose onClose={() => notify.success('Auswahl beendet')} />
             </div>
-          </div>
-        </Piece>
-        <Piece
-          name="UndoButton"
-          use="Seitenkopf ohne Meldungen: nimmt das Letzte sofort zurück, links vom ⋯; grau, wenn es nichts gibt"
-        >
-          <div className="flex flex-wrap gap-6">
-            {[TAKEN_BACK, null].map((last) => (
-              <div key={last?.label ?? ''} className="head-icons" data-head-cluster="">
-                <UndoButton last={last} onUndo={TAKEN_BACK.undo} />
-                <HeadMenu
-                  label="Aktionen für die Seite"
-                  size="page"
-                  items={[
-                    {
-                      kind: 'view',
-                      label: 'Auswählen',
-                      icon: IconSelect,
-                      onSelect: () => notify.success('Auswählen'),
-                    },
-                  ]}
-                />
-              </div>
-            ))}
           </div>
         </Piece>
         <Piece
