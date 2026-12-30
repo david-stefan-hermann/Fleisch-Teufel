@@ -270,7 +270,7 @@ test('each tab keeps its place, the open one goes to the top, a reload stays', a
   const tab = (name: string) =>
     page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name });
   await page.goto('/progress');
-  await expect(page.getByText('Pro Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche', { exact: true })).toBeVisible();
   const progress = await scrollPage(page, 500);
   await tab('Berichte').tap();
   await expect(title(page)).toHaveText('Berichte');
@@ -294,7 +294,7 @@ test('each tab keeps its place, the open one goes to the top, a reload stays', a
   await tab('Fortschritt').tap();
   await expect.poll(() => position(page)).toBe(progress);
   await page.reload();
-  await expect(page.getByText('Pro Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche', { exact: true })).toBeVisible();
   await expect.poll(() => position(page)).toBe(progress);
 });
 
@@ -367,7 +367,7 @@ test('the finger wins over the way back, and a swipe from the edge is no finger 
 test('a dialog leaves the page where it is', async ({ page }) => {
   await seed(page);
   await page.goto('/progress');
-  await expect(page.getByText('Pro Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche', { exact: true })).toBeVisible();
   await page.waitForTimeout(500);
   const y = await scrollPage(page, 500);
   await page.getByRole('button', { name: 'Gewicht eintragen' }).first().tap();
