@@ -3172,23 +3172,25 @@ export function DesignPage() {
           name="UndoButton"
           use="Seitenkopf ohne Meldungen: nimmt das Letzte sofort zurück, links vom ⋯; grau, wenn es nichts gibt"
         >
-          {[TAKEN_BACK, null].map((last) => (
-            <div key={last?.label ?? ''} className="head-icons" data-head-cluster="">
-              <UndoButton last={last} onUndo={TAKEN_BACK.undo} />
-              <HeadMenu
-                label="Aktionen für die Seite"
-                size="page"
-                items={[
-                  {
-                    kind: 'view',
-                    label: 'Auswählen',
-                    icon: IconSelect,
-                    onSelect: () => notify.success('Auswählen'),
-                  },
-                ]}
-              />
-            </div>
-          ))}
+          <div className="flex flex-wrap gap-6">
+            {[TAKEN_BACK, null].map((last) => (
+              <div key={last?.label ?? ''} className="head-icons" data-head-cluster="">
+                <UndoButton last={last} onUndo={TAKEN_BACK.undo} />
+                <HeadMenu
+                  label="Aktionen für die Seite"
+                  size="page"
+                  items={[
+                    {
+                      kind: 'view',
+                      label: 'Auswählen',
+                      icon: IconSelect,
+                      onSelect: () => notify.success('Auswählen'),
+                    },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
         </Piece>
         <Piece
           name="SelectionActions"

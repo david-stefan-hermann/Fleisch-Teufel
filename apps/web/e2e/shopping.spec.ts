@@ -428,6 +428,7 @@ for (const theme of ['light', 'dark'])
       await register(page);
       await newList(page, ['Brot', 'Milch']);
       const check = async (name: string) => {
+        await expect(undoArrow(page)).toBeVisible();
         const boxes = await page.evaluate(() =>
           [...document.querySelectorAll('[data-page-head] :is(h1, [data-head-cluster] > button)')].map(
             (el) => {
