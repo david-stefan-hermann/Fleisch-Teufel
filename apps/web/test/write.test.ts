@@ -1128,14 +1128,40 @@ describe('local writes', () => {
           distanceM: 6100,
           purgedAt: null,
         },
+        {
+          id: 'x1',
+          updatedAt: 1,
+          deleted: false,
+          date: '2026-11-10',
+          typeKey: 'run',
+          name: 'Laufen',
+          minutes: 10,
+          intensity: 'moderate',
+          met: 7.5,
+          weightKg: 80,
+          kcal: 100,
+          loggedAt: 2,
+          note: null,
+          templateId: null,
+          groupId: null,
+          groupName: null,
+          photoIds: null,
+          steps: null,
+          distanceM: null,
+          purgedAt: null,
+        },
       ],
       weights: [],
       goals: [],
     });
     const [header, monday, tuesday] = dailyCsv(rows, 'excel-de').trim().split(/\r?\n/);
-    expect(header!.split(';').slice(-2)).toEqual(['Schritte', 'Distanz (m)']);
-    expect(monday!.split(';').slice(-2)).toEqual(['', '']);
-    expect(tuesday!.split(';').slice(-2)).toEqual(['8432', '6100']);
+    expect(header!.split(';').slice(-3)).toEqual(['Schritte', 'Distanz (m)', 'Schritte kcal']);
+    expect(monday!.split(';').slice(-3)).toEqual(['', '', '0']);
+    expect(tuesday!.split(';').slice(-3)).toEqual(['8432', '6100', '253']);
+    // The kcal of the steps are no training.
+    const training = header!.split(';').indexOf('Training kcal');
+    expect(training).toBe(5);
+    expect(tuesday!.split(';')[training]).toBe('100');
   });
 
   it('keeps deleted steps in the trash until restored', async () => {
