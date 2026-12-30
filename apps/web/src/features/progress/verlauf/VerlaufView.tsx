@@ -22,7 +22,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { CHART_REGION } from '@/components/Chart';
-import { TREND_COLOR } from '@/lib/weightChart';
+import { FORECAST_BAND_ALPHA, FORECAST_COLOR, FORECAST_DASH, TREND_COLOR } from '@/lib/weightChart';
 import { ChartButton, ChartSlider } from '@/components/ChartControls';
 import { ChartFrame } from '@/components/ChartFrame';
 import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
@@ -550,14 +550,14 @@ function WeightChart({
               data-mark="phase"
             />
           ))}
-          {band && <path d={band} fill="var(--forecast)" fillOpacity={0.18} />}
+          {band && <path d={band} fill={`var(${FORECAST_COLOR})`} fillOpacity={FORECAST_BAND_ALPHA} />}
           {forecast.length > 1 && (
             <path
               d={curvePath(forecast.map((p) => [axis.x(p.date), y(p.kg)] as const))}
               fill="none"
-              stroke="var(--forecast)"
+              stroke={`var(${FORECAST_COLOR})`}
               strokeWidth={2}
-              strokeDasharray="5 4"
+              strokeDasharray={FORECAST_DASH}
             />
           )}
           {visibleWeights.map((w) => (
@@ -657,7 +657,14 @@ function WeightChart({
             { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
             { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
             ...(forecast.length > 1
-              ? [{ key: 'forecast', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' } as const]
+              ? [
+                  {
+                    key: 'forecast',
+                    swatch: 'dash',
+                    color: `var(${FORECAST_COLOR})`,
+                    label: 'Prognose',
+                  } as const,
+                ]
               : []),
             ...(regions.some((r) => r.to >= from && r.from <= end) ? [PHASE_LEGEND] : []),
             // The mark a photo day leaves on the trend: a ring in the ink colour.

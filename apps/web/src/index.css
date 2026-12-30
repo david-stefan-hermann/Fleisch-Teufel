@@ -67,8 +67,9 @@
   --carbs: oklch(0.75 0.15 75);
   --fat: oklch(0.6 0.16 320);
   --good: oklch(0.6 0.13 155);
-  /* Weight forecasts: a soft red beside the ink of the trend it goes on from. */
-  --forecast: oklch(0.62 0.13 25);
+  /* What the weight model reckons (forecast, its band, the learned need): a blue that is no verdict (not red or
+     green, also for colour-blind eyes), no macro and not the trend's ink (test/contrast.test.ts). */
+  --forecast: oklch(0.5 0.18 265);
   --warn: oklch(0.7 0.15 65);
   /* As text on the background: the bar colors above are too light for small type (about 2.5:1). */
   --good-text: oklch(0.48 0.13 155);
@@ -166,7 +167,7 @@
   --carbs: oklch(0.66 0.14 70);
   --fat: oklch(0.62 0.15 320);
   --good: oklch(0.72 0.13 155);
-  --forecast: oklch(0.74 0.11 25);
+  --forecast: oklch(0.7 0.15 265);
   --warn: oklch(0.76 0.14 70);
   --good-text: oklch(0.78 0.12 155);
   --warn-text: oklch(0.8 0.13 70);
