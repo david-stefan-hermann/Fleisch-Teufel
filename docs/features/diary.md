@@ -293,7 +293,7 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
   "Snacks" are two; `dailyRows` takes `diaryMeals`, read them with `mealRecordsFor`). The running day counts only
   once closed (pass `today`). `dailyRows` takes `notes` for the closed flag.
 - Report averages count complete days (fallback: logged days, `PeriodStats.basis`), "im Ziel" only complete ones; the kcal chart
-  draws incomplete days grey; the daily CSV has a column "Vollständig".
+  draws incomplete days pale; the daily CSV has a column "Vollständig".
 - The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
   time and ends with the column "Uhrzeit"; existing columns keep their place.
 - "Tag abschließen" (`CompleteDayPage`) names the standard meals the day lacks in one row with the text link

@@ -1,4 +1,4 @@
-import { addDays, BAND_Z } from '@ft/shared';
+import { addDays } from '@ft/shared';
 import { useId, useMemo, useRef, type PointerEvent } from 'react';
 import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
@@ -6,33 +6,37 @@ import { ChartLegend } from '@/components/ChartLegend';
 import { Footnote } from '@/components/Footnote';
 import { ChartSlider } from '@/components/ChartControls';
 import { useChartWidth } from '@/hooks/useChartWidth';
-import { curvePath, dayView, tickStep, weighInHalf, type ForecastChartModel } from './forecastChart';
+import { BUDGET_LEGEND, BUDGET_LINE, KCAL_COLOR, KCAL_OPACITY, kcalLegend, stepPath } from '@/lib/kcalChart';
+import { curvePath, dayView, tickStep, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
-const KCAL_HEIGHT = 84;
+const KCAL_HEIGHT = 120;
 const PAD = { left: 36, right: 10, top: 10, bottom: 24 };
-/** Level after the chosen day; weigh-ins after it are a little stronger. */
+/** The trend after the chosen day; weigh-ins after it are a little stronger. */
 const LATER_OPACITY = 0.3;
 const LATER_WEIGH_OPACITY = 0.35;
+const LATER_BAR_OPACITY = 0.4;
 
 const kg1 = (v: number) => `${fmt1(v)} kg`;
 const range = ([lo, hi]: readonly [number, number]) => `${fmt1(lo)} bis ${kg1(hi)}`;
 const factorText = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 
 /**
- * The forecast chart (mockup v9): weigh-ins, the level of the weight model, and the forecast of the chosen day
- * up to the right edge as a lightly smoothed curve in a smooth band (inner: the curve, outer: a weigh-in, 80 %
- * after the back-test); dashed the forecast without calories. Below it the calories the model ran on. A day is
- * chosen by touching the chart (horizontal moves scrub, vertical ones scroll the page) or with the arrow keys.
- * Drawn as SVG: uPlot has no touch scrubbing.
+ * The forecast chart (mockup v9): weigh-ins, the trend, and the forecast of the chosen day, which goes on from the
+ * trend line up to the right edge in its band (80 % after the back-test); dashed the forecast without calories.
+ * Below it the calories against the budget. A day is chosen by touching the chart (horizontal moves scrub, vertical
+ * ones scroll the page) or with the arrow keys. Drawn as SVG: uPlot has no touch scrubbing.
  */
 export function ForecastChart({
   model,
   selected,
   onSelect,
   title,
+  hasGoal,
 }: {
   model: ForecastChartModel;
+  /** The person has a calorie goal: a day without a verdict is then an incomplete one. */
+  hasGoal: boolean;
   /** Index into `model.dates`. */
   selected: number;
   onSelect: (index: number) => void;
@@ -46,7 +50,8 @@ export function ForecastChart({
   const plotW = width - PAD.left - PAD.right;
   const [y0, y1] = model.yRange;
   const [k0, k1] = model.kcalRange;
-  // Half a day of air on both ends, so no point sits on the axis labels.
+  // Half a day of air on both ends for the kcal bars below, which share the axis; the lines run through it to the
+  // edges.
   const sx = (i: number) => PAD.left + ((i + 0.5) / (span + 1)) * plotW;
   const sy = (v: number) => PAD.top + ((y1 - v) / (y1 - y0)) * (HEIGHT - PAD.top - PAD.bottom);
   const ky = (v: number) => PAD.top + ((k1 - v) / (k1 - k0)) * (KCAL_HEIGHT - PAD.top - PAD.bottom);
@@ -61,23 +66,14 @@ export function ForecastChart({
 
   const view = dayView(model, selected);
   const sel = view.index;
-  const factor = model.calibration.factor;
-  const outer = view.curve.map((p) => ({
-    i: p.i,
-    lo: p.level - weighInHalf(p, factor),
-    hi: p.level + weighInHalf(p, factor),
-  }));
-  const inner = view.curve.map((p) => ({
-    i: p.i,
-    lo: p.level - BAND_Z * p.levelSd,
-    hi: p.level + BAND_Z * p.levelSd,
-  }));
-  const levelBefore = model.level.filter((l) => l.i <= sel);
-  const levelAfter = model.level.filter((l) => l.i >= sel);
+  const trendBefore = model.trend.filter((l) => l.i <= sel);
+  const trendAfter = model.trend.filter((l) => l.i >= sel);
 
   const yTicks: number[] = [];
   const step = tickStep(y1 - y0);
   for (let v = y0; v <= y1 + 1e-9; v += step) yTicks.push(Math.round(v * 10) / 10);
+  const kTicks: number[] = [];
+  for (let v = k0; v <= k1; v += model.kcalStep) kTicks.push(v);
   const dayStep = span <= 16 ? 3 : span <= 30 ? 7 : span <= 60 ? 14 : span <= 120 ? 30 : 60;
   const xTicks: number[] = [];
   for (let i = last; i >= 0; i -= dayStep) xTicks.push(i);
@@ -128,7 +124,6 @@ export function ForecastChart({
 
   const isToday = sel === last;
   const bar = Math.max(1.5, (plotW / (span + 1)) * 0.7);
-  const eat = view.eating;
   const cal = model.calibration;
   const trendCal = model.trendCalibration;
   return (
@@ -200,26 +195,25 @@ export function ForecastChart({
               fillOpacity={CHART_REGION.alpha}
             />
           ))}
-          <path d={area(outer)} fill="var(--forecast)" fillOpacity={0.15} />
-          <path d={area(inner)} fill="var(--forecast)" fillOpacity={0.3} />
+          <path d={area(view.curve)} fill="var(--forecast)" fillOpacity={0.3} />
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-            {view.trend.length > 1 && (
+            {view.plain.length > 1 && (
               <path
-                d={curve(view.trend, (p) => p.show)}
+                d={curve(view.plain, (p) => p.trend)}
                 stroke="var(--muted-foreground)"
                 strokeWidth={1.3}
                 strokeDasharray="4 3"
               />
             )}
             <path
-              d={curve(levelAfter, (p) => p.kg)}
+              d={curve(trendAfter, (p) => p.kg)}
               stroke="var(--primary)"
               strokeWidth={2.5}
               opacity={LATER_OPACITY}
             />
-            <path d={curve(levelBefore, (p) => p.kg)} stroke="var(--primary)" strokeWidth={2.5} />
+            <path d={curve(trendBefore, (p) => p.kg)} stroke="var(--primary)" strokeWidth={2.5} />
             {view.curve.length > 1 && (
-              <path d={curve(view.curve, (p) => p.show)} stroke="var(--forecast)" strokeWidth={2} />
+              <path d={curve(view.curve, (p) => p.trend)} stroke="var(--forecast)" strokeWidth={2} />
             )}
           </g>
           {model.weights.map((w) => (
@@ -236,10 +230,10 @@ export function ForecastChart({
           ))}
         </g>
         {dayLine(HEIGHT)}
-        {view.level !== null && (
+        {view.trend !== null && (
           <circle
             cx={sx(sel)}
-            cy={sy(view.level)}
+            cy={sy(view.trend)}
             r={4.5}
             fill="var(--primary)"
             stroke="var(--card)"
@@ -247,7 +241,7 @@ export function ForecastChart({
           />
         )}
       </ChartSlider>
-      {/* The calories the model ran on: logged, learned maintenance, assumed eating after the chosen day. */}
+      {/* The calories: eaten against the budget, learned maintenance, assumed eating after the chosen day. */}
       <svg
         aria-hidden
         width={width}
@@ -261,10 +255,16 @@ export function ForecastChart({
             <rect x={PAD.left} y={PAD.top} width={plotW} height={KCAL_HEIGHT - PAD.top - PAD.bottom} />
           </clipPath>
         </defs>
-        {[k0, k1].map((v) => (
+        {kTicks.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={width - PAD.right} y1={ky(v)} y2={ky(v)} stroke="var(--border)" />
-            <text x={0} y={ky(v) + 4} className="text-micro" fill="var(--muted-foreground)">
+            <text
+              x={PAD.left - 6}
+              y={ky(v) + 4}
+              textAnchor="end"
+              className="text-micro"
+              fill="var(--muted-foreground)"
+            >
               {v.toLocaleString('de-DE')}
             </text>
           </g>
@@ -279,10 +279,19 @@ export function ForecastChart({
               y={ky(k.kcal)}
               width={bar}
               height={Math.max(0, ky(k0) - ky(k.kcal))}
-              fill="var(--muted-foreground)"
-              opacity={k.i > sel ? 0.2 : 0.45}
+              fill={`var(${KCAL_COLOR[k.verdict]})`}
+              opacity={KCAL_OPACITY[k.verdict] * (k.i > sel ? LATER_BAR_OPACITY : 1)}
+              data-day={addDays(model.dates[0]!, k.i)}
+              data-verdict={k.verdict}
             />
           ))}
+          <path
+            d={stepPath(model.budget.map((b) => ({ x0: sx(b.i - 0.5), x1: sx(b.i + 0.5), y: ky(b.kcal) })))}
+            fill="none"
+            stroke={`var(${BUDGET_LINE.color})`}
+            strokeWidth={BUDGET_LINE.width}
+            data-testid="budget-line"
+          />
           <g fill="none">
             <path
               d={curve(
@@ -296,7 +305,7 @@ export function ForecastChart({
             {view.maintenance !== null && (
               <line
                 x1={sx(sel)}
-                x2={sx(span)}
+                x2={width - PAD.right}
                 y1={ky(view.maintenance)}
                 y2={ky(view.maintenance)}
                 stroke="var(--primary)"
@@ -304,12 +313,12 @@ export function ForecastChart({
                 opacity={0.5}
               />
             )}
-            {eat && (
+            {view.eaten !== null && (
               <line
                 x1={sx(sel)}
-                x2={sx(span)}
-                y1={ky(eat.mean)}
-                y2={ky(eat.mean)}
+                x2={width - PAD.right}
+                y1={ky(view.eaten)}
+                y2={ky(view.eaten)}
                 stroke="var(--forecast)"
                 strokeWidth={1.5}
                 strokeDasharray="4 3"
@@ -319,7 +328,8 @@ export function ForecastChart({
         </g>
         {dayLine(KCAL_HEIGHT)}
       </svg>
-      <figcaption className="tabular px-2 pt-1 text-sm" data-testid="forecast-legend">
+      <ChartLegend layout="inline" className="mt-1 px-2" items={[...kcalLegend(hasGoal), BUDGET_LEGEND]} />
+      <figcaption className="tabular mt-3 px-2 text-sm" data-testid="forecast-legend">
         <ChartLegend
           layout="rows"
           title={isToday ? `Heute, ${fmtDayShort(view.date)}` : fmtDayShort(view.date)}
@@ -332,32 +342,33 @@ export function ForecastChart({
               value: view.weighed !== null ? kg1(view.weighed) : NO_VALUE,
             },
             {
-              key: 'level',
+              key: 'trend',
               swatch: 'thickLine',
               color: 'var(--primary)',
-              label: 'Niveau',
-              value: view.level !== null ? kg1(view.level) : NO_VALUE,
+              label: 'Trend',
+              value: view.trend !== null ? kg1(view.trend) : NO_VALUE,
             },
             {
               key: 'maintenance',
               swatch: 'thickLine',
               color: 'var(--primary)',
-              // Its number stands in the card "Bedarf am Tag" and only there.
-              label: 'Bedarf',
+              // Its number stands in the card "Bedarf am Tag" and only there. The line holds the credited
+              // training like the bars and the budget.
+              label: model.training.some((t) => t > 0) ? 'Bedarf mit Training' : 'Bedarf',
             },
             {
               key: 'eat',
               swatch: 'dash',
               color: 'var(--forecast)',
               label: 'Gegessen Ø 28 T',
-              value: eat ? fmtKcal(Math.round(eat.mean / 10) * 10) : NO_VALUE,
+              value: view.eaten !== null ? fmtKcal(Math.round(view.eaten / 10) * 10) : NO_VALUE,
             },
             {
               key: 'forecast',
               swatch: 'line',
               color: 'var(--forecast)',
               label: `Prognose ${fmtDayMonthShort(view.end?.date ?? addDays(model.dates[last]!, model.aheadDays))}`,
-              value: view.end ? kg1(view.end.level) : NO_VALUE,
+              value: view.end ? kg1(view.end.trend) : NO_VALUE,
             },
             {
               key: 'curve',
@@ -365,22 +376,14 @@ export function ForecastChart({
               color: 'var(--forecast)',
               opacity: 0.55,
               label: 'Kurve (80 %)',
-              value: view.end ? range(view.end.curve) : NO_VALUE,
+              value: view.end ? range(view.end.band) : NO_VALUE,
             },
             {
-              key: 'weighIn',
-              swatch: 'band',
-              color: 'var(--forecast)',
-              opacity: 0.3,
-              label: 'Wiegung (80 %)',
-              value: view.end ? range(view.end.weighIn) : NO_VALUE,
-            },
-            {
-              key: 'trend',
+              key: 'plain',
               swatch: 'dash',
               color: 'var(--muted-foreground)',
               label: 'Ohne Kalorien',
-              value: view.trendEnd !== null ? kg1(view.trendEnd) : NO_VALUE,
+              value: view.plainEnd !== null ? kg1(view.plainEnd) : NO_VALUE,
             },
             ...(model.regions.length > 0
               ? [
@@ -436,10 +439,7 @@ function ScreenReaderTable({ model, title }: { model: ForecastChartModel; title:
   const first = Math.max(model.firstChoice, model.dates.length - 60);
   // Each row runs a forecast: computed once per model, not on every scrub.
   const rows = useMemo(
-    () =>
-      model.dates
-        .slice(first)
-        .map((d, k) => ({ d, level: model.level[first + k]!.kg, end: dayView(model, first + k).end })),
+    () => model.dates.slice(first).map((d, k) => ({ d, view: dayView(model, first + k) })),
     [model, first],
   );
   return (
@@ -450,16 +450,16 @@ function ScreenReaderTable({ model, title }: { model: ForecastChartModel; title:
         <thead>
           <tr>
             <th>Datum</th>
-            <th>Niveau</th>
+            <th>Trend</th>
             <th>Prognose</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ d, level, end }) => (
+          {rows.map(({ d, view: { trend, end } }) => (
             <tr key={d}>
               <td>{fmtDayShort(d)}</td>
-              <td>{kg1(level)}</td>
-              <td>{end ? `${kg1(end.level)} für ${fmtDayMonthShort(end.date)}` : NO_VALUE}</td>
+              <td>{trend !== null ? kg1(trend) : NO_VALUE}</td>
+              <td>{end ? `${kg1(end.trend)} für ${fmtDayMonthShort(end.date)}` : NO_VALUE}</td>
             </tr>
           ))}
         </tbody>

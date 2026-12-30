@@ -1,4 +1,4 @@
-import { dateRange, startOfWeek, type ISODate } from './dates.js';
+import { dateRange, type ISODate } from './dates.js';
 import { dayMealCounter } from './dayMeals.js';
 import { isCompleteDay, kcalVerdict, type KcalVerdict } from './dayVerdict.js';
 import { creditedTrainingKcal } from './diary.js';
@@ -290,16 +290,28 @@ export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {})
 }
 
 export interface WeekKcal {
-  /** Monday of the week. */
-  weekStart: ISODate;
-  /** Ø kcal a day over the complete days of the week (fallback: the logged days); null without any. */
+  /** First and last of the seven days. */
+  from: ISODate;
+  to: ISODate;
+  /** Ø kcal a day over the complete days of the block (fallback: the logged days); null without any. */
   avgKcal: number | null;
-  /** Ø budget (`budgetAverage`) of the same days; null without any. */
-  budget: number | null;
-  /** Complete days of the week. */
+  /** Ø budget (`budgetAverage`) of the same days; without any, of all seven. */
+  budget: number;
+  /** Complete days of the block. */
   complete: number;
   /** The average against the budget (`kcalVerdict`); within or under only with complete days. */
   verdict: KcalVerdict | null;
+}
+
+/** The budget (`dayBudget`) of every day of `rows`, also of days without entries: the budget line of a chart. */
+export function dailyBudgets(
+  rows: readonly DailyRow[],
+  opts: PeriodOptions = {},
+): { date: ISODate; budget: number }[] {
+  return rows.map((r) => ({
+    date: r.date,
+    budget: dayBudget(r, opts.creditExercise ?? true, opts.creditSteps ?? true),
+  }));
 }
 
 export interface DayKcal {
@@ -328,34 +340,30 @@ export function dailyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): 
 }
 
 /**
- * Kcal per week (Monday to Sunday) for the history chart: the average over the complete days
- * (`isCompleteDay`), else over the logged ones like `periodStats`, with the budget of the same days.
+ * Kcal per week for the history chart: blocks of seven days counted back from the last of `rows` (every day of the
+ * period, ascending), so the newest one is never a few days short. Days left over before the first whole block are
+ * in none. Each the average over the complete days (`isCompleteDay`), else over the logged ones like
+ * `periodStats`, with the budget of the same days.
  */
 export function weeklyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): WeekKcal[] {
-  const weeks = new Map<ISODate, DailyRow[]>();
-  for (const r of rows) {
-    const w = startOfWeek(r.date);
-    (weeks.get(w) ?? weeks.set(w, []).get(w)!).push(r);
-  }
-  return [...weeks.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([weekStart, days]) => {
-      const logged = days.filter((r) => r.logged);
-      const complete = logged.filter((r) => isCompleteDay(r, opts));
-      const basis = complete.length > 0 ? complete : logged;
-      const avgKcal = basis.length
-        ? Math.round(basis.reduce((s, r) => s + get(r.nutrients, N.kcal), 0) / basis.length)
-        : null;
-      const budget = budgetAverage(basis, opts);
-      return {
-        weekStart,
-        avgKcal,
-        budget,
-        complete: complete.length,
-        verdict:
-          avgKcal === null || budget === null
-            ? null
-            : averageVerdict(basis, avgKcal, budget, complete.length > 0),
-      };
+  const weeks: WeekKcal[] = [];
+  for (let end = rows.length; end >= 7; end -= 7) {
+    const days = rows.slice(end - 7, end);
+    const logged = days.filter((r) => r.logged);
+    const complete = logged.filter((r) => isCompleteDay(r, opts));
+    const basis = complete.length > 0 ? complete : logged;
+    const avgKcal = basis.length
+      ? Math.round(basis.reduce((s, r) => s + get(r.nutrients, N.kcal), 0) / basis.length)
+      : null;
+    const budget = budgetAverage(basis.length ? basis : days, opts)!;
+    weeks.unshift({
+      from: days[0]!.date,
+      to: days[6]!.date,
+      avgKcal,
+      budget,
+      complete: complete.length,
+      verdict: avgKcal === null ? null : averageVerdict(basis, avgKcal, budget, complete.length > 0),
     });
+  }
+  return weeks;
 }

@@ -98,14 +98,6 @@ describe('buildWeightModel', () => {
     );
   });
 
-  it('smooths the drawn curve with the neighbouring days', () => {
-    const { days } = simulate({ days: 60, expenditure: 2400, eat: 2100 });
-    const m = buildWeightModel({ days, mode: 'kcal', startMaintenance: 2400, params: FIXED })!;
-    const fc = m.forecast(days[40]!.date, 10)!;
-    expect(fc[5]!.show).toBeCloseTo(0.25 * fc[4]!.kg + 0.5 * fc[5]!.kg + 0.25 * fc[6]!.kg, 10);
-    expect(fc[0]!.show).toBeCloseTo(0.75 * fc[0]!.kg + 0.25 * fc[1]!.kg, 10);
-  });
-
   it('makes no forecast before three weeks of data or after two weeks without a weigh-in', () => {
     const { days } = simulate({ days: 60, expenditure: 2400, eat: 2100, weighed: (i) => i < 35 });
     const m = buildWeightModel({ days, mode: 'kcal', startMaintenance: 2400, params: FIXED })!;

@@ -15,6 +15,8 @@ const MIN_LABEL_GAP = 40;
 /** Room a centred x label needs right of its centre; January may carry its year. */
 const LABEL_HALF = 18;
 const YEAR_LABEL_HALF = 28;
+/** The same for the days of a block ("28.11. bis 04.12."). */
+const SPAN_LABEL_HALF = 46;
 /** Closer photo days than this (px) share one picture: the first keeps it, the points stay. */
 export const MIN_THUMB_GAP = 50;
 /** Days the forecast reaches beyond today. */
@@ -29,7 +31,7 @@ export interface Pad {
 export const WEIGHT_PAD: Pad = { left: 44, right: 14, top: THUMB.top + THUMB.h + 18, bottom: 28 };
 export const KCAL_PAD: Pad = { left: 44, right: 14, top: 12, bottom: 28 };
 
-/** Days of a period on the x axis: every day has the same width, half a day of air on both ends. */
+/** Days of a period on the x axis: every day has the same width. */
 export interface DayAxis {
   from: ISODate;
   to: ISODate;
@@ -44,19 +46,30 @@ export interface DayAxis {
   dayAt: (x: number, last?: ISODate) => ISODate;
 }
 
-export function dayAxis(from: ISODate, to: ISODate, pad: Pad = WEIGHT_PAD, width = CHART_W): DayAxis {
+/**
+ * The axis of [from, to]. `air`: half a day on both ends, for bars and what shares the axis with them; without bars
+ * the first day stands on the y axis and the last one at the right edge.
+ */
+export function dayAxis(
+  from: ISODate,
+  to: ISODate,
+  pad: Pad = WEIGHT_PAD,
+  width = CHART_W,
+  air = true,
+): DayAxis {
   const span = Math.max(0, diffDays(from, to));
   const plotW = width - pad.left - pad.right;
-  const dayW = plotW / (span + 1);
+  const edge = air || span === 0 ? 0.5 : 0;
+  const dayW = plotW / (span + 2 * edge);
   return {
     from,
     to,
     span,
     plotW,
     dayW,
-    x: (date) => pad.left + (diffDays(from, date) + 0.5) * dayW,
+    x: (date) => pad.left + (diffDays(from, date) + edge) * dayW,
     dayAt: (x, last = to) => {
-      const i = Math.round((x - pad.left) / dayW - 0.5);
+      const i = Math.round((x - pad.left) / dayW - edge);
       const max = Math.min(span, diffDays(from, last));
       return addDays(from, Math.max(0, Math.min(max, i)));
     },
@@ -153,24 +166,24 @@ export function weightRange(values: readonly number[]): [number, number] {
   return values.length ? niceRange(values) : [0, 1];
 }
 
-/** The kcal axis of the week bars: from a round value below the lowest bar or budget, steps of 500 (250 when tight). */
-export function kcalRange(values: readonly number[]): { range: [number, number]; step: number } {
-  if (values.length === 0) return { range: [0, 2500], step: 500 };
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const step = hi - lo < 600 ? 250 : 500;
-  return {
-    range: [
-      Math.max(0, Math.floor((lo - step * 0.8) / step) * step),
-      Math.ceil((hi + step * 0.2) / step) * step,
-    ],
-    step,
-  };
-}
-
-/** Where a week's bar sits on the axis: the days of the week inside [from, to]. */
-export function weekSpan(weekStart: ISODate, axis: DayAxis): { x0: number; x1: number } | null {
-  return daySpan(weekStart, addDays(weekStart, 6), axis);
+/**
+ * The blocks whose days ("24. bis 30.12.") fit under their bars side by side: every one, else every second, …, counted
+ * back from the newest. One at the right edge is moved inside.
+ */
+export function blockTicks<T extends { from: ISODate; to: ISODate }>(
+  blocks: readonly T[],
+  axis: DayAxis,
+  left: number,
+  width: number,
+): (T & { x: number })[] {
+  const middle = (b: T) => (axis.x(b.from) + axis.x(b.to)) / 2;
+  const newest = blocks.at(-1);
+  const moved = newest ? Math.max(0, middle(newest) - (width - SPAN_LABEL_HALF)) : 0;
+  const every = Math.max(1, Math.ceil((2 * SPAN_LABEL_HALF + 12 + moved) / (7 * axis.dayW)));
+  return blocks
+    .filter((_, k) => (blocks.length - 1 - k) % every === 0)
+    .map((b) => ({ ...b, x: Math.min(middle(b), width - SPAN_LABEL_HALF) }))
+    .filter((b) => b.x - SPAN_LABEL_HALF >= left - 8);
 }
 
 /** Where a bar over the days [from, to] sits on the axis (cut to the axis); null when outside. */

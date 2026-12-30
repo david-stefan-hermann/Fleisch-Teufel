@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../src/dates.js';
 import {
+  continueTrend,
+  dailyTrend,
   exponentialTrend,
   fiveWeekForecast,
   movingAverage,
@@ -25,6 +27,45 @@ describe('forecast', () => {
     expect(t[1]!.kg).toBeCloseTo(80.1);
     // 10 days gap → stronger pull towards the new value
     expect(t[2]!.kg).toBeGreaterThan(80.5);
+  });
+
+  it('dailyTrend: every day at the value weightOn gives, from the first weigh-in on', () => {
+    const t = exponentialTrend([
+      { date: '2026-10-03', kg: 80 },
+      { date: '2026-10-06', kg: 81 },
+    ]);
+    const daily = dailyTrend(t, '2026-10-01', '2026-10-08');
+    expect(daily.map((p) => p.date)).toEqual([3, 4, 5, 6, 7, 8].map((d) => `2026-10-0${d}`));
+    for (const p of daily) expect(p.kg).toBe(weightOn(t, p.date));
+    // From inside: the value from before is carried in.
+    expect(dailyTrend(t, '2026-10-05', '2026-10-05')).toEqual([{ date: '2026-10-05', kg: 80 }]);
+  });
+
+  it('continueTrend: is the trend itself when the weigh-ins come as expected', () => {
+    const past = Array.from({ length: 40 }, (_, i) => ({
+      date: addDays('2026-08-01', i),
+      kg: 90 - i * 0.07,
+    }));
+    const next = Array.from({ length: 14 }, (_, i) => ({
+      date: addDays('2026-08-01', 40 + i),
+      kg: 90 - (40 + i) * 0.07,
+    }));
+    const start = exponentialTrend(past).at(-1)!;
+    const sds = { levelSd: 0.1, obsSd: 0.4 };
+    const line = continueTrend(start, [{ ...past.at(-1)!, ...sds }, ...next.map((p) => ({ ...p, ...sds }))]);
+    expect(line[0]).toEqual({ kg: start.kg, sd: 0 });
+    const later = exponentialTrend([...past, ...next]).slice(-14);
+    later.forEach((p, k) => expect(line[k + 1]!.kg).toBeCloseTo(p.kg, 10));
+    // A forecast made four days after the last weigh-in: they count with the next one.
+    const held = continueTrend(
+      start,
+      next.slice(3).map((p) => ({ ...p, ...sds })),
+    );
+    expect(held[0]!.kg).toBe(start.kg);
+    expect(held.at(-1)!.kg).toBeCloseTo(exponentialTrend([...past, ...next.slice(4)]).at(-1)!.kg, 10);
+    // The uncertainty opens from the line and stays under that of a single weigh-in.
+    line.slice(1).forEach((p, k) => expect(p.sd).toBeGreaterThan(line[k]!.sd));
+    expect(line.at(-1)!.sd).toBeLessThan(0.4);
   });
 
   it('computes a calendar-window moving average', () => {

@@ -1,17 +1,19 @@
+import { addDays } from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import {
   axisTicks,
+  blockTicks,
   CHART_W,
   chartHeight,
   fitTicks,
   dayAxis,
   gridLines,
-  kcalRange,
   thinThumbs,
   WEIGHT_PAD,
-  weekSpan,
+  daySpan,
   yScale,
 } from '../src/features/progress/verlauf/verlaufChart';
+import { kcalRange, stepPath } from '../src/lib/kcalChart';
 
 describe('history chart model', () => {
   it('maps days to x and back, clamped to the last day that can be chosen', () => {
@@ -57,16 +59,61 @@ describe('history chart model', () => {
     expect(y(90)).toBe(0);
     expect(y(85)).toBe(50);
     expect(gridLines([84.5, 88], 1)).toEqual([85, 86, 87, 88]);
-    expect(kcalRange([1600, 2400])).toEqual({ range: [1000, 2500], step: 500 });
-    expect(kcalRange([2000, 2200])).toEqual({ range: [1750, 2250], step: 250 });
+    // Bars begin at 0, however close together their tops are.
+    expect(kcalRange([1600, 1900])).toEqual({ range: [0, 2000], step: 500 });
+    expect(kcalRange([2000, 2200])).toEqual({ range: [0, 3000], step: 1000 });
+    expect(kcalRange([])).toEqual({ range: [0, 500], step: 500 });
   });
 
-  it('places a week bar over its days inside the axis', () => {
+  it('without air the first day stands on the axis and the last one at the edge', () => {
+    const axis = dayAxis('2026-12-01', '2026-12-31', WEIGHT_PAD, CHART_W, false);
+    expect(axis.x('2026-12-01')).toBe(WEIGHT_PAD.left);
+    expect(axis.x('2026-12-31')).toBeCloseTo(CHART_W - WEIGHT_PAD.right);
+    for (const d of ['2026-12-01', '2026-12-10', '2026-12-31']) expect(axis.dayAt(axis.x(d))).toBe(d);
+    // A single day has nothing to span.
+    const one = dayAxis('2026-12-01', '2026-12-01', WEIGHT_PAD, CHART_W, false);
+    expect(one.dayAt(one.x('2026-12-01'))).toBe('2026-12-01');
+  });
+
+  it('names blocks by their days as far as they fit, always the newest', () => {
+    const blocks = Array.from({ length: 13 }, (_, k) => ({
+      from: addDays('2026-10-01', k * 7),
+      to: addDays('2026-10-01', k * 7 + 6),
+    }));
+    const wide = dayAxis('2026-10-01', addDays('2026-10-01', 90 + 14));
+    const some = blockTicks(blocks, wide, WEIGHT_PAD.left, CHART_W);
+    expect(some.at(-1)!.from).toBe(blocks.at(-1)!.from);
+    expect(some.length).toBeLessThan(blocks.length);
+    some.slice(1).forEach((t, k) => expect(t.x - some[k]!.x).toBeGreaterThan(92));
+    const few = dayAxis('2026-10-01', '2026-11-11');
+    expect(blockTicks(blocks.slice(0, 4), few, WEIGHT_PAD.left, CHART_W)).toHaveLength(4);
+    // A year on a phone: the newest block is close to the edge, its label stays inside.
+    const year = Array.from({ length: 52 }, (_, k) => ({
+      from: addDays('2026-01-01', k * 7),
+      to: addDays('2026-01-01', k * 7 + 6),
+    }));
+    const phone = dayAxis('2026-01-01', addDays('2026-01-01', 363 + 14), WEIGHT_PAD, 358);
+    const names = blockTicks(year, phone, WEIGHT_PAD.left, 358);
+    expect(names.at(-1)!.x).toBeLessThanOrEqual(358 - 46);
+    names.slice(1).forEach((t, k) => expect(t.x - names[k]!.x).toBeGreaterThan(92));
+  });
+
+  it('draws the budget as steps, level over each day', () => {
+    expect(
+      stepPath([
+        { x0: 0, x1: 10, y: 5 },
+        { x0: 10, x1: 20, y: 8 },
+        { x0: 30, x1: 40, y: 8 },
+      ]),
+    ).toBe('M0.0,5.0H10.0L10.0,8.0H20.0M30.0,8.0H40.0');
+  });
+
+  it('places a bar over its days inside the axis', () => {
     const axis = dayAxis('2026-12-02', '2026-12-31');
-    const s = weekSpan('2026-11-30', axis)!;
+    const s = daySpan('2026-11-30', '2026-12-06', axis)!;
     expect(s.x0).toBeCloseTo(axis.x('2026-12-02') - axis.dayW / 2);
     expect(s.x1).toBeCloseTo(axis.x('2026-12-06') + axis.dayW / 2);
-    expect(weekSpan('2027-01-04', axis)).toBeNull();
+    expect(daySpan('2027-01-04', '2027-01-10', axis)).toBeNull();
   });
 });
 

@@ -1,13 +1,9 @@
 import {
   addDays,
-  BAND_Z,
-  dailyKcal,
-  dailyRows,
   exponentialTrend,
   phaseSpan,
   weeklyKcal,
   type DailyRow,
-  type DayKcal,
   type Goal,
   type ISODate,
   type ProgressPhoto,
@@ -16,16 +12,16 @@ import {
   type WeightEntry,
   type WeightPoint,
 } from '@ft/shared';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
-import { useDb } from '@/app/session';
-import { mealRecordsFor } from '@/db/diaryMeals';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
+import { useDiaryDays, useKcalOf, type KcalDays } from '@/hooks/diaryDays';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import type { VerlaufRange } from '@/app/router';
 import { useProgressPhotos } from '../photos/hooks';
 import { dayView, forecastChartModel } from '../forecastChart';
 import { AHEAD_DAYS } from './verlaufChart';
+
+export { useDailyRows } from '@/hooks/diaryDays';
 
 /** Days a range of the history view goes back (inclusive of today); null = from the first data. */
 export const RANGE_DAYS: Record<VerlaufRange, number | null> = {
@@ -62,6 +58,8 @@ export interface ForecastPoint {
 
 export interface VerlaufData {
   today: ISODate;
+  /** The range the rest belongs to: while another one loads, still the last one. */
+  range: VerlaufRange;
   /** First day of the range. */
   from: ISODate;
   settings: Settings;
@@ -74,93 +72,57 @@ export interface VerlaufData {
   photos: ProgressPhoto[];
   /** Diary days of the range up to today. */
   rows: DailyRow[];
+  /** Whole blocks of seven days back from today (`weeklyKcal`). */
   weeks: WeekKcal[];
-  /** Kcal of the logged days of the range (`dailyKcal`). */
-  days: DayKcal[];
+  kcal: KcalDays;
   /** Creatine phases as day spans. */
   regions: { from: ISODate; to: ISODate }[];
-  /** Today's forecast up to `AHEAD_DAYS` with the inner band; empty without a model. */
+  /**
+   * Today's forecast with its band, on from the trend line and one day past `AHEAD_DAYS` (it runs out of the
+   * edge); empty without a model.
+   */
   forecast: ForecastPoint[];
 }
 
 /**
- * Diary days from `from` to `to` (not after today), live: entries, meals, trainings, notes, weights, goals.
- * Undefined while loading (also while `from` is not known yet).
- */
-export function useDailyRows(from: ISODate | undefined, to: ISODate): DailyRow[] | undefined {
-  const db = useDb();
-  const goals = useGoals();
-  const weights = useWeights();
-  const diary = useLiveQuery(async () => {
-    if (!from || from > to) return undefined;
-    const [entries, exercises, notes] = await Promise.all([
-      db.foodEntries
-        .where('date')
-        .between(from, to, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-      db.exerciseEntries
-        .where('date')
-        .between(from, to, true, true)
-        .filter((e) => !e.deleted)
-        .toArray(),
-      db.dayNotes
-        .where('date')
-        .between(from, to, true, true)
-        .filter((n) => !n.deleted)
-        .toArray(),
-    ]);
-    const diaryMeals = await mealRecordsFor(db, from, to, entries);
-    return { from, to, entries, exercises, notes, diaryMeals };
-  }, [db, from, to]);
-  return useMemo(() => {
-    // useLiveQuery keeps the last result while a new range loads: never hand out days of another range.
-    if (!diary || diary.from !== from || diary.to !== to || !goals || !weights) return undefined;
-    return dailyRows({
-      from: diary.from,
-      to: diary.to,
-      entries: diary.entries,
-      diaryMeals: diary.diaryMeals,
-      exercises: diary.exercises,
-      weights,
-      goals,
-      notes: diary.notes,
-    });
-  }, [diary, from, to, goals, weights]);
-}
-
-/**
  * Everything the history view draws for a range: weights and their trend, photos, creatine phases, today's
- * forecast and the kcal per week (diary days of the range). Undefined while loading.
+ * forecast and the kcal per week (diary days of the range). Undefined until the first range is read; then the
+ * last one stands until the next is.
  */
-export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
-  const today = useToday();
+export function useVerlaufData(asked: VerlaufRange): VerlaufData | undefined {
+  const now = useToday();
   const settings = useSettings();
   const goals = useGoals();
   const weights = useWeights();
   const photos = useProgressPhotos();
-  const back = RANGE_DAYS[range];
-  const from: ISODate | undefined = useMemo(() => {
+  const back = RANGE_DAYS[asked];
+  const askedFrom: ISODate | undefined = useMemo(() => {
     if (!weights || !photos) return undefined;
-    if (back !== null) return addDays(today, -back + 1);
+    if (back !== null) return addDays(now, -back + 1);
     const first = [weights[0]?.date, photos[0]?.date].filter((d): d is ISODate => !!d).sort()[0];
-    return first && first < today ? first : addDays(today, -29);
-  }, [weights, photos, back, today]);
+    // At least a week: a whole block for the weekly bars.
+    const week = addDays(now, -6);
+    return first && first < now ? (first < week ? first : week) : addDays(now, -29);
+  }, [weights, photos, back, now]);
 
-  const rows = useDailyRows(from, today);
+  const days = useDiaryDays(askedFrom, now, asked);
+  const { rows, from, to: today = now, key: range } = days ?? {};
   const model = useWeightModel(true);
   const phases = settings?.waterPhases ?? null;
 
   const trend = useMemo(() => exponentialTrend(weights ?? []), [weights]);
-  const kcal = useMemo(() => {
-    if (!rows || !settings) return undefined;
-    const opts = {
-      creditExercise: settings.addExerciseCalories ?? true,
-      creditSteps: settings.addStepsCalories !== false,
-      today,
-    };
-    return { weeks: weeklyKcal(rows, opts), days: dailyKcal(rows, opts) };
-  }, [rows, settings, today]);
+  const kcal = useKcalOf(rows, today);
+  const weeks = useMemo(
+    () =>
+      rows && settings
+        ? weeklyKcal(rows, {
+            creditExercise: settings.addExerciseCalories ?? true,
+            creditSteps: settings.addStepsCalories !== false,
+            today,
+          })
+        : [],
+    [rows, settings, today],
+  );
   const forecast = useMemo(() => {
     if (!model?.models || !from) return [];
     const chart = forecastChartModel({
@@ -170,21 +132,23 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
       today,
       aheadDays: AHEAD_DAYS,
       phases: phases ?? [],
+      trend,
     });
     if (!chart) return [];
     const view = dayView(chart, chart.dates.length - 1);
     const start = chart.dates[0]!;
     return view.curve.map((p) => ({
       date: addDays(start, p.i),
-      kg: p.show,
-      lo: p.level - BAND_Z * p.levelSd,
-      hi: p.level + BAND_Z * p.levelSd,
+      kg: p.trend,
+      lo: p.lo,
+      hi: p.hi,
     }));
-  }, [model, from, today, phases]);
+  }, [model, from, today, phases, trend]);
 
-  if (!settings || !goals || !weights || !photos || !from || !rows || !kcal) return undefined;
+  if (!settings || !goals || !weights || !photos || !from || !rows || !range || !kcal) return undefined;
   return {
     today,
+    range,
     from,
     settings,
     goals,
@@ -192,8 +156,8 @@ export function useVerlaufData(range: VerlaufRange): VerlaufData | undefined {
     trend,
     photos,
     rows,
-    weeks: kcal.weeks,
-    days: kcal.days,
+    weeks,
+    kcal,
     regions: (phases ?? []).map(phaseSpan),
     forecast,
   };

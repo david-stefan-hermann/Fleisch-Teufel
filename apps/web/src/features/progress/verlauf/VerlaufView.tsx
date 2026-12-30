@@ -1,15 +1,14 @@
 import {
   addDays,
+  dailyTrend,
   dateRange,
   diffDays,
   goalKindOf,
   isBlocked,
   round,
-  startOfWeek,
   weeklyTrend,
   weightOn,
   type ISODate,
-  type KcalVerdict,
   type ProgressPhoto,
 } from '@ft/shared';
 import {
@@ -30,8 +29,27 @@ import { EmptyState, Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { Badge } from '@/components/ui/badge';
-import type { VerlaufRange } from '@/app/router';
-import { fmt0, fmt2, fmtDayDot, fmtDayDotYear, fmtPhotoWhen, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
+import {
+  BUDGET_LEGEND,
+  BUDGET_LINE,
+  KCAL_COLOR,
+  KCAL_OPACITY,
+  kcalLegend,
+  kcalRange,
+  kcalWord,
+  stepPath,
+  type KcalBarVerdict,
+} from '@/lib/kcalChart';
+import {
+  fmt0,
+  fmt2,
+  fmtDayDot,
+  fmtDayDotYear,
+  fmtDaySpan,
+  fmtPhotoWhen,
+  fmtWeekdayDot,
+  NO_VALUE,
+} from '@/lib/format';
 import { curvePath, tickStep } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
 import {
@@ -49,6 +67,7 @@ import { RANGE_TITLES, type VerlaufData } from './useVerlaufData';
 import {
   AHEAD_DAYS,
   axisTicks,
+  blockTicks,
   CHART_W,
   chartHeight,
   fitTicks,
@@ -56,7 +75,6 @@ import {
   gridLines,
   KCAL_H,
   KCAL_PAD,
-  kcalRange,
   THUMB,
   thinThumbs,
   WEIGHT_H,
@@ -96,14 +114,16 @@ export function towardsGoal(change: number, data: VerlaufData): boolean {
  * and the chosen day's photo on the right. The mouse over a chart chooses the day, a click holds it
  * ("festgehalten"), a second click lets it go, pressing and moving drags the held day; the arrow keys move it.
  */
-export function VerlaufView({ data, range }: { data: VerlaufData; range: VerlaufRange }) {
+export function VerlaufView({ data }: { data: VerlaufData }) {
   const { from, today } = data;
   const [hover, setHover] = useState<ISODate | null>(null);
   const [pinned, setPinned] = useState<ISODate | null>(null);
   const [pick, setPick] = useState<PhotoPick>(NO_PICK);
   const [kcalMode, setKcalMode] = useKcalMode();
   const clamp = (d: ISODate) => (d < from ? from : d > today ? today : d);
-  const selected = clamp(pinned ?? hover ?? today);
+  // A held day stays held in every range it lies in.
+  const held = pinned && pinned === clamp(pinned) ? pinned : null;
+  const selected = clamp(held ?? hover ?? today);
 
   const byDay = useMemo(() => photosByDay(data.photos), [data.photos]);
   // The photo day on or before the chosen day.
@@ -124,13 +144,13 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
         <Figures data={data} />
-        <Section title="Gewicht" subtitle={`${RANGE_TITLES[range]}, ${AHEAD_DAYS} Tage voraus`}>
+        <Section title="Gewicht" subtitle={`${RANGE_TITLES[data.range]}, ${AHEAD_DAYS} Tage voraus`}>
           <WeightChart
             data={data}
             byDay={byDay}
             pick={pick}
             selected={selected}
-            pinned={pinned}
+            pinned={held}
             onHover={setHover}
             onToggle={toggleAt}
             onPin={(d) => setPinned(clamp(d))}
@@ -140,7 +160,7 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
         </Section>
         <Section
           title={kcalMode === 'week' ? 'Kalorien pro Woche' : 'Kalorien pro Tag'}
-          subtitle={kcalMode === 'week' ? 'Ø am Tag gegen Budget' : 'gegen Budget'}
+          subtitle={kcalMode === 'week' ? weeksTitle(data.weeks) : 'gegen Budget'}
         >
           <SectionBody>
             <RangeSwitch label="Kalorien pro" options={KCAL_MODES} value={kcalMode} onChange={setKcalMode} />
@@ -158,7 +178,7 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
       <DayPhotoPanel
         data={data}
         selected={selected}
-        pinned={pinned !== null}
+        pinned={held !== null}
         photo={photo}
         dayPhotos={photoDay ? byDay.get(photoDay)! : []}
         kcalMode={kcalMode}
@@ -166,6 +186,14 @@ export function VerlaufView({ data, range }: { data: VerlaufData; range: Verlauf
       />
     </div>
   );
+}
+
+/** The days the weekly bars stand for: the range less what is left before its first whole block. */
+function weeksTitle(weeks: VerlaufData['weeks']): string {
+  const since = weeks[0]
+    ? `${fmt0(weeks.length)} ${weeks.length === 1 ? 'Woche' : 'Wochen'} ab ${fmtDayDot(weeks[0].from)}, `
+    : '';
+  return `${since}Ø am Tag gegen Budget`;
 }
 
 const KCAL_MODES: { value: KcalMode; label: string }[] = [
@@ -327,13 +355,8 @@ function WeightChart({
   const height = chartHeight(width, WEIGHT_H, WEIGHT_MIN_H);
   const axis = dayAxis(from, end, WEIGHT_PAD, width);
   const visibleWeights = weights.filter((w) => w.date >= from && w.date <= today);
-  const visibleTrend = trend.filter((p) => p.date >= from && p.date <= today);
-  // The trend line starts at the range's first day when a value from before carries into it.
-  const before = weightOn(trend, from);
-  const trendLine =
-    before !== undefined && visibleTrend[0]?.date !== from
-      ? [{ date: from, kg: before }, ...visibleTrend]
-      : visibleTrend;
+  // Every day at the value the figures give it; the day before the range leads the line in from the axis.
+  const trendLine = dailyTrend(trend, addDays(from, -1), today);
   const yr = weightRange([
     ...visibleWeights.map((w) => w.kg),
     ...trendLine.map((p) => p.kg),
@@ -639,58 +662,36 @@ function WeightChart({
 }
 
 interface KcalBar {
-  key: string;
   from: ISODate;
   to: ISODate;
-  kcal: number;
-  budget: number | null;
-  /** `none`: no verdict (`kcalVerdict`), an incomplete day or no goal: pale. */
-  verdict: KcalVerdict | 'none';
+  /** Null: nothing logged. */
+  kcal: number | null;
+  budget: number;
+  verdict: KcalBarVerdict;
   label: string;
 }
 
-/** The bars of the kcal chart: Ø per week, or every logged day (an incomplete day pale until it is over). */
+/** The bars of the kcal chart: every day, or blocks of seven days (an incomplete day pale until it is over). */
 function kcalBars(data: VerlaufData, mode: KcalMode): KcalBar[] {
-  if (mode === 'day')
-    return data.days.map((d) => ({
-      key: d.date,
-      from: d.date,
-      to: d.date,
-      kcal: d.kcal,
-      budget: d.budget,
-      verdict: d.verdict ?? 'none',
-      label: fmtWeekdayDot(d.date),
+  if (mode === 'week')
+    return data.weeks.map((w) => ({
+      from: w.from,
+      to: w.to,
+      kcal: w.avgKcal,
+      budget: w.budget,
+      verdict: w.verdict ?? 'none',
+      label: fmtDaySpan(w.from, w.to),
     }));
-  return data.weeks.flatMap((w) =>
-    w.avgKcal === null
-      ? []
-      : [
-          {
-            key: w.weekStart,
-            from: w.weekStart,
-            to: addDays(w.weekStart, 6),
-            kcal: w.avgKcal,
-            budget: w.budget,
-            verdict: w.verdict ?? 'none',
-            label: `Woche ab ${fmtDayDot(w.weekStart)}`,
-          } satisfies KcalBar,
-        ],
-  );
+  const logged = new Map(data.kcal.days.map((d) => [d.date, d]));
+  return data.kcal.budgets.map(({ date, budget }) => ({
+    from: date,
+    to: date,
+    kcal: logged.get(date)?.kcal ?? null,
+    budget,
+    verdict: logged.get(date)?.verdict ?? 'none',
+    label: fmtWeekdayDot(date),
+  }));
 }
-
-const BAR_COLOR = {
-  ok: '--good',
-  over: '--over',
-  under: '--muted-foreground',
-  none: '--bar-neutral',
-} as const;
-const BAR_LABEL = {
-  ok: 'im Ziel',
-  over: 'über dem Ziel',
-  under: 'unter dem Ziel',
-} as const;
-/** A bar without a verdict stands back behind the judged ones. */
-const PALE = 0.6;
 
 function KcalChart({
   data,
@@ -706,19 +707,27 @@ function KcalChart({
 } & ChartHandlers) {
   const id = useId();
   const { from, today, regions } = data;
-  const bars = kcalBars(data, mode);
-  const labelOf = (v: KcalBar['verdict']) =>
-    v !== 'none' ? BAR_LABEL[v] : data.goals.length > 0 ? 'unvollständig' : 'ohne Ziel';
-  const { range, step } = kcalRange(bars.flatMap((b) => [b.kcal, ...(b.budget !== null ? [b.budget] : [])]));
+  const blocks = kcalBars(data, mode);
+  const bars = blocks.flatMap((b) => (b.kcal === null ? [] : [{ ...b, kcal: b.kcal }]));
+  const hasGoal = data.goals.length > 0;
+  const { range, step } = kcalRange([...bars.map((b) => b.kcal), ...blocks.map((b) => b.budget)]);
   const [width, measure] = useChartWidth(CHART_W);
   const height = chartHeight(width, KCAL_H, KCAL_MIN_H);
   const axis = dayAxis(from, addDays(today, AHEAD_DAYS), KCAL_PAD, width);
   const bottom = height - KCAL_PAD.bottom;
   const y = yScale(range, KCAL_PAD.top, bottom);
-  const budgetPoints = bars.flatMap((b) => {
-    const s = b.budget !== null ? daySpan(b.from, b.to, axis) : null;
-    return s ? [[(s.x0 + s.x1) / 2, y(b.budget!)] as const] : [];
+  const budget = blocks.flatMap((b) => {
+    const s = daySpan(b.from, b.to, axis);
+    return s ? [{ ...s, y: y(b.budget) }] : [];
   });
+  const ticks =
+    mode === 'week'
+      ? blockTicks(blocks, axis, KCAL_PAD.left, width).map((b) => ({ key: b.from, x: b.x, label: b.label }))
+      : fitTicks(axisTicks(from, axis.to), axis.x, width).map((t) => ({
+          key: t.date,
+          x: t.x,
+          label: tickLabel(t),
+        }));
   const pointer = useChartPointer(axis, width, today, { onHover, onToggle, onPin });
   return (
     <ChartFrame as="figure" ref={measure}>
@@ -750,16 +759,16 @@ function KcalChart({
             </text>
           </g>
         ))}
-        {fitTicks(axisTicks(from, axis.to), axis.x, width).map((t) => (
+        {ticks.map((t) => (
           <text
-            key={t.date}
+            key={t.key}
             x={t.x}
             y={height - 8}
             textAnchor="middle"
             className="text-micro"
             fill="var(--muted-foreground)"
           >
-            {tickLabel(t)}
+            {t.label}
           </text>
         ))}
         <g clipPath={`url(#${id}-plot)`}>
@@ -782,28 +791,27 @@ function KcalChart({
             const on = selected >= b.from && selected <= b.to;
             return (
               <rect
-                key={b.key}
+                key={b.from}
                 x={s.x0 + gap}
                 y={top}
                 width={Math.max(1, s.x1 - s.x0 - 2 * gap)}
                 height={Math.max(0, bottom - top)}
                 rx={mode === 'week' ? 2 : 1}
-                fill={`var(${BAR_COLOR[b.verdict]})`}
-                opacity={(on ? 1 : 0.85) * (b.verdict === 'none' ? PALE : 1)}
-                data-week={mode === 'week' ? b.key : undefined}
-                data-day={mode === 'day' ? b.key : undefined}
+                fill={`var(${KCAL_COLOR[b.verdict]})`}
+                opacity={(on ? 1 : 0.85) * KCAL_OPACITY[b.verdict]}
+                data-week={mode === 'week' ? b.from : undefined}
+                data-day={mode === 'day' ? b.from : undefined}
                 data-verdict={b.verdict}
               />
             );
           })}
-          {budgetPoints.length > 1 && (
-            <path
-              d={`M${budgetPoints.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join('L')}`}
-              fill="none"
-              stroke="var(--foreground)"
-              strokeWidth={1.5}
-            />
-          )}
+          <path
+            d={stepPath(budget)}
+            fill="none"
+            stroke={`var(${BUDGET_LINE.color})`}
+            strokeWidth={BUDGET_LINE.width}
+            data-testid="budget-line"
+          />
         </g>
         <line
           x1={axis.x(selected)}
@@ -815,24 +823,7 @@ function KcalChart({
           pointerEvents="none"
         />
       </svg>
-      <ChartLegend
-        layout="inline"
-        className="mt-1 px-2"
-        items={
-          [
-            ...(['ok', 'over', 'under', 'none'] as const)
-              .filter((v) => v !== 'none' || bars.some((b) => b.verdict === 'none'))
-              .map((v) => ({
-                key: v,
-                swatch: 'region' as const,
-                color: `var(${BAR_COLOR[v]})`,
-                opacity: v === 'none' ? PALE : 1,
-                label: labelOf(v),
-              })),
-            { key: 'budget', swatch: 'line', color: 'var(--foreground)', label: 'Budget' },
-          ] satisfies LegendEntry[]
-        }
-      />
+      <ChartLegend layout="inline" className="mt-1 px-2" items={[...kcalLegend(hasGoal), BUDGET_LEGEND]} />
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
           <caption>
@@ -840,11 +831,11 @@ function KcalChart({
           </caption>
           <tbody>
             {bars.map((b) => (
-              <tr key={b.key}>
+              <tr key={b.from}>
                 <td>{b.label}</td>
                 <td>{fmt0(b.kcal)} kcal</td>
-                <td>{b.budget !== null ? `Budget ${fmt0(b.budget)} kcal` : NO_VALUE}</td>
-                <td>{labelOf(b.verdict)}</td>
+                <td>Budget {fmt0(b.budget)} kcal</td>
+                <td>{kcalWord(b.verdict, hasGoal)}</td>
               </tr>
             ))}
           </tbody>
@@ -876,8 +867,8 @@ function DayPhotoPanel({
   const t = weightOn(trend, selected);
   const startPoint = weightOn(trend, from) ?? trend.find((p) => p.date >= from)?.kg;
   const since = t !== undefined && startPoint !== undefined ? round(t - startPoint, 2) : null;
-  const week = weeks.find((w) => w.weekStart === startOfWeek(selected));
-  const day = kcalMode === 'day' ? data.days.find((d) => d.date === selected) : undefined;
+  const week = weeks.find((w) => selected >= w.from && selected <= w.to);
+  const day = kcalMode === 'day' ? data.kcal.days.find((d) => d.date === selected) : undefined;
   const kcal =
     kcalMode === 'day'
       ? day && { kcal: day.kcal, budget: day.budget }
@@ -950,14 +941,18 @@ function DayPhotoPanel({
           tone={since !== null && towardsGoal(since, data) ? 'good' : undefined}
         />
         <KeyValueRow
-          label={kcalMode === 'week' ? 'Ø kcal dieser Woche' : 'kcal an diesem Tag'}
+          label={
+            kcalMode === 'day'
+              ? 'kcal an diesem Tag'
+              : week
+                ? `Ø kcal ${fmtDaySpan(week.from, week.to)}`
+                : 'Ø kcal der Woche'
+          }
           value={
             kcal ? (
               <>
                 {fmt0(kcal.kcal)}
-                {kcal.budget !== null && (
-                  <span className="font-normal text-muted-foreground"> / {fmt0(kcal.budget)}</span>
-                )}
+                <span className="font-normal text-muted-foreground"> / {fmt0(kcal.budget)}</span>
               </>
             ) : (
               NO_VALUE

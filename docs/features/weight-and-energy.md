@@ -94,7 +94,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   weigh-ins or a line of its own: `weeklyTrend` ("Trend / Woche" on `/progress` and in the history view, the last 30
   days), `trendChange` (the rate between two photos) and `weightTrend` ("Trend" of the week card and the reports). They
   get all weigh-ins, also those before the period.
-- "Bis zum Ziel" and "30 Tage" on `/progress` take the trend, too.
+- "Bis zum Ziel" and "30 Tage" on `/progress`, the forecast and "Tag abschließen" take the trend, too, and a trend line
+  shows on each day the value the figures have (`dailyTrend`).
 - Too few weigh-ins give `NO_VALUE`: under 4, under 7 days, or none in the period. `weeklyTrend` leaves the first two
   weeks of a trend out (it runs behind the weight there), so it begins after three weeks; a pause of more than 21 days
   begins a new trend.

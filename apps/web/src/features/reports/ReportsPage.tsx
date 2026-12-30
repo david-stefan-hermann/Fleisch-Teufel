@@ -10,7 +10,9 @@ import {
   startOfMonth,
   startOfWeek,
   type DailyRow,
+  type FoodEntry,
   type ISODate,
+  type WeightEntry,
 } from '@ft/shared';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -22,6 +24,7 @@ import { ChartFrame } from '@/components/ChartFrame';
 import { EmptyPlace } from '@/components/EmptyPlace';
 import { Footnote } from '@/components/Footnote';
 import { Chart } from '@/components/Chart';
+import { ChartLegend } from '@/components/ChartLegend';
 import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
 import { mealRecordsFor } from '@/db/diaryMeals';
 import { earliestDate } from '@/db/earliest';
@@ -33,6 +36,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useGoals, useSettings, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { kcalLegend, kcalWord } from '@/lib/kcalChart';
 import { fmt0, fmt2, fmtDate, fmtMonth, NO_VALUE } from '@/lib/format';
 import { buildChart, METRICS, placeholderRows, type Metric } from './chartData';
 import { dailyCsv, shareOrDownloadText, entriesCsv, exerciseCsv, weightsCsv } from './export';
@@ -76,6 +80,8 @@ function period(
 
 const k = (v: number) => `${fmt0(v)} kcal`;
 const Y_FROM_ZERO: [number, null] = [0, null];
+/** Diary data without anything in it, for a single day. */
+const EMPTY_DIARY = { entries: [], diaryMeals: [], exercises: [], weights: [] };
 const xRange = (s: { from: string; to: string }): [string, string] => [s.from, s.to];
 
 export function ReportsPage() {
@@ -112,7 +118,23 @@ export function ReportsPage() {
         .toArray(),
     ]);
     const diaryMeals = await mealRecordsFor(db, p.from, p.to, entries);
-    return { from: p.from, to: p.to, entries, diaryMeals, exercises, weights, notes };
+    // The nearest days with food outside the period lead the lines of the chart in and out.
+    const [before, after] = await Promise.all([
+      db.foodEntries
+        .where('date')
+        .below(p.from)
+        .filter((e) => !e.deleted)
+        .last(),
+      db.foodEntries
+        .where('date')
+        .above(p.to)
+        .filter((e) => !e.deleted)
+        .first(),
+    ]);
+    const entriesOn = async (e: FoodEntry | undefined) =>
+      e ? (await db.foodEntries.where('date').equals(e.date).toArray()).filter((x) => !x.deleted) : [];
+    const outside = { before: await entriesOn(before), after: await entriesOn(after) };
+    return { from: p.from, to: p.to, entries, diaryMeals, exercises, weights, notes, outside };
   }, [db, p.from, p.to]);
   const shown = data ? { from: data.from, to: data.to } : null;
 
@@ -134,6 +156,7 @@ export function ReportsPage() {
   }, [data, goals, today]);
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
+  const edges = useMemo(() => (data ? edgeRows(data, metric) : {}), [data, metric]);
   const stats = rows
     ? periodStats(rows, {
         creditExercise: credit,
@@ -146,12 +169,12 @@ export function ReportsPage() {
 
   const chart = useMemo(() => {
     if (!rows) return null;
-    const built = buildChart(rows, metric, credit, creditSteps, today);
+    const opts = { creditExercise: credit, creditSteps, today };
+    const built = buildChart(rows, metric, opts, edges);
     // Nothing to draw: the unseen chart keeps its height with sample values (`EmptyPlace`).
-    return built.hasData
-      ? built
-      : { ...buildChart(placeholderRows(rows), metric, credit, creditSteps, today), hasData: false };
-  }, [rows, metric, credit, creditSteps, today]);
+    return built.hasData ? built : { ...buildChart(placeholderRows(rows), metric, opts), hasData: false };
+  }, [rows, metric, credit, creditSteps, today, edges]);
+  const hasGoal = (goals ?? []).length > 0;
   // Choices live in the URL; the page keeps its scroll position (no "reload" feeling).
   const set = (patch: Partial<{ range: string; end: string; metric: string }>) =>
     void navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
@@ -264,8 +287,23 @@ export function ReportsPage() {
                   data={chart.data}
                   series={chart.series}
                   title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
-                  yRange={Y_FROM_ZERO}
+                  yRange={chart.kcal?.range ?? Y_FROM_ZERO}
+                  words={
+                    chart.kcal && {
+                      label: 'Urteil',
+                      values: chart.kcal.verdicts.map((v) => v && kcalWord(v, hasGoal)),
+                    }
+                  }
                 />
+                {/* "Budget" stands in the legend of the chart with its value. */}
+                {chart.kcal && (
+                  <ChartLegend
+                    layout="inline"
+                    aria-label="Farben"
+                    className="mt-1 px-2"
+                    items={kcalLegend(hasGoal)}
+                  />
+                )}
               </EmptyPlace>
             </ChartFrame>
           </Section>
@@ -275,6 +313,33 @@ export function ReportsPage() {
       )}
     </Page>
   );
+}
+
+/** The nearest days before and after the period that have a value of the metric (`buildChart`). */
+function edgeRows(
+  data: {
+    from: ISODate;
+    to: ISODate;
+    weights: WeightEntry[];
+    outside: { before: FoodEntry[]; after: FoodEntry[] };
+  },
+  metric: Metric,
+): { before?: DailyRow; after?: DailyRow } {
+  const row = (date: ISODate | undefined, own: { entries?: FoodEntry[]; weights?: WeightEntry[] }) =>
+    date ? dailyRows({ ...EMPTY_DIARY, goals: [], ...own, from: date, to: date })[0] : undefined;
+  if (metric === 'weight') {
+    const { weights } = data;
+    const sorted = [...weights].sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      before: row(sorted.findLast((w) => w.date < data.from)?.date, { weights }),
+      after: row(sorted.find((w) => w.date > data.to)?.date, { weights }),
+    };
+  }
+  const { before, after } = data.outside;
+  return {
+    before: row(before[0]?.date, { entries: before }),
+    after: row(after[0]?.date, { entries: after }),
+  };
 }
 
 function ExportSection({

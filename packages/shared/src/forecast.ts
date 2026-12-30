@@ -1,4 +1,4 @@
-import { diffDays, type ISODate } from './dates.js';
+import { addDays, diffDays, type ISODate } from './dates.js';
 import { KCAL_PER_KG_BODY_WEIGHT } from './tdee.js';
 
 export interface WeightPoint {
@@ -23,11 +23,14 @@ export function fiveWeekForecast(params: {
   return { kg: params.currentWeightKg + deltaKg, deltaKg };
 }
 
+/** Share of a day's deviation the trend takes over. */
+const TREND_ALPHA = 0.1;
+
 /**
  * Exponentially smoothed trend (Hacker's Diet: 10 % of each day's deviation). Gaps between
  * weigh-ins are bridged by applying the smoothing once per elapsed day.
  */
-export function exponentialTrend(points: readonly WeightPoint[], alpha = 0.1): WeightPoint[] {
+export function exponentialTrend(points: readonly WeightPoint[], alpha = TREND_ALPHA): WeightPoint[] {
   const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
   const out: WeightPoint[] = [];
   let trend: number | undefined;
@@ -44,6 +47,46 @@ export function exponentialTrend(points: readonly WeightPoint[], alpha = 0.1): W
     out.push({ date: p.date, kg: trend });
   }
   return out;
+}
+
+/**
+ * The trend of every day in [from, to]: its last value up to that day, as `weightOn` gives it and the figures
+ * show it (the days before the first weigh-in are left out). What a chart draws as the trend line.
+ */
+export function dailyTrend(trend: readonly WeightPoint[], from: ISODate, to: ISODate): WeightPoint[] {
+  const out: WeightPoint[] = [];
+  let k = 0;
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    while (k < trend.length && trend[k]!.date <= date) k++;
+    if (k > 0) out.push({ date, kg: trend[k - 1]!.kg });
+  }
+  return out;
+}
+
+/**
+ * How the trend goes on after its point `last` when every coming day is weighed as `expected` says (its first entry
+ * is the day of the forecast): the same smoothing on the expected weigh-ins, so the forecast begins on the trend
+ * line, moves as fast as the weight and ends at what "Trend" will read then. Days without a weigh-in before the
+ * forecast count with the first coming one, as in `exponentialTrend`. `sd` grows from 0: the level's uncertainty
+ * runs through all days alike (the careful reading), the scatter of single weigh-ins evens out.
+ */
+export function continueTrend(
+  last: WeightPoint,
+  expected: readonly { date: ISODate; kg: number; levelSd: number; obsSd: number }[],
+): { kg: number; sd: number }[] {
+  let { kg, date } = last;
+  let level = 0;
+  let scatter = 0;
+  return expected.map((p, k) => {
+    if (k > 0) {
+      const a = 1 - (1 - TREND_ALPHA) ** diffDays(date, p.date);
+      kg += a * (p.kg - kg);
+      level += a * (p.levelSd - level);
+      scatter = (1 - a) ** 2 * scatter + a ** 2 * (p.obsSd ** 2 - p.levelSd ** 2);
+      date = p.date;
+    }
+    return { kg, sd: Math.sqrt(level ** 2 + scatter) };
+  });
 }
 
 /** Trailing moving average over `windowDays` calendar days (not points). */

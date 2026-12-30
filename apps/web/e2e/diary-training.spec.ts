@@ -1410,7 +1410,7 @@ test('weight chart: forecasts open below it, kept per device; entries show the n
   // The weight chart always; "Prognose" below it opens the second chart.
   await expect(page.getByRole('img', { name: /^Gewicht der letzten 30 Tage/ })).toBeVisible();
   const forecastTable = page.locator('figure.ft-chart table.sr-only', {
-    has: page.locator('th', { hasText: /^Niveau$/ }),
+    has: page.locator('th', { hasText: /^Trend$/ }),
   });
   await expect(forecastTable).toHaveCount(0);
   const toggle = page.getByRole('button', { name: 'Prognose', exact: true });

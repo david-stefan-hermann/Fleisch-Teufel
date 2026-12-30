@@ -3,15 +3,16 @@
  * whose state is the level (body weight without water), the maintenance (kcal a day) and the weekday effect.
  * Logged calories move the level by (net kcal − maintenance) / 7 700; every weigh-in corrects level,
  * maintenance and weekday pattern. A forecast from day d runs the model on without weigh-ins, eating like the
- * 28 days before d, so it uses nothing after d. The band is checked against the person's own weigh-ins
- * (back-test) and widened or narrowed until 8 of 10 land in it.
+ * 28 days before d, so it uses nothing after d. Shown is the trend as it goes on with the expected weigh-ins
+ * (`continueTrend`); its band is checked against the person's own trend (back-test) and widened or narrowed until
+ * the trend came true inside it 8 times of 10.
  *
  * Mode `trend` is the same filter without calories (level plus a slope that drifts): the comparison line
  * "Ohne Kalorien".
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
 import { creditedTrainingKcal, type Credit } from './diary.js';
-import type { WeightPoint } from './forecast.js';
+import { continueTrend, exponentialTrend, type WeightPoint } from './forecast.js';
 import { N } from './nutrients.js';
 import { get } from './nutrition.js';
 import { isCompleteDay, type DailyRow } from './reports.js';
@@ -45,8 +46,6 @@ export interface ForecastPoint {
   date: ISODate;
   /** Expected weigh-in: level plus the weekday effect. */
   kg: number;
-  /** `kg` lightly smoothed (¼ day before, ½ the day, ¼ day after): what the chart draws. */
-  show: number;
   level: number;
   /** Uncertainty of the level (kg, one standard deviation). */
   levelSd: number;
@@ -57,13 +56,13 @@ export interface ForecastPoint {
 }
 
 export interface Calibration {
-  /** Multiplier of `obsSd` for the 80 % band (1.28 for a well calibrated model). */
+  /** Multiplier of the trend's `sd` (`continueTrend`) for its 80 % band (1.28 for a well calibrated model). */
   factor: number;
-  /** Weigh-ins checked. */
+  /** Pairs of a forecast and a later day with a weigh-in checked. */
   checks: number;
-  /** Share of checked weigh-ins inside ±1.28 · obsSd (before calibration). */
+  /** Share of the checked trend values inside ±1.28 · sd (before calibration). */
   coverModel: number;
-  /** Share inside ±factor · obsSd per distance; index 1 to `CHECK_DAYS`, null without checks. */
+  /** Share inside ±factor · sd per distance; index 1 to `CHECK_DAYS`, null without checks. */
   coverByDays: (number | null)[];
 }
 
@@ -453,7 +452,6 @@ export function buildWeightModel(params: {
       pts.push({
         date: addDays(dates[i]!, k),
         kg: x[0]! + x[2]!,
-        show: 0,
         level: x[0]!,
         levelSd: Math.sqrt(P[0]!),
         obsSd: obsSdOf(P, gVar),
@@ -461,26 +459,35 @@ export function buildWeightModel(params: {
       }),
     );
     if (!made) return null;
-    pts.forEach((p, k) => {
-      const prev = pts[k - 1]?.kg ?? p.kg;
-      const next = pts[k + 1]?.kg ?? p.kg;
-      p.show = 0.25 * prev + 0.5 * p.kg + 0.25 * next;
-    });
     return pts;
   }
 
-  // Back-test: every weigh-in 1 to CHECK_DAYS days after each day of the last FIT_DAYS, against that day's forecast.
+  /**
+   * Back-test of what the chart draws: on every day with a weigh-in 1 to `CHECK_DAYS` after each day of the last
+   * `FIT_DAYS`, the trend as it came against the trend that day's forecast went on with (`continueTrend`).
+   */
   function backTest(): Calibration {
     const zs: number[] = [];
     const zByDays: number[][] = Array.from({ length: CHECK_DAYS + 1 }, () => []);
-    for (let i = Math.max(firstForecast, n - 1 - FIT_DAYS); i < n - 1; i++)
-      project(i, Math.min(CHECK_DAYS, n - 1 - i), (h, x, P, gVar) => {
-        const y = kg[i + h];
-        if (h === 0 || y == null || crossesPhase(dates[i]!, dates[i + h]!)) return;
-        const z = Math.abs(y - x[0]!) / obsSdOf(P, gVar);
+    // The last point of the trend up to each day.
+    const trend: WeightPoint[] = new Array(n);
+    const points = exponentialTrend(
+      dates.flatMap((date, i) => (kg[i] == null ? [] : [{ date, kg: kg[i]! }])),
+    );
+    for (let i = 0, k = 0; i < n; i++) {
+      if (points[k + 1]?.date === dates[i]) k++;
+      trend[i] = points[k]!;
+    }
+    for (let i = Math.max(firstForecast, n - 1 - FIT_DAYS); i < n - 1; i++) {
+      const made = forecastAt(i, Math.min(CHECK_DAYS, n - 1 - i));
+      if (!made) continue;
+      continueTrend(trend[i]!, made).forEach((p, h) => {
+        if (h === 0 || kg[i + h] == null || crossesPhase(dates[i]!, dates[i + h]!)) return;
+        const z = Math.abs(trend[i + h]!.kg - p.kg) / p.sd;
         zs.push(z);
         zByDays[h]!.push(z);
       });
+    }
     const sorted = [...zs].sort((a, b) => a - b);
     const factor = zs.length >= MIN_CHECKS ? sorted[Math.floor(0.8 * (sorted.length - 1))]! : BAND_Z;
     return {

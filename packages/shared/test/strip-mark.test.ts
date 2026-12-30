@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../src/dates.js';
 import { uniformWeek } from '../src/goals.js';
 import { daySums, stripMarkOf, summarizeDay } from '../src/diary.js';
 import { kcalVerdict, overLevel } from '../src/dayVerdict.js';
@@ -232,7 +233,20 @@ describe('one verdict everywhere', () => {
                 };
                 const stats = periodStats(rows, opts);
                 const history = dailyKcal(rows, opts)[0]!;
-                const [week] = weeklyKcal(rows, opts);
+                // The block of seven days that ends with this one.
+                const [week] = weeklyKcal(
+                  dailyRows({
+                    from: addDays(DATE, -6),
+                    to: DATE,
+                    entries,
+                    diaryMeals: [],
+                    exercises,
+                    weights: [],
+                    goals,
+                    notes,
+                  }),
+                  opts,
+                );
                 expect(history.verdict).toBe(mark.verdict);
                 expect(dayRowVerdict(rows[0]!, opts)).toBe(mark.verdict);
                 expect(week!.verdict).toBe(mark.verdict);

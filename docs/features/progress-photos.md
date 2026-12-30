@@ -76,12 +76,15 @@ The photos of the same day stand under the pose; choosing another one replaces t
   with its word.
 - Search params: `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and
   Galerie), `pose`, `a`/`b`, `foto` (big view, pushed: back or Esc closes).
-- Data in one hook (`useVerlaufData`, `useDailyRows`). `useDailyRows` never returns days of another range
-  (`useLiveQuery` keeps the old result while a new range loads; that once crashed the kcal chart).
+- Data in one hook (`useVerlaufData`, `useDailyRows`). The data carries its `range`: until the next range is
+  read, everything stays as the last one (`useDiaryDays`), then changes at once. A held day stays held in every range
+  it lies in. `useDailyRows` never returns days of another range.
 - **Verlauf**: the weight chart as an own SVG (pure model `verlaufChart.ts`: `dayAxis`, `thinThumbs` 50 px,
   `axisTicks`) with the photo bar, trend, weigh-ins, creatine areas and today's forecast of the weight model; below
   it the kcal per week (`weeklyKcal`) or per day (switch "Woche" / "Tag", `ft.verlauf.kcal`, `dailyKcal`) on the same
-  x axis, coloured by the rule of [`charts-and-nutrients.md`](charts-and-nutrients.md) (green, red, grey under the
+  x axis. A week is seven days counted back from the last one, named by its span ("24. bis 30.12."), never a calendar
+  week; days left at the start of the range are in no bar, and the title names the day the first week begins. The
+  bars are coloured by the rule of [`charts-and-nutrients.md`](charts-and-nutrients.md) (green, red, grey under the
   target, pale without a verdict). The mouse chooses the day, a click holds it ("festgehalten"), pressing and moving
   drags the held day (`useChartPointer`, pointer capture after 4 px), arrow keys move it. The right panel shows the
   photo of the day or the last one before (the chosen pose stays).

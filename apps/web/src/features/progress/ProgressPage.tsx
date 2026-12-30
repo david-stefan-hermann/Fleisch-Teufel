@@ -47,6 +47,7 @@ import { writeWeight } from '@/db/weights';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
+import { useDiaryDays, useKcalOf } from '@/hooks/diaryDays';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { LIMITS, rangeError } from '@/lib/limits';
@@ -120,19 +121,40 @@ export function ProgressPage() {
   // A period without a weigh-in: the unseen chart keeps its height with the newest one (`EmptyPlace`).
   const drawn = useMemo(() => (visible.length > 0 ? visible : (weights ?? []).slice(-1)), [visible, weights]);
   const { data, series, yRange, regions } = useMemo(() => {
-    const xs = drawn.map((w) => xOf(w.date));
+    // Just outside the period: the line comes in from the weigh-in before it and holds its value up to today.
+    const before = (weights ?? []).findLast((w) => w.date < from);
+    const last = drawn.at(-1);
+    const week = (weights ?? []).filter((w) => w.date > addDays(today, -7));
+    const held =
+      last && last.date < today && week.length > 0
+        ? week.reduce((sum, w) => sum + w.kg, 0) / week.length
+        : null;
+    const framed = <T,>(head: T, days: T[], tail: T) => [head, ...days, tail];
+    const xs = framed(
+      before ? xOf(before.date) : xOf(from) - 1,
+      drawn.map((w) => xOf(w.date)),
+      xOf(today) + 1,
+    );
     const avgByDate = new Map(avg.map((p) => [p.date, p.kg]));
     const s: ChartSeries[] = [
       { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
       { label: '7-Tage-Mittel', color: '--primary', kind: 'line', width: 2.5, format: kg },
     ];
     const d: (number | null)[][] = [
-      drawn.map((w) => w.kg),
-      drawn.map((w) => round(avgByDate.get(w.date) ?? w.kg, 2)),
+      framed(
+        null,
+        drawn.map((w) => w.kg),
+        null,
+      ),
+      framed(
+        before ? (avgByDate.get(before.date) ?? before.kg) : null,
+        drawn.map((w) => round(avgByDate.get(w.date) ?? w.kg, 2)),
+        held,
+      ),
     ];
     if (target !== null) {
       s.push({ label: 'Ziel', color: '--good', kind: 'line', dash: [6, 6], width: 1.5, format: kg });
-      d.push(drawn.map(() => target));
+      d.push(xs.map(() => target));
     }
     // All values equal (one weigh-in): uPlot would span 50 to 150 kg; ±2 kg around the value instead.
     const values = d.flat().filter((v): v is number => v !== null);
@@ -154,13 +176,23 @@ export function ProgressPage() {
         swatch: 'region',
         format: () => 'nicht gewertet',
       });
-      d.push(drawn.map((w) => (isBlocked(phases ?? [], w.date) ? 1 : null)));
+      d.push(
+        framed(
+          null,
+          drawn.map((w) => (isBlocked(phases ?? [], w.date) ? 1 : null)),
+          null,
+        ),
+      );
     }
     return { data: [xs, ...d] as [number[], ...(number | null)[][]], series: s, yRange, regions };
-  }, [drawn, avg, target, phases, from, today]);
+  }, [weights, drawn, avg, target, phases, from, today]);
+  // The days of the kcal strip: those of the forecast chart, which begins with the model.
+  const modelFrom = weightModel?.models?.kcal.dates[0];
+  const strip = useDiaryDays(modelFrom && (modelFrom > from ? modelFrom : from), today);
+  const stripKcal = useKcalOf(strip?.rows, today);
   const forecastModel = useMemo(
     () =>
-      forecastsOn && weightModel
+      forecastsOn && weightModel && stripKcal
         ? forecastChartModel({
             models: weightModel.models,
             days: weightModel.days,
@@ -168,9 +200,11 @@ export function ProgressPage() {
             today,
             aheadDays: aheadDaysFor(range.days ?? Infinity),
             phases: phases ?? [],
+            trend: trends,
+            kcal: stripKcal,
           })
         : null,
-    [forecastsOn, weightModel, from, today, range.days, phases],
+    [forecastsOn, weightModel, stripKcal, trends, from, today, range.days, phases],
   );
   // The day whose forecast the chart shows, for the period it was chosen in (else today).
   const [chosen, setChosen] = useState<{ range: string; date: string } | null>(null);
@@ -292,10 +326,14 @@ export function ProgressPage() {
                       model={forecastModel}
                       selected={selectedIndex}
                       onSelect={(i) => setChosen({ range: range.id, date: forecastModel.dates[i]! })}
-                      title={`Niveau des Gewichts und Prognose eines Tages`}
+                      title="Trend des Gewichts und Prognose eines Tages"
+                      hasGoal={(goals ?? []).length > 0}
                     />
                   ) : (
-                    weightModel && <EmptyState compact title="Zu wenig Daten für eine Prognose" />
+                    weightModel &&
+                    (!weightModel.models || stripKcal) && (
+                      <EmptyState compact title="Zu wenig Daten für eine Prognose" />
+                    )
                   )}
                 </CollapsibleContent>
               </Collapsible>
