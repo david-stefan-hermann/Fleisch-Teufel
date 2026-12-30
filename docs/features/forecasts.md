@@ -57,15 +57,16 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
 
 - Axis from the first day of the period with data to today plus `aheadDaysFor` (7 T: 7, else 14).
 - Trend line ([`weight-and-energy.md`](weight-and-energy.md#how-the-weight-moved-shared-weighttrendts)), weigh-ins, and
-  the chosen day's forecast on from that line up to the right edge in its band (`CurvePoint`). The same curve is today's
+  the chosen day's forecast on from that line up to the right edge in its band (`CurvePoint`), dashed and blue
+  ([`charts-and-nutrients.md`](charts-and-nutrients.md#charts)). The same curve is today's
   forecast in the history view.
 - A past day is shown as it was known then: the strong line stops at its last weigh-in and holds up to the day, the
   forecast begins there; pale behind it how the trend went on (`DayView.before`, `after`).
 - The target weight is a dashed line where the scale reaches it; the scale never grows for it.
 - Below it a kcal strip in the look of [`charts-and-nutrients.md`](charts-and-nutrients.md#charts) (eaten against the
-  budget), with the learned maintenance and the assumed eating ("Gegessen, Ø 28 Tage"). The budget holds the credited
-  training, so both lines hold its average over 28 days, too: "Bedarf am Tag mit Training" (without credited training only
-  "Bedarf am Tag"), the words of the card. Its number stands only there.
+  budget), with the learned maintenance (solid) and the assumed eating ("Gegessen, Ø 28 Tage", dashed), both in
+  the forecast's blue. The budget holds the credited training, so both lines hold its average over 28 days, too: "Bedarf
+  am Tag mit Training" (without credited training only "Bedarf am Tag"), the words of the card. Its number stands only there.
 - In figures only "Prognose", "Spanne" and "Zielgewicht" (`ChartLegend layout="rows"`). Everything about how good the
   forecast is stands behind the row "Genauigkeit", closed at first: "Trend lag in der Spanne" ("7 von 10 Fällen"), the
   number of checked cases, how much the check widened or narrowed the band, the hits per distance as bars, the assumed

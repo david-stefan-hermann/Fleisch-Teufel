@@ -79,6 +79,10 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - A weight chart has the weigh-ins as points and the trend as its one line in ink (`TREND_COLOR`, `lib/weightChart.ts`: red
   means over the target), on `/progress`, in the reports and in the history view alike; its
   scale runs around the values (at least 2 kg to both sides of a single one), only bars and grams begin at 0.
+- What the weight model reckons is blue (`FORECAST_COLOR`, `lib/weightChart.ts`), never the colour of a verdict or a
+  macro: the forecast dashed (`FORECAST_DASH`) in its band (`FORECAST_BAND_ALPHA`, also in the legend), the learned need
+  solid, the eating it assumes dashed. `apps/web/test/contrast.test.ts` holds it apart from every colour beside it, also
+  for red and green blind eyes.
 - An own SVG line is drawn with `curvePath`: smooth, but never beyond two neighbouring values.
 - A period without values keeps the height of its chart (`EmptyPlace`), on `/progress` and in the reports alike.
 - Grey regions behind the series (creatine phases): `Chart regions` ([`creatine.md`](creatine.md)).

@@ -82,7 +82,7 @@ import {
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { AssistantTab } from '@/components/AssistantTab';
 import { BrandHeader } from '@/components/BrandHeader';
-import { TREND_COLOR } from '@/lib/weightChart';
+import { FORECAST_BAND_ALPHA, FORECAST_COLOR, TREND_COLOR } from '@/lib/weightChart';
 import { Chart, xOf, type ChartSeries } from '@/components/Chart';
 import { ChartFrame } from '@/components/ChartFrame';
 import { EmptyPlace } from '@/components/EmptyPlace';
@@ -1973,8 +1973,14 @@ export function DesignPage() {
             items={[
               { key: 'w', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
               { key: 't', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
-              { key: 'p', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' },
-              { key: 'b', swatch: 'band', color: 'var(--forecast)', opacity: 0.3, label: 'Spanne' },
+              { key: 'p', swatch: 'dash', color: `var(${FORECAST_COLOR})`, label: 'Prognose' },
+              {
+                key: 'b',
+                swatch: 'band',
+                color: `var(${FORECAST_COLOR})`,
+                opacity: FORECAST_BAND_ALPHA,
+                label: 'Spanne',
+              },
               {
                 key: 'r',
                 swatch: 'region',
@@ -2027,8 +2033,8 @@ export function DesignPage() {
               {
                 key: 'p',
                 swatch: 'band',
-                color: 'var(--forecast)',
-                opacity: 0.3,
+                color: `var(${FORECAST_COLOR})`,
+                opacity: FORECAST_BAND_ALPHA,
                 label: 'Spanne',
                 value: '80,9 bis 81,7 kg',
               },
