@@ -15,6 +15,7 @@
  */
 import {
   computeItem,
+  EXERCISE_TYPE_MAP,
   get,
   groupTrainingEntries,
   isAutoTrainingKcal,
@@ -143,7 +144,7 @@ export const trainingClipboard = (clip: AnyClipboard | null | undefined): Traini
 
 // ---------------------------------------------------------------- pasting on the lists under "Mehr"
 // One function per list decides what it takes (type safety): a training never reaches Meals or own
-// foods, food never Trainings, a single ingredient never becomes a meal.
+// foods, food never Trainings, a single ingredient never becomes a meal, a saved training never a sport.
 
 /** What Mehr → Meals pastes as a new meal: a copied group or diary meal (the rule of "Als Meal speichern"). */
 export function mealSource(clip: AnyClipboard | null | undefined): Clipboard | null {
@@ -175,6 +176,29 @@ export async function ownFoodSourceGone(db: UserDb, foodId: string): Promise<boo
   if (foodId.startsWith('bls:') || foodId.startsWith('off:')) return false;
   const food = await db.customFoods.get(foodId);
   return !food || food.deleted;
+}
+
+/** What a new own sport starts with. */
+export interface SportPaste {
+  name: string;
+  met: number;
+}
+
+/**
+ * What Mehr → Eigene Sportarten pastes as a new own sport: one copied sport or activity (never a saved
+ * training or its package, never steps). An own sport gives its name and MET value of now, null once it is
+ * gone (as `ownFoodSourceGone`); a built-in one the MET value of the copied intensity.
+ */
+export async function sportPaste(
+  db: UserDb,
+  clip: AnyClipboard | null | undefined,
+): Promise<SportPaste | null> {
+  const parts = trainingClipboard(clip)?.parts ?? [];
+  const [part] = parts;
+  if (!part || parts.length > 1 || part.group || part.templateId || isStepsEntry(part)) return null;
+  if (EXERCISE_TYPE_MAP.has(part.typeKey)) return { name: part.name, met: part.met };
+  const own = await db.exerciseTypes.get(part.typeKey);
+  return own && !own.deleted ? { name: own.name, met: own.met } : null;
 }
 
 /** What a meal pasted from the clipboard starts with: name, ingredients, the first photo (shared). */

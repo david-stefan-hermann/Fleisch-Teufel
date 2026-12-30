@@ -119,8 +119,8 @@ const OWN_BOOST = 55;
 /** Products used before (food cache) a little above new ones. */
 const CACHED_BOOST = 15;
 /**
- * A pinned match (plan D12, "Typed text"): above an unused own food (55) and an exact database name, a
- * little below a food logged before (60 and more); only matches get it, like `usageBoost`.
+ * The points of a pinned match. They only decide where a pinned food stands that matches through a typo while
+ * others match properly: every other pinned match leads the list whatever its points (`pinnedMatchesFirst`).
  */
 export const PIN_BOOST = 45;
 
@@ -132,7 +132,24 @@ export function pinBoost(pins: ReadonlySet<string> | undefined, kind: 'food' | '
 /** One row of the search: a food or a saved meal. */
 export type SearchRow =
   | { kind: 'food'; id: string; food: Food; score: number; fuzzy?: boolean }
-  | { kind: 'meal'; id: string; meal: Meal; score: number };
+  | { kind: 'meal'; id: string; meal: Meal; score: number; fuzzy?: boolean };
+
+/**
+ * The matches of a typed text in their order: the pinned ones first (as in the training search), each part by
+ * score. A pinned one found only through a typo leads only while nothing (`all`) matches properly.
+ */
+function pinnedMatchesFirst(
+  rows: readonly SearchRow[],
+  pins: ReadonlySet<string> | undefined,
+  all: readonly SearchRow[] = rows,
+): SearchRow[] {
+  const onlyTypos = all.every((r) => r.fuzzy);
+  const leads = (r: SearchRow) =>
+    (onlyTypos || !r.fuzzy) &&
+    !!pins?.has(pinKey({ kind: r.kind, ref: r.kind === 'meal' ? r.meal.id : r.id }));
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  return [...sorted.filter(leads), ...sorted.filter((r) => !leads(r))];
+}
 
 export interface LocalSearchResult {
   rows: SearchRow[];
@@ -180,8 +197,8 @@ function ownIndexes(foods: Food[], meals: Meal[]) {
 /**
  * Local search: BLS + own foods + cached products (+ saved meals with `meals`), ranked together.
  * Own foods, meals and cached products get a boost, and with `usage` everything logged before ranks
- * first; with `pins` (the pins as the list was shown) a pinned match gets `PIN_BOOST`. Only matches are
- * boosted (`search` skips non-matching items), so usage and pins never bring in unrelated foods.
+ * first; with `pins` (the pins as the list was shown) the pinned matches stand above all others. Only matches
+ * count (`search` skips non-matching items), so usage and pins never bring in unrelated foods.
  */
 export async function searchLocal(
   db: UserDb,
@@ -206,9 +223,10 @@ export async function searchLocal(
   const { pins } = opts;
   const used = (f: Food) => usageBoost(usage, f.id) + pinBoost(pins, 'food', f.id);
   const boost = (f: Food) => (f.source === 'custom' ? OWN_BOOST : CACHED_BOOST) + used(f);
+  // All matches, cut to `limit` at the end: a pinned one counts however few points it has.
   const foodHits = [
-    ...search(own.foods, query, limit, boost),
-    ...(bls ? search(bls.index, query, limit, used) : []),
+    ...search(own.foods, query, Infinity, boost),
+    ...(bls ? search(bls.index, query, Infinity, used) : []),
   ];
   const seen = new Set<string>();
   const rows: SearchRow[] = foodHits
@@ -218,14 +236,13 @@ export async function searchLocal(
       id: h.item.id,
       food: h.item,
       score: h.score,
-      ...(h.fuzzy ? { fuzzy: true } : {}),
+      fuzzy: h.fuzzy,
     }));
-  for (const h of search(own.meals, query, limit, (m) => OWN_BOOST + pinBoost(pins, 'meal', m.meal.id))) {
-    rows.push({ kind: 'meal', id: h.item.id, meal: h.item.meal, score: h.score });
+  for (const h of search(own.meals, query, Infinity, (m) => OWN_BOOST + pinBoost(pins, 'meal', m.meal.id))) {
+    rows.push({ kind: 'meal', id: h.item.id, meal: h.item.meal, score: h.score, fuzzy: h.fuzzy });
   }
-  rows.sort((a, b) => b.score - a.score);
   const indexes = [own.foods, own.meals, ...(bls ? [bls.index] : [])];
-  return { rows: rows.slice(0, limit), suggestion: suggestQuery(indexes, query) };
+  return { rows: pinnedMatchesFirst(rows, pins).slice(0, limit), suggestion: suggestQuery(indexes, query) };
 }
 
 /**
@@ -246,7 +263,7 @@ export function mergeOnline(
    * answer arrives must not jump away under the finger. Only what follows is mixed by rank.
    */
   keptRows = 0,
-  /** The pins as the list was shown (`pinKey`s): a pinned product gets `PIN_BOOST`, as in `searchLocal`. */
+  /** The pins as the list was shown (`pinKey`s): a pinned product leads what follows the `keptRows`. */
   pins?: ReadonlySet<string>,
 ): SearchRow[] {
   const ids = new Set(rows.map((r) => r.id));
@@ -262,10 +279,14 @@ export function mergeOnline(
   );
   const matched = new Set(ranked.map((h) => h.item.id));
   const keep = Math.max(0, Math.min(rows.length, keptRows));
-  const merged: SearchRow[] = [
-    ...rows.slice(keep),
-    ...ranked.map((h) => ({ kind: 'food' as const, id: h.item.id, food: h.item, score: h.score })),
-  ].sort((a, b) => b.score - a.score);
+  const found = ranked.map((h) => ({
+    kind: 'food' as const,
+    id: h.item.id,
+    food: h.item,
+    score: h.score,
+    fuzzy: h.fuzzy,
+  }));
+  const merged = pinnedMatchesFirst([...rows.slice(keep), ...found], pins, [...rows, ...found]);
   const rest = fresh
     .filter((f) => !matched.has(f.id))
     .map((f) => ({ kind: 'food' as const, id: f.id, food: f, score: 0 }));

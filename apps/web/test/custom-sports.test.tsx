@@ -2,7 +2,13 @@ import { metFor, trainingKcal, uuidv7, type ExerciseTemplate, type ISODate } fro
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLIPBOARD_KEY, type TrainingClipboard } from '@/db/clipboard';
+import {
+  CLIPBOARD_KEY,
+  copySavedTrainingToClipboard,
+  copySportToClipboard,
+  sportPaste,
+  type TrainingClipboard,
+} from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { logTrainings, saveTraining } from '@/db/entries';
 import { setPinned } from '@/db/pins';
@@ -150,6 +156,74 @@ describe('the list /custom-sports', () => {
     await waitFor(() => expect(rows()).toEqual(['Paddeln']));
     expect(toasts.success).toEqual(['„Paddeln“ gespeichert']);
     expect(screen.queryByText('Noch keine eigenen Sportarten')).toBeNull();
+  });
+});
+
+describe('"Einfügen" in the head of /custom-sports', () => {
+  const at = { minutes: 30, intensity: 'vigorous' as const };
+  const LABEL = 'Aktionen für Eigene Sportarten';
+  const noPaste = async () => {
+    render(<CustomSportsPage />);
+    await screen.findByText('boxen');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByRole('button', { name: LABEL })).toBeNull();
+    cleanup();
+  };
+  beforeEach(() => sport('boxen'));
+
+  it('opens the dialog of a new sport with the copied one, stored only by "Speichern"', async () => {
+    const id = await sport('Paddeln', 6.5);
+    render(<CustomSportsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '„Paddeln“ kopieren' }));
+    await screen.findByRole('button', { name: LABEL });
+    expect((await headItems()).map((i) => i.text)).toEqual(['„Paddeln“ als neue Sportart einfügen']);
+    fireEvent.click(await headItem('„Paddeln“ als neue Sportart einfügen'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByLabelText<HTMLInputElement>('Name').value).toBe('Paddeln');
+    expect(dialog.getByLabelText<HTMLInputElement>('MET-Wert').value).toBe('6,5');
+    expect(save().disabled).toBe(false);
+    expect(await db.exerciseTypes.count()).toBe(2);
+    type('Name', 'Paddeln schnell');
+    fireEvent.click(save());
+    await waitFor(() => expect(rows()).toEqual(['boxen', 'Paddeln', 'Paddeln schnell']));
+    expect(await typeOf(id)).toMatchObject({ name: 'Paddeln', met: 6.5 });
+    // "Neue Sportart" afterwards starts empty.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Neue Sportart' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('');
+    expect(screen.getByLabelText<HTMLInputElement>('MET-Wert').value).toBe('6');
+  });
+
+  it('takes an own sport as it is now, a built-in one with the MET value of the copied intensity', async () => {
+    const id = await sport('Paddeln');
+    const own = await copySportToClipboard(
+      db,
+      { ...at, typeKey: id, name: 'Paddeln', type: { met: { moderate: 6 } } },
+      75,
+    );
+    await patchRecord(db, 'exerciseTypes', id, { name: 'SUP', met: 7 });
+    expect(await sportPaste(db, own)).toEqual({ name: 'SUP', met: 7 });
+    const type = { met: { moderate: 9.8, vigorous: 11.5 } };
+    const builtIn = await copySportToClipboard(
+      db,
+      { ...at, typeKey: 'running', name: 'Laufen / Joggen', type },
+      75,
+    );
+    expect(await sportPaste(db, builtIn)).toEqual({ name: 'Laufen / Joggen', met: 11.5 });
+  });
+
+  it('is absent without a copy, for a deleted sport and for a saved training of one activity', async () => {
+    await noPaste();
+    const id = await sport('Paddeln');
+    const activity1 = { ...at, typeKey: id, name: 'Paddeln', type: { met: { moderate: 6 } } };
+    await copySportToClipboard(db, activity1, 75);
+    await deleteRecord(db, 'exerciseTypes', id);
+    await noPaste();
+    const templateId = await saveTraining(db, { name: 'Lauf', items: [activity('running', 'Laufen')] });
+    const saved = (await db.exerciseTemplates.get(templateId))!;
+    await copySavedTrainingToClipboard(db, saved, () => ({ met: { moderate: 9.8 } }), 75);
+    await noPaste();
   });
 });
 

@@ -6,6 +6,7 @@ import {
   copyFoodToClipboard,
   copySavedMealToClipboard,
   copySavedTrainingToClipboard,
+  copySportToClipboard,
   readClipboard,
 } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
@@ -14,6 +15,7 @@ import { foodDrafts } from '@/db/foodDraft';
 import { readMealDraft } from '@/db/mealDraft';
 import { readTrainingDraft } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
+import { CustomSportsPage } from '@/features/exercise/CustomSportsPage';
 import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { TrainingsPage } from '@/features/exercise/TrainingsPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
@@ -27,8 +29,8 @@ import { renameTo, shownName } from './rename';
 
 /**
  * Twins (plan `2026-12-koepfe-ein-menue.md`, H1
- * "Paste"): the paste of the three lists under "Mehr" (Meals, Eigene Lebensmittel, Trainings) is one piece
- * (`ListPasteMenu`). Each list shows a ⋯ in its page head only while the clipboard holds what that list
+ * "Paste"): the paste of the lists under "Mehr" (Meals, Eigene Lebensmittel, Trainings, Eigene
+ * Sportarten) is one piece (`ListPasteMenu`). Each list shows a ⋯ in its page head only while the clipboard holds what that list
  * takes (a meal never a training, a training never food, a single ingredient never a meal), with the one
  * item „„<Name>“ als neues … einfügen“ (`IconPaste`). The item opens the list's "new" editor prefilled with the copy under the
  * same name; nothing is stored until "Speichern" (which is ready at once), and leaving the untouched copy
@@ -36,6 +38,8 @@ import { renameTo, shownName } from './rename';
  *
  * Left different, with the reason: the own food's paste goes through `/custom-food/new?copy=<id>` (the way of
  * "Werte korrigieren"), which starts the draft and goes on to it; the other two start theirs on the list.
+ * A sport has no editor page: its paste opens the dialog of its list (`custom-sports.test.tsx`), and a copied
+ * sport is taken by Trainings too, as any single training.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -178,7 +182,7 @@ async function pasteOf(kind: Kind, expected = false) {
   return { view, button, head: { items, alone } };
 }
 
-describe('the paste of the three lists under "Mehr"', () => {
+describe('the paste of the lists under "Mehr"', () => {
   it('nothing copied: no list shows it', async () => {
     for (const kind of KINDS) {
       const { view, button } = await pasteOf(kind);
@@ -208,6 +212,43 @@ describe('the paste of the three lists under "Mehr"', () => {
       });
     },
   );
+
+  it('a copied sport shows it on Eigene Sportarten and Trainings, nothing else shows it on the sports', async () => {
+    const id = uuidv7();
+    await saveRecord(sessionDb, 'exerciseTypes', { id, name: 'Paddeln', met: 6 });
+    const itemOfSports = async () => {
+      const view = render(<CustomSportsPage />);
+      await screen.findByText('Paddeln', {}, LIVE);
+      await new Promise((r) => setTimeout(r, 100));
+      const header = view.container.querySelector('header')!;
+      const label = 'Aktionen für Eigene Sportarten';
+      const items = within(header).queryByRole('button', { name: label })
+        ? anatomy(await openMenu(header, label))
+        : null;
+      view.unmount();
+      return items;
+    };
+    for (const kind of KINDS) {
+      await copy[kind]();
+      expect(await itemOfSports(), kind).toBeNull();
+    }
+    await copySportToClipboard(
+      sessionDb,
+      { typeKey: id, name: 'Paddeln', type: { met: { moderate: 6 } }, minutes: 30, intensity: 'moderate' },
+      80,
+    );
+    const item = (text: string) => [
+      { kind: 'menuitem', text, icon: lucideOf(<IconPaste />), red: false, disabled: false },
+    ];
+    expect(await itemOfSports()).toEqual(item('„Paddeln“ als neue Sportart einfügen'));
+    for (const kind of KINDS) {
+      const { view, head } = await pasteOf(kind, kind === 'training');
+      expect(head?.items, kind).toEqual(
+        kind === 'training' ? item('„Paddeln“ als neues Training einfügen') : undefined,
+      );
+      view.unmount();
+    }
+  });
 
   it('a copied own food deleted before pasting: no paste (as a copy whose source is gone), back with it', async () => {
     await copy.food();
