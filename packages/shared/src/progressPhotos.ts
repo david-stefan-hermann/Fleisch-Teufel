@@ -98,17 +98,33 @@ export function photoDays(photos: readonly ProgressPhoto[]): PhotoDay[] {
 export type PoseFilter = string;
 export const ALL_POSES = 'all';
 
-/**
- * The photos of a comparison or time lapse, old to new: with `all` the first photo of each day,
- * else every photo of the pose.
- */
-export function photoSeries(photos: readonly ProgressPhoto[], pose: PoseFilter): ProgressPhoto[] {
+/** Every live photo of the pose (`all`: of any), old to new: the photos of the comparison and the gallery. */
+export function posePhotos(photos: readonly ProgressPhoto[], pose: PoseFilter): ProgressPhoto[] {
   const sorted = sortPhotos(photos);
-  if (pose === ALL_POSES) {
-    const seen = new Set<ISODate>();
-    return sorted.filter((p) => (seen.has(p.date) ? false : (seen.add(p.date), true)));
-  }
-  return sorted.filter((p) => p.pose != null && samePose(p.pose, pose));
+  return pose === ALL_POSES ? sorted : sorted.filter((p) => p.pose != null && samePose(p.pose, pose));
+}
+
+/** The photos of the time lapse, old to new: with `all` the first photo of each day, else every photo of the pose. */
+export function photoSeries(photos: readonly ProgressPhoto[], pose: PoseFilter): ProgressPhoto[] {
+  const list = posePhotos(photos, pose);
+  if (pose !== ALL_POSES) return list;
+  const seen = new Set<ISODate>();
+  return list.filter((p) => (seen.has(p.date) ? false : (seen.add(p.date), true)));
+}
+
+/**
+ * The photo a comparison shows when it comes to a day: the day's first photo in the pose of the photo it is
+ * compared with (`other`), else the day's first; null for a day without photos. It depends on nothing else, so
+ * dragging, clicking and the arrow keys end on the same photo.
+ */
+export function comparePhotoOn(
+  photos: readonly ProgressPhoto[],
+  date: ISODate,
+  other: Pick<ProgressPhoto, 'pose'>,
+): ProgressPhoto | null {
+  const day = photos.filter((p) => p.date === date);
+  const pose = other.pose;
+  return (pose ? day.find((p) => p.pose && samePose(p.pose, pose)) : undefined) ?? day[0] ?? null;
 }
 
 /** The photo of the series nearest to `date` in days (on a tie the earlier one); null for an empty series. */

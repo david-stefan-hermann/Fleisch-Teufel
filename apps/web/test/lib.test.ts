@@ -29,7 +29,7 @@ import {
 } from '@/lib/logFlow';
 import { UserDb } from '@/db/dexie';
 import { logItems } from '@/db/entries';
-import { resetDiaryScroll, showInDiary } from '@/features/diary/diaryScroll';
+import { setDiaryFocus, showInDiary } from '@/features/diary/diaryScroll';
 import { shareDayFileName } from '@/features/diary/share/shareDay';
 import {
   manifestFor,
@@ -342,7 +342,7 @@ describe('logging flow: back to the diary', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    resetDiaryScroll();
+    setDiaryFocus(null);
   });
 
   it('goes back to the diary the flow started on and drops the forms from the history', async () => {
@@ -457,9 +457,7 @@ describe('logging flow: one new meal', () => {
   });
 });
 
-describe('diary position and new rows', () => {
-  beforeEach(() => resetDiaryScroll());
-
+describe('new rows in the diary', () => {
   it('scrolls a row into the space between header and tab bar only when it is outside', () => {
     document.body.innerHTML =
       '<header></header><ul><li data-row="a"></li><li data-row="group:g" data-rows="b c"></li></ul>' +
@@ -591,42 +589,39 @@ describe('report chart: calories split by macros', () => {
     row('2026-10-07', {}, false),
   ];
 
-  it('stacks protein, carbs and fat up to the eaten kcal; legend only "Gegessen" and the target', () => {
-    const { data, series, hasData } = buildChart(rows, 'kcal');
+  it('draws a day in the colour of its verdict from 0; legend only "Gegessen" and "Budget"', () => {
+    const day = (date: string, kcal: number, over = {}) => ({ ...row(date, { ENERCC: kcal }), ...over });
+    // The budget is 1 800: 95 to 105 % are 1 710 to 1 890.
+    const { data, series, hasData, kcal } = buildChart(
+      [
+        day('2026-10-05', 1800),
+        day('2026-10-06', 1900),
+        day('2026-10-07', 1700),
+        day('2026-10-08', 620, { mealsLogged: 1 }),
+        row('2026-10-09', {}, false),
+      ],
+      'kcal',
+    );
     expect(hasData).toBe(true);
-    expect(series.filter((s) => s.legend !== false).map((s) => s.label)).toEqual([
-      'Gegessen',
-      'Ziel inkl. Training',
-    ]);
-    const [, total, pc, p, neutral, eaten, target] = data;
-    // 35 g protein = 140 kcal, 60 g carbs = 240, 25 g fat = 225 → shares of 605 kcal of the macros.
-    expect(total![0]).toBe(620);
-    expect(p![0]).toBeCloseTo((620 * 140) / 605, 6);
-    expect(pc![0]).toBeCloseTo((620 * 380) / 605, 6);
-    // The segments add up to the eaten kcal: protein + carbs + fat = top of the stack.
-    const fatPart = total![0]! - pc![0]!;
-    expect(p![0]! + (pc![0]! - p![0]!) + fatPart).toBeCloseTo(620, 6);
-    expect(neutral![0]).toBeNull();
-    expect(eaten![0]).toBe(620);
-    expect(target).toEqual([1800, 1800, 1800]);
+    expect(series.filter((s) => s.legend !== false).map((s) => s.label)).toEqual(['Gegessen', 'Budget']);
+    const [, ok, over, under, none, eaten, budget] = data;
+    expect(ok).toEqual([1800, null, null, null, null]);
+    expect(over).toEqual([null, 1900, null, null, null]);
+    expect(under).toEqual([null, null, 1700, null, null]);
+    expect(none).toEqual([null, null, null, 620, null]);
+    expect(eaten).toEqual([1800, 1900, 1700, 620, null]);
+    // Every day has its budget, also one without entries.
+    expect(budget).toEqual([1800, 1800, 1800, 1800, 1800]);
+    expect(kcal).toEqual({ range: [0, 2000], verdicts: ['ok', 'over', 'under', 'none', null] });
   });
 
-  it('draws a day without macros as one neutral bar and leaves days without entries empty', () => {
-    const [, total, pc, p, neutral, eaten] = buildChart(rows, 'kcal').data;
-    expect([total![1], pc![1], p![1]]).toEqual([null, null, null]);
-    expect(neutral![1]).toBe(300);
-    expect(eaten![1]).toBe(300);
-    expect([total![2], pc![2], p![2], neutral![2], eaten![2]]).toEqual([null, null, null, null, null]);
-  });
-
-  it('draws an incomplete day (one meal only) as one neutral bar too', () => {
-    const half = { ...rows[0]!, mealsLogged: 1 };
-    const [, total, , , neutral, eaten] = buildChart([half], 'kcal').data;
-    expect(total![0]).toBeNull();
-    expect(neutral![0]).toBe(620);
-    expect(eaten![0]).toBe(620);
-    // Closed by hand: complete, stacked as usual.
-    expect(buildChart([{ ...half, completed: true }], 'kcal').data[1]![0]).toBe(620);
+  it('leads a line in from the day before the period and out to the one after it, bars not', () => {
+    const edges = { before: row('2026-10-01', { PROT625: 40 }), after: row('2026-10-20', { PROT625: 50 }) };
+    const macros = buildChart(rows, 'macros', {}, edges).data;
+    expect(macros[0]).toHaveLength(rows.length + 2);
+    expect(macros[1]).toEqual([40, 35, 0, null, 50]);
+    expect(buildChart(rows, 'fiber', {}, edges).data[0]).toHaveLength(rows.length);
+    expect(buildChart(rows, 'macros').data[0]).toHaveLength(rows.length);
   });
 
   it('keeps the series objects stable across periods (the chart only swaps data)', () => {

@@ -92,6 +92,10 @@ export function fmtWeekdayShort(d: ISODate): string {
 /** "06.12." (photo tiles and lists). */
 export const fmtDayDot = (d: ISODate) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
+/** The days of a block: "24. bis 30.12.", over the end of a month "28.11. bis 04.12.". */
+export const fmtDaySpan = (from: ISODate, to: ISODate) =>
+  `${from.slice(0, 7) === to.slice(0, 7) ? `${from.slice(8, 10)}.` : fmtDayDot(from)} bis ${fmtDayDot(to)}`;
+
 /** "06.12.", a day of another year than `today` as "06.12.2025". */
 export const fmtDayDotYear = (d: ISODate, today: ISODate) =>
   d.slice(0, 4) === today.slice(0, 4) ? fmtDayDot(d) : fmtDate(d);

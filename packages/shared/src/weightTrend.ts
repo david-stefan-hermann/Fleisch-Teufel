@@ -1,10 +1,10 @@
 /**
  * How the weight moved, always read off the trend (`exponentialTrend`), never off single weigh-ins: the kg per
- * week of the progress page, the history view and the photo comparison, and "Trend" of the week card and the
+ * week of the progress page, the history view and the photo comparison, and "Veränderung" of the week card and the
  * reports. The water of creatine phases is taken out. Too few weigh-ins give null, not a chance value.
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
-import { exponentialTrend, type WeightPoint } from './forecast.js';
+import { exponentialTrend, trendOn, type WeightPoint } from './forecast.js';
 import { round } from './nutrition.js';
 import type { WaterPhase } from './schemas.js';
 import { isBlocked, phaseJump, phaseSettle, phaseSpan, sortPhases } from './waterPhases.js';
@@ -18,7 +18,7 @@ const TREND_SETTLE_DAYS = 14;
 const TREND_GAP_DAYS = 21;
 /** A phase without enough weigh-ins after it is given up this long after its span. */
 const PHASE_WAIT_DAYS = 28;
-/** The days "Trend / Woche" looks back. */
+/** The days "Pro Woche" looks back. */
 export const WEEKLY_TREND_DAYS = 30;
 
 /**
@@ -76,10 +76,11 @@ function changeOf(trend: readonly WeightPoint[], from: ISODate): TrendChange | n
   // A period without a weigh-in of its own says nothing.
   if (!end || end.date < from) return null;
   if (trend.length < TREND_MIN_WEIGH_INS || diffDays(trend[0]!.date, end.date) < TREND_MIN_DAYS) return null;
-  const start = trend.findLast((p) => p.date <= from) ?? trend[0]!;
-  const days = diffDays(start.date, end.date);
+  // From the value the trend line has on the first day, as every chart and "Veränderung" of the history view.
+  const start = trend[0]!.date > from ? trend[0]!.date : from;
+  const days = diffDays(start, end.date);
   if (days === 0) return null;
-  const kg = end.kg - start.kg;
+  const kg = end.kg - trendOn(trend, start)!;
   // `|| 0`: never -0.
   return {
     kg: round(kg, 2) || 0,
@@ -101,7 +102,7 @@ export function trendChange(params: {
 }
 
 /**
- * "Trend / Woche": kg per week over the last `WEEKLY_TREND_DAYS`. The first two weeks of a trend do not count, it
+ * "Pro Woche": kg per week over the last `WEEKLY_TREND_DAYS`. The first two weeks of a trend do not count, it
  * still runs behind the weight there; null until there is a week after them.
  */
 export function weeklyTrend(

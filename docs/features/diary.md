@@ -277,7 +277,7 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 - "Heute" in both heads goes to today and is pale while today is on the screen (on the months its row, under "Jahre"
   its month). It leaves neither the page nor changes the shown day.
 - History: a day replaces the calendar, so back leads to the day shown before; the shown day only closes it. Escape
-  and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts`).
+  and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts` on the app's scroll memory, [`navigation.md`](navigation.md)).
 - Data: `readDaySums` gives sums per day (`daySums`, with the meals and the closed mark that tell a complete day),
   `stripMarkOf` the mark, for strip and calendar alike.
   `useMonthMarks` runs one live query per month, only for months near the view, and keeps the sums in memory while
@@ -293,7 +293,7 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
   "Snacks" are two; `dailyRows` takes `diaryMeals`, read them with `mealRecordsFor`). The running day counts only
   once closed (pass `today`). `dailyRows` takes `notes` for the closed flag.
 - Report averages count complete days (fallback: logged days, `PeriodStats.basis`), "im Ziel" only complete ones; the kcal chart
-  draws incomplete days grey; the daily CSV has a column "Vollständig".
+  draws incomplete days pale; the daily CSV has a column "Vollständig".
 - The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
   time and ends with the column "Uhrzeit"; existing columns keep their place.
 - "Tag abschließen" (`CompleteDayPage`) names the standard meals the day lacks in one row with the text link

@@ -4,12 +4,15 @@ import {
   dailyRows,
   DEFAULT_MEAL_NAMES,
   endOfMonth,
+  exponentialTrend,
+  isBlocked,
   mealsOfEntries,
   periodStats,
   SETTINGS_ID,
   startOfMonth,
   startOfWeek,
   type DailyRow,
+  type FoodEntry,
   type ISODate,
 } from '@ft/shared';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -22,6 +25,7 @@ import { ChartFrame } from '@/components/ChartFrame';
 import { EmptyPlace } from '@/components/EmptyPlace';
 import { Footnote } from '@/components/Footnote';
 import { Chart } from '@/components/Chart';
+import { ChartLegend } from '@/components/ChartLegend';
 import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
 import { mealRecordsFor } from '@/db/diaryMeals';
 import { earliestDate } from '@/db/earliest';
@@ -33,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useGoals, useSettings, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
+import { kcalLegend, kcalWord } from '@/lib/kcalChart';
 import { fmt0, fmt2, fmtDate, fmtMonth, NO_VALUE } from '@/lib/format';
 import { buildChart, METRICS, placeholderRows, type Metric } from './chartData';
 import { dailyCsv, shareOrDownloadText, entriesCsv, exerciseCsv, weightsCsv } from './export';
@@ -76,6 +81,8 @@ function period(
 
 const k = (v: number) => `${fmt0(v)} kcal`;
 const Y_FROM_ZERO: [number, null] = [0, null];
+/** Diary data without anything in it, for a single day. */
+const EMPTY_DIARY = { entries: [], diaryMeals: [], exercises: [], weights: [] };
 const xRange = (s: { from: string; to: string }): [string, string] => [s.from, s.to];
 
 export function ReportsPage() {
@@ -112,7 +119,23 @@ export function ReportsPage() {
         .toArray(),
     ]);
     const diaryMeals = await mealRecordsFor(db, p.from, p.to, entries);
-    return { from: p.from, to: p.to, entries, diaryMeals, exercises, weights, notes };
+    // The nearest days with food outside the period lead the lines of the chart in and out.
+    const [before, after] = await Promise.all([
+      db.foodEntries
+        .where('date')
+        .below(p.from)
+        .filter((e) => !e.deleted)
+        .last(),
+      db.foodEntries
+        .where('date')
+        .above(p.to)
+        .filter((e) => !e.deleted)
+        .first(),
+    ]);
+    const entriesOn = async (e: FoodEntry | undefined) =>
+      e ? (await db.foodEntries.where('date').equals(e.date).toArray()).filter((x) => !x.deleted) : [];
+    const outside = { before: await entriesOn(before), after: await entriesOn(after) };
+    return { from: p.from, to: p.to, entries, diaryMeals, exercises, weights, notes, outside };
   }, [db, p.from, p.to]);
   const shown = data ? { from: data.from, to: data.to } : null;
 
@@ -134,6 +157,8 @@ export function ReportsPage() {
   }, [data, goals, today]);
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
+  const edges = useMemo(() => (data ? edgeRows(data.outside) : {}), [data]);
+  const trend = useMemo(() => exponentialTrend(data?.weights ?? []), [data]);
   const stats = rows
     ? periodStats(rows, {
         creditExercise: credit,
@@ -144,14 +169,19 @@ export function ReportsPage() {
       })
     : null;
 
+  const phaseLeftOut = !!rows?.some((r) => isBlocked(settings?.waterPhases ?? [], r.date));
+
   const chart = useMemo(() => {
     if (!rows) return null;
-    const built = buildChart(rows, metric, credit, creditSteps, today);
+    const opts = { creditExercise: credit, creditSteps, today };
+    const built = buildChart(rows, metric, opts, { ...edges, trend });
     // Nothing to draw: the unseen chart keeps its height with sample values (`EmptyPlace`).
-    return built.hasData
-      ? built
-      : { ...buildChart(placeholderRows(rows), metric, credit, creditSteps, today), hasData: false };
-  }, [rows, metric, credit, creditSteps, today]);
+    if (built.hasData) return built;
+    const sample = placeholderRows(rows);
+    const level = sample.slice(0, 1).map((r) => ({ date: r.date, kg: r.weightKg! }));
+    return { ...buildChart(sample, metric, opts, { trend: level }), hasData: false };
+  }, [rows, metric, credit, creditSteps, today, edges, trend]);
+  const hasGoal = (goals ?? []).length > 0;
   // Choices live in the URL; the page keeps its scroll position (no "reload" feeling).
   const set = (patch: Partial<{ range: string; end: string; metric: string }>) =>
     void navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
@@ -190,14 +220,17 @@ export function ReportsPage() {
                   sub={`${stats.daysOnTarget} im Ziel (±5 %)`}
                 />
                 <Stat
-                  label="Trend"
+                  label="Veränderung"
                   value={
                     stats.weightTrendKg === null
                       ? NO_VALUE
                       : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
                   }
                   unit={stats.weightTrendKg === null ? undefined : 'kg'}
-                  sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
+                  sub={[
+                    stats.weightEnd !== null ? `zuletzt ${fmt2(stats.weightEnd)} kg` : 'nicht gewogen',
+                    phaseLeftOut && 'ohne Kreatin',
+                  ]}
                 />
                 <Stat
                   label="Training"
@@ -264,8 +297,24 @@ export function ReportsPage() {
                   data={chart.data}
                   series={chart.series}
                   title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
-                  yRange={Y_FROM_ZERO}
+                  // Bars and grams from 0, the weight around its values as on "Fortschritt".
+                  yRange={metric === 'weight' ? undefined : (chart.kcal?.range ?? Y_FROM_ZERO)}
+                  words={
+                    chart.kcal && {
+                      label: 'Urteil',
+                      values: chart.kcal.verdicts.map((v) => v && kcalWord(v, hasGoal)),
+                    }
+                  }
                 />
+                {/* "Budget" stands in the legend of the chart with its value. */}
+                {chart.kcal && (
+                  <ChartLegend
+                    layout="inline"
+                    aria-label="Farben"
+                    className="mt-1 px-2"
+                    items={kcalLegend(hasGoal)}
+                  />
+                )}
               </EmptyPlace>
             </ChartFrame>
           </Section>
@@ -275,6 +324,18 @@ export function ReportsPage() {
       )}
     </Page>
   );
+}
+
+/** The nearest days with food before and after the period, which lead the lines in and out (`buildChart`). */
+function edgeRows({ before, after }: { before: FoodEntry[]; after: FoodEntry[] }): {
+  before?: DailyRow;
+  after?: DailyRow;
+} {
+  const row = (entries: FoodEntry[]) => {
+    const date = entries[0]?.date;
+    return date ? dailyRows({ ...EMPTY_DIARY, goals: [], entries, from: date, to: date })[0] : undefined;
+  };
+  return { before: row(before), after: row(after) };
 }
 
 function ExportSection({

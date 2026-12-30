@@ -7,10 +7,12 @@
  * The plot is built once per series structure, height and theme; new data (another period) goes
  * in with `setData`, so switching periods does not flash a fresh chart.
  *
- * Stacked bars: uPlot does not stack, so the caller passes cumulative series, highest first, all
- * drawn from 0 (the lower ones cover the higher ones). Inner segments set `gapAbove` for the 2 px
- * surface gap and square tops; segment series usually set `legend: false`, and a `kind: 'legend'`
- * series carries the real value into the legend.
+ * The edges: only a chart with bars has half a day of air at both ends, every other one runs from axis to edge.
+ * Data outside `xRange` leads a line in from the value before the period (and out to the one after it): it is
+ * drawn up to the edge, but it is no day of the chart (cursor, legend and table never get to it).
+ *
+ * Bars in several colours are one series per colour with `legend: false`; a `kind: 'legend'` series carries the
+ * value of all of them into the legend.
  *
  * Regions (days a creatine phase leaves out) are grey areas behind the series, without text; a
  * `kind: 'legend'` series with `swatch: 'region'` names them in the legend with a filled marker.
@@ -32,12 +34,11 @@ export interface ChartSeries {
   label: string;
   /** CSS custom property name, e.g. `--protein`. */
   color: string;
-  /** 'legend': no mark, only a legend entry and value (e.g. the total of stacked bars). */
+  /** 'legend': no mark, only a legend entry and value (e.g. of bars in several colours). */
   kind?: 'line' | 'bars' | 'points' | 'step' | 'legend';
-  /** false: no legend row, no screen reader column, no cursor point (stack segments). */
+  /** false: no legend row, no screen reader column, no cursor point (one colour of the bars). */
   legend?: false;
-  /** Bars only: inner stack segment with a square top and a 2 px surface gap above it. */
-  gapAbove?: boolean;
+  opacity?: number;
   dash?: number[];
   width?: number;
   /** Value formatter for legend/tooltip. */
@@ -57,6 +58,8 @@ interface ChartProps {
   yRange?: [number | null, number | null];
   /** Fixed x-range [from, to] as ISO dates (keeps the period visible with few points). */
   xRange?: [string, string];
+  /** A word per day of `data` for the screen reader table ("im Ziel"): what a colour says. */
+  words?: { label: string; values: readonly (string | null)[] };
   /** Grey areas behind the series, x in the units of the data; each covers its days whole. */
   regions?: { from: number; to: number }[];
 }
@@ -91,7 +94,7 @@ const dateLong = new Intl.DateTimeFormat('de-DE', {
   year: 'numeric',
 });
 
-export function Chart({ data, series, height = 220, title, yRange, xRange, regions }: ChartProps) {
+export function Chart({ data, series, height = 220, title, yRange, xRange, words, regions }: ChartProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   // Colors are read from CSS variables: rebuild when the app theme changes.
@@ -110,7 +113,6 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
   });
   // Rebuild only when the series change in shape or style, not for new values or ranges.
   const structure = JSON.stringify(series.map(({ format: _format, ...rest }) => rest));
-  const hasYRange = yRange !== undefined;
 
   useEffect(() => {
     const el = wrap.current;
@@ -128,6 +130,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
           label: cfg.label,
           show: !hiddenNow.current.has(cfg.label),
           stroke: color,
+          alpha: cfg.opacity ?? 1,
           width: cfg.width ?? 2,
           dash: cfg.dash,
           spanGaps: cfg.kind !== 'bars',
@@ -150,7 +153,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
             width: 0,
             paths: uPlot.paths.bars!({
               size: [BAR_FACTOR, BAR_MAX],
-              radius: cfg.gapAbove ? 0 : 0.25,
+              radius: 0.25,
               gap: 2,
             }),
             points: { show: false },
@@ -175,7 +178,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
         move: (u, left, top) => {
           const xs = u.data[0] as number[];
           if (left < 0 || xs.length === 0) return [left, top];
-          const x = xs[u.posToIdx(left)];
+          const x = xs[inside(latest.current, u.posToIdx(left))];
           return [x === undefined ? left : u.valToPos(x, 'x'), top];
         },
         // Filled in the series color with a ring of the card: a hollow point punched a hole into the line.
@@ -192,11 +195,10 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
       // The legend is a `ChartLegend` under the plot (14 px, 44 px buttons to switch a series).
       legend: { show: false },
       hooks: {
-        setCursor: [(u) => setCursorIdx(u.cursor.idx ?? null)],
+        setCursor: [(u) => setCursorIdx(cursorDay(u, latest.current))],
         ready: [
           (u) => {
-            // Stack segments have no legend entry and no cursor point; the legend-only total marks the
-            // top of the stack instead.
+            // Bars without a legend entry have no cursor point; the legend-only series marks their top instead.
             const pts = u.root.querySelectorAll<HTMLElement>('.u-cursor-pt');
             cfgs.forEach((cfg, i) => {
               if (cfg.legend === false && pts.length === cfgs.length) pts[i]!.style.display = 'none';
@@ -204,25 +206,25 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
           },
         ],
         drawClear: [(u) => drawRegions(u, latest.current.regions, cssVar(CHART_REGION.color, el))],
-        drawSeries: [(u, si) => cfgs[si - 1]?.gapAbove && drawGapAbove(u, si, surface)],
       },
       scales: {
         x: {
           time: true,
           range: (_u, min, max): [number, number] => {
-            const r = latest.current.xRange;
-            return r ? [xOf(r[0]) - 43_200, xOf(r[1]) + 43_200] : [min, max];
+            return xEdges(latest.current) ?? [min, max];
           },
         },
         swatch: { range: [0, 1] },
-        y: hasYRange
-          ? {
-              range: (_u, min, max): [number, number] => {
-                const r = latest.current.yRange;
-                return [r?.[0] ?? min, r?.[1] ?? max];
-              },
-            }
-          : {},
+        y: {
+          range: (u, dataMin, dataMax): [number | null, number | null] => {
+            const [min, max] = withEdges(u, dataMin, dataMax);
+            const r = latest.current.yRange;
+            if (r) return [r[0] ?? min, r[1] ?? max];
+            if (min === null || max === null) return [null, null];
+            // All values equal (one weigh-in): uPlot would span 50 to 150 kg.
+            return max - min < 0.001 ? [min - 2, max + 2] : uPlot.rangeNum(min, max, 0.1, true);
+          },
+        },
       },
       axes: [
         {
@@ -254,7 +256,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
       plot.current?.destroy();
       plot.current = null;
     };
-  }, [structure, height, dark, hasYRange]);
+  }, [structure, height, dark]);
 
   // New regions only repaint.
   const regionKey = JSON.stringify(regions ?? []);
@@ -268,12 +270,14 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
     if (!u || u.data === data) return;
     u.setData(data);
     // A day chosen by finger or mouse keeps its values; without one the legend shows the newest day.
-    setCursorIdx(u.cursor.idx ?? null);
+    setCursorIdx(cursorDay(u, latest.current));
   }, [data]);
 
   const xs = data[0] as number[];
   const tableSeries = series.map((s, si) => ({ s, si })).filter(({ s }) => s.legend !== false);
-  const idx = cursorIdx !== null && cursorIdx < xs.length ? cursorIdx : lastIndex(data);
+  const [firstDay, lastDay] = days({ data, series, xRange });
+  const idx = cursorIdx !== null && cursorIdx <= lastDay ? cursorIdx : lastIndex(data, firstDay, lastDay);
+  const shownDays = lastDay - firstDay + 1;
   const toggle = (si: number, label: string) => {
     const next = new Set(hidden);
     if (next.has(label)) next.delete(label);
@@ -308,18 +312,19 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
       {/* sr-only alone still lets the wide table stretch the page sideways on a small screen. */}
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
-          <caption>{tableCaption(title, xs.length)}</caption>
+          <caption>{tableCaption(title, shownDays)}</caption>
           <thead>
             <tr>
               <th>Datum</th>
               {tableSeries.map(({ s }) => (
                 <th key={s.label}>{s.label}</th>
               ))}
+              {words && <th>{words.label}</th>}
             </tr>
           </thead>
           <tbody>
-            {xs.slice(-TABLE_DAYS).map((x, i0) => {
-              const i = xs.length - Math.min(TABLE_DAYS, xs.length) + i0;
+            {xs.slice(Math.max(firstDay, lastDay + 1 - TABLE_DAYS), lastDay + 1).map((x, i0) => {
+              const i = Math.max(firstDay, lastDay + 1 - TABLE_DAYS) + i0;
               return (
                 <tr key={x}>
                   <td>{dateLong.format(new Date(x * 1000))}</td>
@@ -327,6 +332,7 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, regio
                     const v = (data[si + 1] as (number | null)[])[i];
                     return <td key={s.label}>{v == null ? NO_VALUE : (s.format?.(v) ?? Math.round(v))}</td>;
                   })}
+                  {words && <td>{words.values[i] ?? NO_VALUE}</td>}
                 </tr>
               );
             })}
@@ -348,8 +354,59 @@ export function tableCaption(title: string, days: number): string {
 /** Half a day in x units (seconds): one day's step reaches from half a day before to half a day after. */
 const HALF_DAY = 43_200;
 
+type Drawn = Pick<ChartProps, 'data' | 'series' | 'xRange'>;
+
+/** The x range: the days of `xRange` from edge to edge, with bars (or a single day) half a day more at both ends. */
+function xEdges({ series, xRange }: Drawn): [number, number] | null {
+  if (!xRange) return null;
+  const air = xRange[0] === xRange[1] || series.some((s) => s.kind === 'bars') ? HALF_DAY : 0;
+  return [xOf(xRange[0]) - air, xOf(xRange[1]) + air];
+}
+
+/** First and last index of `data` inside the x range; what lies outside only leads lines in and out. */
+function days(drawn: Drawn): [number, number] {
+  const xs = drawn.data[0] as number[];
+  const edges = xEdges(drawn);
+  const all: [number, number] = [0, xs.length - 1];
+  if (!edges) return all;
+  const first = xs.findIndex((x) => x >= edges[0]);
+  const last = xs.findLastIndex((x) => x <= edges[1]);
+  // Nothing inside: a period without values, whose chart is not seen (`EmptyPlace`).
+  return first < 0 || last < first ? all : [first, last];
+}
+
+const inside = (drawn: Drawn, idx: number): number => {
+  const [first, last] = days(drawn);
+  return Math.min(last, Math.max(first, idx));
+};
+
+function cursorDay(u: uPlot, drawn: Drawn): number | null {
+  return u.cursor.idx == null ? null : inside(drawn, u.cursor.idx);
+}
+
+/** The y extent of the days inside, and of the lines where they cross the edges. */
+function withEdges(u: uPlot, min: number | null, max: number | null): [number | null, number | null] {
+  const xs = u.data[0] as number[];
+  const { min: x0, max: x1 } = u.scales.x!;
+  if (min == null || max == null || x0 == null || x1 == null) return [min, max];
+  let [lo, hi] = [min, max];
+  u.series.forEach((s, si) => {
+    if (si === 0 || !s.show || s.scale !== 'y' || !s.spanGaps) return;
+    const ys = u.data[si] as (number | null)[];
+    for (const edge of [x0, x1]) {
+      const b = ys.findIndex((y, i) => y != null && xs[i]! >= edge);
+      const a = ys.findLastIndex((y, i) => y != null && xs[i]! <= edge);
+      if (a < 0 || b < 0 || a === b) continue;
+      const y = ys[a]! + ((ys[b]! - ys[a]!) * (edge - xs[a]!)) / (xs[b]! - xs[a]!);
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+  });
+  return [lo, hi];
+}
+
 /**
- * Step line of a daily value (the target in the report): every day gets its own segment centred on its
+ * Step line of a daily value (the budget in the report): every day gets its own segment centred on its
  * bar, from the middle between it and the day before to the middle to the next day, so the last day
  * has one too. Days without a value leave a gap.
  */
@@ -378,29 +435,6 @@ const centeredSteps: Series.PathBuilder = (u, si, i0, i1) => {
 
 const BAR_FACTOR = 0.6;
 const BAR_MAX = 24;
-/** Height of the surface gap between stacked bar segments (CSS px). */
-const STACK_GAP = 2;
-
-/** Paints the surface gap on top of every bar of a stack segment (after the segment is drawn). */
-function drawGapAbove(u: uPlot, si: number, surface: string) {
-  const xs = u.data[0] as number[];
-  const ys = u.data[si] as (number | null)[];
-  const ratio = window.devicePixelRatio || 1;
-  const step =
-    xs.length > 1 ? Math.abs(u.valToPos(xs[1]!, 'x', true) - u.valToPos(xs[0]!, 'x', true)) : u.bbox.width;
-  // A touch wider than the bar: the overhang lands on the card and is invisible.
-  const w = Math.min(BAR_MAX * ratio, step * BAR_FACTOR) + 2 * ratio;
-  const ctx = u.ctx;
-  ctx.save();
-  ctx.fillStyle = surface;
-  ys.forEach((v, i) => {
-    if (v == null || v <= 0) return;
-    const x = u.valToPos(xs[i]!, 'x', true);
-    const y = u.valToPos(v, 'y', true);
-    ctx.fillRect(x - w / 2, y - (STACK_GAP * ratio) / 2, w, STACK_GAP * ratio);
-  });
-  ctx.restore();
-}
 
 /** The grey areas behind the series, each from half a day before its first to half a day after its last day. */
 function drawRegions(u: uPlot, regions: { from: number; to: number }[] | undefined, color: string) {
@@ -421,13 +455,12 @@ function drawRegions(u: uPlot, regions: { from: number; to: number }[] | undefin
   ctx.restore();
 }
 
-/** Index of the newest x that has at least one non-null value. */
-function lastIndex(data: AlignedData): number {
-  const n = (data[0] as number[]).length;
-  for (let i = n - 1; i >= 0; i--) {
+/** Index of the newest day between `first` and `last` that has at least one non-null value. */
+function lastIndex(data: AlignedData, first: number, last: number): number {
+  for (let i = last; i >= first; i--) {
     if (data.slice(1).some((s) => (s as (number | null)[])[i] != null)) return i;
   }
-  return Math.max(0, n - 1);
+  return Math.max(0, last);
 }
 
 /** Movement in px before a touch counts as scrubbing (sideways) or scrolling (up or down). */

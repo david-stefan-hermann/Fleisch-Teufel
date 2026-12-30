@@ -234,3 +234,58 @@ test('history view: switching the range with a creatine phase in it never breaks
   }
   await expect(page.getByTestId('gallery-tile').first()).toBeVisible();
 });
+
+test('history view: another range keeps the page and a held day, the weeks are whole ones', async ({
+  page,
+}) => {
+  await register(page);
+  await seedHistory(page, { days: 170, photos: [], images: [] });
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await page.goto('/progress/verlauf?range=3m');
+  const chart = page.getByTestId('verlauf-weight');
+  await expect(chart).toBeVisible({ timeout: 15_000 });
+  const when = page.getByTestId('verlauf-panel-when');
+  const held = page.getByText('festgehalten');
+  const click = async (x: number) => {
+    const box = (await chart.boundingBox())!;
+    await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.6);
+  };
+  // A day about ten days ago lies in every range.
+  await click(0.78);
+  await expect(held).toBeVisible();
+  const day = await when.textContent();
+  // Whether the chart was ever gone, looked at on every change of the page.
+  await page.evaluate(() => {
+    const w = window as unknown as { gone: number };
+    w.gone = 0;
+    new MutationObserver(() => {
+      if (!document.querySelector('[data-testid="verlauf-weight"]')) w.gone++;
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const weeks = page.getByTestId('verlauf-kcal').locator('[data-week]');
+  for (const [range, title] of [
+    ['1 M', 'letzter Monat'],
+    ['6 M', 'letzte 6 Monate'],
+    ['Alles', 'gesamt'],
+    ['3 M', 'letzte 3 Monate'],
+  ] as const) {
+    await page.getByRole('radio', { name: range, exact: true }).click();
+    await expect(page.getByText(`${title}, 14 Tage voraus`)).toBeVisible();
+    await expect(held).toBeVisible();
+    await expect(when).toHaveText(day!);
+    // Every bar stands for seven days: all of one width.
+    const widths = await weeks.evaluateAll((all) => all.map((b) => Number(b.getAttribute('width'))));
+    expect(widths.length).toBeGreaterThan(2);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.5);
+  }
+  expect(await page.evaluate(() => (window as unknown as { gone: number }).gone)).toBe(0);
+  await expect(page.getByTestId('verlauf-panel')).toContainText(/Ø kcal \d+\.(\d+\.)? bis \d+\.\d+\./);
+
+  // A held day outside the new range is let go.
+  await click(0.78);
+  await click(0.1);
+  await expect(held).toBeVisible();
+  await page.getByRole('radio', { name: '1 M', exact: true }).click();
+  await expect(page.getByText('letzter Monat, 14 Tage voraus')).toBeVisible();
+  await expect(held).toHaveCount(0);
+});

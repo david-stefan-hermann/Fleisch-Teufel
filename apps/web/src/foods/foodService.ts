@@ -425,11 +425,15 @@ export async function lookupBarcode(db: UserDb, raw: string): Promise<BarcodeRes
       : ean.length === 13 && ean.startsWith('0')
         ? [ean, ean.slice(1)]
         : [ean];
-  const custom = await db.customFoods
-    .where('barcode')
-    .anyOf(variants)
-    .filter((f) => !f.deleted)
-    .first();
+  // Of several with the code the one created last: a food restored from the trash never takes the scan from the
+  // one that was made in its place (ids are ordered by time).
+  const [custom] = (
+    await db.customFoods
+      .where('barcode')
+      .anyOf(variants)
+      .filter((f) => !f.deleted)
+      .toArray()
+  ).sort((a, b) => (a.id < b.id ? 1 : -1));
   if (custom) return { status: 'found', food: customToFood(custom) };
   for (const v of variants) {
     const cached = await db.foodCache.get(foodIds.off(v));

@@ -1,19 +1,21 @@
 import {
   ALL_POSES,
+  comparePhotoOn,
+  dailyTrend,
   dateRange,
   diffDays,
   isBlocked,
   nearestInSeries,
   periodStats,
-  photoSeries,
+  posePhotos,
   round,
   trendChange,
-  weightOn,
+  trendOn,
   type ISODate,
   type ProgressPhoto,
 } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
-import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { ChartFrame } from '@/components/ChartFrame';
 import { ChartLegend } from '@/components/ChartLegend';
 import { Field } from '@/components/Field';
@@ -22,6 +24,8 @@ import { PhotoBadge } from '@/components/PhotoBadge';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import type { VerlaufSearch } from '@/app/router';
+import { cn } from '@/lib/utils';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { fmt0, fmt2, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
 import { curvePath } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
@@ -44,20 +48,28 @@ const COMPARE_MODES = [
 ] as const;
 
 /**
- * B: two photos of a series (a pose, or the first photo of each day) side by side or on top of each other
- * with a slider. First and last photo are chosen until A or B is moved on the small chart below.
+ * B: two photos of a pose (or of all) side by side or on top of each other with a slider. The small chart
+ * below moves A and B from day to day (`comparePhotoOn` says which photo of the day), the thumbnails under a
+ * photo choose another one of its day. First and last day are compared until something is chosen.
  */
 export function CompareView({ data, search }: { data: VerlaufData; search: VerlaufSearch }) {
   const navigate = useNavigate({ from: '/progress/verlauf' });
   const { pose, poses, setPose } = usePoseFilter(data, search);
-  const series = useMemo(() => photoSeries(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
+  const series = useMemo(() => posePhotos(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
   const a = series.find((p) => p.id === search.a) ?? series[0] ?? null;
-  const b = series.find((p) => p.id === search.b) ?? series.at(-1) ?? null;
+  const end = series.at(-1);
+  const b =
+    series.find((p) => p.id === search.b) ??
+    // Photos of one day only: its first and its last.
+    (a && end && end.date !== a.date ? comparePhotoOn(series, end.date, a) : end) ??
+    null;
+  const several = useMemo(() => series.some((p, i) => p.date === series[i - 1]?.date), [series]);
   const [mode, setMode] = useState<'side' | 'slider'>('side');
   const [width, measure] = useChartWidth(CHART_W);
+  // Both are kept: the photo that was not touched stays the one shown.
   const choose = (which: 'a' | 'b', photo: ProgressPhoto) =>
     void navigate({
-      search: (s) => ({ ...s, [which]: photo.id }),
+      search: (s) => ({ ...s, a: a?.id, b: b?.id, [which]: photo.id }),
       replace: true,
       resetScroll: false,
     });
@@ -83,9 +95,9 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
         ) : (
           <div>
             {mode === 'side' ? (
-              <SideBySide data={data} a={a} b={b} />
+              <SideBySide data={data} series={series} several={several} a={a} b={b} onChoose={choose} />
             ) : (
-              <SliderCompare data={data} a={a} b={b} />
+              <SliderCompare data={data} series={series} several={several} a={a} b={b} onChoose={choose} />
             )}
           </div>
         )}
@@ -97,7 +109,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
             layout="inline"
             className="mt-1 px-2"
             items={[
-              { key: 'trend', swatch: 'line', color: 'var(--foreground)', label: 'Trend' },
+              { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
               { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
             ]}
           />
@@ -109,14 +121,80 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
 
 /**
  * The images stay on the screen with the strip below them: their height follows the window. On a computer
- * 34rem are left for what stands around them (header, the two filters, captions, strip and legend).
+ * 34rem are left for what stands around them (header, the two filters, captions, strip and legend), with a
+ * row of thumbnails (`DayPhotos`) 4.75rem more.
  */
-const imageBox =
-  'mx-auto w-full max-w-[calc((100dvh-27rem)*0.75)] sm:min-w-48 lg:max-w-[calc((100dvh-34rem)*0.75)]';
+const imageBox = (several: boolean) =>
+  cn(
+    'mx-auto w-full sm:min-w-48',
+    several
+      ? 'max-w-[calc((100dvh-31.75rem)*0.75)] lg:max-w-[calc((100dvh-38.75rem)*0.75)]'
+      : 'max-w-[calc((100dvh-27rem)*0.75)] lg:max-w-[calc((100dvh-34rem)*0.75)]',
+  );
+
+interface PairProps {
+  data: VerlaufData;
+  series: ProgressPhoto[];
+  /** A day of the series has several photos: every day keeps the place of the thumbnails. */
+  several: boolean;
+  a: ProgressPhoto;
+  b: ProgressPhoto;
+  onChoose: (which: 'a' | 'b', photo: ProgressPhoto) => void;
+}
+
+/**
+ * The photos of the day of A or B to choose from. A day with one photo leaves the place empty, so nothing
+ * moves from day to day. A row that is too long scrolls, with the chosen one in its middle: the next ones can
+ * always be clicked.
+ */
+function DayPhotos({
+  series,
+  photo,
+  label,
+  onChoose,
+}: {
+  series: ProgressPhoto[];
+  photo: ProgressPhoto;
+  label: 'A' | 'B';
+  onChoose: (photo: ProgressPhoto) => void;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const day = series.filter((p) => p.date === photo.date);
+  useLayoutEffect(() => {
+    const el = row.current;
+    const chosen = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!el || !chosen) return;
+    const [r, c] = [el.getBoundingClientRect(), chosen.getBoundingClientRect()];
+    el.scrollLeft += c.left + c.width / 2 - (r.left + r.width / 2);
+  }, [photo.id]);
+  if (day.length < 2) return <div className="mt-2 h-17" />;
+  return (
+    // Centred while the thumbnails fit; `p-1` keeps the rings whole.
+    <div
+      ref={row}
+      role="group"
+      aria-label={`Fotos dieses Tages, ${label}`}
+      className="mt-2 flex h-17 gap-2 overflow-x-auto overscroll-x-contain p-1 [&>:first-child]:ms-auto [&>:last-child]:me-auto"
+    >
+      {day.map((p) => (
+        <PhotoButton
+          key={p.id}
+          aria-label={`Foto ${fmtPhotoWhen(p)}${p.pose ? `, ${p.pose}` : ''}`}
+          state="pressed"
+          selected={p.id === photo.id}
+          onClick={() => onChoose(p)}
+          className="shrink-0"
+        >
+          <ProgressImage photo={p} size="thumb" alt="" className="h-15 w-11" />
+        </PhotoButton>
+      ))}
+    </div>
+  );
+}
 
 /** Under a photo: its letter and time, then the trend of its day as a figure. */
 function Caption({ data, photo, label }: { data: VerlaufData; photo: ProgressPhoto; label: 'A' | 'B' }) {
-  const t = weightOn(data.trend, photo.date);
+  const t = trendOn(data.trend, photo.date);
   const weighed = data.weights.find((w) => w.date === photo.date)?.kg;
   return (
     <div className="mt-2 grid gap-1">
@@ -135,44 +213,40 @@ function Caption({ data, photo, label }: { data: VerlaufData; photo: ProgressPho
   );
 }
 
-function SideBySide({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
+function SideBySide({ data, series, several, a, b, onChoose }: PairProps) {
   const openPhoto = useOpenPhoto();
+  const side = (which: 'a' | 'b', photo: ProgressPhoto) => {
+    const label = which === 'a' ? 'A' : 'B';
+    return (
+      <div className="min-w-0">
+        <div className={imageBox(several)}>
+          <PhotoButton
+            aria-label={`Großansicht: Foto ${label}`}
+            zoom
+            onClick={() => openPhoto(photo)}
+            className="w-full rounded-lg"
+          >
+            <ProgressImage
+              photo={photo}
+              size="full"
+              alt={`Foto ${label}, ${fmtPhotoWhen(photo)}`}
+              className="aspect-[3/4] w-full rounded-lg"
+            />
+          </PhotoButton>
+          <Caption data={data} photo={photo} label={label} />
+        </div>
+        {several && (
+          <DayPhotos series={series} photo={photo} label={label} onChoose={(p) => onChoose(which, p)} />
+        )}
+      </div>
+    );
+  };
   return (
     // On a narrow window the two photos stand side by side and the change under them.
     <div className="grid grid-cols-2 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-      <div className={imageBox}>
-        <PhotoButton
-          aria-label={`Großansicht: Foto A`}
-          zoom
-          onClick={() => openPhoto(a)}
-          className="w-full rounded-lg"
-        >
-          <ProgressImage
-            photo={a}
-            size="full"
-            alt={`Foto A, ${fmtPhotoWhen(a)}`}
-            className="aspect-[3/4] w-full rounded-lg"
-          />
-        </PhotoButton>
-        <Caption data={data} photo={a} label="A" />
-      </div>
+      {side('a', a)}
       <Between data={data} a={a} b={b} />
-      <div className={imageBox}>
-        <PhotoButton
-          aria-label={`Großansicht: Foto B`}
-          zoom
-          onClick={() => openPhoto(b)}
-          className="w-full rounded-lg"
-        >
-          <ProgressImage
-            photo={b}
-            size="full"
-            alt={`Foto B, ${fmtPhotoWhen(b)}`}
-            className="aspect-[3/4] w-full rounded-lg"
-          />
-        </PhotoButton>
-        <Caption data={data} photo={b} label="B" />
-      </div>
+      {side('b', b)}
     </div>
   );
 }
@@ -181,8 +255,8 @@ function SideBySide({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Pr
 function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
   const [first, last] = a.date <= b.date ? [a, b] : [b, a];
   const rows = useDailyRows(first.date, last.date > data.today ? data.today : last.date);
-  const ta = weightOn(data.trend, a.date);
-  const tb = weightOn(data.trend, b.date);
+  const ta = trendOn(data.trend, a.date);
+  const tb = trendOn(data.trend, b.date);
   const change = ta !== undefined && tb !== undefined ? round(tb - ta, 2) : null;
   const days = diffDays(a.date, b.date);
   const stats = rows?.length
@@ -192,7 +266,7 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
         today: data.today,
       })
     : null;
-  // The same rate as "Trend / Woche": from the trend, without the water of a creatine phase in between.
+  // The same rate as "Pro Woche" elsewhere: from the trend, without the water of a creatine phase in between.
   const phases = data.settings.waterPhases ?? [];
   const perWeek =
     trendChange({ weights: data.weights, from: first.date, to: last.date, phases })?.weeklyKg ?? null;
@@ -217,7 +291,7 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
       )}
       {perWeek !== null && (
         <p className="text-xs text-muted-foreground">
-          {signedKg(perWeek)} / Woche
+          {signedKg(perWeek)} pro Woche
           {phaseBetween && <span className="block">ohne Kreatin-Phase</span>}
         </p>
       )}
@@ -225,13 +299,13 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
   );
 }
 
-function SliderCompare({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
+function SliderCompare({ data, series, several, a, b, onChoose }: PairProps) {
   const [at, setAt] = useState(50);
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
       {/* The captions may be wider than the photo above them, so that their lines do not break. */}
       <div className="w-full max-w-sm">
-        <div className={imageBox}>
+        <div className={imageBox(several)}>
           <PhotoCompare
             at={at}
             onChange={setAt}
@@ -252,8 +326,14 @@ function SliderCompare({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b:
           </PhotoCompare>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          <Caption data={data} photo={a} label="A" />
-          <Caption data={data} photo={b} label="B" />
+          <div className="min-w-0">
+            <Caption data={data} photo={a} label="A" />
+            {several && <DayPhotos series={series} photo={a} label="A" onChoose={(p) => onChoose('a', p)} />}
+          </div>
+          <div className="min-w-0">
+            <Caption data={data} photo={b} label="B" />
+            {several && <DayPhotos series={series} photo={b} label="B" onChoose={(p) => onChoose('b', p)} />}
+          </div>
         </div>
       </div>
       <Between data={data} a={a} b={b} />
@@ -262,8 +342,8 @@ function SliderCompare({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b:
 }
 
 /**
- * The trend over the whole history, the photos of the series as points, A and B as marks that are dragged
- * (they snap to the nearest photo of the series) or moved with the arrow keys; the area between them shaded.
+ * The trend over the whole history, the days with photos as points, A and B as marks that are dragged (they
+ * snap to the nearest of these days) or moved from day to day with the arrow keys; the area between them shaded.
  */
 function CompareStrip({
   data,
@@ -283,31 +363,32 @@ function CompareStrip({
   const id = useId();
   const { trend, today } = data;
   const first = [trend[0]?.date, series[0]?.date].filter((d): d is ISODate => !!d).sort()[0] ?? today;
-  const axis = dayAxis(first, today, STRIP_PAD, width);
+  const axis = dayAxis(first, today, STRIP_PAD, width, false);
   const height = chartHeight(width, STRIP_H, STRIP_MIN_H);
-  const line = trend.filter((p) => p.date >= first && p.date <= today);
+  const line = dailyTrend(trend, first, today);
   const yr = weightRange(line.map((p) => p.kg));
   const bottom = height - STRIP_PAD.bottom;
   const y = yScale(yr, STRIP_PAD.top, bottom);
   const yOf = (d: ISODate) => {
-    const t = weightOn(trend, d);
+    const t = trendOn(trend, d);
     return t !== undefined ? y(t) : bottom;
   };
   const dragging = useRef<'a' | 'b' | null>(null);
+  const days = [...new Set(series.map((p) => p.date))];
+  /** Moves a mark to a day; on its own day the chosen photo stays. */
+  const goTo = (which: 'a' | 'b', date: ISODate | undefined) => {
+    const [current, other] = which === 'a' ? [a, b] : [b, a];
+    if (!date || date === current.date) return;
+    const p = comparePhotoOn(series, date, other);
+    if (p) onChoose(which, p);
+  };
   const svgX = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return ((e.clientX - r.left) / (r.width || 1)) * width;
   };
-  const snap = (which: 'a' | 'b', x: number) => {
-    const p = nearestInSeries(series, axis.dayAt(x));
-    if (p && p.id !== (which === 'a' ? a.id : b.id)) onChoose(which, p);
-  };
-  const step = (which: 'a' | 'b', by: number) => {
-    const current = which === 'a' ? a : b;
-    const k = series.findIndex((p) => p.id === current.id);
-    const next = series[Math.max(0, Math.min(series.length - 1, k + by))];
-    if (next && next.id !== current.id) onChoose(which, next);
-  };
+  const snap = (which: 'a' | 'b', x: number) => goTo(which, nearestInSeries(series, axis.dayAt(x))?.date);
+  const step = (which: 'a' | 'b', by: number) =>
+    goTo(which, days[days.indexOf((which === 'a' ? a : b).date) + by]);
   const [x0, x1] = [axis.x(a.date), axis.x(b.date)].sort((m, n) => m - n) as [number, number];
   const mark = (which: 'a' | 'b', photo: ProgressPhoto) => {
     const x = axis.x(photo.date);
@@ -316,8 +397,8 @@ function CompareStrip({
         key={which}
         label={`Foto ${which.toUpperCase()}`}
         min={0}
-        max={series.length - 1}
-        now={series.findIndex((p) => p.id === photo.id)}
+        max={days.length - 1}
+        now={days.indexOf(photo.date)}
         valueText={fmtPhotoWhen(photo)}
         className="[&:focus-visible>circle]:stroke-focus-ring [&:focus-visible>circle]:stroke-4"
         data-testid={`compare-mark-${which}`}
@@ -406,14 +487,15 @@ function CompareStrip({
           <path
             d={curvePath(line.map((p) => [axis.x(p.date), y(p.kg)] as const))}
             fill="none"
-            stroke="var(--foreground)"
+            stroke={`var(${TREND_COLOR})`}
             strokeWidth={2}
           />
         )}
-        {series.map((p) => (
-          <circle key={p.id} cx={axis.x(p.date)} cy={yOf(p.date)} r={3.5} fill="var(--muted-foreground)" />
-        ))}
       </g>
+      {/* Not clipped: the first photo stands on the axis. */}
+      {days.map((d) => (
+        <circle key={d} cx={axis.x(d)} cy={yOf(d)} r={3.5} fill="var(--muted-foreground)" />
+      ))}
       {mark('a', a)}
       {mark('b', b)}
     </svg>

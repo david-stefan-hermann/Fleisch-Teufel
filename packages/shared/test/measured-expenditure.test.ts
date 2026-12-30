@@ -6,7 +6,7 @@ import {
   phaseHold,
   SUGGEST_FROM_DAYS,
 } from '../src/expenditure.js';
-import type { WeightPoint } from '../src/forecast.js';
+import { continueTrend, exponentialTrend, weightOn, type WeightPoint } from '../src/forecast.js';
 import type { WaterPhase } from '../src/schemas.js';
 import { buildWeightModel, type ModelDay } from '../src/weightModel.js';
 
@@ -90,6 +90,47 @@ const load: WaterPhase = {
   bufferDays: 3,
   offsetKg: null,
 };
+
+describe('the forecast of the trend line', () => {
+  it.each<[string, Person]>([
+    ['losing', { eat: () => 1900 }],
+    ['holding', { eat: () => 2400 }],
+    ['losing, weighed twice a week', { eat: () => 1900, weighs: (d) => d % 7 === 0 || d % 7 === 3 }],
+  ])('comes true inside its band about as often as the band says: %s', (_name, p) => {
+    let inside = 0;
+    let checks = 0;
+    let n = 0;
+    let off = 0;
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const { days, weights } = live(p, seed, 160);
+      const trend = exponentialTrend(weights);
+      for (const at of [60, 80, 100, 120, 140]) {
+        // Built from what is known on that day: the band is checked on days it was not set by.
+        const model = buildWeightModel({
+          days: days.slice(0, at + 1),
+          mode: 'kcal',
+          startMaintenance: 2600,
+        })!;
+        const line = continueTrend(
+          trend.findLast((p) => p.date <= day(at))!,
+          model.forecast(day(at), 14)!,
+        );
+        // The trend moves on days with a weigh-in: those are compared, as in the back-test.
+        for (let h = 1; h <= 14; h++) {
+          if (!weights.some((w) => w.date === day(at + h))) continue;
+          checks++;
+          const miss = weightOn(trend, day(at + h))! - line[h]!.kg;
+          if (Math.abs(miss) <= model.calibration.factor * line[h]!.sd) inside++;
+        }
+        off += weightOn(trend, day(at + 14))! - line[14]!.kg;
+        n++;
+      }
+    }
+    expect(Math.abs(off / n)).toBeLessThan(0.15);
+    expect(inside / checks).toBeGreaterThan(0.68);
+    expect(inside / checks).toBeLessThan(0.92);
+  });
+});
 
 describe('measured expenditure of simulated people', () => {
   it('finds the need whether the formula is too high or too low', () => {

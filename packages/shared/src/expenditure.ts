@@ -190,7 +190,7 @@ export interface WeekSummary {
   avgBudgetKcal: number | null;
   avgProteinG: number | null;
   avgProteinTargetG: number | null;
-  /** "Trend": change of the weight trend over the week (`weightTrend`), null with too few weigh-ins. */
+  /** "Veränderung": change of the weight trend over the week (`weightTrend`), null with too few weigh-ins. */
   weightDeltaKg: number | null;
   weighIns: number;
 }

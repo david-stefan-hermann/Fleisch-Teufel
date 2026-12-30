@@ -8,6 +8,7 @@ import {
   incomingWins,
   nextVersion,
   requiredId,
+  stableStringify,
   SYNC_SCHEMAS,
   type AnySyncRecord,
   type SyncRecordMap,
@@ -19,7 +20,8 @@ import type { Change, UserDb } from './dexie';
 
 /**
  * Tables whose tombstones show in the trash and can be removed from it for good ("Papierkorb leeren"):
- * the record gets `purgedAt` and stays a tombstone for the sync.
+ * the record gets `purgedAt` and stays a tombstone for the sync. Own foods and own sports leave it emptied
+ * (`EMPTIED`).
  */
 export const PURGEABLE_TABLES = [
   'weightEntries',
@@ -30,6 +32,43 @@ export const PURGEABLE_TABLES = [
   'shoppingLists',
 ] as const;
 export type PurgeableTable = (typeof PURGEABLE_TABLES)[number];
+
+/** The name an own food or own sport has once it was deleted for good. */
+export const EMPTIED_NAME = '(endgültig gelöscht)';
+
+/**
+ * Own foods and own sports have no `purgedAt`: deleted for good, their tombstone loses its content instead, on the
+ * server and on every device. Nothing reads the content of a deleted one but the trash (entries, meals and
+ * trainings carry copies).
+ */
+const EMPTIED = {
+  customFoods: { name: EMPTIED_NAME, brand: null, barcode: null, nutrients: {}, portions: [] },
+  exerciseTypes: { name: EMPTIED_NAME, met: 1 },
+} satisfies { [T in SyncTable]?: Partial<SyncRecordMap[T]> };
+type EmptiedTable = keyof typeof EMPTIED;
+
+/** Every table with a section in the trash. */
+export type TrashTable = PurgeableTable | EmptiedTable;
+
+const isEmptied = (table: SyncTable, record: object): boolean => {
+  const empty = EMPTIED[table as EmptiedTable];
+  return (
+    !!empty &&
+    Object.entries(empty).every(
+      ([k, v]) => stableStringify((record as Record<string, unknown>)[k]) === stableStringify(v),
+    )
+  );
+};
+
+/** Whether a deleted record was deleted for good and shows in no trash. */
+export const isPurged = (table: SyncTable, record: AnySyncRecord): boolean =>
+  isEmptied(table, record) || !!(record as { purgedAt?: number | null }).purgedAt;
+
+/** The fields that make a deleted record of `table` one that was deleted for good (none for the other tables). */
+export function purgedFields(db: UserDb, table: SyncTable): Record<string, unknown> {
+  if (isPurgeable(table)) return { purgedAt: Date.now() + db.clockOffset };
+  return EMPTIED[table as EmptiedTable] ?? {};
+}
 
 export function isPurgeable(table: SyncTable): table is PurgeableTable {
   return (PURGEABLE_TABLES as readonly string[]).includes(table);
@@ -142,6 +181,8 @@ async function writeRecord<T extends SyncTable>(
     const input = build(prev);
     if (!input) return undefined;
     const deleted = input.deleted ?? false;
+    // Nothing is left to bring back (an undo that comes after the final deletion).
+    if (!deleted && prev && isEmptied(table, prev) && isEmptied(table, input)) return undefined;
     const record = {
       ...input,
       // A live record is never purged: deleting it again puts it back into the trash.
@@ -194,7 +235,10 @@ export async function deleteRecord(db: UserDb, table: SyncTable, id: string): Pr
   await patchRecord(db, table, id, { deleted: true } as never);
 }
 
-/** Restores a soft-deleted record (undo, trash); a live record is never purged (`purgedAt` back to null). */
-export async function restoreRecord(db: UserDb, table: SyncTable, id: string): Promise<void> {
-  await patchRecord(db, table, id, { deleted: false } as never);
+/**
+ * Restores a soft-deleted record (undo, trash); a live record is never purged (`purgedAt` back to null).
+ * False when there is nothing to restore: no such record, or an own food or sport that was deleted for good.
+ */
+export async function restoreRecord(db: UserDb, table: SyncTable, id: string): Promise<boolean> {
+  return !!(await patchRecord(db, table, id, { deleted: false } as never));
 }

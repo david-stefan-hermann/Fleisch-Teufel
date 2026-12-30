@@ -3,10 +3,11 @@ import {
   photoDays,
   posesOf,
   sortPhotos,
-  weightOn,
+  trendOn,
   type ISODate,
   type PhotoDay,
   type ProgressPhoto,
+  type WeightPoint,
 } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
@@ -40,14 +41,16 @@ export function useSavedStates(
   return useLiveQuery(async () => (photos ? savedStates(db, photos) : undefined), [db, photos]);
 }
 
-/** The trend weight (`exponentialTrend`) valid on a day: the last one up to it, none before the first weigh-in. */
-export function useTrendOn(): ((date: ISODate) => number | undefined) | undefined {
+/** The points of the trend, one per weigh-in, oldest first. */
+export function useTrend(): WeightPoint[] | undefined {
   const weights = useWeights();
-  return useMemo(() => {
-    if (!weights) return undefined;
-    const trend = exponentialTrend(weights);
-    return (date: ISODate) => weightOn(trend, date);
-  }, [weights]);
+  return useMemo(() => weights && exponentialTrend(weights), [weights]);
+}
+
+/** The trend of a day as the trend lines show it (`trendOn`), none before the first weigh-in. */
+export function useTrendOn(): ((date: ISODate) => number | undefined) | undefined {
+  const trend = useTrend();
+  return useMemo(() => trend && ((date: ISODate) => trendOn(trend, date)), [trend]);
 }
 
 /** The poses offered (`settings.poses` or the defaults). */

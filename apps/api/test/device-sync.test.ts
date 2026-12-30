@@ -59,7 +59,7 @@ import {
   startNewShoppingList,
 } from '../../web/src/db/shopping';
 import { keepDeletion, readKeptDeletions, undoDeletion } from '../../web/src/db/shoppingUndo';
-import { purgeTrash, trashedShoppingLists } from '../../web/src/db/trash';
+import { purgeTrash, trashedFoods, trashedShoppingLists, trashedSports } from '../../web/src/db/trash';
 import { changing, undoChange } from '../../web/src/db/change';
 import { draftFromFood, readOwnFood, saveFoodDraft } from '../../web/src/db/foodDraft';
 import { draftFromMeal, saveMealDraft } from '../../web/src/db/mealDraft';
@@ -69,7 +69,14 @@ import { draftFromTraining, saveTrainingDraft } from '../../web/src/db/trainingD
 import { completeDays, reopenDays, saveDayNote } from '../../web/src/db/notes';
 import { runUndo } from '../../web/src/db/undo';
 import { weightChange, writeWeight } from '../../web/src/db/weights';
-import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
+import {
+  deleteRecord,
+  EMPTIED_NAME,
+  importRecord,
+  patchRecord,
+  restoreRecord,
+  saveRecord,
+} from '../../web/src/db/write';
 import { SyncEngine, type SyncEngineOptions } from '../../web/src/sync/syncEngine';
 import { createTestContext, registeredClient, TestClient, type TestCtx } from './helpers.js';
 
@@ -239,6 +246,87 @@ describe('device ↔ server sync', () => {
     expect((await a.db.foodEntries.get(e.id))?.quantity).toBe(3);
     expect((await b.db.foodEntries.get(e.id))?.quantity).toBe(3);
     expect(await a.db.outbox.count()).toBe(0);
+  });
+
+  it('own foods and sports: one device restores and purges what another deleted', async () => {
+    const a = device('trash-a');
+    const b = device('trash-b');
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const both = async () => {
+      for (const d of [a, b, a]) await d.engine.sync();
+    };
+    const [foodId, sportId, climbId] = [uuidv7(), uuidv7(), uuidv7()];
+    const food = {
+      name: 'Riegel',
+      brand: null,
+      barcode: '4006040000001',
+      unit: 'g' as const,
+      nutrients: { ENERCC: 385 },
+      portions: [{ label: 'Stück', grams: 45 }],
+    };
+    await saveRecord(a.db, 'customFoods', { id: foodId, ...food });
+    await saveUserPortion(a.db, foodId, { label: 'Halber', grams: 22 });
+    await saveRecord(a.db, 'exerciseTypes', { id: sportId, name: 'Bouldern', met: 5.8 });
+    await saveRecord(a.db, 'exerciseTypes', { id: climbId, name: 'Klettern', met: 7 });
+    const logged = entry({ foodId, source: 'custom', name: 'Riegel' });
+    await saveRecord(a.db, 'foodEntries', logged);
+    await both();
+
+    // Deleted offline, uploaded later; the other device brings the food back.
+    await deleteRecord(a.db, 'customFoods', foodId);
+    await deleteRecord(a.db, 'exerciseTypes', sportId);
+    await both();
+    expect((await trashedFoods(b.db)).map((f) => f.id)).toEqual([foodId]);
+    expect((await trashedSports(b.db)).map((t) => t.id)).toEqual([sportId]);
+    await tick();
+    await restoreRecord(b.db, 'customFoods', foodId);
+    await both();
+    expect(await a.db.customFoods.get(foodId)).toMatchObject({ ...food, deleted: false });
+
+    // A change another device made after the deletion is newer: the food lives, out of every trash.
+    await deleteRecord(a.db, 'customFoods', foodId);
+    await tick();
+    await patchRecord(b.db, 'customFoods', foodId, { name: 'Riegel neu' });
+    await both();
+    for (const d of [a, b]) {
+      expect(await trashedFoods(d.db)).toEqual([]);
+      expect(await d.db.customFoods.get(foodId)).toMatchObject({ name: 'Riegel neu', deleted: false });
+    }
+
+    // Deleted for good: the content is gone on the server and on every device, what was logged stays.
+    await deleteRecord(b.db, 'customFoods', foodId);
+    expect(await purgeTrash(b.db)).toBe(2);
+    await both();
+    const fresh = device('trash-c');
+    await fresh.engine.sync();
+    for (const d of [a, b, fresh]) {
+      expect(await trashedFoods(d.db)).toEqual([]);
+      expect(await trashedSports(d.db)).toEqual([]);
+      expect(await d.db.customFoods.get(foodId)).toMatchObject({
+        name: EMPTIED_NAME,
+        barcode: null,
+        nutrients: {},
+        portions: [],
+        deleted: true,
+      });
+      expect(await d.db.exerciseTypes.get(sportId)).toMatchObject({ name: EMPTIED_NAME, deleted: true });
+      expect(await d.db.foodPortions.filter((p) => p.foodId === foodId && !p.deleted).count()).toBe(0);
+      expect(await d.db.foodEntries.get(logged.id)).toMatchObject(logged);
+    }
+
+    // Restored later on a device that had not heard of the final deletion: the newer version lives, whole.
+    await deleteRecord(a.db, 'exerciseTypes', climbId);
+    await both();
+    expect(await purgeTrash(a.db)).toBe(1);
+    await tick();
+    await restoreRecord(b.db, 'exerciseTypes', climbId);
+    await both();
+    for (const d of [a, b])
+      expect(await d.db.exerciseTypes.get(climbId)).toMatchObject({
+        name: 'Klettern',
+        met: 7,
+        deleted: false,
+      });
   });
 
   it('the undo of a weight wins on every device, but never over a newer change that was pulled', async () => {

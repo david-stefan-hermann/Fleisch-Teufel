@@ -15,6 +15,7 @@ import { UserDb } from '@/db/dexie';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { CalendarPage } from '@/features/diary/calendar/CalendarPage';
 import { resetCalendarScroll } from '@/features/diary/calendar/calendarScroll';
+import { clearScrollPlaces } from '@/lib/scrollPlaces';
 import { YearsPage } from '@/features/diary/calendar/YearsPage';
 import { today as appToday } from '@/lib/day';
 
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   resetCalendarScroll();
+  clearScrollPlaces();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });

@@ -226,7 +226,8 @@ its name in the head (`HeadName`)
 ### The frame of the signed-in app
 
 `TabBar` (the five places, the "+" in the middle opens the `AddSheet`; drawn by the signed-in layout on the four
-tab pages only; a page without it sets `Page withTabBar={false}`); `AddSheet` through
+tab pages only; a page without it sets `Page withTabBar={false}`; a tap on the open tab glides to the top, each tab keeps its scroll position,
+[`navigation.md`](../features/navigation.md)); `AddSheet` through
 `useAddSheet().open({ date, meal })` (the one sheet of `AddSheetProvider`: "Gewicht eintragen", "Essen eintragen",
 "Training eintragen" as `ActionTile`s); the primary action of a page `Page footer` (renders `PageFooter`, sticky,
 `data-page-footer`)

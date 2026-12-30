@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { completeDays, reopenDays, saveDayNote } from '@/db/notes';
-import { deleteRecord } from '@/db/write';
+import { saveSettings } from '@/db/settings';
+import { deleteRecord, saveRecord } from '@/db/write';
 import { CompleteDayPage } from '@/features/day/CompleteDayPage';
 
 /** "Tag abschließen" can be taken back from its toast, like "Alle vergangenen Tage abschließen". */
@@ -55,6 +56,44 @@ async function completeAndUndo(note: string) {
   await waitFor(async () => expect((await stored())!.completedAt).toBeNull());
   expect((await stored())!.note).toBe(note);
 }
+
+describe('the forecast of the day', () => {
+  it('goes on from the trend, not from a single weigh-in', async () => {
+    await saveSettings(db, {});
+    for (const [d, kg] of [
+      ['2026-12-18', 80],
+      ['2026-12-20', 82],
+    ] as const)
+      await saveRecord(db, 'weightEntries', { id: dayId.weight(d), date: d, kg });
+    await saveRecord(db, 'foodEntries', {
+      id: uuidv7(),
+      date,
+      meal: 0,
+      loggedAt: 1,
+      foodId: 'bls:brot',
+      source: 'bls',
+      name: 'Brot',
+      brand: null,
+      grams: 100,
+      portionLabel: '100 g',
+      portionGrams: 100,
+      quantity: 1,
+      per100: { ENERCC: 2000 },
+      nutrients: { ENERCC: 2000 },
+      mealId: null,
+      aiAnalysisId: null,
+      groupId: null,
+      groupName: null,
+      photoId: null,
+      photoIds: null,
+      note: null,
+      diaryMealId: null,
+    });
+    render(<CompleteDayPage />);
+    // Two days of 10 % each: 80 + 0,19 · 2.
+    expect(await screen.findByText(/gegenüber 80,4 kg/)).toBeTruthy();
+  });
+});
 
 describe('"Tag abschließen"', () => {
   it('opens a day without a note again', async () => {

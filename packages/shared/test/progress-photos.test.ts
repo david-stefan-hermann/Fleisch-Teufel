@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../src/dates.js';
 import {
   ALL_POSES,
   dateOfTakenAt,
   DEFAULT_POSES,
   downloadName,
   N,
+  comparePhotoOn,
   nearestInSeries,
   offeredPoses,
   photoDays,
   photoSeries,
+  posePhotos,
   posesHint,
   posesInUse,
   posesOf,
@@ -17,6 +20,7 @@ import {
   settingsSchema,
   takenAtOf,
   weeklyKcal,
+  dailyBudgets,
   dailyKcal,
   type DailyRow,
   type ProgressPhoto,
@@ -108,6 +112,20 @@ describe('days and series', () => {
     expect(photoSeries(all, 'vorne').map((p) => p.id)).toEqual([a.id, d.id]);
   });
 
+  it('posePhotos keeps every photo of a day, also for all', () => {
+    expect(posePhotos(all, ALL_POSES).map((p) => p.id)).toEqual([b.id, a.id, c.id, d.id]);
+    expect(posePhotos(all, 'vorne').map((p) => p.id)).toEqual([a.id, d.id]);
+  });
+
+  it('comparePhotoOn takes the pose of the other photo, else the first of the day', () => {
+    const s = posePhotos(all, ALL_POSES);
+    expect(comparePhotoOn(s, '2026-12-01', d)!.id).toBe(a.id);
+    expect(comparePhotoOn(s, '2026-12-01', c)!.id).toBe(b.id);
+    expect(comparePhotoOn(s, '2026-12-05', d)!.id).toBe(c.id);
+    expect(comparePhotoOn(s, '2026-12-01', photo('2026-12-09', '08:00', null))!.id).toBe(b.id);
+    expect(comparePhotoOn(s, '2026-12-02', d)).toBeNull();
+  });
+
   it('nearestInSeries prefers the earlier one on a tie', () => {
     const s = photoSeries(all, ALL_POSES);
     expect(nearestInSeries(s, '2026-12-03')!.id).toBe(b.id);
@@ -183,30 +201,42 @@ describe('weeklyKcal', () => {
     };
   }
 
-  it('averages complete days per Monday-to-Sunday week, else logged ones', () => {
-    const rows = [
-      row('2026-11-30', 1800), // Monday
-      row('2026-12-01', 2200),
-      row('2026-12-02', 500, 1), // half day: left out while complete days exist
-      row('2026-12-06', null), // Sunday, nothing
-      row('2026-12-07', 900, 1), // next week: only a half day
-      { ...row('2026-12-08', 2500), targetKcal: 2400, exerciseKcal: 200 },
-      row('2026-12-14', null),
-    ];
-    const weeks = weeklyKcal(rows);
-    expect(weeks).toEqual([
-      { weekStart: '2026-11-30', avgKcal: 2000, budget: 2000, complete: 2, verdict: 'ok' },
-      { weekStart: '2026-12-07', avgKcal: 2500, budget: 2600, complete: 1, verdict: 'ok' },
-      { weekStart: '2026-12-14', avgKcal: null, budget: null, complete: 0, verdict: null },
+  const days = (from: string, kcal: (number | null)[]) => kcal.map((k, i) => row(addDays(from, i), k));
+
+  it('counts blocks of seven days back from the last day; what is left before them is in none', () => {
+    // 16 days: two whole blocks, the first two days in none.
+    const blocks = weeklyKcal(days('2026-11-30', Array(16).fill(2000)));
+    expect(blocks.map((w) => [w.from, w.to])).toEqual([
+      ['2026-12-02', '2026-12-08'],
+      ['2026-12-09', '2026-12-15'],
     ]);
-    // without complete days the logged ones count
-    expect(weeklyKcal([row('2026-12-07', 900, 1), row('2026-12-08', 1100, 1)])[0]).toMatchObject({
-      avgKcal: 1000,
-      complete: 0,
-      verdict: null,
-    });
-    // the running day counts only once closed
-    expect(weeklyKcal([row('2026-12-07', 900)], { today: '2026-12-07' })[0]!.complete).toBe(0);
+    expect(weeklyKcal(days('2026-11-30', Array(6).fill(2000)))).toEqual([]);
+    // Whole weeks: nothing is left.
+    expect(weeklyKcal(days('2026-11-30', Array(91).fill(2000)))).toHaveLength(13);
+  });
+
+  it('averages the complete days of a block, else the logged ones', () => {
+    const rows = [
+      ...days('2026-11-30', [1800, 2200, null, null, null, null, null]),
+      ...days('2026-12-07', [null, 2500, null, null, null, null, null]),
+      ...days('2026-12-14', [null, null, null, null, null, null, null]),
+    ];
+    rows[2] = row('2026-12-02', 500, 1); // half day: left out while complete days exist
+    rows[8] = { ...rows[8]!, targetKcal: 2400, exerciseKcal: 200 };
+    expect(weeklyKcal(rows)).toEqual([
+      { from: '2026-11-30', to: '2026-12-06', avgKcal: 2000, budget: 2000, complete: 2, verdict: 'ok' },
+      { from: '2026-12-07', to: '2026-12-13', avgKcal: 2500, budget: 2600, complete: 1, verdict: 'ok' },
+      // Nothing logged: no bar, but the budget line goes on.
+      { from: '2026-12-14', to: '2026-12-20', avgKcal: null, budget: 2000, complete: 0, verdict: null },
+    ]);
+    // Without complete days the logged ones count, without a verdict.
+    const half = days('2026-12-07', [null, null, null, null, null, null, null]);
+    half[0] = row('2026-12-07', 900, 1);
+    half[1] = row('2026-12-08', 1100, 1);
+    expect(weeklyKcal(half)[0]).toMatchObject({ avgKcal: 1000, complete: 0, verdict: null });
+    // The running day counts only once closed.
+    const running = days('2026-12-07', [null, null, null, null, null, null, 900]);
+    expect(weeklyKcal(running, { today: '2026-12-13' })[0]!.complete).toBe(0);
   });
 
   it('dailyKcal: every logged day with its budget and completeness', () => {
@@ -220,5 +250,7 @@ describe('weeklyKcal', () => {
       { date: '2026-12-02', kcal: 500, budget: 2300, complete: false, verdict: null },
     ]);
     expect(dailyKcal(rows, { creditExercise: false })[1]!.budget).toBe(2000);
+    // The budget line has every day.
+    expect(dailyBudgets(rows).map((d) => d.budget)).toEqual([2000, 2000, 2300]);
   });
 });

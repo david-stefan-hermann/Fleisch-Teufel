@@ -8,8 +8,8 @@ import { ListPasteMenu } from '@/features/more/ListPasteMenu';
 import { EmptyState, Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { pinKey } from '@/db/pins';
-import { deleteRecord, restoreRecord } from '@/db/write';
-import { notify } from '@/lib/notify';
+import { deleteRecord } from '@/db/write';
+import { notifyDeleted } from '@/lib/notifyDeleted';
 import { customToFood, rowFoodAmount } from '@/foods/foodService';
 import { useUserPortions } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
@@ -68,7 +68,7 @@ export function CustomFoodsPage() {
             deleteLabel={`${f.name} löschen`}
             onDelete={async () => {
               await deleteRecord(db, 'customFoods', f.id);
-              notify.undo(`„${f.name}“ gelöscht`, () => void restoreRecord(db, 'customFoods', f.id));
+              notifyDeleted(db, 'customFoods', f);
             }}
           />
         ))}

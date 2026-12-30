@@ -1,5 +1,23 @@
-import { dayBudget, energyBreakdown, get, isCompleteDay, N, type DailyRow, type ISODate } from '@ft/shared';
+import {
+  dailyBudgets,
+  dailyKcal,
+  get,
+  N,
+  trendOn,
+  type DailyRow,
+  type PeriodOptions,
+  type WeightPoint,
+} from '@ft/shared';
+import { TREND_COLOR } from '@/lib/weightChart';
 import type { ChartSeries } from '@/components/Chart';
+import {
+  BUDGET_LINE,
+  KCAL_COLOR,
+  KCAL_OPACITY,
+  KCAL_VERDICTS,
+  kcalRange,
+  type KcalBarVerdict,
+} from '@/lib/kcalChart';
 import { xOf } from '@/lib/time';
 import { fmt0, fmt1, fmt2 } from '@/lib/format';
 
@@ -18,19 +36,20 @@ const MICRO_KEY = { fiber: N.fiber, sugar: N.sugar, satFat: N.satFat, salt: N.sa
 
 const g = (v: number) => `${fmt1(v)} g`;
 const k = (v: number) => `${fmt0(v)} kcal`;
+const kg = (v: number) => `${fmt2(v)} kg`;
 
-/** Series of the kcal chart (stable identity, so the chart only swaps its data). */
-const kcalSeries = (targetLabel: string): ChartSeries[] => [
-  // Cumulative from 0, highest first: total (fat on top), protein + carbs, protein.
-  { label: 'Fett', color: '--fat', kind: 'bars', legend: false },
-  { label: 'Kohlenhydrate', color: '--carbs', kind: 'bars', legend: false, gapAbove: true },
-  { label: 'Protein', color: '--protein', kind: 'bars', legend: false, gapAbove: true },
-  { label: 'Unvollständig', color: '--bar-neutral', kind: 'bars', legend: false },
+/** Series of the kcal chart (stable identity, so the chart only swaps its data): one per colour of the bars. */
+const KCAL_SERIES: ChartSeries[] = [
+  ...KCAL_VERDICTS.map((v): ChartSeries => ({
+    label: v,
+    color: KCAL_COLOR[v],
+    opacity: KCAL_OPACITY[v],
+    kind: 'bars',
+    legend: false,
+  })),
   { label: 'Gegessen', color: '--muted-foreground', kind: 'legend', format: k },
-  { label: targetLabel, color: '--foreground', kind: 'step', dash: [4, 4], width: 1.5, format: k },
+  { ...BUDGET_LINE, kind: 'step', format: k },
 ];
-const KCAL_SERIES_CREDIT = kcalSeries('Ziel inkl. Training');
-const KCAL_SERIES_PLAIN = kcalSeries('Ziel');
 
 /**
  * The days of a period without values, filled with sample values: what the unseen chart of an empty period is
@@ -52,49 +71,59 @@ export function placeholderRows(rows: readonly DailyRow[]): DailyRow[] {
 
 export type ChartData = [number[], ...(number | null)[][]];
 
+/** What the report chart draws for a metric. */
+interface ReportChart {
+  data: ChartData;
+  series: ChartSeries[];
+  hasData: boolean;
+  /** Calories only: the scale from 0 and the verdict of each day. */
+  kcal?: { range: [number, number]; verdicts: (KcalBarVerdict | null)[] };
+}
+
 /**
- * Data of the report chart. Calories: each bar is as high as the eaten kcal and split by the
- * macros' energy shares (protein at the bottom, then carbs, then fat), like the split bar of the
- * overview; an incomplete day (one meal only, or today before it is closed, see `isCompleteDay`) or
- * one without macros is one grey
- * bar. "Gegessen" carries the real kcal into the legend.
+ * Data of the report chart. Calories: a bar as high as the eaten kcal in the colour of the day's verdict
+ * (`dailyKcal`) against the budget; "Gegessen" carries the kcal into the legend. The weight: weigh-ins as points and
+ * the `trend` (`exponentialTrend` over all weigh-ins) as the line, as on "Fortschritt". `before` and `after`: the
+ * nearest days with food outside the period, which lead the lines of the macros in and out.
  */
 export function buildChart(
   rows: DailyRow[],
   metric: Metric,
-  /** Setting "Training aufs Ziel anrechnen": the target line then includes the training. */
-  creditExercise = true,
-  /** Setting "Schritte aufs Ziel anrechnen": the same for the steps. */
-  creditSteps = true,
-  /** The running day: grey until it is closed. */
-  today?: ISODate,
-): { data: ChartData; series: ChartSeries[]; hasData: boolean } {
-  const xs = rows.map((r) => xOf(r.date));
-  const v = (fn: (r: DailyRow) => number) => rows.map((r) => (r.logged ? fn(r) : null));
+  opts: PeriodOptions = {},
+  { before, after, trend = [] }: { before?: DailyRow; after?: DailyRow; trend?: readonly WeightPoint[] } = {},
+): ReportChart {
   if (metric === 'kcal') {
-    const parts = rows.map((r) => {
-      if (!r.logged) return null;
-      const kcal = get(r.nutrients, N.kcal);
-      const { protein, carbs, fat } = energyBreakdown(r.nutrients).macros;
-      const has = protein.share + carbs.share + fat.share > 0 && isCompleteDay(r, { today });
-      return { kcal, has, p: kcal * protein.share, pc: kcal * (protein.share + carbs.share) };
-    });
-    const seg = (fn: (x: NonNullable<(typeof parts)[number]>) => number | null) =>
-      parts.map((x) => (x && x.has ? fn(x) : null));
+    const days = new Map(dailyKcal(rows, opts).map((d) => [d.date, d]));
+    const eaten = rows.map((r) => days.get(r.date)?.kcal ?? null);
+    const verdicts = rows.map((r) => (days.has(r.date) ? (days.get(r.date)!.verdict ?? 'none') : null));
+    const budget = dailyBudgets(rows, opts).map((d) => d.budget);
     return {
       data: [
-        xs,
-        seg((x) => x.kcal),
-        seg((x) => (x.pc > 0 ? x.pc : null)),
-        seg((x) => (x.p > 0 ? x.p : null)),
-        parts.map((x) => (x && !x.has ? x.kcal : null)),
-        parts.map((x) => x?.kcal ?? null),
-        rows.map((r) => dayBudget(r, creditExercise, creditSteps)),
+        rows.map((r) => xOf(r.date)),
+        ...KCAL_VERDICTS.map((v) => eaten.map((kcal, i) => (verdicts[i] === v ? kcal : null))),
+        eaten,
+        budget,
       ],
-      series: creditExercise || creditSteps ? KCAL_SERIES_CREDIT : KCAL_SERIES_PLAIN,
-      hasData: rows.some((r) => r.logged),
+      series: KCAL_SERIES,
+      hasData: days.size > 0,
+      kcal: { range: kcalRange([...eaten.map((v) => v ?? 0), ...budget]).range, verdicts },
     };
   }
+  if (metric === 'weight') {
+    const line = rows.map((r) => trendOn(trend, r.date) ?? null);
+    return {
+      data: [rows.map((r) => xOf(r.date)), rows.map((r) => r.weightKg), line],
+      series: [
+        { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
+        { label: 'Trend', color: TREND_COLOR, kind: 'line', width: 2.5, format: kg },
+      ],
+      hasData: rows.some((r) => r.weightKg !== null),
+    };
+  }
+  const drawn =
+    metric === 'macros' ? [...(before ? [before] : []), ...rows, ...(after ? [after] : [])] : rows;
+  const xs = drawn.map((r) => xOf(r.date));
+  const v = (fn: (r: DailyRow) => number) => drawn.map((r) => (r.logged ? fn(r) : null));
   if (metric === 'macros') {
     return {
       data: [
@@ -109,13 +138,6 @@ export function buildChart(
         { label: 'Fett', color: '--fat', format: g },
       ],
       hasData: rows.some((r) => r.logged),
-    };
-  }
-  if (metric === 'weight') {
-    return {
-      data: [xs, rows.map((r) => r.weightKg)],
-      series: [{ label: 'Gewicht', color: '--primary', kind: 'line', format: (x) => `${fmt2(x)} kg` }],
-      hasData: rows.some((r) => r.weightKg !== null),
     };
   }
   const key = MICRO_KEY[metric];

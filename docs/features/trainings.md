@@ -57,8 +57,8 @@ in [`steps.md`](steps.md).
 
 - An own sport is a record of `exerciseTypes` (name, MET value). The list is the twin of `/custom-foods`
   (`test/saved-lists-twin.test.tsx`, `test/custom-sports.test.tsx`): Mehr → "Eigene Sportarten", pinned first then by
-  name (the order settles when the page opens), the MET value at the end of the row; a swipe left deletes with undo,
-  a swipe right copies (30 min, "Mittel") and pins.
+  name (the order settles when the page opens), the MET value at the end of the row; a swipe left deletes into the trash
+  with undo (`notifyDeleted`), a swipe right copies (30 min, "Mittel") and pins.
 - Duplicating (`ListPasteMenu`, as on `/trainings`): while the clipboard holds one copied sport or activity
   (`sportPaste`: an own sport with its name and MET value of now, a built-in one with the MET value of the copied
   intensity; never a saved training, a package or a deleted own sport), the head shows a ⋯ "Aktionen für Eigene
@@ -76,7 +76,7 @@ in [`steps.md`](steps.md).
   nothing is written back) in `/trainings`, the search, the suggestions, the editor, the trash and the assistant's
   `search_trainings` on the server.
 - A deleted sport leaves the lists, "Häufig", "Kürzlich" and "Zuletzt" without taking a place there; its pin record
-  stays, so "Rückgängig" brings back everything. A saved training keeps the activity with its stored name (in the
+  stays, so "Rückgängig" and the trash bring back everything. A saved training keeps the activity with its stored name (in the
   editor with the intensity locked); logging or copying it leaves the activity out and says so (`missingSportsText`,
   „Paddeln gibt es nicht mehr“), the assistant in its confirmation.
 

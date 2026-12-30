@@ -1,4 +1,12 @@
-import { addDays, dailyRows, startOfWeek, weekdayIndex, weekSummary, type ISODate } from '@ft/shared';
+import {
+  addDays,
+  dailyRows,
+  isBlocked,
+  startOfWeek,
+  weekdayIndex,
+  weekSummary,
+  type ISODate,
+} from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconClose } from '@/components/icons';
@@ -71,6 +79,7 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
     phases: settings.waterPhases ?? [],
   });
   if (s.loggedDays === 0) return null;
+  const phaseLeftOut = data.rows.some((r) => isBlocked(settings.waterPhases ?? [], r.date));
   return (
     <Section
       title="Letzte Woche"
@@ -99,14 +108,17 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
             sub={`Ziel ${s.avgProteinTargetG === null ? NO_VALUE : `${fmt0(s.avgProteinTargetG)} g`}`}
           />
           <Stat
-            label="Trend"
+            label="Veränderung"
             value={
               s.weightDeltaKg === null
                 ? NO_VALUE
                 : `${s.weightDeltaKg > 0 ? '+' : ''}${fmt2(s.weightDeltaKg)}`
             }
             unit={s.weightDeltaKg === null ? undefined : 'kg'}
-            sub={s.weighIns === 0 ? 'nicht gewogen' : `${fmt0(s.weighIns)}× gewogen`}
+            sub={[
+              s.weighIns === 0 ? 'nicht gewogen' : `${fmt0(s.weighIns)}× gewogen`,
+              phaseLeftOut && 'ohne Kreatin',
+            ]}
           />
         </StatGrid>
       </SectionBody>
