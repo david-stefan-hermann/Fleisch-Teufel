@@ -10,9 +10,7 @@
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
 import type { WeightPoint } from './forecast.js';
-import { N } from './nutrients.js';
-import { get } from './nutrition.js';
-import { budgetAverage, isCompleteDay, weightTrend, type DailyRow } from './reports.js';
+import { periodStats, type DailyRow, type PeriodOptions } from './reports.js';
 import type { WaterPhase } from './schemas.js';
 import { kcalTarget, type Sex } from './tdee.js';
 import { phaseSettle, phaseSpan, sortPhases, type PhaseSettle } from './waterPhases.js';
@@ -197,36 +195,29 @@ export interface WeekSummary {
   weighIns: number;
 }
 
-/** The numbers of the Monday week card: seven daily rows (Monday to Sunday) and the weigh-ins of that week. */
+/**
+ * The numbers of the Monday week card: seven daily rows (Monday to Sunday) and all weigh-ins. The averages are the
+ * ones of the reports (`periodStats`).
+ */
 export function weekSummary(
   rows: readonly DailyRow[],
   weights: readonly WeightPoint[],
-  opts: {
-    creditExercise?: boolean;
-    creditSteps?: boolean;
-    today?: ISODate;
-    phases?: readonly WaterPhase[];
-  } = {},
+  opts: Omit<PeriodOptions, 'weights'> = {},
 ): WeekSummary {
   const from = rows[0]?.date ?? '';
   const to = rows.at(-1)?.date ?? from;
-  const logged = rows.filter((r) => r.logged);
-  const complete = logged.filter((r) => isCompleteDay(r, opts));
-  const basis = complete.length > 0 ? complete : logged;
-  const n = basis.length;
-  const avg = (fn: (r: DailyRow) => number) =>
-    n ? Math.round(basis.reduce((s, r) => s + fn(r), 0) / n) : null;
-  const weighIns = weights.filter((w) => w.date >= from && w.date <= to);
+  const stats = periodStats(rows, { ...opts, weights });
+  const orNull = (v: number) => (stats.loggedDays > 0 ? Math.round(v) : null);
   return {
     from,
     to,
-    completeDays: complete.length,
-    loggedDays: logged.length,
-    avgKcal: avg((r) => get(r.nutrients, N.kcal)),
-    avgBudgetKcal: budgetAverage(basis, opts),
-    avgProteinG: avg((r) => get(r.nutrients, N.protein)),
-    avgProteinTargetG: avg((r) => r.targetProteinG),
-    weightDeltaKg: weightTrend(weights, from, to, opts.phases),
-    weighIns: weighIns.length,
+    completeDays: stats.completeDays,
+    loggedDays: stats.loggedDays,
+    avgKcal: orNull(stats.avg.kcal),
+    avgBudgetKcal: orNull(stats.avgBudgetKcal),
+    avgProteinG: orNull(stats.avg.protein),
+    avgProteinTargetG: orNull(stats.avgTargets.proteinG),
+    weightDeltaKg: stats.weightTrendKg,
+    weighIns: weights.filter((w) => w.date >= from && w.date <= to).length,
   };
 }
