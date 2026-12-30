@@ -646,8 +646,24 @@ export async function contrastViolations(page: Page, within?: string): Promise<s
     ),
   );
   const measuredLooks = new Set<string>();
+  // Every measured text takes two screenshots and a few style changes, and for each WebKit goes through the whole
+  // page again (the gallery is about 28 000 px high: half a second a time). Of the page under a layer with an opaque
+  // ground of its own nothing can be seen, so it is taken out meanwhile.
+  const alone =
+    incomplete.length > 0 &&
+    within !== undefined &&
+    (await page
+      .locator(within)
+      .first()
+      .evaluate((el) => {
+        const c = document.createElement('canvas').getContext('2d')!;
+        c.fillStyle = getComputedStyle(el).backgroundColor;
+        c.fillRect(0, 0, 1, 1);
+        return !el.closest('#root') && c.getImageData(0, 0, 1, 1).data[3] === 255;
+      }));
   // Measuring scrolls a text into view; the checks after this one see the page as it was.
   const scroll = await page.evaluate(() => [window.scrollX, window.scrollY] as const);
+  const taken = alone ? await page.addStyleTag({ content: '#root { display: none !important; }' }) : null;
   for (const n of incomplete) {
     const look = looks.get(n.target.join(' '));
     if (look && measuredLooks.has(look)) continue;
@@ -670,6 +686,7 @@ export async function contrastViolations(page: Page, within?: string): Promise<s
     }
     undecided.push(`${target}: undecided (${key})`);
   }
+  await taken?.evaluate((el) => (el as ChildNode).remove()).catch(() => {});
   await page.evaluate(([x, y]) => window.scrollTo(x, y), scroll);
   return [...violations, ...undecided];
 }
