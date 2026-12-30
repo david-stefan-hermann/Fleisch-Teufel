@@ -66,7 +66,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   (`usePinSnapshot`), the mark (`PinMark`) shows at once. A right swipe copies the meal at 1× as a group with its
   photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
 - `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; the
-  left swipe deletes with undo („„<Name>“ gelöscht“), as `/meals`, `/trainings`
+  left swipe deletes into the trash with undo („„<Name>“ gelöscht“, `notifyDeleted`), as `/meals`, `/trainings`
   and `/custom-sports` (`test/saved-lists-twin.test.tsx`).
 - Duplicating (the twin of `/trainings`, one piece `ListPasteMenu`, `test/saved-lists-paste-twin.test.tsx`): while
   the clipboard holds something the list takes, its page head shows a ⋯ ("Aktionen für Meals" / "Aktionen für Eigene
@@ -148,7 +148,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
   ([`amounts.md`](amounts.md), "One portion per name").
 - Barcode scan via `BarcodeScanSheet`, label photos via `LabelCaptureSheet` (barcode detection and the label call on
   top of the generic `PhotoCaptureSheet`; both on `FullscreenOverlay`). A field filled from outside flashes with
-  `.field-flash`. The barcode duplicate hint is informational only.
+  `.field-flash`. The barcode duplicate hint is informational only; a scan finds the own food created last.
 - The label reading is described in [`ai-analysis.md`](ai-analysis.md).
 - Leaving with changes asks with `DiscardDialog` through a router blocker, like the meal and training editors (new
   and existing foods): only when something differs from the food, or for a new one from what it started with (a

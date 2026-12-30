@@ -247,6 +247,25 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
     data: { id: refs.ownSportId, deleted: false, name: 'Stand-up-Paddling auf dem See', met: 6 },
   });
 
+  // One of each in the trash.
+  add({
+    table: 'customFoods',
+    data: {
+      id: 'seed-food-deleted',
+      deleted: true,
+      name: 'Proteinriegel Schoko-Karamell mit Erdnüssen',
+      brand: 'Eigenmarke',
+      barcode: null,
+      unit: 'g',
+      nutrients: { ENERCC: 385 },
+      portions: [],
+    },
+  });
+  add({
+    table: 'exerciseTypes',
+    data: { id: 'seed-sport-deleted', deleted: true, name: 'Bouldern', met: 5.8 },
+  });
+
   const bowlItems = [
     item(apple, 150, 'bls'),
     item(quark, 250, 'custom', { label: 'Becher', grams: 250, quantity: 1 }),

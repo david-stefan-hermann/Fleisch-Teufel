@@ -1,4 +1,6 @@
 import type {
+  CustomExerciseType,
+  CustomFood,
   ExerciseEntry,
   ExerciseTemplate,
   Meal,
@@ -6,7 +8,7 @@ import type {
   ShoppingList,
   WeightEntry,
 } from '@ft/shared';
-import { shoppingListName, trainingItemsOf, trainingSummary, type ISODate } from '@ft/shared';
+import { get, N, shoppingListName, trainingItemsOf, trainingSummary, type ISODate } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { IconDelete } from '@/components/icons';
 import { useState } from 'react';
@@ -20,17 +22,18 @@ import { Page, Section, SectionTextAction } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import {
   purgeRecords,
+  trashedFoods,
   trashedMeals,
   trashedProgressPhotos,
   trashedShoppingLists,
+  trashedSports,
   trashedSteps,
   trashedTrainings,
   trashedWeights,
   type TrashItem,
 } from '@/db/trash';
 import { readShoppingCounts } from '@/db/shopping';
-import type { PurgeableTable } from '@/db/write';
-import { restoreRecord } from '@/db/write';
+import { restoreRecord, type TrashTable } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { useToday } from '@/hooks/data';
 import {
@@ -83,13 +86,15 @@ function TrashLines({ detail, updatedAt, today }: { detail?: string; updatedAt: 
   );
 }
 
-const itemsOf = (table: PurgeableTable, rows: readonly { id: string }[] | undefined): TrashItem[] =>
+const itemsOf = (table: TrashTable, rows: readonly { id: string }[] | undefined): TrashItem[] =>
   (rows ?? []).map(({ id }) => ({ table, id }));
 
 export function TrashPage() {
   const db = useDb();
   const allWeights = useLiveQuery(() => trashedWeights(db), [db]);
+  const allFoods = useLiveQuery(() => trashedFoods(db), [db]);
   const allMeals = useLiveQuery(() => trashedMeals(db), [db]);
+  const allSports = useLiveQuery(() => trashedSports(db), [db]);
   const allTrainings = useLiveQuery(() => trashedTrainings(db), [db]);
   const allSteps = useLiveQuery(() => trashedSteps(db), [db]);
   const allPhotos = useLiveQuery(() => trashedProgressPhotos(db), [db]);
@@ -109,7 +114,9 @@ export function TrashPage() {
 
   const weights = allWeights?.filter((w) => matchesTrash(query, [w.date, fmtDate(w.date), fmt2(w.kg)]));
   const steps = allSteps?.filter((e) => matchesTrash(query, [e.date, fmtDate(e.date), fmt0(e.steps ?? 0)]));
+  const foods = allFoods?.filter((f) => matchesTrash(query, [f.name, f.brand ?? '', f.barcode ?? '']));
   const meals = allMeals?.filter((m) => matchesTrash(query, [m.name]));
+  const sports = allSports?.filter((t) => matchesTrash(query, [t.name]));
   const trainings = allTrainings?.filter((t) =>
     matchesTrash(query, [t.name, trainingSummary(trainingItemsOf(t))]),
   );
@@ -126,7 +133,9 @@ export function TrashPage() {
   const visible = [
     ...itemsOf('weightEntries', weights),
     ...itemsOf('exerciseEntries', steps),
+    ...itemsOf('customFoods', foods),
     ...itemsOf('meals', meals),
+    ...itemsOf('exerciseTypes', sports),
     ...itemsOf('exerciseTemplates', trainings),
     ...itemsOf('shoppingLists', lists),
     ...itemsOf('progressPhotos', photos),
@@ -141,9 +150,15 @@ export function TrashPage() {
     await restoreRecord(db, 'exerciseEntries', e.id);
     notify.success(`Schritte vom ${fmtDate(e.date)} wiederhergestellt`);
   }
+  async function restoreFood(f: CustomFood) {
+    if (await restoreRecord(db, 'customFoods', f.id)) notify.success(`„${f.name}“ wiederhergestellt`);
+  }
   async function restoreMeal(m: Meal) {
     await restoreRecord(db, 'meals', m.id);
     notify.success(`„${m.name}“ wiederhergestellt`);
+  }
+  async function restoreSport(t: CustomExerciseType) {
+    if (await restoreRecord(db, 'exerciseTypes', t.id)) notify.success(`„${t.name}“ wiederhergestellt`);
   }
   async function restoreTraining(t: ExerciseTemplate) {
     await restoreRecord(db, 'exerciseTemplates', t.id);
@@ -163,7 +178,7 @@ export function TrashPage() {
   }
 
   /** "Alle löschen" in a section's title row, only while it has rows. */
-  const purgeSection = (table: PurgeableTable, rows: readonly { id: string }[] | undefined, label: string) =>
+  const purgeSection = (table: TrashTable, rows: readonly { id: string }[] | undefined, label: string) =>
     rows && rows.length > 0 ? (
       <SectionTextAction
         variant="ghost-destructive"
@@ -256,6 +271,29 @@ export function TrashPage() {
         </Section>
       )}
 
+      <Section title="Eigene Lebensmittel" action={purgeSection('customFoods', foods, 'Eigene Lebensmittel')}>
+        {foods && (
+          <ItemList empty={empty('Keine gelöschten Lebensmittel')}>
+            {foods.slice(0, LIMIT).map((f) => (
+              <ItemRow
+                key={f.id}
+                title={f.name}
+                subtitle={
+                  <TrashLines
+                    detail={[`${fmt0(get(f.nutrients, N.kcal))}\u00a0kcal/100\u00a0${f.unit}`, f.brand]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    updatedAt={f.updatedAt}
+                    today={today}
+                  />
+                }
+                trailing={restoreAction(`${f.name} wiederherstellen`, () => restoreFood(f))}
+              />
+            ))}
+          </ItemList>
+        )}
+      </Section>
+
       <Section title="Meals" action={purgeSection('meals', meals, 'Meals')}>
         {meals && (
           <ItemList empty={empty('Keine gelöschten Meals')}>
@@ -268,6 +306,23 @@ export function TrashPage() {
                   <TrashLines detail={fmtIngredients(m.items.length)} updatedAt={m.updatedAt} today={today} />
                 }
                 trailing={restoreAction(`${m.name} wiederherstellen`, () => restoreMeal(m))}
+              />
+            ))}
+          </ItemList>
+        )}
+      </Section>
+
+      <Section title="Eigene Sportarten" action={purgeSection('exerciseTypes', sports, 'Eigene Sportarten')}>
+        {sports && (
+          <ItemList empty={empty('Keine gelöschten Sportarten')}>
+            {sports.slice(0, LIMIT).map((t) => (
+              <ItemRow
+                key={t.id}
+                title={t.name}
+                subtitle={
+                  <TrashLines detail={`${fmt2(t.met)}\u00a0MET`} updatedAt={t.updatedAt} today={today} />
+                }
+                trailing={restoreAction(`${t.name} wiederherstellen`, () => restoreSport(t))}
               />
             ))}
           </ItemList>

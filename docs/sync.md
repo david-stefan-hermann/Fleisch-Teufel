@@ -22,7 +22,7 @@ Geräts gewinnt. Gegen den Server entscheidet dieselbe LWW-Regel: eine Änderung
 Sicherung ist neuer und gewinnt, Gelöschtes bleibt gelöscht. Grabsteine der Sicherung werden übersprungen.
 
 Grabsteine werden nie entfernt. Darauf baut der **Papierkorb** (Mehr → Papierkorb, `apps/web/src/db/trash.ts`)
-auf: er zeigt gelöschte Gewichtseinträge, Schritte, Meals, gespeicherte Trainings (`exerciseTemplates`) Fortschrittsfotos (`progressPhotos`) und Einkaufslisten (`shoppingLists`), „Wiederherstellen“ ist ein normaler Schreibvorgang
+auf: er zeigt gelöschte Gewichtseinträge, Schritte, eigene Lebensmittel (`customFoods`), Meals, eigene Sportarten (`exerciseTypes`), gespeicherte Trainings (`exerciseTemplates`), Fortschrittsfotos (`progressPhotos`) und Einkaufslisten (`shoppingLists`), „Wiederherstellen“ ist ein normaler Schreibvorgang
 (`restoreRecord`: `deleted: false` mit neuer Version) und erreicht so alle Geräte. „Endgültig löschen“
 („Alle löschen“ je Abschnitt, „Papierkorb leeren“) entfernt den Grabstein nicht, weil das Protokoll kein
 Purge kennt: es setzt das synchronisierte Feld `purgedAt` (Epoch-ms, `purgeRecords` in einer Transaktion,
@@ -35,6 +35,13 @@ zwischen Endgültig-Löschen auf einem und Wiederherstellen auf einem anderen Ge
 stellt sie einen wieder her, lebt er (hingenommen). Gewicht hat die deterministische ID `w:<Datum>`: ein
 neues Gewicht am selben Tag überschreibt den Grabstein, der Eintrag verschwindet dann aus dem Papierkorb.
 
+**Eigene Lebensmittel und Sportarten** haben kein `purgedAt`. „Endgültig löschen“ leert dort den Grabstein: Name
+`EMPTIED_NAME`, keine Marke, kein Barcode, keine Nährwerte, keine Portionen, MET 1 (`purgedFields`, `isPurged` in
+`apps/web/src/db/write.ts`), wieder eine normale neue Version; der Inhalt ist damit auf dem Server und jedem Gerät weg. Beim
+Lebensmittel werden dabei auch seine Portionen aus `foodPortions` gelöscht. Einträge, Meals und Trainings tragen Kopien
+und bleiben, wie sie sind. Ein geleerter Datensatz lebt nie wieder auf (`restoreRecord` antwortet `false`); hat ein
+anderes Gerät ihn später und noch mit Inhalt wiederhergestellt, gilt dessen Version, ohne die Portionen aus `foodPortions`.
+
 **Pins** (`pins`, `pinSchema`): ein Datensatz je angepinntem Lebensmittel, Meal oder Sport (`kind` `food`/`meal`/
 `sport`, `ref` = Lebensmittel-Id, Meal-Id oder `typeKey`, `name` für die Anzeige, solange ein Katalogprodukt noch
 nicht auf dem Gerät ist) mit der festen Id `pinId(kind, ref)` = `p:<kind>:<ref>` (`requiredId`), damit zwei Geräte
@@ -45,7 +52,7 @@ keinen pinnbaren Datensatz hat (Schnelleintrag, KI-Schätzung, Gruppe ohne oder 
 gelöschtem gespeicherten Training), speichert `pinCreating` stillschweigend in einer Transaktion: eigenes
 Lebensmittel, Meal oder Training anlegen (ein gleiches eigenes Lebensmittel wird wiederverwendet) oder
 wiederherstellen, die Einträge daran hängen, anpinnen. Rückgängig nimmt alles zusammen zurück (Neues wird ein
-Grabstein mit `purgedAt`). Offene Entwürfe in `kv` folgen der Änderung (`followGroupDraft`,
+endgültig gelöschter Grabstein, `purgedFields`). Offene Entwürfe in `kv` folgen der Änderung (`followGroupDraft`,
 `followTrainingGroupDraft`), damit kein Konflikt entsteht und keine Schätzung ihre `foodId: null` zurückschreibt.
 Jeder Pin auf einem gespeicherten Training (`patchTemplatePin`, auch Rückgängig) verschiebt in derselben
 Transaktion die Basis eines offenen Editor-Entwurfs (`followTrainingDraft`), weil er `updatedAt` des Datensatzes

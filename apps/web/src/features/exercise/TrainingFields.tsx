@@ -18,11 +18,12 @@ import {
 import { RangeSwitch } from '@/components/RangeSwitch';
 import type { UserDb } from '@/db/dexie';
 import { deleteSport, updateSport } from '@/db/sports';
-import { restoreRecord, saveRecord } from '@/db/write';
+import { saveRecord } from '@/db/write';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, NO_VALUE } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { notifySaved } from '@/lib/notifyChanged';
+import { notifyDeleted } from '@/lib/notifyDeleted';
 
 /**
  * Duration, intensity, kcal (`kcal`, a slot: the sport page and logging show a field, the
@@ -86,7 +87,7 @@ export function TrainingFields({
 /** Deletes an own sport at once, with "Rückgängig" (its list, its dialog and its page). */
 export async function deleteSportWithUndo(db: UserDb, sport: Pick<CustomExerciseType, 'id' | 'name'>) {
   await deleteSport(db, sport.id);
-  notify.undo(`„${sport.name}“ gelöscht`, () => void restoreRecord(db, 'exerciseTypes', sport.id));
+  notifyDeleted(db, 'exerciseTypes', sport);
 }
 
 const MIN_MET = 1;
