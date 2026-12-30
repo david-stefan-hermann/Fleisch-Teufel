@@ -11,6 +11,16 @@ its lookup table for this area: what to use, how, and what never to use instead.
 `EmptyState`, with the next step as a button where there is one; no trailing period; `compact` (no icon, one grey
 line, the next step as a `TextLink` under it) inside a card or under a heading
 
+### Nothing for the chosen period, or a suggestion just answered (the page must not move)
+
+`EmptyPlace` (`components/EmptyPlace.tsx`) around the chart, overview or suggestion: `note` null shows the children, a
+text stands in the middle of their place, which keeps its height (the children stay mounted, unseen and out of reach).
+The children need their full height without content: a chart gets values to lay out its legend with
+(`placeholderRows` of the reports, the newest weigh-in on the progress page). What does not depend on the period (the
+forecast under the weight chart) stands outside and stays
+
+**Never:** a chart that gives way to a one-line `EmptyState` when the period changes, a fixed height by hand
+
 ### A note inside a page (info, warning, failure)
 
 `Callout` (`tone` neutral, warn, error; `title` for a heading over a longer note; buttons in `actions`; `onClose` an X, for a failure over the

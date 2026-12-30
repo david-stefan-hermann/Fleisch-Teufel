@@ -61,10 +61,19 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - It returns `{ value, reason }` (`tooFew` or `implausible`; the card shows "Daten nicht schlüssig" for the latter)
   and `uncertaintyKcal` (the slope error of the trend × 7 700 and the error of the mean intake; the card shows "±
   N").
+- The value that applies is the measured one as soon as there is an estimate (also one held by a creatine phase), else
+  the formula of the profile: the day forecast and the onboarding calculate with it in this order.
 - The week card and the reports share "Budget Ø" (`budgetAverage`) and "Trend" (`weightTrend`).
-- `ExpenditureCard` on `/progress` shows it next to the formula and suggests a kcal target
+- `ExpenditureCard` ("Bedarf am Tag") on `/progress` shows "Gemessen" ("aus deinen Daten") beside "Formel" ("geschätzt
+  nach Profil"). The value that applies stands first, big and with the badge "gilt", the other one grey. Under each
+  "ohne Training" or "mit Training": the formula is always without, the measured value contains the training while it is
+  not credited. Without an estimate "Gemessen" says how many days and weigh-ins there are; without a profile there is no
+  formula. What the measured value rests on stands behind "Berechnung".
+- The card suggests a kcal target
   (`targetFromExpenditure`, applied via `features/goals/applyTargetKcal.ts`, or put off for 7 days in `kv`
-  `expenditure.dismissedUntil`). The day forecast uses it when available (`useExpenditure`). It never changes a goal
+  `expenditure.dismissedUntil`). The place of a suggestion just answered stays until the page is left (`EmptyPlace`:
+  "Dein Ziel (2.000 kcal) passt dazu" / "bleibt"), so nothing below moves. The day
+  forecast uses the estimate when available (`useExpenditure`). The card never changes a goal
   by itself.
 - The card still uses `estimateExpenditure`, not the weight model of [`forecasts.md`](forecasts.md); switching it is
   left for later.

@@ -84,6 +84,7 @@ import { AssistantTab } from '@/components/AssistantTab';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Chart, xOf, type ChartSeries } from '@/components/Chart';
 import { ChartFrame } from '@/components/ChartFrame';
+import { EmptyPlace } from '@/components/EmptyPlace';
 import { ChartLegend } from '@/components/ChartLegend';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
@@ -2040,6 +2041,14 @@ export function DesignPage() {
             </svg>
           </ChartFrame>
         </Piece>
+        <Piece
+          name="EmptyPlace"
+          use="ein Zeitraum ohne Werte: der Hinweis steht im Platz des Diagramms, die Seite darunter bleibt stehen"
+        >
+          <EmptyPlace note="Keine Werte in diesem Zeitraum">
+            <div className="h-20" />
+          </EmptyPlace>
+        </Piece>
         <Piece name="Scrubber" use="die Stelle einer Wiedergabe (Zeitraffer); nie eine Menge">
           <Scrubber
             label="Foto im Zeitraffer"
@@ -2861,7 +2870,11 @@ export function DesignPage() {
             <Stat
               size="lg"
               align="start"
-              label="Am Tag, ohne Training"
+              label={
+                <span className="flex min-h-6 items-center gap-1.5">
+                  Gemessen <Badge variant="secondary">gilt</Badge>
+                </span>
+              }
               value={
                 <>
                   {fmt0(2380)}
@@ -2869,8 +2882,15 @@ export function DesignPage() {
                 </>
               }
               unit="kcal"
+              sub={['aus deinen Daten', 'ohne Training']}
             />
-            <Stat align="start" label="Formel" value={fmt0(2290)} unit="kcal" />
+            <Stat
+              align="start"
+              label={<span className="flex min-h-6 items-center">Formel</span>}
+              value={<span className="text-muted-foreground">{fmt0(2290)}</span>}
+              unit="kcal"
+              sub={['geschätzt nach Profil', 'ohne Training']}
+            />
           </StatGrid>
         </Piece>
         <Piece name='Stat size="xl"' use="die Zahl, um die es im Dialog geht (Gewicht)">

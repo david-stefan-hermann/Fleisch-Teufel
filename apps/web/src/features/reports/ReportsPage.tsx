@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
 import { ChartFrame } from '@/components/ChartFrame';
+import { EmptyPlace } from '@/components/EmptyPlace';
 import { Footnote } from '@/components/Footnote';
 import { Chart } from '@/components/Chart';
 import { PeriodNav, RangeSwitch } from '@/components/RangeSwitch';
@@ -27,13 +28,13 @@ import { earliestDate } from '@/db/earliest';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Field } from '@/components/Field';
-import { EmptyState, Page, Section, SectionBody } from '@/components/Page';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useGoals, useSettings, useToday } from '@/hooks/data';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt2, fmtDate, fmtMonth, NO_VALUE } from '@/lib/format';
-import { buildChart, METRICS, type Metric } from './chartData';
+import { buildChart, METRICS, placeholderRows, type Metric } from './chartData';
 import { dailyCsv, shareOrDownloadText, entriesCsv, exerciseCsv, weightsCsv } from './export';
 
 type Range = 'week' | 'month' | '90';
@@ -137,10 +138,14 @@ export function ReportsPage() {
     ? periodStats(rows, { creditExercise: credit, creditSteps, today, phases: settings?.waterPhases ?? [] })
     : null;
 
-  const chart = useMemo(
-    () => (rows ? buildChart(rows, metric, credit, creditSteps, today) : null),
-    [rows, metric, credit, creditSteps, today],
-  );
+  const chart = useMemo(() => {
+    if (!rows) return null;
+    const built = buildChart(rows, metric, credit, creditSteps, today);
+    // Nothing to draw: the unseen chart keeps its height with sample values (`EmptyPlace`).
+    return built.hasData
+      ? built
+      : { ...buildChart(placeholderRows(rows), metric, credit, creditSteps, today), hasData: false };
+  }, [rows, metric, credit, creditSteps, today]);
   // Choices live in the URL; the page keeps its scroll position (no "reload" feeling).
   const set = (patch: Partial<{ range: string; end: string; metric: string }>) =>
     void navigate({ search: (s) => ({ ...s, ...patch }), replace: true, resetScroll: false });
@@ -196,7 +201,7 @@ export function ReportsPage() {
                 />
               </StatGrid>
             </SectionBody>
-            {stats.loggedDays > 0 && (
+            <EmptyPlace note={stats.loggedDays > 0 ? null : 'Keine Einträge in diesem Zeitraum'}>
               <SectionBody divided>
                 <NutrientBreakdown
                   variant="day"
@@ -205,12 +210,13 @@ export function ReportsPage() {
                   targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
                 />
               </SectionBody>
-            )}
-            <Footnote className="px-4 pb-4">
-              {stats.basis === 'complete'
-                ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
-                : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
-            </Footnote>
+              <Footnote className="px-4 pb-4">
+                {/* Without a logged day the line is unseen and only keeps its place, in its usual length. */}
+                {stats.basis === 'complete' || stats.loggedDays === 0
+                  ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
+                  : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
+              </Footnote>
+            </EmptyPlace>
           </Section>
 
           <Section title="Verlauf">
@@ -233,7 +239,7 @@ export function ReportsPage() {
               </Field>
             </SectionBody>
             <ChartFrame>
-              {chart.hasData ? (
+              <EmptyPlace note={chart.hasData ? null : 'Keine Daten in diesem Zeitraum'}>
                 <Chart
                   xRange={xRange(shown)}
                   data={chart.data}
@@ -241,9 +247,7 @@ export function ReportsPage() {
                   title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
                   yRange={Y_FROM_ZERO}
                 />
-              ) : (
-                <EmptyState compact title="Keine Daten in diesem Zeitraum" />
-              )}
+              </EmptyPlace>
             </ChartFrame>
           </Section>
 
