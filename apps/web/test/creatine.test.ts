@@ -1,4 +1,12 @@
-import { addDays, dateRange, SETTINGS_ID, uuidv7, type WaterPhase, type WeightPoint } from '@ft/shared';
+import {
+  addDays,
+  dateRange,
+  measuredExpenditure,
+  SETTINGS_ID,
+  uuidv7,
+  type WaterPhase,
+  type WeightPoint,
+} from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
@@ -16,6 +24,7 @@ import {
   waterSentence,
   weighInsNeeded,
 } from '@/features/more/creatine';
+import { suggestionWait } from '@/features/goals/suggestionWait';
 
 const load: WaterPhase = {
   kind: 'creatine_load',
@@ -92,12 +101,12 @@ describe('creatine list', () => {
   });
 
   it('says under Mehr what acts, by date only', () => {
-    expect(creatineMoreHint([load], '2026-12-04')).toBeUndefined();
-    expect(creatineMoreHint([load], '2026-12-05')).toBe('Ladephase bis 11. Dez.');
-    expect(creatineMoreHint([load], '2026-12-12')).toBe('Vorschlag ab 22. Dez.');
-    expect(creatineMoreHint([load], '2026-12-21')).toBe('Vorschlag ab 22. Dez.');
-    expect(creatineMoreHint([load], '2026-12-22')).toBeUndefined();
-    expect(creatineMoreHint([load, stop], '2027-03-10')).toBe('Abgesetzt seit 2. März');
+    expect(creatineMoreHint([load], '2026-12-04', before)).toBeUndefined();
+    expect(creatineMoreHint([load], '2026-12-05', before)).toBe('Ladephase bis 11. Dez.');
+    expect(creatineMoreHint([load], '2026-12-12', before)).toBe('Vorschlag ab 22. Dez.');
+    expect(creatineMoreHint([load], '2026-12-21', before)).toBe('Vorschlag ab 22. Dez.');
+    expect(creatineMoreHint([load], '2026-12-22', before)).toBeUndefined();
+    expect(creatineMoreHint([load, stop], '2027-03-10', before)).toBe('Abgesetzt seit 2. März');
   });
 });
 
@@ -207,18 +216,43 @@ describe('creatine on the progress card', () => {
   });
 
   it('says when a new suggestion comes, and the state in the footer row', () => {
-    expect(holdNote(hold(0), '2026-12-06')).toBe('Neuer Vorschlag ab 22. Dez.');
+    expect(holdNote(hold(0), '2026-12-06', null)).toBe('Neuer Vorschlag ab 22. Dez.');
     expect(holdFooter(hold(0), '2026-12-06')).toBe('Kreatin-Ladephase · Tag 2 von 7');
-    expect(holdNote(hold(0), '2026-12-13')).toBe('Neuer Vorschlag ab 22. Dez.');
+    expect(holdNote(hold(0), '2026-12-13', null)).toBe('Neuer Vorschlag ab 22. Dez.');
     expect(holdFooter(hold(0), '2026-12-13')).toBe('Kreatin-Ladephase · Puffer bis 14. Dez.');
-    expect(holdNote(hold(4, '2026-12-23'), '2026-12-18')).toBe('Neuer Vorschlag ab 23. Dez.');
+    expect(holdNote(hold(4, '2026-12-23'), '2026-12-18', null)).toBe('Neuer Vorschlag ab 23. Dez.');
     expect(holdFooter(hold(4), '2026-12-18')).toBe('Kreatin-Ladephase · 4 von 6 Wiegungen');
-    expect(holdNote(hold(4), '2026-12-22')).toBe('Neuer Vorschlag nach 2 weiteren Wiegungen');
+    expect(holdNote(hold(4), '2026-12-22', null)).toBe('Neuer Vorschlag nach 2 weiteren Wiegungen');
     expect(holdFooter(hold(4), '2026-12-22')).toBe('Kreatin-Ladephase · 4 von 6 Wiegungen');
-    expect(holdNote(hold(7), '2026-12-22')).toBe('Neuer Vorschlag nach der nächsten Wiegung');
+    expect(holdNote(hold(7), '2026-12-22', null)).toBe('Neuer Vorschlag nach der nächsten Wiegung');
     expect(holdFooter(hold(7), '2026-12-22')).toBe('Kreatin-Ladephase');
-    expect(holdNote(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Neuer Vorschlag ab 13. Apr.');
+    expect(holdNote(hold(0, '2027-04-13', stop), '2027-03-10', null)).toBe('Neuer Vorschlag ab 13. Apr.');
     expect(holdFooter(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Kreatin abgesetzt · Tag 9 von 28');
+  });
+
+  it('a phase in the first 28 days: every line names the day a suggestion can really come', () => {
+    // The first weigh-in on 1 December, one every day: the phase is through on 22 December, the 28 days on the 29th.
+    const weights = series('2026-12-01', '2026-12-31');
+    const known = (today: string) => weights.filter((w) => w.date <= today);
+    const on = (today: string) =>
+      measuredExpenditure({
+        date: today,
+        days: known(today).map((w) => ({ date: w.date, kg: w.kg, kcal: null })),
+        model: null,
+        weights: known(today),
+        phases: [load],
+      });
+    expect(dateRange('2026-12-01', '2026-12-31').find((d) => on(d).maySuggest)).toBe('2026-12-29');
+    for (const today of dateRange('2026-12-05', '2026-12-28'))
+      expect(suggestionWait(on(today), today), today).toMatch(/ ab 29\. Dez\.$/);
+    // The list of the phases and "Mehr" say the same day.
+    expect(phaseRowDetail(load, [load], known('2026-12-18'), '2026-12-18')).toMatch(
+      /Vorschlag ab 29\. Dez\.$/,
+    );
+    expect(creatineMoreHint([load], '2026-12-12', known('2026-12-12'))).toBe('Vorschlag ab 29. Dez.');
+    // Weigh-ins are still missing on the phase's earliest day, but the 28 days are the later wait.
+    expect(holdNote(hold(4), '2026-12-22', '2026-12-29')).toBe('Neuer Vorschlag ab 29. Dez.');
+    expect(holdNote(hold(4), '2026-12-29', '2026-12-29')).toBe('Neuer Vorschlag nach 2 weiteren Wiegungen');
   });
 
   it('names the phases whose water the measured value knows, the kg only when set by hand', () => {

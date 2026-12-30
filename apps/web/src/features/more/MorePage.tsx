@@ -42,7 +42,7 @@ import { TeufelIcon } from '@/components/TeufelIcon';
 import { ownMealNames } from '@/db/diaryMeals';
 import { trashCount } from '@/db/trash';
 import { saveSettings } from '@/db/settings';
-import { useSettings, useToday } from '@/hooks/data';
+import { useSettings, useToday, useWeights } from '@/hooks/data';
 import { creatineMoreHint } from '@/features/more/creatine';
 import { dayStartLabel } from '@/features/more/DayStartPage';
 import { DEFAULT_WEEK_MARKS, useAppearance, WEEK_MARKS } from '@/lib/appearance';
@@ -133,6 +133,7 @@ export function MorePage() {
   const steps = useStepsStatus();
   const { bolus } = useFeatures();
   const today = useToday();
+  const weights = useWeights();
   return (
     <Page title="Mehr">
       <Section>
@@ -177,7 +178,11 @@ export function MorePage() {
             icon={IconCreatine}
             teufel="blitz-1"
             label="Kreatin"
-            hint={settings?.waterPhases ? creatineMoreHint(settings.waterPhases, today) : undefined}
+            hint={
+              settings?.waterPhases && weights
+                ? creatineMoreHint(settings.waterPhases, today, weights)
+                : undefined
+            }
           />
         </ItemList>
       </Section>

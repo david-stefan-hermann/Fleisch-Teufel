@@ -7,7 +7,7 @@ import { fmtDayMonthShort } from '@/lib/format';
  * when one may be named, and without a weigh-in to count from.
  */
 export function suggestionWait(state: Expenditure, today: ISODate): string | null {
-  if (state.hold) return holdNote(state.hold, today);
+  if (state.hold) return holdNote(state.hold, today, state.suggestFrom);
   if (state.maySuggest || !state.suggestFrom) return null;
   return `Vorschlag für dein Ziel ab ${fmtDayMonthShort(state.suggestFrom)}`;
 }

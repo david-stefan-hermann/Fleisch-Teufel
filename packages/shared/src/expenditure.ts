@@ -14,7 +14,7 @@ import { periodStats, type DailyRow, type PeriodOptions } from './reports.js';
 import type { WaterPhase } from './schemas.js';
 import { kcalTarget, type Sex } from './tdee.js';
 import { phaseSettle, phaseSpan, sortPhases, type PhaseSettle } from './waterPhases.js';
-import { FIRST_FORECAST_DAYS, type ModelDay, type WeightModel } from './weightModel.js';
+import { FIRST_FORECAST_DAYS, modelStart, type ModelDay, type WeightModel } from './weightModel.js';
 
 /** Days after the start of the model from which its maintenance applies; until then the formula does. */
 export const EXPENDITURE_FROM_DAYS = FIRST_FORECAST_DAYS;
@@ -83,6 +83,12 @@ export interface Expenditure {
   maySuggest: boolean;
   /** Creatine phases since `from` whose water the model lets jump. */
   phases: WaterPhase[];
+}
+
+/** `Expenditure.suggestFrom` from the weigh-ins alone, for a page that does not run the model. */
+export function suggestFromDay(weights: readonly WeightPoint[], today: ISODate): ISODate | null {
+  const start = modelStart(weights, today);
+  return start && addDays(start.date, SUGGEST_FROM_DAYS);
 }
 
 /**
