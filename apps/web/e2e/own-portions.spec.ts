@@ -188,3 +188,41 @@ test("an own portion of a database food is changed and deleted from the page's m
   await page.getByRole('button', { name: 'Rückgängig' }).tap();
   await expect(unit(page, /^Prise/)).toBeVisible();
 });
+
+test('a deleted own food waits in the trash: it comes back with its portion, or goes for good', async ({
+  page,
+}) => {
+  await register(page);
+  await newFood(page);
+  await log(page);
+  const remove = async () => {
+    await page.goto('/custom-foods');
+    await page.getByRole('link', { name: /Kamelle/ }).tap();
+    await pickFromPage(page, 'Lebensmittel löschen');
+    await expect(page.getByText('„Kamelle“ gelöscht')).toBeVisible();
+    await page.goto('/settings/trash');
+  };
+  const card = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Eigene Lebensmittel' }) });
+
+  await remove();
+  await expect(card.getByText(/^400\skcal\/100\sg$/)).toBeVisible();
+  await card.getByRole('button', { name: 'Kamelle wiederherstellen' }).tap();
+  await expect(page.getByText('„Kamelle“ wiederhergestellt')).toBeVisible();
+  await expect(card.getByText('Keine gelöschten Lebensmittel')).toBeVisible();
+  await page.goto('/custom-foods');
+  await page.getByRole('link', { name: /Kamelle/ }).tap();
+  await expect(page.getByText('Bonbon')).toBeVisible();
+
+  await remove();
+  await card.getByRole('button', { name: 'Eigene Lebensmittel alle löschen' }).tap();
+  await page.getByRole('dialog').getByRole('button', { name: 'Endgültig löschen' }).tap();
+  await expect(card.getByText('Keine gelöschten Lebensmittel')).toBeVisible();
+  await page.reload();
+  await expect(card.getByText('Keine gelöschten Lebensmittel')).toBeVisible();
+  // What was logged stays as it was.
+  await page.goto('/');
+  await openEntry(page, /Kamelle/);
+  await expect(unit(page, /^Bonbon \(100\sg\)$/)).toHaveAttribute('aria-selected', 'true');
+});

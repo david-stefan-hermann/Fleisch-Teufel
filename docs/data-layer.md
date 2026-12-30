@@ -71,6 +71,10 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a
   record of those tables is written alive (restore, a new weight on the same day), so a later delete puts
   it back into the trash. New records of those tables need no `purgedAt` in `saveRecord` (it defaults to null).
+- Own foods and own sports are in the trash without `purgedAt`: "Endgültig löschen" empties their tombstone (`EMPTIED` in
+  `write.ts`) and deletes the food's `foodPortions`. Whoever makes a record one that was deleted for good spreads
+  `purgedFields(db, table)`, whoever asks takes `isPurged`; never read or set `purgedAt` for it by hand. An emptied record is
+  never written alive again (`restoreRecord` answers false), so nothing may read the content of a deleted food or sport.
 - Shopping lists are written only in `db/shopping.ts`; what moves where is decided by the pure functions in
   `packages/shared/src/shopping.ts`. Deleting a list writes one tombstone, for the list: its entries stay alive and come
   back with it. Only `purgeRecords` deletes them, in the same transaction.

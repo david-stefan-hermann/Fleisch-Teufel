@@ -6,6 +6,7 @@ import { IconAdd, IconAi, IconBarcode, IconDelete, IconEdit, IconLabel } from '@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { notifySaved } from '@/lib/notifyChanged';
+import { notifyDeleted } from '@/lib/notifyDeleted';
 import { useDb } from '@/app/session';
 import { BarcodeScanSheet } from '@/components/BarcodeScanSheet';
 import { ConflictBanner } from '@/components/ConflictBanner';
@@ -38,7 +39,7 @@ import {
   type OwnFood,
 } from '@/db/foodDraft';
 import { foodPin } from '@/db/pins';
-import { deleteRecord, restoreRecord } from '@/db/write';
+import { deleteRecord } from '@/db/write';
 import { getFood, userPortions } from '@/foods/foodService';
 import { useGoals, useToday } from '@/hooks/data';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
@@ -342,7 +343,7 @@ function CustomFoodForm({ record: food, initial, conflict }: EditorFormProps<Own
     await deleteRecord(db, 'customFoods', food.id);
     await clear();
     parts.dismiss();
-    notify.undo(`„${food.name}“ gelöscht`, () => void restoreRecord(db, 'customFoods', food.id));
+    notifyDeleted(db, 'customFoods', food);
     leave();
     // From the food page back past it (it would show the deleted food), else to the list.
     goBackOr(router.history, search.from === 'food' ? 2 : 1, toList);

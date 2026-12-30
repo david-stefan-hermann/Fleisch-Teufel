@@ -15,7 +15,7 @@ import { setPinned } from '@/db/pins';
 import { currentTrainings } from '@/db/sports';
 import { draftFromTrainingEntries, saveTrainingGroupDraft } from '@/db/trainingGroupDraft';
 import { trainingHistory } from '@/db/trainingSuggestions';
-import { trashedTrainings } from '@/db/trash';
+import { purgeTrash, trashedTrainings } from '@/db/trash';
 import { deleteRecord, patchRecord, restoreRecord, saveRecord } from '@/db/write';
 import { applyOps } from '@/features/assistant/execute';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
@@ -36,13 +36,14 @@ import { headItem, headItems } from './headMenu';
  */
 
 const toasts = vi.hoisted(() => ({
+  plain: [] as string[],
   success: [] as string[],
   error: [] as string[],
   undo: [] as [string, () => void][],
 }));
 vi.mock('@/lib/notify', async (orig) => {
   const real = await orig<typeof import('@/lib/notify')>();
-  const notify = Object.assign(() => 0, {
+  const notify = Object.assign((m: string) => void toasts.plain.push(m), {
     success: (m: string) => void toasts.success.push(m),
     error: (m: string) => void toasts.error.push(m),
     undo: (m: string, fn: () => void) => void toasts.undo.push([m, fn]),
@@ -82,6 +83,7 @@ const DAY: ISODate = '2026-12-20';
 let db: UserDb;
 beforeEach(() => {
   db = new UserDb(`sports-${uuidv7()}`);
+  toasts.plain.length = 0;
   toasts.success.length = 0;
   toasts.error.length = 0;
   toasts.undo.length = 0;
@@ -286,6 +288,17 @@ describe('the dialog of a sport', () => {
     await undo();
     await waitFor(() => expect(rows()).toEqual(['Paddeln']));
     expect(screen.getByRole('button', { name: '„Paddeln“ nicht mehr anpinnen' })).toBeTruthy();
+  });
+
+  it('deleted for good while the toast is there: "Rückgängig" says so and brings no empty sport back', async () => {
+    await sport('Paddeln');
+    const dialog = await openRow('Paddeln');
+    fireEvent.click(dialog.getByRole('button', { name: '„Paddeln“ löschen' }));
+    await screen.findByText('Noch keine eigenen Sportarten');
+    await purgeTrash(db);
+    await undo();
+    await waitFor(() => expect(toasts.plain).toEqual(['„Paddeln“ ist endgültig gelöscht']));
+    expect(await db.exerciseTypes.filter((t) => !t.deleted).count()).toBe(0);
   });
 });
 

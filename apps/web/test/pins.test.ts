@@ -32,6 +32,7 @@ import {
   trainingPin,
   type PinSource,
 } from '@/db/pins';
+import { trashCount } from '@/db/trash';
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 
 const db = () => new UserDb(`pins-${uuidv7()}`);
@@ -393,6 +394,8 @@ describe('pinCreating', () => {
     });
     const source = entryPin((await d.foodEntries.get(id))!) as PinSource;
     await pinAndUndo(d, source);
+    // The undone food never was the person's: not in the trash.
+    expect(await trashCount(d)).toBe(0);
     const res = await pinCreating(d, source);
     expect(res.outcome).toBe('created');
     const food = (await d.customFoods.get(res.target.ref))!;

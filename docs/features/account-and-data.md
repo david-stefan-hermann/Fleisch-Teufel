@@ -36,17 +36,22 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 
 ## Trash (`/settings/trash`, `db/trash.ts`)
 
-- Covers weights, steps, meals, saved trainings, shopping lists and progress photos; search via `matchesTrash`.
+- Covers weights, steps, own foods, meals, own sports, saved trainings, shopping lists and progress photos; search via
+  `matchesTrash`. Nothing in it expires: a tombstone keeps its content on server and devices until "Endgültig löschen".
+- An own food comes back with everything: values, brand, barcode, its portions (also those added on the food page) and its
+  pin; an own sport with its MET value and pin. Entries, meals and trainings that name them never change. One with the
+  same name or barcode made meanwhile stays beside it, and the scan finds the one created last (`lookupBarcode`).
 - Only whole shopping lists are here, never single entries. The row says what the list holds (`fmtShoppingCounts`);
   restoring brings everything back, "Endgültig löschen" also deletes its groups, entries and photos
   ([`shopping.md`](shopping.md)).
 - "Endgültig löschen" ("Alle löschen" per section, header "Papierkorb leeren", `ConfirmDialog`) only hides tombstones
-  with the synced `purgedAt` (`purgeRecords`).
+  with the synced `purgedAt` (`purgeRecords`); own foods and own sports are emptied instead ([`../sync.md`](../sync.md)). An
+  undo toast of their deletion that is still there then says „„<Name>“ ist endgültig gelöscht“ (`notifyDeleted`).
 - A weight restored from the trash has its earlier values again; after "Endgültig löschen" a new weight on that day starts
   without them.
 - A trash row (`TrashLines`) has two grey lines: what the record held (cut off when too long), then "gelöscht am
   <Tag>" (`deletedOn`, the year only when not this year's) on a line of its own. A photo's title is only its day; its
-  time stands in the first line beside the pose. Photos are blurred until revealed.
+  time stands in the first line beside the pose. An own food says its kcal per 100 g and brand, an own sport its MET value. Photos are blurred until revealed.
 - Meal and saved training rows show their `SavedPicture` (photo or placeholder); saved training rows use
   `trainingSummary`.
 - Pins are never in the trash (unpinning tombstones the pin record). A meal, saved training or own food a pin saved

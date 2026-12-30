@@ -46,7 +46,7 @@ import { followGroupDraft, groupEntries, groupVersion } from './groupDraft';
 import { followTrainingDraft } from './trainingDraft';
 import { followTrainingGroupDraft, trainingGroupEntries } from './trainingGroupDraft';
 import { followTrainingLogDrafts } from './trainingLogDraft';
-import { deleteRecord, patchRecord, restoreRecord, saveRecord } from './write';
+import { deleteRecord, patchRecord, purgedFields, restoreRecord, saveRecord } from './write';
 
 export type { PinTarget } from '@ft/shared';
 
@@ -313,9 +313,9 @@ async function attachInGroup(
   });
 }
 
-/** Purges a record this pin created: a tombstone with `purgedAt`, so it never shows in the trash. */
-const unCreate = (db: UserDb, table: 'meals' | 'exerciseTemplates', id: string) => () =>
-  patchRecord(db, table, id, { deleted: true, purgedAt: Date.now() + db.clockOffset } as never);
+/** Purges a record this pin created, so it never shows in the trash. */
+const unCreate = (db: UserDb, table: 'meals' | 'exerciseTemplates' | 'customFoods', id: string) => () =>
+  patchRecord(db, table, id, { deleted: true, ...purgedFields(db, table) } as never);
 
 async function pinGroup(db: UserDb, source: GroupPinSource, undo: Step[]): Promise<Omit<PinCreated, 'undo'>> {
   const entries = (await db.foodEntries.where('date').equals(source.date).toArray())
@@ -415,7 +415,7 @@ async function pinOwnFood(
   if (!food) {
     const id = uuidv7();
     food = await saveRecord(db, 'customFoods', { id, barcode: null, ...spec });
-    undo.push(() => deleteRecord(db, 'customFoods', id));
+    undo.push(unCreate(db, 'customFoods', id));
   }
   const foodId = food.id;
 

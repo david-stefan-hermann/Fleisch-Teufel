@@ -19,7 +19,7 @@ import {
 import type { Table } from 'dexie';
 import { noteEntered, type Change, type RecordChange, type UserDb } from './dexie';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
-import { isPurgeable, patchRecord, saveRecord, trackChange } from './write';
+import { patchRecord, purgedFields, saveRecord, trackChange } from './write';
 
 /** Runs `write` in one transaction over `tables` and returns what it wrote. */
 export async function changing(
@@ -214,7 +214,7 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
       } else
         await patchRecord(db, table, record.id, {
           deleted: true,
-          ...(isPurgeable(table) && { purgedAt: Date.now() }),
+          ...purgedFields(db, table),
         } as never);
     }
     return true;
