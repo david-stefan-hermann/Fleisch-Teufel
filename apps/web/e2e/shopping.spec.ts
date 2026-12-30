@@ -402,8 +402,11 @@ test('doing a deletion once more leaves an entry another device changed meanwhil
   await expectOrder(page, ['Brot', 'Milch', 'Eier']);
 
   const second = await secondDevice(browser, email);
-  await second.goto(new URL(page.url()).pathname);
-  await expectOrder(second, ['Brot', 'Milch', 'Eier']);
+  // The deletion can reach the server before what was taken back: the second device opens the list until it has both.
+  await expect(async () => {
+    await second.goto(new URL(page.url()).pathname);
+    await expectOrder(second, ['Brot', 'Milch', 'Eier']);
+  }).toPass({ timeout: 90_000 });
   await entry(second, 'Milch').tap();
   await field(second).fill('Hafermilch');
   await send(second);
