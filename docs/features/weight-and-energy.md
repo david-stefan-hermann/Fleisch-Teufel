@@ -26,7 +26,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   (`calorieGoal(..., { expenditureKcal })`, line "aus deinen Daten" under the figure). Goal cards in the onboarding, a goal select in
   the profile.
 - `features/goals/RecalcGoalCard.tsx` ("Neue Bedarfsrechnung") shows in today's diary while `onboardedAt` is set and
-  `goalKind` is null. Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
+  `goalKind` is null. "Bisher" is the average day of the goal (`averageGoalDay`), the same figure as "Dein Ziel" on
+  "Bedarf am Tag". Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
   everywhere.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The

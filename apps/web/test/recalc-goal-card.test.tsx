@@ -71,6 +71,16 @@ describe('RecalcGoalCard', () => {
     expect(screen.getByText('Neu')).toBeTruthy();
   });
 
+  it('names the average day of a goal with targets per weekday, as "Bedarf am Tag" does', async () => {
+    expenditure = measured(null);
+    const same = goal.days;
+    goal.days = same.map((d, k) => (k > 4 ? { ...d, kcal: 2340, proteinG: 164 } : d));
+    render(<RecalcGoalCard today={TODAY} />);
+    expect(await screen.findByText('2.240')).toBeTruthy();
+    expect(screen.getByText('154 g Eiweiß')).toBeTruthy();
+    goal.days = same;
+  });
+
   it('shows no such line without a hold', async () => {
     expenditure = measured(null);
     render(<RecalcGoalCard today={TODAY} />);

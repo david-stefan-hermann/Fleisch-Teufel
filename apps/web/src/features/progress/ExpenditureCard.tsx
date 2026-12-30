@@ -4,6 +4,7 @@ import { EmptyPlace } from '@/components/EmptyPlace';
 import { Footnote } from '@/components/Footnote';
 import {
   addDays,
+  averageGoalDay,
   bmi,
   bodyProfile,
   currentWeeklyRate,
@@ -113,7 +114,7 @@ export function ExpenditureCard({
   const profile = bodyProfile(settings, weightKg, today);
   const formula = profile ? Math.round(tdee(profile, settings.activityLevel)) : null;
   const goal = goalForDate(goals, today);
-  const currentAvg = goal ? Math.round(goal.days.reduce((s, d) => s + d.kcal, 0) / goal.days.length) : null;
+  const currentAvg = goal ? averageGoalDay(goal).kcal : null;
   const rate = currentWeeklyRate(settings, weightKg);
   const suggested = est
     ? targetFromExpenditure(est.kcal, rate, {

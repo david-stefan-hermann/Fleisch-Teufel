@@ -103,6 +103,13 @@ export function averageMicroTargets(
   return micros;
 }
 
+/** The average day of a goal: with targets per weekday no single day stands for it. */
+export function averageGoalDay(goal: Pick<Goal, 'days'>): Pick<DayTarget, 'kcal' | 'proteinG'> {
+  const mean = (key: 'kcal' | 'proteinG') =>
+    Math.round(goal.days.reduce((s, d) => s + d[key], 0) / goal.days.length);
+  return { kcal: mean('kcal'), proteinG: mean('proteinG') };
+}
+
 /** Same target for all seven weekdays. Also takes a day a form is still editing (empty fields are null). */
 export function uniformWeek<T extends Record<keyof DayTarget, number | null>>(target: T): T[] {
   return Array.from({ length: 7 }, () => ({ ...target }));

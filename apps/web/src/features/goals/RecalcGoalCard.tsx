@@ -1,5 +1,6 @@
 import { FooterRow } from '@/components/tappable';
 import {
+  averageGoalDay,
   bodyProfile,
   calorieGoal,
   goalForDate,
@@ -48,7 +49,8 @@ function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings })
   const expenditure = useExpenditure(today);
   if (!goals || expenditure === undefined) return null;
 
-  const current = goalForDate(goals, today)?.days[0] ?? null;
+  const goal = goalForDate(goals, today);
+  const current = goal ? averageGoalDay(goal) : null;
   const profile = bodyProfile(settings, weight, today);
   const kind = goalKindOf(settings);
   const next =
