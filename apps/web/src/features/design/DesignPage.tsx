@@ -2958,7 +2958,7 @@ export function DesignPage() {
         </Piece>
         <Piece
           name="NutrientBreakdown"
-          use="die eine Nährwertübersicht: kcal (Tipp: Anteil am Tag), Energieanteile, Makros, weitere Nährstoffe"
+          use="die eine Nährwertübersicht: kcal (Tipp: Anteil am Budget), Energieanteile, Makros, weitere Nährstoffe"
         >
           <NutrientBreakdown nutrients={DEMO_NUTRIENTS} targets={DEMO_TARGETS} />
         </Piece>

@@ -1,4 +1,4 @@
-import { sumNutrients, targetsForDate } from '@ft/shared';
+import { sumNutrients } from '@ft/shared';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { IconAdd } from '@/components/icons';
 import { useState } from 'react';
@@ -13,7 +13,7 @@ import {
   useClipboard,
   useDayMeals,
   useDaySuggestions,
-  useGoals,
+  useDayTargets,
   useMealChoice,
   useToday,
 } from '@/hooks/data';
@@ -57,7 +57,7 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
   const router = useRouter();
   const navigate = useNavigate();
   const today = useToday();
-  const goals = useGoals();
+  const targets = useDayTargets(date);
   const clipboard = foodClipboard(useClipboard());
   const suggestions = useDaySuggestions(date);
   // Not the diary: logging from here ends on the diary as a new page (no way back into the forms).
@@ -101,37 +101,33 @@ function MealPageContent({ meal }: { meal: DiaryDayMeal }) {
       ) : (
         <RecordTitle name={name} detail={fmtRelativeDay(date, today)} />
       )}
-      {!goals ? null : (
-        <>
-          <Section>
-            <SectionBody>
-              <NutrientBreakdown title="Summe" nutrients={totals} targets={targetsForDate(goals, date)} />
-            </SectionBody>
-          </Section>
-          <Section title="Einträge">
-            {entries.length === 0 ? (
-              <EmptyState compact title="Noch nichts eingetragen">
-                <Button variant="outline" className="justify-self-start" asChild>
-                  <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
-                    <IconAdd aria-hidden /> Essen eintragen
-                  </Link>
-                </Button>
-              </EmptyState>
-            ) : (
-              <SortableDndContext>
-                <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />
-              </SortableDndContext>
-            )}
-            {bolus && entries.length > 0 && <BolusBlock meal={meal} state={bolus} />}
-            <MealSuggestions
-              target={target}
-              mealName={name}
-              data={suggestions?.get(id)}
-              empty={entries.length === 0}
-            />
-          </Section>
-        </>
-      )}
+      <Section>
+        <SectionBody>
+          <NutrientBreakdown title="Summe" nutrients={totals} targets={targets} />
+        </SectionBody>
+      </Section>
+      <Section title="Einträge">
+        {entries.length === 0 ? (
+          <EmptyState compact title="Noch nichts eingetragen">
+            <Button variant="outline" className="justify-self-start" asChild>
+              <Link to="/photo" preload="intent" onClick={startLogging} search={target}>
+                <IconAdd aria-hidden /> Essen eintragen
+              </Link>
+            </Button>
+          </EmptyState>
+        ) : (
+          <SortableDndContext>
+            <DiaryRows entries={entries} date={date} meal={slot} mealId={id} />
+          </SortableDndContext>
+        )}
+        {bolus && entries.length > 0 && <BolusBlock meal={meal} state={bolus} />}
+        <MealSuggestions
+          target={target}
+          mealName={name}
+          data={suggestions?.get(id)}
+          empty={entries.length === 0}
+        />
+      </Section>
     </Page>
   );
 }

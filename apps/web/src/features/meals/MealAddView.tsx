@@ -4,7 +4,6 @@ import {
   N,
   sumNutrients,
   scaleNutrients,
-  targetsForDate,
   type Food,
   type Meal,
   type MealItem,
@@ -24,7 +23,7 @@ import { Page, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TotalAmount } from '@/components/TotalAmount';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { useGoals } from '@/hooks/data';
+import { useDayTargets } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useRemoveWithUndo } from '@/hooks/useRemoveWithUndo';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
@@ -63,12 +62,11 @@ export function MealAddView({
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const goals = useGoals();
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
   const [factor, setFactor] = useState(1);
   // One ingredient row at a time shows its nutrients.
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const targets = targetsForDate(goals ?? [], date);
+  const targets = useDayTargets(date);
   // The header pin pins the meal; each ingredient row copies (at the amount it would log) and pins its food.
   const pinIndex = usePinIndex();
   const headPin = usePinAction(pinIndex)(mealPin(meal));

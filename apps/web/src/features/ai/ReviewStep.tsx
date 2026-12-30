@@ -7,7 +7,6 @@ import {
   portionsFor,
   scaleNutrients,
   sumNutrients,
-  targetsForDate,
   type AiAnalysisResult,
   type Meal,
   type ResolvedTargets,
@@ -62,7 +61,7 @@ import { aiMealItems, createAiMeal } from '@/db/entries';
 import { patchRecord } from '@/db/write';
 import { getFood, recentAndFrequent, rememberFood, userPortions, type FoodUsage } from '@/foods/foodService';
 import { entryAmountLabel } from '@/features/diary/MealCard';
-import { useGoals, useToday } from '@/hooks/data';
+import { useDayTargets, useToday } from '@/hooks/data';
 import { useAfterPhoto } from '@/hooks/useAfterPhoto';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
 import { usePinIndex } from '@/hooks/usePins';
@@ -109,7 +108,6 @@ export function ResultEditor({
   const navigate = useNavigate();
   const router = useRouter();
   const returnToDiary = useReturnToDiary();
-  const goals = useGoals();
   const result = item.result as AiAnalysisResult;
   const photos = useAiImages(item);
   // Photos added after the analysis ("Neu") or removed since: only ↻ takes them into account. Items of
@@ -166,7 +164,7 @@ export function ResultEditor({
     })
     .filter((x) => x !== null);
   const totals = sumNutrients(resolved.map((r) => r.nutrients));
-  const targets = targetsForDate(goals ?? [], item.date);
+  const targets = useDayTargets(item.date);
   // "N× eingetragen" next to the candidates: a food logged before is the safer pick.
   const today = useToday();
   const usage = useLiveQuery(async () => (await recentAndFrequent(db, today)).usage, [db, today]);
