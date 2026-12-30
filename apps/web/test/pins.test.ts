@@ -382,6 +382,40 @@ describe('pinCreating', () => {
     ]);
   });
 
+  it('an undone pin takes the content only of a food nothing else has touched since', async () => {
+    const d = db();
+    const quick = async () => {
+      const text = 'Kaffee to go';
+      const id = await logQuickEntry(d, DAY, {
+        meal: 0,
+        text,
+        kcal: 120,
+        proteinG: 4,
+        carbsG: null,
+        fatG: null,
+      });
+      return entryPin((await d.foodEntries.get(id))!) as PinSource;
+    };
+    // Changed since: it goes into the trash with what it holds.
+    const changed = await pinCreating(d, await quick());
+    await patchRecord(d, 'customFoods', changed.target.ref, { brand: 'Büdchen' });
+    await changed.undo();
+    expect(await d.customFoods.get(changed.target.ref)).toMatchObject({ deleted: true, brand: 'Büdchen' });
+    expect(await trashCount(d)).toBe(1);
+    // An equal entry pinned meanwhile reuses it: that entry's food keeps its content, too.
+    const first = await pinCreating(d, await quick());
+    const second = await pinCreating(d, await quick());
+    expect(second).toMatchObject({ outcome: 'reused', target: { ref: first.target.ref } });
+    await first.undo();
+    expect(await d.customFoods.get(first.target.ref)).toMatchObject({ deleted: true, name: 'Kaffee to go' });
+    expect(await trashCount(d)).toBe(2);
+    // The undo of a pin that only reused a food never deletes it.
+    const own = await pinCreating(d, await quick());
+    const reused = await pinCreating(d, await quick());
+    await reused.undo();
+    expect((await d.customFoods.get(own.target.ref))!.deleted).toBe(false);
+  });
+
   it('makes an own food of a quick entry and turns the entry into a food entry', async () => {
     const d = db();
     const id = await logQuickEntry(d, DAY, {

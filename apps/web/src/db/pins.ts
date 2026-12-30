@@ -317,6 +317,23 @@ async function attachInGroup(
 const unCreate = (db: UserDb, table: 'meals' | 'exerciseTemplates' | 'customFoods', id: string) => () =>
   patchRecord(db, table, id, { deleted: true, ...purgedFields(db, table) } as never);
 
+/**
+ * The same for an own food, whose content that takes away for good: one that was changed since, or that something
+ * else was logged with, is the person's by now and goes into the trash like any other.
+ */
+const unCreateFood =
+  (db: UserDb, { id, updatedAt }: CustomFood) =>
+  async () => {
+    const now = await db.customFoods.get(id);
+    const used = await db.foodEntries
+      .where('foodId')
+      .equals(id)
+      .filter((e) => !e.deleted)
+      .count();
+    if (now?.updatedAt === updatedAt && used === 0) await unCreate(db, 'customFoods', id)();
+    else await deleteRecord(db, 'customFoods', id);
+  };
+
 async function pinGroup(db: UserDb, source: GroupPinSource, undo: Step[]): Promise<Omit<PinCreated, 'undo'>> {
   const entries = (await db.foodEntries.where('date').equals(source.date).toArray())
     .filter((e) => e.groupId === source.groupId && !e.deleted)
@@ -415,7 +432,7 @@ async function pinOwnFood(
   if (!food) {
     const id = uuidv7();
     food = await saveRecord(db, 'customFoods', { id, barcode: null, ...spec });
-    undo.push(unCreate(db, 'customFoods', id));
+    undo.push(unCreateFood(db, food));
   }
   const foodId = food.id;
 
