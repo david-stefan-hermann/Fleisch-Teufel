@@ -297,8 +297,10 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
   "Rückgängig" `reopenDays`: only the closed mark is taken back, the note stays.
 - The note (`NoteCard`) saves itself while typing, without a word. Only a note that was emptied says so: "Notiz geleert" with
   "Rückgängig" (`notifyChanged`), which brings back the text as it was before it began to get shorter, also when it was
-  deleted in steps with pauses (saved on the way). Text typed since, a change of another device and a day closed since are newer
-  and stay (`test/note-card.test.tsx`).
+  deleted in steps with pauses (saved on the way). Only the text goes back: a day closed or opened again since, here or on
+  another device, stays so. It is refused when the text was entered anew since, here or on another device, also when it is
+  empty again (`noteEntered` in `db/dexie.ts`), and when the note was deleted (`test/note-card.test.tsx`). Text another device wrote and emptied
+  again before this one synced cannot be told from closing the day: then the old text comes back.
 - Under the diary note, "Alle vergangenen Tage abschließen" (grey, centred text link in `NoteCard`) shows while a day
   before the shown one has live entries and no `completedAt` (`openPastDays` in `db/notes.ts`,
   `useOpenPastDays`). `completeDays` closes them in one transaction (skips days closed elsewhere, keeps the note);

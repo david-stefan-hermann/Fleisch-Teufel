@@ -161,6 +161,8 @@ function withText(change: Change, deleting: Unsaved['deleting']): Change {
   return [{ table, prev: { ...before, note: deleting.from }, record }];
 }
 
+const textBefore = (change: Change) => (change[0]!.prev as DayNote).note;
+
 const isEmpty = (note: string) => note.trim() === '';
 
 async function flush(db: UserDb, date: ISODate, unsaved: Unsaved): Promise<void> {
@@ -170,7 +172,7 @@ async function flush(db: UserDb, date: ISODate, unsaved: Unsaved): Promise<void>
   try {
     const change = await saveDayNote(db, date, text);
     if (!change) return;
-    const whole = deleting?.change ? joined(deleting.change, change) : withText(change, deleting);
+    const whole = deleting?.change ? joined(db, deleting.change, change) : withText(change, deleting);
     if (deleting) deleting.change = whole;
     const prev = change[0]!.prev as DayNote | null;
     if (!isEmpty(text) || !prev || prev.deleted || isEmpty(prev.note)) return;
@@ -179,7 +181,7 @@ async function flush(db: UserDb, date: ISODate, unsaved: Unsaved): Promise<void>
       await flush(db, date, unsaved);
       // Emptied down to a space and that deleted later: still the same deletion, back to the same text.
       const last = deleting?.change;
-      return undoChange(db, last?.[0]!.prev === whole[0]!.prev ? last! : whole);
+      return undoChange(db, last && textBefore(last) === textBefore(whole) ? last : whole);
     };
     notifyChanged(db, 'Notiz', undo, { message: 'Notiz geleert' });
   } catch (e) {

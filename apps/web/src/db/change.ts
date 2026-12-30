@@ -11,12 +11,13 @@ import {
   historyUndone,
   stableStringify,
   type AnySyncRecord,
+  type DayNote,
   type Settings,
   type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
 import type { Table } from 'dexie';
-import type { Change, RecordChange, UserDb } from './dexie';
+import { noteEntered, type Change, type RecordChange, type UserDb } from './dexie';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
 import { isPurgeable, patchRecord, saveRecord, trackChange } from './write';
 
@@ -45,6 +46,13 @@ const restoredAs = new WeakMap<UserDb, Map<string, number>>();
 const versionKey = ({ table, record }: Pick<RecordChange, 'table' | 'record'>, version = record.updatedAt) =>
   `${table}:${record.id}:${version}`;
 
+/** The version that counts for an undo: of a day's note the one its text was entered under. */
+const enteredAs = (db: UserDb, table: SyncTable, record: AnySyncRecord) =>
+  table === 'dayNotes' ? noteEntered(db, record) : record.updatedAt;
+
+/** A save over a day's note that was there: only its text goes back, closing the day is not part of it. */
+const isNoteText = ({ table, prev }: RecordChange) => table === 'dayNotes' && !!prev && !prev.deleted;
+
 /** The version under which what a save wrote is stored now if nothing but undos came after it. */
 function versionNow(db: UserDb, c: RecordChange): number {
   const known = restoredAs.get(db);
@@ -66,15 +74,24 @@ export const replaces = (change: Change): boolean =>
 
 /**
  * Two saves of the same records in a row as one, back to what the first replaced. When something else was
- * written between them, `next` alone: its undo must not skip that.
+ * written between them, `next` alone: its undo must not skip that. A day closed or opened between two saves of its
+ * note is no such thing: only the text is joined.
  */
-export function joined(first: Change | null, next: Change): Change {
+export function joined(db: UserDb, first: Change | null, next: Change): Change {
   const before = (c: RecordChange) =>
     first?.find(
-      (f) => f.table === c.table && f.record.id === c.record.id && f.record.updatedAt === c.prev?.updatedAt,
+      (f) =>
+        f.table === c.table &&
+        f.record.id === c.record.id &&
+        !!c.prev &&
+        f.record.updatedAt === enteredAs(db, c.table, c.prev),
     );
+  const prev = (c: RecordChange) => {
+    const f = before(c)!;
+    return isNoteText(f) ? { ...(c.prev as DayNote), note: (f.prev as DayNote).note } : f.prev;
+  };
   return first?.length === next.length && next.every(before)
-    ? next.map((c) => ({ ...c, prev: before(c)!.prev }))
+    ? next.map((c) => ({ ...c, prev: prev(c) }))
     : next;
 }
 
@@ -108,14 +125,35 @@ const restoredFrom = ({ table, record }: RecordChange, prev: AnySyncRecord, now:
 const isBack = ({ table, prev }: RecordChange, now: AnySyncRecord | undefined) =>
   prev ? !!now && sameIn(table, now, prev) : !now || now.deleted;
 
-/** The fields of the settings a save changed, with their values before and after. */
-function changedSettings({ prev, record }: RecordChange) {
-  const before: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...prev };
+/** The fields a save changed, with their values before and after. */
+function changedFields({ table, prev, record }: RecordChange) {
+  const before = withDefaults(table, prev);
   const after = record as unknown as Record<string, unknown>;
   return Object.keys(after)
     .filter((k) => k !== 'id' && k !== 'updatedAt' && k !== 'deleted')
     .filter((k) => stableStringify(before[k]) !== stableStringify(after[k]))
-    .map((key) => ({ key: key as keyof Settings, before: before[key], after: after[key] }));
+    .map((key) => ({ key, before: before[key], after: after[key] }));
+}
+
+const withDefaults = (
+  table: SyncTable,
+  record: AnySyncRecord | null | undefined,
+): Record<string, unknown> => ({
+  ...(table === 'settings' && DEFAULT_SETTINGS),
+  ...record,
+});
+
+/**
+ * What an undo by fields has to write: the fields the save changed that are not back yet, whatever else changed in
+ * the record since. Null when one of them has a newer value.
+ */
+function fieldsBack(c: RecordChange, now: AnySyncRecord | undefined): Record<string, unknown> | null {
+  const stored = withDefaults(c.table, now);
+  const is = (key: string, value: unknown) => stableStringify(stored[key]) === stableStringify(value);
+  const left = changedFields(c).filter((f) => !is(f.key, f.before));
+  return left.every((f) => is(f.key, f.after))
+    ? Object.fromEntries(left.map((f) => [f.key, f.before]))
+    : null;
 }
 
 /** An entry that only got the id of the meal it stood in, because that meal got its record. */
@@ -126,8 +164,8 @@ const isAttachment = ({ table, prev, record }: RecordChange) =>
 
 /**
  * Puts back every record of a save as it was, in one transaction: a changed or deleted one with all its fields,
- * one the save created becomes a tombstone (out of the trash, too: it never was there). Of the settings only the
- * fields the save changed. All or nothing: when one of the records changed since, here or pulled from another
+ * one the save created becomes a tombstone (out of the trash, too: it never was there). Of the settings and of a
+ * day's note only the fields the save changed: another setting, or the day closed since, stays. All or nothing: when one of the records changed since, here or pulled from another
  * device, nothing is written and the answer is false.
  *
  * A diary meal the save gave a record is only the place of the entries: when it changed since (renamed, another
@@ -138,15 +176,20 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
     const open: (RecordChange & { now: AnySyncRecord })[] = [];
     let mealsStay = false;
     let settings: Partial<Settings> = {};
+    const notes: { prev: DayNote; patch: Partial<DayNote> }[] = [];
     for (const c of change) {
       const now = await db.syncTable(c.table).get(c.record.id);
       if (c.table === 'settings') {
-        const fields = changedSettings(c);
-        const stored = { ...DEFAULT_SETTINGS, ...now } as unknown as Record<string, unknown>;
-        const is = (key: string, value: unknown) => stableStringify(stored[key]) === stableStringify(value);
-        const left = fields.filter((f) => !is(f.key, f.before));
-        if (left.some((f) => !is(f.key, f.after))) return false;
-        settings = Object.fromEntries(left.map((f) => [f.key, f.before]));
+        const patch = fieldsBack(c, now);
+        if (!patch) return false;
+        settings = patch;
+      } else if (isNoteText(c)) {
+        const patch = now && !now.deleted ? fieldsBack(c, now) : null;
+        if (!patch) return false;
+        if (Object.keys(patch).length === 0) continue;
+        // The same text, but entered again since.
+        if (noteEntered(db, now!) !== versionNow(db, c)) return false;
+        notes.push({ prev: c.prev as DayNote, patch });
       } else if (isBack(c, now)) continue;
       else if (now && isWritten(db, c, now)) open.push({ ...c, now });
       else if (c.table === 'diaryMeals') mealsStay = true;
@@ -159,6 +202,10 @@ export async function undoChange(db: UserDb, change: Change): Promise<boolean> {
     if (Object.keys(settings).length > 0) await saveSettings(db, settings);
     const known = restoredAs.get(db) ?? new Map<string, number>();
     restoredAs.set(db, known);
+    for (const { prev, patch } of notes) {
+      const restored = await patchRecord(db, 'dayNotes', prev.id, patch);
+      known.set(versionKey({ table: 'dayNotes', record: prev }, noteEntered(db, prev)), restored!.updatedAt);
+    }
     for (const c of back) {
       const { table, prev, record } = c;
       if (prev) {
