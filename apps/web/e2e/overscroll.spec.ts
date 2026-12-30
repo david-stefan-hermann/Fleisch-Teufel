@@ -26,8 +26,6 @@ async function register(page: Page) {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await createAccount(page);
-  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
 }
 
 test('short pages do not scroll, the root never rubber-bands, dialogs have no transition', async ({

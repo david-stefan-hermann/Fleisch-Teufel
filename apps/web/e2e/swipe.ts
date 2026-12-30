@@ -76,7 +76,6 @@ export async function openSwipeGallery(page: Page) {
     }).observe(document, { childList: true, subtree: true });
   });
   await createAccount(page, 'swipe');
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design');
   await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });
   // The gallery's endless animations (the analysis scan line, spinners) lay the page out every frame and

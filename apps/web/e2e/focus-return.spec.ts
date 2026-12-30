@@ -32,8 +32,6 @@ async function openGallery(page: Page, how: How) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   if (how === 'tap') await page.context().addInitScript(noFocusOnPress);
   await createAccount(page, 'focus');
-  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design');
   // As in `gallery.ts`: the largest lazy chunk takes WebKit more than 5 s on a busy machine.
   await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });

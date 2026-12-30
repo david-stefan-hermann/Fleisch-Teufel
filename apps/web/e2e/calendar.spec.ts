@@ -15,7 +15,6 @@ import { smallTargets } from './tapTargets';
 async function open(page: Page, days: [number, number][] = [[-70, 0]]) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   await createAccount(page, 'cal');
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   const today = await appDay(page);
   await page.evaluate(
     async ([days, today]) => {

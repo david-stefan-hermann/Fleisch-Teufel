@@ -11,8 +11,6 @@ import { expectQuickEntrySaved } from './quickEntry';
 async function savedMeal(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   await createAccount(page, 'food');
-  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
 
   await page.goto('/photo?form=1&meal=0');
   await page.getByLabel('Was hast du gegessen?').fill('Joghurt');

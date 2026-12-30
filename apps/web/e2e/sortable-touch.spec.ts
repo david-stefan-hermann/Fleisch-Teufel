@@ -13,7 +13,6 @@ test.describe.configure({ mode: 'parallel', timeout: 90_000 });
 async function openPage(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   await createAccount(page, 'sortable');
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design/composer');
   await expect(page.getByRole('button', { name: 'Beispielliste, Name ändern' })).toBeVisible();
   // The pictures are drawn.

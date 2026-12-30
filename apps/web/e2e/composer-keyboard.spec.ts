@@ -42,7 +42,6 @@ async function openPage(page: Page, phone: Phone) {
   }, phone);
   await page.setViewportSize({ width: phone.width, height: phone.height });
   await createAccount(page, 'composer');
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design/composer');
   await expect(listName(page, 'Beispielliste')).toBeVisible();
   // Typed on the way here: the height of that keyboard is not what this test begins with.
