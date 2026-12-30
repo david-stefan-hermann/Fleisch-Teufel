@@ -34,7 +34,7 @@ function measured(
   credit = { exercise: true, steps: true },
 ) {
   const [from, date] = [rows[0]!.date, rows.at(-1)!.date];
-  const days = modelDays({ rows, weights, from, to: date, credit });
+  const days = modelDays({ rows, weights, from, to: date, credit, losing: false });
   const model = buildWeightModel({ days, mode: 'kcal', startMaintenance: 2500 });
   return measuredExpenditure({ date, days, model, weights }).estimate!;
 }
@@ -199,7 +199,8 @@ describe('numbers from the inventory of November 2026', () => {
     const weights = span.filter((_, i) => i % 3 === 0).map((d) => ({ date: d, kg: 80 }));
     // The half day does not go into the measured expenditure either.
     expect(
-      modelDays({ rows, weights, from: span[0]!, to: today, credit: {} as never }).at(-1)!.kcal,
+      modelDays({ rows, weights, from: span[0]!, to: today, credit: {} as never, losing: false }).at(-1)!
+        .kcal,
     ).toBeNull();
   });
 

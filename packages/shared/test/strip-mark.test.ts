@@ -4,7 +4,15 @@ import { uniformWeek } from '../src/goals.js';
 import { daySums, stripMarkOf, summarizeDay } from '../src/diary.js';
 import { kcalVerdict, overLevel } from '../src/dayVerdict.js';
 import { weekSummary } from '../src/expenditure.js';
-import { dailyKcal, dailyRows, dayRowVerdict, periodStats, weeklyKcal } from '../src/reports.js';
+import {
+  dailyKcal,
+  dailyRows,
+  dayRowVerdict,
+  isCompleteDay,
+  isCountedDay,
+  periodStats,
+  weeklyKcal,
+} from '../src/reports.js';
 import { isLosing, type GoalKind } from '../src/tdee.js';
 import type { DayNote, DiaryMeal, ExerciseEntry, FoodEntry, Goal } from '../src/schemas.js';
 
@@ -130,11 +138,11 @@ describe('kcal verdict', () => {
     if (level) expect(overLevel(eaten, 2000)).toBe(level);
   });
 
-  // Losing weight: from 80 % on, the upper end is the same.
+  // Losing weight: from 75 % on, the upper end is the same.
   it.each([
     [50, 1000, 'under', null],
-    [79.9, 1598, 'under', null],
-    [80, 1600, 'ok', null],
+    [74.9, 1498, 'under', null],
+    [75, 1500, 'ok', null],
     [94.9, 1898, 'ok', null],
     [105, 2100, 'ok', null],
     [105.1, 2102, 'over', 'over'],
@@ -149,8 +157,8 @@ describe('kcal verdict', () => {
       expect(at((budget / 20) * 21 + 1, true, budget)).toBe('over');
       expect(at((budget / 20) * 19, true, budget)).toBe('ok');
       expect(at((budget / 20) * 19 - 1, true, budget)).toBe('under');
-      expect(at((budget / 20) * 16, true, budget, true, true)).toBe('ok');
-      expect(at((budget / 20) * 16 - 1, true, budget, true, true)).toBe('under');
+      expect(at((budget / 20) * 15, true, budget, true, true)).toBe('ok');
+      expect(at((budget / 20) * 15 - 1, true, budget, true, true)).toBe('under');
     }
   });
 
@@ -187,12 +195,12 @@ describe('strip mark', () => {
     expect(markOf(meals(3400), [], { goals: [gain] }).verdict).toBe('over');
   });
 
-  it('losing weight: from 80 % of the budget on is in the target, on a past day whatever the goal was then', () => {
+  it('losing weight: from 75 % of the budget on is in the target, on a past day whatever the goal was then', () => {
     const at = (kcal: number, goalKind: GoalKind | null, weeklyRateKg = 0) =>
       markOf(meals(kcal), [], { settings: { ...both, goalKind, weeklyRateKg } as typeof both }).verdict;
     for (const kind of ['maintain', 'gain_beginner', 'gain_advanced'] as const)
       expect([at(1600, kind), at(1898, kind), at(1900, kind)]).toEqual(['under', 'under', 'ok']);
-    expect([at(1598, 'lose'), at(1600, 'lose'), at(2100, 'lose'), at(2102, 'lose')]).toEqual([
+    expect([at(1498, 'lose'), at(1500, 'lose'), at(2100, 'lose'), at(2102, 'lose')]).toEqual([
       'under',
       'ok',
       'ok',
@@ -245,7 +253,7 @@ describe('one verdict everywhere', () => {
     const verdicts = new Set<string>();
     for (const settings of [both, { ...both, addStepsCalories: false }, losing])
       for (const goals of [[goal], []])
-        for (const percent of [40, 79.9, 80, 94.9, 95, 97.3, 100, 104.99, 105, 105.1, 110, 125, 140])
+        for (const percent of [40, 74.9, 75, 94.9, 95, 97.3, 100, 104.99, 105, 105.1, 110, 125, 140])
           for (const mealCount of [1, 2])
             for (const closed of [false, true])
               for (const today of [DATE, TODAY]) {
@@ -291,8 +299,14 @@ describe('one verdict everywhere', () => {
                 );
                 expect(history.verdict).toBe(mark.verdict);
                 expect(dayRowVerdict(rows[0]!, opts)).toBe(mark.verdict);
-                expect(week!.verdict).toBe(mark.verdict);
-                expect(stats.avgVerdict).toBe(mark.verdict);
+                // Losing, a grey day counts nowhere: alone in its week it leaves an average without a verdict.
+                const grey = opts.losing && mark.verdict === 'under';
+                expect(isCountedDay(rows[0]!, opts)).toBe(isCompleteDay(rows[0]!, opts) && !grey);
+                expect([stats.completeDays, week!.complete, history.complete]).toEqual(
+                  isCountedDay(rows[0]!, opts) ? [1, 1, true] : [0, 0, false],
+                );
+                expect(week!.verdict).toBe(grey ? null : mark.verdict);
+                expect(stats.avgVerdict).toBe(grey ? null : mark.verdict);
                 expect(stats.daysOnTarget).toBe(mark.verdict === 'ok' ? 1 : 0);
                 expect(summary.over).toBe(mark.verdict === 'over');
                 // And they stand on the same numbers, as does the week card.
@@ -336,8 +350,49 @@ describe('one verdict everywhere', () => {
     // The average of a week has the same lower end while losing.
     expect([stats.avgVerdict, stats.daysOnTarget]).toEqual(['under', 0]);
     const lose = periodStats(rows, { losing: true });
-    expect([lose.avgVerdict, lose.daysOnTarget]).toEqual(['ok', 2]);
+    expect([lose.avgVerdict, lose.daysOnTarget]).toEqual(['ok', 3]);
     expect(weeklyKcal(rows, { losing: true })[0]!.verdict).toBe('ok');
+  });
+
+  it('losing weight, a grey day is in no average, closed or not; other goals count it', () => {
+    const kcal = [1500, 1498, 1498, 2000];
+    const entries = kcal.flatMap((k, i) =>
+      [500, k - 500].map((part, n) => ({
+        ...food(part),
+        id: `${i}-${n}`,
+        date: addDays('2026-10-05', i),
+        meal: n,
+      })),
+    );
+    const rows = dailyRows({
+      from: '2026-10-05',
+      to: '2026-10-11',
+      entries,
+      diaryMeals: [],
+      exercises: [],
+      weights: [],
+      goals: [goal],
+      notes: [note('2026-10-07')],
+    });
+    const lose = { losing: true };
+    expect(periodStats(rows, lose)).toMatchObject({ loggedDays: 4, completeDays: 2, avg: { kcal: 1750 } });
+    expect(weeklyKcal(rows, lose)[0]).toMatchObject({ complete: 2, avgKcal: 1750 });
+    expect(weekSummary(rows, [], lose)).toMatchObject({ loggedDays: 4, completeDays: 2, avgKcal: 1750 });
+    expect(dailyKcal(rows, lose).map((d) => d.verdict)).toEqual(['ok', 'under', 'under', 'ok']);
+    expect(periodStats(rows)).toMatchObject({ completeDays: 4, avg: { kcal: 1624 } });
+    // No day left that counts: the average of the logged ones, like with half days only.
+    expect(periodStats(rows.slice(1, 3), lose)).toMatchObject({
+      completeDays: 0,
+      basis: 'logged',
+      avg: { kcal: 1498 },
+      avgVerdict: null,
+    });
+    expect(
+      weeklyKcal(
+        rows.map((r) => ({ ...r, logged: false })),
+        lose,
+      )[0]!.avgKcal,
+    ).toBeNull();
   });
 });
 

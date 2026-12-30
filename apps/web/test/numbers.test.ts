@@ -60,12 +60,16 @@ describe('the running day in reports', () => {
     const [, , , under, none] = buildChart(rows, 'kcal', { today }).data;
     expect(under).toEqual([1200, null]);
     expect(none).toEqual([null, 1200]);
-    const lines = dailyCsv(rows, 'excel-de', today).trim().split(/\r?\n/);
+    const lines = dailyCsv(rows, 'excel-de', { today }).trim().split(/\r?\n/);
     const col = lines[0]!.split(';').indexOf('Vollständig');
     expect(lines.slice(1).map((l) => l.split(';')[col])).toEqual(['ja', 'nein']);
     const closed = [row(today, { completed: true })];
     expect(buildChart(closed, 'kcal', { today }).data[3]).toEqual([1200]);
-    expect(dailyCsv(closed, 'excel-de', today).split(/\r?\n/)[1]!.split(';')[col]).toBe('ja');
+    expect(dailyCsv(closed, 'excel-de', { today }).split(/\r?\n/)[1]!.split(';')[col]).toBe('ja');
+    // Losing weight, a day below 75 % of its budget does not count, closed or not; what was eaten stays.
+    const lose = dailyCsv([row('2026-11-09', { completed: true })], 'excel-de', { today, losing: true });
+    const cells = lose.split(/\r?\n/)[1]!.split(';');
+    expect([cells[col], cells[lines[0]!.split(';').indexOf('kcal')]]).toEqual(['nein', '1200']);
   });
 });
 

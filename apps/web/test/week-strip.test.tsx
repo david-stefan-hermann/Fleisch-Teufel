@@ -201,7 +201,7 @@ describe('WeekStrip', () => {
       await saveRecord(sessionDb, 'foodEntries', food('2026-10-07', 2400));
       await saveRecord(sessionDb, 'foodEntries', food('2026-10-08', 3000));
       await saveRecord(sessionDb, 'exerciseEntries', training('2026-10-09'));
-      await saveRecord(sessionDb, 'foodEntries', food('2026-10-10', 1500));
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-10', 1499));
       await saveRecord(sessionDb, 'foodEntries', food('2026-10-11', 1500));
       await close('2026-10-05');
       await close('2026-10-10');
@@ -290,10 +290,10 @@ describe('WeekStrip', () => {
       }
     });
 
-    it('losing weight: 80 % of the budget is in the target, less is not, half a day stays open', async () => {
+    it('losing weight: 75 % of the budget is in the target, less is not, half a day stays open', async () => {
       await saveSettings(sessionDb, { goalKind: 'lose' });
-      // Sa at 75 % stays, Fr has 1904 of 2380.
-      await saveRecord(sessionDb, 'foodEntries', food('2026-10-09', 1904));
+      // Fr has 1785 of 2380, Sa one kcal less than its 75 %.
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-09', 1785));
       await close('2026-10-09');
       renderStrip('2026-10-08', '2026-10-12');
       const fri = await screen.findByRole('link', {

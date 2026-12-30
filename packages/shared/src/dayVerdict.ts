@@ -12,17 +12,12 @@ export type KcalVerdict = 'under' | 'ok' | 'over';
 export const TARGET_FROM_PERCENT = 95;
 /**
  * Losing weight, less than the budget is what the person wants, so the target begins lower. Not without an end:
- * below 80 % something was most likely not logged.
+ * below 75 % something was most likely not logged, so such a day does not count (`isWholeDay`).
  */
-export const LOSING_FROM_PERCENT = 80;
+export const LOSING_FROM_PERCENT = 75;
 export const TARGET_TO_PERCENT = 105;
 
-/**
- * `over` holds as soon as it is true, also on an incomplete day; `ok` and `under` need the whole day
- * (`isCompleteDay`). Null: no goal, no budget, or a day that cannot be judged yet. Compares the whole kcal the
- * app shows.
- */
-export function kcalVerdict(day: {
+export interface VerdictInput {
   eatenKcal: number;
   budgetKcal: number;
   complete: boolean;
@@ -30,7 +25,14 @@ export function kcalVerdict(day: {
   hasGoal: boolean;
   /** The person's goal is losing weight (`isLosing`): in the target from `LOSING_FROM_PERCENT` on. */
   losing: boolean;
-}): KcalVerdict | null {
+}
+
+/**
+ * `over` holds as soon as it is true, also on an incomplete day; `ok` and `under` need the whole day
+ * (`isCompleteDay`). Null: no goal, no budget, or a day that cannot be judged yet. Compares the whole kcal the
+ * app shows.
+ */
+export function kcalVerdict(day: VerdictInput): KcalVerdict | null {
   const eaten = Math.round(day.eatenKcal);
   const budget = Math.round(day.budgetKcal);
   if (!day.hasGoal || budget <= 0) return null;
@@ -39,6 +41,15 @@ export function kcalVerdict(day: {
   if (!day.complete) return null;
   const from = day.losing ? LOSING_FROM_PERCENT : TARGET_FROM_PERCENT;
   return eaten * 100 < budget * from ? 'under' : 'ok';
+}
+
+/**
+ * Whether a day counts: in averages, "Vollständige Tage", the weight model and the measured expenditure. It is
+ * complete (`isCompleteDay`) and, losing weight, not grey: asks the verdict itself, so the colour and the counting
+ * never part. Also a closed day; its verdict stays `under`. Other goals count every complete day.
+ */
+export function isWholeDay(day: VerdictInput): boolean {
+  return day.complete && !(day.losing && kcalVerdict(day) === 'under');
 }
 
 /** Excess over the budget up to which a day that is over is "knapp drüber" (1) and "drüber" (2); beyond is 3. */
@@ -59,7 +70,8 @@ export function overLevel(eatenKcal: number, budgetKcal: number): 1 | 2 | 3 {
 export const MIN_MEALS_COMPLETE = 2;
 
 /**
- * Whether a day's entries can be taken as the whole day (see `MIN_MEALS_COMPLETE`). The running day
+ * Whether a day can be judged: closed or enough meals (see `MIN_MEALS_COMPLETE`). Whether it also counts is
+ * `isWholeDay` (`isCountedDay` for a `DailyRow`). The running day
  * (`today`) counts only once it was closed: at noon two meals are no whole day yet.
  */
 export function isCompleteDay(

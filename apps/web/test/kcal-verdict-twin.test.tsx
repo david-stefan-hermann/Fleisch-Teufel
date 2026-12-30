@@ -177,12 +177,12 @@ describe.each([
   ['maintain', '50 % of half a day', 1200, false, null],
   ['maintain', '105,1 % of half a day', 2523, false, 'over'],
   ['gain_beginner', '94,9 %', 2277, true, 'under'],
-  ['lose', '79,9 %', 1917, true, 'under'],
-  ['lose', '80 %', 1920, true, 'ok'],
+  ['lose', '74,9 %', 1797, true, 'under'],
+  ['lose', '75 %', 1800, true, 'ok'],
   ['lose', '94,9 %', 2277, true, 'ok'],
   ['lose', '105 %', 2520, true, 'ok'],
   ['lose', '105,1 %', 2523, true, 'over'],
-  ['lose', '80 % of half a day', 1920, false, null],
+  ['lose', '75 % of half a day', 1800, false, null],
 ] as const)('%s, %s', (goalKind, _name, kcal, complete, verdict) => {
   it(`is ${verdict ?? 'without a verdict'} everywhere`, async () => {
     const entries = complete ? [food(1000, 0), food(kcal - 1000, 2)] : [food(kcal, 0)];
@@ -253,7 +253,7 @@ describe.each([
     expect(details.innerHTML.includes('text-over')).toBe(verdict === 'over');
 
     await screen.findByText(
-      `${verdict === 'ok' ? 1 : 0} im Ziel (${goalKind === 'lose' ? '80 bis 105' : '±5'} %)`,
+      `${verdict === 'ok' ? 1 : 0} im Ziel (${goalKind === 'lose' ? '75 bis 105' : '±5'} %)`,
     );
     const average = screen.getByText('Ø pro Tag').parentElement!;
     expect(average.textContent).toContain('/ 2.400');
@@ -267,8 +267,10 @@ describe.each([
     const table = (caption: RegExp) =>
       screen.getByText(caption, { selector: 'caption' }).closest('table')!.textContent;
     const word = verdict ? WORD[verdict] : 'unvollständig';
-    expect(bars()).toEqual([verdict ?? 'none']);
-    expect(table(/^Kalorien pro Woche/)).toContain(word);
+    // Losing, a grey day does not count: its week has no whole day.
+    const grey = goalKind === 'lose' && verdict === 'under';
+    expect(bars()).toEqual([grey ? 'none' : (verdict ?? 'none')]);
+    expect(table(/^Kalorien pro Woche/)).toContain(grey ? 'unvollständig' : word);
     fireEvent.click(screen.getByRole('radio', { name: 'Tag' }));
     expect(bars()).toEqual([verdict ?? 'none']);
     expect(table(/^Kalorien pro Tag/)).toContain(word);

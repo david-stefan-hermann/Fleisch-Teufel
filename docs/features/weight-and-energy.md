@@ -66,7 +66,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - What is credited (training, steps) is taken off the eaten kcal; what is not credited stays in the value as part of
   the everyday expenditure.
 - There is a value from 21 days after the start of the model (`EXPENDITURE_FROM_DAYS`), with 14 complete days and 4
-  weigh-ins spanning two weeks since then. Otherwise `reason` says why not: `tooFew`, `stale` (no weigh-in or no
+  weigh-ins spanning two weeks since then (losing weight, days below 75 % of their budget do not count, `isCountedDay`).
+  Budgets come from the stored goals, never from the measured value, so the two do not feed each other. Otherwise `reason` says why not: `tooFew`, `stale` (no weigh-in or no
   complete day for more than 28 days) or `implausible` (outside 900 to 6 000 kcal, or a level moving more than 2 kg a
   week). The value that applies is the measured one as soon as there is one, else the formula of the profile.
 - `useWeightModel` and `useExpenditure` share one store per device database (`lib/weightModelStore.ts`): one reading of

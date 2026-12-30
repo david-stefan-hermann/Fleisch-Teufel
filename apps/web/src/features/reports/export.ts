@@ -3,16 +3,16 @@ import {
   earlierWeights,
   get,
   INTENSITY_LABELS_DE,
+  isCountedDay,
   N,
   toCsv,
   type CsvDialect,
-  isCompleteDay,
   type DailyRow,
   type DayMeal,
   type EntrySource,
   type ExerciseEntry,
   type FoodEntry,
-  type ISODate,
+  type PeriodOptions,
   type WeightEntry,
 } from '@ft/shared';
 
@@ -134,14 +134,14 @@ export function entriesCsv(
   );
 }
 
-/** Daily rows as CSV; `today` is "Vollständig" only once closed (`isCompleteDay`). */
-export function dailyCsv(rows: DailyRow[], dialect: CsvDialect, today?: ISODate): string {
+/** Daily rows as CSV; "Vollständig" are the days that count in the reports (`isCountedDay`, with their `opts`). */
+export function dailyCsv(rows: DailyRow[], dialect: CsvDialect, opts: PeriodOptions = {}): string {
   return toCsv(
     rows,
     [
       { header: 'Datum', value: (r) => r.date },
       { header: 'Erfasst', value: (r) => (r.logged ? 'ja' : 'nein') },
-      { header: 'Vollständig', value: (r) => (isCompleteDay(r, { today }) ? 'ja' : 'nein') },
+      { header: 'Vollständig', value: (r) => (isCountedDay(r, opts) ? 'ja' : 'nein') },
       { header: 'kcal', value: (r) => (r.logged ? get(r.nutrients, N.kcal) : null) },
       { header: 'Ziel kcal', value: (r) => r.targetKcal },
       { header: 'Training kcal', value: (r) => r.exerciseKcal - r.stepsKcal },

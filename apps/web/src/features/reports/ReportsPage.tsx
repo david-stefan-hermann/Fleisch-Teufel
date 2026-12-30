@@ -7,6 +7,8 @@ import {
   exponentialTrend,
   isBlocked,
   isLosing,
+  LOSING_FROM_PERCENT,
+  TARGET_TO_PERCENT,
   mealsOfEntries,
   periodStats,
   SETTINGS_ID,
@@ -220,7 +222,7 @@ export function ReportsPage() {
                 <Stat
                   label="Vollständige Tage"
                   value={`${stats.completeDays}/${stats.days}`}
-                  sub={`${stats.daysOnTarget} im Ziel (${losing ? '80 bis 105' : '±5'} %)`}
+                  sub={`${stats.daysOnTarget} im Ziel (${losing ? `${LOSING_FROM_PERCENT} bis ${TARGET_TO_PERCENT}` : '±5'} %)`}
                 />
                 <Stat
                   label="Veränderung"
@@ -268,7 +270,7 @@ export function ReportsPage() {
               <Footnote className="px-4 pb-4">
                 {/* Without a logged day the line is unseen and only keeps its place, in its usual length. */}
                 {stats.basis === 'complete' || stats.loggedDays === 0
-                  ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'} (abgeschlossen oder ab 2 Mahlzeiten)`
+                  ? `Ø über ${fmt0(stats.completeDays)} ${stats.completeDays === 1 ? 'vollständigen Tag' : 'vollständige Tage'}${losing ? '' : ' (abgeschlossen oder ab 2 Mahlzeiten)'}`
                   : `Ø über ${fmt0(stats.loggedDays)} ${stats.loggedDays === 1 ? 'Tag' : 'Tage'} mit Einträgen, kein vollständiger Tag`}
               </Footnote>
             </EmptyPlace>
@@ -412,7 +414,13 @@ function ExportSection({
           notes: await db.dayNotes.filter((n) => !n.deleted).toArray(),
         });
       }
-      csv = dailyCsv(r, dialect, today);
+      const settings = await db.settings.get(SETTINGS_ID);
+      csv = dailyCsv(r, dialect, {
+        creditExercise: settings?.addExerciseCalories ?? true,
+        creditSteps: settings?.addStepsCalories !== false,
+        losing: isLosing(settings),
+        today,
+      });
     }
     const name = { entries: 'eintraege', daily: 'tage', weights: 'gewicht', exercise: 'training' }[kind];
     if (await shareOrDownloadText(`fleisch-teufel_${name}_${suffix}.csv`, csv))

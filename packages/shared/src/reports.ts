@@ -1,6 +1,6 @@
 import { dateRange, type ISODate } from './dates.js';
 import { dayMealCounter } from './dayMeals.js';
-import { isCompleteDay, kcalVerdict, type KcalVerdict } from './dayVerdict.js';
+import { isCompleteDay, isWholeDay, kcalVerdict, type KcalVerdict, type VerdictInput } from './dayVerdict.js';
 import { creditedTrainingKcal } from './diary.js';
 import { groupTrainingEntries, isStepsEntry, isStraySteps, stepsEntryOf } from './exercise.js';
 import type { WeightPoint } from './forecast.js';
@@ -116,7 +116,7 @@ export interface PeriodStats {
   days: number;
   /** Days with at least one entry. */
   loggedDays: number;
-  /** Days taken as fully logged (`isCompleteDay`): the averages and target counts use these. */
+  /** Days taken as fully logged (`isCountedDay`): the averages and target counts use these. */
   completeDays: number;
   /** `complete`: averages over complete days; `logged`: no complete day in the period, so over all logged days. */
   basis: 'complete' | 'logged';
@@ -160,7 +160,7 @@ export interface PeriodOptions {
   creditExercise?: boolean;
   /** The same for the steps (setting "Schritte aufs Ziel anrechnen"). */
   creditSteps?: boolean;
-  /** The person's goal is losing weight (`isLosing`): "im Ziel" begins at `LOSING_FROM_PERCENT`. */
+  /** The person's goal is losing weight (`isLosing`): "im Ziel" begins at `LOSING_FROM_PERCENT`, days below do not count. */
   losing?: boolean;
   /** The running day: complete only once closed (`isCompleteDay`). */
   today?: ISODate;
@@ -207,15 +207,24 @@ export function weightTrend(
   return trendChange({ weights, from, to, phases })?.kg ?? null;
 }
 
-/** The verdict of one day (`kcalVerdict` against `dayBudget`). */
-export function dayRowVerdict(r: DailyRow, opts: PeriodOptions = {}): KcalVerdict | null {
-  return kcalVerdict({
+function verdictInput(r: DailyRow, opts: PeriodOptions): VerdictInput {
+  return {
     eatenKcal: get(r.nutrients, N.kcal),
     budgetKcal: dayBudget(r, opts.creditExercise ?? true, opts.creditSteps ?? true),
     complete: isCompleteDay(r, opts),
     hasGoal: r.hasGoal,
     losing: opts.losing ?? false,
-  });
+  };
+}
+
+/** The verdict of one day (`kcalVerdict` against `dayBudget`). */
+export function dayRowVerdict(r: DailyRow, opts: PeriodOptions = {}): KcalVerdict | null {
+  return kcalVerdict(verdictInput(r, opts));
+}
+
+/** Whether a day counts (`isWholeDay`): complete and, losing weight, not below `LOSING_FROM_PERCENT` of its budget. */
+export function isCountedDay(r: DailyRow, opts: PeriodOptions = {}): boolean {
+  return isWholeDay(verdictInput(r, opts));
 }
 
 /** Average kcal of `days` against their average budget. `complete`: they are complete days. */
@@ -232,7 +241,7 @@ function averageVerdict(
 
 export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {}): PeriodStats {
   const anyLogged = rows.filter((r) => r.logged);
-  const complete = anyLogged.filter((r) => isCompleteDay(r, opts));
+  const complete = anyLogged.filter((r) => isCountedDay(r, opts));
   const basis = complete.length > 0 ? 'complete' : 'logged';
   const logged = basis === 'complete' ? complete : anyLogged;
   const n = logged.length || 1;
@@ -323,7 +332,7 @@ export interface DayKcal {
   kcal: number;
   /** The day's budget (`dayBudget`). */
   budget: number;
-  /** `isCompleteDay`: an incomplete day is drawn grey. */
+  /** Whether the day counts (`isCountedDay`). */
   complete: boolean;
   verdict: KcalVerdict | null;
 }
@@ -338,7 +347,7 @@ export function dailyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): 
       date: r.date,
       kcal: Math.round(get(r.nutrients, N.kcal)),
       budget: dayBudget(r, credit, creditSteps),
-      complete: isCompleteDay(r, opts),
+      complete: isCountedDay(r, opts),
       verdict: dayRowVerdict(r, opts),
     }));
 }
@@ -346,7 +355,7 @@ export function dailyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): 
 /**
  * Kcal per week for the history chart: blocks of seven days counted back from the last of `rows` (every day of the
  * period, ascending), so the newest one is never a few days short. Days left over before the first whole block are
- * in none. Each the average over the complete days (`isCompleteDay`), else over the logged ones like
+ * in none. Each the average over the complete days (`isCountedDay`), else over the logged ones like
  * `periodStats`, with the budget of the same days.
  */
 export function weeklyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}): WeekKcal[] {
@@ -354,7 +363,7 @@ export function weeklyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}):
   for (let end = rows.length; end >= 7; end -= 7) {
     const days = rows.slice(end - 7, end);
     const logged = days.filter((r) => r.logged);
-    const complete = logged.filter((r) => isCompleteDay(r, opts));
+    const complete = logged.filter((r) => isCountedDay(r, opts));
     const basis = complete.length > 0 ? complete : logged;
     const avgKcal = basis.length
       ? Math.round(basis.reduce((s, r) => s + get(r.nutrients, N.kcal), 0) / basis.length)

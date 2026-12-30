@@ -1,4 +1,4 @@
-import { addDays, dayId, dateRange, type FoodEntry, uuidv7 } from '@ft/shared';
+import { addDays, dayId, dateRange, type FoodEntry, uniformWeek, uuidv7 } from '@ft/shared';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
@@ -147,6 +147,35 @@ describe('one calculation for every page', () => {
     expect(result.current!.models!.kcal.b.at(-1)).toBeGreaterThan(weighed.models!.kcal.b.at(-1)!);
   });
 
+  it('losing weight, a day below 75 % of the budget of its day is left out, also when goal or kind change', async () => {
+    await current(40);
+    const [low, enough] = [addDays(TODAY, -6), addDays(TODAY, -5)];
+    const at = (date: string) => result.current!.days.find((d) => d.date === date)!.kcal;
+    const goal = (validFrom: string, kcal: number) =>
+      saveRecord(db, 'goals', {
+        id: dayId.goal(validFrom),
+        validFrom,
+        days: uniformWeek({ kcal, proteinG: 150, fatG: 70, carbsG: 200 }),
+        micros: {},
+      });
+    await goal('2026-01-01', 2500);
+    await goal(low, 4000);
+    await goal(enough, 2500);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current).toBeDefined());
+    const all = result.current!;
+    expect(at(low)).not.toBeNull();
+    await saveSettings(db, { goalKind: 'lose' });
+    await waitFor(() => expect(at(low)).toBeNull());
+    expect(at(enough)).not.toBeNull();
+    expect(result.current!.models!.kcal.b).not.toEqual(all.models!.kcal.b);
+    const { result: need } = renderHook(() => useExpenditure(TODAY));
+    // The running day counts only once closed.
+    expect(need.current!.completeDays).toBe(38);
+    await goal(low, 3000);
+    await waitFor(() => expect(at(low)).not.toBeNull());
+  });
+
   it('an earlier first weigh-in moves the start and reads the diary from there', async () => {
     await current(30);
     const { result } = renderHook(() => useWeightModel(true));
@@ -181,9 +210,15 @@ async function fromScratch(): Promise<number> {
   const copy = new UserDb(`wm-${uuidv7()}`);
   for (const table of db.tables)
     if (
-      ['weightEntries', 'foodEntries', 'exerciseEntries', 'dayNotes', 'diaryMeals', 'settings'].includes(
-        table.name,
-      )
+      [
+        'weightEntries',
+        'foodEntries',
+        'exerciseEntries',
+        'dayNotes',
+        'diaryMeals',
+        'goals',
+        'settings',
+      ].includes(table.name)
     )
       await copy.table(table.name).bulkPut(await table.toArray());
   const store = weightModelStore(copy, today);

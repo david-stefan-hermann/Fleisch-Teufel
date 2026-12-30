@@ -13,10 +13,15 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - "Im Ziel" is one rule, shared `kcalVerdict` (`packages/shared/src/dayVerdict.ts`), for the week strip, the calendar,
   the calorie card, the reports and the kcal bars of the history view, days, weeks and averages alike: 95 to 105 % of
   the budget (kcal target plus the credited training and steps), both ends included, in whole kcal. Losing weight
-  (`isLosing`) it begins at 80 % (`LOSING_FROM_PERCENT`): eating less is the aim, but below that something was most
-  likely not logged. The lower end moves only the verdict, not what counts as a complete day. `over` holds at
+  (`isLosing`) it begins at 75 % (`LOSING_FROM_PERCENT`): eating less is the aim, but below that something was most
+  likely not logged. `over` holds at
   once; `ok` and `under` need complete days (`isCompleteDay`); no goal, no verdict. Never compare kcal with a budget
   anywhere else (`packages/shared/test/strip-mark.test.ts`, `apps/web/test/kcal-verdict-twin.test.tsx`).
+- Losing weight, a grey day does not count, closed or not: it is in no average, no "Vollständige Tage", not in the
+  weight model, the forecast or the measured expenditure. One rule, `isWholeDay` (`isCountedDay` for a `DailyRow`),
+  which asks the verdict itself, so colour and counting never part. The day keeps its grey, and diary, bars and the kcal
+  of the daily CSV show what was logged. Without any day that counts a period falls back to its logged days, without a
+  verdict (`PeriodStats.basis`). With the other goals every complete day counts, a grey one too.
 - Goal records have a date but no kind of goal; the kind is in the settings alone (`goalKindOf`). So the present goal
   judges every day, week and average, also those before a change of goal; the budget stays the one of each day.
 - Colours of a verdict: in the target green, over it red, under it grey (never red), without a verdict no colour. A word
@@ -33,16 +38,16 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 
 ## Reports
 
-- Averages stand on the days of `PeriodStats.basis` (complete days, else the logged ones), and so do the targets they
+- Averages stand on the days of `PeriodStats.basis` (the days that count, `isCountedDay`, else the logged ones), and so do the targets they
   are measured at: "Ø pro Tag" at the average budget (`avgBudgetKcal`, the "Budget Ø" above it, judged by
   `avgVerdict`), the macros at `avgTargets`, the further nutrients at `averageMicroTargets` of the same days, never at
   the targets of the last day.
-- "Vollständige Tage" names the days in the target ("11 im Ziel (±5 %)", losing weight "(80 bis 105 %)", `daysOnTarget`).
+- "Vollständige Tage" names the days in the target ("11 im Ziel (±5 %)", losing weight "(75 bis 105 %)", `daysOnTarget`).
 - Tile "Training": minutes, number and kcal count the same records, all trainings without the steps; the kcal of the
   steps stand on a line of their own (always, so the page keeps its height). A training is a row of the diary's
   training card (`groupTrainingEntries`): a package counts once however many activities it has, a free entry once,
   steps never. Days without food count too.
-- The week card and the history view take kcal and budget from the same days (`isCompleteDay`, `budgetAverage`), so
+- The week card and the history view take kcal and budget from the same days (`isCountedDay`, `budgetAverage`), so
   their averages are those of the reports. They show no training figures.
 
 ## Nutrient values

@@ -190,7 +190,7 @@ export function targetFromExpenditure(
 export interface WeekSummary {
   from: ISODate;
   to: ISODate;
-  /** Complete days of the week (see `isCompleteDay`). */
+  /** Complete days of the week (see `isCountedDay`). */
   completeDays: number;
   loggedDays: number;
   /** Over complete days (or logged days when none is complete); null without any. */

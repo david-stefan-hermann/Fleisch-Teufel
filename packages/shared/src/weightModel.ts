@@ -16,7 +16,7 @@ import { creditedTrainingKcal, type Credit } from './diary.js';
 import { continueTrend, exponentialTrend, type WeightPoint } from './forecast.js';
 import { N } from './nutrients.js';
 import { get } from './nutrition.js';
-import { isCompleteDay, type DailyRow } from './reports.js';
+import { isCountedDay, type DailyRow } from './reports.js';
 import type { WaterPhase } from './schemas.js';
 import { KCAL_PER_KG_BODY_WEIGHT } from './tdee.js';
 import { FIXED_JUMP_SD_KG, phaseSpan, WATER_PHASE_DEFAULTS } from './waterPhases.js';
@@ -144,14 +144,22 @@ export function modelStart(weights: readonly WeightPoint[], today: ISODate): Wei
   return start ? { date: start.date, kg: start.kg } : null;
 }
 
-/** The input of the model: weigh-ins (mean per day) and net kcal of complete days, from `from` to `to`. */
+/** The input of the model: weigh-ins (mean per day) and net kcal of the days that count (`isCountedDay`), from `from` to `to`. */
 export function modelDays(params: {
   rows: readonly DailyRow[];
   weights: readonly WeightPoint[];
   from: ISODate;
   to: ISODate;
   credit: Credit;
+  /** The person's goal is losing weight (`isLosing`): the rows then need the targets of their days. */
+  losing: boolean;
 }): ModelDay[] {
+  const opts = {
+    creditExercise: params.credit.exercise,
+    creditSteps: params.credit.steps,
+    losing: params.losing,
+    today: params.to,
+  };
   const sums = new Map<ISODate, { kg: number; n: number }>();
   for (const w of params.weights) {
     if (w.date < params.from || w.date > params.to) continue;
@@ -165,7 +173,7 @@ export function modelDays(params: {
   for (let d = params.from; d <= params.to; d = addDays(d, 1)) {
     const r = rows.get(d);
     const s = sums.get(d);
-    const complete = r && isCompleteDay(r, { today: params.to }) ? r : null;
+    const complete = r && isCountedDay(r, opts) ? r : null;
     const trainingKcal = complete
       ? creditedTrainingKcal(complete.exerciseKcal, complete.stepsKcal, params.credit)
       : 0;
