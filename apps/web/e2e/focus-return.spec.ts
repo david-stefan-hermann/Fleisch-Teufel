@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { expectClosed } from './gallery';
 
 type How = 'tap' | 'click' | 'key';
@@ -30,14 +31,7 @@ function noFocusOnPress() {
 async function openGallery(page: Page, how: How) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   if (how === 'tap') await page.context().addInitScript(noFocusOnPress);
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`focus-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'focus');
   // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   await page.goto('/design');

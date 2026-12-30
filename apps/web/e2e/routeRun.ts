@@ -1,4 +1,5 @@
 import { expect, test as base, type Browser, type Page, type WorkerInfo } from '@playwright/test';
+import { createAccount } from './account';
 import type { DialogName, SeedRefs } from './routeList';
 import { seedRoutes } from './routeSeed';
 import { mealNameButton } from './mealName';
@@ -50,14 +51,7 @@ async function newAccount(browser: Browser, workerInfo: WorkerInfo): Promise<Rou
   });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
 
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`routes-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'routes');
   const refs = await seedRoutes(page);
   // The next start pulls the seed: the diary shows it.
   await openSeeded(page, '/', page.getByText('Quark-Bowl').first());

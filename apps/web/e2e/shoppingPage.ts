@@ -1,25 +1,16 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { createAccount, PASSWORD } from './account';
 import { animationsDone } from './tapTargets';
 
 /** What the specs of the shopping lists share: an account, a list, its rows, the measure for double lines. */
 
-const PASSWORD = 'e2e-password-123';
-
 export async function register(page: Page): Promise<string> {
-  const email = `shopping-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   await page.context().addInitScript(() => {
     localStorage.setItem('ft.installHintDismissed', '1');
     // Not asked for shaking at the first deletion (`shopping.spec.ts` has a test for it).
     if (!localStorage.getItem('e2e.askForShake')) localStorage.setItem('ft.shake', 'off');
   });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(email);
-  await page.getByLabel('Passwort').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
-  return email;
+  return createAccount(page, 'shopping');
 }
 
 export const field = (page: Page) => page.getByRole('textbox');

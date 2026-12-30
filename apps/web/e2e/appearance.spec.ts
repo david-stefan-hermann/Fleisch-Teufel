@@ -1,16 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay, shiftDay } from './days';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`look-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'look');
 }
 
 /** The day links of the week strip, in order. */
@@ -29,11 +23,7 @@ test('Mehr → Aussehen: app theme and icon variant, kept per device', async ({ 
   await expect(html).toHaveClass(/\blight\b/);
   // The login logo follows the theme.
   await expect(page.locator('main img').first()).toHaveAttribute('src', '/logo.svg');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(`look-${Date.now()}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'look');
 
   await page.goto('/more');
   await expect(page.getByRole('link', { name: /Aussehen/ })).toContainText(
@@ -118,13 +108,7 @@ test('devil pattern: behind every page, strong on the login, none while the came
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   await page.goto('/login');
   await expect(page.locator('.page-pattern')).toHaveAttribute('data-strength', 'strong');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`pattern-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'pattern');
 
   await page.goto('/');
   const layer = page.locator('.page-pattern');

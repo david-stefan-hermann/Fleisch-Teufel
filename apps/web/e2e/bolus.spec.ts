@@ -1,11 +1,10 @@
 import { currentBolusRules, today } from '@ft/shared';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PASSWORD } from './account';
 import { createHash } from 'node:crypto';
 import { visit } from './routeRun';
 import { rowEndViolations } from './rowEnds';
 import { animationsDone, contrastViolations, headLineViolations, smallTargets } from './tapTargets';
-
-const PASSWORD = 'e2e-password-123';
 
 /** Registers (or, on a retry, signs in) the account BOLUS_ACCOUNTS names in playwright.config.ts. */
 async function signIn(page: Page, email: string) {
@@ -23,6 +22,8 @@ async function signIn(page: Page, email: string) {
     await page.getByRole('button', { name: 'Anmelden' }).click();
   }
   await expect(page).toHaveURL(/\/(onboarding)?(\?.*)?$/);
+  // Drawn, not only its address: see `createAccount`.
+  await expect(page.locator('main').first()).toBeVisible();
 }
 
 /** A quick entry with macros into a meal of today ("Eingeben" on the food page). */

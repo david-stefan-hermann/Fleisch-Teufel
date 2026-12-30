@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay } from './days';
 import { seedHistory } from './historySeed';
 import { openSeeded } from './openSeeded';
@@ -13,14 +14,7 @@ const IMAGE = resolve(import.meta.dirname, '../test/fixtures/exif/jpeg-no-exif.j
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).tap();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`stays-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).tap();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'stays');
 }
 
 const card = (page: Page, name: string) =>

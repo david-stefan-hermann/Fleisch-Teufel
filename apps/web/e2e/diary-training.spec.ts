@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay } from './days';
 import { addFoodTo, menuItems, pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
 import { pageTitle, rename, shownName } from './rename';
@@ -8,14 +9,7 @@ import { expectMealPage } from './mealName';
 /** Registers a fresh account and leaves the onboarding (lands on the diary). */
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page);
 }
 
 /** Saves the entries of a diary meal as a reusable meal: meal page, ⋯ menu, name dialog. */

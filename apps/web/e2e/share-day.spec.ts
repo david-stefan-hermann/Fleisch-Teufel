@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay, shiftDay } from './days';
 import { pickFromHead } from './headMenu';
 import { expectQuickEntrySaved } from './quickEntry';
@@ -17,12 +18,7 @@ test('Tag teilen: dialog with defaults, a PNG of the day goes to the share sheet
       },
     });
   });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(`share-${Date.now()}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'share');
 
   await page.goto('/photo?form=1&meal=0');
   await page.getByLabel('Was hast du gegessen?').fill('Croissant');

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { seedHistory, type SeedPhoto } from './historySeed';
 import { dialogsGone } from './layers';
 
@@ -7,14 +8,7 @@ const IMAGE = resolve(import.meta.dirname, '../test/fixtures/exif/jpeg-exif-be.j
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`verlauf-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'verlauf');
 }
 
 const POSES = ['Vorne', 'Seite', 'Hinten'];
