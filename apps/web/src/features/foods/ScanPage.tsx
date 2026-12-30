@@ -4,7 +4,8 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { IconKeyboard, IconLabel, IconUnknownProduct } from '@/components/icons';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { useDb } from '@/app/session';
-import { BarcodeScanner, CAM_ERRORS, validGtin, type ScannerError } from '@/components/BarcodeScanner';
+import { BarcodeCamera } from '@/components/BarcodeCamera';
+import { validGtin } from '@/components/BarcodeScanner';
 import { Page } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/Field';
@@ -45,7 +46,6 @@ export function ScanPage() {
   const [state, setState] = useState<State>(
     initialCode ? { kind: 'looking', code: initialCode } : { kind: 'scanning' },
   );
-  const [camError, setCamError] = useState<ScannerError | null>(null);
   const [manual, setManual] = useState('');
 
   // A lookup can take seconds: once the page is gone its result must not navigate anywhere.
@@ -88,22 +88,14 @@ export function ScanPage() {
   useEffect(() => {
     if (initialCode) void lookup(initialCode);
   }, [initialCode, lookup]);
-  const onError = useCallback((e: ScannerError) => setCamError(e), []);
 
   return (
     <Page title="Barcode scannen" back withTabBar={false} pattern={false}>
-      {!camError ? (
-        <BarcodeScanner
-          onDetected={(c) => void handle(c)}
-          onError={onError}
-          paused={state.kind !== 'scanning'}
-        />
-      ) : (
-        <Callout tone="warn" role="alert">
-          {CAM_ERRORS[camError]}
-        </Callout>
-      )}
-
+      <BarcodeCamera
+        onDetected={(c) => void handle(c)}
+        paused={state.kind !== 'scanning'}
+        busy={state.kind === 'looking'}
+      />
       <div className="mt-4 min-h-24" aria-live="polite">
         {state.kind === 'looking' && (
           <Footnote busy size="sm" className="justify-center">

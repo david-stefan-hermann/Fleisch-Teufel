@@ -65,6 +65,14 @@ the plus sheet, `tone="primary"` the main way; `orientation="horizontal"` 64 px 
 `Button variant="on-photo"` (round, scrim, white; `aria-pressed` turns it white for the torch); the red trash of
 the big photo view is `variant="on-photo-destructive"`
 
+### The camera of a barcode scan
+
+`BarcodeCamera` (`components/BarcodeCamera.tsx`): `BarcodeScanner` with the library button bottom left
+(`CameraControls` without a shutter); without a camera `CameraUnavailable` with "Aus Mediathek". The camera does not
+look for codes while a picture is chosen and read; a code from a picture takes the way of a scanned one.
+
+**Never:** an own file input or a second detection next to the scanner
+
 ### A pill on a photo ("Barcode … erkannt", "Neu" on a thumbnail, A/B)
 
 `PhotoBadge` (`components/PhotoBadge.tsx`; `size="sm"` on a thumbnail)

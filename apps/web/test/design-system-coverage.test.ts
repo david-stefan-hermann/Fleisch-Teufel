@@ -28,6 +28,7 @@ const NOT_IN_GALLERY: Record<string, string> = {
   PhotoCaptureSheet: 'needs a camera (the gallery shows the FullscreenOverlay it is built on)',
   LabelCaptureSheet: 'needs a camera and the label call',
   BarcodeScanSheet: 'needs a camera (the gallery shows BarcodeScanner without its picture)',
+  BarcodeCamera: 'needs a camera (the gallery shows BarcodeScanner, CameraControls and CameraUnavailable)',
   AddSheetProvider: 'the provider of the signed-in layout; the gallery opens the AddSheet through it',
   PageFooter: 'drawn by Page footer and FullscreenOverlay, both in the gallery',
   RowEnd: 'the end line inside ItemRow, FooterRow and DisclosureRow, all in the gallery',
