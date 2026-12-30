@@ -117,7 +117,7 @@ test('weight chart: its lines begin and end at the edges, a finger there finds r
       const canvas = over.parentElement!.querySelector('canvas')!;
       const k = canvas.width / canvas.clientWidth;
       const g = canvas.getContext('2d')!;
-      const red = (x: number) => {
+      const ink = (x: number) => {
         const { data } = g.getImageData(
           Math.round((over.offsetLeft + x) * k),
           over.offsetTop * k,
@@ -125,12 +125,19 @@ test('weight chart: its lines begin and end at the edges, a finger there finds r
           over.clientHeight * k,
         );
         for (let i = 0; i < data.length; i += 4)
-          if (data[i]! - data[i + 1]! > 80 && data[i]! - data[i + 2]! > 80 && data[i + 3]! > 200) return true;
+          if (Math.max(data[i]!, data[i + 1]!, data[i + 2]!) < 70 && data[i + 3]! > 200) return true;
         return false;
       };
-      return [red(2), red(over.clientWidth - 3)];
+      return [ink(2), ink(over.clientWidth - 3)];
     });
   await expect.poll(drawn).toEqual([true, true]);
+  // It is the trend that is found there: hidden, nothing as dark is left at the edges.
+  const trend = page.getByTestId('chart-legend').getByRole('button', { name: /^Trend/ });
+  await trend.click();
+  await expect.poll(drawn).toEqual([false, false]);
+  await trend.click();
+  await expect.poll(drawn).toEqual([true, true]);
+  await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 
   const day = page.getByTestId('chart-legend').locator('[data-slot=legend-title]');
   const touch = await finger(page);
