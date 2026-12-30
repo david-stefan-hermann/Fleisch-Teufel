@@ -18,12 +18,12 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   `weeklyRateForGoal`; what older versions read). `goalKindOf` reads old settings by the sign of the rate;
   `currentWeeklyRate` lets the rate follow the current weight.
 - `kcalTarget` (used by `calorieGoal` and `targetFromExpenditure`): the deficit is at most 25 % of the expenditure
-  (30 % from BMI 30), then `MIN_KCAL`; `clamped` is `deficit` / `minimum` (badges "Defizit begrenzt" /
-  "Untergrenze").
+  (30 % from BMI 30), then `MIN_KCAL`; `clamped` is `deficit` / `minimum` (lines "Defizit begrenzt" /
+  "Untergrenze" under the figure).
 - Protein per kg of the current body weight without a cap; fat at least `FAT_FLOOR_PER_KG` (0,5 g/kg); carbs the rest.
   `macrosExceedKcal` gives the badge "Kalorienziel zu niedrig".
 - The onboarding takes the estimate from own data (`useExpenditure`) before the formula
-  (`calorieGoal(..., { expenditureKcal })`, badge "aus deinen Daten"). Goal cards in the onboarding, a goal select in
+  (`calorieGoal(..., { expenditureKcal })`, line "aus deinen Daten" under the figure). Goal cards in the onboarding, a goal select in
   the profile.
 - `features/goals/RecalcGoalCard.tsx` ("Neue Bedarfsrechnung") shows in today's diary while `onboardedAt` is set and
   `goalKind` is null. Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
@@ -99,4 +99,4 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   begins a new trend.
 - Creatine phases are taken out (`weightsWithoutWater`): their days dropped, what follows lower by the jump. The trend
   itself and "Veränderung" show the weight as it is, with the water.
-- The week card and the reports share "Budget Ø" (`budgetAverage`).
+- The week card takes every figure from the calculation of the reports (`weekSummary` over `periodStats`).

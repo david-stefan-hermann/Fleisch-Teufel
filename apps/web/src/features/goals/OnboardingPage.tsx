@@ -31,7 +31,6 @@ import { Stat, StatGrid } from '@/components/StatGrid';
 import { MacroPlanPicker } from '@/components/MacroPlanPicker';
 import { NumberField } from '@/components/NumberField';
 import { Page, Section, SectionBody } from '@/components/Page';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
@@ -350,17 +349,18 @@ function OnboardingForm({
                 <Stat
                   label="Gesamtumsatz"
                   value={fmt0(goal.tdee)}
-                  sub={goal.source === 'data' && <Badge variant="secondary">aus deinen Daten</Badge>}
+                  sub={goal.source === 'data' && 'aus deinen Daten'}
                 />
                 <Stat
                   label="Ziel"
                   value={fmt0(goal.kcal)}
                   tone="primary"
                   sub={
+                    // A line like "aus deinen Daten": a badge is wider than its third of a phone and was cut.
                     goal.clamped && (
-                      <Badge variant="warn">
+                      <span className="text-warn-text">
                         {goal.clamped === 'deficit' ? 'Defizit begrenzt' : 'Untergrenze'}
-                      </Badge>
+                      </span>
                     )
                   }
                 />
