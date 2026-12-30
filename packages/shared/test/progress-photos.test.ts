@@ -5,10 +5,12 @@ import {
   DEFAULT_POSES,
   downloadName,
   N,
+  comparePhotoOn,
   nearestInSeries,
   offeredPoses,
   photoDays,
   photoSeries,
+  posePhotos,
   posesHint,
   posesInUse,
   posesOf,
@@ -106,6 +108,20 @@ describe('days and series', () => {
   it('photoSeries takes the first photo per day for all, else every photo of the pose', () => {
     expect(photoSeries(all, ALL_POSES).map((p) => p.id)).toEqual([b.id, c.id, d.id]);
     expect(photoSeries(all, 'vorne').map((p) => p.id)).toEqual([a.id, d.id]);
+  });
+
+  it('posePhotos keeps every photo of a day, also for all', () => {
+    expect(posePhotos(all, ALL_POSES).map((p) => p.id)).toEqual([b.id, a.id, c.id, d.id]);
+    expect(posePhotos(all, 'vorne').map((p) => p.id)).toEqual([a.id, d.id]);
+  });
+
+  it('comparePhotoOn takes the pose of the other photo, else the first of the day', () => {
+    const s = posePhotos(all, ALL_POSES);
+    expect(comparePhotoOn(s, '2026-12-01', d)!.id).toBe(a.id);
+    expect(comparePhotoOn(s, '2026-12-01', c)!.id).toBe(b.id);
+    expect(comparePhotoOn(s, '2026-12-05', d)!.id).toBe(c.id);
+    expect(comparePhotoOn(s, '2026-12-01', photo('2026-12-09', '08:00', null))!.id).toBe(b.id);
+    expect(comparePhotoOn(s, '2026-12-02', d)).toBeNull();
   });
 
   it('nearestInSeries prefers the earlier one on a tie', () => {
