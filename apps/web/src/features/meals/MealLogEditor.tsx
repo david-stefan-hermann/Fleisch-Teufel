@@ -1,4 +1,4 @@
-import { mealRawGrams, targetsForDate, uuidv7, type Meal } from '@ft/shared';
+import { mealRawGrams, uuidv7, type Meal } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useMemo } from 'react';
@@ -25,7 +25,7 @@ import {
 } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { mealLogStats } from '@/db/suggestions';
-import { useGoals, useToday } from '@/hooks/data';
+import { useDayTargets, useToday } from '@/hooks/data';
 import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
@@ -107,7 +107,7 @@ function MealLogForm({
   const returnToDiary = useReturnToDiary();
   const pickMeal = useMealPickInUrl();
   const today = useToday();
-  const targets = targetsForDate(useGoals() ?? [], date);
+  const targets = useDayTargets(date);
   const stats = useLiveQuery(() => mealLogStats(db, meal.id, date), [db, meal.id, date]);
   const headPin = usePinAction(usePinIndex())(mealPin(meal));
   const { draft, setDraft, commit } = useDraftForm(

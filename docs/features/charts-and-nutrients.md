@@ -46,7 +46,10 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 
 - Always shown with `components/NutrientBreakdown.tsx`: variant `item` with the kcal tap for the day mode, `day` for
   the day overview and reports; the math is in shared `energyBreakdown`.
-- In the day mode the energy split bar fills only the share of the kcal target (`EnergySplitBar fill`, capped at
+- The day mode ("Anteil am Budget") measures the kcal of a food, meal or group at the budget of its day (target plus the
+  credited training and steps, as the calorie card), macros and micros at their targets: every page takes them from
+  `useDayTargets(date)` (`hooks/data.ts`), a saved meal those of today.
+- In the day mode the energy split bar fills only the share of the budget (`EnergySplitBar fill`, capped at
   full; the label names the real share); everywhere else it is full.
 - `MacroBars` / `TargetBar` (`components/MacroBars.tsx`) only for progress towards a target (excess as a red
   overlay).
@@ -76,6 +79,10 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - A weight chart has the weigh-ins as points and the trend as its one line in ink (`TREND_COLOR`, `lib/weightChart.ts`: red
   means over the target), on `/progress`, in the reports and in the history view alike; its
   scale runs around the values (at least 2 kg to both sides of a single one), only bars and grams begin at 0.
+- What the weight model reckons is blue (`FORECAST_COLOR`, `lib/weightChart.ts`), never the colour of a verdict or a
+  macro: the forecast dashed (`FORECAST_DASH`) in its band (`FORECAST_BAND_ALPHA`, also in the legend), the learned need
+  solid, the eating it assumes dashed. `apps/web/test/contrast.test.ts` holds it apart from every colour beside it, also
+  for red and green blind eyes.
 - An own SVG line is drawn with `curvePath`: smooth, but never beyond two neighbouring values.
 - A period without values keeps the height of its chart (`EmptyPlace`), on `/progress` and in the reports alike.
 - Grey regions behind the series (creatine phases): `Chart regions` ([`creatine.md`](creatine.md)).

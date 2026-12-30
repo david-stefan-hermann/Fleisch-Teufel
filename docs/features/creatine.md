@@ -33,9 +33,10 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   on during a phase.
 - No new target meanwhile: `phaseHold` (shared `expenditure.ts`) holds suggestions from the start of a phase until its
   weigh-ins settle, at most 28 days after its span. The card (`ExpenditureCard`, texts in `features/more/creatine.ts`)
-  then says "Neuer Vorschlag ab …" / "nach N weiteren Wiegungen" with a `FooterRow` to the page, "Neue Bedarfsrechnung"
-  names the phase. Under "Berechnung" a line per phase says that its water is taken out, with the kg only when set by
-  hand (`waterSentence`).
+  then says "Neuer Vorschlag ab …" (never a day before the model's first 28 are over, `suggestFrom`; the page and "Mehr" name
+  the same day through `suggestFromDay`) / "nach N weiteren Wiegungen" with a `FooterRow` to the page, "Neue Bedarfsrechnung"
+  names no new goal but the same line and the phase. Under "Berechnung" a line per phase says that its water is taken
+  out, with the kg only when set by hand (`waterSentence`).
 - Every weight change (`weeklyTrend`, `trendChange`, `weightTrend`) goes through `weightsWithoutWater`
   ([`weight-and-energy.md`](weight-and-energy.md)): phase days dropped, the jump taken off afterwards; while it is not
   known yet the trend ends before the phase, 28 days after the span it begins anew behind it. Sub lines "letzte 30 Tage"

@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { ChartSlider } from '@/components/ChartControls';
 import { useChartWidth } from '@/hooks/useChartWidth';
 import { BUDGET_LEGEND, BUDGET_LINE, KCAL_COLOR, KCAL_OPACITY, kcalLegend, stepPath } from '@/lib/kcalChart';
-import { TREND_COLOR } from '@/lib/weightChart';
+import { FORECAST_BAND_ALPHA, FORECAST_COLOR, FORECAST_DASH, TREND_COLOR } from '@/lib/weightChart';
 import { curvePath, dayView, tickStep, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -212,7 +212,7 @@ export function ForecastChart({
               fillOpacity={CHART_REGION.alpha}
             />
           ))}
-          <path d={area(view.curve)} fill="var(--forecast)" fillOpacity={0.3} />
+          <path d={area(view.curve)} fill={`var(${FORECAST_COLOR})`} fillOpacity={FORECAST_BAND_ALPHA} />
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
             {targetDrawn && (
               <line
@@ -246,7 +246,12 @@ export function ForecastChart({
               data-testid="forecast-trend"
             />
             {view.curve.length > 1 && (
-              <path d={curve(view.curve, (p) => p.trend)} stroke="var(--forecast)" strokeWidth={2} />
+              <path
+                d={curve(view.curve, (p) => p.trend)}
+                stroke={`var(${FORECAST_COLOR})`}
+                strokeWidth={2}
+                strokeDasharray={FORECAST_DASH}
+              />
             )}
           </g>
           {model.weights.map((w) => (
@@ -351,7 +356,7 @@ export function ForecastChart({
                 (p) => p.kcal,
                 ky,
               )}
-              stroke="var(--primary)"
+              stroke={`var(${FORECAST_COLOR})`}
               strokeWidth={2}
             />
             {view.maintenance !== null && (
@@ -360,7 +365,7 @@ export function ForecastChart({
                 x2={width - PAD.right}
                 y1={ky(view.maintenance)}
                 y2={ky(view.maintenance)}
-                stroke="var(--primary)"
+                stroke={`var(${FORECAST_COLOR})`}
                 strokeWidth={1.5}
                 opacity={0.5}
               />
@@ -371,7 +376,7 @@ export function ForecastChart({
                 x2={width - PAD.right}
                 y1={ky(view.eaten)}
                 y2={ky(view.eaten)}
-                stroke="var(--forecast)"
+                stroke={`var(${FORECAST_COLOR})`}
                 strokeWidth={1.5}
                 strokeDasharray="4 3"
               />
@@ -391,7 +396,7 @@ export function ForecastChart({
           {
             key: 'maintenance',
             swatch: 'thickLine',
-            color: 'var(--primary)',
+            color: `var(${FORECAST_COLOR})`,
             // Its number stands in the card "Bedarf am Tag" and only there. The line holds the training like the
             // bars and the budget.
             label:
@@ -399,7 +404,7 @@ export function ForecastChart({
                 ? 'Bedarf am Tag mit Training'
                 : 'Bedarf am Tag',
           },
-          { key: 'eat', swatch: 'dash', color: 'var(--forecast)', label: 'Gegessen, Ø 28 Tage' },
+          { key: 'eat', swatch: 'dash', color: `var(${FORECAST_COLOR})`, label: 'Gegessen, Ø 28 Tage' },
         ]}
       />
       <figcaption className="tabular mt-3 text-sm" data-testid="forecast-legend">
@@ -410,16 +415,16 @@ export function ForecastChart({
           items={[
             {
               key: 'forecast',
-              swatch: 'line',
-              color: 'var(--forecast)',
+              swatch: 'dash',
+              color: `var(${FORECAST_COLOR})`,
               label: `Prognose ${fmtDayMonthShort(view.end?.date ?? addDays(model.dates[last]!, model.aheadDays))}`,
               value: view.end ? kg1(view.end.trend) : NO_VALUE,
             },
             {
               key: 'band',
               swatch: 'band',
-              color: 'var(--forecast)',
-              opacity: 0.55,
+              color: `var(${FORECAST_COLOR})`,
+              opacity: FORECAST_BAND_ALPHA,
               label: 'Spanne',
               value: view.end ? range(view.end.band) : NO_VALUE,
             },

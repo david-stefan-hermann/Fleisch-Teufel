@@ -1,13 +1,4 @@
-import {
-  uuidv7,
-  mealPer100,
-  mealRawGrams,
-  N,
-  get,
-  targetsForDate,
-  type Meal,
-  type MealItem,
-} from '@ft/shared';
+import { uuidv7, mealPer100, mealRawGrams, N, get, type Meal, type MealItem } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { notify } from '@/lib/notify';
@@ -29,7 +20,7 @@ import { cookedGramsFor } from '@/db/groupDraft';
 import type { KeyedItem } from '@/db/mealLogDraft';
 import { mealPin } from '@/db/pins';
 import { deleteRecord, restoreRecord } from '@/db/write';
-import { useGoals, useToday } from '@/hooks/data';
+import { useDayTargets, useToday } from '@/hooks/data';
 import { useAfterPhoto, usePhotoComing } from '@/hooks/useAfterPhoto';
 import { useDraftLeave } from '@/hooks/useDraftLeave';
 import { useDraftForm, useEditorDraft, type EditorFormProps, type EditorKind } from '@/hooks/useEditorDraft';
@@ -76,7 +67,6 @@ function MealEditorForm({
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const goals = useGoals();
   // Every ingredient gets a stable key when the form loads (also the ones added through the search,
   // which arrive in the draft while the editor is closed): removing one keeps the state of the others.
   const { draft, setDraft, commit } = useDraftForm(
@@ -133,7 +123,7 @@ function MealEditorForm({
   const into = `meal:${meal.id}`;
   const name = draft.name.trim() || meal.name || 'Neues Meal';
   const today = useToday();
-  const targets = targetsForDate(goals ?? [], today);
+  const targets = useDayTargets(today);
   // Recipe mode: the raw sum of the ingredients, the weight after cooking, and the kcal per 100 g.
   const rawGrams = mealRawGrams(draft.items);
   const cooked = draft.cookedGrams ?? null;

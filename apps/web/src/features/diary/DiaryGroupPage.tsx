@@ -3,7 +3,6 @@ import {
   mealRawGrams,
   groupPicture,
   sumNutrients,
-  targetsForDate,
   type FoodEntry,
   type MealItem,
 } from '@ft/shared';
@@ -56,7 +55,7 @@ import { analysisError } from '@/features/ai/analysisError';
 import { analyzePhotos } from '@/features/ai/queue';
 import { MealItemCard, scaleItems } from '@/features/meals/IngredientCard';
 import { rememberFood } from '@/foods/foodService';
-import { useGoals } from '@/hooks/data';
+import { useDayTargets } from '@/hooks/data';
 import { useLeaveBlocker, type LeaveTarget } from '@/hooks/useLeaveGuard';
 import { useAfterPhoto } from '@/hooks/useAfterPhoto';
 import { usePhotoUndo } from '@/hooks/usePhotoUndo';
@@ -173,7 +172,6 @@ function DiaryGroupForm({
   const db = useDb();
   const navigate = useNavigate();
   const router = useRouter();
-  const goals = useGoals();
   const [draft, setDraft] = useState(initial);
   /** Write-through: local state for smooth typing, the `kv` draft for surviving navigation. */
   const commit = (next: GroupDraft) => {
@@ -212,7 +210,7 @@ function DiaryGroupForm({
 
   const name = draft.name.trim() || data.name;
   const totals = sumNutrients(draft.items.map((i) => i.nutrients));
-  const targets = targetsForDate(goals ?? [], draft.date);
+  const targets = useDayTargets(draft.date);
   const back = () => void navigate({ to: '/', search: { date: draft.date }, ignoreBlocker: true });
 
   async function saveNow(): Promise<boolean> {

@@ -7,7 +7,6 @@ import {
   type Portion,
   portionsFor,
   samePortion,
-  targetsForDate,
 } from '@ft/shared';
 import { useNavigate, useParams, useRouter, useRouterState, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -36,7 +35,7 @@ import { entryPin, foodPin } from '@/db/pins';
 import { deleteUserPortion, saveUserPortion } from '@/db/portions';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { findFood, rememberFood, userPortions, type FoodMiss } from '@/foods/foodService';
-import { useGoals, useToday } from '@/hooks/data';
+import { useDayTargets, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useEntryForm } from '@/hooks/useEntryForm';
 import type { LeaveTarget } from '@/hooks/useLeaveGuard';
@@ -252,10 +251,9 @@ function FoodLogEditor({
   const navigate = useNavigate();
   const router = useRouter();
   const returnToDiary = useReturnToDiary();
-  const goals = useGoals();
   const portions = useMemo(() => portionsFor(food, customPortions), [food, customPortions]);
   const date = entry?.date ?? defaultDate ?? todayNow;
-  const targets = targetsForDate(goals ?? [], date);
+  const targets = useDayTargets(date);
   // A new entry goes into the diary meal of the URL (chosen before on `/photo`, `/add`, `/scan`, or here in
   // the head: the pick goes into the URL). An edited entry stays in its meal unless the head's picker
   // chose another one: "Änderungen übernehmen" then moves it there (as a drag in the diary would).

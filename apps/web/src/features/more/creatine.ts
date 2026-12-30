@@ -8,6 +8,7 @@ import {
   phaseSettle,
   phaseSpan,
   phaseStage,
+  suggestFromDay,
   WATER_PHASE_DEFAULTS,
   type ExpenditureHold,
   type ISODate,
@@ -35,6 +36,10 @@ export const PHASE_NAME: Record<PhaseKind, string> = {
 
 /** Days after the span until a new suggestion at the earliest (`PHASE_SETTLE_SPAN_DAYS` after the first weigh-in). */
 export const earliestSuggestion = (p: WaterPhase): ISODate => addDays(phaseSpan(p).to, 8);
+
+/** The later of the two waits: `day` of the phase, or the end of the model's first 28 days. */
+const notBefore = (day: ISODate, suggestFrom: ISODate | null): ISODate =>
+  suggestFrom !== null && suggestFrom > day ? suggestFrom : day;
 
 /** Weigh-ins still needed once the earliest day is reached: at least the one of today. */
 export const weighInsNeeded = (settle: PhaseSettle): number => Math.max(settle.missing, 1);
@@ -67,7 +72,8 @@ export function phaseRowDetail(
   else if (stage === 'buffer') state = `Puffer bis ${fmtDayMonthShort(span.to)}`;
   else if (stage === 'settling') {
     const settle = phaseSettle(p, phases, weights, today);
-    if (today < settle.earliest) state = `Vorschlag ab ${fmtDayMonthShort(settle.earliest)}`;
+    const earliest = notBefore(settle.earliest, suggestFromDay(weights, today));
+    if (today < earliest) state = `Vorschlag ab ${fmtDayMonthShort(earliest)}`;
     else {
       const n = weighInsNeeded(settle);
       state = `noch ${days(n, 'Wiegung', 'Wiegungen')}`;
@@ -90,8 +96,15 @@ export function phaseRowValue(
   return { text: done && jump.kg !== null ? fmtSignedKg(jump.kg) : null, edited: jump.edited };
 }
 
-/** The subline of "Kreatin" under Mehr, by date only: while a phase acts, else nothing. */
-export function creatineMoreHint(phases: readonly WaterPhase[], today: ISODate): string | undefined {
+/**
+ * The subline of "Kreatin" under Mehr, by date only: while a phase acts, else nothing. The weigh-ins only say when
+ * the model began (`suggestFromDay`).
+ */
+export function creatineMoreHint(
+  phases: readonly WaterPhase[],
+  today: ISODate,
+  weights: readonly WeightPoint[],
+): string | undefined {
   for (const p of [...phases].sort((a, b) => b.start.localeCompare(a.start))) {
     const span = phaseSpan(p);
     if (today < p.start) continue;
@@ -99,7 +112,8 @@ export function creatineMoreHint(phases: readonly WaterPhase[], today: ISODate):
       return p.kind === 'creatine_load'
         ? `Ladephase bis ${fmtDayMonthShort(span.lastDay)}`
         : `Abgesetzt seit ${fmtDayMonthShort(p.start)}`;
-    if (today <= addDays(span.to, 7)) return `Vorschlag ab ${fmtDayMonthShort(earliestSuggestion(p))}`;
+    if (today <= addDays(span.to, 7))
+      return `Vorschlag ab ${fmtDayMonthShort(notBefore(earliestSuggestion(p), suggestFromDay(weights, today)))}`;
     return undefined;
   }
   return undefined;
@@ -231,11 +245,14 @@ export function phaseFormState(
 
 // ---- Progress card ----------------------------------------------------------------------------
 
-/** The line where the suggestion would be while a phase holds it back. */
-export function holdNote(hold: ExpenditureHold, today: ISODate): string {
-  const span = phaseSpan(hold.phase);
-  if (today <= span.to) return `Neuer Vorschlag ab ${fmtDayMonthShort(earliestSuggestion(hold.phase))}`;
-  if (today < hold.settle.earliest) return `Neuer Vorschlag ab ${fmtDayMonthShort(hold.settle.earliest)}`;
+/**
+ * The line where the suggestion would be while a phase holds it back: the day it can really come, never before
+ * the first 28 days are over (`Expenditure.suggestFrom`).
+ */
+export function holdNote(hold: ExpenditureHold, today: ISODate, suggestFrom: ISODate | null): string {
+  const settled = today <= phaseSpan(hold.phase).to ? earliestSuggestion(hold.phase) : hold.settle.earliest;
+  const earliest = notBefore(settled, suggestFrom);
+  if (today < earliest) return `Neuer Vorschlag ab ${fmtDayMonthShort(earliest)}`;
   const n = weighInsNeeded(hold.settle);
   return n === 1
     ? 'Neuer Vorschlag nach der nächsten Wiegung'

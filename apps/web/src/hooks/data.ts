@@ -12,6 +12,7 @@ import {
   type Goal,
   type ISODate,
   type Portion,
+  type ResolvedTargets,
   type Settings,
   type StripMark,
   type WeightEntry,
@@ -181,6 +182,25 @@ export function useDaySummary(date: ISODate): DaySummary | undefined {
   const settings = useSettings();
   if (!entries || !exercises || !goals || !settings) return undefined;
   return summarizeDay({ date, entries, exercises, goals, settings });
+}
+
+/**
+ * What a food, meal or diary group is measured at on a day (`NutrientBreakdown` variant `item`): the kcal at the
+ * day's budget (target plus the credited training and steps, as in the calorie card), macros and micros at their
+ * targets. While loading: the stand-in targets, or those without the training.
+ */
+export function useDayTargets(date: ISODate): ResolvedTargets {
+  const exercises = useDayExercises(date);
+  const goals = useGoals();
+  const settings = useSettings();
+  const { targets, budgetKcal } = summarizeDay({
+    date,
+    entries: [],
+    exercises: (settings && exercises) ?? [],
+    goals: goals ?? [],
+    settings,
+  });
+  return { ...targets, kcal: budgetKcal };
 }
 
 /**

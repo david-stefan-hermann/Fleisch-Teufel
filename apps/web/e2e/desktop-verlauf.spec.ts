@@ -36,6 +36,10 @@ test('history view on a computer: chart with photos, comparison, time lapse, gal
   // A: the photo bar has pictures, the panel shows the last photo up to today.
   const chart = page.getByTestId('verlauf-weight');
   await expect(chart).toBeVisible({ timeout: 15_000 });
+  // Everything the chart draws is named: the forecast and its band as on `/progress`.
+  const legend = page.locator('figure', { has: chart }).getByRole('list', { name: 'Legende' });
+  await expect(legend).toContainText('Prognose');
+  await expect(legend).toContainText('Spanne');
   // View and period sit in the page header (`headerExtra`), the upload button carries its word.
   const header = page.locator('header');
   await expect(header.getByRole('radiogroup', { name: 'Ansicht' })).toBeVisible();

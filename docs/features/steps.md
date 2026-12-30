@@ -47,7 +47,7 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
   card's row "Training" adds only what is credited).
 - Page `/steps/$date` (`features/steps/StepsPage.tsx`): data, kcal via `TrainingKcal`; the trash deletes at once with
   undo; changed kcal say "Schritte von 320 auf 300 kcal geändert" with undo (`notifyChanged`). `/exercise-entry` of a steps entry redirects there. Trash section "Schritte" (`trashedSteps`). Daily CSV
-  columns "Schritte" and "Distanz (m)".
+  columns "Schritte", "Distanz (m)" and, last, "Schritte kcal", which "Training kcal" does not contain.
 - The status this device remembers (`useStepsStatus`) is null while the server never answered: unknown, never "nicht
   eingerichtet". Settings then show a `Skeleton`, or "Nur online verfügbar" when the request failed (asked again once
   online and when the app comes back to the foreground); the row on `/more` has no hint.

@@ -14,7 +14,7 @@ import { periodStats, type DailyRow, type PeriodOptions } from './reports.js';
 import type { WaterPhase } from './schemas.js';
 import { kcalTarget, type Sex } from './tdee.js';
 import { phaseSettle, phaseSpan, sortPhases, type PhaseSettle } from './waterPhases.js';
-import { FIRST_FORECAST_DAYS, type ModelDay, type WeightModel } from './weightModel.js';
+import { FIRST_FORECAST_DAYS, modelStart, type ModelDay, type WeightModel } from './weightModel.js';
 
 /** Days after the start of the model from which its maintenance applies; until then the formula does. */
 export const EXPENDITURE_FROM_DAYS = FIRST_FORECAST_DAYS;
@@ -76,10 +76,19 @@ export interface Expenditure {
   hold: ExpenditureHold | null;
   /** First day a suggestion may come (`SUGGEST_FROM_DAYS`), null without a model. */
   suggestFrom: ISODate | null;
-  /** Whether the estimate may suggest a target today: old enough and no phase holds. */
+  /**
+   * Whether a new target may be named today: the model is old enough and no phase holds. Says nothing about
+   * whether there is an estimate.
+   */
   maySuggest: boolean;
   /** Creatine phases since `from` whose water the model lets jump. */
   phases: WaterPhase[];
+}
+
+/** `Expenditure.suggestFrom` from the weigh-ins alone, for a page that does not run the model. */
+export function suggestFromDay(weights: readonly WeightPoint[], today: ISODate): ISODate | null {
+  const start = modelStart(weights, today);
+  return start && addDays(start.date, SUGGEST_FROM_DAYS);
 }
 
 /**
@@ -128,6 +137,7 @@ export function measuredExpenditure(params: {
     lastWeighIn: weighed.at(-1)?.date ?? null,
     hold,
     suggestFrom,
+    maySuggest: !hold && suggestFrom !== null && date >= suggestFrom,
     phases: sortPhases(params.phases ?? []).filter(
       (p) => from !== null && p.start <= date && phaseSpan(p).lastDay >= from,
     ),
@@ -136,7 +146,6 @@ export function measuredExpenditure(params: {
     ...state,
     estimate: null,
     reason,
-    maySuggest: false,
   });
   const i = model ? Math.min(diffDays(model.dates[0]!, date), model.dates.length - 1) : -1;
   if (
@@ -166,7 +175,6 @@ export function measuredExpenditure(params: {
       exerciseAvg: Math.round(exerciseAvg),
     },
     reason: null,
-    maySuggest: !hold && date >= suggestFrom!,
   };
 }
 

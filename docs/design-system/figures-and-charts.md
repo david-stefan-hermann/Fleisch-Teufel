@@ -35,8 +35,8 @@ and value plus arrow stand centred under the label by their ink (measured in `e2
 
 ### Nutrients
 
-`NutrientBreakdown` (the kcal tap switches to the share of the day); an ingredient's collapsed "Nährwerte"
-`NutrientsDisclosure`; an own food's values as fields `NutrientEditor` (same layout, `NumberField size="compact"`);
+`NutrientBreakdown` (the kcal tap switches to "Anteil am Budget", `targets` from `useDayTargets`); an ingredient's
+collapsed "Nährwerte" `NutrientsDisclosure`; an own food's values as fields `NutrientEditor` (same layout, `NumberField size="compact"`);
 its parts `MacroShareBar` (one macro's share of the energy), `EnergySplitBar` (the stacked split; `fill` the share
 of the day), `MicroRow` (a micro with target and bar); progress to a target `MacroBars` / `TargetBar` (`size="lg"`
 the 8 px day bars, `variant="min"` a minimum to reach, no excess)

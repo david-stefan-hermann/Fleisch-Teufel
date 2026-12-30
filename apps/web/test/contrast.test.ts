@@ -215,6 +215,8 @@ const PAIRS: Pair[] = [
     3,
   ]),
   ['focus-ring-on-photo', (t) => over(token('scrim', t), token('photo-surface', t), 0.55), 3],
+  // The lines of the weight model (`FORECAST_COLOR`) in a chart on a card (a graphic).
+  ['forecast', 'card', 3],
   // The red action behind a swiped row (`SwipeToDelete`): its inset focus ring in the ink of its icon.
   ['destructive-foreground', 'destructive', 3],
   // Not checked, on purpose: `border` and `input-fill` (a divider and a fill, not the edge of a control),
@@ -235,4 +237,55 @@ describe('contrast of the colour tokens', () => {
       expect(failures).toEqual([]);
     });
   }
+});
+
+/** Machado, Oliveira, Fernandes (2009), severity 1, on linear sRGB: red blind and green blind. */
+const VISION = {
+  full: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  protan: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  deutan: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+} as const;
+
+/** Distance of two colours in OKLab (x 100), as this vision sees them. */
+function distance(a: Rgba, b: Rgba, vision: keyof typeof VISION): number {
+  const lab = (c: Rgba) => {
+    const [r, g, bl] = VISION[vision].map((m) =>
+      Math.min(1, Math.max(0, m[0] * c[0] + m[1] * c[1] + m[2] * c[2])),
+    ) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  const [x, y] = [lab(a), lab(b)];
+  return 100 * Math.hypot(...x.map((v, i) => v - y[i]!));
+}
+
+describe('the forecast colour says nothing about a target', () => {
+  // Everything else drawn in the charts with a forecast: verdicts, trend and budget, weigh-ins, the chosen day.
+  const BESIDE = ['good', 'over', 'foreground', 'muted-foreground', 'bar-neutral', 'primary'];
+  for (const [theme, values] of Object.entries(THEMES))
+    for (const vision of ['full', 'protan', 'deutan'] as const)
+      it(`${theme}, ${vision}: apart from every colour beside it`, () => {
+        const near = BESIDE.map(
+          (name) => [name, distance(token('forecast', values), token(name, values), vision)] as const,
+        ).filter(([, d]) => d < (vision === 'full' ? 15 : 8));
+        expect(near).toEqual([]);
+      });
 });
