@@ -213,6 +213,7 @@ the area file named above each group.
 ### Messages and loading: [`design-system/messages-and-loading.md`](design-system/messages-and-loading.md)
 
 - Nothing here: `EmptyState`
+- A period without values, a suggestion just answered, in a page that must not move: `EmptyPlace`
 - A note inside a page (info, warning, failure): `Callout`
 - A banner above every page (session expired, update, install): `Banner`, `BannerPlace`
 - A toast: `notify`, `notifyCopied`, `Toaster`

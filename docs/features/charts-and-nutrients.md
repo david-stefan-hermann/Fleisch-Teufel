@@ -47,6 +47,7 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - Stacked bars are cumulative series drawn from 0, highest first; inner segments set `gapAbove`; segments set
   `legend: false` (no legend row, table column or cursor point); a `kind: 'legend'` series carries the total (report
   kcal: `features/reports/chartData.ts`; grey `--bar-neutral` for days without macros).
+- A period without values keeps the height of its chart (`EmptyPlace`), on `/progress` and in the reports alike.
 - Grey regions behind the series (creatine phases): `Chart regions` ([`creatine.md`](creatine.md)).
 - The forecast chart and the history chart are own SVGs ([`forecasts.md`](forecasts.md),
   [`progress-photos.md`](progress-photos.md)); their controls are `ChartSlider`, `ChartMark`, `ChartButton`.
