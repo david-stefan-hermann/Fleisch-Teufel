@@ -5,6 +5,7 @@ import {
   dailyRows,
   dayId,
   exponentialTrend,
+  isLosing,
   summarizeDay,
   uniformWeek,
   uuidv7,
@@ -51,7 +52,11 @@ const GOAL: Goal = {
   days: uniformWeek({ kcal: 2000, proteinG: 150, fatG: 70, carbsG: 200 }),
   micros: {},
 };
-const SETTINGS: Settings = { ...DEFAULT_SETTINGS, updatedAt: 1 };
+const settingsOf = (goalKind: Settings['goalKind']): Settings => ({
+  ...DEFAULT_SETTINGS,
+  updatedAt: 1,
+  goalKind,
+});
 let sessionDb: UserDb;
 
 vi.hoisted(() => {
@@ -132,8 +137,8 @@ const run: ExerciseEntry = {
   distanceM: null,
 };
 
-function Year() {
-  const marks = useMonthMarks(['2026-12'], true, [GOAL], SETTINGS, TODAY);
+function Year({ settings }: { settings: Settings }) {
+  const marks = useMonthMarks(['2026-12'], true, [GOAL], settings, TODAY);
   return (
     <YearGrid
       year={2026}
@@ -164,16 +169,25 @@ const WORD = { ok: 'im Ziel', over: 'über dem Ziel', under: 'unter dem Ziel' } 
 
 // Budget 2000 + 400 kcal of training.
 describe.each([
-  ['94,9 %', 2277, true, 'under'],
-  ['95 %', 2280, true, 'ok'],
-  ['105 %', 2520, true, 'ok'],
-  ['105,1 %', 2523, true, 'over'],
-  ['95 % of half a day', 2280, false, null],
-  ['50 % of half a day', 1200, false, null],
-  ['105,1 % of half a day', 2523, false, 'over'],
-] as const)('%s', (_name, kcal, complete, verdict) => {
+  ['maintain', '94,9 %', 2277, true, 'under'],
+  ['maintain', '95 %', 2280, true, 'ok'],
+  ['maintain', '105 %', 2520, true, 'ok'],
+  ['maintain', '105,1 %', 2523, true, 'over'],
+  ['maintain', '95 % of half a day', 2280, false, null],
+  ['maintain', '50 % of half a day', 1200, false, null],
+  ['maintain', '105,1 % of half a day', 2523, false, 'over'],
+  ['gain_beginner', '94,9 %', 2277, true, 'under'],
+  ['lose', '79,9 %', 1917, true, 'under'],
+  ['lose', '80 %', 1920, true, 'ok'],
+  ['lose', '94,9 %', 2277, true, 'ok'],
+  ['lose', '105 %', 2520, true, 'ok'],
+  ['lose', '105,1 %', 2523, true, 'over'],
+  ['lose', '80 % of half a day', 1920, false, null],
+] as const)('%s, %s', (goalKind, _name, kcal, complete, verdict) => {
   it(`is ${verdict ?? 'without a verdict'} everywhere`, async () => {
     const entries = complete ? [food(1000, 0), food(kcal - 1000, 2)] : [food(kcal, 0)];
+    const settings = settingsOf(goalKind);
+    await saveRecord(sessionDb, 'settings', settings);
     await saveRecord(sessionDb, 'goals', GOAL);
     for (const e of entries) await saveRecord(sessionDb, 'foodEntries', e);
     await saveRecord(sessionDb, 'exerciseEntries', run);
@@ -188,32 +202,33 @@ describe.each([
       goals: [GOAL],
       notes: [] as DayNote[],
     });
+    const opts = { today: TODAY, losing: isLosing(settings) };
     const data: VerlaufData = {
       today: TODAY,
       range: '1m',
       from: addDays(TODAY, -6),
-      settings: SETTINGS,
+      settings,
       goals: [GOAL],
       weights: [],
       trend: exponentialTrend([]),
       photos: [],
       rows,
-      weeks: weeklyKcal(rows, { today: TODAY }),
-      kcal: { days: dailyKcal(rows, { today: TODAY }), budgets: dailyBudgets(rows, { today: TODAY }) },
+      weeks: weeklyKcal(rows, opts),
+      kcal: { days: dailyKcal(rows, opts), budgets: dailyBudgets(rows, opts) },
       regions: [],
       forecast: [],
     };
     show(
       <>
         <WeekStrip date={TODAY} today={TODAY} />
-        <Year />
+        <Year settings={settings} />
         <CalorieCard
           summary={summarizeDay({
             date: DAY,
             entries,
             exercises: [run],
             goals: [GOAL],
-            settings: SETTINGS,
+            settings,
           })}
           exerciseCredited
         />
@@ -237,7 +252,9 @@ describe.each([
     expect(details.textContent).toContain('/ 2.400');
     expect(details.innerHTML.includes('text-over')).toBe(verdict === 'over');
 
-    await screen.findByText(`${verdict === 'ok' ? 1 : 0} im Ziel (±5 %)`);
+    await screen.findByText(
+      `${verdict === 'ok' ? 1 : 0} im Ziel (${goalKind === 'lose' ? '80 bis 105' : '±5'} %)`,
+    );
     const average = screen.getByText('Ø pro Tag').parentElement!;
     expect(average.textContent).toContain('/ 2.400');
     expect(average.innerHTML.includes('text-over')).toBe(verdict === 'over');

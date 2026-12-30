@@ -87,3 +87,10 @@ describe('uploaded figures known only from the server', () => {
     expect(fetches).toBe(1);
   });
 });
+
+describe('built-in figures', () => {
+  it('show their pixel art on whole pixels in the preview, never smoothed', () => {
+    const { container } = render(<UploadedSkins />);
+    expect(container.querySelector('[data-skin="teufelchen"] .ai-pic.pixel')).not.toBeNull();
+  });
+});

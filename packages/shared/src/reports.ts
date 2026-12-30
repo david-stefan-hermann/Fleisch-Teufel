@@ -160,6 +160,8 @@ export interface PeriodOptions {
   creditExercise?: boolean;
   /** The same for the steps (setting "Schritte aufs Ziel anrechnen"). */
   creditSteps?: boolean;
+  /** The person's goal is losing weight (`isLosing`): "im Ziel" begins at `LOSING_FROM_PERCENT`. */
+  losing?: boolean;
   /** The running day: complete only once closed (`isCompleteDay`). */
   today?: ISODate;
   /** Creatine phases: left out of the weight trend (`weightTrend`). */
@@ -212,6 +214,7 @@ export function dayRowVerdict(r: DailyRow, opts: PeriodOptions = {}): KcalVerdic
     budgetKcal: dayBudget(r, opts.creditExercise ?? true, opts.creditSteps ?? true),
     complete: isCompleteDay(r, opts),
     hasGoal: r.hasGoal,
+    losing: opts.losing ?? false,
   });
 }
 
@@ -221,9 +224,10 @@ function averageVerdict(
   avgKcal: number,
   avgBudget: number,
   complete: boolean,
+  losing = false,
 ): KcalVerdict | null {
   const hasGoal = days.length > 0 && days.every((r) => r.hasGoal);
-  return kcalVerdict({ eatenKcal: avgKcal, budgetKcal: avgBudget, complete, hasGoal });
+  return kcalVerdict({ eatenKcal: avgKcal, budgetKcal: avgBudget, complete, hasGoal, losing });
 }
 
 export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {}): PeriodStats {
@@ -256,7 +260,7 @@ export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {})
       salt: avgOf(N.salt),
     },
     avgBudgetKcal,
-    avgVerdict: averageVerdict(logged, avgKcal, avgBudgetKcal, basis === 'complete'),
+    avgVerdict: averageVerdict(logged, avgKcal, avgBudgetKcal, basis === 'complete', opts.losing),
     avgNutrients: logged.length ? multiplyNutrients(sumNutrients(logged.map((r) => r.nutrients)), 1 / n) : {},
     avgTargets: {
       kcal: round(logged.reduce((s, r) => s + r.targetKcal, 0) / n, 0),
@@ -362,7 +366,8 @@ export function weeklyKcal(rows: readonly DailyRow[], opts: PeriodOptions = {}):
       avgKcal,
       budget,
       complete: complete.length,
-      verdict: avgKcal === null ? null : averageVerdict(basis, avgKcal, budget, complete.length > 0),
+      verdict:
+        avgKcal === null ? null : averageVerdict(basis, avgKcal, budget, complete.length > 0, opts.losing),
     });
   }
   return weeks;

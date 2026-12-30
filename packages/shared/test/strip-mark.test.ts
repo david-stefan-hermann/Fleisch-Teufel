@@ -5,6 +5,7 @@ import { daySums, stripMarkOf, summarizeDay } from '../src/diary.js';
 import { kcalVerdict, overLevel } from '../src/dayVerdict.js';
 import { weekSummary } from '../src/expenditure.js';
 import { dailyKcal, dailyRows, dayRowVerdict, periodStats, weeklyKcal } from '../src/reports.js';
+import { isLosing, type GoalKind } from '../src/tdee.js';
 import type { DayNote, DiaryMeal, ExerciseEntry, FoodEntry, Goal } from '../src/schemas.js';
 
 const DATE = '2026-10-07';
@@ -75,7 +76,13 @@ const steps = (kcal: number): ExerciseEntry => ({
   distanceM: 6000,
 });
 
-const both = { addExerciseCalories: true, addStepsCalories: true };
+const both = {
+  addExerciseCalories: true,
+  addStepsCalories: true,
+  goalKind: 'maintain' as GoalKind,
+  weeklyRateKg: 0,
+};
+const losing = { ...both, goalKind: 'lose' as GoalKind, weeklyRateKg: -0.4 };
 const TODAY = '2026-10-20';
 const note = (date: string): DayNote => ({
   id: `n:${date}`,
@@ -102,8 +109,8 @@ const meals = (kcal: number) => [
 ];
 
 describe('kcal verdict', () => {
-  const at = (eatenKcal: number, complete = true, budgetKcal = 2000, hasGoal = true) =>
-    kcalVerdict({ eatenKcal, budgetKcal, complete, hasGoal });
+  const at = (eatenKcal: number, complete = true, budgetKcal = 2000, hasGoal = true, losing = false) =>
+    kcalVerdict({ eatenKcal, budgetKcal, complete, hasGoal, losing });
 
   // Share of a budget of 2000: verdict of a complete day, of an incomplete one, step of red.
   it.each([
@@ -123,12 +130,27 @@ describe('kcal verdict', () => {
     if (level) expect(overLevel(eaten, 2000)).toBe(level);
   });
 
+  // Losing weight: from 80 % on, the upper end is the same.
+  it.each([
+    [50, 1000, 'under', null],
+    [79.9, 1598, 'under', null],
+    [80, 1600, 'ok', null],
+    [94.9, 1898, 'ok', null],
+    [105, 2100, 'ok', null],
+    [105.1, 2102, 'over', 'over'],
+  ] as const)('losing weight, %s %% of the budget', (_percent, eaten, complete, incomplete) => {
+    expect(at(eaten, true, 2000, true, true)).toBe(complete);
+    expect(at(eaten, false, 2000, true, true)).toBe(incomplete);
+  });
+
   it('keeps both ends for budgets whose share is no exact floating point number', () => {
     for (let budget = 1200; budget <= 4000; budget += 20) {
       expect(at((budget / 20) * 21, true, budget)).toBe('ok');
       expect(at((budget / 20) * 21 + 1, true, budget)).toBe('over');
       expect(at((budget / 20) * 19, true, budget)).toBe('ok');
       expect(at((budget / 20) * 19 - 1, true, budget)).toBe('under');
+      expect(at((budget / 20) * 16, true, budget, true, true)).toBe('ok');
+      expect(at((budget / 20) * 16 - 1, true, budget, true, true)).toBe('under');
     }
   });
 
@@ -141,6 +163,7 @@ describe('kcal verdict', () => {
   it('gives none without a goal or a budget', () => {
     expect(at(5000, true, 2000, false)).toBeNull();
     expect(at(5000, true, 0)).toBeNull();
+    expect(at(1000, true, 2000, false, true)).toBeNull();
   });
 });
 
@@ -162,6 +185,24 @@ describe('strip mark', () => {
     expect(markOf(meals(3000), [], { goals: [gain] }).verdict).toBe('under');
     expect(markOf(meals(3300), [], { goals: [gain] }).verdict).toBe('ok');
     expect(markOf(meals(3400), [], { goals: [gain] }).verdict).toBe('over');
+  });
+
+  it('losing weight: from 80 % of the budget on is in the target, on a past day whatever the goal was then', () => {
+    const at = (kcal: number, goalKind: GoalKind | null, weeklyRateKg = 0) =>
+      markOf(meals(kcal), [], { settings: { ...both, goalKind, weeklyRateKg } as typeof both }).verdict;
+    for (const kind of ['maintain', 'gain_beginner', 'gain_advanced'] as const)
+      expect([at(1600, kind), at(1898, kind), at(1900, kind)]).toEqual(['under', 'under', 'ok']);
+    expect([at(1598, 'lose'), at(1600, 'lose'), at(2100, 'lose'), at(2102, 'lose')]).toEqual([
+      'under',
+      'ok',
+      'ok',
+      'over',
+    ]);
+    // Settings from before the goals: the sign of the rate.
+    expect([at(1600, null, -0.5), at(1600, null, 0)]).toEqual(['ok', 'under']);
+    // Half a day and the running one stay without a verdict.
+    expect(markOf([food(1800)], [], { settings: losing }).verdict).toBeNull();
+    expect(markOf(meals(1800), [], { settings: losing, today: DATE }).verdict).toBeNull();
   });
 
   it('an incomplete day has no verdict until it is over; closing it judges it', () => {
@@ -202,9 +243,9 @@ describe('strip mark', () => {
 describe('one verdict everywhere', () => {
   it('strip, calendar, calorie card, reports and history agree on every day', () => {
     const verdicts = new Set<string>();
-    for (const settings of [both, { ...both, addStepsCalories: false }])
+    for (const settings of [both, { ...both, addStepsCalories: false }, losing])
       for (const goals of [[goal], []])
-        for (const percent of [40, 94.9, 95, 97.3, 100, 104.99, 105, 105.1, 110, 125, 140])
+        for (const percent of [40, 79.9, 80, 94.9, 95, 97.3, 100, 104.99, 105, 105.1, 110, 125, 140])
           for (const mealCount of [1, 2])
             for (const closed of [false, true])
               for (const today of [DATE, TODAY]) {
@@ -229,6 +270,7 @@ describe('one verdict everywhere', () => {
                 const opts = {
                   creditExercise: settings.addExerciseCalories,
                   creditSteps: settings.addStepsCalories,
+                  losing: isLosing(settings),
                   today,
                 };
                 const stats = periodStats(rows, opts);
@@ -291,6 +333,11 @@ describe('one verdict everywhere', () => {
     expect([week!.avgKcal, card.avgKcal]).toEqual([stats.avg.kcal, stats.avg.kcal]);
     expect([week!.budget, card.avgBudgetKcal]).toEqual([stats.avgBudgetKcal, stats.avgBudgetKcal]);
     expect(week!.verdict).toBe(stats.avgVerdict);
+    // The average of a week has the same lower end while losing.
+    expect([stats.avgVerdict, stats.daysOnTarget]).toEqual(['under', 0]);
+    const lose = periodStats(rows, { losing: true });
+    expect([lose.avgVerdict, lose.daysOnTarget]).toEqual(['ok', 2]);
+    expect(weeklyKcal(rows, { losing: true })[0]!.verdict).toBe('ok');
   });
 });
 

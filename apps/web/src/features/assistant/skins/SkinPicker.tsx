@@ -23,6 +23,10 @@ import { builtinView } from './useSkin';
 
 /** The button at rest, as a picture on a tile. */
 export function SkinPreview({ skin }: { skin: SkinView }) {
+  // Pixel art stands on the foot of the 56 px button and reaches above it: on a tile it sits in the middle, moved by
+  // whole pixels.
+  const box = skin.kind === 'pictures' ? skin.pixel : null;
+  const down = box ? Math.round(28 - (box.y + box.size / 2)) : 0;
   return (
     <span
       className="ai-btn ai-still"
@@ -30,6 +34,7 @@ export function SkinPreview({ skin }: { skin: SkinView }) {
       data-style={skin.style}
       data-state="idle"
       data-edge="right"
+      style={down ? { translate: `0 ${down}px` } : undefined}
     >
       <SkinFace skin={skin} state={initialState} warn={false} />
     </span>
@@ -54,7 +59,7 @@ export interface SkinUploads {
 
 export function AssistantAppearance({ uploads }: { uploads?: SkinUploads }) {
   const a = useAppearance();
-  const skins = [STANDARD_SKIN, ...BUILTIN_SKINS.map(builtinView)];
+  const skins = [STANDARD_SKIN, ...BUILTIN_SKINS.map((b) => builtinView(b))];
   const own = new Set(skins.map((s) => s.id));
   return (
     <Section title="Assistent">

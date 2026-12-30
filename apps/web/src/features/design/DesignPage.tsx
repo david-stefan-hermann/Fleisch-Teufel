@@ -239,7 +239,7 @@ const LONG_HINT = 'Nudeln mit Tomatensoße, Parmesan und Basilikum, dazu ein kle
   .repeat(12)
   .trim();
 
-/** Invented marks of three weeks for the calendar pieces: in the target, under it, over in three steps, training, both, nothing. */
+/** Invented marks of three weeks for the calendar pieces, of someone who keeps the weight: in the target, under it, over in three steps, training, both, nothing. */
 const CALENDAR_MARKS = new Map<string, StripMark>(
   dateRange('2026-11-30', '2026-12-24').flatMap((d, i) => {
     if (i % 9 === 8 || d === '2026-12-23') return [];
@@ -258,6 +258,7 @@ const CALENDAR_MARKS = new Map<string, StripMark>(
           trainingKcal: training ? 300 : 0,
           complete: true,
           hasGoal: true,
+          losing: false,
         }),
       ],
     ] as [string, StripMark][];

@@ -5,6 +5,7 @@ import { isStepsEntry, isStraySteps } from './exercise.js';
 import { kcalGoalForDate, targetsForDate, type ResolvedTargets } from './goals.js';
 import { MICRO_NUTRIENTS, N, type NutrientMap } from './nutrients.js';
 import { get, multiplyNutrients, round, scaleNutrients, sumNutrients } from './nutrition.js';
+import { isLosing } from './tdee.js';
 import type { DayNote, DiaryMeal, ExerciseEntry, FoodEntry, Goal, MealItem, Settings } from './schemas.js';
 
 /** The photos of a diary group entry: `photoIds`, or the single `photoId` of an older record. */
@@ -234,8 +235,9 @@ export function summarizeDay(params: {
       kcalVerdict({
         eatenKcal: get(food, N.kcal),
         budgetKcal,
-        // Whether the day is complete does not matter for being over.
+        // Neither the whole day nor the kind of goal matters for being over.
         complete: false,
+        losing: false,
         hasGoal: targets.goalId !== null,
       }) === 'over',
     entryCount: entries.length,
@@ -265,6 +267,7 @@ export function stripMark(day: {
   trainingKcal: number;
   complete: boolean;
   hasGoal: boolean;
+  losing: boolean;
 }): StripMark {
   const eatenKcal = Math.round(day.eatenKcal);
   const verdict = day.food ? kcalVerdict(day) : null;
@@ -351,7 +354,10 @@ export function stripMarkOf(
   date: ISODate,
   sums: DaySums,
   goals: readonly Goal[],
-  settings: Parameters<typeof summarizeDay>[0]['settings'],
+  settings:
+    | (NonNullable<Parameters<typeof summarizeDay>[0]['settings']> &
+        Pick<Settings, 'goalKind' | 'weeklyRateKg'>)
+    | undefined,
   /** The running day: complete only once closed. */
   today: ISODate,
 ): StripMark {
@@ -367,6 +373,7 @@ export function stripMarkOf(
     trainingKcal: exerciseKcal - stepsKcal,
     complete: isCompleteDay({ date, logged: food, ...sums }, { today }),
     hasGoal: goal.goalId !== null,
+    losing: isLosing(settings),
   });
 }
 

@@ -81,6 +81,8 @@ const EXAMPLE_MARKS: (StripMark | undefined)[] = EXAMPLE_WEEK.map((d, i) =>
     trainingKcal: d.training ?? 0,
     complete: i !== EXAMPLE_TODAY,
     hasGoal: true,
+    // The days of the example look the same for every goal.
+    losing: false,
   }),
 );
 

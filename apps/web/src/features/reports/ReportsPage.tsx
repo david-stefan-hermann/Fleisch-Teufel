@@ -6,6 +6,7 @@ import {
   endOfMonth,
   exponentialTrend,
   isBlocked,
+  isLosing,
   mealsOfEntries,
   periodStats,
   SETTINGS_ID,
@@ -157,12 +158,14 @@ export function ReportsPage() {
   }, [data, goals, today]);
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
+  const losing = useMemo(() => isLosing(settings), [settings]);
   const edges = useMemo(() => (data ? edgeRows(data.outside) : {}), [data]);
   const trend = useMemo(() => exponentialTrend(data?.weights ?? []), [data]);
   const stats = rows
     ? periodStats(rows, {
         creditExercise: credit,
         creditSteps,
+        losing,
         today,
         phases: settings?.waterPhases ?? [],
         weights: data?.weights,
@@ -173,14 +176,14 @@ export function ReportsPage() {
 
   const chart = useMemo(() => {
     if (!rows) return null;
-    const opts = { creditExercise: credit, creditSteps, today };
+    const opts = { creditExercise: credit, creditSteps, losing, today };
     const built = buildChart(rows, metric, opts, { ...edges, trend });
     // Nothing to draw: the unseen chart keeps its height with sample values (`EmptyPlace`).
     if (built.hasData) return built;
     const sample = placeholderRows(rows);
     const level = sample.slice(0, 1).map((r) => ({ date: r.date, kg: r.weightKg! }));
     return { ...buildChart(sample, metric, opts, { trend: level }), hasData: false };
-  }, [rows, metric, credit, creditSteps, today, edges, trend]);
+  }, [rows, metric, credit, creditSteps, losing, today, edges, trend]);
   const hasGoal = (goals ?? []).length > 0;
   // Choices live in the URL; the page keeps its scroll position (no "reload" feeling).
   const set = (patch: Partial<{ range: string; end: string; metric: string }>) =>
@@ -217,7 +220,7 @@ export function ReportsPage() {
                 <Stat
                   label="Vollständige Tage"
                   value={`${stats.completeDays}/${stats.days}`}
-                  sub={`${stats.daysOnTarget} im Ziel (±5 %)`}
+                  sub={`${stats.daysOnTarget} im Ziel (${losing ? '80 bis 105' : '±5'} %)`}
                 />
                 <Stat
                   label="Veränderung"

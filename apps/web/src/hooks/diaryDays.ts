@@ -1,4 +1,12 @@
-import { dailyBudgets, dailyKcal, dailyRows, type DailyRow, type DayKcal, type ISODate } from '@ft/shared';
+import {
+  dailyBudgets,
+  dailyKcal,
+  dailyRows,
+  isLosing,
+  type DailyRow,
+  type DayKcal,
+  type ISODate,
+} from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { useDb } from '@/app/session';
@@ -76,6 +84,7 @@ export function useKcalOf(rows: readonly DailyRow[] | undefined, today: ISODate)
     const opts = {
       creditExercise: settings.addExerciseCalories ?? true,
       creditSteps: settings.addStepsCalories !== false,
+      losing: isLosing(settings),
       today,
     };
     return { days: dailyKcal(rows, opts), budgets: dailyBudgets(rows, opts) };

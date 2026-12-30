@@ -9,6 +9,7 @@ import {
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { saveSettings } from '@/db/settings';
 import { deleteRecord, saveRecord } from '@/db/write';
 import { WeekStrip } from '@/features/diary/WeekStrip';
 import { setWeekMarksPref, setWeekStripPref, WEEK_MARKS, type WeekMarksPref } from '@/lib/appearance';
@@ -183,10 +184,11 @@ describe('WeekStrip', () => {
     expect(screen.getByRole('list').getAttribute('data-marks')).toBe('ringArc');
   });
 
-  describe('with a goal of 2000 kcal', () => {
+  describe('with a goal of 2000 kcal, keeping the weight', () => {
     // Mo within (training raises the budget), Di +6 %, Mi +20 %, Do +50 %, Fr training only, Sa under, So half a day.
     // Being over needs no closed day.
     beforeEach(async () => {
+      await saveSettings(sessionDb, { goalKind: 'maintain' });
       await saveRecord(sessionDb, 'goals', {
         id: 'g:2026-01-01',
         validFrom: '2026-01-01',
@@ -286,6 +288,21 @@ describe('WeekStrip', () => {
       } else {
         over.forEach((el) => expect(marksOf(el)).not.toContain('excess'));
       }
+    });
+
+    it('losing weight: 80 % of the budget is in the target, less is not, half a day stays open', async () => {
+      await saveSettings(sessionDb, { goalKind: 'lose' });
+      // Sa at 75 % stays, Fr has 1904 of 2380.
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-09', 1904));
+      await close('2026-10-09');
+      renderStrip('2026-10-08', '2026-10-12');
+      const fri = await screen.findByRole('link', {
+        name: 'Freitag, 9. Oktober, Essen eingetragen, im Ziel, Training eingetragen',
+      });
+      expect(fri.innerHTML).toContain('stroke-good');
+      screen.getByRole('link', { name: 'Samstag, 10. Oktober, Essen eingetragen, unter dem Ziel' });
+      screen.getByRole('link', { name: 'Sonntag, 11. Oktober, Essen eingetragen' });
+      screen.getByRole('link', { name: 'Dienstag, 6. Oktober, Essen eingetragen, über dem Ziel' });
     });
 
     it('the selected day over the budget carries its arc in the foreground color', async () => {

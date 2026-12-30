@@ -48,7 +48,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
 beforeEach(() => {
   sessionDb = new UserDb(`s-${uuidv7()}`);
   search = {};
-  settings = { ...DEFAULT_SETTINGS, updatedAt: 1 };
+  settings = { ...DEFAULT_SETTINGS, updatedAt: 1, goalKind: 'maintain' };
   goals = [
     {
       id: dayId.goal('2026-11-01'),

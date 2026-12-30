@@ -5,6 +5,7 @@ import {
   dateRange,
   diffDays,
   isBlocked,
+  isLosing,
   nearestInSeries,
   periodStats,
   posePhotos,
@@ -263,6 +264,7 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
     ? periodStats(rows, {
         creditExercise: data.settings.addExerciseCalories ?? true,
         creditSteps: data.settings.addStepsCalories !== false,
+        losing: isLosing(data.settings),
         today: data.today,
       })
     : null;
