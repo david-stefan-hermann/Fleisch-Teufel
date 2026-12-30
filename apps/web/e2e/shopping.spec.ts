@@ -26,11 +26,11 @@ import {
   row,
   secondDevice,
   send,
-  shake,
   shot,
   takeBack,
   toast,
   toasts,
+  undoArrow,
 } from './shoppingPage';
 import { smallTargets } from './tapTargets';
 
@@ -338,73 +338,131 @@ test('sending closes the keyboard, a second tap on the arrow does nothing; the r
   await expect(field(page)).toHaveValue('Eier\n');
 });
 
-test('shaking takes back, one after the other, and asks first; iOS is asked at the first deletion', async ({
+test('the arrow in the head takes back one step with every tap, at once, and stands grey at the end', async ({
   page,
 }) => {
-  // An iPhone: the system has to be asked, inside a tap, and says yes.
-  await page.context().addInitScript(() => {
-    localStorage.setItem('e2e.askForShake', '1');
-    const w = window as unknown as { __asked: number };
-    w.__asked = 0;
-    const requestPermission = async () => {
-      if (!navigator.userActivation?.isActive) throw new Error('NotAllowedError');
-      w.__asked++;
-      return 'granted';
-    };
-    class Motion extends Event {}
-    Object.defineProperty(window, 'DeviceMotionEvent', {
-      value: Object.assign(Motion, { requestPermission }),
-    });
-  });
-  const asked = () => page.evaluate(() => (window as unknown as { __asked: number }).__asked);
   await register(page);
-  await newList(page, ['Brot', 'Milch', 'Eier']);
+  await newList(page, []);
+  const arrow = undoArrow(page);
+  const isGrey = () => expect(arrow).toHaveAttribute('aria-disabled', 'true');
+  await expect(arrow).toHaveAccessibleName('Rückgängig');
+  await isGrey();
+  const place = await arrow.boundingBox();
+  await field(page).fill('Brot\nMilch\nEier');
+  await send(page);
   await circle(page, 'Brot').tap();
-  await expect(circle(page, 'Brot')).toBeChecked();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const remove = async (text: string) => {
+  await expectDone(page, '„Brot“ abgehakt');
+  for (const text of ['Milch', 'Eier']) {
     await choose(page, 'Aktionen für die Liste', 'Auswählen');
+    await expect(arrow).toHaveCount(0);
     await row(page, text).tap();
     await page.getByRole('button', { name: 'Löschen', exact: true }).tap();
     await expect(row(page, text)).toHaveCount(0);
-  };
-  await remove('Milch');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Durch Schütteln rückgängig machen?');
-  await shot(page, 'shake-offer');
-  await dialog.getByRole('button', { name: 'Erlauben' }).tap();
-  await expect(dialog).toHaveCount(0);
-  expect(await asked()).toBe(1);
-  await remove('Eier');
-  await expect(dialog).toHaveCount(0);
-  expect(await asked()).toBe(1);
-
-  await shake(page);
-  await expect(dialog).toContainText('Rückgängig machen?');
-  await expect(dialog).toContainText('„Eier“ gelöscht');
-  await shot(page, 'shake-question');
-  await dialog.getByRole('button', { name: 'Abbrechen' }).tap();
-  await expect(dialog).toHaveCount(0);
-  await expect(row(page, 'Eier')).toHaveCount(0);
-  for (const [label, text] of [
-    ['„Eier“ gelöscht', 'Eier'],
-    ['„Milch“ gelöscht', 'Milch'],
-  ] as const) {
-    await page.waitForTimeout(1600);
-    await shake(page);
-    await expect(dialog).toContainText(label);
-    await dialog.getByRole('button', { name: 'Rückgängig', exact: true }).tap();
-    await expect(dialog).toHaveCount(0);
-    await expect(row(page, text)).toBeVisible();
+    await expectDone(page, `„${text}“ gelöscht`);
   }
-  // While typing the shake is that of iOS.
-  await field(page).tap();
-  await page.waitForTimeout(1600);
-  await shake(page);
-  await expect(dialog).toHaveCount(0);
+  await takeBack(page, '„Eier“ gelöscht');
+  await expectOrder(page, ['Brot', 'Eier']);
+  await takeBack(page, '„Milch“ gelöscht');
+  await expectOrder(page, ['Brot', 'Milch', 'Eier']);
   await takeBack(page, '„Brot“ abgehakt');
   await expect(circle(page, 'Brot')).not.toBeChecked();
+  await takeBack(page, '3 Einträge hinzugefügt');
+  await expect(page.getByText('Noch keine Einträge')).toBeVisible();
+  await isGrey();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await arrow.boundingBox()).toEqual(place);
+
+  // A deleted list comes back by the arrow of the overview.
+  await field(page).fill('Salz');
+  await send(page);
+  await expectDone(page, '„Salz“ hinzugefügt');
+  await choose(page, 'Aktionen für die Liste', 'Liste löschen');
+  await expect(page.getByText('Noch keine Einkaufslisten')).toBeVisible();
+  await takeBack(page, '„Neue Liste“ gelöscht');
+  await expect(row(page, 'Neue Liste')).toBeVisible();
+  await isGrey();
 });
+
+test('the arrow leaves the keyboard and the typed text alone, also when it is grey', async ({ page }) => {
+  await fakeKeyboard(page);
+  await register(page);
+  await newList(page, ['Brot']);
+  await touch(page, field(page));
+  await field(page).fill('Salz');
+  await expectOnKeyboard(page, 335.67);
+  await touch(page, undoArrow(page));
+  await expect(row(page, 'Brot')).toHaveCount(0);
+  await expect(undoArrow(page)).toHaveAttribute('aria-disabled', 'true');
+  await touch(page, undoArrow(page));
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue('Salz');
+  await expectOnKeyboard(page, 335.67);
+  await expectHeadStill(page);
+});
+
+test('what the arrow brings back comes into sight, every time', async ({ page }) => {
+  await register(page);
+  await newList(
+    page,
+    Array.from({ length: 40 }, (_, i) => `Eintrag ${i + 1}`),
+  );
+  const scrollTo = (y: number) =>
+    page.evaluate((top) => (document.querySelector('[data-page-shell]')!.scrollTop = top), y);
+  for (let i = 0; i < 2; i++) {
+    await scrollTo(0);
+    await circle(page, 'Eintrag 2').tap();
+    await expectDone(page, '„Eintrag 2“ abgehakt');
+    await scrollTo(1e6);
+    await expect(circle(page, 'Eintrag 2')).not.toBeInViewport();
+    await takeBack(page, '„Eintrag 2“ abgehakt');
+    await expect(circle(page, 'Eintrag 2')).toBeInViewport({ ratio: 1 });
+    await expect(circle(page, 'Eintrag 2')).not.toBeChecked();
+  }
+});
+
+for (const theme of ['light', 'dark'])
+  for (const width of [320, 390])
+    test(`title, arrow and ⋯ fit side by side with a long name (${width} px, ${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 760 });
+      await page.context().addInitScript((t) => localStorage.setItem('ft.theme', t), theme);
+      await register(page);
+      await newList(page, ['Brot', 'Milch']);
+      const check = async (name: string) => {
+        await expect(undoArrow(page)).toBeVisible();
+        const boxes = await page.evaluate(() =>
+          [...document.querySelectorAll('[data-page-head] :is(h1, [data-head-cluster] > button)')].map(
+            (el) => {
+              const { left, right, height } = el.getBoundingClientRect();
+              return { left, right, height };
+            },
+          ),
+        );
+        expect(boxes).toHaveLength(3);
+        for (const [i, box] of boxes.entries()) {
+          expect(box.right).toBeLessThanOrEqual((boxes[i + 1]?.left ?? width) + 0.5);
+          expect(box.height).toBeLessThanOrEqual(44);
+        }
+        expect(await smallTargets(page)).toEqual([]);
+        await shot(page, `${name}-${width}-${theme}`);
+      };
+      await touch(page, listName(page, 'Neue Liste'));
+      await field(page).fill('Wocheneinkauf für die Familienfeier am Samstag');
+      await send(page);
+      await expectDone(page, 'Liste umbenannt');
+      await check('list-active');
+      await takeBack(page, 'Liste umbenannt');
+      await takeBack(page, '2 Einträge hinzugefügt');
+      await expect(undoArrow(page)).toHaveAttribute('aria-disabled', 'true');
+      await check('list-grey');
+      await page.goto('/shopping');
+      await check('overview-grey');
+      await page.getByRole('button', { name: 'Neue Liste', exact: true }).tap();
+      await field(page).fill('Salz');
+      await send(page);
+      await choose(page, 'Aktionen für die Liste', 'Liste löschen');
+      await expectDone(page, '„Neue Liste“ gelöscht');
+      await check('overview-active');
+    });
 
 test('a tap on a control of the list while typing acts, and nothing moves', async ({ page }) => {
   await fakeKeyboard(page);
@@ -671,8 +729,8 @@ for (const theme of ['light', 'dark'])
     await shot(page, `group-first-${theme}`);
     expect(await doubleLines(page)).toEqual([]);
     await page.getByRole('button', { name: 'Aktionen für die Liste' }).tap();
-    await expect(page.getByRole('menuitem', { name: /^Rückgängig/ })).toBeVisible();
-    await shot(page, `undo-menu-${theme}`);
+    await expect(page.getByRole('menuitem', { name: 'Auswählen', exact: true })).toBeVisible();
+    await shot(page, `list-menu-${theme}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Sonstiges', exact: true }).tap({ position: { x: 240, y: 26 } });
     await expect(row(page, 'Milch')).toHaveCount(0);

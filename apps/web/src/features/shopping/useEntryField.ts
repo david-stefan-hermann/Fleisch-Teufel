@@ -1,8 +1,10 @@
 import {
   allEntries,
   holdBackTwins,
+  isPutAway,
   MAX_SHOPPING_GROUP_NAME,
   MAX_SHOPPING_LIST_NAME,
+  shoppingCheckId,
   shoppingTextKey,
   splitEntries,
   type ShoppingListView,
@@ -158,10 +160,12 @@ export function useEntryField({
   /** The lines (their keys) in the field whose twin was shown. */
   const warned = useRef<ReadonlySet<string>>(new Set());
   const shownAt = useRef(-HINT_MS);
-  /** Brings an entry into sight, out of a closed group too. */
+  /** Brings an entry or a group into sight, out of a closed group or "Erledigt" too. */
   async function bring(ids: readonly string[]) {
     for (const item of await db.shoppingItems.bulkGet([...ids]))
       if (item?.groupId) setGroupExpanded(item.groupId, false, SHOPPING_CLOSED);
+    for (const check of await db.shoppingChecks.bulkGet(ids.map(shoppingCheckId)))
+      if (check && isPutAway(check)) setGroupExpanded(`done:${listId}`, false, SHOPPING_CLOSED);
     setAdded(ids.at(-1) ?? null);
   }
 
@@ -199,6 +203,8 @@ export function useEntryField({
     change,
     added,
     setAdded,
+    /** For `useShoppingUndo`: what was taken back; null at the tap. */
+    show: (id: string | null) => (id === null ? setAdded(null) : bring([id])),
     draft,
     /** The entry a line in the field is the same as. */
     twin,

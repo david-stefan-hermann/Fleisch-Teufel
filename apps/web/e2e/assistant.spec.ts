@@ -196,7 +196,8 @@ test('the assistant puts entries on the shopping list on screen; the toast undoe
   expect(shopping!.currentId).toBe(listId);
   await expect(page.getByText('Milch', { exact: true })).toBeVisible();
   await expect(page.getByText('Eier', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  // That of the toast: the arrow in the head of the list names what it takes back.
+  await page.getByRole('button', { name: 'Rückgängig', exact: true }).click();
   await expect(page.getByText('Milch', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Eier', { exact: true })).toHaveCount(0);
 });

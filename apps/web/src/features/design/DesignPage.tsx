@@ -25,7 +25,6 @@ import { ChoiceTiles } from '@/components/ChoiceTiles';
 import { ComputedValueField } from '@/components/ComputedValueField';
 import { CheckItemRow } from '@/components/CheckItemRow';
 import { EntryComposer } from '@/components/EntryComposer';
-import { ShakeUndo } from '@/components/ShakeUndo';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { CardActions } from '@/components/CardActions';
@@ -38,6 +37,7 @@ import { HintField } from '@/components/HintField';
 import { MarqueeText } from '@/components/MarqueeText';
 import { NutrientBreakdown } from '@/components/NutrientBreakdown';
 import { PageSkeleton } from '@/components/PageSkeleton';
+import { UndoButton } from '@/components/UndoButton';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { PinMark } from '@/components/PinMark';
 import { RowTitle } from '@/components/RowTitle';
@@ -562,17 +562,10 @@ function EntryListPieces() {
   );
 }
 
-const SHAKEN: UndoEntry = {
+const TAKEN_BACK: UndoEntry = {
   label: '„Milch“ gelöscht',
   undo: async () => void notify.success('Rückgängig gemacht'),
 };
-/** What a phone reports while it is shaken. */
-function shakeOnce() {
-  for (const x of [25, -25, 25, -25]) {
-    const motion = { acceleration: { x, y: 0, z: 0 }, accelerationIncludingGravity: null };
-    window.dispatchEvent(Object.assign(new Event('devicemotion'), motion));
-  }
-}
 
 const SORT_SECTIONS: SortSection[] = [
   { head: null, rows: ['Kaffee', 'Küchenrolle'] },
@@ -3152,7 +3145,6 @@ export function DesignPage() {
               label="Aktionen für die Liste"
               working
               items={[
-                { kind: 'undo', label: 'Rückgängig', note: SHAKEN.label, onSelect: SHAKEN.undo },
                 { kind: 'ai', label: 'Mit KI gruppieren und sortieren', disabled: true, note: 'Läuft' },
                 {
                   kind: 'view',
@@ -3174,6 +3166,30 @@ export function DesignPage() {
               />
               <SelectionClose onClose={() => notify.success('Auswahl beendet')} />
             </div>
+          </div>
+        </Piece>
+        <Piece
+          name="UndoButton"
+          use="Seitenkopf ohne Meldungen: nimmt das Letzte sofort zurück, links vom ⋯; grau, wenn es nichts gibt"
+        >
+          <div className="flex flex-wrap gap-6">
+            {[TAKEN_BACK, null].map((last) => (
+              <div key={last?.label ?? ''} className="head-icons" data-head-cluster="">
+                <UndoButton last={last} onUndo={TAKEN_BACK.undo} />
+                <HeadMenu
+                  label="Aktionen für die Seite"
+                  size="page"
+                  items={[
+                    {
+                      kind: 'view',
+                      label: 'Auswählen',
+                      icon: IconSelect,
+                      onSelect: () => notify.success('Auswählen'),
+                    },
+                  ]}
+                />
+              </div>
+            ))}
           </div>
         </Piece>
         <Piece
@@ -3442,15 +3458,6 @@ export function DesignPage() {
           <Button variant="outline" onClick={() => setDialog('confirm')}>
             Endgültig löschen
           </Button>
-        </Piece>
-        <Piece
-          name="ShakeUndo"
-          use="Schütteln macht rückgängig, auf Seiten ohne Meldungen; fragt vorher, dasselbe steht als „Rückgängig“ im ⋯"
-        >
-          <Button variant="outline" onClick={shakeOnce}>
-            Handy schütteln
-          </Button>
-          <ShakeUndo last={SHAKEN} onUndo={SHAKEN.undo} />
         </Piece>
         <Piece name="notify" use="undo: 10 s mit Rückgängig · success · error">
           <div className="flex flex-wrap gap-2">

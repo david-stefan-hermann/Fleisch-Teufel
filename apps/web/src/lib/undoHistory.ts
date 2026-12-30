@@ -1,3 +1,10 @@
+import type { SyncTable } from '@ft/shared';
+
+export interface UndoRecord {
+  table: SyncTable;
+  id: string;
+}
+
 /**
  * What can be taken back on a page without a toast for it: the newest first, one after the other, as with "Widerrufen"
  * of the system. In memory, until the app is closed (its owner may put back what it kept: `putBack`). A `scope` (the id of a list) keeps apart what does not belong
@@ -7,6 +14,8 @@ export interface UndoEntry {
   /** What was done, in the words of a toast: „„Milch“ gelöscht“. */
   label: string;
   undo: () => Promise<unknown>;
+  /** The records it writes, so the page can bring what came back into sight. */
+  records?: readonly UndoRecord[];
 }
 
 const MOST = 50;
@@ -31,7 +40,7 @@ export class UndoHistory {
     this.set(scope, [...entries, ...(this.scopes.get(scope) ?? [])].slice(-MOST));
   }
 
-  /** Takes this one back (the one that was shown or asked about, whatever came since). It stays when that fails. */
+  /** Takes this one back (the one that was shown, whatever came since). It stays when that fails. */
   async run(scope: string, entry: UndoEntry): Promise<void> {
     if (!this.scopes.get(scope)?.includes(entry)) return;
     await entry.undo();
