@@ -923,11 +923,17 @@ describe('„…“ aktualisieren', () => {
       const t = twins[name]!;
       await t.prepare?.();
       await open(t.href());
-      const item = await headItem(/“ aktualisieren$/);
-      // The deletion is stored, the open menu has not heard of it yet.
+      let last = await headItem(/“ aktualisieren$/);
+      if (name === MEAL) {
+        // Another total amount: the update asks first.
+        await act(async () => fireEvent.click(last));
+        last = await within(await screen.findByRole('dialog')).findByRole('button', {
+          name: 'Aktualisieren',
+        });
+      }
+      // The deletion is stored, the page has not heard of it yet: nothing is awaited between it and the last tap.
       await db.syncTable(table).update(id, { deleted: true });
-      await act(async () => fireEvent.click(item));
-      if (name === MEAL && toasts.success.length === 0) await press(/ktualisieren$/).catch(() => {});
+      await act(async () => fireEvent.click(last));
       await waitFor(() => expect(toasts.success).toEqual([`${t.what} gespeichert`]));
       expect(toasts.undo).toEqual([]);
       expect((await db.syncTable(table).get(id))!.deleted).toBe(true);
