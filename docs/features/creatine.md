@@ -32,9 +32,9 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - Expenditure: `expenditureWindow` holds the estimate on the day before a phase until it settles or 28 days after its
   span (`hold`); the window has 28 counted days. `estimateExpenditure({ phases })` leaves phase days out (food and
   weigh-ins) and uses one linear trend while only one segment has weigh-ins (identical to the result without phases).
-- The card (`ExpenditureCard`, texts in `features/more/creatine.ts`): while held, "Stand <Tag>: …", no suggestion,
-  "Neuer Vorschlag ab …" / "nach N weiteren Wiegungen" and a `FooterRow` to the page; afterwards the sentence names
-  the days left out and the jump.
+- The card (`ExpenditureCard`, texts in `features/more/creatine.ts`): while held, "Stand <Tag>" under the measured value, no suggestion,
+  "Neuer Vorschlag ab …" / "nach N weiteren Wiegungen" and a `FooterRow` to the page; afterwards a line
+  under "Berechnung" names the days left out and the jump.
 - `weightTrend`, `weekSummary`, `periodStats` (`PeriodOptions.phases`) and "Trend / Woche" drop phase days. Sub lines
   "letzte 30 Tage" and "ohne Kreatin" on `/progress`; the wide history view has room for "ohne Kreatin-Phase".
 - The weight model lets the level jump on phase days (`WATER_PHASE_DEFAULTS`, or `offsetKg` with
