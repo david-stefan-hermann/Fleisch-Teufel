@@ -130,6 +130,13 @@ async function seed(page: Page) {
 const SCROLLER = `(document.querySelector('[data-page-shell]') ?? document.scrollingElement)`;
 const position = (page: Page) => page.evaluate<number>(`Math.round(${SCROLLER}.scrollTop)`);
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
+/**
+ * The expenditure card of the progress page is computed after the rest and then grows above the weight chart: a place
+ * taken before that is not the one the page is left at.
+ */
+const adviceShown = (page: Page) =>
+  expect(page.getByRole('button', { name: 'Später' })).toBeVisible({ timeout: 15_000 });
+
 /** Scrolls to `y`, or as far as the page goes; returns where it stands. */
 async function scrollPage(page: Page, y: number): Promise<number> {
   await page.evaluate(`${SCROLLER}.scrollTop = ${y}`);
@@ -246,6 +253,7 @@ for (const slow of [0, 900])
             timeout: 15_000,
           })
           .toBeGreaterThan(url.startsWith('/settings') || url === '/more' ? -1 : 400);
+        if (url === '/progress') await adviceShown(page);
         await page.waitForTimeout(500);
         const name = (await title(page).textContent())!;
         const y = await scrollPage(page, 380);
@@ -270,7 +278,7 @@ test('each tab keeps its place, the open one goes to the top, a reload stays', a
   const tab = (name: string) =>
     page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name });
   await page.goto('/progress');
-  await expect(page.getByText('Pro Woche', { exact: true })).toBeVisible();
+  await adviceShown(page);
   const progress = await scrollPage(page, 500);
   await tab('Berichte').tap();
   await expect(title(page)).toHaveText('Berichte');
@@ -367,7 +375,7 @@ test('the finger wins over the way back, and a swipe from the edge is no finger 
 test('a dialog leaves the page where it is', async ({ page }) => {
   await seed(page);
   await page.goto('/progress');
-  await expect(page.getByText('Pro Woche', { exact: true })).toBeVisible();
+  await adviceShown(page);
   await page.waitForTimeout(500);
   const y = await scrollPage(page, 500);
   await page.getByRole('button', { name: 'Gewicht eintragen' }).first().tap();
