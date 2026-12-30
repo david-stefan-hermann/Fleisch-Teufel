@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { imageInfo, readSkinPack, SkinPackError } from '@/features/assistant/skins/pack';
 import { pixelBox } from '@/features/assistant/skins/SkinFace';
+import { ASSISTANT_SCALE } from '@/lib/appearance';
 
 /** The header of a PNG of the given size (enough for the checks). */
 const png = (w: number, h: number) => {
@@ -90,5 +91,44 @@ describe('figure packs (zip with skin.json)', () => {
     expect(pixelBox(256, 4, 2)).toMatchObject({ size: 64 });
     expect(pixelBox(256, 4, 1)).toMatchObject({ size: 64 });
     expect(pixelBox(512, 1, 1)).toBeNull();
+  });
+});
+
+describe('sizes of a pixel-art figure', () => {
+  const SIZES = Object.values(ASSISTANT_SCALE);
+  /** Width on screen (CSS px) and device pixels per drawn pixel, for Klein, Mittel, Groß. */
+  const steps = (cells: number, dpr: number) =>
+    SIZES.map((scale) => {
+      const box = pixelBox(cells, 1, dpr, scale);
+      // Without a box the picture fills the smoothed figure (82 px, `.ai-pic.free`).
+      return box ? { width: box.size * scale, k: (box.size * scale * dpr) / cells } : { width: 82 * scale };
+    });
+
+  it('every size differs and is sharp at every pixel ratio (Teufelchen, 64 drawn pixels)', () => {
+    for (const dpr of [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 2.625, 3, 3.5, 4]) {
+      const [small, medium, large] = steps(64, dpr);
+      expect(medium!.width, `medium at ${dpr}`).toBeGreaterThan(small!.width);
+      expect(large!.width, `large at ${dpr}`).toBeGreaterThan(medium!.width);
+      for (const { k } of [small!, medium!, large!])
+        expect(k!, `sharp at ${dpr}`).toBeCloseTo(Math.max(1, Math.round(k!)), 6);
+    }
+  });
+
+  it('1, 2 and 3 device pixels per drawn pixel on a plain monitor, denser screens as computed', () => {
+    const k = (dpr: number) => steps(64, dpr).map((s) => Math.round(s.k!));
+    expect(k(1)).toEqual([1, 2, 3]);
+    expect(k(1.25)).toEqual([1, 2, 3]);
+    expect(k(1.5)).toEqual([2, 3, 4]);
+    expect(k(2)).toEqual([2, 4, 5]);
+    expect(k(3)).toEqual([4, 6, 8]);
+  });
+
+  it('holds for a picture of any width, also where a small size has to be smoothed', () => {
+    for (let cells = 16; cells <= 512; cells += 4)
+      for (let dpr = 0.5; dpr <= 4; dpr += 0.125) {
+        const [small, medium, large] = steps(cells, dpr).map((s) => s.width);
+        expect(medium!, `medium, ${cells} at ${dpr}`).toBeGreaterThan(small!);
+        expect(large!, `large, ${cells} at ${dpr}`).toBeGreaterThan(medium!);
+      }
   });
 });

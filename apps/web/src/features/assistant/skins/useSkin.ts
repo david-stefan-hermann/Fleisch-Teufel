@@ -10,13 +10,16 @@ import { pixelBox, STANDARD_SKIN, type SkinView } from './SkinFace';
 
 const dpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
-/** The view of a pack: its manifest, picture URLs and, for pixel art, the place of the picture. */
+/**
+ * The view of a pack: its manifest, picture URLs and, for pixel art, the place of the picture. `scale`: the
+ * button's size factor (pixel art then stays on whole device pixels).
+ */
 export function skinView(
   id: string,
   manifest: SkinManifest,
   urls: Record<string, string>,
   pixel: { width: number; grid: number } | null,
-  ratio = dpr(),
+  scale = 1,
 ): SkinView {
   return {
     id,
@@ -25,13 +28,12 @@ export function skinView(
     kind: 'pictures',
     manifest,
     urls,
-    pixel: manifest.pixelArt && pixel ? pixelBox(pixel.width, pixel.grid, ratio) : null,
+    pixel: manifest.pixelArt && pixel ? pixelBox(pixel.width, pixel.grid, dpr(), scale) : null,
   };
 }
 
-/** `scale`: the button's size factor (pixel art then stays on whole device pixels). */
 export function builtinView(b: BuiltinSkin, scale = 1): SkinView {
-  return skinView(b.id, b.manifest, b.urls, b.grid ? { width: 256, grid: b.grid } : null, dpr() * scale);
+  return skinView(b.id, b.manifest, b.urls, b.grid ? { width: 256, grid: b.grid } : null, scale);
 }
 
 /** The object URLs of the packs on screen, by pack id, with the number of components showing them. */
@@ -108,6 +110,6 @@ export function useSkin(scale = 1): SkinView {
   const urls = useSkinUrls(uploaded);
   if (builtin) return builtinView(builtin, scale);
   if (uploaded && urls)
-    return skinView(uploaded.id, uploaded.manifest, urls, { width: uploaded.width, grid: 1 }, dpr() * scale);
+    return skinView(uploaded.id, uploaded.manifest, urls, { width: uploaded.width, grid: 1 }, scale);
   return STANDARD_SKIN;
 }

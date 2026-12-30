@@ -111,7 +111,7 @@ const PAIRS: Pair[] = [
   ...['on-photo', 'on-photo-muted'].flatMap((f) =>
     ['photo-bg', 'photo-surface'].map((g): Pair => [f, g, 4.5]),
   ),
-  // `Button variant="on-photo"` (scrim 55 %) and `PhotoBadge` (60 %) over the brightest photo (white).
+  // `Button variant="on-photo"` and `ShutterButton` (scrim 55 %) and `PhotoBadge` (60 %) over the brightest photo (white).
   ...[0.55, 0.6].map((a): Pair => ['on-photo', (t) => over(token('scrim', t), token('on-photo', t), a), 4.5]),
   // Badge variants (`ui/badge.tsx`) on a card and on a muted ground. The tinted ones bring their own
   // ground (15 % of the colour mixed into the card in sRGB), so they read the same on both; `outline`

@@ -18,7 +18,7 @@ export function fitPageShell(shell: HTMLElement) {
 }
 
 /**
- * The ground of a `PageFooter`, over the pattern and what scrolls behind it. `PageShell` goes on with it below the page,
+ * The ground of a `PageFooter`, opaque over the pattern and what scrolls behind it. `PageShell` goes on with it below the page,
  * behind the bar iOS lays over the keyboard.
  */
-export const FOOT_GROUND = 'bg-background/90 backdrop-blur-md';
+export const FOOT_GROUND = 'bg-background';
