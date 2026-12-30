@@ -27,7 +27,7 @@ import { YearGrid } from '@/components/YearGrid';
 import { UserDb } from '@/db/dexie';
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { saveRecord } from '@/db/write';
-import { CalorieOverview } from '@/features/diary/CalorieCard';
+import { CalorieCard } from '@/features/diary/CalorieCard';
 import { WeekStrip } from '@/features/diary/WeekStrip';
 import type { VerlaufData } from '@/features/progress/verlauf/useVerlaufData';
 import { VerlaufView } from '@/features/progress/verlauf/VerlaufView';
@@ -71,6 +71,8 @@ vi.mock('@/components/Chart', async (original) => ({
 
 beforeEach(() => {
   sessionDb = new UserDb(`v-${uuidv7()}`);
+  // The day details under the calorie card are open.
+  localStorage.setItem('ft.diary.detailsOpen', '1');
 });
 afterEach(() => {
   // The switch of the kcal chart is kept for the device.
@@ -202,7 +204,7 @@ describe.each([
       <>
         <WeekStrip date={TODAY} today={TODAY} />
         <Year />
-        <CalorieOverview
+        <CalorieCard
           summary={summarizeDay({
             date: DAY,
             entries,
@@ -228,6 +230,9 @@ describe.each([
 
     const card = screen.getByText(kcal > 2400 ? 'Zu viel' : 'Übrig').closest('div')!;
     expect(card.innerHTML.includes('text-over')).toBe(verdict === 'over');
+    const details = document.querySelector('#day-details')!.querySelector('.text-stat-lg')!;
+    expect(details.textContent).toContain('/ 2.400');
+    expect(details.innerHTML.includes('text-over')).toBe(verdict === 'over');
 
     await screen.findByText(`${verdict === 'ok' ? 1 : 0} im Ziel (±5 %)`);
     const average = screen.getByText('Ø pro Tag').parentElement!;

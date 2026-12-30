@@ -16,7 +16,6 @@ export function CalorieCard({
   summary: DaySummary;
   exerciseCredited: boolean;
 }) {
-  const t = summary.targets;
   const [open, setOpenState] = useState(readOpen);
   const [microsOpen, setMicrosOpen] = useState(true);
   const [sources, setSources] = useState(false);
@@ -44,7 +43,8 @@ export function CalorieCard({
             <NutrientBreakdown
               variant="day"
               nutrients={summary.food}
-              targets={t}
+              // The kcal are measured and coloured at the budget, like the ring above and "Ø pro Tag" of the reports.
+              targets={{ ...summary.targets, kcal: summary.budgetKcal }}
               kcalOver={summary.over}
               showMicroSources={sources}
               microsOpen={microsOpen}

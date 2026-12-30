@@ -21,7 +21,8 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - `CalorieRing`: the excess arc is `--over-2` (dark red), because `--over` on the red ring cannot be told apart;
   nothing changes above twice the budget. Above the budget the last row of the calorie card reads "Zu viel" with the
   amount without a minus (otherwise "Übrig"); the arc and the red numbers come only over the target (`DaySummary.over`).
-- `NutrientBreakdown` variant `day` shows the kcal number in `text-over` with `kcalOver` (the caller asks the rule).
+- `NutrientBreakdown` variant `day` (day details, reports) gets the budget as its kcal target and shows the number in
+  `text-over` with `kcalOver` (the caller asks the rule).
 - Excess bars (`TargetBar`): red `--over` up to twice the target, then dark red `--over-2` (bars only; text stays
   `text-over`). Micros with a maximum use `TargetBar` too (pass `over` for decimal comparisons).
 - Protein is the exception: more is good, so `overTone="good"` (`overToneOf`) shows its excess green (`--over-good`,
