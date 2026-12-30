@@ -4,9 +4,9 @@ import {
   diffDays,
   goalKindOf,
   isBlocked,
-  phaseAdjustedTrend,
   round,
   startOfWeek,
+  weeklyTrend,
   weightOn,
   type ISODate,
   type KcalVerdict,
@@ -185,11 +185,7 @@ function Figures({ data }: { data: VerlaufData }) {
   const start = weightOn(trend, from) !== undefined ? { date: from, kg: weightOn(trend, from)! } : startPoint;
   const change = last && start ? round(last.kg - start.kg, 2) : null;
   const phases = settings.waterPhases ?? [];
-  const trend30 = phaseAdjustedTrend(
-    weights.filter((w) => w.date >= addDays(today, -29)),
-    phases,
-  );
-  const weekly = trend30 ? round(trend30.slopePerDay * 7, 2) : null;
+  const weekly = weeklyTrend(weights, today, phases);
   const trend30Phase = dateRange(addDays(today, -29), today).some((d) => isBlocked(phases, d));
   const inRange = photos.filter((p) => p.date >= from && p.date <= today);
   const photoDayCount = new Set(inRange.map((p) => p.date)).size;

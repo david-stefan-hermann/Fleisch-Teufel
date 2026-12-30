@@ -238,7 +238,8 @@ describe('day summary & reports', () => {
     expect(st.avg.kcal).toBe(1200);
     expect(st.daysOnTarget).toBe(0);
     expect(st.avgVerdict).toBe('under');
-    expect(st.weightTrendKg).toBe(-0.6);
+    // Two weigh-ins are no trend.
+    expect(st.weightTrendKg).toBeNull();
     expect(st.trainingMinutes).toBe(30);
     // Averages of all codes over the complete day, and the average daily targets.
     expect(st.avgNutrients).toEqual({ ENERCC: 1200 });

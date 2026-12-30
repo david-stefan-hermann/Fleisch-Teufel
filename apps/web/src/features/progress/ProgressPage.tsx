@@ -7,11 +7,12 @@ import {
   exponentialTrend,
   dateRange,
   isBlocked,
-  phaseAdjustedTrend,
   phaseSpan,
   movingAverage,
   round,
   toISODate,
+  weeklyTrend,
+  weightOn,
   type WeightEntry,
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
@@ -105,17 +106,11 @@ export function ProgressPage() {
   const latest = weights?.at(-1);
   // The headline is the smoothed trend (Hacker's Diet), not the last measurement: a kilo of water
   // moves the scale, not the trend.
-  const trend = useMemo(() => exponentialTrend(weights ?? []).at(-1), [weights]);
+  const trends = useMemo(() => exponentialTrend(weights ?? []), [weights]);
+  const trend = trends.at(-1);
   const avg = useMemo(() => movingAverage(weights ?? [], 7), [weights]);
   const phases = settings?.waterPhases ?? null;
-  const trend30 = useMemo(
-    () =>
-      phaseAdjustedTrend(
-        (weights ?? []).filter((w) => w.date >= addDays(today, -29)),
-        phases ?? [],
-      ),
-    [weights, today, phases],
-  );
+  const weekly = useMemo(() => weeklyTrend(weights ?? [], today, phases ?? []), [weights, today, phases]);
   // The 30 days hold a day a creatine phase leaves out: the subline says so.
   const trend30Phase = dateRange(addDays(today, -29), today).some((d) => isBlocked(phases ?? [], d));
   const target = settings?.targetWeightKg ?? null;
@@ -188,12 +183,12 @@ export function ProgressPage() {
     ? `Gewicht der letzten ${range.days} Tage mit 7-Tage-Mittel`
     : 'Gewicht gesamt mit 7-Tage-Mittel';
 
-  const change = (days: number) => {
-    if (!weights || weights.length < 2 || !latest) return null;
-    const ref = [...weights].reverse().find((w) => w.date <= addDays(latest.date, -days));
-    return ref ? round(latest.kg - ref.kg, 2) : null;
-  };
-  const weekly = trend30 ? round(trend30.slopePerDay * 7, 2) : null;
+  // Both from the trend like the figures beside them, not from the last weigh-in.
+  const monthAgo = weightOn(trends, addDays(today, -29));
+  const third =
+    !trend || (target === null && monthAgo === undefined)
+      ? null
+      : round(target !== null ? Math.abs(trend.kg - target) : trend.kg - monthAgo!, 2);
 
   // Newest first; the row shows the change against the entry before it.
   const newest = [...(weights ?? [])].reverse();
@@ -250,13 +245,9 @@ export function ProgressPage() {
                 <Stat
                   label={target !== null ? 'Bis zum Ziel' : '30 Tage'}
                   value={
-                    target !== null && latest
-                      ? fmt2(round(Math.abs(latest.kg - target), 2))
-                      : change(30) === null
-                        ? NO_VALUE
-                        : `${change(30)! > 0 ? '+' : ''}${fmt2(change(30)!)}`
+                    third === null ? NO_VALUE : `${target === null && third > 0 ? '+' : ''}${fmt2(third)}`
                   }
-                  unit={(target !== null && latest) || change(30) !== null ? 'kg' : undefined}
+                  unit={third === null ? undefined : 'kg'}
                   sub={[target !== null && `Ziel ${kg(target)}`]}
                 />
               </StatGrid>

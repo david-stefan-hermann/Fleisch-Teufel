@@ -20,10 +20,12 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
 
 ## The model (shared `weightModel.ts`)
 
-- `buildWeightModel`, `modelDays`; `useWeightModel` reads from the start of the model to today, only while the
-  disclosure is open.
+- `buildWeightModel`, `modelDays`; `useWeightModel` reads from the start of the model to today and shares its
+  calculation with the measured expenditure ([`weight-and-energy.md`](weight-and-energy.md#measured-expenditure-shared-expenditurets)).
+  Mode `trend` and the back-test are calculated on first use: only the open chart needs them.
 - The model starts at the first weigh-in after the last gap of more than `MODEL_GAP_DAYS` (60) days between two
-  weigh-ins (`modelStart`), without such a gap at the first one of all. Nothing before the start counts: no
+  weigh-ins (`modelStart`), without such a gap at the first one of all, at most a year ago (`MODEL_MAX_DAYS`: older data hardly moves today's
+  value, but would be read every time). Nothing before the start counts: no
   weigh-in, no diary day; the formula of the starting maintenance takes the weight and the day of the start, and the
   chart begins there also under "Alle". With a single weigh-in since the start there is no model ("Zu wenig Daten
   für eine Prognose").
@@ -48,7 +50,7 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
   smoothed ¼ ½ ¼, drawn with `curvePath`, Catmull-Rom, never as connected dots) in a smooth band on the level (inner:
   80 % of the level; outer: 80 % of a weigh-in).
 - Below it a kcal strip (logged net kcal, learned maintenance, assumed eating); a legend of fixed rows
-  (`ChartLegend layout="rows"`), "Treffer nach Abstand" bars, and the uncalibrated hit rates with and without calories.
+  (`ChartLegend layout="rows"`; "Bedarf" names its line without a number, which stands only in the card "Bedarf am Tag"), "Treffer nach Abstand" bars, and the uncalibrated hit rates with and without calories.
 - One chosen day (default today): touch or drag; horizontal moves scrub, `touch-pan-y` keeps vertical scrolling;
   `role=slider` "Tag der Prognose" for the arrow keys; no separate slider.
 - The y range does not move with the chosen day; what a past day draws beyond it is clipped.

@@ -9,6 +9,7 @@ import {
   CHECK_DAYS,
   FIRST_FORECAST_DAYS,
   MODEL_GAP_DAYS,
+  MODEL_MAX_DAYS,
   modelDays,
   modelStart,
   type ModelDay,
@@ -202,10 +203,10 @@ describe('modelDays', () => {
       credit: { exercise: true, steps: false },
     });
     expect(days).toEqual([
-      { date: '2026-06-01', kg: 80.5, kcal: 2000 },
-      { date: '2026-06-02', kg: null, kcal: null },
+      { date: '2026-06-01', kg: 80.5, kcal: 2000, trainingKcal: 200 },
+      { date: '2026-06-02', kg: null, kcal: null, trainingKcal: 0 },
       // The running day counts only once closed.
-      { date: '2026-06-03', kg: 79, kcal: null },
+      { date: '2026-06-03', kg: 79, kcal: null, trainingKcal: 0 },
     ]);
   });
 });
@@ -243,6 +244,13 @@ describe('modelStart', () => {
 
   it('counts only gaps between weigh-ins, not the time since the last one', () => {
     expect(modelStart(at('2026-01-01', '2026-01-08'), TODAY)?.date).toBe('2026-01-01');
+  });
+
+  it('looks back a year at most', () => {
+    const first = addDays(TODAY, -MODEL_MAX_DAYS);
+    expect(
+      modelStart(at('2025-11-20', addDays(first, -1), first, '2026-02-01', '2026-03-20'), TODAY)?.date,
+    ).toBe(first);
   });
 
   it('is null without a weigh-in up to today', () => {

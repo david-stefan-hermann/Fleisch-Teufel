@@ -24,6 +24,8 @@ export interface ModelDay {
   date: ISODate;
   kg: number | null;
   kcal: number | null;
+  /** The credited training and steps already taken off `kcal`. */
+  trainingKcal?: number;
 }
 
 export type ModelMode = 'kcal' | 'trend';
@@ -74,6 +76,10 @@ export interface WeightModel {
   level: number[];
   /** Filtered maintenance (mode `kcal`) or slope (mode `trend`) per day of `dates`. */
   b: number[];
+  /** Uncertainty of `b` (one standard deviation) per day of `dates`. */
+  bSd: number[];
+  /** Where `b` starts: the formula, without one the first eating (mode `kcal`); 0 in mode `trend`. */
+  start: number;
   /** First day with a forecast (`FIRST_FORECAST_DAYS` after the first weigh-in). */
   firstForecast: ISODate;
   /** The forecast made on `date` for it and the `days` after it; null where the model makes none. */
@@ -99,6 +105,11 @@ export const FIT_DAYS = 180;
 export const CHECK_DAYS = 14;
 /** More days than this between two weigh-ins and the model starts anew at the later one (`modelStart`). */
 export const MODEL_GAP_DAYS = 60;
+/**
+ * The model looks back a year at most: what was before moves today's maintenance by less than its uncertainty (3 kcal on
+ * average, at most 12, in simulations), but would have to be read from the device every time.
+ */
+export const MODEL_MAX_DAYS = 365;
 /** z of the 80 % band of a normal distribution. */
 export const BAND_Z = 1.28;
 const MIN_CHECKS = 20;
@@ -118,10 +129,13 @@ const GRID: Record<ModelMode, Record<keyof ModelParams, number[]>> = {
 /**
  * The weigh-in the model starts at: the first one after the last gap of more than `MODEL_GAP_DAYS` without a
  * weigh-in, so a body and a diary of years ago say nothing about today; without such a gap the first one of
- * all. Any order; weigh-ins after `today` do not count. Null without one.
+ * all, at most `MODEL_MAX_DAYS` ago. Any order; weigh-ins after `today` do not count. Null without one.
  */
 export function modelStart(weights: readonly WeightPoint[], today: ISODate): WeightPoint | null {
-  const sorted = weights.filter((w) => w.date <= today).sort((a, b) => a.date.localeCompare(b.date));
+  const earliest = addDays(today, -MODEL_MAX_DAYS);
+  const sorted = weights
+    .filter((w) => w.date >= earliest && w.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
   const gap = sorted.findLastIndex((w, i) => i > 0 && diffDays(sorted[i - 1]!.date, w.date) > MODEL_GAP_DAYS);
   const start = sorted[Math.max(0, gap)];
   return start ? { date: start.date, kg: start.kg } : null;
@@ -148,13 +162,15 @@ export function modelDays(params: {
   for (let d = params.from; d <= params.to; d = addDays(d, 1)) {
     const r = rows.get(d);
     const s = sums.get(d);
+    const complete = r && isCompleteDay(r, { today: params.to }) ? r : null;
+    const trainingKcal = complete
+      ? creditedTrainingKcal(complete.exerciseKcal, complete.stepsKcal, params.credit)
+      : 0;
     out.push({
       date: d,
       kg: s ? s.kg / s.n : null,
-      kcal:
-        r && isCompleteDay(r, { today: params.to })
-          ? get(r.nutrients, N.kcal) - creditedTrainingKcal(r.exerciseKcal, r.stepsKcal, params.credit)
-          : null,
+      kcal: complete ? get(complete.nutrients, N.kcal) - trainingKcal : null,
+      trainingKcal,
     });
   }
   return out;
@@ -165,54 +181,49 @@ const K = 8;
 type Vec = Float64Array;
 type Mat = Float64Array;
 
-function transitionMatrix(levelFromB: number): Mat {
-  const F = new Float64Array(K * K);
-  F[0] = 1;
-  F[1] = levelFromB;
-  F[K + 1] = 1;
-  for (let j = 2; j < K; j++) F[2 * K + j] = -1;
-  for (let j = 3; j < K; j++) F[j * K + j - 1] = 1;
-  return F;
-}
-const F_TREND = transitionMatrix(1);
-const F_KCAL = transitionMatrix(-1 / KCAL_PER_KG_BODY_WEIGHT);
-const F_FREE = transitionMatrix(0);
+/** How the level moves with `b` in a day: by the slope, by the maintenance not eaten, or not at all. */
+const PER_DAY = { trend: 1, kcal: -1 / KCAL_PER_KG_BODY_WEIGHT, free: 0 } as const;
 
 const tmp = new Float64Array(K * K);
-/** x ← F x + c·e0;  P ← F P Fᵀ + diag(q0, qb², qg², 0, …). */
-function predict(x: Vec, P: Mat, F: Mat, c0: number, q0: number, qb2: number, qg2: number): void {
-  const x2 = new Float64Array(K);
-  for (let i = 0; i < K; i++) {
-    let s = 0;
-    for (let k = 0; k < K; k++) s += F[i * K + k]! * x[k]!;
-    x2[i] = s;
-  }
-  x2[0]! += c0;
-  x.set(x2);
+/**
+ * One day on: the level moves by `f` · b + c0, b stays, the weekday effects rotate (the new first one is
+ * minus the sum of the six); P ← F P Fᵀ + diag(q0, qb², qg², 0, …). F is nearly empty, so its products are
+ * written out: the fit runs this some 40 000 times.
+ */
+function predict(x: Vec, P: Mat, f: number, c0: number, q0: number, qb2: number, qg2: number): void {
+  let g = 0;
+  for (let k = 2; k < K; k++) g -= x[k]!;
+  x[0] = x[0]! + f * x[1]! + c0;
+  for (let k = K - 1; k > 2; k--) x[k] = x[k - 1]!;
+  x[2] = g;
   // tmp = F P
-  for (let i = 0; i < K; i++)
-    for (let j = 0; j < K; j++) {
-      let s = 0;
-      for (let k = 0; k < K; k++) s += F[i * K + k]! * P[k * K + j]!;
-      tmp[i * K + j] = s;
-    }
+  for (let j = 0; j < K; j++) {
+    tmp[j] = P[j]! + f * P[K + j]!;
+    tmp[K + j] = P[K + j]!;
+    let s = 0;
+    for (let k = 2; k < K; k++) s -= P[k * K + j]!;
+    tmp[2 * K + j] = s;
+    for (let i = 3; i < K; i++) tmp[i * K + j] = P[(i - 1) * K + j]!;
+  }
   // P = tmp Fᵀ
-  for (let i = 0; i < K; i++)
-    for (let j = 0; j < K; j++) {
-      let s = 0;
-      for (let k = 0; k < K; k++) s += tmp[i * K + k]! * F[j * K + k]!;
-      P[i * K + j] = s;
-    }
+  for (let r = 0; r < K * K; r += K) {
+    P[r] = tmp[r]! + f * tmp[r + 1]!;
+    P[r + 1] = tmp[r + 1]!;
+    let s = 0;
+    for (let k = 2; k < K; k++) s -= tmp[r + k]!;
+    P[r + 2] = s;
+    for (let j = 3; j < K; j++) P[r + j] = tmp[r + j - 1]!;
+  }
   P[0]! += q0;
   P[K + 1]! += qb2;
   P[2 * K + 2]! += qg2;
 }
 
+const PZ = new Float64Array(K);
 /** Weigh-in y = level + g1. Returns the log-likelihood term. */
 function update(x: Vec, P: Mat, y: number, obs2: number): number {
   const S = P[0]! + 2 * P[2]! + P[2 * K + 2]! + obs2;
   const v = y - (x[0]! + x[2]!);
-  const PZ = new Float64Array(K);
   for (let i = 0; i < K; i++) PZ[i] = P[i * K]! + P[i * K + 2]!;
   for (let i = 0; i < K; i++) x[i]! += (PZ[i]! / S) * v;
   for (let i = 0; i < K; i++) for (let j = 0; j < K; j++) P[i * K + j]! -= (PZ[i]! * PZ[j]!) / S;
@@ -270,8 +281,7 @@ export function buildWeightModel(params: {
     }
     return null;
   };
-  const applyJump = (x: Vec, P: Mat, date: ISODate) => {
-    const j = jumpOn(date);
+  const applyJump = (x: Vec, P: Mat, j: { kg: number; var: number } | null) => {
     if (!j) return;
     x[0]! += j.kg;
     P[0]! += j.var;
@@ -289,6 +299,7 @@ export function buildWeightModel(params: {
   const dates = days.map((d) => d.date);
   const kcal = days.map((d) => d.kcal);
   const kg = days.map((d) => d.kg);
+  const jumps = dates.map(jumpOn);
 
   // Eating up to day i: mean and spread of the last EAT_DAYS logged days.
   const eating: ({ mean: number; sd: number } | null)[] = new Array(n);
@@ -328,26 +339,34 @@ export function buildWeightModel(params: {
   /** Transition from day i to i + 1 with what was eaten on day i, plus the water of a phase. */
   function step(x: Vec, P: Mat, i: number, p: ModelParams): void {
     predictDay(x, P, i, p);
-    applyJump(x, P, dates[i]!);
+    applyJump(x, P, jumps[i]!);
   }
 
   function predictDay(x: Vec, P: Mat, i: number, p: ModelParams): void {
-    if (mode === 'trend') return predict(x, P, F_TREND, 0, p.ql ** 2, p.qb ** 2, p.qg ** 2);
+    if (mode === 'trend') return predict(x, P, PER_DAY.trend, 0, p.ql ** 2, p.qb ** 2, p.qg ** 2);
     const logged = kcal[i];
     const f = logged == null ? fill[i] : null;
     if (logged != null)
-      return predict(x, P, F_KCAL, logged / KCAL_PER_KG_BODY_WEIGHT, p.ql ** 2, p.qb ** 2, p.qg ** 2);
+      return predict(x, P, PER_DAY.kcal, logged / KCAL_PER_KG_BODY_WEIGHT, p.ql ** 2, p.qb ** 2, p.qg ** 2);
     if (f)
       return predict(
         x,
         P,
-        F_KCAL,
+        PER_DAY.kcal,
         f.mean / KCAL_PER_KG_BODY_WEIGHT,
         p.ql ** 2 + (f.sd / KCAL_PER_KG_BODY_WEIGHT) ** 2,
         p.qb ** 2,
         p.qg ** 2,
       );
-    predict(x, P, F_FREE, 0, p.ql ** 2 + (MISSING_SD / KCAL_PER_KG_BODY_WEIGHT) ** 2, p.qb ** 2, p.qg ** 2);
+    predict(
+      x,
+      P,
+      PER_DAY.free,
+      0,
+      p.ql ** 2 + (MISSING_SD / KCAL_PER_KG_BODY_WEIGHT) ** 2,
+      p.qb ** 2,
+      p.qg ** 2,
+    );
   }
 
   /** Runs the filter from day `from`; keeps the states when `keep`. */
@@ -396,50 +415,52 @@ export function buildWeightModel(params: {
   const firstForecast = Math.min(n - 1, FIRST_FORECAST_DAYS);
   const index = (date: ISODate) => diffDays(dates[0]!, date);
 
-  function forecastAt(i: number, h: number): ForecastPoint[] | null {
-    if (i < firstForecast || i >= n || i - lastWeigh[i]! > MAX_WEIGH_AGE_DAYS) return null;
+  /** Runs the state of day `i` on for `h` days without weigh-ins; `visit` sees each day, 0 the day itself. */
+  function project(i: number, h: number, visit: (k: number, x: Vec, P: Mat, gVar: number) => void): boolean {
+    if (i < firstForecast || i >= n || i - lastWeigh[i]! > MAX_WEIGH_AGE_DAYS) return false;
     const s = states[i]!;
     const x = s.x.slice();
     const P = s.P.slice();
     const gVar = weekdayVar(x);
     const eat = mode === 'kcal' ? eating[i] : null;
+    const qb2 = P0.qb ** 2;
+    const qg2 = P0.qg ** 2;
+    visit(0, x, P, gVar);
+    for (let k = 1; k <= h; k++) {
+      if (mode === 'trend') predict(x, P, PER_DAY.trend, 0, P0.ql ** 2, qb2, qg2);
+      else if (eat)
+        predict(
+          x,
+          P,
+          PER_DAY.kcal,
+          eat.mean / KCAL_PER_KG_BODY_WEIGHT,
+          P0.ql ** 2 + (eat.sd / KCAL_PER_KG_BODY_WEIGHT) ** 2,
+          qb2,
+          qg2,
+        );
+      else predict(x, P, PER_DAY.free, 0, P0.ql ** 2 + (MISSING_SD / KCAL_PER_KG_BODY_WEIGHT) ** 2, qb2, qg2);
+      const j = i + k - 1;
+      applyJump(x, P, j < n ? jumps[j]! : jumpOn(addDays(dates[i]!, k - 1)));
+      visit(k, x, P, gVar);
+    }
+    return true;
+  }
+  const obsSdOf = (P: Mat, gVar: number) => Math.sqrt(P[0]! + P0.obs ** 2 + gVar);
+
+  function forecastAt(i: number, h: number): ForecastPoint[] | null {
     const pts: ForecastPoint[] = [];
-    const push = (k: number) =>
+    const made = project(i, h, (k, x, P, gVar) =>
       pts.push({
         date: addDays(dates[i]!, k),
         kg: x[0]! + x[2]!,
         show: 0,
         level: x[0]!,
         levelSd: Math.sqrt(P[0]!),
-        obsSd: Math.sqrt(P[0]! + P0.obs ** 2 + gVar),
+        obsSd: obsSdOf(P, gVar),
         b: x[1]!,
-      });
-    push(0);
-    for (let k = 1; k <= h; k++) {
-      if (mode === 'trend') predict(x, P, F_TREND, 0, P0.ql ** 2, P0.qb ** 2, P0.qg ** 2);
-      else if (eat)
-        predict(
-          x,
-          P,
-          F_KCAL,
-          eat.mean / KCAL_PER_KG_BODY_WEIGHT,
-          P0.ql ** 2 + (eat.sd / KCAL_PER_KG_BODY_WEIGHT) ** 2,
-          P0.qb ** 2,
-          P0.qg ** 2,
-        );
-      else
-        predict(
-          x,
-          P,
-          F_FREE,
-          0,
-          P0.ql ** 2 + (MISSING_SD / KCAL_PER_KG_BODY_WEIGHT) ** 2,
-          P0.qb ** 2,
-          P0.qg ** 2,
-        );
-      applyJump(x, P, addDays(dates[i]!, k - 1));
-      push(k);
-    }
+      }),
+    );
+    if (!made) return null;
     pts.forEach((p, k) => {
       const prev = pts[k - 1]?.kg ?? p.kg;
       const next = pts[k + 1]?.kg ?? p.kg;
@@ -449,42 +470,47 @@ export function buildWeightModel(params: {
   }
 
   // Back-test: every weigh-in 1 to CHECK_DAYS days after each day of the last FIT_DAYS, against that day's forecast.
-  const zs: number[] = [];
-  const zByDays: number[][] = Array.from({ length: CHECK_DAYS + 1 }, () => []);
-  for (let i = Math.max(firstForecast, n - 1 - FIT_DAYS); i < n - 1; i++) {
-    const fc = forecastAt(i, Math.min(CHECK_DAYS, n - 1 - i));
-    if (!fc) continue;
-    for (let h = 1; h < fc.length; h++) {
-      const y = kg[i + h];
-      if (y == null || crossesPhase(dates[i]!, dates[i + h]!)) continue;
-      const z = Math.abs(y - fc[h]!.level) / fc[h]!.obsSd;
-      zs.push(z);
-      zByDays[h]!.push(z);
-    }
+  function backTest(): Calibration {
+    const zs: number[] = [];
+    const zByDays: number[][] = Array.from({ length: CHECK_DAYS + 1 }, () => []);
+    for (let i = Math.max(firstForecast, n - 1 - FIT_DAYS); i < n - 1; i++)
+      project(i, Math.min(CHECK_DAYS, n - 1 - i), (h, x, P, gVar) => {
+        const y = kg[i + h];
+        if (h === 0 || y == null || crossesPhase(dates[i]!, dates[i + h]!)) return;
+        const z = Math.abs(y - x[0]!) / obsSdOf(P, gVar);
+        zs.push(z);
+        zByDays[h]!.push(z);
+      });
+    const sorted = [...zs].sort((a, b) => a - b);
+    const factor = zs.length >= MIN_CHECKS ? sorted[Math.floor(0.8 * (sorted.length - 1))]! : BAND_Z;
+    return {
+      factor,
+      checks: zs.length,
+      coverModel: zs.length ? zs.filter((z) => z <= BAND_Z).length / zs.length : 0,
+      coverByDays: zByDays.map((xs, h) =>
+        h === 0 || !xs.length ? null : xs.filter((z) => z <= factor).length / xs.length,
+      ),
+    };
   }
-  const sorted = [...zs].sort((a, b) => a - b);
-  const factor = zs.length >= MIN_CHECKS ? sorted[Math.floor(0.8 * (sorted.length - 1))]! : BAND_Z;
-  const calibration: Calibration = {
-    factor,
-    checks: zs.length,
-    coverModel: zs.length ? zs.filter((z) => z <= BAND_Z).length / zs.length : 0,
-    coverByDays: zByDays.map((xs, h) =>
-      h === 0 || !xs.length ? null : xs.filter((z) => z <= factor).length / xs.length,
-    ),
-  };
+  let calibration: Calibration | undefined;
 
   return {
     mode,
     params: P0,
     dates,
+    start: start(),
     level: states.map((s) => s.x[0]!),
     b: states.map((s) => s.x[1]!),
+    bSd: states.map((s) => Math.sqrt(s.P[K + 1]!)),
     firstForecast: dates[firstForecast]!,
     forecast: (date, h) => forecastAt(index(date), h),
     eatingAt: (date) => {
       const i = index(date);
       return i >= 0 && i < n ? eating[i]! : null;
     },
-    calibration,
+    /** Run on first use: only the forecast chart needs it. */
+    get calibration() {
+      return (calibration ??= backTest());
+    },
   };
 }

@@ -1431,7 +1431,8 @@ test('weight chart: forecasts open below it, kept per device; entries show the n
   // The chart itself chooses the day: one step back, its forecast still reaches the right edge.
   const legend = page.getByTestId('forecast-legend');
   await expect(legend).toContainText('Heute,');
-  await expect(legend).toContainText('Bedarf (gelernt)');
+  // The need has one number in the app, in the card above: here only the name of its line.
+  await expect(legend.getByRole('listitem').filter({ hasText: 'Bedarf' })).toHaveText('Bedarf');
   await expect(legend).toContainText('Treffer nach Abstand');
   const end = (await legend.getByText(/^Prognose \d+\. /).textContent())!;
   const chooser = page.getByRole('slider', { name: 'Tag der Prognose' });

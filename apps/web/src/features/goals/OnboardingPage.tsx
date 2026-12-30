@@ -4,7 +4,6 @@ import {
   ACTIVITY_LABELS_DE,
   ageOn,
   calorieGoal,
-  EXPENDITURE_WINDOW_DAYS,
   GOAL_KINDS,
   GOAL_LABELS_DE,
   GOALS,
@@ -369,7 +368,7 @@ function OnboardingForm({
             </SectionBody>
             <Footnote className="px-4 pb-4">
               {formulaTdee !== null
-                ? `Aus Essen und Gewichtstrend der letzten ${EXPENDITURE_WINDOW_DAYS} Tage · Formel ${fmt0(formulaTdee)} kcal`
+                ? `Aus Essen und Wiegungen · Formel ${fmt0(formulaTdee)} kcal`
                 : 'Mifflin-St Jeor × Aktivitätsfaktor, plus/minus 7700 kcal je kg Wochenziel'}
             </Footnote>
           </Section>
