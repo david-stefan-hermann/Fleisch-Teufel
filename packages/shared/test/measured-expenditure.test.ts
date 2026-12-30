@@ -203,6 +203,7 @@ describe('when there is a measured expenditure', () => {
       suggestFrom: day(28),
     });
     expect(ask(p, 1, EXPENDITURE_FROM_DAYS)).toMatchObject({ reason: null, maySuggest: false });
+    expect(ask(p, 1, EXPENDITURE_FROM_DAYS - 1)).toMatchObject({ estimate: null, maySuggest: false });
     expect(ask(p, 1, SUGGEST_FROM_DAYS - 1).maySuggest).toBe(false);
     expect(ask(p, 1, SUGGEST_FROM_DAYS).maySuggest).toBe(true);
   });

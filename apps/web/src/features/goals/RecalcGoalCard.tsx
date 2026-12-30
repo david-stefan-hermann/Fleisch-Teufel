@@ -23,14 +23,16 @@ import { useExpenditure } from '@/hooks/useExpenditure';
 import { fmt0, NO_VALUE } from '@/lib/format';
 import { holdFooter } from '@/features/more/creatine';
 import { initialPlan } from './goalPlan';
+import { suggestionWait } from './suggestionWait';
 
 const DISMISS_KEY = 'goalRecalc.dismissed';
 
 /**
  * "Neue Bedarfsrechnung" once in today's diary for people who set up their goal before the four
  * goals existed (`goalKind` null): the current target next to the one the new calculation gives,
- * and a link to run it. X hides it on this device; finishing the onboarding sets `goalKind`, which
- * hides it on every device. Nothing changes by itself.
+ * and a link to run it. While "Bedarf am Tag" may suggest no target (`suggestionWait`), this card names no
+ * new one either and says when it comes. X hides it on this device; finishing the onboarding sets
+ * `goalKind`, which hides it on every device. Nothing changes by itself.
  */
 export function RecalcGoalCard({ today }: { today: ISODate }) {
   const db = useDb();
@@ -53,8 +55,9 @@ function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings })
   const current = goal ? averageGoalDay(goal) : null;
   const profile = bodyProfile(settings, weight, today);
   const kind = goalKindOf(settings);
+  const wait = profile ? suggestionWait(expenditure, today) : null;
   const next =
-    profile && weight !== undefined
+    profile && weight !== undefined && !wait
       ? (() => {
           const g = calorieGoal(profile, settings.activityLevel, weeklyRateForGoal(kind, weight), {
             expenditureKcal: expenditure.estimate?.kcal ?? null,
@@ -62,8 +65,8 @@ function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings })
           return macrosForPlan(g.kcal, weight, initialPlan(settings, kind, true));
         })()
       : null;
-  // A creatine phase that has not settled yet: the new goal names it.
-  const held = next && expenditure.estimate && expenditure.hold ? expenditure.hold : null;
+  // A creatine phase that has not settled yet is named under the line.
+  const held = wait ? expenditure.hold : null;
 
   return (
     <Section
@@ -79,7 +82,7 @@ function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings })
         </Button>
       }
     >
-      {(current || next || held) && (
+      {(current || next || wait) && (
         <SectionBody>
           {(current || next) && (
             <StatGrid columns={2}>
@@ -87,6 +90,7 @@ function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings })
               <GoalStat label="Neu" goal={next} tone="primary" />
             </StatGrid>
           )}
+          {wait && <Footnote>{wait}</Footnote>}
           {held && <Footnote>{holdFooter(held, today)}</Footnote>}
         </SectionBody>
       )}
