@@ -204,6 +204,7 @@ the area file named above each group.
 
 - A full-screen layer above a page (barcode scan and label photos of the custom food editor, more photos for an
   analysis): `FullscreenOverlay`, `PhotoCaptureSheet`, `LabelCaptureSheet`, `BarcodeScanSheet`
+- The camera of a barcode scan, with a picture from the library as the second way: `BarcodeCamera`
 - A dialog with a form: `Dialog`, `DialogHeader`, `DialogBody`, `DialogFooter`
 - Something over the dimmed page without a box (the big photo): `DialogLayer`
 - A yes/no question: `ConfirmDialog`

@@ -109,6 +109,15 @@ Paths are relative to `apps/web/src` unless they start with `apps/`, `packages/`
 - Search and online results hide the OFF twin of an own barcode (`ownBarcodes`, `shadowedByOwn` in
   `foods/foodService.ts`); the barcode lookup prefers own foods anyway.
 
+## Scanning (`ScanPage`, `BarcodeScanSheet`)
+
+- Both take the live camera or a picture (`BarcodeCamera`): the library button on the camera picture, without a camera
+  (none, no permission) the "Aus Mediathek" tile.
+- A picture is read on the device (`detectBarcodeInImage`, the same as on `/photo`): never uploaded or stored, works
+  offline. Of several barcodes the first valid one the detector reports counts. The code goes the way of a scanned one;
+  without a barcode the toast "Kein Barcode im Bild erkannt", and the camera scans on.
+- The code field is only on `/scan`, not in the sheet.
+
 ## Barcode without a hit (`ScanPage`)
 
 - Always the panel with the code (no jump, no toast).

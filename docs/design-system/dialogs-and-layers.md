@@ -11,7 +11,7 @@ its lookup table for this area: what to use, how, and what never to use instead.
 `FullscreenOverlay` (own header with title and X, sticky `PageFooter`, the page below keeps its state and is
 `inert` except the toaster; focus starts on the X and goes back to the opener, `ui/focusReturn.ts`, like every
 dialog and menu); built on it: `PhotoCaptureSheet` (camera, library, strip, hand over), `LabelCaptureSheet` (label
-reading), `BarcodeScanSheet` (one barcode)
+reading), `BarcodeScanSheet` (one barcode, its camera is `BarcodeCamera`)
 
 ### A dialog with a form
 
