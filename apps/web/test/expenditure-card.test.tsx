@@ -1,4 +1,4 @@
-import { uuidv7, type Goal, type Settings } from '@ft/shared';
+import { phaseSettle, uuidv7, type Goal, type Settings, type WaterPhase } from '@ft/shared';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmptyPlace } from '@/components/EmptyPlace';
@@ -142,6 +142,34 @@ describe('which value applies', () => {
     await screen.findByText('Bedarf am Tag');
     expect(figures()).toHaveLength(1);
     expect(screen.queryByText('gilt')).toBeNull();
+  });
+
+  it('no profile, but an estimate: the measured value applies alone', async () => {
+    render(card({}));
+    await screen.findByText('Bedarf am Tag');
+    expect(figures().map((f) => f[0])).toEqual(['Gemessengilt']);
+  });
+
+  it('a creatine phase: the held measured value applies with its day, without one the formula', async () => {
+    const phase: WaterPhase = {
+      kind: 'creatine_load',
+      start: '2026-12-15',
+      days: 7,
+      bufferDays: 3,
+      offsetKg: null,
+    };
+    const hold = { phase, settle: phaseSettle(phase, [phase], [], TODAY) };
+    state = { ...MEASURED, hold, asOf: '2026-12-14' };
+    render(card(PROFILE, 2000));
+    await screen.findByText('Bedarf am Tag');
+    expect(figures()[0]![0]).toBe('Gemessengilt');
+    expect(figures()[0]!.at(-1)).toMatch(/^Stand 14\. Dez/);
+    expect(screen.queryByRole('button', { name: 'Später' })).toBeNull();
+    cleanup();
+    state = { ...MISSING, hold };
+    render(card());
+    await screen.findByText('Bedarf am Tag');
+    expect(figures().map((f) => f[0])).toEqual(['Formelgilt', 'Gemessen']);
   });
 });
 
