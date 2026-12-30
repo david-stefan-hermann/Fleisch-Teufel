@@ -54,7 +54,7 @@ export interface SkinUploads {
 
 export function AssistantAppearance({ uploads }: { uploads?: SkinUploads }) {
   const a = useAppearance();
-  const skins = [STANDARD_SKIN, ...BUILTIN_SKINS.map(builtinView)];
+  const skins = [STANDARD_SKIN, ...BUILTIN_SKINS.map((b) => builtinView(b))];
   const own = new Set(skins.map((s) => s.id));
   return (
     <Section title="Assistent">
