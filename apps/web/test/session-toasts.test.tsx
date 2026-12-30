@@ -14,7 +14,8 @@ vi.mock('@/lib/api', async (original) => {
     endpoints: { info: never, me: never, logout: () => Promise.resolve() },
   };
 });
-vi.mock('@/lib/reminder', () => ({ disableReminder: () => Promise.resolve() }));
+const disableReminder = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('@/lib/reminder', () => ({ disableReminder }));
 vi.mock('@/features/ai/queue', () => ({ startQueueProcessing: () => () => {} }));
 vi.mock('@/features/assistant/queue', () => ({ startAssistantQueue: () => () => {} }));
 
@@ -44,3 +45,16 @@ it.each([
     expect(toast.getToasts()).toHaveLength(0);
   },
 );
+
+it('takes one away that comes while the sign-out waits for the server', async () => {
+  const { result } = renderHook(() => useSessionContext(), { wrapper: SessionProvider });
+  act(() => result.current.signIn(user('a')));
+  const { db } = result.current.session!;
+  // The reminder's last step lands only now: its "Rückgängig" would subscribe this device for the next account.
+  disableReminder.mockImplementationOnce(async () => {
+    notifyChanged(db, 'Erinnerung', []);
+    await Promise.resolve();
+  });
+  await act(async () => void (await result.current.signOut()));
+  expect(toast.getToasts()).toHaveLength(0);
+});
