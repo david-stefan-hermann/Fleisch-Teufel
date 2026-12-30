@@ -32,6 +32,24 @@ const kcalSeries = (targetLabel: string): ChartSeries[] => [
 const KCAL_SERIES_CREDIT = kcalSeries('Ziel inkl. Training');
 const KCAL_SERIES_PLAIN = kcalSeries('Ziel');
 
+/**
+ * The days of a period without values, filled with sample values: what the unseen chart of an empty period is
+ * laid out with (`EmptyPlace`), so its legend wraps like one with values. Never shown.
+ */
+export function placeholderRows(rows: readonly DailyRow[]): DailyRow[] {
+  const nutrients = {
+    [N.kcal]: 2000,
+    [N.protein]: 150.5,
+    [N.carbs]: 200.5,
+    [N.fat]: 60.5,
+    [N.fiber]: 30.5,
+    [N.sugar]: 50.5,
+    [N.satFat]: 20.5,
+    [N.salt]: 5.5,
+  };
+  return rows.map((r) => ({ ...r, logged: true, nutrients, weightKg: 80.25 }));
+}
+
 export type ChartData = [number[], ...(number | null)[][]];
 
 /**

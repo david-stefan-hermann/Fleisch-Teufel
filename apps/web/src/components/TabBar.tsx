@@ -15,7 +15,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Hauptnavigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/90 pb-[var(--safe-bottom)] backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background pb-[var(--safe-bottom)]"
     >
       <ul className="mx-auto grid h-[var(--tabbar-h)] max-w-xl grid-cols-5 items-stretch">
         {tabs.map((t, i) =>

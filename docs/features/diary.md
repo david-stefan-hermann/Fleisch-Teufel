@@ -140,7 +140,7 @@ meal, except through its save item.
   pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
   save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
   one proportion within 1 % or 0.5 g, so a half portion is still that meal; and no photo was added), `IconSaved` „„<Name>“ aktualisieren“
-  while it is attached to one and differs (it acts at once, except below, toast „„<Name>“ gespeichert“), followed by "Als neues
+  while it is attached to one and differs (it acts at once, except below, toast „„<Name>“ geändert“ with undo), followed by "Als neues
   Meal speichern" (asks the name), else `IconSaveForReuse` "Als Meal speichern" (asks the name; the one save rule
   `saveItems` of the package page, the AI review, the sport page and the card menus; no colour of its own).
 - Saving (`saveGroupAsMeal`): what the editor shows becomes a new meal or updates the meal the group was logged from
@@ -155,6 +155,9 @@ meal, except through its save item.
     removed from the group stays on the meal. The old photo stays with every entry that names it.
 - The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
+- "Rückgängig" after an update (`notifySaved`) puts back the meal and the entries together, or neither when one of them
+  changed since. The update of a meal deleted meanwhile creates a new one and says „„<Name>“ gespeichert“ without undo, as
+  "Als neues Meal speichern". The package page does the same with its saved training.
 - Otherwise it edits amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
 - Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast
@@ -294,8 +297,10 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
   "Rückgängig" `reopenDays`: only the closed mark is taken back, the note stays.
 - The note (`NoteCard`) saves itself while typing, without a word. Only a note that was emptied says so: "Notiz geleert" with
   "Rückgängig" (`notifyChanged`), which brings back the text as it was before it began to get shorter, also when it was
-  deleted in steps with pauses (saved on the way). Text typed since, a change of another device and a day closed since are newer
-  and stay (`test/note-card.test.tsx`).
+  deleted in steps with pauses (saved on the way). Only the text goes back: a day closed or opened again since, here or on
+  another device, stays so. It is refused when the text was entered anew since, here or on another device, also when it is
+  empty again (`noteEntered` in `db/dexie.ts`), and when the note was deleted (`test/note-card.test.tsx`). Text another device wrote and emptied
+  again before this one synced cannot be told from closing the day: then the old text comes back.
 - Under the diary note, "Alle vergangenen Tage abschließen" (grey, centred text link in `NoteCard`) shows while a day
   before the shown one has live entries and no `completedAt` (`openPastDays` in `db/notes.ts`,
   `useOpenPastDays`). `completeDays` closes them in one transaction (skips days closed elsewhere, keeps the note);

@@ -270,6 +270,65 @@ describe('typed text: PIN_BOOST', () => {
   });
 });
 
+describe('typed text: the pinned matches come first', () => {
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+  const pinsOf = (...keys: string[]) => new Set(keys);
+  const own = (id: string, name: string) =>
+    saveRecord(db, 'customFoods', {
+      id,
+      name,
+      brand: null,
+      barcode: null,
+      unit: 'g',
+      nutrients: { ENERCC: 100 },
+      portions: [],
+    });
+  const often = (...foods: string[]): FoodUsage =>
+    new Map(foods.map((id) => [id, { count: 20, lastLoggedAt: 1 }]));
+
+  it('above foods logged often, own ones and exact names; among themselves by match', async () => {
+    await own('c1', 'Brötchen');
+    const pins = pinsOf('food:bls:B102000', 'food:bls:F503100');
+    const { rows } = await searchLocal(db, 'brötchen', 40, often('bls:B101000'), { pins });
+    expect(ids(rows)).toEqual(['bls:B102000', 'bls:B101000', 'c1']);
+    // Both pinned: the better match stands first, whichever was pinned or logged when.
+    const both = await searchLocal(db, 'brötchen', 40, undefined, {
+      pins: pinsOf('food:bls:B102000', 'food:bls:B101000'),
+    });
+    expect(ids(both.rows).slice(0, 2)).toEqual(['bls:B101000', 'bls:B102000']);
+  });
+
+  it('is not cut off by the limit', async () => {
+    const pins = pinsOf('food:bls:B102000');
+    const { rows } = await searchLocal(db, 'brötchen', 1, often('bls:B101000'), { pins });
+    expect(ids(rows)).toEqual(['bls:B102000']);
+  });
+
+  it('a pinned food that is only near the text (a typo) does not stand before what matches it', async () => {
+    await own('c1', 'Apfol');
+    const pins = pinsOf('food:c1');
+    expect(ids((await searchLocal(db, 'apfel', 40, often('bls:F503100'), { pins })).rows)).toEqual([
+      'bls:F503100',
+      'c1',
+    ]);
+    // Nothing matches properly: the pinned one leads again.
+    expect(ids((await searchLocal(db, 'apfal', 40, often('bls:F503100'), { pins })).rows)).toEqual([
+      'c1',
+      'bls:F503100',
+    ]);
+  });
+
+  it('a pinned product that arrives later stands right below the rows on the screen', async () => {
+    const plain = (await searchLocal(db, 'brötchen', 40, often('bls:B101000', 'bls:B102000'))).rows;
+    const online = [food('off:1', 'Brötchen'), food('off:2', 'Dinkel Roggen Brötchen')];
+    const merge = (kept: number) =>
+      ids(mergeOnline(plain, online, 'brötchen', undefined, new Set(), kept, pinsOf('food:off:2')));
+    expect(merge(0)[0]).toBe('off:2');
+    expect(merge(1).slice(0, 2)).toEqual([plain[0]!.id, 'off:2']);
+    expect(merge(2).slice(0, 3)).toEqual([...ids(plain), 'off:2']);
+  });
+});
+
 describe('the amount a row copies (rowFoodAmount)', () => {
   it('takes the last logged amount, else the serving, else 100 g', () => {
     const roll = food('bls:R', 'Brötchen', { portions: [{ label: 'Stück', grams: 60 }] });

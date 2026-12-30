@@ -81,7 +81,7 @@ export function FullscreenOverlay({
       aria-labelledby={titleId}
       className="fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background"
     >
-      <header className="sticky top-0 z-10 border-b border-border/60 bg-background/85 pt-[var(--safe-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-10 border-b bg-background pt-[var(--safe-top)]">
         <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-1 px-2">
           <span className="w-2" />
           <h1 id={titleId} className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">

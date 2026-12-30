@@ -42,9 +42,10 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - A save that writes over stored values can be taken back: collect what it writes with `trackChange()` inside its
   transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every
   record back in one transaction, all or nothing: a record changed since, here or by a pull, leaves everything as it is
-  and the answer is false. What the save created becomes a tombstone that never shows in the trash; of the settings only
-  the fields the save changed go back. Never write an undo of a change by hand. The save of an
-  editor of a thing kept for reuse (saved meal, saved training, own food, own sport) hands it to `notifySaved`, which
+  and the answer is false. What the save created becomes a tombstone that never shows in the trash; of the settings and
+  of a day's note only the fields the save changed go back, whatever else changed in the record since. Never write an
+  undo of a change by hand. The save of an editor of a thing kept for reuse (saved meal, saved training, own food, own
+  sport), and „„…“ aktualisieren“ on the page of something logged, hands it to `notifySaved`, which
   offers no undo for a new thing or a save that changed nothing (`replaces`). Text that saves itself while typing (the
   day's note) offers it only when it was emptied; `joined` makes the saves of one deletion one change.
 - Pins are written only in `db/pins.ts` (`setPinned`, `pinCreating`); pages and rows go through

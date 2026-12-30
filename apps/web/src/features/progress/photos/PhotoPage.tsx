@@ -113,6 +113,8 @@ export function PhotoPage() {
                         to: '/progress/photos/$photoId',
                         params: { photoId: p.id },
                         replace: true,
+                        // Another photo of the day is a choice on this page: the page stays where it is.
+                        resetScroll: false,
                       })
                     }
                     className="p-0.5"

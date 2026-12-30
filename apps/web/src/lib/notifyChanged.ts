@@ -33,8 +33,8 @@ export function notifyChanged(
 }
 
 /**
- * After "Speichern" of a thing kept for reuse (saved meal, saved training, own food, own sport): "geändert" with
- * "Rückgängig" when it wrote other values over stored ones, "gespeichert" for a new thing and for a save that
+ * After "Speichern" or „„…“ aktualisieren“ of a thing kept for reuse (saved meal, saved training, own food, own sport):
+ * "geändert" with "Rückgängig" when it wrote other values over stored ones, "gespeichert" for a new thing and for a save that
  * changed nothing.
  */
 export function notifySaved(db: UserDb, name: string, change: Change): void {

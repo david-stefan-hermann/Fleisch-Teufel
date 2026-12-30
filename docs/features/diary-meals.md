@@ -190,7 +190,8 @@ The app's day changes at `settings.dayStartHour` (synced; null means `DEFAULT_DA
 `DAY_START_HOURS`, 0 to 8).
 
 - Setting: Mehr → "Tagesbeginn" (`/settings/day-start`, `features/more/DayStartPage.tsx`): the choice acts at once
-  with the toast "Tagesbeginn N Uhr", no footer. `/more` names it only when it is not 5.
+  with the toast "Tagesbeginn von 5 auf 3 Uhr geändert" and "Rückgängig" (`notifyChanged`), no footer. It writes only this
+  field: what is logged keeps its day, before and after an undo. `/more` names it only when it is not 5.
 - Shared `today(now, dayStartHour)` is the one place that says what today is (`nextDayStart`, `nightEndHour`). In
   the web app call `today()` / `dayStartHour()` from `lib/day.ts`, never the shared one without the setting. The
   module keeps the hour (`ft.dayStartHour` in `localStorage` for the first paint; `watchDayStart(db)` in

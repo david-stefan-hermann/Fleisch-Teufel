@@ -7,38 +7,48 @@ import {
   mealSource,
   ownFoodSource,
   ownFoodSourceGone,
+  sportPaste,
   trainingClipboard,
   trainingPaste,
+  type SportPaste,
 } from '@/db/clipboard';
 import { startNewMeal } from '@/db/mealDraft';
 import { startNewTraining } from '@/db/trainingDraft';
 import { useClipboard } from '@/hooks/data';
 
-/** The three lists under "Mehr" that take what was copied as a new thing of their own. */
-export type PasteList = 'meals' | 'foods' | 'trainings';
+/** The four lists under "Mehr" that take what was copied as a new thing of their own. */
+export type PasteList = 'meals' | 'foods' | 'trainings' | 'sports';
 
 /** The list's page title, which names its menu. */
 const TITLE: Record<PasteList, string> = {
   meals: 'Meals',
   foods: 'Eigene Lebensmittel',
   trainings: 'Trainings',
+  sports: 'Eigene Sportarten',
 };
 
 const NOUN: Record<PasteList, string> = {
   meals: 'neues Meal',
   foods: 'neues Lebensmittel',
   trainings: 'neues Training',
+  sports: 'neue Sportart',
 };
 
 /**
- * The paste of Mehr → Meals, Eigene Lebensmittel and Trainings (one piece for all three, so they look and
- * behave the same): the head's ⋯ (`HeadMenu`) with the one item „„…“ als neues … einfügen“, shown only while
+ * The paste of Mehr → Meals, Eigene Lebensmittel, Trainings and Eigene Sportarten (one piece for all four, so
+ * they look and behave the same): the head's ⋯ (`HeadMenu`) with the one item „„…“ als neues … einfügen“, shown only while
  * the clipboard holds something this list takes (`mealSource`, `ownFoodSource` while its own food still
- * exists, `trainingClipboard`); paste always lives in a ⋯, never as a head icon (plan
+ * exists, `trainingClipboard`, `sportPaste`); paste always lives in a ⋯, never as a head icon (plan
  * 2026-12-koepfe-ein-menue, H1 "Paste"). The item opens the list's "new" editor prefilled with it under the
  * same name; nothing is stored until "Speichern", and an untouched copy leaves without a question.
+ * The editor of a sport is the dialog of its page: `onPasteSport` opens it.
  */
-export function ListPasteMenu({ list }: { list: PasteList }) {
+export function ListPasteMenu({
+  list,
+  onPasteSport,
+}:
+  | { list: Exclude<PasteList, 'sports'>; onPasteSport?: never }
+  | { list: 'sports'; onPasteSport: (sport: SportPaste) => void }) {
   const db = useDb();
   const navigate = useNavigate();
   const clip = useClipboard();
@@ -50,7 +60,11 @@ export function ListPasteMenu({ list }: { list: PasteList }) {
     async () => (food ? await ownFoodSourceGone(db, food.foodId) : false),
     [db, food?.foodId],
   );
-  const name = meal?.name ?? (foodGone === false ? food?.name : undefined) ?? training?.name;
+  const sport = useLiveQuery(
+    async () => (list === 'sports' ? await sportPaste(db, clip) : null),
+    [db, list, clip],
+  );
+  const name = meal?.name ?? (foodGone === false ? food?.name : undefined) ?? training?.name ?? sport?.name;
   if (name === undefined) return null;
 
   async function paste() {
@@ -62,6 +76,8 @@ export function ListPasteMenu({ list }: { list: PasteList }) {
       await navigate({ to: '/trainings/$templateId', params: { templateId } });
     } else if (food) {
       await navigate({ to: '/custom-food/$id', params: { id: 'new' }, search: { copy: food.foodId } });
+    } else if (sport) {
+      onPasteSport?.(sport);
     }
   }
 

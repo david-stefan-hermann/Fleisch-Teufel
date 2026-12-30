@@ -420,7 +420,9 @@ describe('saveTrainingGroupAsTraining', () => {
     const photoId = uuidv7();
     await patchRecord(db, 'exerciseTemplates', templateId, { pinned: true, photoId });
     const draft = withItem(draftFromTrainingEntries(entries), 0, { minutes: 45, note: 'Hügel' });
-    expect(await saveTrainingGroupAsTraining(db, draft, { mode: 'update', name: 'Egal' })).toBe(templateId);
+    expect((await saveTrainingGroupAsTraining(db, draft, { mode: 'update', name: 'Egal' }))?.templateId).toBe(
+      templateId,
+    );
     const t = (await db.exerciseTemplates.get(templateId))!;
     expect(t).toMatchObject({ name: 'Gym-Besuch', pinned: true, photoId, minutes: 45, note: 'Hügel' });
     expect(t.extraItems).toEqual([
@@ -433,10 +435,10 @@ describe('saveTrainingGroupAsTraining', () => {
   it('update of a training deleted meanwhile saves a new one and the entries take its id', async () => {
     const { ids, entries, templateId } = await logPackage(80);
     await deleteRecord(db, 'exerciseTemplates', templateId);
-    const id = await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
+    const id = (await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
       mode: 'update',
       name: 'Gym-Besuch',
-    });
+    }))!.templateId;
     expect(id).not.toBe(templateId);
     expect((await db.exerciseTemplates.get(templateId))!.deleted).toBe(true);
     expect(await db.exerciseTemplates.get(id!)).toMatchObject({
@@ -450,10 +452,10 @@ describe('saveTrainingGroupAsTraining', () => {
   it('a new training gets every activity and every entry of the package its id', async () => {
     const { ids, entries, templateId } = await logPackage(80);
     const before = await get(ids[0]!);
-    const id = await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
+    const id = (await saveTrainingGroupAsTraining(db, draftFromTrainingEntries(entries), {
       mode: 'new',
       name: ' Abendrunde ',
-    });
+    }))!.templateId;
     expect(id).not.toBe(templateId);
     const t = (await db.exerciseTemplates.get(id!))!;
     expect(t).toMatchObject({ name: 'Abendrunde', typeKey: 'running', photoId: null, pinned: null });
@@ -475,7 +477,8 @@ describe('saveTrainingGroupAsTraining', () => {
     await patchRecord(db, 'exerciseTemplates', templateId, { photoId: 'own' });
     await saveTrainingGroupAsTraining(db, await draft(), { mode: 'update', name: '' });
     expect(await photoOf(templateId)).toBe('own');
-    const id = await saveTrainingGroupAsTraining(db, await draft(), { mode: 'new', name: 'Neu' });
+    const id = (await saveTrainingGroupAsTraining(db, await draft(), { mode: 'new', name: 'Neu' }))!
+      .templateId;
     expect(await photoOf(id)).toBe('pack');
     for (const e of ids) expect((await get(e)).photoIds).toEqual(['pack']);
   });
@@ -571,11 +574,11 @@ describe('saveTrainingGroupAsTraining', () => {
     const [photo] = await db.photos.toArray();
     expect((await db.exerciseTemplates.get(templateId))!.photoId).toBe(photo!.id);
     expect(await listsOf(groupId)).toEqual([[photo!.id], [photo!.id]]);
-    const id = await saveTrainingGroupAsTraining(
+    const id = (await saveTrainingGroupAsTraining(
       db,
       { ...(await draftNow(groupId)), removedPhotoIds: [photo!.id] },
       { mode: 'new', name: 'Ohne Foto' },
-    );
+    ))!.templateId;
     expect((await db.exerciseTemplates.get(id!))!.photoId).toBeNull();
     expect(await listsOf(groupId)).toEqual([[], []]);
   });
@@ -647,11 +650,11 @@ describe("the package name (H4-b, the twin of a meal group's name)", () => {
 
   it("saved as a new training under its own name: the name is the training's, no own name stays", async () => {
     const { entries, groupId } = await logPackage(80);
-    const id = await saveTrainingGroupAsTraining(
+    const id = (await saveTrainingGroupAsTraining(
       db,
       { ...draftFromTrainingEntries(entries), name: 'Abendrunde' },
       { mode: 'new', name: 'Abendrunde' },
-    );
+    ))!.templateId;
     expect((await db.exerciseTemplates.get(id!))!.name).toBe('Abendrunde');
     expect((await trainingGroupEntries(db, groupId, DAY)).map((e) => e.groupName)).toEqual([null, null]);
   });

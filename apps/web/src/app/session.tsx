@@ -229,6 +229,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (opts.wipeLocal) await session.db.delete();
         else session.db.close();
       }
+      // Also what came while the server was asked (a step of the reminder that was still running).
+      leaveToasts();
       setSession(null);
     },
     [session],

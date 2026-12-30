@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pickFromPage } from './headMenu';
 import { openSeeded } from './openSeeded';
 import type { SeedRefs } from './routeList';
 import { seedRoutes } from './routeSeed';
@@ -198,4 +199,148 @@ test('an emptied note of the day comes back, any other change says nothing', asy
   await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
   await page.reload();
   await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+});
+
+test('a saved meal and a saved training updated from the diary come back with their entries', async ({
+  page,
+}) => {
+  const refs = await seededAccount(page);
+  for (const { logged, saved, part, name, asks } of [
+    {
+      logged: `/diary-group/seed-g-bowl?date=${refs.today}`,
+      saved: `/meals/${refs.mealId}`,
+      part: /^Apfel.* entfernen$/,
+      name: 'Quark-Bowl mit Beeren, Honig und gerösteten Mandeln',
+      asks: true,
+    },
+    {
+      logged: `/diary-training/${refs.trainingGroupId}?date=${refs.today}`,
+      saved: `/trainings/${refs.templateId}`,
+      part: /^Laufen.* entfernen$/,
+      name: 'Oberkörper und Lauf im Park mit Intervallen',
+      asks: false,
+    },
+  ]) {
+    await page.goto(logged);
+    const remove = page.getByRole('button', { name: part });
+    await remove.tap();
+    await expect(remove).toHaveCount(0);
+    await pickFromPage(page, `„${name}“ aktualisieren`, { how: 'tap' });
+    if (asks) await page.getByRole('dialog').getByRole('button', { name: 'Aktualisieren' }).tap();
+    await takeBack(page, `„${name}“ geändert`);
+    for (const url of [saved, logged]) {
+      await page.goto(url);
+      await expect(remove).toHaveCount(1);
+    }
+  }
+});
+
+test('the start of the day comes back', async ({ page }) => {
+  await seededAccount(page);
+  await page.goto('/settings/day-start');
+  const field = page.getByRole('combobox', { name: 'Der Tag beginnt um' });
+  await expect(field).toHaveText('5 Uhr');
+  await field.tap();
+  await page.getByRole('option', { name: '3 Uhr' }).tap();
+  await expect(field).toHaveText('3 Uhr');
+  await takeBack(page, 'Tagesbeginn von 5 auf 3 Uhr geändert');
+  await expect(field).toHaveText('5 Uhr');
+  await page.reload();
+  await expect(field).toHaveText('5 Uhr');
+});
+
+test.describe('the reminder', () => {
+  // The browser's push service and the server's keys are stood in for; no worker answers the page's requests.
+  test.use({ serviceWorkers: 'block' });
+
+  test('switch, time and subscription come back together, also after the page was left', async ({ page }) => {
+    let held: { remindAt: string; tz: string } | null = null;
+    await page.addInitScript(() => {
+      const KEY = 'e2e.subscribed';
+      const sub = {
+        endpoint: 'https://push.example/1',
+        toJSON: () => ({ endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }),
+        unsubscribe: async () => (sessionStorage.removeItem(KEY), true),
+      };
+      const pushManager = {
+        getSubscription: async () => (sessionStorage.getItem(KEY) ? sub : null),
+        subscribe: async () => (sessionStorage.setItem(KEY, '1'), sub),
+      };
+      Object.defineProperty(navigator, 'standalone', { get: () => true });
+      Object.defineProperty(navigator, 'serviceWorker', {
+        value: Object.assign(new EventTarget(), {
+          controller: null,
+          ready: new Promise(() => {}),
+          getRegistration: async () => ({ pushManager }),
+          getRegistrations: async () => [],
+          register: () => new Promise(() => {}),
+        }),
+      });
+      Object.defineProperty(window, 'PushManager', { value: class {} });
+      Object.defineProperty(window, 'Notification', { value: { permission: 'granted' } });
+    });
+    await page.route('**/api/push/config', (r) => r.fulfill({ json: { enabled: true, publicKey: 'AAAA' } }));
+    await page.route('**/api/push/subscription*', (r) => {
+      const method = r.request().method();
+      if (method === 'PUT') held = r.request().postDataJSON() as typeof held;
+      if (method === 'DELETE') held = null;
+      return r.fulfill(
+        held || method === 'DELETE' ? { json: held ?? { ok: true } } : { status: 404, json: {} },
+      );
+    });
+    const subscribed = () => page.evaluate(() => sessionStorage.getItem('e2e.subscribed') === '1');
+    const toggle = page.getByRole('switch', { name: 'Täglich erinnern' });
+    const time = page.getByLabel('Uhrzeit');
+    const stored = () => held?.remindAt ?? null;
+
+    await seededAccount(page);
+    await page.goto('/more');
+    await page.getByRole('link', { name: 'Erinnerung' }).tap();
+    await toggle.tap();
+    await takeBack(page, 'Erinnerung täglich um 20:00 Uhr');
+    await expect(toggle).not.toBeChecked();
+    expect([stored(), await subscribed()]).toEqual([null, false]);
+
+    await toggle.tap();
+    await expect.poll(stored).toBe('20:00');
+    // Without the toast of this step.
+    await page.reload();
+    await expect(toggle).toBeChecked();
+    await time.fill('07:30');
+    await time.blur();
+    await takeBack(page, 'Erinnerung von 20:00 auf 07:30 Uhr geändert');
+    await expect(time).toHaveValue('20:00');
+    expect([stored(), await subscribed()]).toEqual(['20:00', true]);
+
+    // Switched off, the page left, taken back there.
+    await toggle.tap();
+    await expect(page.getByText('Erinnerung aus', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Zurück' }).tap();
+    await expect(page).toHaveURL(/\/more$/);
+    await takeBack(page, 'Erinnerung aus');
+    await expect.poll(async () => [stored(), await subscribed()]).toEqual(['20:00', true]);
+    await page.getByRole('link', { name: 'Erinnerung' }).tap();
+    await expect(toggle).toBeChecked();
+    await expect(time).toHaveValue('20:00');
+  });
+});
+
+test('an emptied note comes back after the day was closed, and the day stays closed', async ({ page }) => {
+  await seededAccount(page);
+  const note = page.getByRole('textbox', { name: 'Notiz', exact: true });
+  await note.fill('Gut geschlafen, viel gelaufen');
+  await note.blur();
+  await page.waitForTimeout(1000);
+  await note.fill('');
+  await page.getByRole('link', { name: 'Tag abschließen' }).tap();
+  await button(page, 'Tag abschließen').tap();
+  await expect(page.getByText(/^Abgeschlossen um/)).toBeVisible();
+  // The toast of the closed day lies on that of the note: a tap on it spreads them.
+  await page.locator('[data-sonner-toast]').getByText('Tag abgeschlossen', { exact: true }).tap();
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Notiz geleert' });
+  await toast.getByRole('button', { name: 'Rückgängig' }).tap();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await page.reload();
+  await expect(note).toHaveValue('Gut geschlafen, viel gelaufen');
+  await expect(page.getByText(/^Abgeschlossen um/)).toBeVisible();
 });

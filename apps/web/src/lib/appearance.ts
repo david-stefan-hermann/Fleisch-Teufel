@@ -37,7 +37,7 @@ export const WEEK_MARKS: { value: WeekMarksPref; label: string }[] = [
 ];
 export const DEFAULT_WEEK_MARKS: WeekMarksPref = 'ringArc';
 
-/** Scale of the assistant button per size (small is the 56 px button). */
+/** Scale of the assistant button per size, ascending (small is the 56 px button). */
 export const ASSISTANT_SCALE: Record<AssistantSize, number> = { small: 1, medium: 1.5, large: 2 };
 
 const THEME_KEY = 'ft.theme';

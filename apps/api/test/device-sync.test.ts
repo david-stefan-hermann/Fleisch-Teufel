@@ -66,6 +66,7 @@ import { draftFromMeal, saveMealDraft } from '../../web/src/db/mealDraft';
 import { saveUserPortion } from '../../web/src/db/portions';
 import { updateSport } from '../../web/src/db/sports';
 import { draftFromTraining, saveTrainingDraft } from '../../web/src/db/trainingDraft';
+import { completeDays, reopenDays, saveDayNote } from '../../web/src/db/notes';
 import { runUndo } from '../../web/src/db/undo';
 import { weightChange, writeWeight } from '../../web/src/db/weights';
 import { deleteRecord, importRecord, patchRecord, restoreRecord, saveRecord } from '../../web/src/db/write';
@@ -1862,6 +1863,38 @@ describe('device ↔ server sync', () => {
       expect((await a.db.progressMedia.get(p1.mediaId))?.bytes).toBeUndefined();
       expect((await a.db.progressMedia.get(p1.thumbId))?.bytes).toBeTruthy();
     });
+  });
+
+  it('the undo of an emptied note keeps the day another device closed, never its newer text', async () => {
+    const [a, b] = [device('na'), device('nb')];
+    const day = '2026-10-04';
+    const settle = async () => {
+      for (const d of [a, b, a]) await d.engine.sync();
+    };
+    const stored = async (d: typeof a) => (await d.db.dayNotes.get(dayId.note(day)))!;
+    const empty = async () => {
+      const change = (await saveDayNote(a.db, day, ''))!;
+      await settle();
+      return change;
+    };
+    await saveDayNote(a.db, day, 'Gut');
+    const closed = await empty();
+    await completeDays(b.db, [day], 1000);
+    await settle();
+    expect(await undoChange(a.db, closed)).toBe(true);
+    await settle();
+    for (const d of [a, b]) expect(await stored(d)).toMatchObject({ note: 'Gut', completedAt: 1000 });
+
+    // Written and emptied again on the other device, seen here in between, then opened.
+    const again = await empty();
+    await saveDayNote(b.db, day, 'Vom Tablet');
+    await settle();
+    expect(await undoChange(a.db, again)).toBe(false);
+    await saveDayNote(b.db, day, '');
+    await reopenDays(b.db, [day]);
+    await settle();
+    expect(await undoChange(a.db, again)).toBe(false);
+    expect(await stored(a)).toMatchObject({ note: '', completedAt: null });
   });
 
   describe('the undo of an editor of a thing kept for reuse', () => {

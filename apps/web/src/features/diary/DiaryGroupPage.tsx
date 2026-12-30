@@ -12,7 +12,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { DashedAddButton } from '@/components/tappable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -261,12 +261,14 @@ function DiaryGroupForm({
   /** The save items: the draft becomes a saved meal, the entries take it over; then the editor closes. */
   async function saveAsMealNow(mealName: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
-    const mealId = await saveGroupAsMeal(db, draft, { mode, name: mealName });
-    if (mealId === null) {
+    const saved = await saveGroupAsMeal(db, draft, { mode, name: mealName });
+    if (!saved) {
       notify.error('Den Eintrag gibt es nicht mehr');
       return;
     }
-    notify.success(`„${mealName}“ gespeichert`);
+    // An update of a meal deleted meanwhile made a new one: said like "Als neues Meal speichern".
+    if (saved.mealId === first.mealId) notifySaved(db, mealName, saved.change);
+    else notify.success(`„${mealName}“ gespeichert`);
     leave();
     ingredients.dismiss();
     goBackOr(router.history, 1, back);

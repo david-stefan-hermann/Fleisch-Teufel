@@ -214,6 +214,7 @@ the area file named above each group.
 ### Messages and loading: [`design-system/messages-and-loading.md`](design-system/messages-and-loading.md)
 
 - Nothing here: `EmptyState`
+- A period without values, a suggestion just answered, in a page that must not move: `EmptyPlace`
 - A note inside a page (info, warning, failure): `Callout`
 - A banner above every page (session expired, update, install): `Banner`, `BannerPlace`
 - A toast: `notify`, `notifyCopied`, `Toaster`
@@ -242,7 +243,8 @@ the area file named above each group.
 - **Primary action**: in `Page footer` (`Button size="lg"`), also "Neues …" on a list page without the tab bar
   (models: `MealsPage`, `TrainingsPage`, `CreatinePage`, `CustomFoodsPage`, `CustomSportsPage`). A plus in the header only on tab pages.
   Settings that act at once have no primary action. A setting of **one** value acts at once (day start, reminder
-  time, steps minimum) with `notify.success` where the effect is not visible; a form of several dependent values
+  time, steps minimum) with a toast where the effect is not visible (a change that can be taken back `notifyChanged`, else
+  `notify.success`); a form of several dependent values
   (profile, goals) keeps its footer "Speichern" and `DiscardDialog`.
 - **Busy buttons** keep their word and take `Button busy` (`useSubmitting().busy`): disabled, the `Spinner` in front,
   a leading icon gives way to it; an icon button (`size="icon…"`) shows the spinner in place of its icon;
@@ -290,7 +292,7 @@ the area file named above each group.
   say "Trainings von gestern eingetragen". Every save that writes over a stored value says „„<Name>“ geändert“ (a thing
   without a name: "Ziele geändert"; one value: "Gewicht von 82 auf 81 kg geändert") with "Rückgängig" through
   `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert". The editors of saved meals,
-  saved trainings, own foods and own sports take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
+  saved trainings, own foods and own sports, and „„<Name>“ aktualisieren“ of the save rule, take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
   thing, „„<Name>“ gespeichert“ for a new one. The day's note, which saves itself, says only "Notiz geleert" (with undo).
 - **Messages end without a period**: toasts, the line under a field (error, hint, `FieldNote`), a `Footnote`, a
   `Callout` warn or error, camera and microphone errors, `errorMessage`, refusals. One sentence has none; two sentences keep the period
@@ -314,6 +316,10 @@ the area file named above each group.
   the state instead (a badge like "geändert", a disabled button, a figure like the grey "+ 0" of the calorie card's row "Training" while training is not credited, a title, a link with the
   computed value). Allowed: consequences of an action in a dialog, limits not visible elsewhere, steps the system
   enforces (iOS install), information about the data (formulas, "Zuletzt …", "N× eingetragen").
+- **Opaque surfaces**: no blur behind or over a surface (`backdrop-*`, `blur-*`): a head, a footer, the tab bar, a
+  full-screen layer is `bg-background` with a full `border` line toward what scrolls under it, up to the edge of the
+  screen (safe areas included). A control on a photo takes `bg-scrim/55`. The one blur is the privacy blur over the
+  progress photos (`ProgressImage`; `test/no-blur.test.ts`).
 - Tap targets at least 44 px, type in input fields never below 16 px.
 - **Nothing is marked**: one rule on `body` in `index.css` turns text selection and the long press menu of iOS off,
   so a tap on a button or a row never marks text. On: `input`, `textarea`, `contenteditable`, and a value that is

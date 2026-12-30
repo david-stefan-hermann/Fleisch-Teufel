@@ -350,6 +350,9 @@ export class UserDb extends Dexie {
    */
   clockOffset = 0;
 
+  /** Per stored version of a day's note (`noteKey`): the version its text was entered under (`noteEntered`). */
+  readonly noteEntries = new Map<string, number>();
+
   constructor(name: string, options?: ConstructorParameters<typeof Dexie>[1]) {
     super(name, options);
     this.version(1).stores({
@@ -408,12 +411,29 @@ export class UserDb extends Dexie {
       const { gone: _, ...record } = item;
       return record;
     });
+    // Every write of a day's note passes here, one of the sync too.
+    this.dayNotes.hook('updating', (mods, _key, before: DayNote) => {
+      const { updatedAt = before.updatedAt, ...changed } = mods as Partial<DayNote>;
+      // The same content under a newer version: entered again. Under an older one: the sync took the server's time.
+      const again = Object.keys(changed).length === 0 && updatedAt > before.updatedAt;
+      const entered = 'note' in changed || again ? updatedAt : noteEntered(this, before);
+      this.noteEntries.set(noteKey({ id: before.id, updatedAt }), entered);
+    });
   }
 
   syncTable(name: SyncTable): Table<AnySyncRecord, string> {
     return this.table(name) as unknown as Table<AnySyncRecord, string>;
   }
 }
+
+const noteKey = ({ id, updatedAt }: Pick<DayNote, 'id' | 'updatedAt'>) => `${id}:${updatedAt}`;
+
+/**
+ * The version under which the text of this day's note was entered: closing or reopening the day keeps it, the same
+ * text entered again does not. In memory, for undo; a version this tab did not see written counts as entered.
+ */
+export const noteEntered = (db: UserDb, note: Pick<DayNote, 'id' | 'updatedAt'>): number =>
+  db.noteEntries.get(noteKey(note)) ?? note.updatedAt;
 
 export interface BlsRow {
   id: string;

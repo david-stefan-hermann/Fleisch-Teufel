@@ -16,7 +16,7 @@ export function MonthWeekdays({ className }: { className?: string }) {
     <div
       aria-hidden
       data-weekdays=""
-      // In the text colour, as in the week strip: days scroll under the see-through head.
+      // In the text colour, as in the week strip.
       // px-px: the border of the card the days stand in, so the names stand over their columns.
       className={cn('grid grid-cols-7 px-px text-center text-xs', className)}
     >
