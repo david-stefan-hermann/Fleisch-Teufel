@@ -59,7 +59,7 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
 - Trend line ([`weight-and-energy.md`](weight-and-energy.md#how-the-weight-moved-shared-weighttrendts)), weigh-ins, and
   the chosen day's forecast on from that line up to the right edge in its band (`CurvePoint`), dashed and blue
   ([`charts-and-nutrients.md`](charts-and-nutrients.md#charts)). The same curve is today's
-  forecast in the history view.
+  forecast in the history view, whose legend names both ("Prognose", "Spanne").
 - A past day is shown as it was known then: the strong line stops at its last weigh-in and holds up to the day, the
   forecast begins there; pale behind it how the trend went on (`DayView.before`, `after`).
 - The target weight is a dashed line where the scale reaches it; the scale never grows for it.

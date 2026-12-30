@@ -664,6 +664,13 @@ function WeightChart({
                     color: `var(${FORECAST_COLOR})`,
                     label: 'Prognose',
                   } as const,
+                  {
+                    key: 'band',
+                    swatch: 'band',
+                    color: `var(${FORECAST_COLOR})`,
+                    opacity: FORECAST_BAND_ALPHA,
+                    label: 'Spanne',
+                  } as const,
                 ]
               : []),
             ...(regions.some((r) => r.to >= from && r.from <= end) ? [PHASE_LEGEND] : []),
