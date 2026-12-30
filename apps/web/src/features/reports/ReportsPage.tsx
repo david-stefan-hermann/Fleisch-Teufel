@@ -135,7 +135,13 @@ export function ReportsPage() {
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
   const stats = rows
-    ? periodStats(rows, { creditExercise: credit, creditSteps, today, phases: settings?.waterPhases ?? [] })
+    ? periodStats(rows, {
+        creditExercise: credit,
+        creditSteps,
+        today,
+        phases: settings?.waterPhases ?? [],
+        weights: data?.weights,
+      })
     : null;
 
   const chart = useMemo(() => {

@@ -1,4 +1,4 @@
-import { dateRange, diffDays, startOfWeek, type ISODate } from './dates.js';
+import { dateRange, startOfWeek, type ISODate } from './dates.js';
 import { countDayMeals, referencedElsewhere } from './dayMeals.js';
 import { creditedTrainingKcal } from './diary.js';
 import { isStepsEntry, isStraySteps, stepsEntryOf } from './exercise.js';
@@ -6,7 +6,7 @@ import type { WeightPoint } from './forecast.js';
 import { targetsForDate } from './goals.js';
 import { N, type NutrientMap } from './nutrients.js';
 import { get, multiplyNutrients, round, sumNutrients } from './nutrition.js';
-import { isBlocked, phaseAdjustedTrend } from './waterPhases.js';
+import { trendChange } from './weightTrend.js';
 import type {
   DayNote,
   DayTarget,
@@ -160,7 +160,7 @@ export interface PeriodStats {
   totalExerciseMinutes: number;
   weightStart: number | null;
   weightEnd: number | null;
-  /** "Trend": change of the linear weight trend over the period's weigh-ins (`weightTrend`). */
+  /** "Trend": change of the weight trend over the period (`weightTrend`). */
   weightTrendKg: number | null;
 }
 
@@ -173,6 +173,8 @@ export interface PeriodOptions {
   today?: ISODate;
   /** Creatine phases: left out of the weight trend (`weightTrend`). */
   phases?: readonly WaterPhase[];
+  /** All weigh-ins, for the weight trend: without them it knows only those of the period. */
+  weights?: readonly WeightPoint[];
 }
 
 /** The kcal a day may have: its target, plus the trainings and steps that are credited. */
@@ -199,26 +201,17 @@ export function budgetAverage(days: readonly DailyRow[], opts: PeriodOptions = {
 }
 
 /**
- * "Trend": how much the linear trend of the weigh-ins in [from, to] moved between the first and the
- * last of them (kg, two decimals, negative = losing); null with fewer than two weigh-ins on
- * different days. Single outliers move it less than "last minus first" would.
+ * "Trend": how much the trend moved from `from` to `to` (kg, two decimals, negative = losing; `trendChange`),
+ * null with too few weigh-ins. `weights` are all weigh-ins, also those before `from`.
  */
 export function weightTrend(
   weights: readonly WeightPoint[],
   from: ISODate,
   to: ISODate,
-  /** Creatine phases: their days are left out and the jump across them does not count (`phaseAdjustedTrend`). */
+  /** Creatine phases: their days are left out and the jump across them does not count. */
   phases: readonly WaterPhase[] = [],
 ): number | null {
-  const inside = weights
-    .filter((w) => w.date >= from && w.date <= to && !isBlocked(phases, w.date))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  if (inside.length < 2) return null;
-  const span = diffDays(inside[0]!.date, inside.at(-1)!.date);
-  const trend = phaseAdjustedTrend(inside, phases);
-  if (!trend || span <= 0) return null;
-  const v = round(trend.slopePerDay * span, 2);
-  return v === 0 ? 0 : v;
+  return trendChange({ weights, from, to, phases })?.kg ?? null;
 }
 
 export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {}): PeriodStats {
@@ -272,7 +265,7 @@ export function periodStats(rows: readonly DailyRow[], opts: PeriodOptions = {})
     weightTrendKg:
       rows.length > 0
         ? weightTrend(
-            weights.map((r) => ({ date: r.date, kg: r.weightKg! })),
+            opts.weights ?? weights.map((r) => ({ date: r.date, kg: r.weightKg! })),
             rows[0]!.date,
             rows.at(-1)!.date,
             opts.phases,
