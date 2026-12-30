@@ -10,7 +10,6 @@ import {
   N,
   uniformWeek,
   WEEKDAYS_LONG_DE,
-  type DayTarget,
   type Goal,
   type MacroPlan,
   type MicroKey,
@@ -36,9 +35,9 @@ import { upsertRecord } from '@/db/write';
 import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmtDate } from '@/lib/format';
+import { fmt0, fmtDate, NO_VALUE } from '@/lib/format';
 import { LIMITS, rangeError } from '@/lib/limits';
-import { dayTargetErrors, firstDayTargetError } from './dayTargetErrors';
+import { dayTargetErrors, firstDayTargetError, isDayTarget, type DayTargetInput } from './dayTargetErrors';
 import { cn } from '@/lib/utils';
 
 const MICRO_ROWS: { key: MicroKey; label: string }[] = [
@@ -49,12 +48,14 @@ const MICRO_ROWS: { key: MicroKey; label: string }[] = [
 ];
 
 /** What saving writes, for the comparison with the stored state (empty micro fields count as unset). */
-function goalsKey(plan: MacroPlan, days: DayTarget[], micros: Partial<Record<MicroKey, number | null>>) {
+function goalsKey(plan: MacroPlan, days: DayTargetInput[], micros: Partial<Record<MicroKey, number | null>>) {
   const set = Object.entries(micros)
     .filter(([, v]) => v != null)
     .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify({ plan, days, micros: set });
 }
+
+const kcalText = (kcal: number | null) => (kcal === null ? NO_VALUE : fmt0(kcal));
 
 /** Macro goals in grams, per weekday (feature #6), with history via `validFrom`. */
 export function GoalsPage() {
@@ -89,7 +90,7 @@ function GoalsForm({
   // False while a field of the own macro split holds a value it refuses (the plan keeps the last valid one).
   const [planValid, setPlanValid] = useState(true);
   const current = goalForDate(goals, today);
-  const [days, setDays] = useState<DayTarget[]>(() =>
+  const [days, setDays] = useState<DayTargetInput[]>(() =>
     (current?.days ?? uniformWeek(FALLBACK_TARGET)).map((x) => ({ ...x })),
   );
   const [perDay, setPerDay] = useState(() => days.some((x) => JSON.stringify(x) !== JSON.stringify(days[0])));
@@ -103,9 +104,16 @@ function GoalsForm({
 
   const idx = perDay ? selected : 0;
   const day = days[idx]!;
-  const setDay = (patch: Partial<DayTarget>) =>
+  const setDay = (patch: Partial<DayTargetInput>) =>
     setDays((ds) => ds.map((d, i) => (perDay ? (i === idx ? { ...d, ...patch } : d) : { ...d, ...patch })));
-  const macroKcal = kcalFromMacros(day);
+  // Empty fields: what needs their value shows none; the template and the nutrient targets keep the stored calories.
+  const { kcal, proteinG, carbsG, fatG } = day;
+  const basisKcal = kcal ?? savedDays[idx]!.kcal;
+  const macroKcal =
+    proteinG === null || carbsG === null || fatG === null ? null : kcalFromMacros({ proteinG, carbsG, fatG });
+  const off = kcal !== null && macroKcal !== null && Math.abs(macroKcal - kcal) > 50;
+  const share = (g: number | null, perG: number) =>
+    g === null || !kcal ? NO_VALUE : fmt0(((g * perG) / kcal) * 100);
   const errors = dayTargetErrors(day);
   // A refused value of a weekday that is not shown blocks saving too: it is named under the weekdays.
   const invalidDay = weekDays.findIndex((d) => firstDayTargetError(d) !== null);
@@ -122,13 +130,17 @@ function GoalsForm({
     if (!weightKg) return;
     setDays((ds) =>
       ds.map((d, i) =>
-        perDay && i !== idx ? d : { ...d, ...macrosForPlan(d.kcal, weightKg, plan), kcal: d.kcal },
+        (perDay && i !== idx) || d.kcal === null
+          ? d
+          : { ...d, ...macrosForPlan(d.kcal, weightKg, plan), kcal: d.kcal },
       ),
     );
   }
 
   const { busy: saving, run } = useSubmitting();
   async function save() {
+    // Every way here is blocked while a field is empty; this tells the types.
+    if (!weekDays.every(isDayTarget)) return;
     const change = await changing(db, [db.settings, db.goals], async () => {
       await saveSettings(db, { macroPlan: plan });
       await upsertRecord(db, 'goals', dayId.goal(today), () => ({
@@ -183,8 +195,8 @@ function GoalsForm({
               label="Wochentag"
               value={selected}
               onChange={setSelected}
-              sub={(i) => fmt0(days[i]!.kcal)}
-              subLabel={(i) => `${fmt0(days[i]!.kcal)} kcal`}
+              sub={(i) => kcalText(days[i]!.kcal)}
+              subLabel={(i) => `${kcalText(days[i]!.kcal)} kcal`}
             />
             <FieldNote id={weekdayNoteId} error={otherDayError} />
           </SectionBody>
@@ -197,7 +209,7 @@ function GoalsForm({
             label="Kalorien"
             unit="kcal"
             value={day.kcal}
-            onValueChange={(v) => setDay({ kcal: v ?? 0 })}
+            onValueChange={(v) => setDay({ kcal: v })}
             error={errors.kcal}
             deferError
             integer
@@ -208,7 +220,7 @@ function GoalsForm({
               label="Protein"
               unit="g"
               value={day.proteinG}
-              onValueChange={(v) => setDay({ proteinG: v ?? 0 })}
+              onValueChange={(v) => setDay({ proteinG: v })}
               error={errors.proteinG}
               deferError
               integer
@@ -217,7 +229,7 @@ function GoalsForm({
               label="Kohlenh."
               unit="g"
               value={day.carbsG}
-              onValueChange={(v) => setDay({ carbsG: v ?? 0 })}
+              onValueChange={(v) => setDay({ carbsG: v })}
               error={errors.carbsG}
               deferError
               integer
@@ -226,25 +238,20 @@ function GoalsForm({
               label="Fett"
               unit="g"
               value={day.fatG}
-              onValueChange={(v) => setDay({ fatG: v ?? 0 })}
+              onValueChange={(v) => setDay({ fatG: v })}
               error={errors.fatG}
               deferError
               integer
             />
           </div>
-          <p
-            className={cn(
-              'text-xs',
-              Math.abs(macroKcal - day.kcal) > 50 ? 'text-warn-text' : 'text-muted-foreground',
-            )}
-          >
-            Makros ergeben {fmt0(macroKcal)} kcal
-            {day.kcal > 0 &&
-              ` · ${fmt0(((day.proteinG * 4) / day.kcal) * 100)}\u00a0% Protein, ${fmt0(((day.carbsG * 4) / day.kcal) * 100)}\u00a0% KH, ${fmt0(((day.fatG * 9) / day.kcal) * 100)}\u00a0% Fett`}
-            {Math.abs(macroKcal - day.kcal) > 50 && (
+          <p className={cn('text-xs', off ? 'text-warn-text' : 'text-muted-foreground')}>
+            Makros ergeben {kcalText(macroKcal)} kcal
+            {kcal !== 0 &&
+              ` · ${share(proteinG, 4)}\u00a0% Protein, ${share(carbsG, 4)}\u00a0% KH, ${share(fatG, 9)}\u00a0% Fett`}
+            {off && (
               <>
                 {' '}
-                <TextLink inline onClick={() => setDay({ kcal: Math.round(macroKcal) })}>
+                <TextLink inline onClick={() => setDay({ kcal: Math.round(macroKcal!) })}>
                   Kalorien anpassen
                 </TextLink>
               </>
@@ -270,10 +277,10 @@ function GoalsForm({
           plan={plan}
           onChange={setPlan}
           onValidChange={setPlanValid}
-          kcal={day.kcal}
+          kcal={basisKcal}
           weightKg={weightKg}
         >
-          <Button variant="outline" disabled={!weightKg || !planValid} onClick={applyPlan}>
+          <Button variant="outline" disabled={!weightKg || !planValid || kcal === null} onClick={applyPlan}>
             {perDay ? `Auf ${WEEKDAYS_LONG_DE[idx]} anwenden` : 'Makros übernehmen'}
           </Button>
         </MacroPlanPicker>
@@ -291,7 +298,7 @@ function GoalsForm({
                 onValueChange={(v) => setMicros({ ...micros, [m.key]: v })}
                 error={microError(m.key)}
                 deferError
-                placeholder={String(microTarget(m.key, day.kcal))}
+                placeholder={String(microTarget(m.key, basisKcal))}
                 hint={micros[m.key] == null ? MICRO_DEFAULTS[m.key].source.split(':')[0] : undefined}
               />
             ))}

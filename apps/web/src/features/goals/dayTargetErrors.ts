@@ -1,7 +1,8 @@
 import type { DayTarget } from '@ft/shared';
 import { LIMITS, rangeError } from '@/lib/limits';
 
-type DayTargetInput = { [K in keyof DayTarget]: number | null };
+/** A day as its fields hold it: an empty field is null and never saved. */
+export type DayTargetInput = { [K in keyof DayTarget]: number | null };
 
 const LABELS: Record<keyof DayTarget, string> = {
   kcal: 'Kalorien',
@@ -20,9 +21,16 @@ export function dayTargetErrors(day: DayTargetInput): Record<keyof DayTarget, st
   };
 }
 
-/** The first of these errors with its field ("Protein zwischen 0 und 2.000 g"), null for a valid day. */
+export function isDayTarget(day: DayTargetInput): day is DayTarget {
+  return Object.values(day).every((v) => v !== null);
+}
+
+/**
+ * The first field that keeps a day from being saved, with its error ("Protein zwischen 0 und 2.000 g") or as
+ * missing ("Protein fehlt"), null for a day that can be saved.
+ */
 export function firstDayTargetError(day: DayTargetInput): string | null {
   const errors = dayTargetErrors(day);
-  const key = (Object.keys(LABELS) as (keyof DayTarget)[]).find((k) => errors[k] !== null);
-  return key ? `${LABELS[key]} ${errors[key]!.replace('Zwischen', 'zwischen')}` : null;
+  const key = (Object.keys(LABELS) as (keyof DayTarget)[]).find((k) => day[k] === null || errors[k] !== null);
+  return key ? `${LABELS[key]} ${errors[key]?.replace('Zwischen', 'zwischen') ?? 'fehlt'}` : null;
 }
