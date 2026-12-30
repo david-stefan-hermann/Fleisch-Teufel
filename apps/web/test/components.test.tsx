@@ -691,21 +691,21 @@ describe('NutrientBreakdown', () => {
         targets={targets}
       />,
     );
-    const kcal = screen.getByRole('button', { name: /Anteil am Tagesziel/ });
+    const kcal = screen.getByRole('button', { name: /Anteil am Budget/ });
     expect(kcal.getAttribute('aria-pressed')).toBe('false');
     expect(kcal.textContent).not.toContain('/');
     expect(norm(macroLine('protein'))).toBe('Protein35 g · 23 % · 140 kcal');
     fireEvent.click(kcal);
     expect(kcal.getAttribute('aria-pressed')).toBe('true');
     expect(norm(kcal.textContent!)).toBe('620 / 1.700 kcal');
-    expect(screen.getByText('Anteil am Tagesziel')).toBeTruthy();
+    expect(screen.getByText('Anteil am Budget')).toBeTruthy();
     expect(norm(macroLine('protein'))).toBe('Protein35 g / 130 g · 27 %');
     // Bars now measure against the daily target.
     const protein = screen.getByRole('meter', { name: 'Protein' });
     expect(protein.getAttribute('aria-valuemax')).toBe('130');
     expect(protein.getAttribute('aria-valuenow')).toBe('35');
     // The energy split bar fills only the share of the daily target (620 of 1.700 kcal), split as before.
-    const split = screen.getByRole('img', { name: /^Energieverteilung, 36\s% des Tagesziels: Protein 23/ });
+    const split = screen.getByRole('img', { name: /^Energieverteilung, 36\s% des Budgets: Protein 23/ });
     const fill = split.querySelector('[data-part=fill]') as HTMLElement;
     expect(parseFloat(fill.style.width)).toBeCloseTo((620 / 1700) * 100, 4);
     const widths = [...fill.children].map((c) => parseFloat((c as HTMLElement).style.width));
@@ -714,7 +714,7 @@ describe('NutrientBreakdown', () => {
     expect(widths[2]).toBeCloseTo((225 / 605) * 100, 4);
     fireEvent.click(kcal);
     expect(kcal.getAttribute('aria-pressed')).toBe('false');
-    expect(screen.queryByText('Anteil am Tagesziel')).toBeNull();
+    expect(screen.queryByText('Anteil am Budget')).toBeNull();
     const full = screen.getByRole('img', { name: /^Energieverteilung: Protein 23/ });
     expect((full.querySelector('[data-part=fill]') as HTMLElement).style.width).toBe('100%');
   });
@@ -723,8 +723,8 @@ describe('NutrientBreakdown', () => {
     render(
       <NutrientBreakdown nutrients={{ ENERCC: 2000, PROT625: 100, CHO: 200, FAT: 80 }} targets={targets} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Anteil am Tagesziel/ }));
-    const split = screen.getByRole('img', { name: /^Energieverteilung, 118\s% des Tagesziels/ });
+    fireEvent.click(screen.getByRole('button', { name: /Anteil am Budget/ }));
+    const split = screen.getByRole('img', { name: /^Energieverteilung, 118\s% des Budgets/ });
     expect((split.querySelector('[data-part=fill]') as HTMLElement).style.width).toBe('100%');
   });
 
@@ -748,7 +748,7 @@ describe('NutrientBreakdown', () => {
         targets={targets}
       />,
     );
-    expect(screen.queryByRole('button', { name: /Anteil am Tagesziel/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Anteil am Budget/ })).toBeNull();
     expect(norm(document.body.textContent!)).toContain('1.640 / 1.700 kcal');
     expect(norm(macroLine('fat'))).toBe('Fett76 g / 55 g · 38 % · 684 kcal');
     const fat = screen.getByRole('meter', { name: 'Fett' });
@@ -877,7 +877,7 @@ describe('NutrientsDisclosure', () => {
     fireEvent.click(trigger);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(await screen.findByRole('meter', { name: 'Protein' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^250 kcal, Anteil am Tagesziel/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^250 kcal, Anteil am Budget/ })).toBeTruthy();
     expect(screen.getByText('100 g')).toBeTruthy();
   });
 

@@ -32,10 +32,11 @@ import { DisclosureRow, FooterRow } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { applyTargetKcal } from '@/features/goals/applyTargetKcal';
-import { holdFooter, holdNote, waterSentence } from '@/features/more/creatine';
+import { suggestionWait } from '@/features/goals/suggestionWait';
+import { holdFooter, waterSentence } from '@/features/more/creatine';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmt2, fmtDate, fmtDayMonthShort, NO_VALUE } from '@/lib/format';
+import { fmt0, fmt2, fmtDate, NO_VALUE } from '@/lib/format';
 
 /** A suggestion smaller than this is noise, not a reason to change the goal. */
 const SUGGEST_FROM_KCAL = 100;
@@ -111,6 +112,7 @@ export function ExpenditureCard({
     );
   const est = state.estimate;
   const hold = state.hold;
+  const wait = suggestionWait(state, today);
   const profile = bodyProfile(settings, weightKg, today);
   const formula = profile ? Math.round(tdee(profile, settings.activityLevel)) : null;
   const goal = goalForDate(goals, today);
@@ -206,7 +208,7 @@ export function ExpenditureCard({
           )}
         </StatGrid>
         {hold ? (
-          <Footnote>{holdNote(hold, today)}</Footnote>
+          <Footnote>{wait}</Footnote>
         ) : suggested !== null && (showSuggestion || answered) ? (
           <EmptyPlace
             note={showSuggestion ? null : goalFits ? `${goalNote} passt dazu` : `${goalNote} bleibt`}
@@ -231,8 +233,8 @@ export function ExpenditureCard({
           </EmptyPlace>
         ) : goalFits ? (
           <Footnote>{goalNote} passt dazu</Footnote>
-        ) : suggested !== null && currentAvg !== null && !state.maySuggest ? (
-          <Footnote>Vorschlag für dein Ziel ab {fmtDayMonthShort(state.suggestFrom!)}</Footnote>
+        ) : suggested !== null && currentAvg !== null && wait ? (
+          <Footnote>{wait}</Footnote>
         ) : null}
       </SectionBody>
       {est && (

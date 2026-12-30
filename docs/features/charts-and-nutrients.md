@@ -46,7 +46,10 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 
 - Always shown with `components/NutrientBreakdown.tsx`: variant `item` with the kcal tap for the day mode, `day` for
   the day overview and reports; the math is in shared `energyBreakdown`.
-- In the day mode the energy split bar fills only the share of the kcal target (`EnergySplitBar fill`, capped at
+- The day mode ("Anteil am Budget") measures the kcal of a food, meal or group at the budget of its day (target plus the
+  credited training and steps, as the calorie card), macros and micros at their targets: every page takes them from
+  `useDayTargets(date)` (`hooks/data.ts`), a saved meal those of today.
+- In the day mode the energy split bar fills only the share of the budget (`EnergySplitBar fill`, capped at
   full; the label names the real share); everywhere else it is full.
 - `MacroBars` / `TargetBar` (`components/MacroBars.tsx`) only for progress towards a target (excess as a red
   overlay).

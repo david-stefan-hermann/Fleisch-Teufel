@@ -35,13 +35,13 @@ export interface NutrientBreakdownProps {
   /** Shown left of the kcal number, e.g. "Summe". */
   title?: ReactNode;
   /**
-   * Targets of the day (kcal, macro grams, micros). Micros always show "von mind./max."; the day
+   * Targets of the day (macro grams, micros), its budget as the kcal (`useDayTargets`). Micros always show "von mind./max."; the day
    * mode measures the macros against them.
    */
   targets: Pick<ResolvedTargets, 'kcal' | 'proteinG' | 'carbsG' | 'fatG' | 'micros'>;
   /**
    * 'item' (default): a food, meal or analysis. Tapping the kcal number switches to the day mode
-   * (share of the daily target) and back. 'day': day overview and reports; no switch, the head
+   * (share of the day's budget) and back. 'day': day overview and reports; no switch, the head
    * reads "1.640 / 1.700 kcal" and the macro bars measure against the target.
    */
   variant?: 'item' | 'day';
@@ -63,7 +63,7 @@ export interface NutrientBreakdownProps {
  * The one nutrient overview of the app (food page, saved meal, AI review, diary meal page, day
  * overview, reports): energy, the macro energy split as one bar, the three macros, and the micros
  * with their daily targets behind "Weitere Nährstoffe". The split bar is full, except in the day
- * mode of the item variant: there it fills only the share of the daily kcal target (capped at
+ * mode of the item variant: there it fills only the share of the day's budget (capped at
  * full). Text uses ink tokens; macro colors only appear in dots and bars.
  */
 export function NutrientBreakdown({
@@ -105,7 +105,7 @@ export function NutrientBreakdown({
               type="button"
               aria-pressed={dayMode}
               aria-describedby={dayMode ? `${id}-mode` : undefined}
-              aria-label={`${fmt0(b.kcal)} kcal, Anteil am Tagesziel anzeigen`}
+              aria-label={`${fmt0(b.kcal)} kcal, Anteil am Budget anzeigen`}
               onClick={() => setDayMode(!dayMode)}
               // 42 px to see; the `after:` area makes it 50 px to hit (design system E37).
               className="relative -mx-1.5 -my-0.5 inline-flex items-baseline gap-1 rounded-md bg-muted px-1.5 py-0.5 text-stat-lg leading-tight font-bold transition-colors hover:bg-foreground/10 focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
@@ -119,7 +119,7 @@ export function NutrientBreakdown({
           )}
           {dayMode && (
             <div id={`${id}-mode`} className="mt-0.5 text-xs text-muted-foreground">
-              Anteil am Tagesziel
+              Anteil am Budget
             </div>
           )}
         </div>
@@ -249,7 +249,7 @@ export function MacroShareBar({
 
 /**
  * Stacked bar of the macro energy split. Without `fill` it is full when there are macros; `fill`
- * (share of the daily kcal target, day mode) fills only that part of the width, capped at full,
+ * (share of the day's budget, day mode) fills only that part of the width, capped at full,
  * while the label names the real share.
  */
 export function EnergySplitBar({
@@ -266,7 +266,7 @@ export function EnergySplitBar({
     (k) => `${LABEL.get(MACRO_CODE[k])} ${fmtPercent(b.macros[k].percent / 100)}`,
   ).join(', ');
   const head =
-    fill === undefined ? 'Energieverteilung' : `Energieverteilung, ${fmtPercent(fill)} des Tagesziels`;
+    fill === undefined ? 'Energieverteilung' : `Energieverteilung, ${fmtPercent(fill)} des Budgets`;
   const label = has ? `${head}: ${split}` : `${head}: keine Makronährstoffe`;
   const part = fill === undefined ? 1 : Math.min(1, Math.max(0, fill));
   return (

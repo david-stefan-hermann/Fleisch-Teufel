@@ -76,7 +76,10 @@ export interface Expenditure {
   hold: ExpenditureHold | null;
   /** First day a suggestion may come (`SUGGEST_FROM_DAYS`), null without a model. */
   suggestFrom: ISODate | null;
-  /** Whether the estimate may suggest a target today: old enough and no phase holds. */
+  /**
+   * Whether a new target may be named today: the model is old enough and no phase holds. Says nothing about
+   * whether there is an estimate.
+   */
   maySuggest: boolean;
   /** Creatine phases since `from` whose water the model lets jump. */
   phases: WaterPhase[];
@@ -128,6 +131,7 @@ export function measuredExpenditure(params: {
     lastWeighIn: weighed.at(-1)?.date ?? null,
     hold,
     suggestFrom,
+    maySuggest: !hold && suggestFrom !== null && date >= suggestFrom,
     phases: sortPhases(params.phases ?? []).filter(
       (p) => from !== null && p.start <= date && phaseSpan(p).lastDay >= from,
     ),
@@ -136,7 +140,6 @@ export function measuredExpenditure(params: {
     ...state,
     estimate: null,
     reason,
-    maySuggest: false,
   });
   const i = model ? Math.min(diffDays(model.dates[0]!, date), model.dates.length - 1) : -1;
   if (
@@ -166,7 +169,6 @@ export function measuredExpenditure(params: {
       exerciseAvg: Math.round(exerciseAvg),
     },
     reason: null,
-    maySuggest: !hold && date >= suggestFrom!,
   };
 }
 

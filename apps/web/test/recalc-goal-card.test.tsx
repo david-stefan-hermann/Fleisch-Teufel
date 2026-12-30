@@ -58,17 +58,39 @@ afterEach(() => {
   void sessionDb.delete();
 });
 
-const measured = (hold: Expenditure['hold']) => ({ estimate, reason: null, hold }) as Expenditure;
+const measured = (hold: Expenditure['hold']) =>
+  ({ estimate, reason: null, hold, suggestFrom: '2026-12-01', maySuggest: !hold }) as Expenditure;
+/** The figure under "Neu". */
+const fresh = async () => (await screen.findByText('Neu')).closest('div')!.querySelector('dd')!.textContent;
 
 describe('RecalcGoalCard', () => {
-  it('names a creatine phase that has not settled', async () => {
+  it('names no new goal while a creatine phase has not settled, but the phase and when it comes', async () => {
     expenditure = measured({
       phase: load,
       settle: { settled: false, weighIns: 0, missing: 6, earliest: '2026-12-22' },
     });
     render(<RecalcGoalCard today={TODAY} />);
     expect(await screen.findByText('Kreatin-Ladephase · Tag 2 von 7')).toBeTruthy();
-    expect(screen.getByText('Neu')).toBeTruthy();
+    expect(screen.getByText('Neuer Vorschlag ab 22. Dez.')).toBeTruthy();
+    expect(await fresh()).toBe('–');
+    expect(screen.getByText('2.200')).toBeTruthy();
+  });
+
+  it.each([
+    ['with a measured value', estimate],
+    ['with the formula only', null],
+  ])('names no new goal before day 28 %s, but the day it comes', async (_, value) => {
+    expenditure = { ...measured(null), estimate: value, suggestFrom: '2026-12-10', maySuggest: false };
+    render(<RecalcGoalCard today={TODAY} />);
+    expect(await screen.findByText('Vorschlag für dein Ziel ab 10. Dez.')).toBeTruthy();
+    expect(await fresh()).toBe('–');
+  });
+
+  it('names the new goal of the formula when the data gives none for another reason', async () => {
+    expenditure = { ...measured(null), estimate: null, reason: 'stale' };
+    render(<RecalcGoalCard today={TODAY} />);
+    expect(await fresh()).toMatch(/^\d\.\d{3}/);
+    expect(screen.queryByText(/Vorschlag/)).toBeNull();
   });
 
   it('names the average day of a goal with targets per weekday, as "Bedarf am Tag" does', async () => {
@@ -84,7 +106,7 @@ describe('RecalcGoalCard', () => {
   it('shows no such line without a hold', async () => {
     expenditure = measured(null);
     render(<RecalcGoalCard today={TODAY} />);
-    expect(await screen.findByText('Neu')).toBeTruthy();
+    expect(await fresh()).toMatch(/^\d\.\d{3}/);
     expect(screen.queryByText(/^Kreatin/)).toBeNull();
   });
 });

@@ -144,7 +144,7 @@ export function dailyCsv(rows: DailyRow[], dialect: CsvDialect, today?: ISODate)
       { header: 'Vollständig', value: (r) => (isCompleteDay(r, { today }) ? 'ja' : 'nein') },
       { header: 'kcal', value: (r) => (r.logged ? get(r.nutrients, N.kcal) : null) },
       { header: 'Ziel kcal', value: (r) => r.targetKcal },
-      { header: 'Training kcal', value: (r) => r.exerciseKcal },
+      { header: 'Training kcal', value: (r) => r.exerciseKcal - r.stepsKcal },
       { header: 'Protein (g)', value: (r) => (r.logged ? get(r.nutrients, N.protein) : null) },
       { header: 'Ziel Protein (g)', value: (r) => r.targetProteinG },
       { header: 'Kohlenhydrate (g)', value: (r) => (r.logged ? get(r.nutrients, N.carbs) : null) },
@@ -158,6 +158,8 @@ export function dailyCsv(rows: DailyRow[], dialect: CsvDialect, today?: ISODate)
       { header: 'Gewicht (kg)', value: (r) => r.weightKg },
       { header: 'Schritte', value: (r) => r.steps },
       { header: 'Distanz (m)', value: (r) => r.distanceM },
+      // At the end, so existing sheets keep their columns: not part of "Training kcal", as in the reports.
+      { header: 'Schritte kcal', value: (r) => r.stepsKcal },
     ],
     dialect,
   );

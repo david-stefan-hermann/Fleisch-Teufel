@@ -121,7 +121,7 @@ test('day overview: "Nährstoffe" keeps the target bars and the row in place', a
   // The three target bars stay (plus the protein meter of the overview), no kcal switch.
   await expect(overview.getByRole('img', { name: /^Energieverteilung/ })).toBeVisible();
   await expect(overview.getByText(/350\s\/\s2\.000/)).toBeVisible();
-  await expect(overview.getByRole('button', { name: /Anteil am Tagesziel/ })).toHaveCount(0);
+  await expect(overview.getByRole('button', { name: /Anteil am Budget/ })).toHaveCount(0);
   await expect(overview.getByRole('meter', { name: 'Protein' })).toHaveCount(2);
   await expect.poll(toggleY).toBe(y0);
   // "Weitere Nährstoffe" is open in the day overview, with the daily targets.
@@ -151,10 +151,10 @@ test('day overview: "Nährstoffe" keeps the target bars and the row in place', a
   await expect(page.getByRole('heading', { level: 1, name: 'Mahlzeit' })).toBeVisible();
   await expect(pageTitle(page, 'Frühstück')).toBeVisible();
   await expect(page.getByText('Summe')).toBeVisible();
-  const kcal = page.getByRole('button', { name: /Anteil am Tagesziel/ });
+  const kcal = page.getByRole('button', { name: /Anteil am Budget/ });
   await kcal.click();
   await expect(kcal).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Anteil am Tagesziel', { exact: true })).toBeVisible();
+  await expect(page.getByText('Anteil am Budget', { exact: true })).toBeVisible();
   const entries = page.locator('section', { has: page.getByRole('heading', { name: 'Einträge' }) });
   await expect(entries.getByText('Müsli', { exact: true })).toBeVisible();
   // Rows behave as in the diary: a tap edits the entry.
