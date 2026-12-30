@@ -144,8 +144,8 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   await expect(pageTitle(page, 'Neues Meal')).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
-  // A new meal has nothing to pin or delete: no ⋯.
-  await expect.poll(() => pageMenuItems(page)).toEqual([]);
+  // A new meal has nothing to pin or delete: its ⋯ holds the food alone, which waits for an ingredient.
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Als Lebensmittel speichern']);
   const editorUrl = page.url();
 
   // A saved meal in the search adds its ingredients one by one, scaled.
