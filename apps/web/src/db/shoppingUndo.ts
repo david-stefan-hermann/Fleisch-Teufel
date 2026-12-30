@@ -4,10 +4,13 @@
  * overwrite newer ones. Each record is kept with the version its deletion had, and only what still is exactly that deletion
  * comes back; what was changed since, here or on another device, stays.
  *
+ * `undoShoppingChange` is the way back from a step that was taken back ("Wiederholen") and from there again.
+ *
  * Free of `@/` aliases on purpose (the API test suite imports `db/*`).
  */
 import type { SyncTable } from '@ft/shared';
-import type { UndoStep, UserDb } from './dexie';
+import { undoChange } from './change';
+import type { Change, UndoStep, UserDb } from './dexie';
 import { runUndo } from './undo';
 
 export interface KeptDeletion {
@@ -79,6 +82,29 @@ export async function forgetDeletion(db: UserDb, key: string): Promise<void> {
         kept.filter((k) => k.key !== key),
       );
   });
+}
+
+/** The steps that bring back what a change deleted. */
+export const deletedIn = (change: Change): UndoStep[] =>
+  change
+    .filter((c) => c.record.deleted)
+    .map((c) => ({ kind: 'restore', table: c.table, ids: [c.record.id] }));
+
+/**
+ * Puts every record of a change back as it was before it (`undoChange`), each for itself, an entry together with its
+ * photos: what was written since, here or on another device, stays. Returns how many stayed. In the caller's transaction.
+ */
+export async function undoShoppingChange(db: UserDb, change: Change): Promise<number> {
+  const entries = new Set(change.filter((c) => c.table === 'shoppingItems').map((c) => c.record.id));
+  const parts = new Map<string, Change>();
+  for (const c of change) {
+    const itemId = 'itemId' in c.record && c.table === 'shoppingPhotos' ? String(c.record.itemId) : '';
+    const key = entries.has(itemId) ? `shoppingItems:${itemId}` : `${c.table}:${c.record.id}`;
+    parts.set(key, [...(parts.get(key) ?? []), c]);
+  }
+  let stayed = 0;
+  for (const part of parts.values()) if (!(await undoChange(db, part))) stayed++;
+  return stayed;
 }
 
 /** Brings back what is still deleted as it was then. */

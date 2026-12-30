@@ -38,15 +38,18 @@ Reached only through the row under "Mehr". Paths `/shopping` (`features/shopping
 
 ### Taking back and failures
 
-- `useShoppingUndo(scope, show)` feeds the arrow in the head of both pages (`UndoButton`,
-  [design system](../design-system/messages-and-loading.md)): one step with every tap, at once, never asked about, grey when nothing
-  is left. The scope is the list, or `ALL_LISTS` for the overview; a deleted list belongs to the overview. In memory until the
-  app is closed, 50 steps each. No shaking.
-- What came back or changed is brought into sight (`rowOf`, `useKeepVisible`), out of a closed group or "Erledigt" too. The
-  keyboard and what is typed stay as they are. While selecting there is no arrow.
+- `useShoppingUndo(scope, show)` gives the ⋯ of both pages "Rückgängig" and "Wiederholen" (`HeadMenu` kinds `undo`, `redo`,
+  [design system](../design-system/messages-and-loading.md)): one step with every tap, at once, never asked about, disabled when
+  nothing is left. The scope is the list, or `ALL_LISTS` for the overview; a deleted list belongs to the overview. In memory
+  until the app is closed, 50 steps each. No shaking, no icon in the head.
+- "Wiederholen" does once more what was taken back last; anything new on the page empties it. From the first taking back on,
+  each way puts back exactly what the other one wrote (`undoShoppingChange` on `undoChange`), an entry together with its
+  photos: what was written since, on whatever device, stays, and the page says "Eintrag inzwischen neu geändert".
+- What came back or changed is brought into sight (`rowOf`, `useKeepVisible`), out of a closed group or "Erledigt" too. What
+  is typed stays as it is. The ⋯ of a selection has neither.
 - Deletions alone survive an app that iOS has ended (`db/shoppingUndo.ts`, `kv` `shoppingUndo`), for one day. Only what still is
   exactly that deletion comes back, by the version kept with each record: what was written since, on whatever device, stays.
-  Never keep other steps: they write old values and would overwrite newer ones.
+  A deletion done once more is kept again. Never keep other steps: they write old values and would overwrite newer ones.
 - What the person has to know (a failed sorting, a full device, an unreadable picture) is a note over the field or buttons
   until it is closed (`ProblemNote`, `showProblem`), on the page it happened on (`scope`), also when that was left meanwhile. Only the food search, which is no shopping page, says it in a toast.
 - "Zugänge" is a page about the server: errors and "kopiert" are toasts there as on the other settings.
@@ -124,7 +127,7 @@ one. A new list survives the way there: list and search both hold `useLeaveShopp
 ### The assistant
 
 It adds and ticks by voice through `addShoppingEntries` and `setShoppingDone`; its toast is its answer, also here. What it did
-the arrow of the list takes back too ([`assistant.md`](assistant.md), "Shopping lists").
+stands in "Rückgängig" of the list too ([`assistant.md`](assistant.md), "Shopping lists").
 
 ### Accesses
 

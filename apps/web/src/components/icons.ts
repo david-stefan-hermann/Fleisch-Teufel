@@ -30,8 +30,9 @@ export {
   RotateCcw as IconReanalyze,
   // Bringing back the removed parts of a page ("Wiederherstellen" in its ⋯, `HeadMenu` kind `restore`).
   Undo2 as IconRestore,
-  // Taking back what was done last (`UndoButton`): the same arrow back.
+  // Taking back what was done last (`HeadMenu` kind `undo`): the same arrow back; and doing it once more (kind `redo`).
   Undo2 as IconUndo,
+  Redo2 as IconRedo,
   Search as IconSearch,
   ArrowUp as IconSend,
   // The trend of the glucose value (only in `GlucoseValue`).

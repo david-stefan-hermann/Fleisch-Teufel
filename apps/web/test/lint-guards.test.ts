@@ -297,10 +297,6 @@ describe('one action per head (plan 2026-12-koepfe-ein-menue, H1)', () => {
       '<Page title="t" actions={<><HeadMenu label="a" items={[]} /><SelectionClose onClose={f} /></>}>x</Page>',
     ],
     [
-      'the arrow that takes back beside the menu',
-      '<Page title="t" actions={<><UndoButton last={l} onUndo={f} /><HeadMenu label="a" items={[]} /></>}>x</Page>',
-    ],
-    [
       'the cloud beside the menu',
       '<Page title="t" actions={<><SyncIndicator /><HeadMenu label="a" items={[]} /></>}>x</Page>',
     ],

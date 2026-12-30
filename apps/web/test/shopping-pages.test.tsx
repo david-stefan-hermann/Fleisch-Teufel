@@ -21,7 +21,8 @@ import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
 import { setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { Awake } from '@/lib/wakeLock';
 import { showProblem } from '@/features/shopping/problem';
-import { closeMenu, openMenu, pickItem } from './headMenu';
+import { ALL_LISTS } from '@/features/shopping/actions';
+import { closeMenu, headControls, openMenu, pickItem, settledMenu } from './headMenu';
 import { lastUndo, takeBack } from './shoppingUndo';
 
 /** The shopping pages: every action with its undo, the one field, the selection, a new list. */
@@ -611,54 +612,61 @@ describe('lists', () => {
   });
 });
 
-describe('taking back', () => {
-  const arrow = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Rückgängig/ });
-  const named = (name: string) => waitFor(() => expect(arrow().getAttribute('aria-label')).toBe(name));
+describe('taking back and doing once more', () => {
+  const LIST = 'Aktionen für die Liste';
+  const OVERVIEW = 'Aktionen für Einkaufslisten';
+  const steps = async (menu: string) => (await settledMenu(screen.getByRole('banner'), menu)).slice(0, 2);
+  /** The two first items of the ⋯, once they name this (null: grey, nothing to do). */
+  const offered = async (menu: string, undo: string | null, redo: string | null) => {
+    await waitFor(() => expect(lastUndo(db, menu === LIST ? listId : ALL_LISTS)).toBe(undo ?? undefined));
+    expect(await steps(menu)).toEqual([
+      item('Rückgängig', 'lucide-undo-2', undo),
+      item('Wiederholen', 'lucide-redo-2', redo),
+    ]);
+  };
+  const item = (label: string, icon: string, note: string | null) => ({
+    kind: 'menuitem',
+    text: `${label}${note ?? ''}`,
+    icon,
+    red: false,
+    disabled: note === null,
+  });
 
-  it('the arrow in the head takes back at once, one after the other, names what goes and is grey at the end', async () => {
+  it('one after the other goes back and comes again; something new ends "Wiederholen"', async () => {
     await open();
-    expect(arrow().getAttribute('aria-label')).toBe('Rückgängig');
-    expect(arrow().getAttribute('aria-disabled')).toBe('true');
+    await offered(LIST, null, null);
     await swipeAway('Milch');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
     fireEvent.click(circle('Brot'));
-    await named('Rückgängig: „Brot“ abgehakt');
-    expect(arrow().getAttribute('aria-disabled')).toBeNull();
-    fireEvent.click(arrow());
+    await offered(LIST, '„Brot“ abgehakt', null);
+    await pickItem(LIST, 'Rückgängig');
     await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('false'));
-    await named('Rückgängig: „Milch“ gelöscht');
-    fireEvent.click(arrow());
+    await offered(LIST, '„Milch“ gelöscht', '„Brot“ abgehakt');
+    await pickItem(LIST, 'Rückgängig');
     await expectShown(ALL);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await named('Rückgängig');
-    expect(arrow().getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(arrow());
-    await expectShown(ALL);
-  });
-
-  it('a second tap while the first is still being taken back takes nothing more', async () => {
-    await open();
-    await swipeAway('Milch');
-    await named('Rückgängig: „Milch“ gelöscht');
-    await swipeAway('Eier');
-    await named('Rückgängig: „Eier“ gelöscht');
-    fireEvent.click(arrow());
-    fireEvent.click(arrow());
+    await offered(LIST, null, '„Milch“ gelöscht');
+    await pickItem(LIST, 'Wiederholen');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
-    await named('Rückgängig: „Milch“ gelöscht');
+    await offered(LIST, '„Milch“ gelöscht', '„Brot“ abgehakt');
+    await pickItem(LIST, 'Wiederholen');
+    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('true'));
+    await offered(LIST, '„Brot“ abgehakt', null);
+    await pickItem(LIST, 'Rückgängig');
+    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('false'));
+    await swipeAway('Eier');
+    await offered(LIST, '„Eier“ gelöscht', null);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('the ⋯ does not hold it a second time, a selection has no arrow', async () => {
+  it('the head holds only the ⋯, a selection has neither of the two', async () => {
     await open();
     await swipeAway('Milch');
-    await named('Rückgängig: „Milch“ gelöscht');
-    const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Liste');
-    expect(within(menu).queryByText('Rückgängig')).toBeNull();
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Milch“ gelöscht'));
+    expect(headControls()).toEqual(['menu']);
+    await pickItem(LIST, 'Auswählen');
+    const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Auswahl');
+    expect(within(menu).queryByText(/^(Rückgängig|Wiederholen)$/)).toBeNull();
     await closeMenu();
-    await pickItem('Aktionen für die Liste', 'Auswählen');
-    expect(screen.queryByRole('button', { name: /^Rückgängig/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Auswahl beenden' }));
-    await named('Rückgängig: „Milch“ gelöscht');
   });
 
   it('what is typed stays, and what comes back opens its closed group and a closed "Erledigt"', async () => {
@@ -668,28 +676,32 @@ describe('taking back', () => {
     await open();
     type('Sal');
     await swipeAway('Eier');
-    await named('Rückgängig: „Eier“ gelöscht');
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Eier“ gelöscht'));
     await swipeAway('Milch');
-    await named('Rückgängig: „Milch“ gelöscht');
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Milch“ gelöscht'));
     setGroupExpanded((await db.shoppingItems.get(await idOf('Milch')))!.groupId!, true, SHOPPING_CLOSED);
     setGroupExpanded(`done:${listId}`, true, SHOPPING_CLOSED);
-    fireEvent.click(arrow());
+    await pickItem(LIST, 'Rückgängig');
     await expectShown({ 'Ohne Gruppe': ['Brot'], Obst: ['Milch'] });
-    await named('Rückgängig: „Eier“ gelöscht');
-    fireEvent.click(arrow());
+    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Eier“ gelöscht'));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await pickItem(LIST, 'Rückgängig');
     await expectShown({ 'Ohne Gruppe': ['Brot'], Obst: ['Milch'], Erledigt: ['Eier'] });
     expect(field().value).toBe('Sal');
   });
 
-  it('a deleted list comes back by the arrow of the overview', async () => {
+  it('a deleted list comes back and goes again in the ⋯ of the overview', async () => {
     render(<ShoppingListsPage />);
     await screen.findByText('Samstag');
-    expect(arrow().getAttribute('aria-disabled')).toBe('true');
+    await offered(OVERVIEW, null, null);
     await swipeAway('Samstag');
     expect(await screen.findByText('Noch keine Einkaufslisten')).toBeTruthy();
-    await named('Rückgängig: „Samstag“ gelöscht');
-    fireEvent.click(arrow());
+    await offered(OVERVIEW, '„Samstag“ gelöscht', null);
+    await pickItem(OVERVIEW, 'Rückgängig');
     expect(await screen.findByText('Samstag')).toBeTruthy();
-    await named('Rückgängig');
+    await offered(OVERVIEW, null, '„Samstag“ gelöscht');
+    await pickItem(OVERVIEW, 'Wiederholen');
+    expect(await screen.findByText('Noch keine Einkaufslisten')).toBeTruthy();
+    await offered(OVERVIEW, '„Samstag“ gelöscht', null);
   });
 });

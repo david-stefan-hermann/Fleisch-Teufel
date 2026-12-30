@@ -353,7 +353,7 @@ describe('the lists under "Mehr" delete alike', () => {
       await act(async () => fireEvent.click(del));
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(true));
       const said = toasts.undo.map((t) => t.message);
-      // The shopping lists show no toast: the arrow in the head has the same words (`UndoButton`).
+      // The shopping lists show no toast: the same words stand in the ⋯ ("Rückgängig").
       if (l.table === 'shoppingLists') await takeBack(sessionDb, ALL_LISTS, '„Wocheneinkauf“ gelöscht');
       else await act(async () => toasts.undo[0]!.onUndo());
       await waitFor(async () => expect((await sessionDb[l.table].get(l.id))?.deleted).toBe(false));

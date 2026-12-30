@@ -50,15 +50,16 @@ keyboard, else above the home indicator
 
 ### Taking back without a toast (a page where toasts are in the way)
 
-`UndoButton` (`components/UndoButton.tsx`, `last`, `onUndo`) in `Page actions`, left of the `HeadMenu`: a tap takes back what
-was done last, at once, the next tap the step before. Its name says what goes back („Rückgängig: „Milch“ gelöscht“). It
-always stands there, grey while there is nothing to take back, so nothing in the head moves; grey it is `aria-disabled`, so
-a tap on it never closes the keyboard. While the page selects, the ⋯ and the X stand in the place of arrow and ⋯. What was
-done stands in an `UndoHistory` (`lib/undoHistory.ts`, a scope per list); the page brings what came back into sight. A
-failure on such a page is a `Callout tone="error" onClose` in the footer. At work: the shopping lists, so far only there
+The two first items of the page's `HeadMenu`, kinds `undo` "Rückgängig" and `redo` "Wiederholen", each with its step as
+`note` („„Milch“ gelöscht“): a tap takes back what was done last, or does once more what was taken back last, at once.
+Both always stand there, `disabled` without a `note` while there is nothing to do; the menu of a selection has neither. What
+was done stands in an `UndoHistory` (`lib/undoHistory.ts`, a scope per list): several steps one after the other, and
+something new ends "Wiederholen". The page brings what came back or changed into sight. A failure on such a page, and a
+newer change that stays („Eintrag inzwischen neu geändert“), is a `Callout tone="error" onClose` in the footer. At work:
+the shopping lists, so far only there
 
-**Never:** a question before it, the same once more in the ⋯, shaking the phone (iOS asks for the permission after every start
-of the app), an arrow that comes and goes
+**Never:** an icon of its own in the head, a question before it, shaking the phone (iOS asks for the permission after every
+start of the app)
 
 ### A record this device lacks
 

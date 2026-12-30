@@ -20,7 +20,6 @@ import { NotFoundPage } from '@/components/NotFoundPage';
 import { EmptyState, Page } from '@/components/Page';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
-import { UndoButton } from '@/components/UndoButton';
 import {
   createShoppingGroup,
   deleteDoneShoppingEntries,
@@ -82,8 +81,8 @@ export function ShoppingListPage() {
  * The open list: its name in the head (a tap renames), the entries (`ShoppingEntries`) and the one field at its foot
  * (`useEntryField`), which writes new entries, changes an entry, the name of a group or of the list and names a new
  * group. While selecting the field gives way to "Löschen" and "Abhaken", the ⋯ beside the X holds the other actions;
- * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`). The arrow
- * beside the ⋯ takes back what was done last (`UndoButton`); a selection has the ⋯ and the X in its place.
+ * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`). "Rückgängig"
+ * and "Wiederholen" stand in the ⋯ (`useShoppingUndo`), not in that of a selection.
  */
 function ListView({
   listId,
@@ -267,51 +266,49 @@ function ListView({
             <SelectionClose onClose={endPicking} />
           </>
         ) : (
-          <>
-            <UndoButton {...taking} />
-            <HeadMenu
-              label="Aktionen für die Liste"
-              size="page"
-              working={sorting}
-              items={[
-                aiItem(null),
-                entries.length > 0 && {
-                  kind: 'view',
-                  label: 'Auswählen',
-                  icon: IconSelect,
-                  onSelect: () => {
-                    void finish();
-                    start();
-                  },
+          <HeadMenu
+            label="Aktionen für die Liste"
+            size="page"
+            working={sorting}
+            items={[
+              ...taking,
+              aiItem(null),
+              entries.length > 0 && {
+                kind: 'view',
+                label: 'Auswählen',
+                icon: IconSelect,
+                onSelect: () => {
+                  void finish();
+                  start();
                 },
-                photoIds.length > 0 && {
-                  kind: 'view',
-                  label: 'Fotos auswählen',
-                  icon: IconLibrary,
-                  onSelect: () => {
-                    void finish();
-                    unfoldAll(withPhotos.map((e) => e.item.id));
-                    startPicking();
-                  },
+              },
+              photoIds.length > 0 && {
+                kind: 'view',
+                label: 'Fotos auswählen',
+                icon: IconLibrary,
+                onSelect: () => {
+                  void finish();
+                  unfoldAll(withPhotos.map((e) => e.item.id));
+                  startPicking();
                 },
-                {
-                  kind: 'arrange',
-                  label: 'Abgehakte ausblenden',
-                  icon: IconHide,
-                  disabled: tickedPlaced.length === 0,
-                  onSelect: hideDone,
-                },
-                {
-                  kind: 'destructive',
-                  label: 'Alle abgehakten Einträge löschen',
-                  disabled: ticked.length === 0,
-                  onSelect: removeDone,
-                },
-                // A new list has nothing to delete yet.
-                list && { kind: 'destructive', label: 'Liste löschen', onSelect: removeList },
-              ]}
-            />
-          </>
+              },
+              {
+                kind: 'arrange',
+                label: 'Abgehakte ausblenden',
+                icon: IconHide,
+                disabled: tickedPlaced.length === 0,
+                onSelect: hideDone,
+              },
+              {
+                kind: 'destructive',
+                label: 'Alle abgehakten Einträge löschen',
+                disabled: ticked.length === 0,
+                onSelect: removeDone,
+              },
+              // A new list has nothing to delete yet.
+              list && { kind: 'destructive', label: 'Liste löschen', onSelect: removeList },
+            ]}
+          />
         )
       }
       footer={
