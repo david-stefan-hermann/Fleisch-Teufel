@@ -88,13 +88,34 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - `packages/shared/test/measured-expenditure.test.ts` holds simulated people whose true need is known: run it after any
   change of the model.
 
+## The words
+
+One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the older ones):
+
+| Word                 | What it is                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| "Gewicht"            | a weigh-in, the points of a chart                                                        |
+| "Trend"              | the smoothed weight on a day, always a level in kg; the one smoothed line of every chart |
+| "Veränderung"        | a difference of the trend over a period or between two days, with its sign               |
+| "Pro Woche"          | the change per week (in running text "… kg pro Woche")                                   |
+| "Zielgewicht"        | the target weight                                                                        |
+| "Prognose", "Spanne" | the trend to come and the range it is expected in ([`forecasts.md`](forecasts.md))       |
+| "Bedarf am Tag"      | the maintenance; "ohne Training" or "mit Training" says what it holds                    |
+
 ## How the weight moved (shared `weightTrend.ts`)
 
 - Every "kg pro Woche" and every change over a period comes from the trend (`exponentialTrend`), never from single
-  weigh-ins or a line of its own: `weeklyTrend` ("Trend / Woche" on `/progress` and in the history view, the last 30
-  days), `trendChange` (the rate between two photos) and `weightTrend` ("Trend" of the week card and the reports). They
+  weigh-ins or a line of its own: `weeklyTrend` ("Pro Woche" on `/progress` and in the history view, the last 30
+  days), `trendChange` (the rate between two photos) and `weightTrend` ("Veränderung" of the week card and the reports). They
   get all weigh-ins, also those before the period.
-- "Bis zum Ziel" and "30 Tage" on `/progress` take the trend, too.
+- "Bis zum Ziel" and "30 Tage" on `/progress`, the forecast and "Tag abschließen" take the trend, too.
+- A trend line (`dailyTrend`) has its points at the weigh-ins and runs straight from one to the next; after the last one
+  it holds its value up to today, where the forecast goes on. Every figure for a day looked back at (a photo, the chosen
+  day, the start of a period) is read off that line with `trendOn`, so point and number agree on every day. What was
+  known on a past day itself, without what came after it, is `weightOn` of the trend: only where a forecast of that day
+  begins ("Tag abschließen", the chosen day of the forecast chart).
+- `trendChange` begins at the line's value on the first day and ends at the last weigh-in of the period: a week that is
+  over does not change with a later weigh-in.
 - Too few weigh-ins give `NO_VALUE`: under 4, under 7 days, or none in the period. `weeklyTrend` leaves the first two
   weeks of a trend out (it runs behind the weight there), so it begins after three weeks; a pause of more than 21 days
   begins a new trend.

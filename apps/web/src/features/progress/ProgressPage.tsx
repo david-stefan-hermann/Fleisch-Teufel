@@ -8,11 +8,10 @@ import {
   dateRange,
   isBlocked,
   phaseSpan,
-  movingAverage,
   round,
   toISODate,
   weeklyTrend,
-  weightOn,
+  trendOn,
   type WeightEntry,
 } from '@ft/shared';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
@@ -47,6 +46,7 @@ import { writeWeight } from '@/db/weights';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { useGoals, useSettings, useToday, useWeights } from '@/hooks/data';
 import { useMediaQuery, WIDE_QUERY } from '@/hooks/useMediaQuery';
+import { useDiaryDays, useKcalOf } from '@/hooks/diaryDays';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { LIMITS, rangeError } from '@/lib/limits';
@@ -71,10 +71,10 @@ const kg = (v: number) => `${fmt2(v)} kg`;
 const RECENT_ENTRIES = 7;
 
 /**
- * The grey lines under "Trend / Woche". Each stays whole in a third of a 375 px screen (about 95 px
+ * The grey lines under "Pro Woche". Each stays whole in a third of a 375 px screen (about 95 px
  * at 11 px), so the creatine line says "ohne Kreatin" (a "Kreatin-Phase" was cut off).
  */
-export function trendWeekSub(phaseLeftOut: boolean): string[] {
+export function perWeekSub(phaseLeftOut: boolean): string[] {
   return phaseLeftOut ? ['letzte 30 Tage', 'ohne Kreatin'] : ['letzte 30 Tage'];
 }
 
@@ -108,7 +108,6 @@ export function ProgressPage() {
   // moves the scale, not the trend.
   const trends = useMemo(() => exponentialTrend(weights ?? []), [weights]);
   const trend = trends.at(-1);
-  const avg = useMemo(() => movingAverage(weights ?? [], 7), [weights]);
   const phases = settings?.waterPhases ?? null;
   const weekly = useMemo(() => weeklyTrend(weights ?? [], today, phases ?? []), [weights, today, phases]);
   // The 30 days hold a day a creatine phase leaves out: the subline says so.
@@ -119,25 +118,35 @@ export function ProgressPage() {
   const weightModel = useWeightModel(forecastsOn);
   // A period without a weigh-in: the unseen chart keeps its height with the newest one (`EmptyPlace`).
   const drawn = useMemo(() => (visible.length > 0 ? visible : (weights ?? []).slice(-1)), [visible, weights]);
-  const { data, series, yRange, regions } = useMemo(() => {
-    const xs = drawn.map((w) => xOf(w.date));
-    const avgByDate = new Map(avg.map((p) => [p.date, p.kg]));
+  const { data, series, regions } = useMemo(() => {
+    // Just outside the period: the line comes in from the weigh-in before it and holds its value up to today.
+    const before = trends.findLast((p) => p.date < from);
+    const framed = <T,>(head: T, days: T[], tail: T) => [head, ...days, tail];
+    const xs = framed(
+      before ? xOf(before.date) : xOf(from) - 1,
+      drawn.map((w) => xOf(w.date)),
+      xOf(today) + 1,
+    );
     const s: ChartSeries[] = [
       { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
-      { label: '7-Tage-Mittel', color: '--primary', kind: 'line', width: 2.5, format: kg },
+      { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: kg },
     ];
     const d: (number | null)[][] = [
-      drawn.map((w) => w.kg),
-      drawn.map((w) => round(avgByDate.get(w.date) ?? w.kg, 2)),
+      framed(
+        null,
+        drawn.map((w) => w.kg),
+        null,
+      ),
+      framed(
+        before?.kg ?? null,
+        drawn.map((w) => trendOn(trends, w.date) ?? null),
+        trends.at(-1)?.kg ?? null,
+      ),
     ];
     if (target !== null) {
-      s.push({ label: 'Ziel', color: '--good', kind: 'line', dash: [6, 6], width: 1.5, format: kg });
-      d.push(drawn.map(() => target));
+      s.push({ label: 'Zielgewicht', color: '--good', kind: 'line', dash: [6, 6], width: 1.5, format: kg });
+      d.push(xs.map(() => target));
     }
-    // All values equal (one weigh-in): uPlot would span 50 to 150 kg; ±2 kg around the value instead.
-    const values = d.flat().filter((v): v is number => v !== null);
-    const flat = values.length > 0 && Math.max(...values) - Math.min(...values) < 0.001;
-    const yRange: [number, number] | undefined = flat ? [values[0]! - 2, values[0]! + 2] : undefined;
     // Days a creatine phase leaves out: grey areas, named by a legend-only series.
     const regions = (phases ?? [])
       .map(phaseSpan)
@@ -154,13 +163,23 @@ export function ProgressPage() {
         swatch: 'region',
         format: () => 'nicht gewertet',
       });
-      d.push(drawn.map((w) => (isBlocked(phases ?? [], w.date) ? 1 : null)));
+      d.push(
+        framed(
+          null,
+          drawn.map((w) => (isBlocked(phases ?? [], w.date) ? 1 : null)),
+          null,
+        ),
+      );
     }
-    return { data: [xs, ...d] as [number[], ...(number | null)[][]], series: s, yRange, regions };
-  }, [drawn, avg, target, phases, from, today]);
+    return { data: [xs, ...d] as [number[], ...(number | null)[][]], series: s, regions };
+  }, [trends, drawn, target, phases, from, today]);
+  // The days of the kcal strip: those of the forecast chart, which begins with the model.
+  const modelFrom = weightModel?.models?.kcal.dates[0];
+  const strip = useDiaryDays(modelFrom && (modelFrom > from ? modelFrom : from), today);
+  const stripKcal = useKcalOf(strip?.rows, today);
   const forecastModel = useMemo(
     () =>
-      forecastsOn && weightModel
+      forecastsOn && weightModel && stripKcal
         ? forecastChartModel({
             models: weightModel.models,
             days: weightModel.days,
@@ -168,9 +187,11 @@ export function ProgressPage() {
             today,
             aheadDays: aheadDaysFor(range.days ?? Infinity),
             phases: phases ?? [],
+            trend: trends,
+            kcal: stripKcal,
           })
         : null,
-    [forecastsOn, weightModel, from, today, range.days, phases],
+    [forecastsOn, weightModel, stripKcal, trends, from, today, range.days, phases],
   );
   // The day whose forecast the chart shows, for the period it was chosen in (else today).
   const [chosen, setChosen] = useState<{ range: string; date: string } | null>(null);
@@ -180,11 +201,11 @@ export function ProgressPage() {
       : forecastModel.dates.length - 1
     : 0;
   const chartTitle = range.days
-    ? `Gewicht der letzten ${range.days} Tage mit 7-Tage-Mittel`
-    : 'Gewicht gesamt mit 7-Tage-Mittel';
+    ? `Gewicht der letzten ${range.days} Tage mit Trend`
+    : 'Gewicht gesamt mit Trend';
 
   // Both from the trend like the figures beside them, not from the last weigh-in.
-  const monthAgo = weightOn(trends, addDays(today, -29));
+  const monthAgo = trendOn(trends, addDays(today, -29));
   const third =
     !trend || (target === null && monthAgo === undefined)
       ? null
@@ -237,10 +258,10 @@ export function ProgressPage() {
                   ]}
                 />
                 <Stat
-                  label="Trend / Woche"
+                  label="Pro Woche"
                   value={weekly === null ? NO_VALUE : `${weekly > 0 ? '+' : ''}${fmt2(weekly)}`}
                   unit={weekly === null ? undefined : 'kg'}
-                  sub={trendWeekSub(trend30Phase)}
+                  sub={perWeekSub(trend30Phase)}
                 />
                 <Stat
                   label={target !== null ? 'Bis zum Ziel' : '30 Tage'}
@@ -275,7 +296,6 @@ export function ProgressPage() {
                   xRange={[from, today]}
                   data={data}
                   series={series}
-                  yRange={yRange}
                   regions={regions}
                   title={chartTitle}
                 />
@@ -292,10 +312,16 @@ export function ProgressPage() {
                       model={forecastModel}
                       selected={selectedIndex}
                       onSelect={(i) => setChosen({ range: range.id, date: forecastModel.dates[i]! })}
-                      title={`Niveau des Gewichts und Prognose eines Tages`}
+                      title="Trend des Gewichts und Prognose eines Tages"
+                      hasGoal={(goals ?? []).length > 0}
+                      creditsTraining={settings?.addExerciseCalories ?? true}
+                      targetKg={target}
                     />
                   ) : (
-                    weightModel && <EmptyState compact title="Zu wenig Daten für eine Prognose" />
+                    weightModel &&
+                    (!weightModel.models || stripKcal) && (
+                      <EmptyState compact title="Zu wenig Daten für eine Prognose" />
+                    )
                   )}
                 </CollapsibleContent>
               </Collapsible>

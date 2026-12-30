@@ -1,4 +1,6 @@
 import {
+  addDays,
+  dailyBudgets,
   dailyKcal,
   dailyRows,
   dayId,
@@ -177,7 +179,7 @@ describe.each([
     await saveRecord(sessionDb, 'exerciseEntries', run);
 
     const rows = dailyRows({
-      from: '2026-11-30',
+      from: addDays(TODAY, -6),
       to: TODAY,
       entries,
       diaryMeals: [],
@@ -188,7 +190,8 @@ describe.each([
     });
     const data: VerlaufData = {
       today: TODAY,
-      from: '2026-11-30',
+      range: '1m',
+      from: addDays(TODAY, -6),
       settings: SETTINGS,
       goals: [GOAL],
       weights: [],
@@ -196,7 +199,7 @@ describe.each([
       photos: [],
       rows,
       weeks: weeklyKcal(rows, { today: TODAY }),
-      days: dailyKcal(rows, { today: TODAY }),
+      kcal: { days: dailyKcal(rows, { today: TODAY }), budgets: dailyBudgets(rows, { today: TODAY }) },
       regions: [],
       forecast: [],
     };
@@ -215,7 +218,7 @@ describe.each([
           exerciseCredited
         />
         <ReportsPage />
-        <VerlaufView data={data} range="1m" />
+        <VerlaufView data={data} />
       </>,
     );
 

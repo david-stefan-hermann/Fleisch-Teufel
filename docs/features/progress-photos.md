@@ -76,21 +76,28 @@ The photos of the same day stand under the pose; choosing another one replaces t
   with its word.
 - Search params: `view` (verlauf, vergleich, zeitraffer, galerie; replaced), `range` (1m to alles, for Verlauf and
   Galerie), `pose`, `a`/`b`, `foto` (big view, pushed: back or Esc closes).
-- Data in one hook (`useVerlaufData`, `useDailyRows`). `useDailyRows` never returns days of another range
-  (`useLiveQuery` keeps the old result while a new range loads; that once crashed the kcal chart).
+- Data in one hook (`useVerlaufData`, `useDailyRows`). The data carries its `range`: until the next range is
+  read, everything stays as the last one (`useDiaryDays`), then changes at once. A held day stays held in every range
+  it lies in. `useDailyRows` never returns days of another range.
 - **Verlauf**: the weight chart as an own SVG (pure model `verlaufChart.ts`: `dayAxis`, `thinThumbs` 50 px,
   `axisTicks`) with the photo bar, trend, weigh-ins, creatine areas and today's forecast of the weight model; below
   it the kcal per week (`weeklyKcal`) or per day (switch "Woche" / "Tag", `ft.verlauf.kcal`, `dailyKcal`) on the same
-  x axis, coloured by the rule of [`charts-and-nutrients.md`](charts-and-nutrients.md) (green, red, grey under the
+  x axis. A week is seven days counted back from the last one, named by its span ("24. bis 30.12."), never a calendar
+  week; days left at the start of the range are in no bar, and the title names the day the first week begins. The
+  bars are coloured by the rule of [`charts-and-nutrients.md`](charts-and-nutrients.md) (green, red, grey under the
   target, pale without a verdict). The mouse chooses the day, a click holds it ("festgehalten"), pressing and moving
   drags the held day (`useChartPointer`, pointer capture after 4 px), arrow keys move it. The right panel shows the
   photo of the day or the last one before (the chosen pose stays).
-- **Vergleich**: `CompareView` (side by side, or a slider with pointer capture; marks A and B on the trend strip snap
-  to `nearestInSeries`). The strip and the time lapse's chart are own SVG charts like the weight chart: in
+- **Vergleich**: `CompareView` (side by side, or a slider with pointer capture) over every photo of the chosen pose
+  or of all (`posePhotos`). Marks A and B on the trend strip move from day to day: a drag, a click (nearest day,
+  `nearestInSeries`) and the arrow keys take the same photo of a day, the first in the pose of the other mark's
+  photo, else the day's first (`comparePhotoOn`); on its own day a mark keeps the chosen photo. Under A and B stand the
+  photos of the day to choose from (`DayPhotos`, `PhotoButton`) when there are several; while any day of the series
+  has several, every day keeps their place. The strip and the time lapse's chart are own SVG charts like the weight chart: in
   `ChartFrame` with `ChartLegend`. All four charts of the history view are drawn at their measured width
   (`useChartWidth`; `chartHeight`: the computer's proportion with a floor for a phone, `fitTicks` for the x labels).
   On a computer the photos, their captions and the strip fit the window together (`imageBox`).
-- **Zeitraffer**: `TimelapseView` (preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
+- **Zeitraffer**: `TimelapseView` (with "Alle" the first photo of each day, `photoSeries`; preloads four at a time, 350 ms crossfade, speeds 1 200 / 600 / 250 ms,
   `RangeSwitch` "Tempo", `Scrubber`).
 - **Galerie**: `GalleryView` (months, `PhotoTile`, "Alle herunterladen").
 - **Big view**: `Lightbox` on the library's `PhotoViewer` (`on-photo` buttons, the red trash `on-photo-destructive`; the date opens "Tag und

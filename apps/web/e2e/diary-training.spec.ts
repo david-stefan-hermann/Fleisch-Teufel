@@ -1410,7 +1410,7 @@ test('weight chart: forecasts open below it, kept per device; entries show the n
   // The weight chart always; "Prognose" below it opens the second chart.
   await expect(page.getByRole('img', { name: /^Gewicht der letzten 30 Tage/ })).toBeVisible();
   const forecastTable = page.locator('figure.ft-chart table.sr-only', {
-    has: page.locator('th', { hasText: /^Niveau$/ }),
+    has: page.locator('th', { hasText: /^Prognose$/ }),
   });
   await expect(forecastTable).toHaveCount(0);
   const toggle = page.getByRole('button', { name: 'Prognose', exact: true });
@@ -1426,8 +1426,22 @@ test('weight chart: forecasts open below it, kept per device; entries show the n
   const legend = page.getByTestId('forecast-legend');
   await expect(legend).toContainText('Heute,');
   // The need has one number in the app, in the card above: here only the name of its line.
-  await expect(legend.getByRole('listitem').filter({ hasText: 'Bedarf' })).toHaveText('Bedarf');
-  await expect(legend).toContainText('Treffer nach Abstand');
+  await expect(
+    page.getByTestId('forecast-kcal-legend').getByRole('listitem').filter({ hasText: 'Bedarf' }),
+  ).toHaveText('Bedarf am Tag');
+  // In sight the forecast in figures; how good it is and the one without calories only after a tap.
+  await expect(legend.getByRole('listitem')).toHaveText([/^Prognose \d+\. .*kg$/, /^Spanne.* bis .*kg$/]);
+  const plain = page.locator('figure.ft-chart path[stroke="var(--muted-foreground)"]');
+  await expect(plain).toHaveCount(0);
+  const accuracy = legend.getByRole('button', { name: 'Genauigkeit', exact: true });
+  await expect(accuracy).toHaveAttribute('aria-expanded', 'false');
+  await accuracy.click();
+  await expect(page.getByTestId('forecast-accuracy')).toContainText(
+    /Trend lag in der Spanne\s*\d+ von 10 Fällen/,
+  );
+  await expect(plain).toHaveCount(1);
+  await accuracy.click();
+  await expect(plain).toHaveCount(0);
   const end = (await legend.getByText(/^Prognose \d+\. /).textContent())!;
   const chooser = page.getByRole('slider', { name: 'Tag der Prognose' });
   await chooser.focus();

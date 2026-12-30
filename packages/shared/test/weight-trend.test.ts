@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dateRange, diffDays } from '../src/dates.js';
-import { exponentialTrend, weightOn, type WeightPoint } from '../src/forecast.js';
+import { exponentialTrend, trendOn, weightOn, type WeightPoint } from '../src/forecast.js';
 import { weightTrend } from '../src/reports.js';
 import type { WaterPhase } from '../src/schemas.js';
 import { trendChange, weeklyTrend, weightsWithoutWater } from '../src/weightTrend.js';
@@ -75,6 +75,13 @@ describe('trendChange', () => {
   it('takes the trend before the period along: one week, also with a single weigh-in in it', () => {
     const weights = line(60, -0.1);
     expect(trendChange({ weights, from: day(50), to: day(56) })!.kg).toBeCloseTo(-0.6, 1);
+    // Weighed rarely: from the value of the line on the first day, not from the weigh-in before it.
+    const rare = line(60, -0.1, { every: 6 });
+    const points = exponentialTrend(rare);
+    expect(trendChange({ weights: rare, from: day(39), to: day(60) })!.kg).toBeCloseTo(
+      points.at(-1)!.kg - trendOn(points, day(39))!,
+      2,
+    );
     // Less than a week apart: no rate of it.
     expect(trendChange({ weights, from: day(50), to: day(56) })!.weeklyKg).toBeNull();
     const weekly = line(63, -0.1, { every: 7 });

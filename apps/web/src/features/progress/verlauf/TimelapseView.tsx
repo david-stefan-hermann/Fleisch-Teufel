@@ -1,4 +1,12 @@
-import { ALL_POSES, photoSeries, round, weightOn, type ISODate, type ProgressPhoto } from '@ft/shared';
+import {
+  ALL_POSES,
+  dailyTrend,
+  photoSeries,
+  round,
+  trendOn,
+  type ISODate,
+  type ProgressPhoto,
+} from '@ft/shared';
 import { IconPause, IconPlay } from '@/components/icons';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CHART_REGION } from '@/components/Chart';
@@ -112,8 +120,8 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const photo = series[index]!;
   const under = prev !== null && prev !== index ? series[prev] : undefined;
   const first = series[0]!;
-  const tFirst = weightOn(data.trend, first.date);
-  const tShown = weightOn(data.trend, photo.date);
+  const tFirst = trendOn(data.trend, first.date);
+  const tShown = trendOn(data.trend, photo.date);
   const change = tFirst !== undefined && tShown !== undefined ? round(tShown - tFirst, 2) : null;
   const togglePlay = () => {
     if (playing) return setPlaying(false);
@@ -246,11 +254,8 @@ function TimelapseChart({
   const from: ISODate = series[0]!.date;
   const [width, measure] = useChartWidth(CHART_W);
   const height = chartHeight(width, WEIGHT_H, CHART_MIN_H);
-  const axis = dayAxis(from, today, PAD, width);
-  const before = weightOn(trend, from);
-  const inside = trend.filter((p) => p.date >= from && p.date <= today);
-  const line =
-    before !== undefined && inside[0]?.date !== from ? [{ date: from, kg: before }, ...inside] : inside;
+  const axis = dayAxis(from, today, PAD, width, false);
+  const line = dailyTrend(trend, from, today);
   const yr = weightRange(line.map((p) => p.kg));
   const bottom = height - PAD.bottom;
   const y = yScale(yr, PAD.top, bottom);
@@ -259,7 +264,7 @@ function TimelapseChart({
   const rest = line.filter((p) => p.date >= shown.date);
   const path = (pts: typeof line) => curvePath(pts.map((p) => [axis.x(p.date), y(p.kg)] as const));
   const yOf = (d: ISODate) => {
-    const t = weightOn(trend, d);
+    const t = trendOn(trend, d);
     return t !== undefined ? y(t) : null;
   };
   const legend: LegendEntry[] = [
@@ -325,20 +330,21 @@ function TimelapseChart({
           <path d={path(rest)} fill="none" stroke="var(--foreground)" strokeOpacity={0.2} strokeWidth={2} />
         )}
         {done.length > 1 && <path d={path(done)} fill="none" stroke="var(--foreground)" strokeWidth={2.5} />}
-        {series.map((p, k) => {
-          const py = yOf(p.date);
-          return py === null || k === index ? null : (
-            <circle
-              key={p.id}
-              cx={axis.x(p.date)}
-              cy={py}
-              r={4}
-              fill="var(--muted-foreground)"
-              opacity={k < index ? 1 : 0.45}
-            />
-          );
-        })}
       </g>
+      {/* Not clipped: the first photo stands on the axis. */}
+      {series.map((p, k) => {
+        const py = yOf(p.date);
+        return py === null || k === index ? null : (
+          <circle
+            key={p.id}
+            cx={axis.x(p.date)}
+            cy={py}
+            r={4}
+            fill="var(--muted-foreground)"
+            opacity={k < index ? 1 : 0.45}
+          />
+        );
+      })}
       {yOf(shown.date) !== null && (
         <circle
           cx={axis.x(shown.date)}

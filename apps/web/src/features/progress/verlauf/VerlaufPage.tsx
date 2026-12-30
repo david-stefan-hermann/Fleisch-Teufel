@@ -77,7 +77,7 @@ export function VerlaufPage() {
       ) : (
         <>
           {search.foto && <BigView data={data} search={search} view={view} />}
-          {!search.foto && view === 'verlauf' && <VerlaufView data={data} range={range} />}
+          {!search.foto && view === 'verlauf' && <VerlaufView data={data} />}
           {!search.foto && view === 'vergleich' && <CompareView data={data} search={search} />}
           {!search.foto && view === 'zeitraffer' && <TimelapseView data={data} search={search} />}
           {!search.foto && view === 'galerie' && <GalleryView data={data} search={search} />}

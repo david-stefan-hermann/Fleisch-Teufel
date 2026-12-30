@@ -230,7 +230,7 @@ const DEMO_CHART = {
   ] as [number[], ...number[][]],
   series: [
     { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: DEMO_KG },
-    { label: '7-Tage-Mittel', color: '--primary', kind: 'line', width: 2.5, format: DEMO_KG },
+    { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: DEMO_KG },
   ] satisfies ChartSeries[],
 };
 
@@ -1970,10 +1970,10 @@ export function DesignPage() {
           <ChartLegend
             layout="inline"
             items={[
-              { key: 'w', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Wiegung' },
+              { key: 'w', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
               { key: 't', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
               { key: 'p', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' },
-              { key: 'b', swatch: 'band', color: 'var(--forecast)', opacity: 0.3, label: 'Band' },
+              { key: 'b', swatch: 'band', color: 'var(--forecast)', opacity: 0.3, label: 'Spanne' },
               {
                 key: 'r',
                 swatch: 'region',
@@ -2014,7 +2014,7 @@ export function DesignPage() {
                 key: 'w',
                 swatch: 'dot',
                 color: 'var(--muted-foreground)',
-                label: 'Wiegung',
+                label: 'Gewicht',
                 value: '81,4 kg',
               },
               {
@@ -2022,9 +2022,10 @@ export function DesignPage() {
                 swatch: 'band',
                 color: 'var(--forecast)',
                 opacity: 0.3,
-                label: 'Erwartet in 14 Tagen',
+                label: 'Spanne',
                 value: '80,9 bis 81,7 kg',
               },
+              { key: 'z', color: 'var(--good)', label: 'Zielgewicht', value: '76 kg' },
             ]}
           />
         </Piece>
@@ -2856,7 +2857,7 @@ export function DesignPage() {
             <Stat label="Ø kcal" value={fmt0(1984)} sub="Budget Ø 2.100" />
             <Stat label="Ø Protein" value="142" unit="g" sub="Ziel 150 g" />
             <Stat
-              label="Trend / Woche"
+              label="Pro Woche"
               value="−0,42"
               unit="kg"
               sub={['letzte 30 Tage', 'ohne Kreatin-Phase']}

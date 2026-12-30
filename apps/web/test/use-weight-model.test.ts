@@ -95,7 +95,14 @@ describe('useWeightModel with a long gap between weigh-ins', () => {
     await current(30);
     await old();
     const { days, models } = await load();
-    const chart = forecastChartModel({ models, days, from: '2016-11-18', today: TODAY, aheadDays: 14 })!;
+    const chart = forecastChartModel({
+      models,
+      days,
+      from: '2016-11-18',
+      today: TODAY,
+      aheadDays: 14,
+      trend: [],
+    })!;
     expect(chart.dates[0]).toBe(addDays(TODAY, -29));
     expect(chart.dates.at(-1)).toBe(TODAY);
     expect(chart.weights[0]!.i).toBe(0);

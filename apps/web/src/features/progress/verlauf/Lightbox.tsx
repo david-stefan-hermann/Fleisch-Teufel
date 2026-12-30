@@ -1,4 +1,4 @@
-import { weightOn, type ProgressPhoto } from '@ft/shared';
+import { trendOn, type ProgressPhoto } from '@ft/shared';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { IconClose, IconDelete, IconDownload, IconShare } from '@/components/icons';
 import { useMemo, useState } from 'react';
@@ -61,7 +61,7 @@ export function Lightbox({
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : undefined;
 
   const weighed = data.weights.find((w) => w.date === photo.date)?.kg;
-  const trend = weightOn(data.trend, photo.date);
+  const trend = trendOn(data.trend, photo.date);
 
   async function remove() {
     const id = photo.id;

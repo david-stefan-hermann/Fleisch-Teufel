@@ -57,14 +57,14 @@ describe('the running day in reports', () => {
 
   it('draws today grey and exports it as not complete until it is closed', () => {
     const rows = [row('2026-11-09'), row(today)];
-    const [, total, , , neutral] = buildChart(rows, 'kcal', true, true, today).data;
-    expect(total).toEqual([1200, null]);
-    expect(neutral).toEqual([null, 1200]);
+    const [, , , under, none] = buildChart(rows, 'kcal', { today }).data;
+    expect(under).toEqual([1200, null]);
+    expect(none).toEqual([null, 1200]);
     const lines = dailyCsv(rows, 'excel-de', today).trim().split(/\r?\n/);
     const col = lines[0]!.split(';').indexOf('Vollständig');
     expect(lines.slice(1).map((l) => l.split(';')[col])).toEqual(['ja', 'nein']);
     const closed = [row(today, { completed: true })];
-    expect(buildChart(closed, 'kcal', true, true, today).data[1]).toEqual([1200]);
+    expect(buildChart(closed, 'kcal', { today }).data[3]).toEqual([1200]);
     expect(dailyCsv(closed, 'excel-de', today).split(/\r?\n/)[1]!.split(';')[col]).toBe('ja');
   });
 });

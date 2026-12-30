@@ -47,7 +47,7 @@ the 8 px day bars, `variant="min"` a minimum to reach, no excess)
 switched by its 44 px row); an own SVG chart in `ChartFrame` with `ChartLegend` (`components/ChartLegend.tsx`:
 `inline` marks and labels; `table` entries side by side, the value behind the name, `title`; `rows` one row per
 entry with its value at the right end (the forecast's day); marks `point`, `dot`, `line`, `thickLine`, `dash`,
-`band`, `region`; `onToggle` makes an entry a button with `aria-pressed`, then every entry is 44 px high); never
+`band`, `region`, or none for a figure without a mark in the chart; `onToggle` makes an entry a button with `aria-pressed`, then every entry is 44 px high); never
 uPlot's own legend or a hand-built list of swatches
 
 An own SVG chart is drawn in screen pixels: its `viewBox` takes the measured width of the box around it
