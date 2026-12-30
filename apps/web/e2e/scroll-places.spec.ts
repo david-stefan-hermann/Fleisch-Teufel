@@ -78,6 +78,19 @@ async function seed(page: Page) {
         purgedAt: null,
       },
     },
+    {
+      table: 'customFoods' as const,
+      data: {
+        id: `gone-${i}`,
+        deleted: true,
+        name: `Gelöscht ${n(i)}`,
+        brand: null,
+        barcode: null,
+        unit: 'g',
+        nutrients: { ENERCC: 100 },
+        portions: [],
+      },
+    },
     { table: 'exerciseTypes' as const, data: { id: `sport-${i}`, name: `Sportart ${n(i)}`, met: 6 } },
     {
       table: 'shoppingLists' as const,
@@ -97,7 +110,7 @@ async function seed(page: Page) {
   ])
     .flat()
     .map(({ table, data }) => {
-      const full = { ...data, deleted: false, updatedAt };
+      const full = { deleted: false, ...data, updatedAt };
       SYNC_SCHEMAS[table].parse(full);
       return { table, data: full };
     });
@@ -109,6 +122,8 @@ async function seed(page: Page) {
     });
     if (!r.ok || ((await r.json()) as { rejected: unknown[] }).rejected.length) throw new Error('push');
   }, records);
+  // The forecast under the weight chart is open: it comes last and makes the page longer.
+  await page.evaluate(() => localStorage.setItem('ft.progress.forecasts', '1'));
   await openSeeded(page, '/meals', page.getByText('Gericht 30'));
 }
 
@@ -211,6 +226,7 @@ const PAGES = [
   '/shopping/list-0',
   '/more',
   '/settings/data',
+  '/settings/trash',
   '/settings/creatine',
 ];
 
@@ -254,7 +270,7 @@ test('each tab keeps its place, the open one goes to the top, a reload stays', a
   const tab = (name: string) =>
     page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name });
   await page.goto('/progress');
-  await expect(page.getByText('Trend / Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche')).toBeVisible();
   const progress = await scrollPage(page, 500);
   await tab('Berichte').tap();
   await expect(title(page)).toHaveText('Berichte');
@@ -278,7 +294,7 @@ test('each tab keeps its place, the open one goes to the top, a reload stays', a
   await tab('Fortschritt').tap();
   await expect.poll(() => position(page)).toBe(progress);
   await page.reload();
-  await expect(page.getByText('Trend / Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche')).toBeVisible();
   await expect.poll(() => position(page)).toBe(progress);
 });
 
@@ -351,7 +367,7 @@ test('the finger wins over the way back, and a swipe from the edge is no finger 
 test('a dialog leaves the page where it is', async ({ page }) => {
   await seed(page);
   await page.goto('/progress');
-  await expect(page.getByText('Trend / Woche')).toBeVisible();
+  await expect(page.getByText('Pro Woche')).toBeVisible();
   await page.waitForTimeout(500);
   const y = await scrollPage(page, 500);
   await page.getByRole('button', { name: 'Gewicht eintragen' }).first().tap();
