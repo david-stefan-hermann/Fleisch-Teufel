@@ -14,7 +14,6 @@ import { notify } from '@/lib/notify';
 import { notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
-import { CardActions } from '@/components/CardActions';
 import { NameDialog } from '@/components/NameDialog';
 import { HeadMenu } from '@/components/HeadMenu';
 import { NumberField } from '@/components/NumberField';
@@ -140,8 +139,6 @@ function MealEditorForm({
   const cooked = draft.cookedGrams ?? null;
   // Without an ingredient there is nothing per 100 g, also with a cooked weight (no food of 0 kcal).
   const per100 = hasItems ? mealPer100({ items: draft.items, cookedGrams: cooked }) : null;
-  const [foodOpen, setFoodOpen] = useState(false);
-
   async function saveAsFood(foodName: string) {
     const id = await saveMealAsFood(db, { name, items: draft.items, cookedGrams: cooked }, foodName);
     if (!id)
@@ -212,6 +209,23 @@ function MealEditorForm({
           label={`Aktionen für ${name}`}
           size="page"
           items={[
+            // The meal as an own food per 100 g, also for a new meal; waits for an ingredient.
+            {
+              kind: 'save',
+              label: 'Als Lebensmittel speichern',
+              disabled: saving || !per100,
+              dialog: (state) => (
+                <NameDialog
+                  {...state}
+                  title="Als Lebensmittel speichern"
+                  description={`Erscheint unter „Eigene Lebensmittel“, pro 100 g${cooked ? ' gekocht' : ''} mit der Portion „Ganzes Rezept“. Das Meal bleibt erhalten.`}
+                  confirmLabel="Lebensmittel speichern"
+                  defaultName={name}
+                  maxLength={200}
+                  onConfirm={saveAsFood}
+                />
+              ),
+            },
             !isNew && headPin && { kind: 'pin', pin: headPin },
             !isNew && {
               kind: 'destructive',
@@ -287,23 +301,7 @@ function MealEditorForm({
             </Footnote>
           )}
         </SectionBody>
-        {/* A meal as an own food per 100 g: a worded action of this card, waits for an ingredient. */}
-        <CardActions>
-          <Button variant="outline" disabled={saving || !per100} onClick={() => setFoodOpen(true)}>
-            Als Lebensmittel speichern
-          </Button>
-        </CardActions>
       </Section>
-      <NameDialog
-        open={foodOpen}
-        onOpenChange={setFoodOpen}
-        title="Als Lebensmittel speichern"
-        description={`Erscheint unter „Eigene Lebensmittel“, pro 100 g${cooked ? ' gekocht' : ''} mit der Portion „Ganzes Rezept“. Das Meal bleibt erhalten.`}
-        confirmLabel="Lebensmittel speichern"
-        defaultName={name}
-        maxLength={200}
-        onConfirm={saveAsFood}
-      />
       <DiscardDialog {...dialog} name={name} canSave={canSave} />
     </Page>
   );
