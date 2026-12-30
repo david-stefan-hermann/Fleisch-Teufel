@@ -10,8 +10,7 @@ import { forgetDeletion, isDeletion, keepDeletion, readKeptDeletions, undoDeleti
 import { runUndo } from '@/db/undo';
 import { errorMessage } from '@/lib/api';
 import { fmt0, fmtPhotos, fmtShoppingEntries, shorten } from '@/lib/format';
-import { offerShake } from '@/lib/shakeOffer';
-import { UndoHistory, type UndoEntry } from '@/lib/undoHistory';
+import { UndoHistory, type UndoEntry, type UndoRecord } from '@/lib/undoHistory';
 import { showProblem } from './problem';
 
 /**
@@ -58,7 +57,7 @@ export function historyOf(db: UserDb): UndoHistory {
             scope,
             kept
               .filter((k) => k.scope === scope)
-              .map((k) => ({ label: k.label, undo: () => undoDeletion(db, k) })),
+              .map((k) => ({ label: k.label, undo: () => undoDeletion(db, k), records: k.records })),
           );
       },
       () => {
@@ -67,6 +66,22 @@ export function historyOf(db: UserDb): UndoHistory {
     ),
   );
   return history;
+}
+
+const recordsOf = (undo: readonly UndoStep[]): UndoRecord[] =>
+  undo.flatMap((s) =>
+    // The shopping writes make no `change`.
+    s.kind === 'change' ? [] : (s.kind === 'patch' ? [s.id] : s.ids).map((id) => ({ table: s.table, id })),
+  );
+
+/** The row of the page (an entry, a group, a list) the first of these records that is there belongs to. */
+export async function rowOf(db: UserDb, records: readonly UndoRecord[]): Promise<string | null> {
+  for (const { table, id } of records) {
+    const record = await db.syncTable(table).get(id);
+    if (!record || record.deleted) continue;
+    return 'itemId' in record ? String(record.itemId) : id;
+  }
+  return null;
 }
 
 /** Keeps what a write did for "Rückgängig" on its page (a list's id, `ALL_LISTS`); nothing when it changed nothing. */
@@ -78,8 +93,9 @@ export function remember(
 ): UndoEntry | null {
   if (!undo?.length) return null;
   const history = historyOf(db);
+  const records = recordsOf(undo);
   if (!isDeletion(undo)) {
-    const entry: UndoEntry = { label, undo: () => runUndo(db, undo) };
+    const entry: UndoEntry = { label, undo: () => runUndo(db, undo), records };
     history.add(scope, entry);
     return entry;
   }
@@ -96,6 +112,7 @@ export function remember(
       await runUndo(db, undo);
       await forgetDeletion(db, key);
     },
+    records,
   };
   history.add(scope, entry);
   return entry;
@@ -115,7 +132,6 @@ export async function removeEntries(
   listId: string,
   entries: readonly ShoppingEntry[],
 ): Promise<void> {
-  offerShake();
   const undo = await attempt(listId, () =>
     deleteShoppingEntries(
       db,
@@ -145,7 +161,6 @@ export async function tickEntries(
 
 /** Deletes photos of entries (ids of `shoppingPhotos`). */
 export async function removePhotos(db: UserDb, listId: string, ids: readonly string[]): Promise<void> {
-  offerShake();
   const undo = await attempt(listId, () => deleteShoppingPhotos(db, ids));
   remember(db, listId, `${ids.length === 1 ? 'Foto' : fmtPhotos(ids.length)} gelöscht`, undo);
 }

@@ -50,14 +50,15 @@ keyboard, else above the home indicator
 
 ### Taking back without a toast (a page where toasts are in the way)
 
-`ShakeUndo` (`components/ShakeUndo.tsx`, `last`, `onUndo`): shaking the phone asks "Rückgängig machen?" and names what
-goes back. Always together with the item `undo` of the page's `HeadMenu`, for phones without motion or permission. What was
-done stands in an `UndoHistory` (`lib/undoHistory.ts`, a scope per list). `offerShake()` (`lib/shakeOffer.ts`) in the tap
-of a deletion asks for the permission iOS wants. The shake itself, for anything else: `useShake` (`lib/shake.ts`, how
-long iOS keeps the permission stands there). A failure on such a page is a `Callout tone="error" onClose` in the footer.
-At work: the shopping lists, so far only there
+`UndoButton` (`components/UndoButton.tsx`, `last`, `onUndo`) in `Page actions`, left of the `HeadMenu`: a tap takes back what
+was done last, at once, the next tap the step before. Its name says what goes back („Rückgängig: „Milch“ gelöscht“). It
+always stands there, grey while there is nothing to take back, so nothing in the head moves; grey it is `aria-disabled`, so
+a tap on it never closes the keyboard. While the page selects, the ⋯ and the X stand in the place of arrow and ⋯. What was
+done stands in an `UndoHistory` (`lib/undoHistory.ts`, a scope per list); the page brings what came back into sight. A
+failure on such a page is a `Callout tone="error" onClose` in the footer. At work: the shopping lists, so far only there
 
-**Never:** taking back by a shake without asking, a shake as the only way
+**Never:** a question before it, the same once more in the ⋯, shaking the phone (iOS asks for the permission after every start
+of the app), an arrow that comes and goes
 
 ### A record this device lacks
 

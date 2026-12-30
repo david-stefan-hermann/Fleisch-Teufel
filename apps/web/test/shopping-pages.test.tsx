@@ -18,6 +18,7 @@ import {
 } from '@/db/shopping';
 import { ShoppingListPage } from '@/features/shopping/ShoppingListPage';
 import { ShoppingListsPage } from '@/features/shopping/ShoppingListsPage';
+import { setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { Awake } from '@/lib/wakeLock';
 import { showProblem } from '@/features/shopping/problem';
 import { closeMenu, openMenu, pickItem } from './headMenu';
@@ -611,59 +612,84 @@ describe('lists', () => {
 });
 
 describe('taking back', () => {
-  /** Hard and to and fro, as `lib/shake.ts` wants it. */
-  const shake = () =>
-    act(() => {
-      for (let i = 0; i < 4; i++) {
-        const e = new Event('devicemotion');
-        const acceleration = { x: i % 2 ? 25 : -25, y: 0, z: 0 };
-        window.dispatchEvent(Object.assign(e, { acceleration, accelerationIncludingGravity: null }));
-      }
-    });
-  beforeEach(() => {
-    vi.stubGlobal('isSecureContext', true);
-    vi.stubGlobal('DeviceMotionEvent', class extends Event {});
-  });
-  afterEach(() => vi.unstubAllGlobals());
+  const arrow = () => within(screen.getByRole('banner')).getByRole('button', { name: /^Rückgängig/ });
+  const named = (name: string) => waitFor(() => expect(arrow().getAttribute('aria-label')).toBe(name));
 
-  it('a shake asks first and names what goes; "Abbrechen" leaves it, one after the other goes back', async () => {
+  it('the arrow in the head takes back at once, one after the other, names what goes and is grey at the end', async () => {
     await open();
+    expect(arrow().getAttribute('aria-label')).toBe('Rückgängig');
+    expect(arrow().getAttribute('aria-disabled')).toBe('true');
     await swipeAway('Milch');
     await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
     fireEvent.click(circle('Brot'));
-    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
-    await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('true'));
-    shake();
-    let dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
-    expect(dialog.textContent).toContain('„Brot“ abgehakt');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(circle('Brot').getAttribute('aria-checked')).toBe('true');
-    await pickItem('Aktionen für die Liste', 'Rückgängig');
+    await named('Rückgängig: „Brot“ abgehakt');
+    expect(arrow().getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(arrow());
     await waitFor(() => expect(circle('Brot').getAttribute('aria-checked')).toBe('false'));
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    // The detector rests after a shake.
-    await new Promise((r) => setTimeout(r, 1600));
-    shake();
-    dialog = await screen.findByRole('dialog', { name: 'Rückgängig machen?' });
-    expect(dialog.textContent).toContain('„Milch“ gelöscht');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Rückgängig' }));
+    await named('Rückgängig: „Milch“ gelöscht');
+    fireEvent.click(arrow());
+    await expectShown(ALL);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await named('Rückgängig');
+    expect(arrow().getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(arrow());
     await expectShown(ALL);
   });
 
-  it('while typing the shake is the system’s own; without anything to take back it does nothing', async () => {
+  it('a second tap while the first is still being taken back takes nothing more', async () => {
     await open();
-    shake();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await swipeAway('Milch');
+    await named('Rückgängig: „Milch“ gelöscht');
+    await swipeAway('Eier');
+    await named('Rückgängig: „Eier“ gelöscht');
+    fireEvent.click(arrow());
+    fireEvent.click(arrow());
+    await expectShown({ 'Ohne Gruppe': ['Brot', 'Eier'] });
+    await named('Rückgängig: „Milch“ gelöscht');
+  });
+
+  it('the ⋯ does not hold it a second time, a selection has no arrow', async () => {
+    await open();
+    await swipeAway('Milch');
+    await named('Rückgängig: „Milch“ gelöscht');
     const menu = await openMenu(screen.getByRole('banner'), 'Aktionen für die Liste');
-    const item = within(menu).getByRole('menuitem', { name: 'Rückgängig' });
-    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(within(menu).queryByText('Rückgängig')).toBeNull();
     await closeMenu();
-    fireEvent.click(circle('Brot'));
-    await waitFor(() => expect(lastUndo(db, listId)).toBe('„Brot“ abgehakt'));
-    act(() => field().focus());
-    await new Promise((r) => setTimeout(r, 1600));
-    shake();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await pickItem('Aktionen für die Liste', 'Auswählen');
+    expect(screen.queryByRole('button', { name: /^Rückgängig/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl beenden' }));
+    await named('Rückgängig: „Milch“ gelöscht');
+  });
+
+  it('what is typed stays, and what comes back opens its closed group and a closed "Erledigt"', async () => {
+    await group('Obst', ['Milch', 'Eier']);
+    await setShoppingDone(db, [await idOf('Eier')], true);
+    await hideDoneShoppingEntries(db, listId);
+    await open();
+    type('Sal');
+    await swipeAway('Eier');
+    await named('Rückgängig: „Eier“ gelöscht');
+    await swipeAway('Milch');
+    await named('Rückgängig: „Milch“ gelöscht');
+    setGroupExpanded((await db.shoppingItems.get(await idOf('Milch')))!.groupId!, true, SHOPPING_CLOSED);
+    setGroupExpanded(`done:${listId}`, true, SHOPPING_CLOSED);
+    fireEvent.click(arrow());
+    await expectShown({ 'Ohne Gruppe': ['Brot'], Obst: ['Milch'] });
+    await named('Rückgängig: „Eier“ gelöscht');
+    fireEvent.click(arrow());
+    await expectShown({ 'Ohne Gruppe': ['Brot'], Obst: ['Milch'], Erledigt: ['Eier'] });
+    expect(field().value).toBe('Sal');
+  });
+
+  it('a deleted list comes back by the arrow of the overview', async () => {
+    render(<ShoppingListsPage />);
+    await screen.findByText('Samstag');
+    expect(arrow().getAttribute('aria-disabled')).toBe('true');
+    await swipeAway('Samstag');
+    expect(await screen.findByText('Noch keine Einkaufslisten')).toBeTruthy();
+    await named('Rückgängig: „Samstag“ gelöscht');
+    fireEvent.click(arrow());
+    expect(await screen.findByText('Samstag')).toBeTruthy();
+    await named('Rückgängig');
   });
 });

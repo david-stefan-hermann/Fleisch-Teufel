@@ -117,19 +117,19 @@ closes it and nothing else (the click of that tap does not reach the row below, 
 
 ### Two or more actions in a head (page head, card head)
 
-`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: undo, add, yesterday,
-paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
+`HeadMenu` (`components/HeadMenu.tsx`): one ⋯ with the items in one kind order (`HEAD_MENU_ORDER`: add, yesterday, paste, restore, refresh, edit, copy, save, pin, ai, arrange, view, then a separator and the red destructive item last), one icon
 per kind, pin as an item ("Anpinnen" / "Lösen" from a `SwipePin`), an item with `dialog` opens it (`NameDialog`,
 `ReanalyzeDialog`, `ConfirmDialog`), an item with `link` is a real link to a page (preloaded on intent; the add
 items of the diary heads), `{ kind: 'save', save: SaveRule }` becomes the save items of the one save rule
 (`saveItems`, row "Saving for reuse"), `note` one word under the label that says why an item waits
-("Offline"), `undo` "Rückgängig" on a page without toasts (`note`: what it takes back; [`ShakeUndo`](messages-and-loading.md)), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
+("Offline"), `ai` lets Claude work on the content, `arrange` groups or moves what is chosen, `group` puts a labelled part after the plain items behind a separator (the
 clipboard: overline, title, subtitle, its items), so a red item stays last; one `useSubmitting` inside, items
 disabled while one runs; "Einfügen" is passed only while the clipboard holds what fits. Confirmations and undo
 toasts stay with the callers. `working`: an item runs for a while and the page goes on (sorting with the AI): the ⋯ is
 the `Spinner`, the menu still opens and the item says it runs (`disabled`, `note`). `size` "card" (20 px glyph) or "page" (24 px). A head holds one action: a single
 action stays an icon, from two on they go into `HeadMenu`; status signs and values (`SyncIndicator`,
-`BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) carry `data-head-indicator` and stand visible left
+`BolusSyringeButton`, `HeaderMealPicker`, the steps footprints) and the arrow that takes back
+([`UndoButton`](messages-and-loading.md)) carry `data-head-indicator` and stand visible left
 of it (lint `design/one-head-action`, `headActionViolations`)
 
 ### The X that ends a selection

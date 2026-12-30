@@ -219,7 +219,7 @@ the area file named above each group.
 - A note inside a page (info, warning, failure): `Callout`
 - A banner above every page (session expired, update, install): `Banner`, `BannerPlace`
 - A toast: `notify`, `notifyCopied`, `Toaster`
-- Taking back on a page without toasts, by shaking the phone: `ShakeUndo` with the `HeadMenu` item `undo`
+- Taking back on a page without toasts: `UndoButton`, the arrow in the page head
 - A record this device lacks: `NotFoundPage`, `ErrorPage`
 - A grey line about the data (source, model and cost, per 100 g, online state, when a day was closed): `Footnote`
 - An analysis running over a photo (meal, label); without a photo under it (a typed description):
@@ -259,7 +259,7 @@ the area file named above each group.
   (`ConfirmDialog destructive`, deleting the account), `destructive-outline`, `ghost-destructive`, `on-photo`, `on-photo-destructive`; sizes `default`, `sm`,
   `lg`, `icon`, `icon-sm`, `icon-lg`, `icon-xl` (48 px, the arrows of the big photo view), `field`. `Badge` without a variant is `secondary`. There is no Button `link`,
   `xs` or `icon-xs`.
-- **Deleting**: what can be undone is deleted at once with an undo toast (or `ShakeUndo`), never asked about. `ConfirmDialog` only when
+- **Deleting**: what can be undone is deleted at once with an undo toast (or the `UndoButton`), never asked about. `ConfirmDialog` only when
   there is no way back (final deletion, access tokens, the account). A swipe needs a visible second way: the opened
   record has the red delete item in its head's ⋯ (`HeadMenu`; a lone trash where it is the head's one action); a row without a page of its own keeps a visible trash icon (with undo;
   models: `IngredientCard`, the portions of the custom food editor, `PosesPage` and `MealNamesPage` with the trash next
@@ -282,7 +282,7 @@ the area file named above each group.
   training or a logged package ("Aktivität", never "Übung"/"Teil"); a footer that adds there reads exactly
   "Hinzufügen" (no count, no noun); the one named exception is "Mahlzeit hinzufügen" under the diary's meals. A dialog that keeps something for reuse says "<Ding> speichern" ("Meal speichern", "Training speichern",
   "Portion speichern", "Lebensmittel speichern"); a form of a page or a settings dialog says "Speichern".
-- **Toasts**: everything that can be taken back is `notify.undo` (on the shopping pages `ShakeUndo` instead: no toasts there) (neutral, "Rückgängig", 10 s), never a success toast
+- **Toasts**: everything that can be taken back is `notify.undo` (on the shopping pages the `UndoButton` instead: no toasts there) (neutral, "Rückgängig", 10 s), never a success toast
   with an action; success without undo green; a mistake in a field is shown under the field, not in a toast. The name
   of the record the toast is about stands in „…“ („„Frühstück“ gelöscht“, „„Apfel“ in neue Mahlzeit „Abendessen“
   verschoben“); a target is named without „…“ („„Apfel“ zu Mittagessen verschoben“, „… in Mittagessen
@@ -305,7 +305,7 @@ the area file named above each group.
 - **Devil drawings**: all 59 drawings are in `assets/teufel/`; they appear only on `/more` and in the pattern (no
   drawings in empty states; the pattern stands still behind the scrolling content, `docs/features/appearance.md`); show them only through `TeufelIcon` (never edited, never optimised; `docs/logo/README.md`).
 - **Icons without a word**: plus, trash, search, close (X) and back are understood everywhere. Released besides them,
-  each only in its place: ⋯ actions (card and page heads, `HeadMenu`: from two actions on, and always on a record page), share (photo page, big photo view; in the diary head an item of its ⋯),
+  each only in its place: ⋯ actions (card and page heads, `HeadMenu`: from two actions on, and always on a record page), share (photo page, big photo view; in the diary head an item of its ⋯), the arrow back (`UndoButton`, page head of the shopping pages),
   paste beside "Mahlzeit hinzufügen", syringe bolus (head of a diary meal), cloud sync (diary head), footprints steps
   (training card head, iPhone), barcode (next to the barcode field of
   an own food), library (camera bar), play (time lapse picture, a recording in the assistant's history), torch (scanner). Edit ("Bearbeiten"), pin, paste on the

@@ -7,8 +7,6 @@ import { animationsDone } from './tapTargets';
 export async function register(page: Page): Promise<string> {
   await page.context().addInitScript(() => {
     localStorage.setItem('ft.installHintDismissed', '1');
-    // Not asked for shaking at the first deletion (`shopping.spec.ts` has a test for it).
-    if (!localStorage.getItem('e2e.askForShake')) localStorage.setItem('ft.shake', 'off');
   });
   return createAccount(page, 'shopping');
 }
@@ -32,43 +30,21 @@ export const toasts = (page: Page) => page.locator('[data-sonner-toast]');
 /** The note over the field that says what went wrong. */
 export const problem = (page: Page) => page.locator('[data-page-footer]').getByRole('alert');
 
-const pageMenu = (page: Page) =>
-  page.getByRole('button', { name: /^Aktionen für (die Liste|Einkaufslisten)$/ });
+/** The arrow in the head of the page: a tap takes back what was done last, which its name says. */
+export const undoArrow = (page: Page) =>
+  page.locator('[data-page-head]').getByRole('button', { name: /^Rückgängig/ });
 
-/** Opens the ⋯ of the page and waits until "Rückgängig" there names this; nothing said so in a toast. */
-async function undoItem(page: Page, label: string) {
-  const item = page.getByRole('menuitem', { name: /^Rückgängig/ });
-  await expect(async () => {
-    if (!(await item.isVisible())) await pageMenu(page).tap({ timeout: 2000 });
-    await expect(item).toHaveText(`Rückgängig${label}`, { timeout: 1000 });
-  }).toPass();
-  await expect(toasts(page)).toHaveCount(0);
-  return item;
-}
-
-/** What was done last on this page, by its name. */
+/** What was done last on this page, by its name; nothing said so in a toast. */
 export async function expectDone(page: Page, label: string) {
-  await undoItem(page, label);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(undoArrow(page)).toHaveAccessibleName(`Rückgängig: ${label}`);
+  await expect(toasts(page)).toHaveCount(0);
 }
 
-/** Takes back what was done last, which has this name, through the ⋯. */
+/** Takes back what was done last, which has this name. */
 export async function takeBack(page: Page, label: string) {
-  await (await undoItem(page, label)).tap();
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expectDone(page, label);
+  await undoArrow(page).tap();
 }
-
-/** Shakes the phone: what an iPhone reports, 60 times a second, without a prompt for the permission. */
-export const shake = (page: Page) =>
-  page.evaluate(async () => {
-    for (let i = 0; i < 30; i++) {
-      const acceleration = { x: 28 * Math.sin(i * 0.9), y: 6 * Math.cos(i), z: 2 };
-      const motion = { acceleration, accelerationIncludingGravity: null };
-      window.dispatchEvent(Object.assign(new Event('devicemotion'), motion));
-      await new Promise((r) => setTimeout(r, 16));
-    }
-  });
 
 /** Entries and group heads (as `[Name]`) from top to bottom. */
 export const orderOf = (page: Page) =>

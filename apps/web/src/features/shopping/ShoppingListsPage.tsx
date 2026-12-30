@@ -1,7 +1,7 @@
 import { shoppingListName, type ShoppingList } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
 import { EditButton } from '@/components/EditButton';
 import { EntryComposer, type EntryComposerHandle } from '@/components/EntryComposer';
@@ -12,6 +12,7 @@ import { EmptyState, Page } from '@/components/Page';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
 import { SortableList } from '@/components/Sortable';
+import { UndoButton } from '@/components/UndoButton';
 import { Button } from '@/components/ui/button';
 import {
   deleteShoppingLists,
@@ -25,7 +26,6 @@ import { useSelection } from '@/hooks/useSelection';
 import { useSelectionBack } from '@/hooks/useSelectionBack';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtShoppingCounts } from '@/lib/format';
-import { offerShake } from '@/lib/shakeOffer';
 import { ALL_LISTS, attempt, remember } from './actions';
 import { ProblemNote } from './ProblemNote';
 import { changeProps, useShoppingChange } from './useEntryField';
@@ -44,10 +44,15 @@ export function ShoppingListsPage() {
   const lists = useLiveQuery(() => readShoppingLists(db), [db]);
   const composer = useRef<EntryComposerHandle>(null);
   const field = useShoppingChange(composer, ALL_LISTS);
-  const taking = useShoppingUndo(ALL_LISTS);
+  /** The list taken back last. */
+  const [returned, setReturned] = useState<string | null>(null);
+  const taking = useShoppingUndo(ALL_LISTS, setReturned);
   // Deleted on another device meanwhile: there is nothing to name any more.
   const change = lists?.some((l) => l.id === field.change?.id) ? field.change : null;
-  useKeepVisible({ editing: change?.id ?? null, added: null });
+  useKeepVisible({
+    editing: change?.id ?? null,
+    added: lists?.some((l) => l.id === returned) ? returned : null,
+  });
   const counts = useLiveQuery(() => readShoppingCounts(db), [db]);
   const selected = lists?.filter((l) => chosen.has(l.id)) ?? [];
   const back = useSelectionBack(selected.length > 0, end);
@@ -56,7 +61,6 @@ export function ShoppingListsPage() {
   if (!lists || !counts) return null;
 
   async function remove(gone: readonly ShoppingList[]) {
-    offerShake();
     field.forget(gone.map((l) => l.id));
     const undo = await attempt(ALL_LISTS, () =>
       deleteShoppingLists(
@@ -107,15 +111,17 @@ export function ShoppingListsPage() {
             <SelectionClose onClose={end} />
           </>
         ) : (
-          <HeadMenu
-            label="Aktionen für Einkaufslisten"
-            size="page"
-            items={[
-              taking.item,
-              lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
-              { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
-            ]}
-          />
+          <>
+            <UndoButton {...taking} />
+            <HeadMenu
+              label="Aktionen für Einkaufslisten"
+              size="page"
+              items={[
+                lists.length > 0 && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect: select },
+                { kind: 'view', label: 'Zugänge', icon: IconAccess, link: { to: '/shopping/access' } },
+              ]}
+            />
+          </>
         )
       }
       footer={
@@ -201,7 +207,6 @@ export function ShoppingListsPage() {
           </ItemList>
         )}
       </SortableList>
-      {taking.shake}
     </Page>
   );
 }

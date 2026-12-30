@@ -138,7 +138,7 @@ Gemüse", "Milch habe ich gekauft" (a tick), "Was steht noch auf der Liste?".
   An explicit wish ("noch eine Milch dazu") passes `again: true` and adds it. Beyond `MAX_CONTEXT_SHOPPING.entries` open entries
   the server cannot see a twin.
 - Nothing is deleted or changed by voice.
-- Undo: the toast and the history as always, and "Rückgängig" or shaking on the page of the list (`rememberShopping`).
+- Undo: the toast and the history as always, and the arrow in the head of the list (`rememberShopping`).
   There only what is on the list goes back, not what the same utterance wrote into the diary. A list made for the
   entries stays, as on its page.
 - The tools and rules are part of the cached prefix, the same for everyone: about 650 tokens (Haiku 5.5: 0.000007 $ per

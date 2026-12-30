@@ -20,6 +20,7 @@ import { NotFoundPage } from '@/components/NotFoundPage';
 import { EmptyState, Page } from '@/components/Page';
 import { SelectionActions } from '@/components/SelectionActions';
 import { SelectionClose } from '@/components/SelectionClose';
+import { UndoButton } from '@/components/UndoButton';
 import {
   createShoppingGroup,
   deleteDoneShoppingEntries,
@@ -39,7 +40,6 @@ import { setGroupExpanded, SHOPPING_CLOSED } from '@/lib/expandedGroups';
 import { fmtShoppingEntries } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
 import { formatInto } from '@/lib/into';
-import { offerShake } from '@/lib/shakeOffer';
 import {
   ALL_LISTS,
   attempt,
@@ -82,7 +82,8 @@ export function ShoppingListPage() {
  * The open list: its name in the head (a tap renames), the entries (`ShoppingEntries`) and the one field at its foot
  * (`useEntryField`), which writes new entries, changes an entry, the name of a group or of the list and names a new
  * group. While selecting the field gives way to "Löschen" and "Abhaken", the ⋯ beside the X holds the other actions;
- * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`).
+ * photos are chosen the same way, never together with entries. Back ends a selection first (`useSelectionBack`). The arrow
+ * beside the ⋯ takes back what was done last (`UndoButton`); a selection has the ⋯ and the X in its place.
  */
 function ListView({
   listId,
@@ -109,7 +110,6 @@ function ListView({
   const files = useRef<HTMLInputElement>(null);
   const { unfolded, toggle: unfold, unfoldAll } = useUnfolded(picking);
   const ai = useAiStatus();
-  const taking = useShoppingUndo(listId);
   const [sorting, setSorting] = useState(false);
   const [moving, setMoving] = useState(false);
   const entries = allEntries(view);
@@ -126,15 +126,16 @@ function ListView({
   const composer = useRef<EntryComposerHandle>(null);
   const field = useEntryField({ composer, listId, start: waitingText, view });
   const { change, open, cancel, finish, setAdded } = field;
+  const taking = useShoppingUndo(listId, field.show);
   const suggest = useSuggestions(view, field.draft, waitingText.known);
   const naming = change?.kind === 'newGroup';
   const editing = change?.id ?? null;
-  const addedIsPlaced = placed.some((e) => e.item.id === field.added);
+  const addedIsEntry = entries.some((e) => e.item.id === field.added);
   const addedIsGroup = view.groups.some((g) => g.group.id === field.added);
   // The title is an entry of the page as well, but it never moves the list.
   useKeepVisible({
     editing: change?.kind === 'list' ? null : editing,
-    added: addedIsPlaced || addedIsGroup ? field.added : null,
+    added: addedIsEntry || addedIsGroup ? field.added : null,
   });
 
   /** Ends the selection, also while its new group waits for a name (the keyboard goes with the field). */
@@ -165,7 +166,6 @@ function ListView({
   }
 
   async function removeDone() {
-    offerShake();
     field.forget(ticked.map((e) => e.item.id));
     const undo = await attempt(listId, () => deleteDoneShoppingEntries(db, listId));
     remember(db, listId, `${fmtShoppingEntries(ticked.map((e) => e.item.text))} gelöscht`, undo);
@@ -177,7 +177,6 @@ function ListView({
   }
 
   async function removeList() {
-    offerShake();
     cancel();
     const undo = await attempt(listId, () => deleteShoppingLists(db, [listId]));
     if (!undo) return;
@@ -268,49 +267,51 @@ function ListView({
             <SelectionClose onClose={endPicking} />
           </>
         ) : (
-          <HeadMenu
-            label="Aktionen für die Liste"
-            size="page"
-            working={sorting}
-            items={[
-              taking.item,
-              aiItem(null),
-              entries.length > 0 && {
-                kind: 'view',
-                label: 'Auswählen',
-                icon: IconSelect,
-                onSelect: () => {
-                  void finish();
-                  start();
+          <>
+            <UndoButton {...taking} />
+            <HeadMenu
+              label="Aktionen für die Liste"
+              size="page"
+              working={sorting}
+              items={[
+                aiItem(null),
+                entries.length > 0 && {
+                  kind: 'view',
+                  label: 'Auswählen',
+                  icon: IconSelect,
+                  onSelect: () => {
+                    void finish();
+                    start();
+                  },
                 },
-              },
-              photoIds.length > 0 && {
-                kind: 'view',
-                label: 'Fotos auswählen',
-                icon: IconLibrary,
-                onSelect: () => {
-                  void finish();
-                  unfoldAll(withPhotos.map((e) => e.item.id));
-                  startPicking();
+                photoIds.length > 0 && {
+                  kind: 'view',
+                  label: 'Fotos auswählen',
+                  icon: IconLibrary,
+                  onSelect: () => {
+                    void finish();
+                    unfoldAll(withPhotos.map((e) => e.item.id));
+                    startPicking();
+                  },
                 },
-              },
-              {
-                kind: 'arrange',
-                label: 'Abgehakte ausblenden',
-                icon: IconHide,
-                disabled: tickedPlaced.length === 0,
-                onSelect: hideDone,
-              },
-              {
-                kind: 'destructive',
-                label: 'Alle abgehakten Einträge löschen',
-                disabled: ticked.length === 0,
-                onSelect: removeDone,
-              },
-              // A new list has nothing to delete yet.
-              list && { kind: 'destructive', label: 'Liste löschen', onSelect: removeList },
-            ]}
-          />
+                {
+                  kind: 'arrange',
+                  label: 'Abgehakte ausblenden',
+                  icon: IconHide,
+                  disabled: tickedPlaced.length === 0,
+                  onSelect: hideDone,
+                },
+                {
+                  kind: 'destructive',
+                  label: 'Alle abgehakten Einträge löschen',
+                  disabled: ticked.length === 0,
+                  onSelect: removeDone,
+                },
+                // A new list has nothing to delete yet.
+                list && { kind: 'destructive', label: 'Liste löschen', onSelect: removeList },
+              ]}
+            />
+          </>
         )
       }
       footer={
@@ -398,7 +399,7 @@ function ListView({
         view={view}
         editing={editing ?? field.twin}
         naming={naming}
-        made={addedIsPlaced || addedIsGroup ? field.added : null}
+        made={addedIsEntry || addedIsGroup ? field.added : null}
         onEdit={open}
         onForget={field.forget}
         onFinish={finish}
@@ -426,7 +427,6 @@ function ListView({
           void movePhotos(db, listId, pickedIds, entry);
         }}
       />
-      {taking.shake}
       <FileInput ref={library} accept="image/*" multiple onFiles={waiting.add} />
       <FileInput ref={camera} accept="image/*" capture="environment" onFiles={waiting.add} />
       <FileInput ref={files} accept={IMAGE_FILES} multiple onFiles={waiting.add} />
