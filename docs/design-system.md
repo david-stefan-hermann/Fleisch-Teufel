@@ -242,7 +242,8 @@ the area file named above each group.
 - **Primary action**: in `Page footer` (`Button size="lg"`), also "Neues …" on a list page without the tab bar
   (models: `MealsPage`, `TrainingsPage`, `CreatinePage`, `CustomFoodsPage`, `CustomSportsPage`). A plus in the header only on tab pages.
   Settings that act at once have no primary action. A setting of **one** value acts at once (day start, reminder
-  time, steps minimum) with `notify.success` where the effect is not visible; a form of several dependent values
+  time, steps minimum) with a toast where the effect is not visible (a change that can be taken back `notifyChanged`, else
+  `notify.success`); a form of several dependent values
   (profile, goals) keeps its footer "Speichern" and `DiscardDialog`.
 - **Busy buttons** keep their word and take `Button busy` (`useSubmitting().busy`): disabled, the `Spinner` in front,
   a leading icon gives way to it; an icon button (`size="icon…"`) shows the spinner in place of its icon;
@@ -290,7 +291,7 @@ the area file named above each group.
   say "Trainings von gestern eingetragen". Every save that writes over a stored value says „„<Name>“ geändert“ (a thing
   without a name: "Ziele geändert"; one value: "Gewicht von 82 auf 81 kg geändert") with "Rückgängig" through
   `notifyChanged` (`lib/notifyChanged.ts`); a newer change stays and says "… inzwischen neu geändert". The editors of saved meals,
-  saved trainings, own foods and own sports take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
+  saved trainings, own foods and own sports, and „„<Name>“ aktualisieren“ of the save rule, take `notifySaved` (same file): „„<Name>“ geändert“ with undo for a stored
   thing, „„<Name>“ gespeichert“ for a new one. The day's note, which saves itself, says only "Notiz geleert" (with undo).
 - **Messages end without a period**: toasts, the line under a field (error, hint, `FieldNote`), a `Footnote`, a
   `Callout` warn or error, camera and microphone errors, `errorMessage`, refusals. One sentence has none; two sentences keep the period

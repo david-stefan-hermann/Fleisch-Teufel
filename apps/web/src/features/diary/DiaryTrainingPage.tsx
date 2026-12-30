@@ -11,7 +11,7 @@ import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-ro
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useState } from 'react';
 import { notify } from '@/lib/notify';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
 import { useDb } from '@/app/session';
 import { ConflictBanner } from '@/components/ConflictBanner';
 import { DashedAddButton } from '@/components/tappable';
@@ -266,12 +266,14 @@ function DiaryTrainingForm({
   /** The save items: the draft becomes a saved training, the entries take it over; then the editor closes. */
   async function saveAsTrainingNow(name: string, mode: 'new' | 'update') {
     photoUndo.dismiss();
-    const templateId = await saveTrainingGroupAsTraining(db, draft, { mode, name });
-    if (templateId === null) {
+    const saved = await saveTrainingGroupAsTraining(db, draft, { mode, name });
+    if (!saved) {
       notify.error('Den Eintrag gibt es nicht mehr');
       return;
     }
-    notify.success(`„${name}“ gespeichert`);
+    // An update of a training deleted meanwhile made a new one: said like "Als neues Training speichern".
+    if (saved.templateId === templateId) notifySaved(db, name, saved.change);
+    else notify.success(`„${name}“ gespeichert`);
     leave();
     activities.dismiss();
     goBackOr(router.history, 1, back);

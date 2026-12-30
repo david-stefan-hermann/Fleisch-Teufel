@@ -140,7 +140,7 @@ meal, except through its save item.
   pin item (`groupPin`) pins the group's saved meal, or saves the group as a meal first (as the row's swipe). The
   save item is none while the group equals its live saved meal (`groupMatchesMeal`: the same parts in the same order, amounts in
   one proportion within 1 % or 0.5 g, so a half portion is still that meal; and no photo was added), `IconSaved` „„<Name>“ aktualisieren“
-  while it is attached to one and differs (it acts at once, except below, toast „„<Name>“ gespeichert“), followed by "Als neues
+  while it is attached to one and differs (it acts at once, except below, toast „„<Name>“ geändert“ with undo), followed by "Als neues
   Meal speichern" (asks the name), else `IconSaveForReuse` "Als Meal speichern" (asks the name; the one save rule
   `saveItems` of the package page, the AI review, the sport page and the card menus; no colour of its own).
 - Saving (`saveGroupAsMeal`): what the editor shows becomes a new meal or updates the meal the group was logged from
@@ -155,6 +155,9 @@ meal, except through its save item.
     removed from the group stays on the meal. The old photo stays with every entry that names it.
 - The entries take over the draft and
   are attached to the meal (`mealId`; their own name is dropped when equal), then the editor closes.
+- "Rückgängig" after an update (`notifySaved`) puts back the meal and the entries together, or neither when one of them
+  changed since. The update of a meal deleted meanwhile creates a new one and says „„<Name>“ gespeichert“ without undo, as
+  "Als neues Meal speichern". The package page does the same with its saved training.
 - Otherwise it edits amounts, total amount (`scaleItems`, shared with the meal editor), removes and adds
   (`into=group:<id>`, [`logging.md`](logging.md)). A name equal to the meal's stays `groupName: null`.
 - Removing an ingredient (the red trash of `IngredientCard`) works like the meal editor: `useRemoveWithUndo`, toast

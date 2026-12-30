@@ -16,7 +16,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { MessageError } from '@/lib/api';
 import { notify } from '@/lib/notify';
-import { notifyChanged } from '@/lib/notifyChanged';
+import { notifyChanged, notifySaved } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { useDb } from '@/app/session';
 import { DiscardDialog } from '@/components/DiscardDialog';
@@ -317,9 +317,11 @@ function SportForm({
                 maxLength: 80,
                 disabled: !minutes || busy,
                 onUpdate: async () => {
-                  if (!live || !(await updateTraining(db, live.id, { items: activityItems() })))
-                    throw new MessageError('Das Training gibt es nicht mehr');
-                  notify.success(`„${live.name}“ gespeichert`);
+                  const change = await changing(db, [db.exerciseTemplates], async () => {
+                    if (!live || !(await updateTraining(db, live.id, { items: activityItems() })))
+                      throw new MessageError('Das Training gibt es nicht mehr');
+                  });
+                  notifySaved(db, live!.name, change);
                 },
                 onSaveNew: async (name) => {
                   const training = { name, items: activityItems() };

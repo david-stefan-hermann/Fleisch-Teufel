@@ -215,7 +215,9 @@ describe('logged with a change', () => {
     expect(stats.get(trainingKey(training.id, training.typeKey))?.count).toBe(1);
     const group = draftFromTrainingEntries(list, 'Beintag kurz');
     expect(packageMatchesTraining(group, training)).toBe(false);
-    expect(await saveTrainingGroupAsTraining(db, group, { mode: 'update', name: '' })).toBe(training.id);
+    expect((await saveTrainingGroupAsTraining(db, group, { mode: 'update', name: '' }))?.templateId).toBe(
+      training.id,
+    );
     const now = (await db.exerciseTemplates.get(training.id))!;
     expect(now.name).toBe('Beintag');
     expect(trainingItemsOf(now).map((i) => i.typeKey)).toEqual(['strength']);

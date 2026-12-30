@@ -356,14 +356,15 @@ export interface GroupAsMeal {
  * meal (`groupMatchesMeal`: a half portion never halves the meal); and the photo added to the group
  * (`addedPhotoId`; without one the meal keeps its own, or takes the group's first). `new`, and `update` of a meal deleted meanwhile (a deletion is never
  * undone from a draft), creates a meal with the group's first photo. Days logged
- * before stay as they are. Returns the meal id, or null when the group is gone.
+ * before stay as they are. Returns the meal id (another than the group's when a meal was created) and what it wrote
+ * (`undoChange`), or null when the group is gone.
  */
 export async function saveGroupAsMeal(
   db: UserDb,
   draft: GroupDraft,
   asMeal: GroupAsMeal,
-): Promise<string | null> {
-  return (await writeGroup(db, draft, asMeal))?.mealId ?? null;
+): Promise<{ mealId: string; change: Change } | null> {
+  return writeGroup(db, draft, asMeal);
 }
 
 /** `saveGroupDraft` and `saveGroupAsMeal` in one transaction; returns the group's meal id ('' without) and what it wrote. */

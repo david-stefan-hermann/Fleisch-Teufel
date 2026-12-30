@@ -17,6 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { IconAdd, IconAi, IconCamera, IconEdit } from '@/components/icons';
 import { useState } from 'react';
 import { notify } from '@/lib/notify';
+import { notifySaved } from '@/lib/notifyChanged';
 import { notifyLogged } from '@/lib/notifyLogged';
 import { DashedAddButton, TextLink } from '@/components/tappable';
 import { useDb } from '@/app/session';
@@ -52,6 +53,7 @@ import {
   type AiItem,
   type RowGrams,
 } from '@/db/aiDraft';
+import { changing } from '@/db/change';
 import { itemsMatchSaved } from '@/db/groupDraft';
 import type { AiDraft, AiDraftRow, AiQueueItem } from '@/db/dexie';
 import { mealIdOf } from '@/db/diaryMeals';
@@ -241,14 +243,17 @@ export function ResultEditor({
    */
   async function saveAsMealNow(newName: string, mode: 'new' | 'update') {
     const items = resolved.map((r) => ({ food: r.food, grams: r.grams, portion: r.portion }));
-    let id = await liveSavedMealId();
-    if (id && mode === 'update') {
-      await patchRecord(db, 'meals', id, { items: aiMealItems(items) });
-      commit({ ...draft, savedMealId: id });
-    } else {
-      id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
-      commit({ ...draft, mealName: newName, savedMealId: id });
+    const saved = await liveSavedMealId();
+    if (saved && mode === 'update') {
+      const change = await changing(db, [db.meals], () =>
+        patchRecord(db, 'meals', saved, { items: aiMealItems(items) }),
+      );
+      commit({ ...draft, savedMealId: saved });
+      notifySaved(db, newName, change);
+      return;
     }
+    const id = await createAiMeal(db, newName, items, (await loadQueueImages(db, item))[0] ?? null);
+    commit({ ...draft, mealName: newName, savedMealId: id });
     notify.success(`„${newName}“ gespeichert`);
   }
 

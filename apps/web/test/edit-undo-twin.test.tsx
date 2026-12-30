@@ -18,8 +18,9 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserDb } from '@/db/dexie';
+import { UserDb, type AiQueueItem } from '@/db/dexie';
 import { prepareMealTarget } from '@/db/diaryMeals';
 import { addDraftPhotos } from '@/db/draftPhotos';
 import { logFoodEntry, logItems, logQuickEntry, logTrainings, saveTraining } from '@/db/entries';
@@ -50,6 +51,7 @@ import {
 import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import { DiaryGroupPage } from '@/features/diary/DiaryGroupPage';
 import { DiaryTrainingPage } from '@/features/diary/DiaryTrainingPage';
+import { ResultEditor } from '@/features/ai/ReviewStep';
 import { SportPage } from '@/features/exercise/SportPage';
 import { FoodLogPage } from '@/features/foods/FoodLogPage';
 import { QuickAddPage } from '@/features/foods/QuickAddPage';
@@ -60,11 +62,13 @@ import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
 import { MealPage } from '@/features/meals/MealPage';
 import { CreatinePage } from '@/features/more/CreatinePage';
+import { DayStartPage } from '@/features/more/DayStartPage';
 import { ProfilePage } from '@/features/more/ProfilePage';
 import { ExpenditureCard } from '@/features/progress/ExpenditureCard';
 import { StepsPage } from '@/features/steps/StepsPage';
 import { useGoals, useSettings } from '@/hooks/data';
 import { today } from '@/lib/day';
+import { headItem } from './headMenu';
 import { renameTo } from './rename';
 
 /**
@@ -125,6 +129,11 @@ function Expenditure() {
   ) : null;
 }
 
+function Review() {
+  const item = useLiveQuery(() => db.aiQueue.toCollection().first());
+  return item ? <ResultEditor item={item} busy={false} onClose={() => {}} /> : null;
+}
+
 function makeRouter() {
   const root = createRootRoute({ component: Outlet });
   const authed = createRoute({ getParentRoute: () => root, id: 'authed', component: Outlet });
@@ -154,6 +163,9 @@ function makeRouter() {
         page('/custom-foods', () => <p>Lebensmittel</p>),
         page('/custom-food/$id', CustomFoodPage),
         page('/custom-sports', CustomSportsPage),
+        page('/sport/$typeKey', SportPage),
+        page('/review', Review),
+        page('/settings/day-start', DayStartPage),
       ]),
     ]),
   });
@@ -188,7 +200,20 @@ const photo = (byte: number) => ({
 const target = (kcal: number) => ({ kcal, proteinG: 150, carbsG: 200, fatG: 60 });
 const STEPS_KCAL = stepsValues({ steps: 8000, distanceM: 6000, weightKg: 80 }).kcal;
 
-const ids = { entry: '', quick: '', training: '', group: '', groupEntry: '', package: '', packageEntry: '' };
+const ids = {
+  entry: '',
+  quick: '',
+  training: '',
+  group: '',
+  groupEntry: '',
+  package: '',
+  packageEntry: '',
+  // Logged from the things kept for reuse.
+  bowl: '',
+  bowlEntry: '',
+  gym: '',
+  gymEntry: '',
+};
 /** The things kept for reuse; `bowl` and `gym` are also logged on the day. */
 const kept = { meal: 'bowl', training: 'gym', food: 'quark', sport: 'sup' };
 beforeEach(async () => {
@@ -262,7 +287,10 @@ beforeEach(async () => {
     photoId: 'old-photo',
     cookedGrams: 110,
   });
-  await logItems(db, [food('Reis'), food('Linsen')], breakfast, { mealId: kept.meal });
+  [ids.bowlEntry] = (await logItems(db, [food('Reis'), food('Linsen')], breakfast, {
+    mealId: kept.meal,
+  })) as [string];
+  ids.bowl = (await db.foodEntries.get(ids.bowlEntry))!.groupId!;
   await saveTraining(
     db,
     {
@@ -275,10 +303,11 @@ beforeEach(async () => {
     },
     kept.training,
   );
-  await logTrainings(db, DAY, [
+  [ids.gymEntry] = (await logTrainings(db, DAY, [
     { ...training('strength', 'Krafttraining'), group: 'q', templateId: kept.training },
     { ...training('running', 'Laufen'), group: 'q', templateId: kept.training },
-  ]);
+  ])) as [string];
+  ids.gym = (await db.exerciseEntries.get(ids.gymEntry))!.groupId!;
   await saveRecord(db, 'customFoods', {
     id: kept.food,
     name: 'Magerquark',
@@ -315,6 +344,11 @@ const press = async (name: string | RegExp) => {
   await act(async () => fireEvent.click(button));
 };
 
+const pickHeadItem = async (name: string) => {
+  const item = await headItem(name);
+  await act(async () => fireEvent.click(item));
+};
+
 /** A weight without the note of an undone value (`historyUndone`), which nobody sees. */
 const seen = (r: object) => 'kg' in r && { history: earlierWeights(r as WeightEntry) };
 
@@ -326,6 +360,60 @@ async function content() {
       if (!r.deleted)
         all[`${table}:${r.id}`] = JSON.parse(stableStringify({ ...r, updatedAt: 0, ...seen(r) }));
   return all;
+}
+
+/** A finished analysis with one ingredient whose review was saved as this meal. */
+function reviewOf(savedMealId: string): AiQueueItem {
+  const nudeln = {
+    id: 'bls:N',
+    source: 'bls' as const,
+    sourceId: 'bls:N',
+    name: 'Nudeln gekocht',
+    nameEn: null,
+    brand: null,
+    group: null,
+    unit: 'g' as const,
+    nutrients: { ENERCC: 150 },
+    portions: [],
+  };
+  const row = { name: 'Nudeln', grams: 200, confidence: 'high' as const };
+  return {
+    createdAt: 1,
+    date: DAY,
+    meal: 0,
+    text: '',
+    status: 'done',
+    result: {
+      analysisId: 'a1',
+      dishName: 'Nudeln',
+      items: [
+        {
+          ...row,
+          preparation: null,
+          packaged: false,
+          searchTerms: [],
+          candidates: [{ food: nudeln, score: 1 }],
+        },
+      ],
+      notes: null,
+      model: 'claude-opus-5-5',
+      usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+    },
+    draft: {
+      meal: 0,
+      mealName: 'Nudeln',
+      savedMealId,
+      rows: [{ ...row, key: 'ai-0', candidates: [nudeln], foodId: nudeln.id }],
+    },
+  };
+}
+
+async function pickDayStart(hour: string) {
+  // jsdom has no scrolling; Radix scrolls the chosen option into view when the list opens.
+  Element.prototype.scrollIntoView ??= () => {};
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Der Tag beginnt um' }), { key: 'Enter' });
+  const option = await screen.findByRole('option', { name: hour });
+  await act(async () => fireEvent.keyDown(option, { key: 'Enter' }));
 }
 
 interface Twin {
@@ -542,6 +630,56 @@ const twins: Record<string, Twin> = {
     what: '„SUP“',
     newer: () => patchRecord(db, 'exerciseTypes', kept.sport, { met: 9 }),
   },
+  '/diary-group: its saved meal updated, with an ingredient out, one in, a photo': {
+    href: () => `/diary-group/${ids.bowl}?date=${DAY}`,
+    prepare: async () => {
+      const draft = draftFromEntries(await groupEntries(db, ids.bowl, DAY), 'Montagsbowl');
+      await writeGroupDraft(db, {
+        ...draft,
+        items: [
+          { ...draft.items[0]!, quantity: 90, grams: 90 },
+          { ...food('Feta'), entryId: null },
+        ],
+      });
+      await addDraftPhotos(db, groupDraftPhotosKey(ids.bowl), [photo(1) as unknown as Blob]);
+    },
+    save: async () => {
+      await pickHeadItem('„Montagsbowl“ aktualisieren');
+      await press('Aktualisieren');
+    },
+    message: '„Montagsbowl“ geändert',
+    what: '„Montagsbowl“',
+    newer: () => patchRecord(db, 'meals', kept.meal, { cookedGrams: 80 }),
+  },
+  '/diary-training: its saved training updated, with an activity out, another duration, a photo': {
+    href: () => `/diary-training/${ids.gym}?date=${DAY}`,
+    prepare: async () => {
+      const draft = draftFromTrainingEntries(await trainingGroupEntries(db, ids.gym, DAY));
+      await writeTrainingGroupDraft(db, { ...draft, items: [{ ...draft.items[0]!, minutes: 60 }] });
+      await addDraftPhotos(db, trainingGroupDraftPhotosKey(ids.gym), [photo(1) as unknown as Blob]);
+    },
+    save: () => pickHeadItem('„Beintag“ aktualisieren'),
+    message: '„Beintag“ geändert',
+    what: '„Beintag“',
+    newer: () => patchRecord(db, 'exerciseEntries', ids.gymEntry, { minutes: 70 }),
+  },
+  'the review of a photo: its saved meal updated': {
+    href: () => '/review',
+    prepare: async () => {
+      await db.aiQueue.add(reviewOf(kept.meal));
+    },
+    save: () => pickHeadItem('„Montagsbowl“ aktualisieren'),
+    message: '„Montagsbowl“ geändert',
+    what: '„Montagsbowl“',
+    newer: () => patchRecord(db, 'meals', kept.meal, { name: 'Freitagsbowl' }),
+  },
+  '/settings/day-start': {
+    href: () => '/settings/day-start',
+    save: () => pickDayStart('3 Uhr'),
+    message: 'Tagesbeginn von 5 auf 3 Uhr geändert',
+    what: 'Tagesbeginn',
+    newer: () => saveSettings(db, { dayStartHour: 2 }),
+  },
 };
 
 describe.each(Object.entries(twins))('%s', (_name, t) => {
@@ -722,5 +860,129 @@ describe('things kept for reuse', () => {
     await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Speichern' })));
     await waitFor(() => expect(toasts.success).toEqual(['„Kopie“ gespeichert', '„SUP“ gespeichert']));
     expect(toasts.undo).toEqual([]);
+  });
+});
+
+describe('„…“ aktualisieren', () => {
+  const MEAL = '/diary-group: its saved meal updated, with an ingredient out, one in, a photo';
+  const TRAINING =
+    '/diary-training: its saved training updated, with an activity out, another duration, a photo';
+  const REVIEW = 'the review of a photo: its saved meal updated';
+  const things = [
+    [MEAL, 'meals', kept.meal],
+    [TRAINING, 'exerciseTemplates', kept.training],
+    [REVIEW, 'meals', kept.meal],
+  ] as const;
+  async function updated(name: string) {
+    const t = twins[name]!;
+    await t.prepare?.();
+    await open(t.href());
+    await t.save();
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    return t;
+  }
+  async function refused(t: Twin) {
+    const now = await content();
+    toasts.undo[0]!.onUndo();
+    await waitFor(() => expect(toasts.notes).toEqual([`${t.what} inzwischen neu geändert`]));
+    expect(await content()).toEqual(now);
+  }
+
+  it.each(things)('%s: a deletion after it is not undone', async (name, table, id) => {
+    const t = await updated(name);
+    await deleteRecord(db, table, id);
+    await refused(t);
+    expect((await db.syncTable(table).get(id))!.deleted).toBe(true);
+  });
+
+  it.each([
+    [MEAL, () => patchRecord(db, 'foodEntries', ids.bowlEntry, { quantity: 70 })],
+    [TRAINING, () => patchRecord(db, 'exerciseTemplates', kept.training, { name: 'Freitag' })],
+  ])('%s: the saved thing and the logged one go back together or not at all', async (name, newer) => {
+    const t = await updated(name);
+    await newer();
+    await refused(t);
+  });
+
+  it.each(things.slice(0, 2))(
+    '%s: the picture before and the new one keep their bytes',
+    async (name, table, id) => {
+      await updated(name);
+      const pictureOf = async () => ((await db.syncTable(table).get(id)) as { photoId: string }).photoId;
+      const picked = await pictureOf();
+      expect(picked).not.toBe('old-photo');
+      toasts.undo[0]!.onUndo();
+      await waitFor(async () => expect(await pictureOf()).toBe('old-photo'));
+      for (const p of await db.photos.bulkGet(['old-photo', picked])) expect(p!.bytes).toBeTruthy();
+    },
+  );
+
+  it.each(things)(
+    '%s: one deleted meanwhile is saved anew, without "Rückgängig"',
+    async (name, table, id) => {
+      const t = twins[name]!;
+      await t.prepare?.();
+      await open(t.href());
+      const item = await headItem(/“ aktualisieren$/);
+      // The deletion is stored, the open menu has not heard of it yet.
+      await db.syncTable(table).update(id, { deleted: true });
+      await act(async () => fireEvent.click(item));
+      if (name === MEAL && toasts.success.length === 0) await press(/ktualisieren$/).catch(() => {});
+      await waitFor(() => expect(toasts.success).toEqual([`${t.what} gespeichert`]));
+      expect(toasts.undo).toEqual([]);
+      expect((await db.syncTable(table).get(id))!.deleted).toBe(true);
+    },
+  );
+
+  it('the page of a sport: the training saved there, updated, comes back while the page stays', async () => {
+    await open(`/sport/running?date=${DAY}`);
+    await type('Dauer', '30');
+    await pickHeadItem('Als Training speichern');
+    const dialog = within(await screen.findByRole('dialog'));
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Training speichern' })));
+    await screen.findByText(/^Gespeichert als/);
+    const before = await content();
+    await type('Dauer', '45');
+    const name = (await db.exerciseTemplates.toArray()).find((t) => t.id !== kept.training)!.name;
+    await pickHeadItem(`„${name}“ aktualisieren`);
+    await waitFor(() => expect(toasts.undo.map((u) => u.message)).toEqual([`„${name}“ geändert`]));
+    expect(await content()).not.toEqual(before);
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () => expect(await content()).toEqual(before));
+    // What the page holds stays, so the update is offered again.
+    expect(screen.getByLabelText<HTMLInputElement>('Dauer').value).toBe('45');
+    await headItem(`„${name}“ aktualisieren`);
+    expect(toasts.success).toEqual([]);
+  });
+});
+
+describe('the start of the day', () => {
+  it('two picks go back one after the other; no day, entry or weight moves', async () => {
+    const before = await content();
+    await open('/settings/day-start');
+    await pickDayStart('3 Uhr');
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    await pickDayStart('0 Uhr');
+    await waitFor(() => expect(toasts.undo).toHaveLength(2));
+    expect(toasts.undo[1]!.message).toBe('Tagesbeginn von 3 auf 0 Uhr geändert');
+    const other = (all: Record<string, unknown>) => ({ ...all, 'settings:profile': null });
+    expect(other(await content())).toEqual(other(before));
+    toasts.undo[0]!.onUndo();
+    await waitFor(() => expect(toasts.notes).toEqual(['Tagesbeginn inzwischen neu geändert']));
+    toasts.undo[1]!.onUndo();
+    await waitFor(async () => expect((await db.settings.get('profile'))!.dayStartHour).toBe(3));
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () => expect(await content()).toEqual(before));
+  });
+
+  it('other fields changed since stay', async () => {
+    await open('/settings/day-start');
+    await pickDayStart('3 Uhr');
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    await saveSettings(db, { heightCm: 190 });
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () =>
+      expect(await db.settings.get('profile')).toMatchObject({ dayStartHour: null, heightCm: 190 }),
+    );
   });
 });
