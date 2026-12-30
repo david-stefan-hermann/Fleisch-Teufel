@@ -177,6 +177,55 @@ describe('GoalsPage', () => {
     expect(button('Speichern').disabled).toBe(false);
   });
 
+  it.each(['Kalorien', 'Protein', 'Kohlenh.', 'Fett'])(
+    '%s: stays empty while it is typed anew and blocks saving meanwhile',
+    (name) => {
+      render(<GoalsPage />);
+      fill(name, '');
+      expect(field(name).value).toBe('');
+      expect(button('Speichern').disabled).toBe(true);
+      expect(document.body.textContent).not.toContain('NaN');
+      type(name, '1');
+      type(name, '12');
+      expect(field(name).value).toBe('12');
+      expect(button('Speichern').disabled).toBe(false);
+    },
+  );
+
+  it('an empty calorie or macro field leaves the figures that need it without a value', () => {
+    render(<GoalsPage />);
+    const line = () => screen.getByText(/^Makros ergeben/).textContent!.replace(/\s/g, ' ');
+    fill('Protein', '');
+    expect(line()).toBe('Makros ergeben – kcal · – % Protein, 45 % KH, 29 % Fett');
+    fill('Protein', '150');
+    fill('Kalorien', '');
+    expect(line()).toBe('Makros ergeben 2.230 kcal · – % Protein, – % KH, – % Fett');
+    expect(screen.queryByRole('button', { name: 'Kalorien anpassen' })).toBeNull();
+    expect(button('Makros übernehmen').disabled).toBe(true);
+    // The template and the nutrient targets go on from the stored calories.
+    expect(field('Ballaststoffe (mind.)').placeholder).toBe('30');
+  });
+
+  it('names the weekday with an empty field while another one is shown', () => {
+    render(<GoalsPage />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Unterschiedliche Ziele je Wochentag' }));
+    fill('Kalorien', '');
+    expect(screen.queryByText(/^Montag: /)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^Dienstag/ }));
+    expect(screen.getByText('Montag: Kalorien fehlt')).toBeTruthy();
+    expect(button('Speichern').disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /^Montag/ }));
+    expect(field('Kalorien').value).toBe('');
+  });
+
+  it('the dialog on leaving cannot save an empty value', () => {
+    const { rerender } = render(<GoalsPage />);
+    fill('Fett', '');
+    blocked = true;
+    rerender(<GoalsPage />);
+    expect(button('Speichern').disabled).toBe(true);
+  });
+
   it('the dialog on leaving cannot save a refused value', () => {
     const { rerender } = render(<GoalsPage />);
     fill('Kalorien', '99999');

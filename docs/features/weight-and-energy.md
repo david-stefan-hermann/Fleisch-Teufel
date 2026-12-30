@@ -33,6 +33,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
   "Speichern" of `DiscardDialog` are disabled. With goals per weekday a refused value of a day that is not shown is named
   under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
+- A cleared calorie or macro field of the goals stays empty and is never saved as 0: "Speichern" is disabled (a
+  weekday that is not shown is named: "Montag: Protein fehlt"), and figures that need the value show "–" (`NO_VALUE`).
 - "Ziele speichern" of the onboarding needs calories and all three macros. A body weight (there and in the
   weight dialog) is `LIMITS.weightKg`, 20 to 400 kg.
 - A weight is written only through `writeWeight` (`db/weights.ts`, also by the assistant). One weight

@@ -93,6 +93,31 @@ test('changed goals and a changed profile come back', async ({ page }) => {
   });
 });
 
+test('a cleared goal field stays empty while it is typed anew', async ({ page }, info) => {
+  await seededAccount(page);
+  await page.goto('/goals');
+  for (const [label, next] of [
+    ['Kalorien', '2300'],
+    ['Protein', '160'],
+  ] as const) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.tap();
+    await field.selectText();
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('');
+    await expect(button(page, 'Speichern')).toBeDisabled();
+    await page.screenshot({ path: info.outputPath(`goals-empty-${label}.png`) });
+    await field.pressSequentially(next);
+    await expect(field).toHaveValue(next);
+    await expect(button(page, 'Speichern')).toBeEnabled();
+  }
+  await button(page, 'Speichern').tap();
+  await expect(page.getByText('Ziele geändert, gelten ab heute', { exact: true })).toBeVisible();
+  await page.goto('/goals');
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('2300');
+  await expect(page.getByLabel('Protein', { exact: true })).toHaveValue('160');
+});
+
 test('a group and a package get a removed part back after saving', async ({ page }) => {
   const refs = await seededAccount(page);
   for (const { url, part, name } of [

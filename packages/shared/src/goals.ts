@@ -103,7 +103,7 @@ export function averageMicroTargets(
   return micros;
 }
 
-/** Same target for all seven weekdays. */
-export function uniformWeek(target: DayTarget): DayTarget[] {
+/** Same target for all seven weekdays. Also takes a day a form is still editing (empty fields are null). */
+export function uniformWeek<T extends Record<keyof DayTarget, number | null>>(target: T): T[] {
   return Array.from({ length: 7 }, () => ({ ...target }));
 }
