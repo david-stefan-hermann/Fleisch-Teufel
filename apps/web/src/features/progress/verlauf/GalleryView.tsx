@@ -1,4 +1,4 @@
-import { photoSeries, sortPhotos, type ProgressPhoto } from '@ft/shared';
+import { ALL_POSES, posePhotos, type ProgressPhoto } from '@ft/shared';
 import { IconDownload } from '@/components/icons';
 import { useMemo } from 'react';
 import { EmptyState, ListHeading, Section, SectionBody } from '@/components/Page';
@@ -18,7 +18,7 @@ export function galleryPhotos(
   data: Pick<VerlaufData, 'photos' | 'from'>,
   pose: string | null,
 ): ProgressPhoto[] {
-  return (pose ? photoSeries(data.photos, pose) : sortPhotos(data.photos)).filter((p) => p.date >= data.from);
+  return posePhotos(data.photos, pose ?? ALL_POSES).filter((p) => p.date >= data.from);
 }
 
 interface Month {
