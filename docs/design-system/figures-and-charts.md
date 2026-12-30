@@ -64,4 +64,4 @@ the chart; its focus mark a child shown by `group-focus-visible`)
 
 ### The day's calories against the budget (diary)
 
-`CalorieRing` (over the budget the excess in `--over-2`)
+`CalorieRing` (`over`, the verdict of `kcalVerdict`: the excess in `--over-2` and the number red; just above the budget it is only full)

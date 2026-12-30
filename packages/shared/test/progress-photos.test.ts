@@ -175,6 +175,8 @@ describe('weeklyKcal', () => {
       exerciseKcal: 0,
       stepsKcal: 0,
       exerciseMinutes: 0,
+      trainings: 0,
+      hasGoal: true,
       steps: null,
       distanceM: null,
       weightKg: null,
@@ -193,14 +195,15 @@ describe('weeklyKcal', () => {
     ];
     const weeks = weeklyKcal(rows);
     expect(weeks).toEqual([
-      { weekStart: '2026-11-30', avgKcal: 2000, budget: 2000, complete: 2 },
-      { weekStart: '2026-12-07', avgKcal: 2500, budget: 2600, complete: 1 },
-      { weekStart: '2026-12-14', avgKcal: null, budget: null, complete: 0 },
+      { weekStart: '2026-11-30', avgKcal: 2000, budget: 2000, complete: 2, verdict: 'ok' },
+      { weekStart: '2026-12-07', avgKcal: 2500, budget: 2600, complete: 1, verdict: 'ok' },
+      { weekStart: '2026-12-14', avgKcal: null, budget: null, complete: 0, verdict: null },
     ]);
     // without complete days the logged ones count
     expect(weeklyKcal([row('2026-12-07', 900, 1), row('2026-12-08', 1100, 1)])[0]).toMatchObject({
       avgKcal: 1000,
       complete: 0,
+      verdict: null,
     });
     // the running day counts only once closed
     expect(weeklyKcal([row('2026-12-07', 900)], { today: '2026-12-07' })[0]!.complete).toBe(0);
@@ -213,8 +216,8 @@ describe('weeklyKcal', () => {
       { ...row('2026-12-02', 500, 1), exerciseKcal: 300 },
     ];
     expect(dailyKcal(rows)).toEqual([
-      { date: '2026-11-30', kcal: 1800, budget: 2000, complete: true },
-      { date: '2026-12-02', kcal: 500, budget: 2300, complete: false },
+      { date: '2026-11-30', kcal: 1800, budget: 2000, complete: true, verdict: 'under' },
+      { date: '2026-12-02', kcal: 500, budget: 2300, complete: false, verdict: null },
     ]);
     expect(dailyKcal(rows, { creditExercise: false })[1]!.budget).toBe(2000);
   });

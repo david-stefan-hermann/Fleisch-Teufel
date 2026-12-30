@@ -18,6 +18,8 @@ const row = (date: string, kcal: number | null, over: Partial<DailyRow> = {}): D
   exerciseKcal: 0,
   stepsKcal: 0,
   exerciseMinutes: 0,
+  trainings: 0,
+  hasGoal: true,
   steps: null,
   distanceM: null,
   weightKg: null,
@@ -45,7 +47,9 @@ describe('complete days', () => {
     const st = periodStats(rows);
     expect(st).toMatchObject({ loggedDays: 3, completeDays: 2, basis: 'complete' });
     expect(st.avg.kcal).toBe(2100);
-    expect(st.daysUnderGoal).toBe(1);
+    // 2000 of 2000 is in the target, 2200 is over it.
+    expect(st.daysOnTarget).toBe(1);
+    expect(st.basisDates).toEqual(['2026-10-20', '2026-10-21']);
     const half = periodStats([row('2026-10-22', 400, { mealsLogged: 1 })]);
     expect(half).toMatchObject({ loggedDays: 1, completeDays: 0, basis: 'logged' });
     expect(half.avg.kcal).toBe(400);

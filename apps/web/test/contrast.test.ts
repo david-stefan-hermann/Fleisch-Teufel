@@ -149,17 +149,17 @@ const PAIRS: Pair[] = [
   // weekday and number in the text colour on every field, the red number on the two lighter reds,
   // today's red text only on the ground (a field turns it to the text colour).
   ...(['background', 'card'] as const).flatMap((below): Pair[] => [
-    ...(['strip-ok', 'strip-over-1', 'strip-over-2', 'strip-over-3'] as const).map((field): Pair => [
-      'foreground',
-      (t) => stripField(field, below, t),
-      4.5,
-    ]),
+    ...(['strip-ok', 'strip-under', 'strip-over-1', 'strip-over-2', 'strip-over-3'] as const).map(
+      (field): Pair => ['foreground', (t) => stripField(field, below, t), 4.5],
+    ),
     ...(['strip-over-1', 'strip-over-2'] as const).map((field): Pair => [
       'strip-over-num',
       (t) => stripField(field, below, t),
       4.5,
     ]),
     ['primary', below, 4.5],
+    // The filled part of a ring under the target on its track (a graphic).
+    ['muted-foreground', 'strip-track', 3],
   ]),
   // The head of a group (`SectionToggle onPage`) where its red is strongest, on the page ground and lifted (card).
   ...(['background', 'card'] as const).map((below): Pair => [

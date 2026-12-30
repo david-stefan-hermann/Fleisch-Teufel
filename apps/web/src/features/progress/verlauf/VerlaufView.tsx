@@ -9,6 +9,7 @@ import {
   startOfWeek,
   weightOn,
   type ISODate,
+  type KcalVerdict,
   type ProgressPhoto,
 } from '@ft/shared';
 import {
@@ -647,12 +648,12 @@ interface KcalBar {
   to: ISODate;
   kcal: number;
   budget: number | null;
-  /** `none`: no budget (week) or an incomplete day: grey. */
-  verdict: 'ok' | 'over' | 'none';
+  /** `none`: no verdict (`kcalVerdict`), an incomplete day or no goal: pale. */
+  verdict: KcalVerdict | 'none';
   label: string;
 }
 
-/** The bars of the kcal chart: Ø per week, or every logged day (incomplete days grey). */
+/** The bars of the kcal chart: Ø per week, or every logged day (an incomplete day pale until it is over). */
 function kcalBars(data: VerlaufData, mode: KcalMode): KcalBar[] {
   if (mode === 'day')
     return data.days.map((d) => ({
@@ -661,7 +662,7 @@ function kcalBars(data: VerlaufData, mode: KcalMode): KcalBar[] {
       to: d.date,
       kcal: d.kcal,
       budget: d.budget,
-      verdict: !d.complete ? 'none' : d.kcal > d.budget ? 'over' : 'ok',
+      verdict: d.verdict ?? 'none',
       label: fmtWeekdayDot(d.date),
     }));
   return data.weeks.flatMap((w) =>
@@ -674,14 +675,26 @@ function kcalBars(data: VerlaufData, mode: KcalMode): KcalBar[] {
             to: addDays(w.weekStart, 6),
             kcal: w.avgKcal,
             budget: w.budget,
-            verdict: w.budget === null ? 'none' : w.avgKcal > w.budget ? 'over' : 'ok',
+            verdict: w.verdict ?? 'none',
             label: `Woche ab ${fmtDayDot(w.weekStart)}`,
           } satisfies KcalBar,
         ],
   );
 }
 
-const BAR_COLOR = { ok: '--good', over: '--over', none: '--bar-neutral' } as const;
+const BAR_COLOR = {
+  ok: '--good',
+  over: '--over',
+  under: '--muted-foreground',
+  none: '--bar-neutral',
+} as const;
+const BAR_LABEL = {
+  ok: 'im Ziel',
+  over: 'über dem Ziel',
+  under: 'unter dem Ziel',
+} as const;
+/** A bar without a verdict stands back behind the judged ones. */
+const PALE = 0.6;
 
 function KcalChart({
   data,
@@ -698,6 +711,8 @@ function KcalChart({
   const id = useId();
   const { from, today, regions } = data;
   const bars = kcalBars(data, mode);
+  const labelOf = (v: KcalBar['verdict']) =>
+    v !== 'none' ? BAR_LABEL[v] : data.goals.length > 0 ? 'unvollständig' : 'ohne Ziel';
   const { range, step } = kcalRange(bars.flatMap((b) => [b.kcal, ...(b.budget !== null ? [b.budget] : [])]));
   const [width, measure] = useChartWidth(CHART_W);
   const height = chartHeight(width, KCAL_H, KCAL_MIN_H);
@@ -778,7 +793,7 @@ function KcalChart({
                 height={Math.max(0, bottom - top)}
                 rx={mode === 'week' ? 2 : 1}
                 fill={`var(${BAR_COLOR[b.verdict]})`}
-                opacity={on ? 1 : 0.85}
+                opacity={(on ? 1 : 0.85) * (b.verdict === 'none' ? PALE : 1)}
                 data-week={mode === 'week' ? b.key : undefined}
                 data-day={mode === 'day' ? b.key : undefined}
                 data-verdict={b.verdict}
@@ -809,18 +824,15 @@ function KcalChart({
         className="mt-1 px-2"
         items={
           [
-            { key: 'ok', swatch: 'point', color: 'var(--good)', label: 'im Budget' },
-            { key: 'over', swatch: 'point', color: 'var(--over)', label: 'darüber' },
-            ...(mode === 'day'
-              ? [
-                  {
-                    key: 'none',
-                    swatch: 'point',
-                    color: 'var(--bar-neutral)',
-                    label: 'unvollständig',
-                  } as const,
-                ]
-              : []),
+            ...(['ok', 'over', 'under', 'none'] as const)
+              .filter((v) => v !== 'none' || bars.some((b) => b.verdict === 'none'))
+              .map((v) => ({
+                key: v,
+                swatch: 'region' as const,
+                color: `var(${BAR_COLOR[v]})`,
+                opacity: v === 'none' ? PALE : 1,
+                label: labelOf(v),
+              })),
             { key: 'budget', swatch: 'line', color: 'var(--foreground)', label: 'Budget' },
           ] satisfies LegendEntry[]
         }
@@ -836,6 +848,7 @@ function KcalChart({
                 <td>{b.label}</td>
                 <td>{fmt0(b.kcal)} kcal</td>
                 <td>{b.budget !== null ? `Budget ${fmt0(b.budget)} kcal` : NO_VALUE}</td>
+                <td>{labelOf(b.verdict)}</td>
               </tr>
             ))}
           </tbody>

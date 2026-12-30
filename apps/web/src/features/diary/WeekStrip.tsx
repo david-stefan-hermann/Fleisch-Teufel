@@ -13,7 +13,7 @@ const DAY_NAME = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numer
 
 /**
  * Seven days around the shown one (`stripDays`: the calendar week or the recent days, a setting of
- * the device) with arrows that move a week. Each day shows food, training and whether it kept the
+ * the device) with arrows that move a week. Each day shows food, training and how it stands against its
  * budget in the look chosen under Mehr → Aussehen (`StripDay`); the day's link label says the same.
  */
 export function WeekStrip({ date, today }: { date: ISODate; today: ISODate }) {

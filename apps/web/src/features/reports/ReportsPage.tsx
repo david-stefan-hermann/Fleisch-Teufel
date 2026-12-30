@@ -1,5 +1,6 @@
 import {
   addDays,
+  averageMicroTargets,
   dailyRows,
   DEFAULT_MEAL_NAMES,
   endOfMonth,
@@ -8,7 +9,6 @@ import {
   SETTINGS_ID,
   startOfMonth,
   startOfWeek,
-  targetsForDate,
   type DailyRow,
   type ISODate,
 } from '@ft/shared';
@@ -181,7 +181,7 @@ export function ReportsPage() {
                 <Stat
                   label="Vollständige Tage"
                   value={`${stats.completeDays}/${stats.days}`}
-                  sub={`${stats.daysOnTarget} im Ziel (±10 %)`}
+                  sub={`${stats.daysOnTarget} im Ziel (±5 %)`}
                 />
                 <Stat
                   label="Trend"
@@ -195,9 +195,13 @@ export function ReportsPage() {
                 />
                 <Stat
                   label="Training"
-                  value={fmt0(stats.totalExerciseMinutes)}
+                  value={fmt0(stats.trainingMinutes)}
                   unit="Min."
-                  sub={k(stats.totalExerciseKcal)}
+                  sub={[
+                    `${fmt0(stats.trainings)} ${stats.trainings === 1 ? 'Training' : 'Trainings'} · ${k(stats.trainingKcal)}`,
+                    // No training, but part of the budget. Always there: the page keeps its height.
+                    `Schritte ${k(stats.stepsKcal)}`,
+                  ]}
                 />
               </StatGrid>
             </SectionBody>
@@ -207,7 +211,16 @@ export function ReportsPage() {
                   variant="day"
                   title="Ø pro Tag"
                   nutrients={stats.avgNutrients}
-                  targets={{ ...stats.avgTargets, micros: targetsForDate(goals ?? [], p.to).micros }}
+                  targets={{
+                    ...stats.avgTargets,
+                    // The budget of the same days, as in "Budget Ø" above.
+                    kcal: stats.avgBudgetKcal,
+                    micros: averageMicroTargets(
+                      goals ?? [],
+                      stats.basisDates.length ? stats.basisDates : [shown.to],
+                    ),
+                  }}
+                  kcalOver={stats.avgVerdict === 'over'}
                 />
               </SectionBody>
               <Footnote className="px-4 pb-4">

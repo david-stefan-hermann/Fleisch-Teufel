@@ -35,14 +35,15 @@ export function marksOf(
   sums: MonthSums,
   goals: readonly Goal[],
   settings: Settings | undefined,
+  today: ISODate,
 ): Map<ISODate, StripMark> {
-  return new Map([...sums].map(([date, day]) => [date, stripMarkOf(date, day, goals, settings)]));
+  return new Map([...sums].map(([date, day]) => [date, stripMarkOf(date, day, goals, settings, today)]));
 }
 
 const NONE: ReadonlyMap<Month, Marks> = new Map();
 
 /**
- * The marks of `months`, each month with one live query of its own (food entries and trainings together),
+ * The marks of `months`, each month with one live query of its own (what `readDaySums` reads, together),
  * so they fill in one after the other and a new entry reads only its month again. A month missing in the
  * answer is not read yet. `enabled: false` (far from the view) reads nothing and shows what is in memory.
  */
@@ -51,6 +52,8 @@ export function useMonthMarks(
   enabled: boolean,
   goals: readonly Goal[] | undefined,
   settings: Settings | undefined,
+  /** The running day: judged as complete only once closed. */
+  today: ISODate,
 ): ReadonlyMap<Month, Marks> {
   const db = useDb();
   const key = months.join();
@@ -74,10 +77,10 @@ export function useMonthMarks(
     const out = new Map<Month, Marks>();
     for (const month of key.split(',')) {
       const sums = read.get(month);
-      if (sums) out.set(month, marksOf(sums, goals, settings));
+      if (sums) out.set(month, marksOf(sums, goals, settings, today));
     }
     return out;
-  }, [key, read, goals, settings]);
+  }, [key, read, goals, settings, today]);
 }
 
 /** The first day with a mark; null without any, undefined while reading. */

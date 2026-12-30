@@ -166,6 +166,8 @@ describe('YearGrid', () => {
           ['2026-03-02', mark({})],
           ['2026-03-03', mark({})],
           ['2026-03-04', mark({ verdict: 'over' })],
+          ['2026-03-05', mark({ verdict: 'under' })],
+          ['2026-03-06', mark({ verdict: null })],
         ]),
       ],
       ['2026-04', new Map([['2026-04-02', mark({ food: false, verdict: null, training: true })]])],
@@ -179,15 +181,17 @@ describe('YearGrid', () => {
       onPick: () => {},
     };
     const { rerender } = render(<YearGrid {...props} variant="ringArc" />);
-    const march = screen.getByRole('button', { name: 'März 2026, 2 Tage im Ziel, 1 über dem Ziel' });
+    const march = screen.getByRole('button', {
+      name: 'März 2026, 2 Tage im Ziel, 1 über dem Ziel, 1 unter dem Ziel',
+    });
     expect(march.getAttribute('aria-current')).toBe('true');
     screen.getByRole('button', { name: 'Dezember 2026, aktueller Monat' });
-    expect(kinds('2026-03').sort()).toEqual(['empty', 'ok', 'over', 'pale']);
+    expect(kinds('2026-03').sort()).toEqual(['empty', 'ok', 'over', 'pale', 'plain', 'under']);
     expect(kinds('2026-04').sort()).toEqual(['empty', 'training']);
     expect(kinds('2026-01')).toEqual(['pale']);
     expect(kinds('2026-12')).toContain('today');
     rerender(<YearGrid {...props} variant="dots" />);
-    screen.getByRole('button', { name: 'März 2026, 3 Tage mit Essen' });
+    screen.getByRole('button', { name: 'März 2026, 5 Tage mit Essen' });
     expect(kinds('2026-03')).toContain('food');
   });
 });
@@ -250,13 +254,28 @@ describe('the calendar pages', () => {
       micros: {},
     });
     const day = appToday();
-    await saveRecord(sessionDb, 'foodEntries', food(day, 2100));
+    await saveRecord(sessionDb, 'foodEntries', food(day, 2200));
     open(['/calendar']);
     await waitFor(() => expect(name(day)).toMatch(/^Heute, .*, Essen eingetragen, über dem Ziel$/), {
       timeout: 5000,
     });
     await act(async () => void (await saveRecord(sessionDb, 'exerciseEntries', training(day))));
-    await waitFor(() => expect(name(day)).toMatch(/im Ziel, Training eingetragen$/), { timeout: 5000 });
+    // The training raises the budget: no longer over, and the running day has no other verdict until it is closed.
+    await waitFor(() => expect(name(day)).toMatch(/, Essen eingetragen, Training eingetragen$/), {
+      timeout: 5000,
+    });
+    await act(
+      async () =>
+        void (await saveRecord(sessionDb, 'dayNotes', {
+          id: `n:${day}`,
+          date: day,
+          note: '',
+          completedAt: 1,
+        })),
+    );
+    await waitFor(() => expect(name(day)).toMatch(/unter dem Ziel, Training eingetragen$/), {
+      timeout: 5000,
+    });
   });
 
   it('a day replaces the calendar in the history, the shown day only closes it', async () => {

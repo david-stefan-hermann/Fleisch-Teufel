@@ -1,6 +1,6 @@
 import { weekdayIndex, type ISODate } from './dates.js';
 import { KCAL_PER_G, MICRO_NUTRIENTS, N, type MicroKey } from './nutrients.js';
-import { gramsForEnergyShare } from './nutrition.js';
+import { gramsForEnergyShare, round } from './nutrition.js';
 import type { Goal, DayTarget } from './schemas.js';
 
 /**
@@ -85,6 +85,22 @@ export function targetsForDate(goals: readonly Goal[], date: ISODate): ResolvedT
     };
   }
   return { ...day, goalId: goal?.id ?? null, micros };
+}
+
+/** The micronutrient targets averaged over `dates`, which must not be empty: an average day is measured at them. */
+export function averageMicroTargets(
+  goals: readonly Goal[],
+  dates: readonly ISODate[],
+): ResolvedTargets['micros'] {
+  const days = dates.map((date) => targetsForDate(goals, date).micros);
+  const micros = {} as ResolvedTargets['micros'];
+  for (const key of MICRO_NUTRIENTS)
+    micros[key] = {
+      grams: round(days.reduce((s, m) => s + m[key].grams, 0) / days.length, 2),
+      kind: MICRO_DEFAULTS[key].kind,
+      custom: days.some((m) => m[key].custom),
+    };
+  return micros;
 }
 
 /** Same target for all seven weekdays. */
