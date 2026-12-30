@@ -212,6 +212,7 @@ describe('modelDays', () => {
       from: '2026-06-01',
       to: '2026-06-03',
       credit: { exercise: true, steps: false },
+      losing: false,
     });
     expect(days).toEqual([
       { date: '2026-06-01', kg: 80.5, kcal: 2000, trainingKcal: 200 },
@@ -219,6 +220,28 @@ describe('modelDays', () => {
       // The running day counts only once closed.
       { date: '2026-06-03', kg: 79, kcal: null, trainingKcal: 0 },
     ]);
+  });
+
+  it('losing weight, leaves out a day below 75 % of its budget with the credited training, closed or not', () => {
+    const kcal = (losing: boolean) =>
+      modelDays({
+        rows: [
+          row('2026-06-01', 1500),
+          row('2026-06-02', 1499),
+          row('2026-06-03', 1400, { completed: true }),
+          // 2 400 kcal of budget: the steps are not credited.
+          row('2026-06-04', 1799, { exerciseKcal: 500, stepsKcal: 100 }),
+          row('2026-06-05', 1800, { exerciseKcal: 500, stepsKcal: 100 }),
+          row('2026-06-06', 900, { hasGoal: false }),
+        ],
+        weights: [],
+        from: '2026-06-01',
+        to: '2026-06-07',
+        credit: { exercise: true, steps: false },
+        losing,
+      }).map((d) => d.kcal);
+    expect(kcal(true)).toEqual([1500, null, null, null, 1400, 900, null]);
+    expect(kcal(false)).toEqual([1500, 1499, 1400, 1399, 1400, 900, null]);
   });
 });
 

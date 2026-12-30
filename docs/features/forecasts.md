@@ -31,7 +31,7 @@ v4 for the rest ([`../plans/2026-11-gewichtsprognosen-mockup.html`](../plans/202
   für eine Prognose").
 - A Kalman filter with level, maintenance (kcal, starting at the profile formula) and a weekday effect. The net kcal
   of complete days (credited training and steps off) move the level by (kcal − maintenance) / 7 700; weigh-ins correct
-  all three.
+  all three. Losing weight, a day below 75 % of its budget is no complete day here (`isCountedDay`).
 - A forgotten day (a run of days without complete entries shorter than `GAP_DAYS`, 3) counts with the own average of
   the last `EAT_DAYS` (28) logged days; a longer gap as maintenance with `MISSING_SD`.
 - Parameters by maximum likelihood on a small grid over `FIT_DAYS` (180). They are the only thing fitted on all data;

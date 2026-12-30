@@ -4,12 +4,15 @@ import {
   creditOf,
   dailyRows,
   get,
+  isLosing,
+  kcalGoalForDate,
   modelDays,
   modelStart,
   N,
   SETTINGS_ID,
   tdee,
   type DailyRow,
+  type Goal,
   type ISODate,
   type ModelDay,
   type Settings,
@@ -32,9 +35,10 @@ export interface WeightModels {
   models: { kcal: WeightModel; readonly trend: WeightModel | null } | null;
 }
 
-/** What can change without the diary: weigh-ins and settings. */
+/** What can change without the diary: weigh-ins, goals and settings. */
 interface Basis {
   weights: WeightEntry[];
+  goals: Goal[];
   settings: Settings | undefined;
 }
 
@@ -42,12 +46,16 @@ interface Basis {
 const LINGER_MS = 5000;
 
 const readBasis = async (db: UserDb): Promise<Basis> => {
-  const [weights, settings] = await Promise.all([db.weightEntries.toArray(), db.settings.get(SETTINGS_ID)]);
-  return { weights: weights.filter((w) => !w.deleted), settings };
+  const [weights, goals, settings] = await Promise.all([
+    db.weightEntries.toArray(),
+    db.goals.toArray(),
+    db.settings.get(SETTINGS_ID),
+  ]);
+  return { weights: weights.filter((w) => !w.deleted), goals: goals.filter((g) => !g.deleted), settings };
 };
 
 /**
- * The diary days of a month. Without a Dexie filter (a cursor, several times slower); a month at a time, so the
+ * The diary days of a month, still without their targets (`withTargets`). Without a Dexie filter (a cursor, several times slower); a month at a time, so the
  * reading of a year never blocks the page for long.
  */
 async function readMonth(db: UserDb, month: Month): Promise<DailyRow[]> {
@@ -64,6 +72,13 @@ async function readMonth(db: UserDb, month: Month): Promise<DailyRow[]> {
   const diaryMeals = await mealRecordsFor(db, from, to, entries);
   return dailyRows({ from, to, entries, diaryMeals, exercises, weights: [], goals: [], notes });
 }
+
+/** The days with the kcal target each had: the months in memory outlive a change of the goals. */
+const withTargets = (rows: DailyRow[], goals: Goal[]): DailyRow[] =>
+  rows.map((r) => {
+    const goal = kcalGoalForDate(goals, r.date);
+    return { ...r, targetKcal: goal.kcal, hasGoal: goal.goalId !== null };
+  });
 
 /**
  * What a device database gave while the app runs: the months as few numbers a day, and the last calculation, so
@@ -82,11 +97,18 @@ function memoryOf(db: UserDb): Memory {
 }
 
 function calculate(memory: Memory, basis: Basis, rows: DailyRow[], today: ISODate): WeightModels {
-  const { weights, settings } = basis;
+  const { weights, goals, settings } = basis;
   const phases = settings?.waterPhases ?? [];
   const first = modelStart(weights, today);
   if (!first) return { days: [], weights, phases, models: null };
-  const days = modelDays({ rows, weights, from: first.date, to: today, credit: creditOf(settings) });
+  const days = modelDays({
+    rows: withTargets(rows, goals),
+    weights,
+    from: first.date,
+    to: today,
+    credit: creditOf(settings),
+    losing: isLosing(settings),
+  });
   const profile = settings ? bodyProfile(settings, first.kg, first.date) : null;
   const startMaintenance =
     profile && settings ? Math.round(tdee(profile, settings.activityLevel)) : undefined;
@@ -110,7 +132,7 @@ const AWAITED_MONTHS = 2;
 
 /**
  * The weight model of a device database, shared by every page: read and calculated once however many ask, again
- * when a weigh-in, the diary or the settings change (only the month that changed is read again). Opened again, the
+ * when a weigh-in, the diary, the goals or the settings change (only the month that changed is read again). Opened again, the
  * months read before stand at once and are read anew behind it.
  */
 class WeightModelStore {

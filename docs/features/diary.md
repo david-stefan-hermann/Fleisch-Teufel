@@ -240,7 +240,7 @@ meal, except through its save item.
   tap on a day never moves the strip). The arrows move a week in both modes.
 - Each day shows food, training and how it stands against its budget. `useStripMarks` (one live query) builds a
   `StripMark` per day with shared `stripMarkOf`: the verdict of `kcalVerdict` ("im Ziel" is 95 to 105 % of the budget,
-  losing weight 80 to 105 %, rule in [`charts-and-nutrients.md`](charts-and-nutrients.md)) and `overLevel` (over 105 to 110 %, to 125 %, beyond).
+  losing weight 75 to 105 %, rule in [`charts-and-nutrients.md`](charts-and-nutrients.md)) and `overLevel` (over 105 to 110 %, to 125 %, beyond).
   An incomplete day and the running day (until it is closed) have a verdict only once they are over.
 - `StripDay` (`components/StripDay.tsx`) is the one place that draws a day, for the strip, the calendar and the example
   weeks of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (no verdict), `ring`, `ringArc` (default:
@@ -292,6 +292,8 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
   `MIN_MEALS_COMPLETE` (2) meals logged (`mealsLogged` counts the meals the diary shows, `countDayMeals`: two
   "Snacks" are two; `dailyRows` takes `diaryMeals`, read them with `mealRecordsFor`). The running day counts only
   once closed (pass `today`). `dailyRows` takes `notes` for the closed flag.
+- Losing weight, a complete day below 75 % of its budget does not count (`isCountedDay`, rule in
+  [`charts-and-nutrients.md`](charts-and-nutrients.md)): everything below means the days that count.
 - Report averages count complete days (fallback: logged days, `PeriodStats.basis`), "im Ziel" only complete ones; the kcal chart
   draws incomplete days pale; the daily CSV has a column "Vollständig".
 - The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
