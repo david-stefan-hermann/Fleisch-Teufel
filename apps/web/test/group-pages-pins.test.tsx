@@ -421,6 +421,7 @@ const partButtons = () =>
         !/^Foto /.test(b.getAttribute('aria-label') ?? ''),
     ) as HTMLButtonElement[];
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const menuTrigger = () => within(screen.getByRole('banner')).getByRole('button', { name: MENU });
 const flush = () => act(async () => new Promise((r) => setTimeout(r, 50)));
 
 /** Removes every part of a group page, one after another, and reads what the page shows then. */
@@ -677,13 +678,16 @@ async function restoreRun(toast: string) {
   // Applied: the removal is the logged state, nothing left to restore.
   fireEvent.click(partButtons()[0]!);
   await flush();
+  const form = menuTrigger();
   await act(async () => fireEvent.click(button('Änderungen übernehmen')));
-  // Until the save has landed: how long it takes depends on the machine.
-  let applied = true;
-  for (let i = 0; applied && i < 40; i++) {
-    await flush();
-    applied = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
-  }
+  // The saved entries have a new version: the page mounts its form again, and a menu opened before that goes with
+  // the old head. (In the app the page closes with the save.)
+  await waitFor(() => {
+    expect(form.isConnected).toBe(false);
+    menuTrigger();
+  });
+  await flush();
+  const applied = (await headMenu()).some((r) => r.text === 'Wiederherstellen');
   return {
     before,
     icon: item.icon === lucideOf(<IconRestore />),

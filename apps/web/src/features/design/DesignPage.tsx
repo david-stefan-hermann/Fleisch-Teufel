@@ -3122,7 +3122,7 @@ export function DesignPage() {
                     thing: 'Meal',
                     saved: { name: 'Frühstück' },
                     defaultName: 'Frühstück',
-                    onUpdate: () => void notify.success('„Frühstück“ gespeichert'),
+                    onUpdate: () => void notify.undo('„Frühstück“ geändert', () => {}),
                     onSaveNew: (name) => void notify.success(`„${name}“ gespeichert`),
                   },
                 },
