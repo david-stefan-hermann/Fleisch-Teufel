@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { finger, middle } from './finger';
 import {
   comeBack,
@@ -40,15 +41,7 @@ async function openPage(page: Page, phone: Phone) {
     });
   }, phone);
   await page.setViewportSize({ width: phone.width, height: phone.height });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`composer-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'composer');
   await page.goto('/design/composer');
   await expect(listName(page, 'Beispielliste')).toBeVisible();
   // Typed on the way here: the height of that keyboard is not what this test begins with.

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { addFoodTo } from './headMenu';
 import { expectQuickEntrySaved } from './quickEntry';
 
@@ -85,12 +86,7 @@ test('accessibility: the diary has no critical or serious axe findings (light an
   context,
 }) => {
   await context.addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(`axe-${Date.now()}@example.com`);
-  await page.getByLabel('Passwort').fill(password);
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'axe');
 
   // A day with an entry, so the meal rows and the calorie card have content.
   await page.goto('/photo?form=1&meal=0');

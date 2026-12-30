@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay } from './days';
 import { pageMenuItems, pickFromHead, pickFromPage } from './headMenu';
 import { pageTitle, saveNamed } from './rename';
@@ -35,14 +36,7 @@ async function register(page: Page) {
           }
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`diary-swipe-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'diary-swipe');
 }
 
 /** The toasts one swipe added. */

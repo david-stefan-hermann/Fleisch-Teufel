@@ -6,6 +6,7 @@ export * from './csv.js';
 export * from './currentCopies.js';
 export * from './dates.js';
 export * from './dayMeals.js';
+export * from './dayVerdict.js';
 export * from './diary.js';
 export * from './exercise.js';
 export * from './expenditure.js';
@@ -29,6 +30,7 @@ export * from './shopping.js';
 export * from './synonyms.js';
 export * from './sync.js';
 export * from './weightHistory.js';
+export * from './weightTrend.js';
 export * from './tdee.js';
 
 export const APP_NAME = 'Fleisch-Teufel';

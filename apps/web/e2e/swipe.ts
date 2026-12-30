@@ -1,4 +1,5 @@
 import { expect, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 
 /**
  * Real touch for `SwipeRow` (rule "Touch-Test vor Abnahme"): CDP `Input.dispatchTouchEvent` in the
@@ -74,15 +75,7 @@ export async function openSwipeGallery(page: Page) {
           }
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`swipe-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'swipe');
   await page.goto('/design');
   await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });
   // The gallery's endless animations (the analysis scan line, spinners) lay the page out every frame and

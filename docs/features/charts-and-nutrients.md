@@ -10,15 +10,37 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 
 ## Calorie ring and excess colours
 
+- "Im Ziel" is one rule, shared `kcalVerdict` (`packages/shared/src/dayVerdict.ts`), for the week strip, the calendar,
+  the calorie card, the reports and the kcal bars of the history view, days, weeks and averages alike: 95 to 105 % of
+  the budget (kcal target plus the credited training and steps), both ends included, in whole kcal. `over` holds at
+  once; `ok` and `under` need complete days (`isCompleteDay`); no goal, no verdict. The same for every goal, also
+  gaining. Never compare kcal with a budget anywhere else (`packages/shared/test/strip-mark.test.ts`,
+  `apps/web/test/kcal-verdict-twin.test.tsx`).
+- Colours of a verdict: in the target green, over it red, under it grey (never red), without a verdict no colour. A word
+  or an `aria-label` says the same ("im Ziel", "über dem Ziel", "unter dem Ziel").
 - `CalorieRing`: the excess arc is `--over-2` (dark red), because `--over` on the red ring cannot be told apart;
-  nothing changes above twice the budget. Over budget the last row of the calorie card reads "Zu viel" with the
-  amount without a minus (otherwise "Übrig").
-- `NutrientBreakdown` variant `day` shows the kcal number in `text-over` above `kcalBudget` (target plus credited
-  training; reports use the kcal target).
+  nothing changes above twice the budget. Above the budget the last row of the calorie card reads "Zu viel" with the
+  amount without a minus (otherwise "Übrig"); the arc and the red numbers come only over the target (`DaySummary.over`).
+- `NutrientBreakdown` variant `day` (day details, reports) gets the budget as its kcal target and shows the number in
+  `text-over` with `kcalOver` (the caller asks the rule).
 - Excess bars (`TargetBar`): red `--over` up to twice the target, then dark red `--over-2` (bars only; text stays
   `text-over`). Micros with a maximum use `TargetBar` too (pass `over` for decimal comparisons).
 - Protein is the exception: more is good, so `overTone="good"` (`overToneOf`) shows its excess green (`--over-good`,
   bar and text `OVER_TEXT`) without a second step.
+
+## Reports
+
+- Averages stand on the days of `PeriodStats.basis` (complete days, else the logged ones), and so do the targets they
+  are measured at: "Ø pro Tag" at the average budget (`avgBudgetKcal`, the "Budget Ø" above it, judged by
+  `avgVerdict`), the macros at `avgTargets`, the further nutrients at `averageMicroTargets` of the same days, never at
+  the targets of the last day.
+- "Vollständige Tage" names the days in the target ("11 im Ziel (±5 %)", `daysOnTarget`).
+- Tile "Training": minutes, number and kcal count the same records, all trainings without the steps; the kcal of the
+  steps stand on a line of their own (always, so the page keeps its height). A training is a row of the diary's
+  training card (`groupTrainingEntries`): a package counts once however many activities it has, a free entry once,
+  steps never. Days without food count too.
+- The week card and the history view take kcal and budget from the same days (`isCompleteDay`, `budgetAverage`), so
+  their averages are those of the reports. They show no training figures.
 
 ## Nutrient values
 

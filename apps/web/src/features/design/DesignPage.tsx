@@ -2,9 +2,9 @@ import { UsageMeta, UsageSubtitle } from '@/components/UsageSubtitle';
 import {
   dateRange,
   N,
-  overLevel,
   parseISODate,
   planFromPreset,
+  stripMark,
   targetsForDate,
   WEEKDAYS_SHORT_DE,
   weekdayIndex,
@@ -240,7 +240,7 @@ const LONG_HINT = 'Nudeln mit Tomatensoße, Parmesan und Basilikum, dazu ein kle
   .repeat(12)
   .trim();
 
-/** Invented marks of three weeks for the calendar pieces: within, over in three steps, training, both, nothing. */
+/** Invented marks of three weeks for the calendar pieces: in the target, under it, over in three steps, training, both, nothing. */
 const CALENDAR_MARKS = new Map<string, StripMark>(
   dateRange('2026-11-30', '2026-12-24').flatMap((d, i) => {
     if (i % 9 === 8 || d === '2026-12-23') return [];
@@ -248,19 +248,18 @@ const CALENDAR_MARKS = new Map<string, StripMark>(
     const training = i % 3 === 0 || !food;
     const budgetKcal = 2200 + (training ? 300 : 0);
     const eatenKcal = food ? Math.round(budgetKcal * [0.97, 0.82, 1.06, 0.9, 1.2, 0, 0.99, 1.45][i % 9]!) : 0;
-    const over = eatenKcal > budgetKcal;
     return [
       [
         d,
-        {
+        stripMark({
           food,
           training,
-          verdict: food ? (over ? 'over' : 'ok') : null,
-          level: over ? overLevel(eatenKcal, budgetKcal) : null,
           eatenKcal,
           budgetKcal,
           trainingKcal: training ? 300 : 0,
-        },
+          complete: true,
+          hasGoal: true,
+        }),
       ],
     ] as [string, StripMark][];
   }),
@@ -2945,8 +2944,8 @@ export function DesignPage() {
         </Piece>
         <Piece name="CalorieRing" use="Kalorien des Tags gegen das Budget (Tagebuch); darüber dunkelrot">
           <div className="flex gap-4">
-            <CalorieRing eaten={1240} budget={2100} size={120} />
-            <CalorieRing eaten={2500} budget={2100} size={120} />
+            <CalorieRing eaten={1240} budget={2100} over={false} size={120} />
+            <CalorieRing eaten={2500} budget={2100} over size={120} />
           </div>
         </Piece>
         <Piece

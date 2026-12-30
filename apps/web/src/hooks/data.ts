@@ -185,17 +185,17 @@ export function useDaySummary(date: ISODate): DaySummary | undefined {
 
 /**
  * What the week strip draws for each day in [from, to]: food, training (steps alone are none) and
- * whether the day kept its budget (`stripMark`); a day without anything has no mark. One live query for
- * entries and trainings, the same reading and the same marks as the calendar (`calendarData.ts`).
+ * how it stands against its budget (`stripMark`); a day without anything has no mark. One live query, the same reading and the same marks as the calendar (`calendarData.ts`).
  */
 export function useStripMarks(from: ISODate, to: ISODate): ReadonlyMap<ISODate, StripMark> | undefined {
   const db = useDb();
   const goals = useGoals();
   const settings = useSettings();
+  const today = useToday();
   const sums = useLiveQuery(() => readDaySums(db, from, to), [db, from, to]);
   return useMemo(
-    () => (sums && goals && settings ? marksOf(sums, goals, settings) : undefined),
-    [sums, goals, settings],
+    () => (sums && goals && settings ? marksOf(sums, goals, settings, today) : undefined),
+    [sums, goals, settings, today],
   );
 }
 

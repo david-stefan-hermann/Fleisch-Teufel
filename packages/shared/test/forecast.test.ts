@@ -3,7 +3,6 @@ import { addDays } from '../src/dates.js';
 import {
   exponentialTrend,
   fiveWeekForecast,
-  linearTrend,
   movingAverage,
   segmentedTrend,
   weightOn,
@@ -40,15 +39,6 @@ describe('forecast', () => {
     expect(ma.map((p) => p.kg)).toEqual([80, 81, 83]);
   });
 
-  it('fits a linear trend', () => {
-    const lt = linearTrend([
-      { date: '2026-10-01', kg: 80 },
-      { date: '2026-10-11', kg: 79 },
-    ])!;
-    expect(lt.slopePerDay).toBeCloseTo(-0.1);
-    expect(linearTrend([{ date: '2026-10-01', kg: 80 }])).toBeNull();
-  });
-
   it('finds the latest weight on or before a date', () => {
     const pts = [
       { date: '2026-10-01', kg: 80 },
@@ -69,15 +59,6 @@ describe('segmentedTrend', () => {
       return { date: addDays('2026-11-01', d), kg: 90 - 0.1 * d + noise[d % noise.length]! + jump };
     });
 
-  it('equals linearTrend with one segment', () => {
-    const pts = line(0, 20);
-    const a = segmentedTrend([pts])!;
-    const b = linearTrend(pts)!;
-    expect(a.slopePerDay).toBeCloseTo(b.slopePerDay, 10);
-    expect(a.slopeSePerDay).toBeCloseTo(b.slopeSePerDay, 10);
-    expect(a.offsets).toEqual([null]);
-  });
-
   it('finds the common slope and the jump between two segments', () => {
     const exact = (from: number, to: number, jump: number) =>
       Array.from({ length: to - from + 1 }, (_, i) => ({
@@ -92,34 +73,11 @@ describe('segmentedTrend', () => {
   it('ignores a segment of one point for the slope and handles empty segments', () => {
     const a = line(0, 20);
     const one = segmentedTrend([a, [{ date: addDays('2026-11-01', 30), kg: 50 }]])!;
-    expect(one.slopePerDay).toBeCloseTo(linearTrend(a)!.slopePerDay, 10);
+    expect(one.slopePerDay).toBeCloseTo(segmentedTrend([a])!.slopePerDay, 10);
     const empty = segmentedTrend([a, []])!;
-    expect(empty.slopePerDay).toBeCloseTo(linearTrend(a)!.slopePerDay, 10);
+    expect(empty.slopePerDay).toBeCloseTo(segmentedTrend([a])!.slopePerDay, 10);
     expect(empty.offsets).toEqual([null, null]);
     expect(segmentedTrend([[a[0]!], []])).toBeNull();
     expect(segmentedTrend([])).toBeNull();
-  });
-
-  it('subtracts a fixed jump instead of estimating it', () => {
-    const before = line(0, 13);
-    const after = line(24, 37, 1.5);
-    const t = segmentedTrend([before, after], [null, 1.5])!;
-    const shifted = linearTrend([...before, ...after.map((p) => ({ ...p, kg: p.kg - 1.5 }))])!;
-    expect(t.slopePerDay).toBeCloseTo(shifted.slopePerDay, 10);
-    expect(t.slopeSePerDay).toBeCloseTo(shifted.slopeSePerDay, 10);
-    expect(t.offsets[1]).toBe(1.5);
-    expect(segmentedTrend([before, after], [null, null])).toEqual(segmentedTrend([before, after]));
-  });
-
-  it('estimates a free jump after a fixed one', () => {
-    const exact = (from: number, to: number, jump: number) =>
-      Array.from({ length: to - from + 1 }, (_, i) => ({
-        date: addDays('2026-11-01', from + i),
-        kg: 90 - 0.1 * (from + i) + jump,
-      }));
-    const t = segmentedTrend([exact(0, 9, 0), exact(20, 29, 1), exact(40, 49, 0.4)], [null, 1, null])!;
-    expect(t.slopePerDay).toBeCloseTo(-0.1, 10);
-    expect(t.offsets[1]).toBe(1);
-    expect(t.offsets[2]).toBeCloseTo(-0.6, 10);
   });
 });

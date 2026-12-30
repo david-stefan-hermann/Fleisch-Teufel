@@ -27,7 +27,7 @@ export const PHASE_TITLE: Record<PhaseKind, string> = {
   creatine_load: 'Ladephase',
   creatine_stop: 'Abgesetzt',
 };
-/** The name in sentences of the progress card ("Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet"). */
+/** The name in sentences of the progress card ("Kreatin-Ladephase 5. Dez. bis 11. Dez.: Wasser herausgerechnet"). */
 export const PHASE_NAME: Record<PhaseKind, string> = {
   creatine_load: 'Kreatin-Ladephase',
   creatine_stop: 'Kreatin abgesetzt',
@@ -231,7 +231,7 @@ export function phaseFormState(
 
 // ---- Progress card ----------------------------------------------------------------------------
 
-/** The line where the suggestion would be while a phase holds the estimate. */
+/** The line where the suggestion would be while a phase holds it back. */
 export function holdNote(hold: ExpenditureHold, today: ISODate): string {
   const span = phaseSpan(hold.phase);
   if (today <= span.to) return `Neuer Vorschlag ab ${fmtDayMonthShort(earliestSuggestion(hold.phase))}`;
@@ -242,17 +242,7 @@ export function holdNote(hold: ExpenditureHold, today: ISODate): string {
     : `Neuer Vorschlag nach ${fmt0(n)} weiteren Wiegungen`;
 }
 
-/** "Stand 4. Dez.": the last day of the window while a phase holds the estimate (`ExpenditureState.asOf`). */
-export const holdStand = (asOf: ISODate): string => `Stand ${fmtDayMonthShort(asOf)}`;
-
-/**
- * The state line of a goal computed from a held estimate ("Neue Bedarfsrechnung"): "Bedarf Stand 4. Dez. ·
- * Kreatin-Ladephase · Tag 2 von 7".
- */
-export const holdGoalNote = (hold: ExpenditureHold, asOf: ISODate, today: ISODate): string =>
-  `Bedarf ${holdStand(asOf)} · ${holdFooter(hold, today)}`;
-
-/** The footer row of the card to the creatine page while held: one short line. */
+/** The running phase in one short line: the footer row of the card, the line under a new goal. */
 export function holdFooter(hold: ExpenditureHold, today: ISODate): string {
   const p = hold.phase;
   const span = phaseSpan(p);
@@ -265,17 +255,14 @@ export function holdFooter(hold: ExpenditureHold, today: ISODate): string {
 }
 
 /**
- * The sentences after the card's footnote for phases left out of the window: one per phase, the last
- * without its period (a footnote ends without one; the caller puts ". " in front).
+ * The phases whose water the measured value knows, one sentence each, the last without its period (a footnote
+ * ends without one). The kg only when set by hand: otherwise the model finds them out itself.
  */
-export function excludedSentence(
-  excluded: readonly { phase: WaterPhase; offsetKg: number | null }[],
-): string {
-  return excluded
-    .map(({ phase, offsetKg }) => {
-      const span = phaseSpan(phase);
-      const days = `${PHASE_NAME[phase.kind]} ${fmtDayMonthShort(span.from)} bis ${fmtDayMonthShort(span.to)} nicht gewertet`;
-      return offsetKg === null ? days : `${days}, ${fmtJump(offsetKg)} herausgerechnet`;
+export function waterSentence(phases: readonly WaterPhase[], today: ISODate): string {
+  return phases
+    .map((p) => {
+      const water = p.offsetKg === null ? 'Wasser' : `${fmtJump(p.offsetKg)} Wasser`;
+      return `${PHASE_NAME[p.kind]} ${phaseDates(p, today)}: ${water} herausgerechnet`;
     })
     .join('. ');
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { shiftDay } from './days';
 import { pageMenuItems, pasteInto, pickFromPage } from './headMenu';
 import { nameTitle, pageTitle, rename, saveNamed } from './rename';
@@ -6,14 +7,7 @@ import { expectQuickEntrySaved } from './quickEntry';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page);
 }
 
 async function quickAdd(page: Page, meal: number, name: string, kcal: string) {
@@ -150,8 +144,8 @@ test('a saved meal as ingredients of another meal, and a new meal from scratch',
   await expect(pageTitle(page, 'Neues Meal')).toBeVisible();
   const save = page.getByRole('button', { name: 'Speichern', exact: true });
   await expect(save).toBeDisabled();
-  // A new meal has nothing to pin or delete: no ⋯.
-  await expect.poll(() => pageMenuItems(page)).toEqual([]);
+  // A new meal has nothing to pin or delete: its ⋯ holds the food alone, which waits for an ingredient.
+  await expect.poll(() => pageMenuItems(page)).toEqual(['Als Lebensmittel speichern']);
   const editorUrl = page.url();
 
   // A saved meal in the search adds its ingredients one by one, scaled.

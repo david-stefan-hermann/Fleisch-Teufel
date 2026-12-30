@@ -1,5 +1,5 @@
 import { targetsForDate, uuidv7, type Meal, type MealItem } from '@ft/shared';
-import { headItems } from './headMenu';
+import { closeMenu, headItems, openMenu } from './headMenu';
 import { takeBack } from './shoppingUndo';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { markBeforeTitle, pinMark, rowName } from './fixtures/pin-mark';
@@ -598,7 +598,7 @@ describe('removing the last part: the editors are twins', () => {
       after: { gone: true, errors: [], add: true, sums: false, footer: false, page: true },
       undone: { back: true },
     };
-    // Neither editor has a "save as" in its head (plan D2: "Als Lebensmittel speichern" is in "Rezept").
+    // Neither editor has a "save as" in its head (plan D2: "Als Lebensmittel speichern" is in the ⋯).
     expect(meal).toEqual({
       ...common,
       after: { ...common.after, toasts: ['„Ei“ entfernt'], headSaves: [] },
@@ -665,14 +665,19 @@ describe('removing the last ingredient of a recipe', () => {
   it('"Als Lebensmittel speichern" and the per 100 g line wait for an ingredient, also with a cooked weight', async () => {
     await patchRecord(sessionDb, 'meals', ids.meal, { cookedGrams: 400 });
     render(<MealEditor meal={(await sessionDb.meals.get(ids.meal))!} />);
-    const asFood = () =>
-      screen.getByRole('button', { name: 'Als Lebensmittel speichern' }) as HTMLButtonElement;
+    const asFoodWaits = async () => {
+      const menu = await openMenu(screen.getByRole('banner'), /^Aktionen für /);
+      const item = within(menu).getByRole('menuitem', { name: 'Als Lebensmittel speichern' });
+      const waits = item.getAttribute('aria-disabled') === 'true';
+      await closeMenu();
+      return waits;
+    };
     await screen.findByRole('button', { name: 'Ei entfernen' });
-    expect(asFood().disabled).toBe(false);
+    expect(await asFoodWaits()).toBe(false);
     expect(screen.queryByText(/^Pro 100 g gekocht/)).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ei entfernen' }));
     await settle();
-    expect(asFood().disabled).toBe(true);
+    expect(await asFoodWaits()).toBe(true);
     expect(screen.queryByText(/^Pro 100 g gekocht/)).toBeNull();
   });
 });

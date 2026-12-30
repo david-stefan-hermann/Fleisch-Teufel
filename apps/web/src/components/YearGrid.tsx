@@ -18,8 +18,8 @@ type Marks = ReadonlyMap<ISODate, StripMark>;
 
 /**
  * The twelve months of a year as small pictures, three in a row, in a `Section` of their own. A picture has
- * one dot a day: green within the budget, red over it, blue for training alone, grey for food without a
- * goal; in the look `dots` red means food, as in the week strip. A tap picks the month.
+ * one dot a day: green in the target, red over it, dark grey under it, blue for training alone, light grey for
+ * food without a verdict (`kcalVerdict`); in the look `dots` red means food, as in the week strip. A tap picks the month.
  *
  * One tab stop: the chosen month, else the current one, else January; arrow keys walk through the months,
  * a step out of the year goes to `onLeave`.
@@ -111,7 +111,7 @@ export function YearGrid({
   );
 }
 
-/** "März 2026, 22 Tage im Ziel, 7 über dem Ziel" (in the look without a verdict: the days with food). */
+/** "März 2026, 22 Tage im Ziel, 7 über dem Ziel, 1 unter dem Ziel" (in the look without a verdict: the days with food). */
 function monthLabel(
   month: Month,
   marks: Marks | undefined,
@@ -119,32 +119,42 @@ function monthLabel(
   current: boolean,
 ): string {
   let food = 0;
-  let ok = 0;
-  let over = 0;
+  const judged = { ok: 0, over: 0, under: 0 };
   for (const m of marks?.values() ?? []) {
     if (m.food) food++;
-    if (m.verdict === 'ok') ok++;
-    if (m.verdict === 'over') over++;
+    if (m.verdict) judged[m.verdict]++;
   }
   const days = (n: number) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
-  const verdict = variant !== 'dots' && ok + over > 0;
+  // The first part carries the word: "2 Tage im Ziel, 1 über dem Ziel".
+  const parts =
+    variant === 'dots'
+      ? []
+      : (
+          [
+            [judged.ok, 'im Ziel'],
+            [judged.over, 'über dem Ziel'],
+            [judged.under, 'unter dem Ziel'],
+          ] as const
+        )
+          .filter(([n]) => n > 0)
+          .map(([n, word], i) => `${i === 0 ? days(n) : n} ${word}`);
   return [
     fmtMonth(firstOfMonth(month)),
     current && 'aktueller Monat',
-    verdict && ok > 0 && `${days(ok)} im Ziel`,
-    verdict && over > 0 && `${ok > 0 ? over : days(over)} über dem Ziel`,
-    !verdict && food > 0 && `${days(food)} mit Essen`,
+    ...parts,
+    parts.length === 0 && food > 0 && `${days(food)} mit Essen`,
   ]
     .filter(Boolean)
     .join(', ');
 }
 
-type Kind = 'ok' | 'over' | 'food' | 'plain' | 'training' | 'empty' | 'pale';
+type Kind = 'ok' | 'over' | 'under' | 'food' | 'plain' | 'training' | 'empty' | 'pale';
 const STROKE: Record<Kind, string> = {
   ok: 'stroke-good',
   over: 'stroke-over',
   food: 'stroke-primary',
-  plain: 'stroke-muted-foreground',
+  under: 'stroke-muted-foreground',
+  plain: 'stroke-bar-neutral',
   training: 'stroke-exercise',
   empty: 'stroke-muted-foreground/90',
   pale: 'stroke-muted-foreground/40',

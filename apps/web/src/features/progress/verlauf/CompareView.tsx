@@ -1,10 +1,13 @@
 import {
   ALL_POSES,
+  dateRange,
   diffDays,
+  isBlocked,
   nearestInSeries,
   periodStats,
   photoSeries,
   round,
+  trendChange,
   weightOn,
   type ISODate,
   type ProgressPhoto,
@@ -189,7 +192,11 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
         today: data.today,
       })
     : null;
-  const perWeek = change !== null && days !== 0 ? round((change / days) * 7, 2) : null;
+  // The same rate as "Trend / Woche": from the trend, without the water of a creatine phase in between.
+  const phases = data.settings.waterPhases ?? [];
+  const perWeek =
+    trendChange({ weights: data.weights, from: first.date, to: last.date, phases })?.weeklyKg ?? null;
+  const phaseBetween = dateRange(first.date, last.date).some((d) => isBlocked(phases, d));
   return (
     <div
       className="tabular order-last col-span-2 text-center sm:order-none sm:col-span-1 sm:w-36 sm:shrink-0"
@@ -208,7 +215,12 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
       {stats && stats.loggedDays > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">Ø {fmt0(stats.avg.kcal)} kcal am Tag</p>
       )}
-      {perWeek !== null && <p className="text-xs text-muted-foreground">{signedKg(perWeek)} / Woche</p>}
+      {perWeek !== null && (
+        <p className="text-xs text-muted-foreground">
+          {signedKg(perWeek)} / Woche
+          {phaseBetween && <span className="block">ohne Kreatin-Phase</span>}
+        </p>
+      )}
     </div>
   );
 }

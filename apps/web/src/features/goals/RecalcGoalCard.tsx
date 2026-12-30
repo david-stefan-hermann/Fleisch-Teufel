@@ -1,5 +1,6 @@
 import { FooterRow } from '@/components/tappable';
 import {
+  averageGoalDay,
   bodyProfile,
   calorieGoal,
   goalForDate,
@@ -7,6 +8,7 @@ import {
   macrosForPlan,
   weeklyRateForGoal,
   type ISODate,
+  type Settings,
 } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -19,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { useCurrentWeight, useGoals, useSettings } from '@/hooks/data';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { fmt0, NO_VALUE } from '@/lib/format';
-import { holdGoalNote } from '@/features/more/creatine';
+import { holdFooter } from '@/features/more/creatine';
 import { initialPlan } from './goalPlan';
 
 const DISMISS_KEY = 'goalRecalc.dismissed';
@@ -33,14 +35,22 @@ const DISMISS_KEY = 'goalRecalc.dismissed';
 export function RecalcGoalCard({ today }: { today: ISODate }) {
   const db = useDb();
   const settings = useSettings();
+  const dismissed = useLiveQuery(async () => (await db.kv.get(DISMISS_KEY))?.value === true, [db]);
+  if (!settings || dismissed !== false) return null;
+  if (settings.onboardedAt === null || settings.goalKind !== null) return null;
+  // Only now: the measured expenditure reads the whole diary since the first weigh-in.
+  return <RecalcGoal today={today} settings={settings} />;
+}
+
+function RecalcGoal({ today, settings }: { today: ISODate; settings: Settings }) {
+  const db = useDb();
   const goals = useGoals();
   const weight = useCurrentWeight(today);
   const expenditure = useExpenditure(today);
-  const dismissed = useLiveQuery(async () => (await db.kv.get(DISMISS_KEY))?.value === true, [db]);
-  if (!settings || !goals || dismissed !== false || expenditure === undefined) return null;
-  if (settings.onboardedAt === null || settings.goalKind !== null) return null;
+  if (!goals || expenditure === undefined) return null;
 
-  const current = goalForDate(goals, today)?.days[0] ?? null;
+  const goal = goalForDate(goals, today);
+  const current = goal ? averageGoalDay(goal) : null;
   const profile = bodyProfile(settings, weight, today);
   const kind = goalKindOf(settings);
   const next =
@@ -52,7 +62,7 @@ export function RecalcGoalCard({ today }: { today: ISODate }) {
           return macrosForPlan(g.kcal, weight, initialPlan(settings, kind, true));
         })()
       : null;
-  // The estimate a creatine phase holds on the day before it: the new goal stands on that day.
+  // A creatine phase that has not settled yet: the new goal names it.
   const held = next && expenditure.estimate && expenditure.hold ? expenditure.hold : null;
 
   return (
@@ -77,7 +87,7 @@ export function RecalcGoalCard({ today }: { today: ISODate }) {
               <GoalStat label="Neu" goal={next} tone="primary" />
             </StatGrid>
           )}
-          {held && <Footnote>{holdGoalNote(held, expenditure.asOf, today)}</Footnote>}
+          {held && <Footnote>{holdFooter(held, today)}</Footnote>}
         </SectionBody>
       )}
       <FooterRow asChild icon="right">

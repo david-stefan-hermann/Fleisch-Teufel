@@ -89,7 +89,8 @@ moves only as a whole); never a "Mahlzeit" select in a card (`test/log-target-tw
 The `HeadMenu` item `pin` ("Anpinnen" / "Lösen") with the `pin` of `usePinAction` (`hooks/usePins.ts`) in the ⋯ of
 the page head: food page, "Meal eintragen", "Training eintragen", diary group page, package page, sport page,
 `/quick-add` and the three editors (meal, training, own food: ⋯ [Anpinnen, separator, delete], only for a stored
-record, `test/editor-heads-twin.test.tsx`). It acts at once with the usual toast, never through the draft, so
+record, `test/editor-heads-twin.test.tsx`; the meal editor has "Als Lebensmittel speichern" above the pin, row
+"Saving for reuse"). It acts at once with the usual toast, never through the draft, so
 "Verwerfen" keeps it. A record page always shows its ⋯, also when the pin is its only item (a database food), so
 the head never turns from an icon into a menu
 
@@ -164,8 +165,8 @@ is offered. No colour of its own (diary group page, package
 page, AI review, sport page, which reads the template of its entry; `test/save-offer.test.tsx`,
 `test/save-offer-twin.test.tsx`, `test/group-pages-pins.test.tsx`); never on a page that logs or edits a saved
 thing ("Meal eintragen", "Training eintragen", the editors: "Bearbeiten" or "Speichern" changes it). "Als
-Lebensmittel speichern" (a meal as a food) is a worded outline button in `CardActions` at the foot of the meal
-editor's "Rezept" card
+Lebensmittel speichern" (a meal as a food) is an item of kind `save` in the ⋯ of the meal editor, with a `NameDialog`;
+on a new meal it is the menu's only item
 
 ### The day a form is for, the state of a page, marks over the content
 

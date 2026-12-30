@@ -80,8 +80,9 @@ The photos of the same day stand under the pose; choosing another one replaces t
   (`useLiveQuery` keeps the old result while a new range loads; that once crashed the kcal chart).
 - **Verlauf**: the weight chart as an own SVG (pure model `verlaufChart.ts`: `dayAxis`, `thinThumbs` 50 px,
   `axisTicks`) with the photo bar, trend, weigh-ins, creatine areas and today's forecast of the weight model; below
-  it the kcal per week (`weeklyKcal`) or per day (switch "Woche" / "Tag", `ft.verlauf.kcal`, `dailyKcal`, incomplete
-  days grey) on the same x axis. The mouse chooses the day, a click holds it ("festgehalten"), pressing and moving
+  it the kcal per week (`weeklyKcal`) or per day (switch "Woche" / "Tag", `ft.verlauf.kcal`, `dailyKcal`) on the same
+  x axis, coloured by the rule of [`charts-and-nutrients.md`](charts-and-nutrients.md) (green, red, grey under the
+  target, pale without a verdict). The mouse chooses the day, a click holds it ("festgehalten"), pressing and moving
   drags the held day (`useChartPointer`, pointer capture after 4 px), arrow keys move it. The right panel shows the
   photo of the day or the last one before (the chosen pose stays).
 - **Vergleich**: `CompareView` (side by side, or a slider with pointer capture; marks A and B on the trend strip snap

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { finger } from './finger';
 import { newList } from './shoppingPage';
 
@@ -24,16 +25,7 @@ async function register(page: Page) {
     });
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page);
 }
 
 test('short pages do not scroll, the root never rubber-bands, dialogs have no transition', async ({

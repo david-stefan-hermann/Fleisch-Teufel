@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { expectClosed } from './gallery';
 
 type How = 'tap' | 'click' | 'key';
@@ -30,16 +31,7 @@ function noFocusOnPress() {
 async function openGallery(page: Page, how: How) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
   if (how === 'tap') await page.context().addInitScript(noFocusOnPress);
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`focus-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  // WebKit reports the commit of the onboarding route as a navigation, which would interrupt a `goto`.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'focus');
   await page.goto('/design');
   // As in `gallery.ts`: the largest lazy chunk takes WebKit more than 5 s on a busy machine.
   await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });

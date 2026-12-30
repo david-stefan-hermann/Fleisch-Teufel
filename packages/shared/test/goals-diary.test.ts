@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { goalForDate, microTarget, targetsForDate, uniformWeek } from '../src/goals.js';
+import { averageMicroTargets, goalForDate, microTarget, targetsForDate, uniformWeek } from '../src/goals.js';
 import { microStatus, QUICK_TITLE_MAX, quickEntryTitle, summarizeDay } from '../src/diary.js';
 import { dailyRows, dayBudget, periodStats } from '../src/reports.js';
 import { isStraySteps, stepsEntryOf } from '../src/exercise.js';
@@ -168,7 +168,13 @@ describe('day summary & reports', () => {
       distanceM: 6100,
     });
     expect(dayBudget(row!, true, false)).toBe(2300);
-    expect(periodStats([row!], { creditSteps: false }).daysUnderGoal).toBe(1);
+    // Minutes, kcal and count of the trainings are the same records; the steps stand on their own.
+    expect(periodStats([row!])).toMatchObject({
+      trainings: 1,
+      trainingMinutes: 30,
+      trainingKcal: 300,
+      stepsKcal: 250,
+    });
   });
 
   it('counts steps once, only s:<date>', () => {
@@ -230,12 +236,49 @@ describe('day summary & reports', () => {
     expect(st.basis).toBe('complete');
     expect(rows.map((r) => r.mealsLogged)).toEqual([0, 2, 1]);
     expect(st.avg.kcal).toBe(1200);
-    expect(st.daysUnderGoal).toBe(1);
-    expect(st.weightTrendKg).toBe(-0.6);
-    expect(st.totalExerciseMinutes).toBe(30);
+    expect(st.daysOnTarget).toBe(0);
+    expect(st.avgVerdict).toBe('under');
+    // Two weigh-ins are no trend.
+    expect(st.weightTrendKg).toBeNull();
+    expect(st.trainingMinutes).toBe(30);
     // Averages of all codes over the complete day, and the average daily targets.
     expect(st.avgNutrients).toEqual({ ENERCC: 1200 });
     expect(st.avgTargets).toEqual({ kcal: 2000, proteinG: 150, fatG: 70, carbsG: 200 });
+  });
+
+  it('counts trainings as the training card lists them: a package is one, steps are none', () => {
+    const at = (id: string, over: Partial<ExerciseEntry> = {}): ExerciseEntry => ({
+      ...exercise('2026-10-07', 100),
+      id,
+      ...over,
+    });
+    const rows = dailyRows({
+      diaryMeals: [],
+      from: '2026-10-07',
+      to: '2026-10-08',
+      entries: [],
+      exercises: [
+        at('a', { groupId: 'p1', templateId: 't1' }),
+        at('b', { groupId: 'p1', templateId: 't1' }),
+        // The same saved training a second time that day is a second package.
+        at('c', { groupId: 'p2', templateId: 't1' }),
+        at('d'),
+        at('e'),
+        at('gone', { deleted: true }),
+        at('s:2026-10-07', { typeKey: 'steps', steps: 5000 }),
+        at('f', { date: '2026-10-08' }),
+      ],
+      weights: [],
+      goals,
+    });
+    expect(rows.map((r) => r.trainings)).toEqual([4, 1]);
+    // Trainings of days without food count too.
+    expect(periodStats(rows)).toMatchObject({
+      trainings: 5,
+      trainingMinutes: 180,
+      trainingKcal: 600,
+      stepsKcal: 100,
+    });
   });
 
   it('counts diary meals, not indexes: two snacks are two meals', () => {
@@ -374,5 +417,18 @@ describe('quick entry title', () => {
     // Short texts with emoji count their characters, not UTF-16 units.
     const pizzas = '🍕'.repeat(QUICK_TITLE_MAX);
     expect(quickEntryTitle(pizzas)).toBe(pizzas);
+  });
+});
+
+describe('micronutrient targets of an average day', () => {
+  it('averages the targets of the days, not the last one', () => {
+    const goals = [goal('2026-10-01', 2000), { ...goal('2026-10-04', 3000), micros: { FIBT: 40 } }];
+    const m = averageMicroTargets(goals, ['2026-10-02', '2026-10-03', '2026-10-04']);
+    // Fibre: twice the default 30 g, once an own 40 g.
+    expect(m.FIBT).toEqual({ grams: 33.33, kind: 'min', custom: true });
+    // Sugar follows the kcal target: 10 % of 2000, 2000 and 3000 kcal.
+    const sugar = (kcal: number) => microTarget('SUGAR', kcal);
+    expect(m.SUGAR.grams).toBeCloseTo((2 * sugar(2000) + sugar(3000)) / 3, 1);
+    expect(m.SUGAR.custom).toBe(false);
   });
 });

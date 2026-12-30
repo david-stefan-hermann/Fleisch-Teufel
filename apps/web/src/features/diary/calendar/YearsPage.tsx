@@ -132,7 +132,7 @@ const YearCard = memo(function YearCard({
   onPick: (month: Month) => void;
   onLeave: (month: Month) => void;
 }) {
-  const marks = useMonthMarks(monthsOfYear(year), near, goals, settings);
+  const marks = useMonthMarks(monthsOfYear(year), near, goals, settings, grid.today);
   return (
     // isolate: one layer in WebKit, as the months' cards.
     <div data-card={year} className="isolate">

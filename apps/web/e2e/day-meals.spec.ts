@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount, PASSWORD } from './account';
 import { shiftDay } from './days';
 import { addFoodTo, menuItems, pasteInto } from './headMenu';
 import { expectMealPage, mealHeadLink, openMealNameMenu } from './mealName';
@@ -7,14 +8,7 @@ const MINUTE = 60_000;
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page);
 }
 
 /** Registers and stops the clock at 12:00 of the browser's day. Returns that moment. */
@@ -507,14 +501,7 @@ test('the last entry swiped away on the meal page leaves the page open, undo fil
 
 test('the name of a meal: picker, own names on a second device, settings', async ({ page, browser }) => {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  const email = `names-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
-  const password = 'e2e-password-123';
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(email);
-  await page.getByLabel('Passwort').fill(password);
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  const email = await createAccount(page, 'names');
 
   await openQuickForm(page, 1);
   await fillQuickForm(page, 'Suppe', 300);
@@ -564,7 +551,7 @@ test('the name of a meal: picker, own names on a second device, settings', async
   const phone2 = await other.newPage();
   await phone2.goto('/login');
   await phone2.getByLabel('E-Mail').fill(email);
-  await phone2.getByLabel('Passwort').fill(password);
+  await phone2.getByLabel('Passwort').fill(PASSWORD);
   await phone2.getByRole('button', { name: 'Anmelden' }).click();
   await openMealNameMenu(phone2, 'Kuchen bei Oma');
   await expect(phone2.getByRole('menuitemcheckbox', { name: 'Kuchen bei Oma' })).toBeChecked();

@@ -18,21 +18,24 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   `weeklyRateForGoal`; what older versions read). `goalKindOf` reads old settings by the sign of the rate;
   `currentWeeklyRate` lets the rate follow the current weight.
 - `kcalTarget` (used by `calorieGoal` and `targetFromExpenditure`): the deficit is at most 25 % of the expenditure
-  (30 % from BMI 30), then `MIN_KCAL`; `clamped` is `deficit` / `minimum` (badges "Defizit begrenzt" /
-  "Untergrenze").
+  (30 % from BMI 30), then `MIN_KCAL`; `clamped` is `deficit` / `minimum` (lines "Defizit begrenzt" /
+  "Untergrenze" under the figure).
 - Protein per kg of the current body weight without a cap; fat at least `FAT_FLOOR_PER_KG` (0,5 g/kg); carbs the rest.
   `macrosExceedKcal` gives the badge "Kalorienziel zu niedrig".
 - The onboarding takes the estimate from own data (`useExpenditure`) before the formula
-  (`calorieGoal(..., { expenditureKcal })`, badge "aus deinen Daten"). Goal cards in the onboarding, a goal select in
+  (`calorieGoal(..., { expenditureKcal })`, line "aus deinen Daten" under the figure). Goal cards in the onboarding, a goal select in
   the profile.
 - `features/goals/RecalcGoalCard.tsx` ("Neue Bedarfsrechnung") shows in today's diary while `onboardedAt` is set and
-  `goalKind` is null. Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
+  `goalKind` is null. "Bisher" is the average day of the goal (`averageGoalDay`), the same figure as "Dein Ziel" on
+  "Bedarf am Tag". Its X sets `kv` `goalRecalc.dismissed` (this device); finishing the onboarding hides it
   everywhere.
 - Number ranges of the profile, the onboarding and the goals come from the schemas (`LIMITS`, `rangeError` in
   `lib/limits.ts`), never as numbers of their own: a height is 50 to 272 cm in the profile and the onboarding alike. The
   range stands under the field once it is left (`deferError`); while a value is refused, "Speichern", "Weiter" and the
   "Speichern" of `DiscardDialog` are disabled. With goals per weekday a refused value of a day that is not shown is named
   under the weekdays ("Montag: Protein zwischen 0 und 2.000 g", `features/goals/dayTargetErrors.ts`).
+- A cleared calorie or macro field of the goals stays empty and is never saved as 0: "Speichern" is disabled (a
+  weekday that is not shown is named: "Montag: Protein fehlt"), and figures that need the value show "–" (`NO_VALUE`).
 - "Ziele speichern" of the onboarding needs calories and all three macros. A body weight (there and in the
   weight dialog) is `LIMITS.weightKg`, 20 to 400 kg.
 - A weight is written only through `writeWeight` (`db/weights.ts`, also by the assistant). One weight
@@ -53,28 +56,48 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
   stored goals has one toast ("Ziele geändert" or "Ziele und Gewicht geändert") that takes back settings, goal and weight
   together. The first goals replace nothing: a success toast without undo.
 
-## Expenditure from own data (shared `expenditure.ts`)
+## Measured expenditure (shared `expenditure.ts`)
 
-- `estimateExpenditure` = average intake of complete days, minus credited training and steps (what is not credited
-  counts as part of the base), minus the linear weight trend × 7 700, over the last 28 days. It needs 14 complete
-  days and 6 weigh-ins spanning 14 days.
-- It returns `{ value, reason }` (`tooFew` or `implausible`; the card shows "Daten nicht schlüssig" for the latter)
-  and `uncertaintyKcal` (the slope error of the trend × 7 700 and the error of the mean intake; the card shows "±
-  N").
-- The value that applies is the measured one as soon as there is an estimate (also one held by a creatine phase), else
-  the formula of the profile: the day forecast and the onboarding calculate with it in this order.
-- The week card and the reports share "Budget Ø" (`budgetAverage`) and "Trend" (`weightTrend`).
+- One calculation: `measuredExpenditure` takes the maintenance the weight model ([`forecasts.md`](forecasts.md)) has
+  learned by a day (`WeightModel.b`, rounded to 10) with its standard deviation as "± N". The card, the suggested
+  target, the onboarding, "Neue Bedarfsrechnung", "Tag abschließen" and the forecast all use it (`useExpenditure(date)`;
+  a past day has the value of that day). Never calculate a second one beside it.
+- What is credited (training, steps) is taken off the eaten kcal; what is not credited stays in the value as part of
+  the everyday expenditure.
+- There is a value from 21 days after the start of the model (`EXPENDITURE_FROM_DAYS`), with 14 complete days and 4
+  weigh-ins spanning two weeks since then. Otherwise `reason` says why not: `tooFew`, `stale` (no weigh-in or no
+  complete day for more than 28 days) or `implausible` (outside 900 to 6 000 kcal, or a level moving more than 2 kg a
+  week). The value that applies is the measured one as soon as there is one, else the formula of the profile.
+- `useWeightModel` and `useExpenditure` share one store per device database (`lib/weightModelStore.ts`): one reading of
+  the diary (a query per month, up to a year), one calculation, a new one only when its input changed. It lives while a
+  page listens, plus five seconds; after that the months stay in memory, so the next page has its value once the newest
+  two are read again. Nothing that is always on screen may ask for it (`RecalcGoalCard` asks only once it is known to
+  show), and a page shows what does not depend on it first ("Tag abschließen"; "Bedarf am Tag" keeps its place empty).
 - `ExpenditureCard` ("Bedarf am Tag") on `/progress` shows "Gemessen" ("aus deinen Daten") beside "Formel" ("geschätzt
   nach Profil"). The value that applies stands first, big and with the badge "gilt", the other one grey. Under each
   "ohne Training" or "mit Training": the formula is always without, the measured value contains the training while it is
-  not credited. Without an estimate "Gemessen" says how many days and weigh-ins there are; without a profile there is no
-  formula. What the measured value rests on stands behind "Berechnung".
-- The card suggests a kcal target
-  (`targetFromExpenditure`, applied via `features/goals/applyTargetKcal.ts`, or put off for 7 days in `kv`
-  `expenditure.dismissedUntil`). The place of a suggestion just answered stays until the page is left (`EmptyPlace`:
-  "Dein Ziel (2.000 kcal) passt dazu" / "bleibt"), so nothing below moves. The day
-  forecast uses the estimate when available (`useExpenditure`). The card never changes a goal
+  not credited. Without a value "Gemessen" says how far it is ("Tag 12 von 21", days, weigh-ins), since when nothing is
+  new, or "Daten nicht schlüssig"; without a profile there is no formula. "Berechnung" lists what goes into the model:
+  eaten and training on average, complete days, weigh-ins, its first day, the value it started at.
+- The card suggests a kcal target (`targetFromExpenditure`, applied via `features/goals/applyTargetKcal.ts`, or put off
+  for 7 days in `kv` `expenditure.dismissedUntil`) from 28 days after the start (`SUGGEST_FROM_DAYS`; before that
+  "Vorschlag für dein Ziel ab …"), when it is at least 100 kcal off the goal, and never while a creatine phase holds it
+  back ([`creatine.md`](creatine.md)). The place of a suggestion just answered stays until the page is left
+  (`EmptyPlace`: "Dein Ziel (2.000 kcal) passt dazu" / "bleibt"), so nothing below moves. The card never changes a goal
   by itself.
-- The card still uses `estimateExpenditure`, not the weight model of [`forecasts.md`](forecasts.md); switching it is
-  left for later.
-- During creatine phases the estimate is held and phase days are left out ([`creatine.md`](creatine.md)).
+- `packages/shared/test/measured-expenditure.test.ts` holds simulated people whose true need is known: run it after any
+  change of the model.
+
+## How the weight moved (shared `weightTrend.ts`)
+
+- Every "kg pro Woche" and every change over a period comes from the trend (`exponentialTrend`), never from single
+  weigh-ins or a line of its own: `weeklyTrend` ("Trend / Woche" on `/progress` and in the history view, the last 30
+  days), `trendChange` (the rate between two photos) and `weightTrend` ("Trend" of the week card and the reports). They
+  get all weigh-ins, also those before the period.
+- "Bis zum Ziel" and "30 Tage" on `/progress` take the trend, too.
+- Too few weigh-ins give `NO_VALUE`: under 4, under 7 days, or none in the period. `weeklyTrend` leaves the first two
+  weeks of a trend out (it runs behind the weight there), so it begins after three weeks; a pause of more than 21 days
+  begins a new trend.
+- Creatine phases are taken out (`weightsWithoutWater`): their days dropped, what follows lower by the jump. The trend
+  itself and "Veränderung" show the weight as it is, with the water.
+- The week card takes every figure from the calculation of the reports (`weekSummary` over `periodStats`).

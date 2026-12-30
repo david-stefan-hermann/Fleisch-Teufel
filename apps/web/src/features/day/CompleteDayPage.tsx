@@ -46,7 +46,8 @@ export function CompleteDayPage() {
   const expenditure = useExpenditure(date);
   const meals = useDayMeals(date);
   const next = useMealChoice(date, 0, 'new')?.next;
-  if (!summary || !settings || note === undefined || expenditure === undefined || !meals || !next)
+  // The measured expenditure may take longer (a year of days): only the forecast at the end waits for it.
+  if (!summary || !settings || note === undefined || !meals || !next)
     return (
       <Page title="Tag abschließen" back withTabBar={false}>
         {null}
@@ -59,9 +60,9 @@ export function CompleteDayPage() {
   // Maintenance from the person's own data when there is enough of it, else from the profile and
   // this day's weight. Only without a complete profile the goal minus the planned daily delta stands
   // in (wrong once the goal was clamped or edited by hand). Both sides share one basis: training that
-  // is not credited stays out of `net` and inside the data-based maintenance (`estimateExpenditure`).
+  // is not credited stays out of `net` and inside the measured maintenance (`measuredExpenditure`).
   const profile = bodyProfile(settings, weight, date);
-  const fromData = expenditure.estimate?.kcal ?? null;
+  const fromData = expenditure?.estimate?.kcal ?? null;
   const maintenance =
     fromData ??
     (profile
@@ -149,7 +150,7 @@ export function CompleteDayPage() {
         <Callout className="mb-4">
           An diesem Tag ist noch nichts eingetragen, die Prognose wäre nicht aussagekräftig.
         </Callout>
-      ) : forecast ? (
+      ) : !expenditure ? null : forecast ? (
         <Section>
           <SectionBody className="justify-items-center gap-2 text-center">
             {forecast.deltaKg <= 0 ? (
@@ -169,7 +170,7 @@ export function CompleteDayPage() {
               Grob gerechnet: (netto {fmt0(net)} − Erhaltungsbedarf {fmt0(maintenance)} kcal) × 35 Tage ÷ 7700
               kcal/kg. Wasser und Verdauung lassen die Waage täglich schwanken.
               {fromData !== null
-                ? ' Der Erhaltungsbedarf stammt aus deinen eigenen Daten (Essen und Gewichtstrend der letzten drei Wochen).'
+                ? ' Der Erhaltungsbedarf stammt aus deinen eigenen Daten (Essen und Wiegungen).'
                 : !profile
                   ? ' Der Erhaltungsbedarf ist aus dem Ziel geschätzt; genauer wird es mit vollständigem Profil.'
                   : ''}

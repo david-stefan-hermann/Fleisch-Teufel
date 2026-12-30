@@ -1,46 +1,36 @@
 /**
- * Energy expenditure from the person's own data instead of a population formula: what was eaten
- * (complete days only) against how the weight trend moved. The idea is MacroFactor's; the math is
- * the plain energy balance:
+ * Energy expenditure from the person's own data instead of a population formula: the maintenance the weight
+ * model learns (`buildWeightModel`, mode `kcal`) from the net kcal of the complete days and the weigh-ins.
+ * It is the one measured value of the app: the card "Bedarf am Tag", the suggested target, the onboarding,
+ * "Neue Bedarfsrechnung", "Tag abschließen" and the forecast all take it from here.
  *
- *   intake − (base expenditure + training) = weight change × 7 700 kcal/kg
- *
- * `base` is the expenditure without the credited training, so it compares with `tdee(profile)`
- * (whose activity level is meant without workouts) and feeds the same forecast. Training that is
- * not credited on the budget stays in `base`, like the steps. Nothing here changes a
- * goal by itself: the app shows the number and may suggest a target; the person decides.
+ * It is the expenditure without the credited training, so it compares with `tdee(profile)` (whose activity
+ * level is meant without workouts). Training that is not credited on the budget stays in it, like the steps.
+ * Nothing here changes a goal by itself: the app shows the number and may suggest a target; the person decides.
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
-import { linearTrend, segmentedTrend, type WeightPoint } from './forecast.js';
-import { creditedTrainingKcal } from './diary.js';
-import { N } from './nutrients.js';
-import { get, round } from './nutrition.js';
-import { budgetAverage, isCompleteDay, weightTrend, type DailyRow } from './reports.js';
+import type { WeightPoint } from './forecast.js';
+import { periodStats, type DailyRow, type PeriodOptions } from './reports.js';
 import type { WaterPhase } from './schemas.js';
-import { KCAL_PER_KG_BODY_WEIGHT, kcalTarget, type Sex } from './tdee.js';
-import {
-  fixedJumps,
-  isBlocked,
-  phaseSettle,
-  phaseSpan,
-  sortPhases,
-  splitAtPhases,
-  type PhaseSettle,
-} from './waterPhases.js';
+import { kcalTarget, type Sex } from './tdee.js';
+import { phaseSettle, phaseSpan, sortPhases, type PhaseSettle } from './waterPhases.js';
+import { FIRST_FORECAST_DAYS, type ModelDay, type WeightModel } from './weightModel.js';
 
-/**
- * Days of diary considered (four weeks): below about 28 days the uncertainty is larger than 300 kcal
- * (research report, section on the expenditure from own data).
- */
-export const EXPENDITURE_WINDOW_DAYS = 28;
-/** Complete days needed before an estimate is shown at all. */
+/** Days after the start of the model from which its maintenance applies; until then the formula does. */
+export const EXPENDITURE_FROM_DAYS = FIRST_FORECAST_DAYS;
+/** Days after the start of the model from which it may suggest a target. */
+export const SUGGEST_FROM_DAYS = 28;
+/** Complete days and weigh-ins since the start it needs, and the days the weigh-ins must span. */
 export const EXPENDITURE_MIN_DAYS = 14;
-/** Weigh-ins needed inside the window, and the days the first and last must span. */
-export const EXPENDITURE_MIN_WEIGH_INS = 6;
-export const EXPENDITURE_MIN_WEIGH_SPAN_DAYS = 14;
-/** Outside this range the inputs are not believable (a missed week of logging, a wrong weight). */
-const PLAUSIBLE = { min: 800, max: 6000 };
-/** A trend steeper than this is water or a wrong weigh-in, not energy balance. */
+export const EXPENDITURE_MIN_WEIGH_INS = 4;
+const MIN_WEIGH_SPAN_DAYS = 14;
+/** Without a weigh-in or a complete day for longer than this the learned value says nothing about today. */
+export const EXPENDITURE_MAX_AGE_DAYS = 28;
+/** Days after its span a creatine phase holds suggestions at most. */
+const HOLD_DAYS = 28;
+/** Outside this range the inputs are not believable (dinners never logged, a wrong weight). */
+const PLAUSIBLE = { min: 900, max: 6000 };
+/** A level that moves faster than this over four weeks is water or a wrong weigh-in, not energy balance. */
 const MAX_WEEKLY_TREND_KG = 2;
 
 export interface ExpenditureEstimate {
@@ -49,217 +39,135 @@ export interface ExpenditureEstimate {
    * are not credited on the budget belong to the everyday expenditure and stay in it.
    */
   kcal: number;
-  /** Complete days that went in. */
-  days: number;
-  weighIns: number;
-  /** Average intake and credited training per complete day. */
+  /** One standard deviation of `kcal` (rounded to 10). */
+  uncertaintyKcal: number;
+  /** Where the model started: the formula on the weight of the first day, without a profile the first eating. */
+  startKcal: number;
+  /** Average intake and credited training per complete day that went in. */
   intakeAvg: number;
   exerciseAvg: number;
-  /** Weight change per week from the linear trend of the window's weigh-ins (kg, negative = losing). */
-  weeklyTrendKg: number;
-  from: ISODate;
-  to: ISODate;
-  /**
-   * Standard error of `kcal` (rounded to 10): the slope error of the weight trend × 7 700 and the
-   * standard error of the daily intake, combined.
-   */
-  uncertaintyKcal: number;
-  /**
-   * The jump taken out per creatine phase (key: its `start`), kg: set by hand or estimated by
-   * `segmentedTrend`. Only phases with weigh-ins on both sides inside the window.
-   */
-  jumps: Record<ISODate, number>;
 }
 
 /**
- * Why there is no estimate: `tooFew` while complete days or weigh-ins are missing, `implausible`
- * when there is enough data but the trend or the result cannot be energy balance.
+ * Why there is no estimate: `tooFew` while days or weigh-ins are missing, `stale` when the last weigh-in or
+ * complete day is too long ago, `implausible` when there is enough data but it cannot be energy balance.
  */
-export type ExpenditureMissing = 'tooFew' | 'implausible';
+export type ExpenditureMissing = 'tooFew' | 'stale' | 'implausible';
 
-export type ExpenditureResult =
-  { value: ExpenditureEstimate; reason: null } | { value: null; reason: ExpenditureMissing };
-
-const missing = (reason: ExpenditureMissing): ExpenditureResult => ({ value: null, reason });
-
+/** A creatine phase that has not settled: no new suggestion. The value itself goes on (the model knows the water). */
 export interface ExpenditureHold {
-  /** The phase that holds the estimate back. */
   phase: WaterPhase;
   /** Its weigh-ins on the new level as of the day asked for. */
   settle: PhaseSettle;
 }
 
+export interface Expenditure {
+  estimate: ExpenditureEstimate | null;
+  /** Null with an estimate. */
+  reason: ExpenditureMissing | null;
+  /** First day of the model (`modelStart`), null without a weigh-in; `elapsedDays` since then. */
+  from: ISODate | null;
+  elapsedDays: number;
+  /** Complete days and weigh-in days since `from`. */
+  completeDays: number;
+  weighIns: number;
+  lastComplete: ISODate | null;
+  lastWeighIn: ISODate | null;
+  hold: ExpenditureHold | null;
+  /** First day a suggestion may come (`SUGGEST_FROM_DAYS`), null without a model. */
+  suggestFrom: ISODate | null;
+  /** Whether the estimate may suggest a target today: old enough and no phase holds. */
+  maySuggest: boolean;
+  /** Creatine phases since `from` whose water the model lets jump. */
+  phases: WaterPhase[];
+}
+
 /**
- * The days the estimate for `date` rests on. A creatine phase that has not settled yet (its days,
- * buffer and the weigh-ins after it, `phaseSettle`) holds the estimate on the day before its start
- * (`hold`); once settled, or `windowDays` after its span, the window reaches across it. `from` is
- * where `windowDays` counted days (outside every phase span) are together.
+ * The creatine phase that holds suggestions on `date`: the latest one begun, until its weigh-ins have settled
+ * (`phaseSettle`) or `HOLD_DAYS` after its span.
  */
-export function expenditureWindow(params: {
+export function phaseHold(params: {
   date: ISODate;
   phases: readonly WaterPhase[];
   weights: readonly WeightPoint[];
-  windowDays?: number;
-}): { from: ISODate; to: ISODate; hold: ExpenditureHold | null } {
-  const windowDays = params.windowDays ?? EXPENDITURE_WINDOW_DAYS;
-  const phases = sortPhases(params.phases);
-  let to = params.date;
-  let hold: ExpenditureHold | null = null;
-  for (;;) {
-    const p = phases.filter((q) => q.start <= to).at(-1);
-    if (!p) break;
-    if (diffDays(phaseSpan(p).to, to) >= windowDays) break;
-    const settle = phaseSettle(p, phases, params.weights, to);
-    if (settle.settled) break;
-    hold ??= { phase: p, settle };
-    to = addDays(p.start, -1);
-  }
-  let from = to;
-  let counted = isBlocked(phases, to) ? 0 : 1;
-  while (counted < windowDays) {
-    from = addDays(from, -1);
-    if (!isBlocked(phases, from)) counted++;
-  }
-  return { from, to, hold };
+}): ExpenditureHold | null {
+  const { date, phases, weights } = params;
+  const phase = sortPhases(phases)
+    .filter((p) => p.start <= date)
+    .at(-1);
+  if (!phase || diffDays(phaseSpan(phase).to, date) >= HOLD_DAYS) return null;
+  const settle = phaseSettle(phase, phases, weights, date);
+  return settle.settled ? null : { phase, settle };
 }
 
 /**
- * Days between the first and last point of each group of segments (segments joined by a jump set by
- * hand share one level and count as one), summed.
+ * The measured expenditure on `date`: the maintenance the model has learned by then, or why there is none.
+ * `days` and `model` are the input and result of `buildWeightModel` (mode `kcal`; null without a model).
  */
-function groupSpanDays(
-  segments: readonly (readonly WeightPoint[])[],
-  fixed: readonly (number | null)[],
-): number {
-  let total = 0;
-  let first: ISODate | null = null;
-  let last: ISODate | null = null;
-  segments.forEach((seg, k) => {
-    if (k > 0 && (fixed[k] ?? null) === null) {
-      if (first && last) total += diffDays(first, last);
-      first = last = null;
-    }
-    for (const p of seg) {
-      if (!first || p.date < first) first = p.date;
-      if (!last || p.date > last) last = p.date;
-    }
-  });
-  if (first && last) total += diffDays(first, last);
-  return total;
-}
-
-/**
- * The estimate, or the reason why the data does not carry one: fewer complete days than
- * `EXPENDITURE_MIN_DAYS` in the last `EXPENDITURE_WINDOW_DAYS` rows or too few weigh-ins
- * (`tooFew`), or an implausible trend or result (`implausible`). `rows` are daily rows ending at
- * the day of interest (`dailyRows` with notes).
- */
-export function estimateExpenditure(params: {
-  rows: readonly DailyRow[];
+export function measuredExpenditure(params: {
+  date: ISODate;
+  days: readonly ModelDay[];
+  model: WeightModel | null;
   weights: readonly WeightPoint[];
-  windowDays?: number;
-  minDays?: number;
-  /** Setting "Training aufs Ziel anrechnen" (default on). */
-  creditExercise?: boolean;
-  /** Setting "Schritte aufs Ziel anrechnen" (default on). */
-  creditSteps?: boolean;
-  /** The running day: it counts only once closed (`isCompleteDay`). */
-  today?: ISODate;
-  /**
-   * Creatine phases: their days and buffers are left out (food and weigh-ins), the weight trend runs
-   * per segment with one common slope (`segmentedTrend`), the jump estimated or set by hand.
-   */
   phases?: readonly WaterPhase[];
-}): ExpenditureResult {
-  const windowDays = params.windowDays ?? EXPENDITURE_WINDOW_DAYS;
-  const minDays = params.minDays ?? EXPENDITURE_MIN_DAYS;
-  const phases = params.phases ?? [];
-  const window = params.rows.filter((r) => !isBlocked(phases, r.date)).slice(-windowDays);
-  if (window.length === 0) return missing('tooFew');
-  const from = window[0]!.date;
-  const to = window.at(-1)!.date;
-  const complete = window.filter((r) => isCompleteDay(r, { today: params.today }));
-  if (complete.length < minDays) return missing('tooFew');
-  const weights = params.weights.filter((w) => w.date >= from && w.date <= to && !isBlocked(phases, w.date));
-  if (weights.length < EXPENDITURE_MIN_WEIGH_INS) return missing('tooFew');
-  const sorted = [...weights].sort((a, b) => a.date.localeCompare(b.date));
-  const segments = splitAtPhases(sorted, sortPhases(phases));
-  const trend =
-    segments.filter((seg) => seg.length > 0).length > 1 ? jumpTrend(segments, phases) : plainTrend(sorted);
-  if (trend === 'tooFew') return missing('tooFew');
-  if (!trend || Math.abs(trend.slopePerDay * 7) > MAX_WEEKLY_TREND_KG) return missing('implausible');
-  const { intakeAvg, exerciseAvg } = netIntake(complete, params);
-  const base = intakeAvg - exerciseAvg - trend.slopePerDay * KCAL_PER_KG_BODY_WEIGHT;
-  if (!Number.isFinite(base) || base < PLAUSIBLE.min || base > PLAUSIBLE.max) return missing('implausible');
-  const intakeVar =
-    complete.length > 1
-      ? complete.reduce((s, r) => s + (get(r.nutrients, N.kcal) - intakeAvg) ** 2, 0) / (complete.length - 1)
-      : 0;
-  const uncertainty = Math.sqrt(
-    (trend.slopeSePerDay * KCAL_PER_KG_BODY_WEIGHT) ** 2 + intakeVar / complete.length,
-  );
-  return {
-    reason: null,
-    value: {
-      kcal: Math.round(base / 10) * 10,
-      days: complete.length,
-      weighIns: weights.length,
-      intakeAvg: Math.round(intakeAvg),
-      exerciseAvg: Math.round(exerciseAvg),
-      weeklyTrendKg: round(trend.slopePerDay * 7, 2),
-      from,
-      to,
-      uncertaintyKcal: Math.round(uncertainty / 10) * 10,
-      jumps: trend.jumps,
-    },
+}): Expenditure {
+  const { date, model } = params;
+  const days = params.days.filter((d) => d.date <= date);
+  const from = days[0]?.date ?? null;
+  const complete = days.filter((d) => d.kcal !== null);
+  const weighed = days.filter((d) => d.kg !== null);
+  const elapsedDays = from ? diffDays(from, date) : 0;
+  const hold = phaseHold({ date, phases: params.phases ?? [], weights: params.weights });
+  const suggestFrom = from && addDays(from, SUGGEST_FROM_DAYS);
+  const state = {
+    from,
+    elapsedDays,
+    completeDays: complete.length,
+    weighIns: weighed.length,
+    lastComplete: complete.at(-1)?.date ?? null,
+    lastWeighIn: weighed.at(-1)?.date ?? null,
+    hold,
+    suggestFrom,
+    phases: sortPhases(params.phases ?? []).filter(
+      (p) => from !== null && p.start <= date && phaseSpan(p).lastDay >= from,
+    ),
   };
-}
-
-type Trend = { slopePerDay: number; slopeSePerDay: number; jumps: Record<ISODate, number> } | null;
-
-/** One line through the weigh-ins (no phase in between): as before phases existed. */
-function plainTrend(sorted: readonly WeightPoint[]): Trend | 'tooFew' {
-  if (diffDays(sorted[0]!.date, sorted.at(-1)!.date) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
-  const trend = linearTrend(sorted);
-  return trend && { ...trend, jumps: {} };
-}
-
-/** Across creatine phases: one slope over the segments, the spans of the groups must add up. */
-function jumpTrend(
-  segments: readonly (readonly WeightPoint[])[],
-  phases: readonly WaterPhase[],
-): Trend | 'tooFew' {
-  const fixed = fixedJumps(phases);
-  if (groupSpanDays(segments, fixed) < EXPENDITURE_MIN_WEIGH_SPAN_DAYS) return 'tooFew';
-  const trend = segmentedTrend(segments, fixed);
-  if (!trend) return null;
-  const jumps: Record<ISODate, number> = {};
-  sortPhases(phases).forEach((p, i) => {
-    const kg = trend.offsets[i + 1];
-    const before = segments.slice(0, i + 1).some((seg) => seg.length > 0);
-    const after = segments.slice(i + 1).some((seg) => seg.length > 0);
-    if (kg !== null && kg !== undefined && before && after) jumps[p.start] = kg;
+  const none = (reason: ExpenditureMissing): Expenditure => ({
+    ...state,
+    estimate: null,
+    reason,
+    maySuggest: false,
   });
-  return { slopePerDay: trend.slopePerDay, slopeSePerDay: trend.slopeSePerDay, jumps };
-}
-
-/**
- * Average intake and credited training over the complete days of `rows` (unrounded). Only what is
- * credited on the budget comes off: training and steps that are not credited belong to the everyday
- * movement the expenditure contains anyway (else a target from it would be too low).
- */
-export function netIntake(
-  rows: readonly DailyRow[],
-  opts: { creditExercise?: boolean; creditSteps?: boolean; today?: ISODate } = {},
-): { intakeAvg: number; exerciseAvg: number; days: number } {
-  const complete = rows.filter((r) => isCompleteDay(r, { today: opts.today }));
-  if (complete.length === 0) return { intakeAvg: 0, exerciseAvg: 0, days: 0 };
-  const credit = { exercise: opts.creditExercise !== false, steps: opts.creditSteps !== false };
-  const intakeAvg = complete.reduce((s, r) => s + get(r.nutrients, N.kcal), 0) / complete.length;
-  const exerciseAvg =
-    complete.reduce((s, r) => s + creditedTrainingKcal(r.exerciseKcal, r.stepsKcal, credit), 0) /
-    complete.length;
-  return { intakeAvg, exerciseAvg, days: complete.length };
+  const i = model ? Math.min(diffDays(model.dates[0]!, date), model.dates.length - 1) : -1;
+  if (
+    !model ||
+    i < EXPENDITURE_FROM_DAYS ||
+    complete.length < EXPENDITURE_MIN_DAYS ||
+    weighed.length < EXPENDITURE_MIN_WEIGH_INS ||
+    diffDays(weighed[0]!.date, state.lastWeighIn!) < MIN_WEIGH_SPAN_DAYS
+  )
+    return none('tooFew');
+  const old = (d: ISODate | null) => diffDays(d!, date) > EXPENDITURE_MAX_AGE_DAYS;
+  if (old(state.lastWeighIn) || old(state.lastComplete)) return none('stale');
+  const kcal = model.b[i]!;
+  const back = Math.max(0, i - 28);
+  const perWeek = ((model.level[i]! - model.level[back]!) / (i - back)) * 7;
+  if (!(kcal >= PLAUSIBLE.min && kcal <= PLAUSIBLE.max) || Math.abs(perWeek) > MAX_WEEKLY_TREND_KG)
+    return none('implausible');
+  const mean = (of: (d: ModelDay) => number) => complete.reduce((s, d) => s + of(d), 0) / complete.length;
+  const exerciseAvg = mean((d) => d.trainingKcal ?? 0);
+  return {
+    ...state,
+    estimate: {
+      kcal: Math.round(kcal / 10) * 10,
+      uncertaintyKcal: Math.round(model.bSd[i]! / 10) * 10,
+      startKcal: Math.round(model.start / 10) * 10,
+      intakeAvg: Math.round(mean((d) => d.kcal!) + exerciseAvg),
+      exerciseAvg: Math.round(exerciseAvg),
+    },
+    reason: null,
+    maySuggest: !hold && date >= suggestFrom!,
+  };
 }
 
 /** A daily kcal target from an expenditure and the weekly rate, with the limits of `kcalTarget`. */
@@ -282,41 +190,34 @@ export interface WeekSummary {
   avgBudgetKcal: number | null;
   avgProteinG: number | null;
   avgProteinTargetG: number | null;
-  /** "Trend": change of the linear weight trend over the week (`weightTrend`), null with fewer than two weigh-ins. */
+  /** "Trend": change of the weight trend over the week (`weightTrend`), null with too few weigh-ins. */
   weightDeltaKg: number | null;
   weighIns: number;
 }
 
-/** The numbers of the Monday week card: seven daily rows (Monday to Sunday) and the weigh-ins of that week. */
+/**
+ * The numbers of the Monday week card: seven daily rows (Monday to Sunday) and all weigh-ins. The averages are the
+ * ones of the reports (`periodStats`).
+ */
 export function weekSummary(
   rows: readonly DailyRow[],
   weights: readonly WeightPoint[],
-  opts: {
-    creditExercise?: boolean;
-    creditSteps?: boolean;
-    today?: ISODate;
-    phases?: readonly WaterPhase[];
-  } = {},
+  opts: Omit<PeriodOptions, 'weights'> = {},
 ): WeekSummary {
   const from = rows[0]?.date ?? '';
   const to = rows.at(-1)?.date ?? from;
-  const logged = rows.filter((r) => r.logged);
-  const complete = logged.filter((r) => isCompleteDay(r, opts));
-  const basis = complete.length > 0 ? complete : logged;
-  const n = basis.length;
-  const avg = (fn: (r: DailyRow) => number) =>
-    n ? Math.round(basis.reduce((s, r) => s + fn(r), 0) / n) : null;
-  const weighIns = weights.filter((w) => w.date >= from && w.date <= to);
+  const stats = periodStats(rows, { ...opts, weights });
+  const orNull = (v: number) => (stats.loggedDays > 0 ? Math.round(v) : null);
   return {
     from,
     to,
-    completeDays: complete.length,
-    loggedDays: logged.length,
-    avgKcal: avg((r) => get(r.nutrients, N.kcal)),
-    avgBudgetKcal: budgetAverage(basis, opts),
-    avgProteinG: avg((r) => get(r.nutrients, N.protein)),
-    avgProteinTargetG: avg((r) => r.targetProteinG),
-    weightDeltaKg: weightTrend(weights, from, to, opts.phases),
-    weighIns: weighIns.length,
+    completeDays: stats.completeDays,
+    loggedDays: stats.loggedDays,
+    avgKcal: orNull(stats.avg.kcal),
+    avgBudgetKcal: orNull(stats.avgBudgetKcal),
+    avgProteinG: orNull(stats.avg.protein),
+    avgProteinTargetG: orNull(stats.avgTargets.proteinG),
+    weightDeltaKg: stats.weightTrendKg,
+    weighIns: weights.filter((w) => w.date >= from && w.date <= to).length,
   };
 }

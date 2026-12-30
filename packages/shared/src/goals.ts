@@ -1,6 +1,6 @@
 import { weekdayIndex, type ISODate } from './dates.js';
 import { KCAL_PER_G, MICRO_NUTRIENTS, N, type MicroKey } from './nutrients.js';
-import { gramsForEnergyShare } from './nutrition.js';
+import { gramsForEnergyShare, round } from './nutrition.js';
 import type { Goal, DayTarget } from './schemas.js';
 
 /**
@@ -87,7 +87,30 @@ export function targetsForDate(goals: readonly Goal[], date: ISODate): ResolvedT
   return { ...day, goalId: goal?.id ?? null, micros };
 }
 
-/** Same target for all seven weekdays. */
-export function uniformWeek(target: DayTarget): DayTarget[] {
+/** The micronutrient targets averaged over `dates`, which must not be empty: an average day is measured at them. */
+export function averageMicroTargets(
+  goals: readonly Goal[],
+  dates: readonly ISODate[],
+): ResolvedTargets['micros'] {
+  const days = dates.map((date) => targetsForDate(goals, date).micros);
+  const micros = {} as ResolvedTargets['micros'];
+  for (const key of MICRO_NUTRIENTS)
+    micros[key] = {
+      grams: round(days.reduce((s, m) => s + m[key].grams, 0) / days.length, 2),
+      kind: MICRO_DEFAULTS[key].kind,
+      custom: days.some((m) => m[key].custom),
+    };
+  return micros;
+}
+
+/** The average day of a goal: with targets per weekday no single day stands for it. */
+export function averageGoalDay(goal: Pick<Goal, 'days'>): Pick<DayTarget, 'kcal' | 'proteinG'> {
+  const mean = (key: 'kcal' | 'proteinG') =>
+    Math.round(goal.days.reduce((s, d) => s + d[key], 0) / goal.days.length);
+  return { kcal: mean('kcal'), proteinG: mean('proteinG') };
+}
+
+/** Same target for all seven weekdays. Also takes a day a form is still editing (empty fields are null). */
+export function uniformWeek<T extends Record<keyof DayTarget, number | null>>(target: T): T[] {
   return Array.from({ length: 7 }, () => ({ ...target }));
 }

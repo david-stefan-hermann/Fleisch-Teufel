@@ -238,22 +238,25 @@ meal, except through its save item.
 - `features/diary/WeekStrip.tsx` shows seven days from `stripDays(date, today, mode)`. Mode `ft.weekStrip`: `week`
   (Monday to Sunday) or `recent` (anchored at today, which is second from the right, moved only by whole weeks, so a
   tap on a day never moves the strip). The arrows move a week in both modes.
-- Each day shows food, training and whether it kept the budget. `useStripMarks` (one live query) builds a
-  `StripMark` per day with shared `stripMark`/`dayVerdict` (over once `remainingKcal < 0`; no verdict without a food
-  entry or without a goal for the day) and `overLevel` (`OVER_NEAR` 10 %, `OVER_FAR` 25 %).
+- Each day shows food, training and how it stands against its budget. `useStripMarks` (one live query) builds a
+  `StripMark` per day with shared `stripMarkOf`: the verdict of `kcalVerdict` ("im Ziel" is 95 to 105 % of the budget,
+  rule in [`charts-and-nutrients.md`](charts-and-nutrients.md)) and `overLevel` (over 105 to 110 %, to 125 %, beyond).
+  An incomplete day and the running day (until it is closed) have a verdict only once they are over.
 - `StripDay` (`components/StripDay.tsx`) is the one place that draws a day, for the strip, the calendar and the example
   weeks of the setting, in the look `ft.weekMarks` (`WEEK_MARKS`): `dots` (no verdict), `ring`, `ringArc` (default:
   ring plus a blue outer arc ending at 12 o'clock, its length the day's training kcal against the budget), `field`,
   `fieldFrame`, `fieldFoot`.
-- Colours: within the budget green (`--good`, field `--strip-ok`). Over it, the ring looks draw a light red ring
+- Colours: in the target green (`--good`, field `--strip-ok`), under it grey (`--muted-foreground`, field
+  `--strip-under`). Over it, the ring looks draw a light red ring
   (`--strip-over-ring-1`) plus an excess arc from 12 o'clock on every such day (`--strip-over-ring-3`, length
   `excessShare`: excess against budget, 7 % to 100 %, `data-mark="excess"`). The three reds of `overLevel` are left
   to the field looks (`--strip-over-N`); the darkest keeps the number in the text colour, and on a tinted field
   today is bold in the text colour, not red (contrast 4.5:1).
 - The selected day stays `bg-primary` and carries its ring in the primary foreground (over: the ring at 55 %, the
-  excess arc in full). A red dot means food where no verdict says it (in `dots` and `field` on every day with food).
+  excess arc in full; under: the ring at 55 %). Without a verdict there is no ring and no tint: a grey dot says that
+  food was logged. In `dots` and `field` food is a red dot on every day with food.
 - Data attributes `data-marks`, `data-verdict`, `data-level`, `data-training`, `data-mark`; the link name adds "im
-  Ziel" / "über dem Ziel". Day links match their search exactly (`activeOptions.exact`), so only the selected one is
+  Ziel" / "über dem Ziel" / "unter dem Ziel". Day links match their search exactly (`activeOptions.exact`), so only the selected one is
   current.
 - `--exercise` (blue) is the training colour everywhere, lighter and more cyan than `--protein`.
 
@@ -269,13 +272,14 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 - Range (`calendarYears`): whole years, two back and two ahead of the current one, also empty ones; further back to
   the first food entry or training (`firstMarkedDay`; steps and weights draw nothing). An address outside extends it.
 - A day looks as in the strip: same `StripDay`, look, label, no mark for closed days, days ahead like empty ones. The
-  shown day is filled, today is red, on a tinted field circled. "Jahre" has one dot a day: green, red, blue for training
-  alone, grey for food without a goal; in `dots` red means food.
+  shown day is filled, today is red, on a tinted field circled. "Jahre" has one dot a day: green, red, dark grey under
+  the target, light grey for food without a verdict, blue for training alone; in `dots` red means food.
 - "Heute" in both heads goes to today and is pale while today is on the screen (on the months its row, under "Jahre"
   its month). It leaves neither the page nor changes the shown day.
 - History: a day replaces the calendar, so back leads to the day shown before; the shown day only closes it. Escape
   and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts`).
-- Data: `readDaySums` gives sums per day (`daySums`), `stripMarkOf` the mark, for strip and calendar alike.
+- Data: `readDaySums` gives sums per day (`daySums`, with the meals and the closed mark that tell a complete day),
+  `stripMarkOf` the mark, for strip and calendar alike.
   `useMonthMarks` runs one live query per month, only for months near the view, and keeps the sums in memory while
   the app runs. Never a query per day, never the whole range.
 - Every month has its card and final height from the start (rows times 48 px); only those within one screen of the view
@@ -284,11 +288,11 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 
 ## Complete days and "Tag abschließen"
 
-- `isCompleteDay(row, { today })` (shared `reports.ts`): closed with "Tag abschließen", or at least
+- `isCompleteDay(row, { today })` (shared `dayVerdict.ts`): closed with "Tag abschließen", or at least
   `MIN_MEALS_COMPLETE` (2) meals logged (`mealsLogged` counts the meals the diary shows, `countDayMeals`: two
   "Snacks" are two; `dailyRows` takes `diaryMeals`, read them with `mealRecordsFor`). The running day counts only
   once closed (pass `today`). `dailyRows` takes `notes` for the closed flag.
-- Report averages and "im Ziel" count complete days (fallback: logged days, `PeriodStats.basis`); the kcal chart
+- Report averages count complete days (fallback: logged days, `PeriodStats.basis`), "im Ziel" only complete ones; the kcal chart
   draws incomplete days grey; the daily CSV has a column "Vollständig".
 - The entries CSV (`entriesCsv` with `mealOf` from `mealsOfEntries`) names each entry's meal, sorts by the meal's
   time and ends with the column "Uhrzeit"; existing columns keep their place.

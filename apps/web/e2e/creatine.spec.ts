@@ -1,17 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay } from './days';
 import { dialogsGone } from './layers';
 
 async function register(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`creatine-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'creatine');
 }
 
 /** "5. Dez." of the app's day `offset` days from today, as the app writes it. */
@@ -111,6 +105,11 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   // Without a phase the card suggests a target.
   await page.goto('/progress');
   await expect(page.getByRole('button', { name: /^Ziel auf .* setzen$/ })).toBeVisible();
+  // "Tag abschließen" calculates with the same measured value.
+  const need = page.locator('section', { has: page.getByRole('heading', { name: 'Bedarf am Tag' }) });
+  const kcal = /[\d.]+(?=\s±\s)/.exec((await need.locator('dl').first().textContent())!)![0];
+  await page.goto(`/day/${await appDay(page)}/complete`);
+  await expect(page.getByText(`Erhaltungsbedarf ${kcal} kcal`)).toBeVisible();
   await page.goto('/more');
   await page.getByRole('link', { name: /^Kreatin/ }).click();
   await expect(page).toHaveURL(/\/settings\/creatine$/);

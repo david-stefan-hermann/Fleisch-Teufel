@@ -1,20 +1,26 @@
 import { addDays, dayId, dateRange, type FoodEntry, uuidv7 } from '@ft/shared';
-import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveSettings } from '@/db/settings';
 import { saveRecord } from '@/db/write';
+import { weightModelStore } from '@/lib/weightModelStore';
 import { forecastChartModel } from '@/features/progress/forecastChart';
+import { useExpenditure } from '@/hooks/useExpenditure';
 import { useWeightModel } from '@/hooks/useWeightModel';
 
 const TODAY = '2026-12-27';
 let db: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => db }));
-vi.mock('@/hooks/data', () => ({ useToday: () => TODAY }));
+let today = TODAY;
+vi.mock('@/hooks/data', () => ({ useToday: () => today }));
 
 beforeEach(() => {
+  today = TODAY;
   db = new UserDb(`wm-${uuidv7()}`);
 });
+
+afterEach(cleanup);
 
 const weigh = (date: string, kg: number) =>
   saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg });
@@ -101,5 +107,175 @@ describe('useWeightModel with a long gap between weigh-ins', () => {
     const { days, models } = await load();
     expect(models).toBeNull();
     expect(days).toHaveLength(4);
+  });
+});
+
+describe('one calculation for every page', () => {
+  it('two callers get the same model, and the expenditure is its last maintenance', async () => {
+    await current(40);
+    const a = await load();
+    const b = await load();
+    expect(b).toBe(a);
+    const { result } = renderHook(() => useExpenditure(TODAY));
+    const b0 = a.models!.kcal.b.at(-1)!;
+    expect(result.current!.estimate!.kcal).toBe(Math.round(b0 / 10) * 10);
+  });
+
+  it('new data calculates anew, a record that changes nothing for the model does not', async () => {
+    await current(40);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current).toBeDefined());
+    const before = result.current!;
+    // Settings the model does not know: a new state, the same calculation.
+    await saveSettings(db, { targetWeightKg: 75 });
+    await waitFor(() => expect(result.current).not.toBe(before));
+    expect(result.current!.models).toBe(before.models);
+    await weigh(TODAY, 85);
+    await waitFor(() => expect(result.current!.models).not.toBe(before.models));
+    const weighed = result.current!;
+    expect(weighed.models!.kcal.level.at(-1)).toBeGreaterThan(before.models!.kcal.level.at(-1)!);
+    // An entry of a past day, also while the page stands.
+    await eat(addDays(TODAY, -5), 4000);
+    await waitFor(() => expect(result.current!.models).not.toBe(weighed.models));
+    expect(result.current!.models!.kcal.b.at(-1)).toBeGreaterThan(weighed.models!.kcal.b.at(-1)!);
+  });
+
+  it('an earlier first weigh-in moves the start and reads the diary from there', async () => {
+    await current(30);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current?.days).toHaveLength(30));
+    await eat(addDays(TODAY, -34), 2000);
+    await weigh(addDays(TODAY, -34), 83);
+    await waitFor(() => expect(result.current!.days).toHaveLength(35));
+    expect(result.current!.days[0]!.kcal).toBe(2000);
+  });
+
+  it('opened again after a while, an entry of an old month that came meanwhile still counts', async () => {
+    await current(120);
+    const before = await load();
+    cleanup();
+    // The page is gone, the store stops, the months stay in memory.
+    await new Promise((done) => setTimeout(done, 5200));
+    await eat(addDays(TODAY, -110), 4000);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current).toBeDefined());
+    await waitFor(() => expect(result.current!.days[9]!.kcal).toBeGreaterThan(before.days[9]!.kcal!));
+  }, 20_000);
+
+  it('without a weigh-in there is nothing to wait for', async () => {
+    const { days, models } = await load();
+    expect(days).toEqual([]);
+    expect(models).toBeNull();
+  });
+});
+
+/** The maintenance of today calculated from scratch: the same records in a database nothing was read from yet. */
+async function fromScratch(): Promise<number> {
+  const copy = new UserDb(`wm-${uuidv7()}`);
+  for (const table of db.tables)
+    if (
+      ['weightEntries', 'foodEntries', 'exerciseEntries', 'dayNotes', 'diaryMeals', 'settings'].includes(
+        table.name,
+      )
+    )
+      await copy.table(table.name).bulkPut(await table.toArray());
+  const store = weightModelStore(copy, today);
+  const off = store.subscribe(() => {});
+  await waitFor(() => expect(store.get()).toBeDefined());
+  const value = store.get()!.models!.kcal.b.at(-1)!;
+  off();
+  await copy.delete();
+  return value;
+}
+
+describe('no value outlives a change of what it stands on', () => {
+  const phase = {
+    kind: 'creatine_load',
+    start: addDays(TODAY, -20),
+    days: 7,
+    bufferDays: 3,
+    offsetKg: null,
+  } as const;
+  const run = (date: string) => ({
+    id: uuidv7(),
+    updatedAt: 1,
+    deleted: false,
+    purgedAt: null,
+    date,
+    typeKey: 'running',
+    name: 'Laufen',
+    minutes: 60,
+    intensity: 'moderate' as const,
+    met: 9.8,
+    weightKg: 80,
+    kcal: 700,
+    loggedAt: 1,
+    note: null,
+    templateId: null,
+    groupId: null,
+    groupName: null,
+    photoIds: null,
+    steps: null,
+    distanceM: null,
+  });
+
+  it('weigh-in, old day, phase, profile, credit, another device, the next day', async () => {
+    await saveSettings(db, { sex: 'male', birthDate: '1992-05-01', heightCm: 180 });
+    await current(100);
+    const { result, rerender } = renderHook(() => ({
+      model: useWeightModel(true),
+      expenditure: useExpenditure(today),
+    }));
+    const value = () => result.current.model?.models?.kcal.b.at(-1);
+    await waitFor(() => expect(value()).toBeDefined());
+
+    const changes: [string, () => Promise<unknown>][] = [
+      ['a weigh-in', () => weigh(addDays(TODAY, -1), 84.5)],
+      ['an entry of an old month', () => eat(addDays(TODAY, -80), 5200)],
+      ['a creatine phase', () => saveSettings(db, { waterPhases: [phase] })],
+      ['its water set by hand', () => saveSettings(db, { waterPhases: [{ ...phase, offsetKg: 2 }] })],
+      ['the phase gone', () => saveSettings(db, { waterPhases: null })],
+      ['the profile', () => saveSettings(db, { heightCm: 195, activityLevel: 'active' })],
+      // As the sync writes: past the outbox, several records at once.
+      [
+        'trainings of another device',
+        () => db.exerciseEntries.bulkPut([5, 6, 7, 40].map((ago) => run(addDays(TODAY, -ago)))),
+      ],
+      ['training not credited', () => saveSettings(db, { addExerciseCalories: false })],
+      [
+        'a weigh-in deleted on another device',
+        async () => {
+          const w = (await db.weightEntries.get(dayId.weight(addDays(TODAY, -1))))!;
+          await db.weightEntries.put({ ...w, deleted: true, updatedAt: w.updatedAt + 1 });
+        },
+      ],
+    ];
+    for (const [what, change] of changes) {
+      const before = value()!;
+      await change();
+      await waitFor(() => expect(value(), what).not.toBe(before));
+      const fresh = await fromScratch();
+      await waitFor(() => expect(value(), what).toBe(fresh));
+      expect(result.current.expenditure!.estimate!.kcal, what).toBe(Math.round(fresh / 10) * 10);
+    }
+
+    // The app stays open over night: yesterday is a whole day now.
+    today = addDays(TODAY, 1);
+    rerender();
+    await waitFor(() => expect(result.current.model?.days.at(-1)?.date).toBe(today));
+    expect(result.current.model!.days.at(-2)!.kcal).not.toBeNull();
+    expect(value()).toBe(await fromScratch());
+  }, 30_000);
+
+  it('another account never sees the value of the one before', async () => {
+    await current(40);
+    const { result, rerender } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current?.models).toBeTruthy());
+    const first = result.current!;
+    db = new UserDb(`wm-${uuidv7()}`);
+    rerender();
+    expect(result.current).not.toBe(first);
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current).toMatchObject({ days: [], weights: [], models: null });
   });
 });

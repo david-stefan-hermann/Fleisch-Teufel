@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { animationsDone, networkQuiet } from './tapTargets';
 
 /**
@@ -7,17 +8,7 @@ import { animationsDone, networkQuiet } from './tapTargets';
  */
 export async function openGallery(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`design-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  // The router commits the onboarding route once its page is drawn; WebKit reports that commit as a
-  // navigation, which would interrupt a `goto` started before it.
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'design');
   await page.goto('/design');
   // The gallery is the largest lazy chunk: WebKit under the full parallel run takes more than 5 s.
   await expect(page.getByRole('heading', { name: 'Designsystem' })).toBeVisible({ timeout: 20_000 });

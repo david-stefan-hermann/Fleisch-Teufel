@@ -16,7 +16,6 @@ export function CalorieCard({
   summary: DaySummary;
   exerciseCredited: boolean;
 }) {
-  const t = summary.targets;
   const [open, setOpenState] = useState(readOpen);
   const [microsOpen, setMicrosOpen] = useState(true);
   const [sources, setSources] = useState(false);
@@ -44,8 +43,9 @@ export function CalorieCard({
             <NutrientBreakdown
               variant="day"
               nutrients={summary.food}
-              targets={t}
-              kcalBudget={summary.budgetKcal}
+              // The kcal are measured and coloured at the budget, like the ring above and "Ø pro Tag" of the reports.
+              targets={{ ...summary.targets, kcal: summary.budgetKcal }}
+              kcalOver={summary.over}
               showMicroSources={sources}
               microsOpen={microsOpen}
               onMicrosOpenChange={setMicrosOpen}
@@ -76,13 +76,12 @@ export function CalorieOverview({
 }) {
   const eaten = get(summary.food, N.kcal);
   const t = summary.targets;
-  const over = summary.remainingKcal < 0;
   // Steps can count while trainings do not (and the other way round): the row shows what is credited.
   const nothingCredited = !exerciseCredited && summary.creditedKcal === 0;
   return (
     <>
       <div className="flex items-center gap-4">
-        <CalorieRing eaten={eaten} budget={summary.budgetKcal} />
+        <CalorieRing eaten={eaten} budget={summary.budgetKcal} over={summary.over} />
         <KeyValueList dense className="min-w-0 flex-1">
           <KeyValueRow label="Ziel" value={fmt0(t.kcal)} />
           <KeyValueRow label="Essen" value={`− ${fmt0(eaten)}`} />
@@ -93,10 +92,10 @@ export function CalorieOverview({
             tone={nothingCredited ? 'muted' : undefined}
           />
           <KeyValueRow
-            label={over ? 'Zu viel' : 'Übrig'}
+            label={summary.remainingKcal < 0 ? 'Zu viel' : 'Übrig'}
             value={fmt0(Math.abs(summary.remainingKcal))}
             strong
-            tone={over ? 'over' : undefined}
+            tone={summary.over ? 'over' : undefined}
           />
         </KeyValueList>
       </div>

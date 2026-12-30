@@ -46,10 +46,10 @@ export interface NutrientBreakdownProps {
    */
   variant?: 'item' | 'day';
   /**
-   * 'day' only: kcal the day may reach (target plus credited training). Above it the kcal number
-   * turns red, like the calorie ring. Defaults to the kcal target.
+   * 'day' only: the kcal are over the target (`kcalVerdict`, against the budget with the credited training),
+   * so the number is red like the calorie ring.
    */
-  kcalBudget?: number;
+  kcalOver?: boolean;
   /** Adds where each micro target comes from (DGE source or "Eigener Zielwert"). */
   showMicroSources?: boolean;
   defaultMicrosOpen?: boolean;
@@ -71,7 +71,7 @@ export function NutrientBreakdown({
   title,
   targets,
   variant = 'item',
-  kcalBudget,
+  kcalOver = false,
   showMicroSources = false,
   defaultMicrosOpen = false,
   microsOpen,
@@ -84,13 +84,12 @@ export function NutrientBreakdown({
   /** Macro bars measure against the daily target (day mode, or the day itself). */
   const relative = variant === 'day' || dayMode;
   const b = energyBreakdown(nutrients);
-  const kcalOver = variant === 'day' && isOverTarget(b.kcal, kcalBudget ?? targets.kcal);
   const catalogRows = CATALOG.filter((c) => nutrients[c.code] !== undefined);
 
   const kcalText = (
     <>
       {/* Flex items drop their leading spaces (kept for the text content); `gap-1` spaces them. */}
-      <span className={cn(kcalOver && 'text-over')}>{fmt0(b.kcal)}</span>
+      <span className={cn(variant === 'day' && kcalOver && 'text-over')}>{fmt0(b.kcal)}</span>
       {relative && <span className="text-lg font-medium text-muted-foreground"> / {fmt0(targets.kcal)}</span>}
       <span className="text-sm font-normal text-muted-foreground"> kcal</span>
     </>

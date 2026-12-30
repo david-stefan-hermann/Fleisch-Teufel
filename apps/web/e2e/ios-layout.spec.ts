@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { seedRoutes } from './routeSeed';
 import { mealHeadLink, openMealNameMenu } from './mealName';
 import { headOverlapViolations } from './tapTargets';
@@ -12,12 +13,7 @@ import { openSeeded } from './openSeeded';
  */
 test('onboarding date input fits the iPhone screen', async ({ page }, info) => {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(`ios-${Date.now()}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'ios');
 
   const birth = page.getByLabel('Geburtsdatum');
   await birth.fill('1990-05-17');
@@ -80,12 +76,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
 
   test('a long meal name runs inside its header, with reduced motion it stands still', async ({ page }) => {
     await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-    await page.getByLabel('E-Mail').fill(`marquee-${Date.now()}@example.com`);
-    await page.getByLabel('Passwort').fill('e2e-password-123');
-    await page.getByRole('button', { name: 'Konto erstellen' }).click();
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await createAccount(page, 'marquee');
 
     // The app may still be settling on the onboarding page and interrupt this navigation.
     await expect(async () => {
@@ -139,12 +130,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
 
   test('the night question of a meal fits the screen with both choices and its button', async ({ page }) => {
     await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-    await page.getByLabel('E-Mail').fill(`time-${Date.now()}@example.com`);
-    await page.getByLabel('Passwort').fill('e2e-password-123');
-    await page.getByRole('button', { name: 'Konto erstellen' }).click();
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await createAccount(page, 'time');
     await expect(async () => {
       await page.goto('/photo?form=1&meal=1');
       await expect(page.getByLabel('Was hast du gegessen?')).toBeVisible({ timeout: 2_000 });
@@ -192,12 +178,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
     page,
   }, info) => {
     await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-    await page.getByLabel('E-Mail').fill(`mini-${Date.now()}@example.com`);
-    await page.getByLabel('Passwort').fill('e2e-password-123');
-    await page.getByRole('button', { name: 'Konto erstellen' }).click();
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await createAccount(page, 'mini');
     const fitsScreen = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
     // A day with large macros (long numbers in the report rows) and a weight for the chart. The app may
@@ -295,12 +276,7 @@ test.describe('375 px (iPhone mini and SE)', () => {
 
 test('date and time fields keep their box', async ({ page }) => {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(`ios-fields-${Date.now()}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'ios-fields');
   // The app may still be settling on the onboarding page and interrupt this navigation.
   await expect(async () => {
     await page.goto('/design');
@@ -381,14 +357,7 @@ test.describe('390 px (iPhone 12 to 16)', () => {
     test.setTimeout(120_000);
     await everyHeadIcon(page);
     await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-    await page.goto('/login');
-    await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-    await page
-      .getByLabel('E-Mail')
-      .fill(`heads-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-    await page.getByLabel('Passwort').fill('e2e-password-123');
-    await page.getByRole('button', { name: 'Konto erstellen' }).click();
-    await expect(page).toHaveURL(/\/onboarding$/);
+    await createAccount(page, 'heads');
     await seedRoutes(page);
     await openSeeded(page, '/', page.getByText('Quark-Bowl').first());
 

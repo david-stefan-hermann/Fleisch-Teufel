@@ -1,9 +1,11 @@
 import type { ISODate } from './dates.js';
+import { dayMealCounter } from './dayMeals.js';
+import { isCompleteDay, kcalVerdict, overLevel, type KcalVerdict } from './dayVerdict.js';
 import { isStepsEntry, isStraySteps } from './exercise.js';
 import { kcalGoalForDate, targetsForDate, type ResolvedTargets } from './goals.js';
 import { MICRO_NUTRIENTS, N, type NutrientMap } from './nutrients.js';
 import { get, multiplyNutrients, round, scaleNutrients, sumNutrients } from './nutrition.js';
-import type { ExerciseEntry, FoodEntry, Goal, MealItem, Settings } from './schemas.js';
+import type { DayNote, DiaryMeal, ExerciseEntry, FoodEntry, Goal, MealItem, Settings } from './schemas.js';
 
 /** The photos of a diary group entry: `photoIds`, or the single `photoId` of an older record. */
 export function photoIdsOf(entry: Pick<FoodEntry, 'photoId'> & { photoIds?: string[] | null }): string[] {
@@ -169,6 +171,8 @@ export interface DaySummary {
   /** Goal + credited exercise. */
   budgetKcal: number;
   remainingKcal: number;
+  /** Over "im Ziel" (`kcalVerdict`): what turns the calorie card red. */
+  over: boolean;
   entryCount: number;
 }
 
@@ -226,40 +230,24 @@ export function summarizeDay(params: {
     creditedKcal,
     budgetKcal,
     remainingKcal: round(budgetKcal - get(food, N.kcal), 0),
+    over:
+      kcalVerdict({
+        eatenKcal: get(food, N.kcal),
+        budgetKcal,
+        // Whether the day is complete does not matter for being over.
+        complete: false,
+        hasGoal: targets.goalId !== null,
+      }) === 'over',
     entryCount: entries.length,
   };
 }
 
-/** The part of a `DaySummary` the mark of a day needs (`stripMark`). */
-export type StripSummary = Pick<
-  DaySummary,
-  'entryCount' | 'budgetKcal' | 'remainingKcal' | 'exerciseKcal' | 'stepsKcal'
-> & { targets: Pick<ResolvedTargets, 'goalId'> };
-
-/**
- * Whether a day kept its kcal budget, as the calorie card says it (over once `remainingKcal < 0`, no
- * tolerance). No verdict without a food entry or without a goal valid for the day.
- */
-export function dayVerdict(summary: StripSummary): 'ok' | 'over' | null {
-  if (summary.entryCount === 0 || summary.targets.goalId === null) return null;
-  return summary.remainingKcal < 0 ? 'over' : 'ok';
-}
-
-/** Excess over the budget up to which a day is "knapp drüber" (1) and "drüber" (2); beyond is 3. */
-export const OVER_NEAR = 0.1;
-export const OVER_FAR = 0.25;
-
-/** How far over the budget a day is: 1 up to 10 %, 2 up to 25 %, 3 beyond (asked only when over). */
-export function overLevel(eatenKcal: number, budgetKcal: number): 1 | 2 | 3 {
-  const excess = budgetKcal > 0 ? (eatenKcal - budgetKcal) / budgetKcal : Infinity;
-  return excess <= OVER_NEAR ? 1 : excess <= OVER_FAR ? 2 : 3;
-}
-
-/** What the week strip draws for a day. */
+/** What the week strip and the calendar draw for a day. */
 export interface StripMark {
   food: boolean;
   training: boolean;
-  verdict: 'ok' | 'over' | null;
+  /** Null without a verdict (`kcalVerdict`): no goal, no food, or an incomplete day that is not over. */
+  verdict: KcalVerdict | null;
   /** Only when over. */
   level: 1 | 2 | 3 | null;
   eatenKcal: number;
@@ -268,18 +256,26 @@ export interface StripMark {
   trainingKcal: number;
 }
 
-/** `hasTraining`: a live training that is not steps. */
-export function stripMark(summary: StripSummary, hasTraining: boolean): StripMark {
-  const verdict = dayVerdict(summary);
-  const eatenKcal = summary.budgetKcal - summary.remainingKcal;
+export function stripMark(day: {
+  food: boolean;
+  /** A live training that is not steps. */
+  training: boolean;
+  eatenKcal: number;
+  budgetKcal: number;
+  trainingKcal: number;
+  complete: boolean;
+  hasGoal: boolean;
+}): StripMark {
+  const eatenKcal = Math.round(day.eatenKcal);
+  const verdict = day.food ? kcalVerdict(day) : null;
   return {
-    food: summary.entryCount > 0,
-    training: hasTraining,
+    food: day.food,
+    training: day.training,
     verdict,
-    level: verdict === 'over' ? overLevel(eatenKcal, summary.budgetKcal) : null,
+    level: verdict === 'over' ? overLevel(eatenKcal, day.budgetKcal) : null,
     eatenKcal,
-    budgetKcal: summary.budgetKcal,
-    trainingKcal: summary.exerciseKcal - summary.stepsKcal,
+    budgetKcal: day.budgetKcal,
+    trainingKcal: day.trainingKcal,
   };
 }
 
@@ -292,6 +288,9 @@ export interface DaySums {
   stepsKcal: number;
   /** A live training that is not steps. */
   training: boolean;
+  /** As in `DailyRow`: what tells a complete day (`isCompleteDay`). */
+  mealsLogged: number;
+  completed: boolean;
 }
 
 /**
@@ -301,18 +300,31 @@ export interface DaySums {
 export function daySums(
   entries: readonly FoodEntry[],
   exercises: readonly ExerciseEntry[],
+  /** The meal records of these days and those their entries name; the notes carry "Tag abschließen". */
+  diaryMeals: readonly DiaryMeal[],
+  notes: readonly DayNote[],
 ): Map<ISODate, DaySums> {
   const days = new Map<ISODate, DaySums>();
   const of = (date: ISODate) => {
     let day = days.get(date);
     if (!day) {
-      day = { entryCount: 0, eatenKcal: 0, exerciseKcal: 0, stepsKcal: 0, training: false };
+      day = {
+        entryCount: 0,
+        eatenKcal: 0,
+        exerciseKcal: 0,
+        stepsKcal: 0,
+        training: false,
+        mealsLogged: 0,
+        completed: false,
+      };
       days.set(date, day);
     }
     return day;
   };
+  const byDate = new Map<ISODate, FoodEntry[]>();
   for (const e of entries) {
     if (e.deleted) continue;
+    (byDate.get(e.date) ?? byDate.set(e.date, []).get(e.date)!).push(e);
     const day = of(e.date);
     day.entryCount++;
     day.eatenKcal += get(e.nutrients, N.kcal);
@@ -324,6 +336,13 @@ export function daySums(
     if (isStepsEntry(e)) day.stepsKcal += e.kcal;
     else day.training = true;
   }
+  const count = dayMealCounter(diaryMeals);
+  for (const [date, list] of byDate) of(date).mealsLogged = count(date, list);
+  for (const n of notes) {
+    // A closed day without a record stays without a mark.
+    const day = days.get(n.date);
+    if (day && !n.deleted && n.completedAt) day.completed = true;
+  }
   return days;
 }
 
@@ -333,22 +352,22 @@ export function stripMarkOf(
   sums: DaySums,
   goals: readonly Goal[],
   settings: Parameters<typeof summarizeDay>[0]['settings'],
+  /** The running day: complete only once closed. */
+  today: ISODate,
 ): StripMark {
   const goal = kcalGoalForDate(goals, date);
   const exerciseKcal = round(sums.exerciseKcal, 0);
   const stepsKcal = round(sums.stepsKcal, 0);
-  const budgetKcal = goal.kcal + creditedTrainingKcal(exerciseKcal, stepsKcal, creditOf(settings));
-  return stripMark(
-    {
-      targets: { goalId: goal.goalId },
-      entryCount: sums.entryCount,
-      budgetKcal,
-      remainingKcal: round(budgetKcal - round(sums.eatenKcal, 4), 0),
-      exerciseKcal,
-      stepsKcal,
-    },
-    sums.training,
-  );
+  const food = sums.entryCount > 0;
+  return stripMark({
+    food,
+    training: sums.training,
+    eatenKcal: round(sums.eatenKcal, 4),
+    budgetKcal: goal.kcal + creditedTrainingKcal(exerciseKcal, stepsKcal, creditOf(settings)),
+    trainingKcal: exerciseKcal - stepsKcal,
+    complete: isCompleteDay({ date, logged: food, ...sums }, { today }),
+    hasGoal: goal.goalId !== null,
+  });
 }
 
 /** Status of a micronutrient against its target (for coloring). */

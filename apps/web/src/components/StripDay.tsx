@@ -1,4 +1,4 @@
-import type { StripMark } from '@ft/shared';
+import type { KcalVerdict, StripMark } from '@ft/shared';
 import type { WeekMarksPref } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 
@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils';
  * One day of the week strip and of the calendar (`MonthGrid`) as it is drawn: the diary's strip renders
  * its links with it, the calendar its days (without the weekday, which stands above the months), Mehr → Aussehen
  * its example weeks. `dots` is the look before the verdict: a red
- * dot for food, a blue one for training. The others say whether the day kept its budget: a ring
- * around the number (`ring`, `ringArc`) or the tint of the cell (`field`, `fieldFrame`, `fieldFoot`),
- * green within. Over the budget the ring turns light red and carries an arc from 12 o'clock as long as
+ * dot for food, a blue one for training. The others say how the day stands against its budget
+ * (`kcalVerdict`): a ring around the number (`ring`, `ringArc`) or the tint of the cell (`field`, `fieldFrame`,
+ * `fieldFoot`), green within, grey under it. Over the target the ring turns light red and carries an arc from 12 o'clock as long as
  * the excess; the fields show three reds (`overLevel`).
  * Training is a blue dot, an outer arc, a frame or a foot.
  */
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const share = (part: number, whole: number) => (whole > 0 ? part / whole : 1);
 
-/** Part of the ring filled by what was eaten (within the budget). */
+/** Part of the ring filled by what was eaten (not over the target). */
 export const ringShare = (eatenKcal: number, budgetKcal: number) =>
   clamp(share(eatenKcal, budgetKcal), 0.04, 1);
 /** Excess arc of a day over its budget (ring looks): the excess against the budget. */
@@ -33,6 +33,15 @@ const isField = (variant: WeekMarksPref) =>
 /** The verdict the day shows in this look (none in `dots`). */
 const verdictOf = (mark: StripMark | undefined, variant: WeekMarksPref) =>
   hasVerdict(variant) ? (mark?.verdict ?? null) : null;
+
+const FIELD = { ok: 'bg-strip-ok', under: 'bg-strip-under' } as const;
+const VERDICT_WORD = { under: 'unter dem Ziel', ok: 'im Ziel', over: 'über dem Ziel' } as const;
+/** The filled part of the ring, on the ground and on the selected day. */
+const RING = {
+  under: ['stroke-muted-foreground', 'stroke-primary-foreground/55'],
+  ok: ['stroke-good', 'stroke-primary-foreground'],
+  over: ['stroke-strip-over-ring-1', 'stroke-primary-foreground/55'],
+} as const;
 
 const FIELD_OVER = {
   1: 'bg-strip-over-1',
@@ -64,7 +73,7 @@ export function stripDayClass({
     !selected && today && 'font-semibold',
     // Red today text reads on the ground only: on a tinted field today stays bold in the text colour.
     !selected && today && !field && 'text-primary',
-    field && (verdict === 'ok' ? 'bg-strip-ok' : FIELD_OVER[mark!.level ?? 1]),
+    field && (verdict === 'over' ? FIELD_OVER[mark!.level ?? 1] : FIELD[verdict]),
   );
 }
 
@@ -89,7 +98,7 @@ export function stripDayLabel(dayName: string, mark: StripMark | undefined, vari
   return [
     dayName,
     mark?.food && 'Essen eingetragen',
-    verdict && (verdict === 'ok' ? 'im Ziel' : 'über dem Ziel'),
+    verdict && VERDICT_WORD[verdict],
     mark?.training && 'Training eingetragen',
   ]
     .filter(Boolean)
@@ -122,8 +131,10 @@ export function StripDay({
   const ringed = variant === 'ring' || variant === 'ringArc';
   const food = !!mark?.food;
   const training = !!mark?.training;
-  // Without a verdict (no goal) the red dot still says that food was logged.
-  const foodDot = food && (variant === 'dots' || variant === 'field' || !verdict);
+  // Without a verdict (no goal, an incomplete day, the running day) a dot still says that food was
+  // logged: grey, because red would read as a verdict. In `dots` and `field` food is the red dot on every day.
+  const everyDay = variant === 'dots' || variant === 'field';
+  const foodDot = food && (everyDay || !verdict);
   const trainingDot = training && (variant === 'dots' || variant === 'ring' || variant === 'field');
   return (
     <>
@@ -155,7 +166,10 @@ export function StripDay({
         {foodDot && (
           <span
             data-dot="food"
-            className={cn('size-1 rounded-full', selected ? 'bg-primary-foreground' : 'bg-primary')}
+            className={cn(
+              'size-1 rounded-full',
+              selected ? 'bg-primary-foreground' : everyDay ? 'bg-primary' : 'bg-muted-foreground',
+            )}
           />
         )}
         {trainingDot && <span data-dot="training" className="size-1 rounded-full bg-exercise" />}
@@ -195,7 +209,7 @@ function DayRing({
   mark: StripMark | undefined;
   selected: boolean;
   arc: boolean;
-  verdict: 'ok' | 'over' | null;
+  verdict: KcalVerdict | null;
 }) {
   const size = arc ? 32 : 30;
   const c = size / 2;
@@ -223,15 +237,7 @@ function DayRing({
                 strokeWidth={2.5}
                 strokeLinecap="round"
                 strokeDasharray={`${fill * C} ${C}`}
-                className={
-                  selected
-                    ? verdict === 'ok'
-                      ? 'stroke-primary-foreground'
-                      : 'stroke-primary-foreground/55'
-                    : verdict === 'ok'
-                      ? 'stroke-good'
-                      : 'stroke-strip-over-ring-1'
-                }
+                className={RING[verdict][selected ? 1 : 0]}
               />
               {excess > 0 && (
                 <circle

@@ -1,5 +1,6 @@
 import { SYNC_SCHEMAS } from '@ft/shared';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { pageMenuItems, pickFromPage } from './headMenu';
 import { rename, shownName } from './rename';
 import { swipe, toastsSoFar, type PathStep } from './swipe';
@@ -34,14 +35,7 @@ async function register(page: Page) {
           }
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`paste-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'paste');
 }
 
 /** A saved meal with a photo, an own food with a barcode and a saved training, as another device left them. */

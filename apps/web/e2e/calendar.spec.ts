@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { appDay } from './days';
 import { openSeeded } from './openSeeded';
 import { focusRingViolations } from './focusRing';
@@ -10,18 +11,10 @@ import { smallTargets } from './tapTargets';
  * scroll anchoring: that nothing moves while months are filled above the view is checked in both.
  */
 
-/** An account with a goal and one meal on each of `days` (offsets from today: `[from, to]`). */
+/** An account with a goal and one closed day with a meal on each of `days` (offsets from today: `[from, to]`). */
 async function open(page: Page, days: [number, number][] = [[-70, 0]]) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`cal-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'cal');
   const today = await appDay(page);
   await page.evaluate(
     async ([days, today]) => {
@@ -63,10 +56,15 @@ async function open(page: Page, days: [number, number][] = [[-70, 0]]) {
               portionGrams: null,
               quantity: 1,
               per100: null,
-              nutrients: { ENERCC: i % 5 === 0 ? 2300 : 1700 },
+              nutrients: { ENERCC: i % 5 === 0 ? 2300 : 1960 },
               mealId: null,
               aiAnalysisId: null,
             },
+          });
+          // Closed: one meal is the whole day, so it has a verdict within the target too.
+          records.push({
+            table: 'dayNotes',
+            data: { id: `n:${date}`, updatedAt: now, deleted: false, date, note: '', completedAt: now },
           });
         }
       const r = await fetch('/api/sync/push', {

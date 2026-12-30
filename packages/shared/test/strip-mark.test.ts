@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { uniformWeek } from '../src/goals.js';
-import { daySums, dayVerdict, overLevel, stripMark, stripMarkOf, summarizeDay } from '../src/diary.js';
-import type { ExerciseEntry, FoodEntry, Goal } from '../src/schemas.js';
+import { daySums, stripMarkOf, summarizeDay } from '../src/diary.js';
+import { kcalVerdict, overLevel } from '../src/dayVerdict.js';
+import { weekSummary } from '../src/expenditure.js';
+import { dailyKcal, dailyRows, dayRowVerdict, periodStats, weeklyKcal } from '../src/reports.js';
+import type { DayNote, DiaryMeal, ExerciseEntry, FoodEntry, Goal } from '../src/schemas.js';
 
 const DATE = '2026-10-07';
 const goal: Goal = {
@@ -71,49 +74,112 @@ const steps = (kcal: number): ExerciseEntry => ({
   distanceM: 6000,
 });
 
-const day = (
-  entries: FoodEntry[],
-  exercises: ExerciseEntry[] = [],
-  settings = { addExerciseCalories: true, addStepsCalories: true },
-  goals = [goal],
-) => summarizeDay({ date: DATE, entries, exercises, goals, settings });
-
-describe('day verdict', () => {
-  it('needs a food entry and a goal', () => {
-    expect(dayVerdict(day([]))).toBeNull();
-    expect(dayVerdict(day([], [training(300)]))).toBeNull();
-    expect(dayVerdict(day([food(2500)], [], undefined, []))).toBeNull();
-  });
-
-  it('is over from 1 kcal above the budget, exactly the budget is within', () => {
-    expect(dayVerdict(day([food(2000)]))).toBe('ok');
-    expect(dayVerdict(day([food(2001)]))).toBe('over');
-  });
-
-  it('counts credited training and only credited steps', () => {
-    expect(dayVerdict(day([food(2200)], [training(300)]))).toBe('ok');
-    expect(
-      dayVerdict(day([food(2200)], [steps(300)], { addExerciseCalories: true, addStepsCalories: false })),
-    ).toBe('over');
-    expect(dayVerdict(day([food(2200)], [steps(300)]))).toBe('ok');
-  });
+const both = { addExerciseCalories: true, addStepsCalories: true };
+const TODAY = '2026-10-20';
+const note = (date: string): DayNote => ({
+  id: `n:${date}`,
+  updatedAt: 1,
+  deleted: false,
+  date,
+  note: '',
+  completedAt: 1,
 });
 
-describe('over level', () => {
-  it('steps at 10 % and 25 % above the budget', () => {
-    expect(overLevel(2001, 2000)).toBe(1);
-    expect(overLevel(2200, 2000)).toBe(1);
-    expect(overLevel(2201, 2000)).toBe(2);
-    expect(overLevel(2500, 2000)).toBe(2);
-    expect(overLevel(2501, 2000)).toBe(3);
-    expect(overLevel(4000, 2000)).toBe(3);
+/** The mark of `DATE` as the strip and the calendar build it. */
+function markOf(
+  entries: FoodEntry[],
+  exercises: ExerciseEntry[] = [],
+  { settings = both, goals = [goal], notes = [] as DayNote[], today = TODAY } = {},
+) {
+  const sums = daySums(entries, exercises, [], notes).get(DATE)!;
+  return stripMarkOf(DATE, sums, goals, settings, today);
+}
+/** `kcal` in two meals: a complete day. */
+const meals = (kcal: number) => [
+  { ...food(500), id: 'm0' },
+  { ...food(kcal - 500), id: 'm1', meal: 2 },
+];
+
+describe('kcal verdict', () => {
+  const at = (eatenKcal: number, complete = true, budgetKcal = 2000, hasGoal = true) =>
+    kcalVerdict({ eatenKcal, budgetKcal, complete, hasGoal });
+
+  // Share of a budget of 2000: verdict of a complete day, of an incomplete one, step of red.
+  it.each([
+    [50, 1000, 'under', null, null],
+    [94.9, 1898, 'under', null, null],
+    [95, 1900, 'ok', null, null],
+    [100, 2000, 'ok', null, null],
+    [105, 2100, 'ok', null, null],
+    [105.1, 2102, 'over', 'over', 1],
+    [110, 2200, 'over', 'over', 1],
+    [110.1, 2202, 'over', 'over', 2],
+    [125, 2500, 'over', 'over', 2],
+    [125.1, 2502, 'over', 'over', 3],
+  ] as const)('%s %% of the budget', (_percent, eaten, complete, incomplete, level) => {
+    expect(at(eaten)).toBe(complete);
+    expect(at(eaten, false)).toBe(incomplete);
+    if (level) expect(overLevel(eaten, 2000)).toBe(level);
+  });
+
+  it('keeps both ends for budgets whose share is no exact floating point number', () => {
+    for (let budget = 1200; budget <= 4000; budget += 20) {
+      expect(at((budget / 20) * 21, true, budget)).toBe('ok');
+      expect(at((budget / 20) * 21 + 1, true, budget)).toBe('over');
+      expect(at((budget / 20) * 19, true, budget)).toBe('ok');
+      expect(at((budget / 20) * 19 - 1, true, budget)).toBe('under');
+    }
+  });
+
+  it('compares the whole kcal on the screen', () => {
+    expect(at(2100.4)).toBe('ok');
+    expect(at(2100.5)).toBe('over');
+    expect(at(1899.5)).toBe('ok');
+  });
+
+  it('gives none without a goal or a budget', () => {
+    expect(at(5000, true, 2000, false)).toBeNull();
+    expect(at(5000, true, 0)).toBeNull();
   });
 });
 
 describe('strip mark', () => {
+  it('needs a food entry and a goal', () => {
+    expect(markOf([], [training(300)])).toMatchObject({ food: false, training: true, verdict: null });
+    expect(markOf(meals(2500), [], { goals: [] })).toMatchObject({ food: true, verdict: null, level: null });
+  });
+
+  it('counts credited training and only credited steps, the same for a goal to gain', () => {
+    expect(markOf(meals(2300), [training(300)]).verdict).toBe('ok');
+    expect(markOf(meals(2000), [training(300)]).verdict).toBe('under');
+    expect(markOf(meals(2300), [steps(300)]).verdict).toBe('ok');
+    expect(
+      markOf(meals(2300), [steps(300)], { settings: { ...both, addStepsCalories: false } }).verdict,
+    ).toBe('over');
+    // Gaining is a higher kcal target and nothing else: short of it is under, never good.
+    const gain = { ...goal, days: uniformWeek({ kcal: 3200, proteinG: 170, fatG: 90, carbsG: 420 }) };
+    expect(markOf(meals(3000), [], { goals: [gain] }).verdict).toBe('under');
+    expect(markOf(meals(3300), [], { goals: [gain] }).verdict).toBe('ok');
+    expect(markOf(meals(3400), [], { goals: [gain] }).verdict).toBe('over');
+  });
+
+  it('an incomplete day has no verdict until it is over; closing it judges it', () => {
+    expect(markOf([food(1000)]).verdict).toBeNull();
+    expect(markOf([food(2000)]).verdict).toBeNull();
+    expect(markOf([food(2101)]).verdict).toBe('over');
+    expect(markOf([food(1000)], [], { notes: [note(DATE)] }).verdict).toBe('under');
+  });
+
+  it('the running day stays without one until it is closed, unless it is over', () => {
+    const today = { today: DATE };
+    expect(markOf(meals(1000), [], today).verdict).toBeNull();
+    expect(markOf(meals(2000), [], today).verdict).toBeNull();
+    expect(markOf(meals(2101), [], today)).toMatchObject({ verdict: 'over', level: 1 });
+    expect(markOf(meals(2000), [], { ...today, notes: [note(DATE)] }).verdict).toBe('ok');
+  });
+
   it('training kcal without steps, level only when over', () => {
-    const m = stripMark(day([food(2450)], [training(300), steps(200)]), true);
-    expect(m).toMatchObject({
+    expect(markOf(meals(2450), [training(300), steps(200)])).toEqual({
       food: true,
       training: true,
       verdict: 'ok',
@@ -122,50 +188,124 @@ describe('strip mark', () => {
       budgetKcal: 2500,
       trainingKcal: 300,
     });
-    expect(stripMark(day([food(2600)]), false)).toMatchObject({ verdict: 'over', level: 3 });
+    expect(markOf(meals(2600))).toMatchObject({ verdict: 'over', level: 3 });
   });
 
   it('training not credited keeps its kcal and does not raise the budget', () => {
-    const m = stripMark(
-      day([food(2100)], [training(300)], { addExerciseCalories: false, addStepsCalories: true }),
-      true,
+    expect(
+      markOf(meals(2110), [training(300)], { settings: { ...both, addExerciseCalories: false } }),
+    ).toMatchObject({ verdict: 'over', level: 1, budgetKcal: 2000, trainingKcal: 300 });
+  });
+});
+
+describe('one verdict everywhere', () => {
+  it('strip, calendar, calorie card, reports and history agree on every day', () => {
+    const verdicts = new Set<string>();
+    for (const settings of [both, { ...both, addStepsCalories: false }])
+      for (const goals of [[goal], []])
+        for (const percent of [40, 94.9, 95, 97.3, 100, 104.99, 105, 105.1, 110, 125, 140])
+          for (const mealCount of [1, 2])
+            for (const closed of [false, true])
+              for (const today of [DATE, TODAY]) {
+                const exercises = [training(280.4), steps(210.5)];
+                const credited = 280 + (settings.addStepsCalories ? 211 : 0);
+                // Halves of a kcal too: a rounding in another order would show.
+                const kcal = ((2000 + credited) * percent) / 100;
+                const entries = mealCount === 1 ? [food(kcal)] : meals(kcal);
+                const notes = closed ? [note(DATE)] : [];
+                const mark = markOf(entries, exercises, { settings, goals, notes, today });
+                const summary = summarizeDay({ date: DATE, entries, exercises, goals, settings });
+                const rows = dailyRows({
+                  from: DATE,
+                  to: DATE,
+                  entries,
+                  diaryMeals: [],
+                  exercises,
+                  weights: [],
+                  goals,
+                  notes,
+                });
+                const opts = {
+                  creditExercise: settings.addExerciseCalories,
+                  creditSteps: settings.addStepsCalories,
+                  today,
+                };
+                const stats = periodStats(rows, opts);
+                const history = dailyKcal(rows, opts)[0]!;
+                const [week] = weeklyKcal(rows, opts);
+                expect(history.verdict).toBe(mark.verdict);
+                expect(dayRowVerdict(rows[0]!, opts)).toBe(mark.verdict);
+                expect(week!.verdict).toBe(mark.verdict);
+                expect(stats.avgVerdict).toBe(mark.verdict);
+                expect(stats.daysOnTarget).toBe(mark.verdict === 'ok' ? 1 : 0);
+                expect(summary.over).toBe(mark.verdict === 'over');
+                // And they stand on the same numbers, as does the week card.
+                const card = weekSummary(rows, [], opts);
+                expect([history.budget, week!.budget, stats.avgBudgetKcal, card.avgBudgetKcal]).toEqual(
+                  Array(4).fill(mark.budgetKcal),
+                );
+                expect([history.kcal, week!.avgKcal, stats.avg.kcal, card.avgKcal]).toEqual(
+                  Array(4).fill(mark.eatenKcal),
+                );
+                expect(summary.budgetKcal).toBe(mark.budgetKcal);
+                verdicts.add(String(mark.verdict));
+              }
+    expect([...verdicts].sort()).toEqual(['null', 'ok', 'over', 'under']);
+  });
+
+  it('week card, reports and history have the same averages of a week', () => {
+    const dates = ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08'];
+    const entries = dates.flatMap((date, i) =>
+      [700.4, 900.5 + i * 210].map((kcal, k) => ({ ...food(kcal), id: `${date}-${k}`, date, meal: k })),
     );
-    expect(m).toMatchObject({ verdict: 'over', level: 1, budgetKcal: 2000, trainingKcal: 300 });
+    // Half a day: in no average.
+    entries.push({ ...food(300), id: 'half', date: '2026-10-09' });
+    const exercises = [{ ...training(280.4), date: dates[1]! }, steps(210.5)];
+    const rows = dailyRows({
+      from: '2026-10-05',
+      to: '2026-10-11',
+      entries,
+      diaryMeals: [],
+      exercises,
+      weights: [],
+      goals: [goal],
+    });
+    const stats = periodStats(rows);
+    const [week] = weeklyKcal(rows);
+    const card = weekSummary(rows, []);
+    expect(stats.completeDays).toBe(4);
+    expect([week!.avgKcal, card.avgKcal]).toEqual([stats.avg.kcal, stats.avg.kcal]);
+    expect([week!.budget, card.avgBudgetKcal]).toEqual([stats.avgBudgetKcal, stats.avgBudgetKcal]);
+    expect(week!.verdict).toBe(stats.avgVerdict);
   });
 });
 
 describe('sums of many days', () => {
-  const settingsOf = (exercise: boolean, step: boolean) => ({
-    addExerciseCalories: exercise,
-    addStepsCalories: step,
-  });
-
-  it('gives every day the mark summarizeDay gives', () => {
-    const dates = ['2026-10-05', '2026-10-06', DATE, '2026-10-08'];
-    // Fractions, so a rounding in another order would show.
-    const entries = dates.flatMap((date, i) =>
-      [333.33333, 812.44446, 900.5 + i * 90].map((kcal) => ({ ...food(kcal), id: `${date}-${kcal}`, date })),
+  it('knows only days with a live record; steps alone are no training, a closed day is no record', () => {
+    const sums = daySums(
+      [{ ...food(100), deleted: true }],
+      [steps(200)],
+      [],
+      [note(DATE), note('2026-10-09')],
     );
-    const exercises = [
-      { ...training(280.4), date: dates[0]! },
-      { ...training(99.6), date: dates[2]! },
-      steps(210.5),
-    ];
-    const deleted = [{ ...food(5000), deleted: true }];
-    for (const settings of [settingsOf(true, true), settingsOf(false, true), settingsOf(true, false)])
-      for (const goals of [[goal], []]) {
-        const sums = daySums([...entries, ...deleted], exercises);
-        for (const date of dates) {
-          const summary = summarizeDay({ date, entries, exercises, goals, settings });
-          const trained = exercises.some((e) => e.date === date && e.typeKey !== 'steps');
-          expect(stripMarkOf(date, sums.get(date)!, goals, settings)).toEqual(stripMark(summary, trained));
-        }
-      }
+    expect([...sums.keys()]).toEqual([DATE]);
+    expect(sums.get(DATE)).toMatchObject({ entryCount: 0, training: false, stepsKcal: 200, mealsLogged: 0 });
   });
 
-  it('knows only days with a live record; steps alone are no training', () => {
-    const sums = daySums([{ ...food(100), deleted: true }], [steps(200)]);
-    expect([...sums.keys()]).toEqual([DATE]);
-    expect(sums.get(DATE)).toMatchObject({ entryCount: 0, training: false, stepsKcal: 200 });
+  it('counts the meals the diary shows, also two of one name', () => {
+    const snack = (id: string): DiaryMeal => ({
+      id,
+      updatedAt: 1,
+      deleted: false,
+      date: DATE,
+      slot: 3,
+      name: 'Snacks',
+      eatenAt: 1,
+      timeEdited: false,
+      bolus: null,
+    });
+    const entries = ['a', 'b'].map((id) => ({ ...food(1000), id: `e${id}`, meal: 3, diaryMealId: id }));
+    const sums = daySums(entries, [], [snack('a'), snack('b')], []);
+    expect(sums.get(DATE)).toMatchObject({ entryCount: 2, mealsLogged: 2 });
   });
 });

@@ -1,17 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 
 /** A changed weight comes back through "Rückgängig", by a finger, and survives a reload. */
 
 async function register(page: Page): Promise<string> {
-  const email = `e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).tap();
-  await page.getByLabel('E-Mail').fill(email);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).tap();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  return email;
+  return createAccount(page);
 }
 
 const row = (page: Page, kg: string) =>

@@ -196,6 +196,6 @@ interface DaysProps {
 }
 
 function MonthDays({ month, goals, settings, ...grid }: DaysProps) {
-  const marks = useMonthMarks([month], true, goals, settings);
+  const marks = useMonthMarks([month], true, goals, settings, grid.today);
   return <MonthGrid month={month} marks={marks.get(month)} {...grid} />;
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { expectMealPage, mealHeadLink, mealNameButton } from './mealName';
 import { expectQuickEntrySaved } from './quickEntry';
 
@@ -12,14 +13,7 @@ import { expectQuickEntrySaved } from './quickEntry';
 
 async function registerWithMeals(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`head-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'head');
   for (const [meal, name] of [
     [0, 'Haferbrei'],
     [1, 'Suppe'],

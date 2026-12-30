@@ -3,7 +3,6 @@ import { addDays, dateRange } from '../src/dates.js';
 import type { WeightPoint } from '../src/forecast.js';
 import type { WaterPhase } from '../src/schemas.js';
 import {
-  fixedJumps,
   isBlocked,
   phaseConflict,
   phaseJump,
@@ -11,7 +10,6 @@ import {
   phaseSettle,
   phaseSpan,
   phaseStage,
-  splitAtPhases,
 } from '../src/waterPhases.js';
 
 const load: WaterPhase = {
@@ -47,12 +45,6 @@ describe('water phases', () => {
     expect(phaseConflict([load], overlapping, load.start)).toBeNull();
     const before = { ...load, start: '2026-11-30' };
     expect(phaseConflict([load], before)).toBe(load);
-  });
-
-  it('splits weigh-ins at the phases and drops the blocked ones', () => {
-    const pts = [w('2026-12-01'), w('2026-12-06'), w('2026-12-15'), w('2026-12-20')];
-    expect(splitAtPhases(pts, [])).toEqual([pts]);
-    expect(splitAtPhases(pts, [load])).toEqual([[pts[0]], [pts[2], pts[3]]]);
   });
 
   it('settles after six weigh-in days spanning seven days', () => {
@@ -139,17 +131,5 @@ describe('water phases', () => {
       computedKg: null,
       edited: true,
     });
-  });
-
-  it('lists the fixed jumps in the order of the segments', () => {
-    const stop: WaterPhase = {
-      kind: 'creatine_stop',
-      start: '2027-03-02',
-      days: 28,
-      bufferDays: 7,
-      offsetKg: -1,
-    };
-    expect(fixedJumps([stop, load])).toEqual([null, null, -1]);
-    expect(fixedJumps([])).toEqual([null]);
   });
 });

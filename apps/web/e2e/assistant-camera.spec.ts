@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { createAccount } from './account';
 
 // A fake camera, so the food page shows its picture instead of the fallback.
 test.use({
@@ -17,14 +18,7 @@ async function register(page: Page, ai = true) {
     });
   });
   if (ai) await page.route('**/api/ai/status', (r) => r.fulfill({ json: { enabled: true, model: null } }));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page);
 }
 
 type Box = { x: number; y: number; width: number; height: number };

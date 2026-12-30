@@ -1,6 +1,6 @@
 import { SwitchRow } from '@/components/tappable';
 import {
-  overLevel,
+  stripMark,
   parseISODate,
   WEEKDAYS_SHORT_DE,
   weekdayIndex,
@@ -59,31 +59,30 @@ const WEEK_STRIP: { value: WeekStripPref; label: string }[] = [
 const PREVIEW = { ENERCC: 695, PROT625: 52, CHO: 38, FAT: 36 };
 
 /**
- * The example week of the week strip looks (mockup v3): within the budget with training, just over,
- * within, over, far over with training, today with training and selected, an empty day.
+ * The example week of the week strip looks (mockup v3): in the target with training, just over, under it,
+ * over, far over with training, today (still running) with training and selected, an empty day.
  */
 const EXAMPLE_WEEK: { weekday: string; day: number; eaten?: number; budget: number; training?: number }[] = [
-  { weekday: 'Mo', day: 16, eaten: 1900, budget: 2420, training: 320 },
-  { weekday: 'Di', day: 17, eaten: 2190, budget: 2100 },
-  { weekday: 'Mi', day: 18, eaten: 2060, budget: 2100 },
+  { weekday: 'Mo', day: 16, eaten: 2380, budget: 2420, training: 320 },
+  { weekday: 'Di', day: 17, eaten: 2260, budget: 2100 },
+  { weekday: 'Mi', day: 18, eaten: 1600, budget: 2100 },
   { weekday: 'Do', day: 19, eaten: 2440, budget: 2100 },
   { weekday: 'Fr', day: 20, eaten: 3150, budget: 2390, training: 290 },
   { weekday: 'Sa', day: 21, eaten: 1150, budget: 2400, training: 300 },
   { weekday: 'So', day: 22, budget: 2100 },
 ];
 const EXAMPLE_TODAY = 5;
-const EXAMPLE_MARKS: (StripMark | undefined)[] = EXAMPLE_WEEK.map((d) => {
-  const over = d.eaten != null && d.eaten > d.budget;
-  return {
+const EXAMPLE_MARKS: (StripMark | undefined)[] = EXAMPLE_WEEK.map((d, i) =>
+  stripMark({
     food: d.eaten != null,
     training: !!d.training,
-    verdict: d.eaten == null ? null : over ? 'over' : 'ok',
-    level: over ? overLevel(d.eaten!, d.budget) : null,
     eatenKcal: d.eaten ?? 0,
     budgetKcal: d.budget,
     trainingKcal: d.training ?? 0,
-  };
-});
+    complete: i !== EXAMPLE_TODAY,
+    hasGoal: true,
+  }),
+);
 
 /** The example week in one look (not operable). */
 function ExampleWeek({ variant }: { variant: WeekMarksPref }) {

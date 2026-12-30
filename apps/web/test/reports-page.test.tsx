@@ -1,8 +1,9 @@
 import { dayId, uuidv7, type Goal, type Settings } from '@ft/shared';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { DEFAULT_SETTINGS } from '@/db/settings';
+import { saveRecord } from '@/db/write';
 import { ReportsPage } from '@/features/reports/ReportsPage';
 
 /*
@@ -82,5 +83,89 @@ describe('ReportsPage', () => {
     rerender(<ReportsPage />);
     expect(screen.getByText('Verlauf')).toBeTruthy();
     expect(screen.getByText('Export (CSV)')).toBeTruthy();
+  });
+
+  it('measures the average at the average budget and counts the trainings without the steps', async () => {
+    const at = (date: string, meal: number, kcal: number) =>
+      saveRecord(sessionDb, 'foodEntries', {
+        id: uuidv7(),
+        date,
+        meal,
+        loggedAt: 1,
+        foodId: null,
+        source: 'quick',
+        name: 'Essen',
+        brand: null,
+        grams: null,
+        portionLabel: null,
+        portionGrams: null,
+        quantity: 1,
+        per100: null,
+        nutrients: { ENERCC: kcal },
+        mealId: null,
+        aiAnalysisId: null,
+        groupId: null,
+        groupName: null,
+        photoId: null,
+        photoIds: null,
+        note: null,
+        diaryMealId: null,
+      });
+    const move = (id: string, date: string, kcal: number, over: object = {}) =>
+      saveRecord(sessionDb, 'exerciseEntries', {
+        id,
+        purgedAt: null,
+        date,
+        typeKey: 'running',
+        name: 'Laufen',
+        minutes: 30,
+        intensity: 'moderate',
+        met: 9.8,
+        weightKg: 80,
+        kcal,
+        loggedAt: 1,
+        note: null,
+        templateId: null,
+        groupId: null,
+        groupName: null,
+        photoIds: null,
+        steps: null,
+        distanceM: null,
+        ...over,
+      });
+    // 2 December: goal 2200, a package of two activities (400 kcal) and steps (200), so a budget of 2800.
+    for (const meal of [0, 2]) await at('2026-12-02', meal, 1400);
+    await move('a', '2026-12-02', 200, { groupId: 'p' });
+    await move('b', '2026-12-02', 200, { groupId: 'p' });
+    await move('s:2026-12-02', '2026-12-02', 200, { typeKey: 'steps', name: 'Schritte', steps: 5000 });
+    // From the 3rd on the goal is 2400, with an own fibre target.
+    goals = [
+      goals![0]!,
+      {
+        ...goals![0]!,
+        id: dayId.goal('2026-12-03'),
+        validFrom: '2026-12-03',
+        days: Array.from({ length: 7 }, () => ({ kcal: 2400, proteinG: 170, carbsG: 270, fatG: 70 })),
+        micros: { FIBT: 40 },
+      },
+    ];
+    for (const meal of [0, 2]) await at('2026-12-03', meal, 1200);
+    await move('c', '2026-12-03', 0);
+    render(<ReportsPage />);
+    // Values and units are held together by spaces that do not break.
+    const textOf = (el: HTMLElement) => el.textContent!.replace(/\s/g, ' ');
+    const stat = async (label: string) =>
+      (await screen.findByText(label, { ignore: 'button, button *' })).parentElement!;
+    expect((await stat('Ø kcal')).textContent).toBe('Ø kcal2.600Budget Ø 2.600');
+    expect((await stat('Vollständige Tage')).textContent).toContain('2 im Ziel (±5 %)');
+    expect(textOf(await stat('Training'))).toBe('Training90 Min.2 Trainings · 400 kcalSchritte 200 kcal');
+    // The same scale below: 2.600 of 2.600, not of the 2.300 without training, and not red.
+    const average = (await stat('Ø pro Tag')).parentElement!;
+    expect(textOf(average)).toContain('2.600 / 2.600 kcal');
+    expect(textOf(average)).toContain('/ 160 g');
+    expect(screen.getByText('2.600', { selector: 'span' }).className).not.toContain('text-over');
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Nährstoffe' }));
+    // 30 and 40 g of fibre, not the 40 of the last day.
+    expect(textOf(average)).toContain('von mind. 35 g');
   });
 });

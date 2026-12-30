@@ -301,6 +301,22 @@ export function countDayMeals(
   return buildDayMeals({ date, entries, records, names: [] }).filter((m) => m.entries.length > 0).length;
 }
 
+/** `countDayMeals` for many days: the records of all days are sorted once. */
+export function dayMealCounter(
+  records: readonly DiaryMeal[],
+): (date: ISODate, entries: readonly FoodEntry[]) => number {
+  const byDate = new Map<ISODate, DiaryMeal[]>();
+  for (const m of records) (byDate.get(m.date) ?? byDate.set(m.date, []).get(m.date)!).push(m);
+  const byId = new Map(records.map((m) => [m.id, m]));
+  return (date, entries) =>
+    entries.length === 0
+      ? 0
+      : countDayMeals(date, entries, [
+          ...(byDate.get(date) ?? []),
+          ...referencedElsewhere(entries, date, byId),
+        ]);
+}
+
 /**
  * The meal of every live entry, over any number of days (exports): each day built as the diary
  * builds it. `entries` should hold the tombstones too, they keep the time of a meal without a record.

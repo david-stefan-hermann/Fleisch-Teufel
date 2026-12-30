@@ -13,7 +13,7 @@ import { TrainingEditorPage } from '@/features/exercise/TrainingEditorPage';
 import { CustomFoodPage } from '@/features/foods/CustomFoodPage';
 import { foodStart } from '@/features/foods/customFoodForm';
 import { MealEditor } from '@/features/meals/MealEditor';
-import { IconDelete, IconPinned } from '@/components/icons';
+import { IconDelete, IconPinned, IconSaveForReuse } from '@/components/icons';
 import { confirmName, findNameTitle, openRename, renameTo } from './rename';
 import { anatomy, closeMenu, headControls, lucideOf, openMenu, settledMenu } from './headMenu';
 
@@ -21,10 +21,10 @@ import { anatomy, closeMenu, headControls, lucideOf, openMenu, settledMenu } fro
  * Twins (plan `2026-12-koepfe-ein-menue.md`,
  * H1-f): the heads of the three editors of what the searches pin, the meal editor, the training editor and
  * the own food editor, are one head: one ⋯ ("Anpinnen", a separator, the red delete word) for a stored
- * record, nothing for a new one. The pin acts at once with the toast of every pin (never through the draft
+ * record, nothing for a new one. The meal editor alone also has "Als Lebensmittel speichern" as the first item of its
+ * ⋯, for a new meal too (there the only item, waiting for an ingredient). The pin acts at once with the toast of every pin (never through the draft
  * or "Speichern"), so "Verwerfen" keeps it; delete at once with undo; an open draft of a saved training
- * follows the pin (its record changes), so no `ConflictBanner` appears and the form stays mounted. "Als
- * Lebensmittel speichern" is a worded button at the foot of the meal editor's "Rezept" card.
+ * follows the pin (its record changes), so no `ConflictBanner` appears and the form stays mounted.
  */
 
 vi.mock('@/app/session', () => ({ useDb: () => sessionDb }));
@@ -160,7 +160,7 @@ async function pinned(kind: keyof typeof editors): Promise<boolean> {
 }
 
 describe('the heads of the three editors are one head', () => {
-  it('a stored record: one ⋯ with "Anpinnen", a separator and the delete word; a new one: nothing', async () => {
+  it('a stored record: one ⋯ with "Anpinnen", a separator and the delete word; a new one: nothing (a meal: "als Lebensmittel")', async () => {
     const menus: Record<string, ReturnType<typeof anatomy>> = {};
     for (const kind of ['meal', 'training', 'food'] as const) {
       const view = await editors[kind]();
@@ -169,6 +169,16 @@ describe('the heads of the three editors are one head', () => {
       menus[kind] = await settledMenu(banner(), LABEL);
       view.unmount();
     }
+    const asFood = {
+      kind: 'menuitem',
+      text: 'Als Lebensmittel speichern',
+      icon: lucideOf(<IconSaveForReuse />),
+      red: false,
+      disabled: false,
+    };
+    expect(menus.meal![0]).toEqual(asFood);
+    // Beside that item of the meal alone, the three menus are one.
+    menus.meal = menus.meal!.slice(1);
     expect(menus.meal).toEqual([
       { kind: 'menuitem', text: 'Anpinnen', icon: lucideOf(<IconPinned />), red: false, disabled: false },
       { kind: 'separator' },
@@ -188,7 +198,8 @@ describe('the heads of the three editors are one head', () => {
     const newMeal = await startNewMeal(sessionDb);
     const m = render(<MealEditor meal={newMealPlaceholder(newMeal)} />);
     await screen.findByRole('button', { name: 'Zutat hinzufügen' });
-    const mealNew = headControls();
+    await within(banner()).findByRole('button', { name: LABEL });
+    expect(await settledMenu(banner(), LABEL)).toEqual([{ ...asFood, disabled: true }]);
     m.unmount();
     route.params = { templateId: await startNewTraining(sessionDb) };
     const t = render(<TrainingEditorPage />);
@@ -199,7 +210,7 @@ describe('the heads of the three editors are one head', () => {
     render(<CustomFoodPage />);
     await findNameTitle();
     const foodNew = headControls();
-    expect([mealNew, trainingNew, foodNew]).toEqual([[], [], []]);
+    expect([trainingNew, foodNew]).toEqual([[], []]);
   });
 
   it('delete: at once with an undo toast in all three, nothing asked', async () => {
@@ -215,12 +226,20 @@ describe('the heads of the three editors are one head', () => {
     }
   });
 
-  it('"Als Lebensmittel speichern" is a worded button at the foot of "Rezept", not in the head', async () => {
+  it('"Als Lebensmittel speichern" is an item of the meal editor\'s ⋯ and nowhere else; it asks the name', async () => {
     await editors.meal();
-    const recipe = (await screen.findByRole('heading', { name: 'Rezept' })).closest('section')!;
-    const button = within(recipe).getByRole('button', { name: 'Als Lebensmittel speichern' });
-    expect(button.textContent).toBe('Als Lebensmittel speichern');
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: /Lebensmittel/ })).toBeNull();
+    const menu = await openMenu(await screen.findByRole('banner'), LABEL);
+    expect(screen.queryByRole('button', { name: 'Als Lebensmittel speichern' })).toBeNull();
+    fireEvent.click(within(menu).getByText('Als Lebensmittel speichern'));
+    const dialog = await screen.findByRole('dialog', { name: 'Als Lebensmittel speichern' });
+    await settle();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Als Lebensmittel speichern' })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lebensmittel speichern' }));
+    await waitFor(async () =>
+      expect((await sessionDb.customFoods.toArray()).map((f) => f.name)).toContain('Overnight Oats'),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 

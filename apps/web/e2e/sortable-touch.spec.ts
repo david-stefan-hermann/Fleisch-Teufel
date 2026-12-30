@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { drag, finger, glide, lift, middle, preview } from './finger';
 import { smallTargets } from './tapTargets';
 
@@ -11,15 +12,7 @@ test.describe.configure({ mode: 'parallel', timeout: 90_000 });
 
 async function openPage(page: Page) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`sortable-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
+  await createAccount(page, 'sortable');
   await page.goto('/design/composer');
   await expect(page.getByRole('button', { name: 'Beispielliste, Name ändern' })).toBeVisible();
   // The pictures are drawn.

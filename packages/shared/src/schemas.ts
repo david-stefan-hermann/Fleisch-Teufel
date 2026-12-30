@@ -73,7 +73,7 @@ export const MAX_WATER_PHASES = 20;
 export const MAX_PHASE_OFFSET_KG = 5;
 /**
  * A span in which water moves the scale (creatine loading or stopping): its days and a buffer
- * are left out of the expenditure estimate, the trends and the weight model's learning.
+ * are left out of the trends and hold back a new target; the weight model lets its level jump there.
  */
 export const waterPhaseSchema = z.object({
   kind: z.enum(WATER_PHASE_KINDS),

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { pickFromPage } from './headMenu';
 import { openSeeded } from './openSeeded';
 import type { SeedRefs } from './routeList';
@@ -12,14 +13,7 @@ import { seedRoutes } from './routeSeed';
 
 async function seededAccount(page: Page): Promise<SeedRefs> {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).tap();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`e2e-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).tap();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page);
   const refs = await seedRoutes(page);
   await openSeeded(page, '/', page.getByText('Quark-Bowl').first());
   return refs;
@@ -91,6 +85,31 @@ test('changed goals and a changed profile come back', async ({ page }) => {
     save: 'Speichern',
     toast: 'Profil geändert',
   });
+});
+
+test('a cleared goal field stays empty while it is typed anew', async ({ page }, info) => {
+  await seededAccount(page);
+  await page.goto('/goals');
+  for (const [label, next] of [
+    ['Kalorien', '2300'],
+    ['Protein', '160'],
+  ] as const) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.tap();
+    await field.selectText();
+    await page.keyboard.press('Backspace');
+    await expect(field).toHaveValue('');
+    await expect(button(page, 'Speichern')).toBeDisabled();
+    await page.screenshot({ path: info.outputPath(`goals-empty-${label}.png`) });
+    await field.pressSequentially(next);
+    await expect(field).toHaveValue(next);
+    await expect(button(page, 'Speichern')).toBeEnabled();
+  }
+  await button(page, 'Speichern').tap();
+  await expect(page.getByText('Ziele geändert, gelten ab heute', { exact: true })).toBeVisible();
+  await page.goto('/goals');
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue('2300');
+  await expect(page.getByLabel('Protein', { exact: true })).toHaveValue('160');
 });
 
 test('a group and a package get a removed part back after saving', async ({ page }) => {

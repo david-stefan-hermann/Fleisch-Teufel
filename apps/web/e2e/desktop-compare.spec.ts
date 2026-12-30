@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { createAccount } from './account';
 import { seedHistory, type SeedPhoto } from './historySeed';
 
 const IMAGE = resolve(import.meta.dirname, '../test/fixtures/exif/jpeg-exif-be.jpg');
@@ -11,14 +12,7 @@ const PHOTOS: SeedPhoto[] = Array.from({ length: 9 }, (_, k) => ({
 
 async function open(page: Page, query: string) {
   await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page
-    .getByLabel('E-Mail')
-    .fill(`compare-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-  await page.getByLabel('Passwort').fill('e2e-password-123');
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  await expect(page).toHaveURL(/\/onboarding$/);
+  await createAccount(page, 'compare');
   await seedHistory(page, { days: 330, photos: PHOTOS, images: [IMAGE] });
   await page.goto(`/progress/verlauf?${query}`);
 }

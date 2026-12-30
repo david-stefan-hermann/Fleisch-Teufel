@@ -4,11 +4,8 @@ import { UserDb } from '@/db/dexie';
 import { putWaterPhase, removeWaterPhase, restoreWaterPhase } from '@/db/waterPhases';
 import {
   creatineMoreHint,
-  excludedSentence,
   holdFooter,
-  holdGoalNote,
   holdNote,
-  holdStand,
   formToPhase,
   newPhaseForm,
   phaseFormState,
@@ -16,6 +13,7 @@ import {
   phaseRowValue,
   phaseToForm,
   switchKind,
+  waterSentence,
   weighInsNeeded,
 } from '@/features/more/creatine';
 
@@ -223,22 +221,11 @@ describe('creatine on the progress card', () => {
     expect(holdFooter(hold(0, '2027-04-13', stop), '2027-03-10')).toBe('Kreatin abgesetzt · Tag 9 von 28');
   });
 
-  it('says on which day a held estimate stands, also for the new goal', () => {
-    expect(holdStand('2026-12-04')).toBe('Stand 4. Dez.');
-    expect(holdGoalNote(hold(0), '2026-12-04', '2026-12-06')).toBe(
-      'Bedarf Stand 4. Dez. · Kreatin-Ladephase · Tag 2 von 7',
+  it('names the phases whose water the measured value knows, the kg only when set by hand', () => {
+    expect(waterSentence([load, { ...stop, offsetKg: -1 }], '2027-04-20')).toBe(
+      'Kreatin-Ladephase 05.12.2026 bis 11.12.2026: Wasser herausgerechnet. ' +
+        'Kreatin abgesetzt 2. März bis 29. März: -1\u00a0kg Wasser herausgerechnet',
     );
-    expect(holdGoalNote(hold(4), '2026-12-04', '2026-12-18')).toBe(
-      'Bedarf Stand 4. Dez. · Kreatin-Ladephase · 4 von 6 Wiegungen',
-    );
-  });
-
-  it('names the days left out and the jump taken out', () => {
-    expect(excludedSentence([{ phase: load, offsetKg: 1.2 }])).toBe(
-      'Kreatin-Ladephase 5. Dez. bis 14. Dez. nicht gewertet, +1,2\u00a0kg herausgerechnet',
-    );
-    expect(excludedSentence([{ phase: stop, offsetKg: null }])).toBe(
-      'Kreatin abgesetzt 2. März bis 5. Apr. nicht gewertet',
-    );
+    expect(waterSentence([], '2026-12-06')).toBe('');
   });
 });
