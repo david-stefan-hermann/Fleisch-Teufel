@@ -1,4 +1,4 @@
-import { addDays, diffDays, type ISODate } from './dates.js';
+import { dateRange, diffDays, type ISODate } from './dates.js';
 import { KCAL_PER_KG_BODY_WEIGHT } from './tdee.js';
 
 export interface WeightPoint {
@@ -50,15 +50,28 @@ export function exponentialTrend(points: readonly WeightPoint[], alpha = TREND_A
 }
 
 /**
- * The trend of every day in [from, to]: its last value up to that day, as `weightOn` gives it and the figures
- * show it (the days before the first weigh-in are left out). What a chart draws as the trend line.
+ * The trend on any day, as every trend line shows it: its value at a weigh-in, between two weigh-ins on the way from
+ * one to the next, after the last one that value. Undefined before the first weigh-in. A past day may know what came
+ * after it: what was known on that day itself (where a forecast begins) is `weightOn`. `trend` is sorted by date.
  */
+export function trendOn(trend: readonly WeightPoint[], date: ISODate): number | undefined {
+  const k = trend.findLastIndex((p) => p.date <= date);
+  return k < 0 ? undefined : onTheWay(trend[k]!, trend[k + 1], date);
+}
+
+/** The trend on a day from the weigh-in `a` on, before the next one `b`. */
+function onTheWay(a: WeightPoint, b: WeightPoint | undefined, date: ISODate): number {
+  if (!b || a.date === date) return a.kg;
+  return a.kg + ((b.kg - a.kg) * diffDays(a.date, date)) / diffDays(a.date, b.date);
+}
+
+/** `trendOn` for every day in [from, to] (the days before the first weigh-in are left out): the line of a chart. */
 export function dailyTrend(trend: readonly WeightPoint[], from: ISODate, to: ISODate): WeightPoint[] {
   const out: WeightPoint[] = [];
   let k = 0;
-  for (let date = from; date <= to; date = addDays(date, 1)) {
+  for (const date of dateRange(from, to)) {
     while (k < trend.length && trend[k]!.date <= date) k++;
-    if (k > 0) out.push({ date, kg: trend[k - 1]!.kg });
+    if (k > 0) out.push({ date, kg: onTheWay(trend[k - 1]!, trend[k], date) });
   }
   return out;
 }
@@ -86,22 +99,6 @@ export function continueTrend(
       date = p.date;
     }
     return { kg, sd: Math.sqrt(level ** 2 + scatter) };
-  });
-}
-
-/** Trailing moving average over `windowDays` calendar days (not points). */
-export function movingAverage(points: readonly WeightPoint[], windowDays = 7): WeightPoint[] {
-  const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
-  return sorted.map((p, i) => {
-    let sum = 0;
-    let n = 0;
-    for (let j = i; j >= 0; j--) {
-      const q = sorted[j]!;
-      if (diffDays(q.date, p.date) >= windowDays) break;
-      sum += q.kg;
-      n++;
-    }
-    return { date: p.date, kg: sum / n };
   });
 }
 

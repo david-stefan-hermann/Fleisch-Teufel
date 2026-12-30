@@ -151,7 +151,7 @@ export interface PeriodStats {
   stepsKcal: number;
   weightStart: number | null;
   weightEnd: number | null;
-  /** "Trend": change of the weight trend over the period (`weightTrend`). */
+  /** "Veränderung": change of the weight trend over the period (`weightTrend`). */
   weightTrendKg: number | null;
 }
 
@@ -192,7 +192,7 @@ export function budgetAverage(days: readonly DailyRow[], opts: PeriodOptions = {
 }
 
 /**
- * "Trend": how much the trend moved from `from` to `to` (kg, two decimals, negative = losing; `trendChange`),
+ * "Veränderung": how much the trend moved from `from` to `to` (kg, two decimals, negative = losing; `trendChange`),
  * null with too few weigh-ins. `weights` are all weigh-ins, also those before `from`.
  */
 export function weightTrend(

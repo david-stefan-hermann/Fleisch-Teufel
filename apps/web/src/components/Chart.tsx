@@ -220,7 +220,9 @@ export function Chart({ data, series, height = 220, title, yRange, xRange, words
             const [min, max] = withEdges(u, dataMin, dataMax);
             const r = latest.current.yRange;
             if (r) return [r[0] ?? min, r[1] ?? max];
-            return min === null || max === null ? [null, null] : uPlot.rangeNum(min, max, 0.1, true);
+            if (min === null || max === null) return [null, null];
+            // All values equal (one weigh-in): uPlot would span 50 to 150 kg.
+            return max - min < 0.001 ? [min - 2, max + 2] : uPlot.rangeNum(min, max, 0.1, true);
           },
         },
       },

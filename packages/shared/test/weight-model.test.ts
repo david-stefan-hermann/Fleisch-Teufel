@@ -129,12 +129,31 @@ describe('buildWeightModel', () => {
     const m = buildWeightModel({ days, mode: 'kcal', startMaintenance: 2600 })!;
     const c = m.calibration;
     expect(c.checks).toBeGreaterThan(500);
-    expect(c.coverByDays).toHaveLength(CHECK_DAYS + 1);
-    expect(c.coverByDays[0]).toBeNull();
-    const all = c.coverByDays.slice(1) as number[];
-    expect(all.reduce((a, b) => a + b, 0) / all.length).toBeGreaterThan(0.7);
+    expect(c.hitsByDays).toHaveLength(CHECK_DAYS + 1);
+    expect(c.hitsByDays[0]).toBeNull();
+    const all = c.hitsByDays.slice(1) as number[];
+    // Judged by the band each forecast had on its day: 7 to 9 of 10, not 8 of 10 by construction.
+    for (const share of [...all, c.hits!]) {
+      expect(share).toBeGreaterThan(0.5);
+      expect(share).toBeLessThan(1.01);
+    }
+    expect(Math.min(...all)).toBeLessThanOrEqual(c.hits!);
+    expect(Math.max(...all)).toBeGreaterThanOrEqual(c.hits!);
     expect(c.factor).toBeGreaterThan(0.8);
     expect(c.factor).toBeLessThan(2.5);
+  });
+
+  it('counts the hits as they were known on the day: later weigh-ins change nothing about them', () => {
+    const { days } = simulate({ days: 120, expenditure: 2400, eat: 2100, water: 0.4 });
+    // From day 90 on the scale stands on a carpet: only the forecasts it hits miss, those decided before stay.
+    const carpet = days.map((d, i) => (i < 90 || d.kg === null ? d : { ...d, kg: d.kg + 4 }));
+    const build = (list: ModelDay[]) =>
+      buildWeightModel({ days: list, mode: 'kcal', startMaintenance: 2600, params: FIXED })!.calibration;
+    const [calm, early, shaken] = [build(days), build(days.slice(0, 90)), build(carpet)];
+    const inside = (c: typeof calm) => Math.round(c.hits! * c.checks);
+    expect(shaken.checks).toBe(calm.checks);
+    expect(inside(shaken)).toBeGreaterThanOrEqual(inside(early));
+    expect(shaken.hits!).toBeLessThan(calm.hits!);
   });
 
   it('uses 1.28 when there is little to check', () => {

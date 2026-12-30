@@ -1,4 +1,13 @@
-import { dailyBudgets, dailyKcal, get, N, type DailyRow, type PeriodOptions } from '@ft/shared';
+import {
+  dailyBudgets,
+  dailyKcal,
+  get,
+  N,
+  trendOn,
+  type DailyRow,
+  type PeriodOptions,
+  type WeightPoint,
+} from '@ft/shared';
 import type { ChartSeries } from '@/components/Chart';
 import {
   BUDGET_LINE,
@@ -22,12 +31,11 @@ export const METRICS: { id: Metric; label: string }[] = [
   { id: 'satFat', label: 'Gesättigte Fettsäuren' },
   { id: 'salt', label: 'Salz' },
 ];
-/** The metrics drawn as lines; the others are bars. */
-const LINES: readonly Metric[] = ['macros', 'weight'];
 const MICRO_KEY = { fiber: N.fiber, sugar: N.sugar, satFat: N.satFat, salt: N.salt } as const;
 
 const g = (v: number) => `${fmt1(v)} g`;
 const k = (v: number) => `${fmt0(v)} kcal`;
+const kg = (v: number) => `${fmt2(v)} kg`;
 
 /** Series of the kcal chart (stable identity, so the chart only swaps its data): one per colour of the bars. */
 const KCAL_SERIES: ChartSeries[] = [
@@ -73,14 +81,15 @@ interface ReportChart {
 
 /**
  * Data of the report chart. Calories: a bar as high as the eaten kcal in the colour of the day's verdict
- * (`dailyKcal`) against the budget; "Gegessen" carries the kcal into the legend. `edges`: the nearest days with
- * values before and after the period, which lead the lines of the other metrics in and out.
+ * (`dailyKcal`) against the budget; "Gegessen" carries the kcal into the legend. The weight: weigh-ins as points and
+ * the `trend` (`exponentialTrend` over all weigh-ins) as the line, as on "Fortschritt". `before` and `after`: the
+ * nearest days with food outside the period, which lead the lines of the macros in and out.
  */
 export function buildChart(
   rows: DailyRow[],
   metric: Metric,
   opts: PeriodOptions = {},
-  edges: { before?: DailyRow; after?: DailyRow } = {},
+  { before, after, trend = [] }: { before?: DailyRow; after?: DailyRow; trend?: readonly WeightPoint[] } = {},
 ): ReportChart {
   if (metric === 'kcal') {
     const days = new Map(dailyKcal(rows, opts).map((d) => [d.date, d]));
@@ -99,9 +108,19 @@ export function buildChart(
       kcal: { range: kcalRange([...eaten.map((v) => v ?? 0), ...budget]).range, verdicts },
     };
   }
-  const drawn = LINES.includes(metric)
-    ? [...(edges.before ? [edges.before] : []), ...rows, ...(edges.after ? [edges.after] : [])]
-    : rows;
+  if (metric === 'weight') {
+    const line = rows.map((r) => trendOn(trend, r.date) ?? null);
+    return {
+      data: [rows.map((r) => xOf(r.date)), rows.map((r) => r.weightKg), line],
+      series: [
+        { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
+        { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: kg },
+      ],
+      hasData: rows.some((r) => r.weightKg !== null),
+    };
+  }
+  const drawn =
+    metric === 'macros' ? [...(before ? [before] : []), ...rows, ...(after ? [after] : [])] : rows;
   const xs = drawn.map((r) => xOf(r.date));
   const v = (fn: (r: DailyRow) => number) => drawn.map((r) => (r.logged ? fn(r) : null));
   if (metric === 'macros') {
@@ -118,13 +137,6 @@ export function buildChart(
         { label: 'Fett', color: '--fat', format: g },
       ],
       hasData: rows.some((r) => r.logged),
-    };
-  }
-  if (metric === 'weight') {
-    return {
-      data: [xs, drawn.map((r) => r.weightKg)],
-      series: [{ label: 'Gewicht', color: '--primary', kind: 'line', format: (x) => `${fmt2(x)} kg` }],
-      hasData: rows.some((r) => r.weightKg !== null),
     };
   }
   const key = MICRO_KEY[metric];

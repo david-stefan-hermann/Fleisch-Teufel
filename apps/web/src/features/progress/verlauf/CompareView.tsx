@@ -1,6 +1,7 @@
 import {
   ALL_POSES,
   comparePhotoOn,
+  dailyTrend,
   dateRange,
   diffDays,
   isBlocked,
@@ -9,7 +10,7 @@ import {
   posePhotos,
   round,
   trendChange,
-  weightOn,
+  trendOn,
   type ISODate,
   type ProgressPhoto,
 } from '@ft/shared';
@@ -107,7 +108,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
             layout="inline"
             className="mt-1 px-2"
             items={[
-              { key: 'trend', swatch: 'line', color: 'var(--foreground)', label: 'Trend' },
+              { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
               { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
             ]}
           />
@@ -192,7 +193,7 @@ function DayPhotos({
 
 /** Under a photo: its letter and time, then the trend of its day as a figure. */
 function Caption({ data, photo, label }: { data: VerlaufData; photo: ProgressPhoto; label: 'A' | 'B' }) {
-  const t = weightOn(data.trend, photo.date);
+  const t = trendOn(data.trend, photo.date);
   const weighed = data.weights.find((w) => w.date === photo.date)?.kg;
   return (
     <div className="mt-2 grid gap-1">
@@ -253,8 +254,8 @@ function SideBySide({ data, series, several, a, b, onChoose }: PairProps) {
 function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: ProgressPhoto }) {
   const [first, last] = a.date <= b.date ? [a, b] : [b, a];
   const rows = useDailyRows(first.date, last.date > data.today ? data.today : last.date);
-  const ta = weightOn(data.trend, a.date);
-  const tb = weightOn(data.trend, b.date);
+  const ta = trendOn(data.trend, a.date);
+  const tb = trendOn(data.trend, b.date);
   const change = ta !== undefined && tb !== undefined ? round(tb - ta, 2) : null;
   const days = diffDays(a.date, b.date);
   const stats = rows?.length
@@ -264,7 +265,7 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
         today: data.today,
       })
     : null;
-  // The same rate as "Trend / Woche": from the trend, without the water of a creatine phase in between.
+  // The same rate as "Pro Woche" elsewhere: from the trend, without the water of a creatine phase in between.
   const phases = data.settings.waterPhases ?? [];
   const perWeek =
     trendChange({ weights: data.weights, from: first.date, to: last.date, phases })?.weeklyKg ?? null;
@@ -289,7 +290,7 @@ function Between({ data, a, b }: { data: VerlaufData; a: ProgressPhoto; b: Progr
       )}
       {perWeek !== null && (
         <p className="text-xs text-muted-foreground">
-          {signedKg(perWeek)} / Woche
+          {signedKg(perWeek)} pro Woche
           {phaseBetween && <span className="block">ohne Kreatin-Phase</span>}
         </p>
       )}
@@ -361,14 +362,14 @@ function CompareStrip({
   const id = useId();
   const { trend, today } = data;
   const first = [trend[0]?.date, series[0]?.date].filter((d): d is ISODate => !!d).sort()[0] ?? today;
-  const axis = dayAxis(first, today, STRIP_PAD, width);
+  const axis = dayAxis(first, today, STRIP_PAD, width, false);
   const height = chartHeight(width, STRIP_H, STRIP_MIN_H);
-  const line = trend.filter((p) => p.date >= first && p.date <= today);
+  const line = dailyTrend(trend, first, today);
   const yr = weightRange(line.map((p) => p.kg));
   const bottom = height - STRIP_PAD.bottom;
   const y = yScale(yr, STRIP_PAD.top, bottom);
   const yOf = (d: ISODate) => {
-    const t = weightOn(trend, d);
+    const t = trendOn(trend, d);
     return t !== undefined ? y(t) : bottom;
   };
   const dragging = useRef<'a' | 'b' | null>(null);
@@ -489,10 +490,11 @@ function CompareStrip({
             strokeWidth={2}
           />
         )}
-        {days.map((d) => (
-          <circle key={d} cx={axis.x(d)} cy={yOf(d)} r={3.5} fill="var(--muted-foreground)" />
-        ))}
       </g>
+      {/* Not clipped: the first photo stands on the axis. */}
+      {days.map((d) => (
+        <circle key={d} cx={axis.x(d)} cy={yOf(d)} r={3.5} fill="var(--muted-foreground)" />
+      ))}
       {mark('a', a)}
       {mark('b', b)}
     </svg>

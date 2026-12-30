@@ -109,7 +109,7 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   const need = page.locator('section', { has: page.getByRole('heading', { name: 'Bedarf am Tag' }) });
   const kcal = /[\d.]+(?=\s±\s)/.exec((await need.locator('dl').first().textContent())!)![0];
   await page.goto(`/day/${await appDay(page)}/complete`);
-  await expect(page.getByText(`Erhaltungsbedarf ${kcal} kcal`)).toBeVisible();
+  await expect(page.getByText(`− Bedarf ${kcal} kcal`)).toBeVisible();
   await page.goto('/more');
   await page.getByRole('link', { name: /^Kreatin/ }).click();
   await expect(page).toHaveURL(/\/settings\/creatine$/);

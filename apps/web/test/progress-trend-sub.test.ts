@@ -14,13 +14,13 @@ vi.hoisted(() => {
   })) as unknown as typeof matchMedia;
 });
 
-const { trendWeekSub } = await import('@/features/progress/ProgressPage');
+const { perWeekSub } = await import('@/features/progress/ProgressPage');
 
-describe('Trend / Woche', () => {
+describe('Pro Woche', () => {
   it('its sub lines fit a third of a 375 px screen, the creatine line whole', () => {
-    expect(trendWeekSub(true)).toEqual(['letzte 30 Tage', 'ohne Kreatin']);
-    expect(trendWeekSub(false)).toEqual(['letzte 30 Tage']);
+    expect(perWeekSub(true)).toEqual(['letzte 30 Tage', 'ohne Kreatin']);
+    expect(perWeekSub(false)).toEqual(['letzte 30 Tage']);
     // "letzte 30 Tage" is the longest line that fits (about 70 of 95 px at 11 px); nothing may be longer.
-    for (const line of trendWeekSub(true)) expect(line.length).toBeLessThanOrEqual('letzte 30 Tage'.length);
+    for (const line of perWeekSub(true)) expect(line.length).toBeLessThanOrEqual('letzte 30 Tage'.length);
   });
 });

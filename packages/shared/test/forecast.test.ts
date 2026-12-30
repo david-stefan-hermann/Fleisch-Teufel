@@ -5,8 +5,8 @@ import {
   dailyTrend,
   exponentialTrend,
   fiveWeekForecast,
-  movingAverage,
   segmentedTrend,
+  trendOn,
   weightOn,
 } from '../src/forecast.js';
 
@@ -29,16 +29,23 @@ describe('forecast', () => {
     expect(t[2]!.kg).toBeGreaterThan(80.5);
   });
 
-  it('dailyTrend: every day at the value weightOn gives, from the first weigh-in on', () => {
+  it('dailyTrend and trendOn: the points at the weigh-ins, the way between them, held after the last', () => {
     const t = exponentialTrend([
       { date: '2026-10-03', kg: 80 },
-      { date: '2026-10-06', kg: 81 },
+      { date: '2026-10-07', kg: 82 },
     ]);
-    const daily = dailyTrend(t, '2026-10-01', '2026-10-08');
-    expect(daily.map((p) => p.date)).toEqual([3, 4, 5, 6, 7, 8].map((d) => `2026-10-0${d}`));
-    for (const p of daily) expect(p.kg).toBe(weightOn(t, p.date));
-    // From inside: the value from before is carried in.
-    expect(dailyTrend(t, '2026-10-05', '2026-10-05')).toEqual([{ date: '2026-10-05', kg: 80 }]);
+    const [a, b] = t.map((p) => p.kg) as [number, number];
+    const daily = dailyTrend(t, '2026-10-01', '2026-10-09');
+    expect(daily.map((p) => p.date)).toEqual([3, 4, 5, 6, 7, 8, 9].map((d) => `2026-10-0${d}`));
+    expect(daily[0]!.kg).toBe(a);
+    expect(daily[2]!.kg).toBeCloseTo((a + b) / 2, 10);
+    expect(daily.slice(4).map((p) => p.kg)).toEqual([b, b, b]);
+    for (const p of daily) expect(trendOn(t, p.date)).toBe(p.kg);
+    expect(trendOn(t, '2026-10-02')).toBeUndefined();
+    // Today and on every weigh-in it is what was known then.
+    for (const d of ['2026-10-03', '2026-10-07', '2026-10-09']) expect(trendOn(t, d)).toBe(weightOn(t, d));
+    // From inside: the value on the way.
+    expect(dailyTrend(t, '2026-10-05', '2026-10-05')[0]!.kg).toBeCloseTo((a + b) / 2, 10);
   });
 
   it('continueTrend: is the trend itself when the weigh-ins come as expected', () => {
@@ -66,18 +73,6 @@ describe('forecast', () => {
     // The uncertainty opens from the line and stays under that of a single weigh-in.
     line.slice(1).forEach((p, k) => expect(p.sd).toBeGreaterThan(line[k]!.sd));
     expect(line.at(-1)!.sd).toBeLessThan(0.4);
-  });
-
-  it('computes a calendar-window moving average', () => {
-    const ma = movingAverage(
-      [
-        { date: '2026-10-01', kg: 80 },
-        { date: '2026-10-05', kg: 82 },
-        { date: '2026-10-09', kg: 84 },
-      ],
-      7,
-    );
-    expect(ma.map((p) => p.kg)).toEqual([80, 81, 83]);
   });
 
   it('finds the latest weight on or before a date', () => {

@@ -4,6 +4,7 @@ import {
   dailyRows,
   DEFAULT_MEAL_NAMES,
   endOfMonth,
+  exponentialTrend,
   mealsOfEntries,
   periodStats,
   SETTINGS_ID,
@@ -12,7 +13,6 @@ import {
   type DailyRow,
   type FoodEntry,
   type ISODate,
-  type WeightEntry,
 } from '@ft/shared';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -156,7 +156,8 @@ export function ReportsPage() {
   }, [data, goals, today]);
   const credit = settings?.addExerciseCalories ?? true;
   const creditSteps = settings?.addStepsCalories !== false;
-  const edges = useMemo(() => (data ? edgeRows(data, metric) : {}), [data, metric]);
+  const edges = useMemo(() => (data ? edgeRows(data.outside) : {}), [data]);
+  const trend = useMemo(() => exponentialTrend(data?.weights ?? []), [data]);
   const stats = rows
     ? periodStats(rows, {
         creditExercise: credit,
@@ -170,10 +171,13 @@ export function ReportsPage() {
   const chart = useMemo(() => {
     if (!rows) return null;
     const opts = { creditExercise: credit, creditSteps, today };
-    const built = buildChart(rows, metric, opts, edges);
+    const built = buildChart(rows, metric, opts, { ...edges, trend });
     // Nothing to draw: the unseen chart keeps its height with sample values (`EmptyPlace`).
-    return built.hasData ? built : { ...buildChart(placeholderRows(rows), metric, opts), hasData: false };
-  }, [rows, metric, credit, creditSteps, today, edges]);
+    if (built.hasData) return built;
+    const sample = placeholderRows(rows);
+    const level = sample.slice(0, 1).map((r) => ({ date: r.date, kg: r.weightKg! }));
+    return { ...buildChart(sample, metric, opts, { trend: level }), hasData: false };
+  }, [rows, metric, credit, creditSteps, today, edges, trend]);
   const hasGoal = (goals ?? []).length > 0;
   // Choices live in the URL; the page keeps its scroll position (no "reload" feeling).
   const set = (patch: Partial<{ range: string; end: string; metric: string }>) =>
@@ -213,14 +217,14 @@ export function ReportsPage() {
                   sub={`${stats.daysOnTarget} im Ziel (±5 %)`}
                 />
                 <Stat
-                  label="Trend"
+                  label="Veränderung"
                   value={
                     stats.weightTrendKg === null
                       ? NO_VALUE
                       : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
                   }
                   unit={stats.weightTrendKg === null ? undefined : 'kg'}
-                  sub={stats.weightEnd !== null ? `${fmt2(stats.weightEnd)} kg` : 'keine Werte'}
+                  sub={stats.weightEnd !== null ? `zuletzt ${fmt2(stats.weightEnd)} kg` : 'nicht gewogen'}
                 />
                 <Stat
                   label="Training"
@@ -287,7 +291,8 @@ export function ReportsPage() {
                   data={chart.data}
                   series={chart.series}
                   title={`${METRICS.find((m) => m.id === metric)!.label} ${p.label}`}
-                  yRange={chart.kcal?.range ?? Y_FROM_ZERO}
+                  // Bars and grams from 0, the weight around its values as on "Fortschritt".
+                  yRange={metric === 'weight' ? undefined : (chart.kcal?.range ?? Y_FROM_ZERO)}
                   words={
                     chart.kcal && {
                       label: 'Urteil',
@@ -315,31 +320,16 @@ export function ReportsPage() {
   );
 }
 
-/** The nearest days before and after the period that have a value of the metric (`buildChart`). */
-function edgeRows(
-  data: {
-    from: ISODate;
-    to: ISODate;
-    weights: WeightEntry[];
-    outside: { before: FoodEntry[]; after: FoodEntry[] };
-  },
-  metric: Metric,
-): { before?: DailyRow; after?: DailyRow } {
-  const row = (date: ISODate | undefined, own: { entries?: FoodEntry[]; weights?: WeightEntry[] }) =>
-    date ? dailyRows({ ...EMPTY_DIARY, goals: [], ...own, from: date, to: date })[0] : undefined;
-  if (metric === 'weight') {
-    const { weights } = data;
-    const sorted = [...weights].sort((a, b) => a.date.localeCompare(b.date));
-    return {
-      before: row(sorted.findLast((w) => w.date < data.from)?.date, { weights }),
-      after: row(sorted.find((w) => w.date > data.to)?.date, { weights }),
-    };
-  }
-  const { before, after } = data.outside;
-  return {
-    before: row(before[0]?.date, { entries: before }),
-    after: row(after[0]?.date, { entries: after }),
+/** The nearest days with food before and after the period, which lead the lines in and out (`buildChart`). */
+function edgeRows({ before, after }: { before: FoodEntry[]; after: FoodEntry[] }): {
+  before?: DailyRow;
+  after?: DailyRow;
+} {
+  const row = (entries: FoodEntry[]) => {
+    const date = entries[0]?.date;
+    return date ? dailyRows({ ...EMPTY_DIARY, goals: [], entries, from: date, to: date })[0] : undefined;
   };
+  return { before: row(before), after: row(after) };
 }
 
 function ExportSection({

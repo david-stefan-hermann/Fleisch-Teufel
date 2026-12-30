@@ -3,7 +3,7 @@ import {
   dailyTrend,
   photoSeries,
   round,
-  weightOn,
+  trendOn,
   type ISODate,
   type ProgressPhoto,
 } from '@ft/shared';
@@ -120,8 +120,8 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const photo = series[index]!;
   const under = prev !== null && prev !== index ? series[prev] : undefined;
   const first = series[0]!;
-  const tFirst = weightOn(data.trend, first.date);
-  const tShown = weightOn(data.trend, photo.date);
+  const tFirst = trendOn(data.trend, first.date);
+  const tShown = trendOn(data.trend, photo.date);
   const change = tFirst !== undefined && tShown !== undefined ? round(tShown - tFirst, 2) : null;
   const togglePlay = () => {
     if (playing) return setPlaying(false);
@@ -264,7 +264,7 @@ function TimelapseChart({
   const rest = line.filter((p) => p.date >= shown.date);
   const path = (pts: typeof line) => curvePath(pts.map((p) => [axis.x(p.date), y(p.kg)] as const));
   const yOf = (d: ISODate) => {
-    const t = weightOn(trend, d);
+    const t = trendOn(trend, d);
     return t !== undefined ? y(t) : null;
   };
   const legend: LegendEntry[] = [

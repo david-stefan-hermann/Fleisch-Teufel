@@ -5,10 +5,11 @@
  * maintenance and weekday pattern. A forecast from day d runs the model on without weigh-ins, eating like the
  * 28 days before d, so it uses nothing after d. Shown is the trend as it goes on with the expected weigh-ins
  * (`continueTrend`); its band is checked against the person's own trend (back-test) and widened or narrowed until
- * the trend came true inside it 8 times of 10.
+ * the trend came true inside it 8 times of 10. How often it really did (`hits`) is counted with the band each forecast
+ * had on its day, not with the one fitted afterwards.
  *
- * Mode `trend` is the same filter without calories (level plus a slope that drifts): the comparison line
- * "Ohne Kalorien".
+ * Mode `trend` is the same filter without calories (level plus a slope that drifts): the comparison under
+ * "Genauigkeit".
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
 import { creditedTrainingKcal, type Credit } from './diary.js';
@@ -60,10 +61,13 @@ export interface Calibration {
   factor: number;
   /** Pairs of a forecast and a later day with a weigh-in checked. */
   checks: number;
-  /** Share of the checked trend values inside ±1.28 · sd (before calibration). */
-  coverModel: number;
-  /** Share inside ±factor · sd per distance; index 1 to `CHECK_DAYS`, null without checks. */
-  coverByDays: (number | null)[];
+  /**
+   * Share of the checked trend values inside the band the forecast had on its day: its factor from the checks known by
+   * then, so no forecast is judged by a band that was fitted to its own outcome. Null without checks.
+   */
+  hits: number | null;
+  /** The same per distance; index 1 to `CHECK_DAYS`, null without checks. */
+  hitsByDays: (number | null)[];
 }
 
 export interface WeightModel {
@@ -467,8 +471,8 @@ export function buildWeightModel(params: {
    * `FIT_DAYS`, the trend as it came against the trend that day's forecast went on with (`continueTrend`).
    */
   function backTest(): Calibration {
-    const zs: number[] = [];
-    const zByDays: number[][] = Array.from({ length: CHECK_DAYS + 1 }, () => []);
+    /** Each check: the day of the forecast, the days to the day it is about, the miss in units of `sd`. */
+    const checked: { i: number; h: number; z: number }[] = [];
     // The last point of the trend up to each day.
     const trend: WeightPoint[] = new Array(n);
     const points = exponentialTrend(
@@ -483,20 +487,37 @@ export function buildWeightModel(params: {
       if (!made) continue;
       continueTrend(trend[i]!, made).forEach((p, h) => {
         if (h === 0 || kg[i + h] == null || crossesPhase(dates[i]!, dates[i + h]!)) return;
-        const z = Math.abs(trend[i + h]!.kg - p.kg) / p.sd;
-        zs.push(z);
-        zByDays[h]!.push(z);
+        checked.push({ i, h, z: Math.abs(trend[i + h]!.kg - p.kg) / p.sd });
       });
     }
-    const sorted = [...zs].sort((a, b) => a - b);
-    const factor = zs.length >= MIN_CHECKS ? sorted[Math.floor(0.8 * (sorted.length - 1))]! : BAND_Z;
+    // Day by day: the checks decided by then set the band of that day's forecasts.
+    const decided = [...checked].sort((a, b) => a.i + a.h - (b.i + b.h));
+    const known: number[] = [];
+    const factorNow = () =>
+      known.length >= MIN_CHECKS ? known[Math.floor(0.8 * (known.length - 1))]! : BAND_Z;
+    const learn = (until: number) => {
+      while (decided[0] && decided[0].i + decided[0].h <= until) {
+        const { z } = decided.shift()!;
+        const at = known.findIndex((v) => v > z);
+        known.splice(at < 0 ? known.length : at, 0, z);
+      }
+    };
+    const tally = Array.from({ length: CHECK_DAYS + 1 }, () => ({ n: 0, inside: 0 }));
+    for (const { i, h, z } of checked) {
+      learn(i);
+      const inside = z <= factorNow() ? 1 : 0;
+      for (const t of [tally[0]!, tally[h]!]) {
+        t.n++;
+        t.inside += inside;
+      }
+    }
+    learn(n);
+    const share = (t: { n: number; inside: number }) => (t.n ? t.inside / t.n : null);
     return {
-      factor,
-      checks: zs.length,
-      coverModel: zs.length ? zs.filter((z) => z <= BAND_Z).length / zs.length : 0,
-      coverByDays: zByDays.map((xs, h) =>
-        h === 0 || !xs.length ? null : xs.filter((z) => z <= factor).length / xs.length,
-      ),
+      factor: factorNow(),
+      checks: checked.length,
+      hits: share(tally[0]!),
+      hitsByDays: tally.map((t, h) => (h === 0 ? null : share(t))),
     };
   }
   let calibration: Calibration | undefined;

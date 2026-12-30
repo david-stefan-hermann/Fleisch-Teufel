@@ -7,8 +7,9 @@ import {
   isBlocked,
   round,
   weeklyTrend,
-  weightOn,
+  trendOn,
   type ISODate,
+  type WeightPoint,
   type ProgressPhoto,
 } from '@ft/shared';
 import {
@@ -204,13 +205,17 @@ const KCAL_MODES: { value: KcalMode; label: string }[] = [
 /** A signed figure without its unit ("+1,20"); the `Stat` shows "kg" behind it. */
 const signed = (v: number) => `${v > 0 ? '+' : ''}${fmt2(v)}`;
 
+/** Where "Veränderung" counts from: the trend on the first day of the range, or its first value inside it. */
+function startOf(trend: readonly WeightPoint[], from: ISODate): WeightPoint | undefined {
+  const kg = trendOn(trend, from);
+  return kg !== undefined ? { date: from, kg } : trend.find((p) => p.date >= from);
+}
+
 function Figures({ data }: { data: VerlaufData }) {
   const { from, today, trend, weights, photos, settings } = data;
   const latest = weights.at(-1);
   const last = trend.at(-1);
-  // The trend on the first day of the range (or its first value inside it) against today's.
-  const startPoint = trend.find((p) => p.date >= from);
-  const start = weightOn(trend, from) !== undefined ? { date: from, kg: weightOn(trend, from)! } : startPoint;
+  const start = startOf(trend, from);
   const change = last && start ? round(last.kg - start.kg, 2) : null;
   const phases = settings.waterPhases ?? [];
   const weekly = weeklyTrend(weights, today, phases);
@@ -235,7 +240,7 @@ function Figures({ data }: { data: VerlaufData }) {
             tone={change !== null && towardsGoal(change, data) ? 'good' : undefined}
           />
           <Stat
-            label="Trend / Woche"
+            label="Pro Woche"
             value={weekly === null ? NO_VALUE : signed(weekly)}
             unit={weekly === null ? undefined : 'kg'}
             sub={trend30Phase ? ['letzte 30 Tage', 'ohne Kreatin-Phase'] : ['letzte 30 Tage']}
@@ -369,7 +374,7 @@ function WeightChart({
     .filter(([d]) => d >= from && d <= today)
     .map(([date, photos]) => ({ date, photos, photo: pickOfDay(photos, pick)! }));
   const thumbs = thinThumbs(days, axis.x);
-  const trendAt = (d: ISODate) => weightOn(trend, d);
+  const trendAt = (d: ISODate) => trendOn(trend, d);
   const band =
     forecast.length > 1
       ? curvePath(forecast.map((p) => [axis.x(p.date), y(p.hi)] as const)) +
@@ -646,7 +651,7 @@ function WeightChart({
         className="mt-1 px-2"
         items={
           [
-            { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Wiegung' },
+            { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
             { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
             ...(forecast.length > 1
               ? [{ key: 'forecast', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' } as const]
@@ -864,9 +869,9 @@ function DayPhotoPanel({
 }) {
   const { trend, weights, from, weeks } = data;
   const weighed = weights.find((w) => w.date === selected)?.kg;
-  const t = weightOn(trend, selected);
-  const startPoint = weightOn(trend, from) ?? trend.find((p) => p.date >= from)?.kg;
-  const since = t !== undefined && startPoint !== undefined ? round(t - startPoint, 2) : null;
+  const t = trendOn(trend, selected);
+  const start = startOf(trend, from);
+  const since = t !== undefined && start && start.date <= selected ? round(t - start.kg, 2) : null;
   const week = weeks.find((w) => selected >= w.from && selected <= w.to);
   const day = kcalMode === 'day' ? data.kcal.days.find((d) => d.date === selected) : undefined;
   const kcal =
@@ -936,7 +941,7 @@ function DayPhotoPanel({
         <KeyValueRow label="Gewicht" value={weighed !== undefined ? kg2(weighed) : NO_VALUE} />
         <KeyValueRow label="Trend" value={t !== undefined ? kg2(t) : NO_VALUE} />
         <KeyValueRow
-          label="seit Beginn"
+          label={start ? `Veränderung seit ${fmtDayDotYear(start.date, data.today)}` : 'Veränderung'}
           value={since !== null ? signedKg(since) : NO_VALUE}
           tone={since !== null && towardsGoal(since, data) ? 'good' : undefined}
         />

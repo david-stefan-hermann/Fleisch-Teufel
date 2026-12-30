@@ -67,12 +67,14 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - The plot is rebuilt only when the series structure, height or theme change; new data goes in with `setData` (keep
   series arrays stable).
 - Lines run from the left edge of the plot to the right one. What is drawn outside `xRange` only leads them in and out
-  (the last value before the period; `/progress`: the figure held to today): it is no day to choose, no legend value
+  (the last value before the period; `/progress`: the trend held to today): it is no day to choose, no legend value
   and no table row. Without an earlier value a line begins at its first one, never invented. Only bars get half a day
   of air at the edges; where lines and bars share an axis, the lines run through it.
 - Calories against the budget look the same everywhere (`lib/kcalChart.ts`): bars from 0, coloured by the verdict of
   `kcalVerdict` (pale for an incomplete day), the budget as the step line "Budget" (`stepPath`, in uPlot
   `kind: 'step'`), the legend `kcalLegend`. So on `/progress` (forecast), in the reports and in the history view.
+- A weight chart has the weigh-ins as points and the trend as its one line, on `/progress` and in the reports alike; its
+  scale runs around the values (at least 2 kg to both sides of a single one), only bars and grams begin at 0.
 - An own SVG line is drawn with `curvePath`: smooth, but never beyond two neighbouring values.
 - A period without values keeps the height of its chart (`EmptyPlace`), on `/progress` and in the reports alike.
 - Grey regions behind the series (creatine phases): `Chart regions` ([`creatine.md`](creatine.md)).

@@ -99,7 +99,7 @@ export function WeekReviewCard({ today }: { today: ISODate }) {
             sub={`Ziel ${s.avgProteinTargetG === null ? NO_VALUE : `${fmt0(s.avgProteinTargetG)} g`}`}
           />
           <Stat
-            label="Trend"
+            label="Veränderung"
             value={
               s.weightDeltaKg === null
                 ? NO_VALUE

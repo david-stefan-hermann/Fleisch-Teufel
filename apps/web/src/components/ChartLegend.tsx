@@ -6,7 +6,8 @@ export type LegendSwatch = 'point' | 'dot' | 'line' | 'thickLine' | 'dash' | 'ba
 
 export interface LegendEntry {
   key: string;
-  swatch: LegendSwatch;
+  /** Left out: a figure without a mark in the chart (a target beyond its scale); the place of the mark stays. */
+  swatch?: LegendSwatch;
   /** A CSS colour (`var(--primary)`). */
   color: string;
   /** For `band` and `region`: the strength of the fill. */
@@ -23,6 +24,7 @@ export interface LegendEntry {
 /** The mark of one entry, 14 px wide, in the colour of its series. */
 function LegendMark({ swatch, color, opacity = 1 }: Pick<LegendEntry, 'swatch' | 'color' | 'opacity'>) {
   const box = 'inline-block w-3.5 shrink-0';
+  if (!swatch) return <span aria-hidden className={box} />;
   switch (swatch) {
     case 'point':
       return (

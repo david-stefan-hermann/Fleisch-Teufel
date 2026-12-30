@@ -1,9 +1,12 @@
-import { addDays } from '@ft/shared';
-import { useId, useMemo, useRef, type PointerEvent } from 'react';
-import { fmt1, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
+import { addDays, BAND_Z, type Calibration } from '@ft/shared';
+import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { fmt0, fmt1, fmt2, fmtDayMonthShort, fmtDayShort, fmtKcal, fmtPercent, NO_VALUE } from '@/lib/format';
 import { CHART_REGION } from '@/components/Chart';
 import { ChartLegend } from '@/components/ChartLegend';
 import { Footnote } from '@/components/Footnote';
+import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
+import { DisclosureRow } from '@/components/tappable';
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { ChartSlider } from '@/components/ChartControls';
 import { useChartWidth } from '@/hooks/useChartWidth';
 import { BUDGET_LEGEND, BUDGET_LINE, KCAL_COLOR, KCAL_OPACITY, kcalLegend, stepPath } from '@/lib/kcalChart';
@@ -19,12 +22,19 @@ const LATER_BAR_OPACITY = 0.4;
 
 const kg1 = (v: number) => `${fmt1(v)} kg`;
 const range = ([lo, hi]: readonly [number, number]) => `${fmt1(lo)} bis ${kg1(hi)}`;
-const factorText = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+/** How often the trend came true inside the band. */
+const cases = (share: number | null) => (share === null ? NO_VALUE : `${fmt0(share * 10)} von 10 Fällen`);
+
+/** What the check against the own past did to the width of the band. */
+function widened({ factor }: Calibration): string {
+  const by = Math.round((factor / BAND_Z - 1) * 100);
+  return by === 0 ? 'unverändert' : `${fmt0(Math.abs(by))} % ${by > 0 ? 'breiter' : 'schmaler'}`;
+}
 
 /**
  * The forecast chart (mockup v9): weigh-ins, the trend, and the forecast of the chosen day, which goes on from the
- * trend line up to the right edge in its band (80 % after the back-test); dashed the forecast without calories.
- * Below it the calories against the budget. A day is chosen by touching the chart (horizontal moves scrub, vertical
+ * trend line up to the right edge in its band. Below it the calories against the budget, then the forecast in figures.
+ * How good it is stands behind "Genauigkeit"; the comparison without calories is drawn only while that is open. A day is chosen by touching the chart (horizontal moves scrub, vertical
  * ones scroll the page) or with the arrow keys. Drawn as SVG: uPlot has no touch scrubbing.
  */
 export function ForecastChart({
@@ -33,8 +43,14 @@ export function ForecastChart({
   onSelect,
   title,
   hasGoal,
+  creditsTraining,
+  targetKg,
 }: {
   model: ForecastChartModel;
+  /** Training raises the budget; if not, the learned need holds it already (as "mit Training" in "Bedarf am Tag"). */
+  creditsTraining: boolean;
+  /** The target weight: a line where the chart reaches it, always a figure. */
+  targetKg: number | null;
   /** The person has a calorie goal: a day without a verdict is then an incomplete one. */
   hasGoal: boolean;
   /** Index into `model.dates`. */
@@ -44,6 +60,7 @@ export function ForecastChart({
 }) {
   const [width, measure] = useChartWidth(358);
   const clipId = useId();
+  const [accuracyOpen, setAccuracyOpen] = useState(false);
 
   const last = model.dates.length - 1;
   const span = Math.max(1, last + model.aheadDays);
@@ -66,8 +83,7 @@ export function ForecastChart({
 
   const view = dayView(model, selected);
   const sel = view.index;
-  const trendBefore = model.trend.filter((l) => l.i <= sel);
-  const trendAfter = model.trend.filter((l) => l.i >= sel);
+  const targetDrawn = targetKg !== null && targetKg >= y0 && targetKg <= y1;
 
   const yTicks: number[] = [];
   const step = tickStep(y1 - y0);
@@ -197,7 +213,18 @@ export function ForecastChart({
           ))}
           <path d={area(view.curve)} fill="var(--forecast)" fillOpacity={0.3} />
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-            {view.plain.length > 1 && (
+            {targetDrawn && (
+              <line
+                x1={PAD.left}
+                x2={width - PAD.right}
+                y1={sy(targetKg)}
+                y2={sy(targetKg)}
+                stroke="var(--good)"
+                strokeWidth={1.5}
+                strokeDasharray="6 6"
+              />
+            )}
+            {accuracyOpen && view.plain.length > 1 && (
               <path
                 d={curve(view.plain, (p) => p.trend)}
                 stroke="var(--muted-foreground)"
@@ -206,12 +233,12 @@ export function ForecastChart({
               />
             )}
             <path
-              d={curve(trendAfter, (p) => p.kg)}
+              d={curve(view.after, (p) => p.kg)}
               stroke="var(--primary)"
               strokeWidth={2.5}
               opacity={LATER_OPACITY}
             />
-            <path d={curve(trendBefore, (p) => p.kg)} stroke="var(--primary)" strokeWidth={2.5} />
+            <path d={curve(view.before, (p) => p.kg)} stroke="var(--primary)" strokeWidth={2.5} />
             {view.curve.length > 1 && (
               <path d={curve(view.curve, (p) => p.trend)} stroke="var(--forecast)" strokeWidth={2} />
             )}
@@ -241,6 +268,25 @@ export function ForecastChart({
           />
         )}
       </ChartSlider>
+      <ChartLegend
+        layout="inline"
+        className="mt-1 mb-2 px-2"
+        items={[
+          { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
+          { key: 'trend', swatch: 'thickLine', color: 'var(--primary)', label: 'Trend' },
+          ...(model.regions.length > 0
+            ? [
+                {
+                  key: 'phase',
+                  swatch: 'region' as const,
+                  color: `var(${CHART_REGION.color})`,
+                  opacity: CHART_REGION.alpha * 2,
+                  label: 'Kreatin-Phase',
+                },
+              ]
+            : []),
+        ]}
+      />
       {/* The calories: eaten against the budget, learned maintenance, assumed eating after the chosen day. */}
       <svg
         aria-hidden
@@ -328,41 +374,34 @@ export function ForecastChart({
         </g>
         {dayLine(KCAL_HEIGHT)}
       </svg>
-      <ChartLegend layout="inline" className="mt-1 px-2" items={[...kcalLegend(hasGoal), BUDGET_LEGEND]} />
-      <figcaption className="tabular mt-3 px-2 text-sm" data-testid="forecast-legend">
+      <ChartLegend
+        layout="inline"
+        className="mt-1 px-2"
+        aria-label="Legende der Kalorien"
+        data-testid="forecast-kcal-legend"
+        items={[
+          ...kcalLegend(hasGoal),
+          BUDGET_LEGEND,
+          {
+            key: 'maintenance',
+            swatch: 'thickLine',
+            color: 'var(--primary)',
+            // Its number stands in the card "Bedarf am Tag" and only there. The line holds the training like the
+            // bars and the budget.
+            label:
+              !creditsTraining || model.training.some((t) => t > 0)
+                ? 'Bedarf am Tag mit Training'
+                : 'Bedarf am Tag',
+          },
+          { key: 'eat', swatch: 'dash', color: 'var(--forecast)', label: 'Gegessen, Ø 28 Tage' },
+        ]}
+      />
+      <figcaption className="tabular mt-3 text-sm" data-testid="forecast-legend">
         <ChartLegend
           layout="rows"
+          className="px-2"
           title={isToday ? `Heute, ${fmtDayShort(view.date)}` : fmtDayShort(view.date)}
           items={[
-            {
-              key: 'weighed',
-              swatch: 'dot',
-              color: 'var(--muted-foreground)',
-              label: 'Gewogen',
-              value: view.weighed !== null ? kg1(view.weighed) : NO_VALUE,
-            },
-            {
-              key: 'trend',
-              swatch: 'thickLine',
-              color: 'var(--primary)',
-              label: 'Trend',
-              value: view.trend !== null ? kg1(view.trend) : NO_VALUE,
-            },
-            {
-              key: 'maintenance',
-              swatch: 'thickLine',
-              color: 'var(--primary)',
-              // Its number stands in the card "Bedarf am Tag" and only there. The line holds the credited
-              // training like the bars and the budget.
-              label: model.training.some((t) => t > 0) ? 'Bedarf mit Training' : 'Bedarf',
-            },
-            {
-              key: 'eat',
-              swatch: 'dash',
-              color: 'var(--forecast)',
-              label: 'Gegessen Ø 28 T',
-              value: view.eaten !== null ? fmtKcal(Math.round(view.eaten / 10) * 10) : NO_VALUE,
-            },
             {
               key: 'forecast',
               swatch: 'line',
@@ -371,63 +410,87 @@ export function ForecastChart({
               value: view.end ? kg1(view.end.trend) : NO_VALUE,
             },
             {
-              key: 'curve',
+              key: 'band',
               swatch: 'band',
               color: 'var(--forecast)',
               opacity: 0.55,
-              label: 'Kurve (80 %)',
+              label: 'Spanne',
               value: view.end ? range(view.end.band) : NO_VALUE,
             },
-            {
-              key: 'plain',
-              swatch: 'dash',
-              color: 'var(--muted-foreground)',
-              label: 'Ohne Kalorien',
-              value: view.plainEnd !== null ? kg1(view.plainEnd) : NO_VALUE,
-            },
-            ...(model.regions.length > 0
+            ...(targetKg !== null
               ? [
                   {
-                    key: 'phase',
-                    swatch: 'region' as const,
-                    color: `var(${CHART_REGION.color})`,
-                    opacity: CHART_REGION.alpha * 2,
-                    label: 'Kreatin-Phase',
-                    value: model.regions.some((r) => sel >= r.from && sel <= r.to)
-                      ? 'nicht gewertet'
-                      : NO_VALUE,
+                    key: 'target',
+                    swatch: targetDrawn ? ('dash' as const) : undefined,
+                    color: 'var(--good)',
+                    label: 'Zielgewicht',
+                    value: `${fmt2(targetKg)} kg`,
                   },
                 ]
               : []),
           ]}
         />
-        <Footnote size="sm" className="mt-3">
-          Treffer nach Abstand ({cal.checks} Prüfungen)
-        </Footnote>
-        <div className="relative mt-1 grid h-11 grid-cols-14 items-end gap-0.5" data-testid="forecast-hits">
-          {cal.coverByDays.slice(1).map((c, k) => (
-            <i
-              key={k}
-              className="block rounded-t-md bg-muted-foreground/70"
-              style={{ height: `${(c ?? 0) * 100}%` }}
-              title={c !== null ? fmtPercent(c) : undefined}
-            />
-          ))}
-          <span
-            aria-hidden
-            className="absolute inset-x-0 bottom-4/5 border-t border-dashed border-(--forecast)"
-          />
-        </div>
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>1 T</span>
-          <span>7 T</span>
-          <span>14 T</span>
-        </div>
-        <Footnote size="sm" className="mt-1.5">
-          Mit Kalorien: ungeprüft {fmtPercent(cal.coverModel)} getroffen, Faktor {factorText(cal.factor)}
-          {trendCal &&
-            `. Ohne Kalorien: ${fmtPercent(trendCal.coverModel)}, Faktor ${factorText(trendCal.factor)}`}
-        </Footnote>
+        <Collapsible
+          open={accuracyOpen}
+          onOpenChange={setAccuracyOpen}
+          className="-mx-2 mt-2 border-t border-border/70"
+        >
+          <DisclosureRow className="px-4">Genauigkeit</DisclosureRow>
+          <CollapsibleContent className="px-4 pt-1" data-testid="forecast-accuracy">
+            <KeyValueList dense>
+              <KeyValueRow label="Trend lag in der Spanne" value={cases(cal.hits)} />
+              <KeyValueRow label="Geprüfte Fälle" value={fmt0(cal.checks)} />
+              <KeyValueRow label="Spanne danach angepasst" value={widened(cal)} />
+              <KeyValueRow
+                label="Gegessen, Ø 28 Tage"
+                value={view.eaten !== null ? fmtKcal(Math.round(view.eaten / 10) * 10) : NO_VALUE}
+              />
+            </KeyValueList>
+            <Footnote size="sm" className="mt-3">
+              In der Spanne nach Tagen
+            </Footnote>
+            <div className="mt-1 grid h-11 grid-cols-14 gap-0.5" data-testid="forecast-hits">
+              {cal.hitsByDays.slice(1).map((c, k) => (
+                <span
+                  key={k}
+                  className="flex items-end bg-muted"
+                  title={c !== null ? fmtPercent(c) : undefined}
+                >
+                  <i
+                    className="block w-full bg-muted-foreground/70"
+                    style={{ height: `${(c ?? 0) * 100}%` }}
+                  />
+                </span>
+              ))}
+            </div>
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>1 Tag</span>
+              <span>7 Tage</span>
+              <span>14 Tage</span>
+            </div>
+            {trendCal && (
+              <>
+                <ChartLegend
+                  layout="rows"
+                  className="mt-3"
+                  aria-label="Ohne Kalorien"
+                  items={[
+                    {
+                      key: 'plain',
+                      swatch: 'dash',
+                      color: 'var(--muted-foreground)',
+                      label: 'Prognose ohne Kalorien',
+                      value: view.plainEnd !== null ? kg1(view.plainEnd) : NO_VALUE,
+                    },
+                  ]}
+                />
+                <KeyValueList dense>
+                  <KeyValueRow label="Trend lag in ihrer Spanne" value={cases(trendCal.hits)} />
+                </KeyValueList>
+              </>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
       </figcaption>
       <ScreenReaderTable model={model} title={title} />
     </figure>

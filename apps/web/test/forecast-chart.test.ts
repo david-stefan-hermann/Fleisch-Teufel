@@ -2,6 +2,7 @@ import {
   addDays,
   buildWeightModel,
   exponentialTrend,
+  trendOn,
   weightOn,
   type ModelDay,
   type ModelParams,
@@ -94,7 +95,7 @@ describe('forecast chart', () => {
 
   it('draws the trend the figures show, and every forecast begins on it', () => {
     const m = forecastChartModel({ models, days, from: START, today: TODAY, aheadDays: 14, trend: line })!;
-    for (const t of m.trend) expect(t.kg).toBe(weightOn(line, addDays(START, t.i)));
+    for (const t of m.trend) expect(t.kg).toBe(trendOn(line, addDays(START, t.i)));
     for (let i = m.firstChoice; i < m.dates.length; i++) {
       const v = dayView(m, i);
       expect(v.trend).toBe(weightOn(line, m.dates[i]!));
@@ -102,7 +103,26 @@ describe('forecast chart', () => {
       expect(v.plain[0]!.trend).toBe(v.trend);
       // The band opens from the line.
       expect([v.curve[0]!.lo, v.curve[0]!.hi]).toEqual([v.trend, v.trend]);
+      // The strong line ends there too.
+      expect(v.before.at(-1)).toEqual({ i, kg: v.trend });
     }
+  });
+
+  it('shows a past day between two weigh-ins as it was known then, and how it went on', () => {
+    const m = forecastChartModel({ models, days, from: START, today: TODAY, aheadDays: 14, trend: line })!;
+    // Every fourth day nobody weighed: the day before holds, the line itself is already on its way.
+    const v = dayView(m, 39);
+    expect(v.weighed).toBeNull();
+    expect(v.before.slice(-2)).toEqual([
+      { i: 38, kg: v.trend },
+      { i: 39, kg: v.trend },
+    ]);
+    expect(v.after[0]).toEqual({ i: 38, kg: v.trend });
+    expect(v.after[1]!.kg).not.toBe(v.trend);
+    // Today: nothing after it.
+    const today = dayView(m, m.dates.length - 1);
+    expect(today.after).toEqual([]);
+    expect(today.before.map((b) => b.i).at(-1)).toBe(m.dates.length - 1);
   });
 
   it('moves the forecast as fast as the weight moves, without a jump to another level', () => {

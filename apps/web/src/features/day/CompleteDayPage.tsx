@@ -9,6 +9,7 @@ import {
   round,
   sameMealName,
   tdee,
+  weightOn,
 } from '@ft/shared';
 import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { IconDone, IconTrendDown, IconTrendUp } from '@/components/icons';
@@ -31,7 +32,7 @@ import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmt1, fmtDayLong } from '@/lib/format';
 import { goBackOr } from '@/lib/history';
-import { useTrendOn } from '@/features/progress/photos/hooks';
+import { useTrend } from '@/features/progress/photos/hooks';
 
 /** "Tag abschließen" (feature #10): 5-week forecast if every day were like this one. */
 export function CompleteDayPage() {
@@ -44,8 +45,8 @@ export function CompleteDayPage() {
   const settings = useSettings();
   const note = useDayNote(date);
   const weight = useCurrentWeight(date);
-  // The forecast goes on from the trend, as the one on "Fortschritt" does.
-  const trend = useTrendOn()?.(date) ?? weight;
+  // The forecast goes on from the trend as it was known on that day, as the one on "Fortschritt" does.
+  const trend = weightOn(useTrend() ?? [], date) ?? weight;
   const expenditure = useExpenditure(date);
   const meals = useDayMeals(date);
   const next = useMealChoice(date, 0, 'new')?.next;
@@ -170,12 +171,12 @@ export function CompleteDayPage() {
               {fmt1(round(forecast.deltaKg, 1))} kg gegenüber {fmt1(trend!)} kg
             </p>
             <p className="mt-2 text-xs text-muted-foreground text-pretty">
-              Grob gerechnet: (netto {fmt0(net)} − Erhaltungsbedarf {fmt0(maintenance)} kcal) × 35 Tage ÷ 7700
-              kcal/kg. Wasser und Verdauung lassen die Waage täglich schwanken.
+              Grob gerechnet: (netto {fmt0(net)} − Bedarf {fmt0(maintenance)} kcal) × 35 Tage ÷ 7700 kcal/kg.
+              Wasser und Verdauung lassen die Waage täglich schwanken.
               {fromData !== null
-                ? ' Der Erhaltungsbedarf stammt aus deinen eigenen Daten (Essen und Wiegungen).'
+                ? ' Der Bedarf stammt aus deinen eigenen Daten (Essen und Wiegungen).'
                 : !profile
-                  ? ' Der Erhaltungsbedarf ist aus dem Ziel geschätzt; genauer wird es mit vollständigem Profil.'
+                  ? ' Der Bedarf ist aus dem Ziel geschätzt; genauer wird es mit vollständigem Profil.'
                   : ''}
             </p>
           </SectionBody>

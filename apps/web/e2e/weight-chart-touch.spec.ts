@@ -91,7 +91,7 @@ test('weight chart: the period sits under the title, a legend entry switches its
   await expect(page.getByRole('img', { name: /^Gewicht der letzten 7 Tage/ })).toBeVisible();
 
   // A legend entry is a 44 px button that hides and shows its series.
-  const mean = page.getByTestId('chart-legend').getByRole('button', { name: /7-Tage-Mittel/ });
+  const mean = page.getByTestId('chart-legend').getByRole('button', { name: /^Trend/ });
   await expect(mean).toHaveAttribute('aria-pressed', 'true');
   expect((await mean.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await mean.click();

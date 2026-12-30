@@ -23,7 +23,7 @@ const entries = (toggle: boolean): LegendEntry[] => [
     key: 'm',
     swatch: 'line',
     color: 'red',
-    label: '7-Tage-Mittel',
+    label: 'Trend',
     value: '84,2 kg',
     onToggle: toggle ? () => {} : undefined,
   },
@@ -35,8 +35,8 @@ describe('ChartLegend', () => {
     render(<ChartLegend layout="table" title="Fr., 18. Dez. 2026" items={entries(true)} data-testid="lg" />);
     const list = screen.getByRole('list', { name: 'Legende' });
     expect(list.className).toContain('flex-wrap');
-    const mean = screen.getByRole('button', { name: /7-Tage-Mittel/ });
-    expect(mean.textContent).toBe('7-Tage-Mittel84,2 kg');
+    const mean = screen.getByRole('button', { name: /Trend/ });
+    expect(mean.textContent).toBe('Trend84,2 kg');
     expect(mean.className).not.toContain('justify-between');
   });
 

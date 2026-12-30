@@ -229,3 +229,29 @@ test('comparison: a row of thumbnails wider than its place is clicked through to
     await expect(row.getByRole('button').nth(k)).toHaveAttribute('aria-pressed', 'true');
   }
 });
+
+test('the trend of the strip runs from edge to edge and through the points of the photos', async ({
+  page,
+}) => {
+  await open(page, 'view=vergleich');
+  const strip = page.getByTestId('compare-strip');
+  await expect(strip.locator('path')).toBeVisible({ timeout: 15_000 });
+  const off = await strip.evaluate((svg) => {
+    const line = svg.querySelector<SVGPathElement>('path')!;
+    const total = line.getTotalLength();
+    const [first, last] = [line.getPointAtLength(0), line.getPointAtLength(total)];
+    // The plot is the clip area; the line begins and ends at its sides.
+    const plot = svg.querySelector('clipPath rect')!;
+    const left = Number(plot.getAttribute('x'));
+    const right = left + Number(plot.getAttribute('width'));
+    const steps = Array.from({ length: 2000 }, (_, k) => line.getPointAtLength((total * k) / 1999));
+    const points = [...svg.querySelectorAll('circle[r="3.5"]')].map((c) => {
+      const [x, y] = [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))];
+      return Math.min(...steps.map((p) => Math.hypot(p.x - x, p.y - y)));
+    });
+    return { edges: [Math.abs(first.x - left), Math.abs(last.x - right)], points };
+  });
+  expect(Math.max(...off.edges)).toBeLessThan(1);
+  expect(off.points.length).toBe(PHOTOS.length);
+  expect(Math.max(...off.points)).toBeLessThan(1);
+});

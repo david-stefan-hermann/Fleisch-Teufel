@@ -23,7 +23,7 @@ test('rows of figures on a phone: nothing is cut off', async ({ page }) => {
   for (const width of [320, 375, 390]) {
     await page.setViewportSize({ width, height: 844 });
     for (const [url, text] of [
-      ['/progress', 'Trend / Woche'],
+      ['/progress', 'Pro Woche'],
       ['/progress/verlauf?range=6m', 'Veränderung'],
     ] as const) {
       await page.goto(url);

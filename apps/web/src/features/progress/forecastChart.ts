@@ -33,7 +33,7 @@ export interface ForecastChartModel {
   dates: ISODate[];
   aheadDays: number;
   weights: DayValue[];
-  /** The trend (`dailyTrend`) per day of `dates`, before them the day that leads the line in. */
+  /** The trend line (`dailyTrend`) per day of `dates`, before them the day that leads the line in. */
   trend: DayValue[];
   /** The points of the trend, one per weigh-in (`exponentialTrend`). */
   trendPoints: readonly WeightPoint[];
@@ -71,6 +71,12 @@ export interface CurvePoint extends ForecastPoint {
 export interface DayView {
   index: number;
   date: ISODate;
+  /**
+   * The trend as it was known on the day: up to its last weigh-in, held from there to the day, where the forecast
+   * begins. `after`: how it went on from that weigh-in (empty when nothing was weighed since).
+   */
+  before: DayValue[];
+  after: DayValue[];
   /** Forecast of the chosen day, from the trend line past the last day of the chart; empty when the day has none. */
   curve: CurvePoint[];
   /** The same without calories. */
@@ -213,10 +219,19 @@ export function dayView(model: ForecastChartModel, index: number): DayView {
   const curve = curveOf(model.models.kcal);
   const plain = curveOf(model.models.trend);
   const e = curve[days];
+  const known = start ? i0 - diffDays(start.date, date) : -Infinity;
+  const weighedSince = model.trendPoints.some((p) => p.date > date);
+  const before = model.trend.filter((t) => t.i <= known);
+  if (start && known < i0) {
+    if (before.length === 0) before.push({ i: model.trend[0]!.i, kg: start.kg });
+    before.push({ i: i0, kg: start.kg });
+  }
   const eating = model.models.kcal.eatingAt(date);
   return {
     index: i0,
     date,
+    before,
+    after: weighedSince ? model.trend.filter((t) => t.i >= known) : [],
     curve,
     plain,
     weighed: model.weights.find((w) => w.i === i0)?.kg ?? null,
