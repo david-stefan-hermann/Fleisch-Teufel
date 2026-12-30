@@ -67,7 +67,7 @@
   --carbs: oklch(0.75 0.15 75);
   --fat: oklch(0.6 0.16 320);
   --good: oklch(0.6 0.13 155);
-  /* Weight forecasts: a softer sibling of the primary red, so forecast and real mean stay apart. */
+  /* Weight forecasts: a soft red beside the ink of the trend it goes on from. */
   --forecast: oklch(0.62 0.13 25);
   --warn: oklch(0.7 0.15 65);
   /* As text on the background: the bar colors above are too light for small type (about 2.5:1). */

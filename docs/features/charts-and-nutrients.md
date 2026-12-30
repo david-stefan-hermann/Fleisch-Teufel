@@ -73,7 +73,8 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
 - Calories against the budget look the same everywhere (`lib/kcalChart.ts`): bars from 0, coloured by the verdict of
   `kcalVerdict` (pale for an incomplete day), the budget as the step line "Budget" (`stepPath`, in uPlot
   `kind: 'step'`), the legend `kcalLegend`. So on `/progress` (forecast), in the reports and in the history view.
-- A weight chart has the weigh-ins as points and the trend as its one line, on `/progress` and in the reports alike; its
+- A weight chart has the weigh-ins as points and the trend as its one line in ink (`TREND_COLOR`, `lib/weightChart.ts`: red
+  means over the target), on `/progress`, in the reports and in the history view alike; its
   scale runs around the values (at least 2 kg to both sides of a single one), only bars and grams begin at 0.
 - An own SVG line is drawn with `curvePath`: smooth, but never beyond two neighbouring values.
 - A period without values keeps the height of its chart (`EmptyPlace`), on `/progress` and in the reports alike.

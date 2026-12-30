@@ -22,9 +22,11 @@ import {
   type PointerEvent,
 } from 'react';
 import { CHART_REGION } from '@/components/Chart';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { ChartButton, ChartSlider } from '@/components/ChartControls';
 import { ChartFrame } from '@/components/ChartFrame';
 import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
+import { Footnote } from '@/components/Footnote';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { EmptyState, Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
@@ -161,7 +163,7 @@ export function VerlaufView({ data }: { data: VerlaufData }) {
         </Section>
         <Section
           title={kcalMode === 'week' ? 'Kalorien pro Woche' : 'Kalorien pro Tag'}
-          subtitle={kcalMode === 'week' ? weeksTitle(data.weeks) : 'gegen Budget'}
+          subtitle={kcalMode === 'week' ? 'Ø am Tag gegen Budget' : 'gegen Budget'}
         >
           <SectionBody>
             <RangeSwitch label="Kalorien pro" options={KCAL_MODES} value={kcalMode} onChange={setKcalMode} />
@@ -189,12 +191,13 @@ export function VerlaufView({ data }: { data: VerlaufData }) {
   );
 }
 
-/** The days the weekly bars stand for: the range less what is left before its first whole block. */
-function weeksTitle(weeks: VerlaufData['weeks']): string {
-  const since = weeks[0]
-    ? `${fmt0(weeks.length)} ${weeks.length === 1 ? 'Woche' : 'Wochen'} ab ${fmtDayDot(weeks[0].from)}, `
-    : '';
-  return `${since}Ø am Tag gegen Budget`;
+/** The days the bars stand for: the weekly ones begin with the first whole block, not with the range. */
+function barsSpan({ weeks, rows, from, today }: VerlaufData, mode: KcalMode): string {
+  const [n, one, many, since] =
+    mode === 'week'
+      ? [weeks.length, 'Woche', 'Wochen', weeks[0]?.from ?? from]
+      : [rows.length, 'Tag', 'Tage', from];
+  return `${fmt0(n)} ${n === 1 ? one : many} ab ${fmtDayDotYear(since, today)}`;
 }
 
 const KCAL_MODES: { value: KcalMode; label: string }[] = [
@@ -571,7 +574,7 @@ function WeightChart({
             <path
               d={curvePath(trendLine.map((p) => [axis.x(p.date), y(p.kg)] as const))}
               fill="none"
-              stroke="var(--foreground)"
+              stroke={`var(${TREND_COLOR})`}
               strokeWidth={2}
               strokeLinejoin="round"
             />
@@ -652,7 +655,7 @@ function WeightChart({
         items={
           [
             { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
-            { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+            { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
             ...(forecast.length > 1
               ? [{ key: 'forecast', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' } as const]
               : []),
@@ -829,6 +832,7 @@ function KcalChart({
         />
       </svg>
       <ChartLegend layout="inline" className="mt-1 px-2" items={[...kcalLegend(hasGoal), BUDGET_LEGEND]} />
+      <Footnote className="mt-1 px-2">{barsSpan(data, mode)}</Footnote>
       <div className="relative max-w-full overflow-hidden">
         <table className="sr-only">
           <caption>

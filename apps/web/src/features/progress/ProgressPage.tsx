@@ -22,6 +22,7 @@ import { DisclosureRow, FooterRow } from '@/components/tappable';
 import { ItemList, ItemRow, RowAction } from '@/components/ItemRow';
 import { useDb } from '@/app/session';
 import { ChartFrame } from '@/components/ChartFrame';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { Chart, CHART_REGION, xOf, type ChartSeries } from '@/components/Chart';
 import { NumberField } from '@/components/NumberField';
 import { EmptyPlace } from '@/components/EmptyPlace';
@@ -133,7 +134,7 @@ export function ProgressPage() {
     );
     const s: ChartSeries[] = [
       { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
-      { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: kg },
+      { label: 'Trend', color: TREND_COLOR, kind: 'line', width: 2.5, format: kg },
     ];
     const d: (number | null)[][] = [
       framed(

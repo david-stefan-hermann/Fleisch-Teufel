@@ -8,6 +8,7 @@ import {
   type PeriodOptions,
   type WeightPoint,
 } from '@ft/shared';
+import { TREND_COLOR } from '@/lib/weightChart';
 import type { ChartSeries } from '@/components/Chart';
 import {
   BUDGET_LINE,
@@ -114,7 +115,7 @@ export function buildChart(
       data: [rows.map((r) => xOf(r.date)), rows.map((r) => r.weightKg), line],
       series: [
         { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: kg },
-        { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: kg },
+        { label: 'Trend', color: TREND_COLOR, kind: 'line', width: 2.5, format: kg },
       ],
       hasData: rows.some((r) => r.weightKg !== null),
     };

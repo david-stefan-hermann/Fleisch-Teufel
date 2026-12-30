@@ -39,7 +39,8 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - Every weight change (`weeklyTrend`, `trendChange`, `weightTrend`) goes through `weightsWithoutWater`
   ([`weight-and-energy.md`](weight-and-energy.md)): phase days dropped, the jump taken off afterwards; while it is not
   known yet the trend ends before the phase, 28 days after the span it begins anew behind it. Sub lines "letzte 30 Tage"
-  and "ohne Kreatin" on `/progress`; the wide history view and the photo comparison have room for "ohne Kreatin-Phase".
+  and "ohne Kreatin" on `/progress`, "ohne Kreatin" under "Veränderung" of the week card and the reports when their
+  days hold one (`isBlocked`); the wide history view and the photo comparison have room for "ohne Kreatin-Phase".
 - Charts: `Chart regions` (grey `CHART_REGION`, behind the series, no text) plus a legend-only series
   `swatch: 'region'` "Kreatin-Phase"; the forecast chart draws the same areas and a `ChartLegend` row.
 

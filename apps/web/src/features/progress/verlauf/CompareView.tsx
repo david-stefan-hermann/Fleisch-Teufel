@@ -25,6 +25,7 @@ import { Stat, StatGrid } from '@/components/StatGrid';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import type { VerlaufSearch } from '@/app/router';
 import { cn } from '@/lib/utils';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { fmt0, fmt2, fmtPhotoWhen, NO_VALUE } from '@/lib/format';
 import { curvePath } from '../forecastChart';
 import { ProgressImage } from '../photos/ProgressImage';
@@ -108,7 +109,7 @@ export function CompareView({ data, search }: { data: VerlaufData; search: Verla
             layout="inline"
             className="mt-1 px-2"
             items={[
-              { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+              { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
               { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
             ]}
           />
@@ -486,7 +487,7 @@ function CompareStrip({
           <path
             d={curvePath(line.map((p) => [axis.x(p.date), y(p.kg)] as const))}
             fill="none"
-            stroke="var(--foreground)"
+            stroke={`var(${TREND_COLOR})`}
             strokeWidth={2}
           />
         )}

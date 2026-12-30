@@ -10,6 +10,7 @@ import {
 import { IconPause, IconPlay } from '@/components/icons';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CHART_REGION } from '@/components/Chart';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { ChartFrame } from '@/components/ChartFrame';
 import { ChartLegend, type LegendEntry } from '@/components/ChartLegend';
 import { Field } from '@/components/Field';
@@ -268,7 +269,7 @@ function TimelapseChart({
     return t !== undefined ? y(t) : null;
   };
   const legend: LegendEntry[] = [
-    { key: 'trend', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+    { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
     ...(regions.some((r) => r.to >= from && r.from <= today) ? [PHASE_LEGEND] : []),
     { key: 'photo', swatch: 'point', color: 'var(--muted-foreground)', label: 'Foto' },
     { key: 'shown', swatch: 'point', color: 'var(--primary)', label: 'Gezeigt' },
@@ -327,9 +328,17 @@ function TimelapseChart({
           />
         ))}
         {rest.length > 1 && (
-          <path d={path(rest)} fill="none" stroke="var(--foreground)" strokeOpacity={0.2} strokeWidth={2} />
+          <path
+            d={path(rest)}
+            fill="none"
+            stroke={`var(${TREND_COLOR})`}
+            strokeOpacity={0.2}
+            strokeWidth={2}
+          />
         )}
-        {done.length > 1 && <path d={path(done)} fill="none" stroke="var(--foreground)" strokeWidth={2.5} />}
+        {done.length > 1 && (
+          <path d={path(done)} fill="none" stroke={`var(${TREND_COLOR})`} strokeWidth={2.5} />
+        )}
       </g>
       {/* Not clipped: the first photo stands on the axis. */}
       {series.map((p, k) => {

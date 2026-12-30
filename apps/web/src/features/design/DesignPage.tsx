@@ -82,6 +82,7 @@ import {
 import { AnalyzingOverlay } from '@/components/AnalyzingOverlay';
 import { AssistantTab } from '@/components/AssistantTab';
 import { BrandHeader } from '@/components/BrandHeader';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { Chart, xOf, type ChartSeries } from '@/components/Chart';
 import { ChartFrame } from '@/components/ChartFrame';
 import { EmptyPlace } from '@/components/EmptyPlace';
@@ -230,7 +231,7 @@ const DEMO_CHART = {
   ] as [number[], ...number[][]],
   series: [
     { label: 'Gewicht', color: '--muted-foreground', kind: 'points', format: DEMO_KG },
-    { label: 'Trend', color: '--primary', kind: 'line', width: 2.5, format: DEMO_KG },
+    { label: 'Trend', color: TREND_COLOR, kind: 'line', width: 2.5, format: DEMO_KG },
   ] satisfies ChartSeries[],
 };
 
@@ -1971,7 +1972,7 @@ export function DesignPage() {
             layout="inline"
             items={[
               { key: 'w', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
-              { key: 't', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend' },
+              { key: 't', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
               { key: 'p', swatch: 'dash', color: 'var(--forecast)', label: 'Prognose' },
               { key: 'b', swatch: 'band', color: 'var(--forecast)', opacity: 0.3, label: 'Spanne' },
               {
@@ -2009,7 +2010,13 @@ export function DesignPage() {
             layout="rows"
             title="Mi., 3. Dez. 2026"
             items={[
-              { key: 'l', swatch: 'thickLine', color: 'var(--foreground)', label: 'Trend', value: '81,6 kg' },
+              {
+                key: 'l',
+                swatch: 'thickLine',
+                color: `var(${TREND_COLOR})`,
+                label: 'Trend',
+                value: '81,6 kg',
+              },
               {
                 key: 'w',
                 swatch: 'dot',

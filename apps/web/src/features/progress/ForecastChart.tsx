@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { ChartSlider } from '@/components/ChartControls';
 import { useChartWidth } from '@/hooks/useChartWidth';
 import { BUDGET_LEGEND, BUDGET_LINE, KCAL_COLOR, KCAL_OPACITY, kcalLegend, stepPath } from '@/lib/kcalChart';
+import { TREND_COLOR } from '@/lib/weightChart';
 import { curvePath, dayView, tickStep, type ForecastChartModel } from './forecastChart';
 
 const HEIGHT = 220;
@@ -234,11 +235,16 @@ export function ForecastChart({
             )}
             <path
               d={curve(view.after, (p) => p.kg)}
-              stroke="var(--primary)"
+              stroke={`var(${TREND_COLOR})`}
               strokeWidth={2.5}
               opacity={LATER_OPACITY}
             />
-            <path d={curve(view.before, (p) => p.kg)} stroke="var(--primary)" strokeWidth={2.5} />
+            <path
+              d={curve(view.before, (p) => p.kg)}
+              stroke={`var(${TREND_COLOR})`}
+              strokeWidth={2.5}
+              data-testid="forecast-trend"
+            />
             {view.curve.length > 1 && (
               <path d={curve(view.curve, (p) => p.trend)} stroke="var(--forecast)" strokeWidth={2} />
             )}
@@ -273,7 +279,7 @@ export function ForecastChart({
         className="mt-1 mb-2 px-2"
         items={[
           { key: 'weighed', swatch: 'dot', color: 'var(--muted-foreground)', label: 'Gewicht' },
-          { key: 'trend', swatch: 'thickLine', color: 'var(--primary)', label: 'Trend' },
+          { key: 'trend', swatch: 'thickLine', color: `var(${TREND_COLOR})`, label: 'Trend' },
           ...(model.regions.length > 0
             ? [
                 {

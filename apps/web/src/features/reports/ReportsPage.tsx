@@ -5,6 +5,7 @@ import {
   DEFAULT_MEAL_NAMES,
   endOfMonth,
   exponentialTrend,
+  isBlocked,
   mealsOfEntries,
   periodStats,
   SETTINGS_ID,
@@ -168,6 +169,8 @@ export function ReportsPage() {
       })
     : null;
 
+  const phaseLeftOut = !!rows?.some((r) => isBlocked(settings?.waterPhases ?? [], r.date));
+
   const chart = useMemo(() => {
     if (!rows) return null;
     const opts = { creditExercise: credit, creditSteps, today };
@@ -224,7 +227,10 @@ export function ReportsPage() {
                       : `${stats.weightTrendKg > 0 ? '+' : ''}${fmt2(stats.weightTrendKg)}`
                   }
                   unit={stats.weightTrendKg === null ? undefined : 'kg'}
-                  sub={stats.weightEnd !== null ? `zuletzt ${fmt2(stats.weightEnd)} kg` : 'nicht gewogen'}
+                  sub={[
+                    stats.weightEnd !== null ? `zuletzt ${fmt2(stats.weightEnd)} kg` : 'nicht gewogen',
+                    phaseLeftOut && 'ohne Kreatin',
+                  ]}
                 />
                 <Stat
                   label="Training"

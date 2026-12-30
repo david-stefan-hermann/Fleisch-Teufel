@@ -120,5 +120,6 @@ One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the
   weeks of a trend out (it runs behind the weight there), so it begins after three weeks; a pause of more than 21 days
   begins a new trend.
 - Creatine phases are taken out (`weightsWithoutWater`): their days dropped, what follows lower by the jump. The trend
-  itself and "Veränderung" show the weight as it is, with the water.
+  itself and the "Veränderung" of the history view and the photo comparison, which is read off its line, show the weight as
+  it is, with the water; the week card and the reports leave it out and then say "ohne Kreatin".
 - The week card takes every figure from the calculation of the reports (`weekSummary` over `periodStats`).
