@@ -166,8 +166,9 @@ export function Page({
     );
   return (
     // `relative` without a z-index: no stacking context, or everything in the page (also the diary's
-    // DragOverlay) would sit under the tab bar.
-    <div className="relative flex min-h-dvh flex-col">
+    // DragOverlay) would sit under the tab bar. `--page-reserve`: the height a page coming back needs for its
+    // scroll position until its data is there (`lib/scrollPlaces.ts`).
+    <div className="relative flex min-h-[max(100dvh,var(--page-reserve,0px))] flex-col">
       {behind}
       {head}
       {content}

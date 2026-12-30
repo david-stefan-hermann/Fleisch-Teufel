@@ -2,19 +2,21 @@ import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ledByKey } from '@/components/ui/focusReturn';
 import type { Month } from '@/lib/calendar';
+import {
+  cardPlace,
+  dropPlace,
+  entryKey,
+  glideBehavior,
+  keepCardPlace,
+  type CardPlace,
+} from '@/lib/scrollPlaces';
 
 /**
  * Where the calendar's two pages stand. Both are a list of cards (months, years) whose heights follow from
- * the dates alone, of which only those near the view are filled. A position belongs to an entry of the
- * history: going back finds it, a new visit begins at the shown day (`open`).
+ * the dates alone, of which only those near the view are filled. The position is that of the history entry in the
+ * app's scroll memory (`lib/scrollPlaces.ts`), kept by the card at the head since cards may come before it: going
+ * back finds it, a new visit begins at the shown day (`open`).
  */
-
-/** The card at the head and how far below the head it begins (negative: above it). */
-interface Place {
-  id: string;
-  top: number;
-}
-const places = new Map<string, Place>();
 
 /**
  * The card a visit was brought to (opened at, "Heute") and the page's position then: as long as the page
@@ -34,9 +36,8 @@ export function pickMonth(month: Month | null): void {
   picked = month;
 }
 export const pickedMonth = (): Month | null => picked;
-/** For tests: forgets every position. */
+/** For tests: forgets where the visits were brought to. */
 export function resetCalendarScroll(): void {
-  places.clear();
   held.clear();
   picked = null;
 }
@@ -45,9 +46,8 @@ export const headBottom = () => document.querySelector('header')?.getBoundingCli
 
 /** Glides over a short way, jumps over a long one (the cards on it are not filled) and with reduced motion. */
 function glide(delta: number): void {
-  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const far = Math.abs(delta) > 2 * window.innerHeight;
-  window.scrollBy({ top: delta, behavior: far || calm ? 'instant' : 'smooth' });
+  window.scrollBy({ top: delta, behavior: far ? 'instant' : glideBehavior() });
 }
 
 export interface CalendarView {
@@ -88,8 +88,8 @@ export function useCalendarScroll({
   const router = useRouter();
   const list = useRef<HTMLDivElement>(null);
   // The entry this page was opened with; the location changes before the page goes.
-  const [entry] = useState(() => router.latestLocation.state.__TSR_key ?? router.latestLocation.href);
-  const [first] = useState(() => (fresh ? at : (places.get(entry)?.id ?? at)));
+  const [entry] = useState(() => entryKey(router.latestLocation));
+  const [first] = useState(() => (fresh ? at : (cardPlace(entry)?.id ?? at)));
   const start = Math.max(0, ids.indexOf(first));
   const [view, setView] = useState<CalendarView | null>(null);
 
@@ -105,7 +105,7 @@ export function useCalendarScroll({
       let current = 0;
       const hold = held.get(entry);
       const standing = hold && Math.abs(window.scrollY - hold.y) <= STILL ? hold.id : null;
-      let place: Place | null = null;
+      let place: CardPlace | null = null;
       for (let i = 0; i < cards.length; i++) {
         const card = cards[i] as HTMLElement;
         const { top, bottom } = card.getBoundingClientRect();
@@ -116,8 +116,7 @@ export function useCalendarScroll({
         if (standing ? card.dataset.card === standing : top <= (head + height) / 2) current = i;
         if (!place && bottom > head) place = { id: card.dataset.card!, top: top - head };
       }
-      const now = router.latestLocation;
-      if (place && (now.state.__TSR_key ?? now.href) === entry) places.set(entry, place);
+      if (place && entryKey(router.latestLocation) === entry) keepCardPlace(entry, place);
       const todayInView = todayIn(list.current!);
       setView((v) =>
         v &&
@@ -136,7 +135,7 @@ export function useCalendarScroll({
   // older entries from another device): the card at the head stays where it is.
   const settle = useEffectEvent(() => {
     if (!list.current?.children.length) return;
-    const place = places.get(entry);
+    const place = cardPlace(entry);
     const card = place && list.current.querySelector(`[data-card="${place.id}"]`);
     const delta = card ? card.getBoundingClientRect().top - headBottom() - place.top : open(list.current);
     window.scrollBy({ top: delta, behavior: 'instant' });
@@ -148,7 +147,7 @@ export function useCalendarScroll({
   const firstId = ids[0];
   useLayoutEffect(() => {
     if (!fresh) return;
-    places.delete(entry);
+    dropPlace(entry);
     held.delete(entry);
   }, [fresh, entry]);
   useLayoutEffect(() => {

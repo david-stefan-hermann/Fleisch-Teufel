@@ -29,7 +29,7 @@ import {
 } from '@/lib/logFlow';
 import { UserDb } from '@/db/dexie';
 import { logItems } from '@/db/entries';
-import { resetDiaryScroll, showInDiary } from '@/features/diary/diaryScroll';
+import { setDiaryFocus, showInDiary } from '@/features/diary/diaryScroll';
 import { shareDayFileName } from '@/features/diary/share/shareDay';
 import {
   manifestFor,
@@ -342,7 +342,7 @@ describe('logging flow: back to the diary', () => {
 
   beforeEach(() => {
     sessionStorage.clear();
-    resetDiaryScroll();
+    setDiaryFocus(null);
   });
 
   it('goes back to the diary the flow started on and drops the forms from the history', async () => {
@@ -457,9 +457,7 @@ describe('logging flow: one new meal', () => {
   });
 });
 
-describe('diary position and new rows', () => {
-  beforeEach(() => resetDiaryScroll());
-
+describe('new rows in the diary', () => {
   it('scrolls a row into the space between header and tab bar only when it is outside', () => {
     document.body.innerHTML =
       '<header></header><ul><li data-row="a"></li><li data-row="group:g" data-rows="b c"></li></ul>' +

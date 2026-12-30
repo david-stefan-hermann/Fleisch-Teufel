@@ -98,7 +98,11 @@ export function ProgressPage() {
   const logOpen = search.log === true || editing !== null;
   const setLogOpen = (open: boolean) => {
     if (!open) setEditing(null);
-    void navigate({ search: (s) => ({ ...s, log: open ? true : undefined }), replace: true });
+    void navigate({
+      search: (s) => ({ ...s, log: open ? true : undefined }),
+      replace: true,
+      resetScroll: false,
+    });
   };
 
   const from = range.days ? addDays(today, -range.days + 1) : (weights?.[0]?.date ?? today);

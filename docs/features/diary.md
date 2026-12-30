@@ -277,7 +277,7 @@ Files: `features/diary/calendar/`, `components/MonthGrid.tsx`, `components/YearG
 - "Heute" in both heads goes to today and is pale while today is on the screen (on the months its row, under "Jahre"
   its month). It leaves neither the page nor changes the shown day.
 - History: a day replaces the calendar, so back leads to the day shown before; the shown day only closes it. Escape
-  and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts`).
+  and the arrow go one page back. Positions belong to the history entry (`calendarScroll.ts` on the app's scroll memory, [`navigation.md`](navigation.md)).
 - Data: `readDaySums` gives sums per day (`daySums`, with the meals and the closed mark that tell a complete day),
   `stripMarkOf` the mark, for strip and calendar alike.
   `useMonthMarks` runs one live query per month, only for months near the view, and keeps the sums in memory while

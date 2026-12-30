@@ -15,16 +15,38 @@ Paths are relative to `apps/web/src`. Where the primary action sits and how butt
   form with the diary. `useReturnToDiary` is the hook the footers use.
 - Changing or deleting an entry goes one page back (`goBackOr`, `lib/history.ts`).
 - Closing the AI review (its header back arrow; there is no second X) is a step back too.
-- The diary keeps its scroll position for the running app (`features/diary/diaryScroll.ts`, one place: day and
-  position) and sets it once the day is loaded (the router restores too early, on the skeletons). The rows a flow
-  just logged (`focus`: entry ids, `pending:<localId>`, else the meal) are scrolled into view only when they are not
-  on the screen (`data-row`, `data-rows`, `data-meal` anchors).
+- Coming back to the diary finds its scroll position (below). The rows a flow just logged (`setDiaryFocus`,
+  `features/diary/diaryScroll.ts`: entry ids, `pending:<localId>`, else the meal) are then scrolled into view, only
+  when they are not on the screen (`data-row`, `data-rows`, `data-meal` anchors).
 - The calendar (`/calendar`, opened by the diary's date) is replaced by the day picked in it, so back from that day
   leads to the diary before, never into the calendar; "Jahre" goes back to the months ([`diary.md`](diary.md),
   "Calendar").
 - A shopping list goes back to the overview (`/shopping`), which goes back to `/more`; a new list left empty leaves no
   record ([`shopping.md`](shopping.md)). Its food search (`/add?into=shopping:<id>`) goes back to the list.
-- Report choices navigate with `resetScroll: false`.
+- A choice on a page (period, filter, another photo of the day, an open dialog in the address) navigates with
+  `resetScroll: false`.
+
+## Scroll position (`lib/scrollPlaces.ts`)
+
+One memory for every page; no page keeps a position of its own and the router's `scrollRestoration` stays off.
+
+- Back and forward (button, swipe from the edge, browser) and a reload find the position of that history entry.
+- A tab of the tab bar comes back at the position it was left at (until a reload). Only the position: the diary opens today (its position
+  counts for the day it was noted on, so after another day it begins at the top), "Fortschritt" and "Berichte" open their
+  usual period, and a page under a tab is not opened again.
+- The diary finds its position from any page that leads to the same day, since a logging flow may end on a new entry.
+- Every other new visit begins at the top, also a link in a page to a tab (the diary's review of the week to its report).
+- A tap on the open tab glides to the top (at once with reduced motion) and adds nothing to the history. What the tap did
+  before stays: from another day the diary opens today at its top, another period becomes the usual one.
+- A page on its way back is kept as high as it was (`--page-reserve` on `Page` and `PageShell`) and the position is set before
+  the first paint, so data from the device fills in without a jump. The room goes once the content fills the screen again.
+  A page that is a little shorter now (an entry was deleted) keeps it until it is scrolled out of sight; with more than a
+  quarter of the screen empty after 1.5 s the page ends at its end, and data up to 10 s late still finds the position.
+- The person wins: a finger, the wheel, the mouse or a key before that ends the way back.
+- While a sheet holds the page still (`position: fixed` on the body) nothing is noted. The box of a `Page followKeyboard`
+  is noted in place of the window.
+- A page whose length changes above the screen keeps its place by a card (`keepCardPlace`: the calendar).
+- Another account (sign-in, sign-out) forgets every position (`clearScrollPlaces`).
 
 ## Editing from where you log
 

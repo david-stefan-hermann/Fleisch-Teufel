@@ -25,7 +25,7 @@ import { NEXT_MEAL_KEY } from '@/db/suggestions';
 import { CalorieCard } from './CalorieCard';
 import { DiaryHeadMenu } from './DiaryHeadMenu';
 import { DiaryDnd } from './DiaryDnd';
-import { useDiaryScroll } from './diaryScroll';
+import { useDiaryFocus } from './diaryScroll';
 import { ExerciseCard } from './ExerciseCard';
 import { AddMealLink, EmptyMealCard, MealCard } from './MealCard';
 import { NoteCard } from './NoteCard';
@@ -51,8 +51,8 @@ export function DiaryPage() {
   const canShare = !!summary && !!meals && !!exercises && !!settings && note !== undefined;
   // The diary is reached: a logging flow remembered earlier must not trigger anything later.
   useEffect(clearLogStart, []);
-  // Position and new rows are set once nothing changes the height of the meal cards any more.
-  useDiaryScroll(
+  // New rows are shown once nothing changes the height of the meal cards any more.
+  useDiaryFocus(
     date,
     !!summary && !!exercises && !!settings && !!meals && !!next && suggestions !== undefined,
   );
