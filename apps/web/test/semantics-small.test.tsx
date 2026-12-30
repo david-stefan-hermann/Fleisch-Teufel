@@ -213,13 +213,13 @@ describe('N18 SwitchRow', () => {
 
 describe('N19 CalorieRing', () => {
   it('draws no arc (no round-capped dot) at 0 kcal', () => {
-    const { container } = render(<CalorieRing eaten={0} budget={2000} />);
+    const { container } = render(<CalorieRing eaten={0} budget={2000} over={false} />);
     const arcs = container.querySelectorAll('circle');
     expect(arcs[1]?.getAttribute('stroke')).toBe('none');
   });
 
   it('draws the arc once something is eaten', () => {
-    const { container } = render(<CalorieRing eaten={500} budget={2000} />);
+    const { container } = render(<CalorieRing eaten={500} budget={2000} over={false} />);
     expect(container.querySelectorAll('circle')[1]?.getAttribute('stroke')).toBe('var(--primary)');
   });
 });

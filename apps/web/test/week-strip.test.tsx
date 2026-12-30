@@ -39,6 +39,10 @@ function renderStrip(date: string, today: string) {
   return render(<RouterProvider router={router} />);
 }
 
+/** A closed day: one entry is the whole day. */
+const close = (date: string) =>
+  saveRecord(sessionDb, 'dayNotes', { id: `n:${date}`, date, note: '', completedAt: 1 });
+
 const food = (date: string, kcal = 150) => ({
   id: uuidv7(),
   date,
@@ -180,7 +184,8 @@ describe('WeekStrip', () => {
   });
 
   describe('with a goal of 2000 kcal', () => {
-    // Mo within (training raises the budget), Di +5 %, Mi +20 %, Do +50 %, Fr training only.
+    // Mo within (training raises the budget), Di +6 %, Mi +20 %, Do +50 %, Fr training only, Sa under, So half a day.
+    // Being over needs no closed day.
     beforeEach(async () => {
       await saveRecord(sessionDb, 'goals', {
         id: 'g:2026-01-01',
@@ -188,12 +193,16 @@ describe('WeekStrip', () => {
         days: uniformWeek({ kcal: 2000, proteinG: 150, fatG: 70, carbsG: 200 }),
         micros: {},
       });
-      await saveRecord(sessionDb, 'foodEntries', food('2026-10-05', 2100));
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-05', 2300));
       await saveRecord(sessionDb, 'exerciseEntries', training('2026-10-05'));
-      await saveRecord(sessionDb, 'foodEntries', food('2026-10-06', 2100));
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-06', 2120));
       await saveRecord(sessionDb, 'foodEntries', food('2026-10-07', 2400));
       await saveRecord(sessionDb, 'foodEntries', food('2026-10-08', 3000));
       await saveRecord(sessionDb, 'exerciseEntries', training('2026-10-09'));
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-10', 1500));
+      await saveRecord(sessionDb, 'foodEntries', food('2026-10-11', 1500));
+      await close('2026-10-05');
+      await close('2026-10-10');
     });
 
     const expected: Record<WeekMarksPref, { mon: { dots: string[]; marks: string[] }; fri: string[] }> = {
@@ -207,7 +216,7 @@ describe('WeekStrip', () => {
 
     it.each(WEEK_MARKS.map((m) => m.value))('%s', async (variant) => {
       setWeekMarksPref(variant);
-      renderStrip('2026-10-11', '2026-10-11');
+      renderStrip('2026-10-09', '2026-10-12');
       const day = (name: RegExp) => screen.getByRole('link', { name });
       await screen.findByRole('link', { name: /^Donnerstag, 8\. Oktober, Essen eingetragen/ });
       expect(screen.getByRole('list').getAttribute('data-marks')).toBe(variant);
@@ -236,6 +245,17 @@ describe('WeekStrip', () => {
           'over',
           null,
         ]);
+        expect([wd(/^Samstag/), wd(/^Sonntag/)]).toEqual(['under', null]);
+        screen.getByRole('link', { name: 'Samstag, 10. Oktober, Essen eingetragen, unter dem Ziel' });
+        screen.getByRole('link', { name: 'Sonntag, 11. Oktober, Essen eingetragen' });
+        // Under the target is grey, never red; without a verdict only the food dot stands.
+        const drawn = day(/^Samstag/).outerHTML;
+        expect(drawn).toMatch(/bg-strip-under|stroke-muted-foreground/);
+        expect(drawn).not.toContain('strip-over');
+        expect([...dots(day(/^Sonntag/)), ...marksOf(day(/^Sonntag/))]).toEqual(['food']);
+        expect(day(/^Sonntag/).querySelector('[data-dot=food]')!.className).toContain(
+          variant === 'field' ? 'bg-primary' : 'bg-muted-foreground',
+        );
         expect([level(/^Montag/), level(/^Dienstag/), level(/^Mittwoch/), level(/^Donnerstag/)]).toEqual([
           null,
           '1',

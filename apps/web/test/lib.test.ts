@@ -577,6 +577,8 @@ describe('report chart: calories split by macros', () => {
     exerciseKcal: 100,
     stepsKcal: 0,
     exerciseMinutes: 20,
+    trainings: 0,
+    hasGoal: true,
     steps: null,
     distanceM: null,
     weightKg: null,

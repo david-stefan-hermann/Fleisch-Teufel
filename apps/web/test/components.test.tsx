@@ -524,11 +524,17 @@ describe('TapeMeasure', () => {
 
 describe('CalorieRing', () => {
   it('shows remaining and over-budget states', () => {
-    const { rerender } = render(<CalorieRing eaten={1500} budget={2000} />);
+    const { rerender } = render(<CalorieRing eaten={1500} budget={2000} over={false} />);
     expect(screen.getByText('500')).toBeTruthy();
     expect(screen.getByText('kcal übrig')).toBeTruthy();
-    rerender(<CalorieRing eaten={2300} budget={2000} />);
+    // Above the budget but still in the target: the words, no red.
+    rerender(<CalorieRing eaten={2100} budget={2000} over={false} />);
     expect(screen.getByText('kcal zu viel')).toBeTruthy();
+    expect(screen.getByText('100').className).not.toContain('text-over');
+    expect(document.querySelector('[stroke="var(--over-2)"]')).toBeNull();
+    rerender(<CalorieRing eaten={2300} budget={2000} over />);
+    expect(screen.getByText('300').className).toContain('text-over');
+    expect(document.querySelector('[stroke="var(--over-2)"]')).not.toBeNull();
   });
 });
 

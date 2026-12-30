@@ -177,6 +177,8 @@ describe('modelDays', () => {
     exerciseKcal: 0,
     stepsKcal: 0,
     exerciseMinutes: 0,
+    trainings: 0,
+    hasGoal: true,
     steps: null,
     distanceM: null,
     weightKg: null,
