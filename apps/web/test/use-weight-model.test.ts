@@ -1,10 +1,11 @@
 import { addDays, dayId, dateRange, type FoodEntry, uuidv7 } from '@ft/shared';
-import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
 import { saveSettings } from '@/db/settings';
 import { saveRecord } from '@/db/write';
 import { forecastChartModel } from '@/features/progress/forecastChart';
+import { useExpenditure } from '@/hooks/useExpenditure';
 import { useWeightModel } from '@/hooks/useWeightModel';
 
 const TODAY = '2026-12-27';
@@ -15,6 +16,8 @@ vi.mock('@/hooks/data', () => ({ useToday: () => TODAY }));
 beforeEach(() => {
   db = new UserDb(`wm-${uuidv7()}`);
 });
+
+afterEach(cleanup);
 
 const weigh = (date: string, kg: number) =>
   saveRecord(db, 'weightEntries', { id: dayId.weight(date), date, kg });
@@ -101,5 +104,64 @@ describe('useWeightModel with a long gap between weigh-ins', () => {
     const { days, models } = await load();
     expect(models).toBeNull();
     expect(days).toHaveLength(4);
+  });
+});
+
+describe('one calculation for every page', () => {
+  it('two callers get the same model, and the expenditure is its last maintenance', async () => {
+    await current(40);
+    const a = await load();
+    const b = await load();
+    expect(b).toBe(a);
+    const { result } = renderHook(() => useExpenditure(TODAY));
+    const b0 = a.models!.kcal.b.at(-1)!;
+    expect(result.current!.estimate!.kcal).toBe(Math.round(b0 / 10) * 10);
+  });
+
+  it('new data calculates anew, a record that changes nothing for the model does not', async () => {
+    await current(40);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current).toBeDefined());
+    const before = result.current!;
+    // Settings the model does not know: a new state, the same calculation.
+    await saveSettings(db, { targetWeightKg: 75 });
+    await waitFor(() => expect(result.current).not.toBe(before));
+    expect(result.current!.models).toBe(before.models);
+    await weigh(TODAY, 85);
+    await waitFor(() => expect(result.current!.models).not.toBe(before.models));
+    const weighed = result.current!;
+    expect(weighed.models!.kcal.level.at(-1)).toBeGreaterThan(before.models!.kcal.level.at(-1)!);
+    // An entry of a past day, also while the page stands.
+    await eat(addDays(TODAY, -5), 4000);
+    await waitFor(() => expect(result.current!.models).not.toBe(weighed.models));
+    expect(result.current!.models!.kcal.b.at(-1)).toBeGreaterThan(weighed.models!.kcal.b.at(-1)!);
+  });
+
+  it('an earlier first weigh-in moves the start and reads the diary from there', async () => {
+    await current(30);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current?.days).toHaveLength(30));
+    await eat(addDays(TODAY, -34), 2000);
+    await weigh(addDays(TODAY, -34), 83);
+    await waitFor(() => expect(result.current!.days).toHaveLength(35));
+    expect(result.current!.days[0]!.kcal).toBe(2000);
+  });
+
+  it('opened again after a while, an entry of an old month that came meanwhile still counts', async () => {
+    await current(120);
+    const before = await load();
+    cleanup();
+    // The page is gone, the store stops, the months stay in memory.
+    await new Promise((done) => setTimeout(done, 5200));
+    await eat(addDays(TODAY, -110), 4000);
+    const { result } = renderHook(() => useWeightModel(true));
+    await waitFor(() => expect(result.current).toBeDefined());
+    await waitFor(() => expect(result.current!.days[9]!.kcal).toBeGreaterThan(before.days[9]!.kcal!));
+  }, 20_000);
+
+  it('without a weigh-in there is nothing to wait for', async () => {
+    const { days, models } = await load();
+    expect(days).toEqual([]);
+    expect(models).toBeNull();
   });
 });

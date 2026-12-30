@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dateRange } from '../src/dates.js';
-import { estimateExpenditure, targetFromExpenditure, weekSummary } from '../src/expenditure.js';
+import { measuredExpenditure, targetFromExpenditure, weekSummary } from '../src/expenditure.js';
 import { N } from '../src/nutrients.js';
 import { dailyRows, isCompleteDay, periodStats, type DailyRow } from '../src/reports.js';
 import type { ExerciseEntry, FoodEntry, Goal, WeightEntry } from '../src/schemas.js';
+import { buildWeightModel, modelDays } from '../src/weightModel.js';
 
 const row = (date: string, kcal: number | null, over: Partial<DailyRow> = {}): DailyRow => ({
   date,
@@ -24,8 +25,17 @@ const row = (date: string, kcal: number | null, over: Partial<DailyRow> = {}): D
   ...over,
 });
 
-const END = '2026-10-24';
-const days = (n: number) => dateRange(addDays(END, -(n - 1)), END);
+/** The measured expenditure of daily rows on their last day, as the app asks for it. */
+function measured(
+  rows: DailyRow[],
+  weights: { date: string; kg: number }[],
+  credit = { exercise: true, steps: true },
+) {
+  const [from, date] = [rows[0]!.date, rows.at(-1)!.date];
+  const days = modelDays({ rows, weights, from, to: date, credit });
+  const model = buildWeightModel({ days, mode: 'kcal', startMaintenance: 2500 });
+  return measuredExpenditure({ date, days, model, weights }).estimate!;
+}
 
 describe('complete days', () => {
   it('counts a day as complete with two meals or when it was closed', () => {
@@ -52,66 +62,7 @@ describe('complete days', () => {
   });
 });
 
-describe('expenditure from own data', () => {
-  it('derives the maintenance from intake and the weight trend', () => {
-    // 21 complete days at 2 000 kcal, weight falling 0,5 kg a week: expenditure ≈ 2 000 + 550.
-    const rows = days(21).map((d) => row(d, 2000));
-    const weights = days(21).map((d, i) => ({ date: d, kg: 80 - (0.5 / 7) * i }));
-    const est = estimateExpenditure({ rows, weights }).value!;
-    expect(est).not.toBeNull();
-    expect(est.kcal).toBe(2550);
-    expect(est).toMatchObject({
-      days: 21,
-      weighIns: 21,
-      intakeAvg: 2000,
-      exerciseAvg: 0,
-    });
-    // A perfectly straight trend and the same intake every day: no uncertainty.
-    expect(est.uncertaintyKcal).toBe(0);
-    expect(est.weeklyTrendKg).toBeCloseTo(-0.5, 1);
-  });
-
-  it('leaves logged training out of the base expenditure', () => {
-    const rows = days(21).map((d) => row(d, 2300, { exerciseKcal: 300 }));
-    const weights = days(21).map((d) => ({ date: d, kg: 80 }));
-    expect(estimateExpenditure({ rows, weights }).value!.kcal).toBe(2000);
-  });
-
-  it('ignores incomplete days and needs enough complete ones and weigh-ins', () => {
-    const weights = days(21).map((d) => ({ date: d, kg: 80 }));
-    // 14 complete days plus 7 half days (lunch only, 600 kcal): the half days do not pull it down.
-    const rows = days(21).map((d, i) => (i < 7 ? row(d, 600, { mealsLogged: 1 }) : row(d, 2000)));
-    expect(estimateExpenditure({ rows, weights }).value!.kcal).toBe(2000);
-    // One complete day fewer: nothing.
-    expect(
-      estimateExpenditure({ rows: rows.map((r, i) => (i === 7 ? row(r.date, null) : r)), weights }),
-    ).toEqual({ value: null, reason: 'tooFew' });
-    // Weigh-ins only on five days, or six within less than two weeks: nothing.
-    expect(estimateExpenditure({ rows, weights: weights.slice(0, 5) }).reason).toBe('tooFew');
-    expect(estimateExpenditure({ rows, weights: weights.slice(0, 14) }).reason).toBe('tooFew');
-    expect(estimateExpenditure({ rows, weights: weights.slice(0, 15) }).value).not.toBeNull();
-  });
-
-  it('gives a small range for a smooth trend and a large one for a scattered trend', () => {
-    const rows = days(28).map((d, i) => row(d, 2000 + (i % 2 ? 100 : -100)));
-    const smooth = days(28).map((d, i) => ({ date: d, kg: 80 - 0.01 * i + (i % 2 ? 0.05 : -0.05) }));
-    const scattered = days(28).map((d, i) => ({ date: d, kg: 80 - 0.01 * i + [0, 1.2, -0.9, 0.6][i % 4]! }));
-    const a = estimateExpenditure({ rows, weights: smooth }).value!;
-    const b = estimateExpenditure({ rows, weights: scattered }).value!;
-    expect(a.uncertaintyKcal).toBeLessThan(50);
-    expect(b.uncertaintyKcal).toBeGreaterThan(100);
-  });
-
-  it('refuses implausible results (a wrong weight, a week of missing dinners)', () => {
-    const rows = days(21).map((d) => row(d, 2000));
-    const weights = days(21).map((d, i) => ({ date: d, kg: 80 - 0.5 * i })); // 3,5 kg a week
-    expect(estimateExpenditure({ rows, weights })).toEqual({ value: null, reason: 'implausible' });
-    // Dinners never logged: 700 kcal a day at a stable weight.
-    const low = days(21).map((d) => row(d, 700));
-    const flat = days(21).map((d) => ({ date: d, kg: 80 }));
-    expect(estimateExpenditure({ rows: low, weights: flat }).reason).toBe('implausible');
-  });
-
+describe('target from an expenditure', () => {
   it('turns an expenditure into a target with the weekly rate, the deficit cap and the minimum', () => {
     expect(targetFromExpenditure(2550, -0.5, { sex: 'male' })).toBe(2000);
     expect(targetFromExpenditure(2550, 0, { sex: null })).toBe(2550);
@@ -131,10 +82,12 @@ describe('week summary', () => {
           ? row(d, 700, { mealsLogged: 1 })
           : row(d, 1900 + i * 20, { exerciseKcal: 100 }),
     );
+    const before = dateRange('2026-09-21', '2026-10-11').map((date) => ({ date, kg: 80 }));
     const s = weekSummary(rows, [
+      ...before,
       { date: '2026-10-12', kg: 80 },
-      { date: '2026-10-19', kg: 79.5 }, // next week: not counted
-      { date: '2026-10-16', kg: 79.6 },
+      { date: '2026-10-19', kg: 79 }, // next week: not counted
+      { date: '2026-10-16', kg: 79 },
     ]);
     expect(s).toMatchObject({
       from: '2026-10-12',
@@ -147,7 +100,8 @@ describe('week summary', () => {
     expect(s.avgBudgetKcal).toBe(2100);
     expect(weekSummary(rows, [], { creditExercise: false }).avgBudgetKcal).toBe(2000);
     expect(s.avgProteinG).toBe(100);
-    expect(s.weightDeltaKg).toBeCloseTo(-0.4, 5);
+    // The trend follows a single weigh-in after four days by a third.
+    expect(s.weightDeltaKg).toBe(-0.34);
     expect(weekSummary(rows, [{ date: '2026-10-12', kg: 80 }]).weightDeltaKg).toBeNull();
     expect(
       weekSummary(
@@ -193,9 +147,9 @@ describe('numbers from the inventory of November 2026', () => {
   } as unknown as Goal;
 
   it('Z1: training that is not credited stays in the expenditure', () => {
-    // 21 days at 2 800 kcal with 400 kcal training each, weight flat.
+    // 60 days at 2 800 kcal with 400 kcal training each, weight flat.
     const to = '2026-11-10';
-    const span = dateRange(addDays(to, -20), to);
+    const span = dateRange(addDays(to, -60), to);
     const rows = dailyRows({
       diaryMeals: [],
       from: span[0]!,
@@ -206,14 +160,13 @@ describe('numbers from the inventory of November 2026', () => {
       goals: [goal],
     });
     const weights = span.filter((_, i) => i % 3 === 0).map((d) => ({ date: d, kg: 80 }));
-    const plain = estimateExpenditure({ rows, weights, creditExercise: false }).value!;
-    expect(plain.kcal).toBe(2800);
+    const plain = measured(rows, weights, { exercise: false, steps: false });
+    expect(Math.abs(plain.kcal - 2800)).toBeLessThanOrEqual(40);
     expect(plain.exerciseAvg).toBe(0);
-    expect(targetFromExpenditure(plain.kcal, -0.5, { sex: 'male' })).toBe(2250);
     // Credited, the training goes onto the budget and comes off the base.
-    const credited = estimateExpenditure({ rows, weights, creditExercise: true }).value!;
-    expect(credited.kcal).toBe(2400);
-    expect(targetFromExpenditure(credited.kcal, -0.5, { sex: 'male' })).toBe(1850);
+    const credited = measured(rows, weights);
+    expect(Math.abs(credited.kcal - 2400)).toBeLessThanOrEqual(40);
+    expect(credited).toMatchObject({ intakeAvg: 2800, exerciseAvg: 400 });
   });
 
   it('Z2: the running day counts only once it is closed', () => {
@@ -240,18 +193,17 @@ describe('numbers from the inventory of November 2026', () => {
     expect(isCompleteDay(rows.at(-1)!)).toBe(true);
     expect(isCompleteDay({ ...rows.at(-1)!, completed: true }, { today })).toBe(true);
     const weights = span.filter((_, i) => i % 3 === 0).map((d) => ({ date: d, kg: 80 }));
-    const est = estimateExpenditure({ rows, weights, today }).value!;
-    expect(est.kcal).toBe(2500);
-    expect(est.days).toBe(20);
-    expect(est.to).toBe(today);
-    // Without `today` the half day pulls it down (the old behaviour).
-    expect(estimateExpenditure({ rows, weights }).value!.kcal).toBeLessThan(2500);
+    // The half day does not go into the measured expenditure either.
+    expect(
+      modelDays({ rows, weights, from: span[0]!, to: today, credit: {} as never }).at(-1)!.kcal,
+    ).toBeNull();
   });
 
   it('Z3: week card and report show the same budget and trend', () => {
     const from = '2026-11-02';
     const to = '2026-11-08';
     const weights = [
+      ...dateRange('2026-10-12', '2026-11-01').map((d) => weight(d, 81)),
       weight('2026-11-02', 81),
       weight('2026-11-03', 80),
       weight('2026-11-07', 80.6),
@@ -267,11 +219,11 @@ describe('numbers from the inventory of November 2026', () => {
       goals: [goal],
     });
     const card = weekSummary(rows, weights);
-    const report = periodStats(rows);
+    const report = periodStats(rows, { weights });
     expect(card.avgBudgetKcal).toBe(2143);
     expect(report.avgBudgetKcal).toBe(2143);
-    expect(card.weightDeltaKg).toBe(-0.07);
-    expect(report.weightTrendKg).toBe(-0.07);
+    expect(card.weightDeltaKg).toBe(-0.23);
+    expect(report.weightTrendKg).toBe(-0.23);
     // Without credited training the budget is the target.
     expect(periodStats(rows, { creditExercise: false }).avgBudgetKcal).toBe(2000);
     expect(weekSummary(rows, weights, { creditExercise: false }).avgBudgetKcal).toBe(2000);

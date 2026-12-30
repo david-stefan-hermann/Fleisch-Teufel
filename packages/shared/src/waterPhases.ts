@@ -1,11 +1,11 @@
 /**
  * Creatine phases ("water phases" in code): spans in which water moves the scale. Their days and a
- * buffer after them are left out of the expenditure estimate and the trends; the jump between the
- * weight before and after is estimated from the weigh-ins (`phaseOffsetKg`) or set by hand
- * (`offsetKg`). Pure, no storage.
+ * buffer after them are left out of the trends (`weightsWithoutWater`), the weight model lets its level jump, and
+ * no target is suggested until the weight has settled. The jump between the weight before and after is
+ * estimated from the weigh-ins (`phaseOffsetKg`) or set by hand (`offsetKg`). Pure, no storage.
  */
 import { addDays, diffDays, type ISODate } from './dates.js';
-import { linearTrend, segmentedTrend, type WeightPoint } from './forecast.js';
+import { segmentedTrend, type WeightPoint } from './forecast.js';
 import { round } from './nutrition.js';
 import type { WaterPhase } from './schemas.js';
 
@@ -79,28 +79,6 @@ export function phaseConflict(
     if (s.from <= c.to && c.from <= s.to) return p;
   }
   return null;
-}
-
-/**
- * The counted weigh-ins in segments: segment k holds those after k phase starts. Without phases
- * exactly one segment. Each segment is sorted by date.
- */
-export function splitAtPhases(
-  points: readonly WeightPoint[],
-  phases: readonly WaterPhase[],
-): WeightPoint[][] {
-  const out: WeightPoint[][] = Array.from({ length: phases.length + 1 }, () => []);
-  for (const pt of points) {
-    if (isBlocked(phases, pt.date)) continue;
-    out[phases.filter((p) => p.start <= pt.date).length]!.push(pt);
-  }
-  for (const seg of out) seg.sort((a, b) => a.date.localeCompare(b.date));
-  return out;
-}
-
-/** The jumps set by hand, matching the segments of `splitAtPhases`. */
-export function fixedJumps(phases: readonly WaterPhase[]): (number | null)[] {
-  return [null, ...sortPhases(phases).map((p) => p.offsetKg)];
 }
 
 /** Whether weigh-ins have settled on the new level after the span of `p`, as of `date`. */
@@ -186,21 +164,4 @@ export function phaseJump(
 ): { kg: number | null; computedKg: number | null; edited: boolean } {
   const computedKg = phaseOffsetKg(p, phases, weights, date);
   return { kg: p.offsetKg ?? computedKg, computedKg, edited: p.offsetKg !== null };
-}
-
-/**
- * The slope of the weigh-ins with creatine phases taken out: their days are dropped and, when
- * weigh-ins lie on both sides of a phase, one common slope runs over the segments (the jump
- * estimated or set by hand). Without such a phase exactly `linearTrend`.
- */
-export function phaseAdjustedTrend(
-  points: readonly WeightPoint[],
-  phases: readonly WaterPhase[],
-): { slopePerDay: number; slopeSePerDay: number } | null {
-  if (phases.length === 0) return linearTrend(points);
-  const sorted = sortPhases(phases);
-  const segments = splitAtPhases(points, sorted);
-  const filled = segments.filter((seg) => seg.length > 0);
-  if (filled.length <= 1) return linearTrend(filled[0] ?? []);
-  return segmentedTrend(segments, fixedJumps(sorted));
 }

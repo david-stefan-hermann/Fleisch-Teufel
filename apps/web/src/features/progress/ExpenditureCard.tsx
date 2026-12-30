@@ -7,11 +7,13 @@ import {
   bmi,
   bodyProfile,
   currentWeeklyRate,
+  EXPENDITURE_FROM_DAYS,
   EXPENDITURE_MIN_DAYS,
   EXPENDITURE_MIN_WEIGH_INS,
   goalForDate,
   targetFromExpenditure,
   tdee,
+  type Expenditure,
   type Goal,
   type ISODate,
   type Settings,
@@ -29,10 +31,10 @@ import { DisclosureRow, FooterRow } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { applyTargetKcal } from '@/features/goals/applyTargetKcal';
-import { excludedSentence, holdFooter, holdNote, holdStand } from '@/features/more/creatine';
+import { holdFooter, holdNote, waterSentence } from '@/features/more/creatine';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmt2, fmtDate, NO_VALUE } from '@/lib/format';
+import { fmt0, fmt2, fmtDate, fmtDayMonthShort, NO_VALUE } from '@/lib/format';
 
 /** A suggestion smaller than this is noise, not a reason to change the goal. */
 const SUGGEST_FROM_KCAL = 100;
@@ -49,13 +51,34 @@ function ValueName({ applies = false, children }: { applies?: boolean; children:
   );
 }
 
+/** The grey lines under "Gemessen" while there is no value: what is there of what it takes. */
+function missingSub(e: Expenditure): (string | false)[] {
+  if (e.reason === 'stale')
+    return [
+      'Keine neuen Daten',
+      `Letzter vollständiger Tag ${fmtDate(e.lastComplete!)}`,
+      `Letzte Wiegung ${fmtDate(e.lastWeighIn!)}`,
+    ];
+  return [
+    e.reason === 'implausible' ? 'Daten nicht schlüssig' : 'Noch zu wenig Daten',
+    e.elapsedDays < EXPENDITURE_FROM_DAYS &&
+      `Tag ${fmt0(Math.max(1, e.elapsedDays))} von ${EXPENDITURE_FROM_DAYS}`,
+    e.completeDays < EXPENDITURE_MIN_DAYS
+      ? `${fmt0(e.completeDays)} von ${EXPENDITURE_MIN_DAYS} vollständigen Tagen`
+      : `${fmt0(e.completeDays)} vollständige Tage`,
+    e.weighIns < EXPENDITURE_MIN_WEIGH_INS
+      ? `${fmt0(e.weighIns)} von ${EXPENDITURE_MIN_WEIGH_INS} Wiegungen`
+      : `${fmt0(e.weighIns)} Wiegungen`,
+  ];
+}
+
 /**
- * "Bedarf am Tag" on the progress page: the expenditure measured from what was eaten and how the weight
- * trend moved (`estimateExpenditure`), beside the formula of the profile (`tdee`). The one the app
- * calculates with stands first, big and marked "gilt": the measured one as soon as there is one (also held
- * by a creatine phase, then with its day), else the formula. Under it an optional suggestion for the
- * kcal target that the person applies or puts off for a week; the goal never changes by itself. What
- * the measured value rests on is behind "Berechnung".
+ * "Bedarf am Tag" on the progress page: the expenditure the weight model has learned from what was eaten and
+ * the weigh-ins (`measuredExpenditure`), beside the formula of the profile (`tdee`). The one the app
+ * calculates with stands first, big and marked "gilt": the measured one as soon as there is one, else the
+ * formula. Under it an optional suggestion for the kcal target that the person applies or puts off for a week
+ * (none in the first four weeks or while a creatine phase holds it back); the goal never changes by itself.
+ * What went into the measured value is behind "Berechnung".
  */
 export function ExpenditureCard({
   today,
@@ -77,7 +100,14 @@ export function ExpenditureCard({
   const { busy, run } = useSubmitting();
   // The suggestion was answered just now: its place stays until the page is left, nothing below moves.
   const [answered, setAnswered] = useState(false);
-  if (!state || dismissedUntil === undefined) return null;
+  // The value may come a moment after the page (a year of days is read): its place is there from the start, as high
+  // as the card usually is, so the chart below stays where it is.
+  if (!state || dismissedUntil === undefined)
+    return (
+      <Section title="Bedarf am Tag">
+        <SectionBody className="min-h-46">{null}</SectionBody>
+      </Section>
+    );
   const est = state.estimate;
   const hold = state.hold;
   const profile = bodyProfile(settings, weightKg, today);
@@ -93,7 +123,8 @@ export function ExpenditureCard({
     : null;
   const diff = suggested !== null && currentAvg !== null ? suggested - currentAvg : 0;
   const dismissed = dismissedUntil !== null && dismissedUntil > today;
-  const showSuggestion = suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed && !hold;
+  const showSuggestion =
+    suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed && state.maySuggest;
 
   async function apply() {
     if (suggested === null || weightKg === null) return;
@@ -140,11 +171,7 @@ export function ExpenditureCard({
                   </>
                 }
                 unit="kcal"
-                sub={[
-                  'aus deinen Daten',
-                  settings.addExerciseCalories ? 'ohne Training' : 'mit Training',
-                  hold && holdStand(state.asOf),
-                ]}
+                sub={['aus deinen Daten', settings.addExerciseCalories ? 'ohne Training' : 'mit Training']}
               />
               {formula !== null && (
                 <Stat
@@ -172,15 +199,7 @@ export function ExpenditureCard({
                 align="start"
                 label={<ValueName>Gemessen</ValueName>}
                 value={<span className="text-muted-foreground">{NO_VALUE}</span>}
-                sub={[
-                  state.reason === 'implausible' ? 'Daten nicht schlüssig' : 'Noch zu wenig Daten',
-                  state.completeDays < EXPENDITURE_MIN_DAYS
-                    ? `${fmt0(state.completeDays)} von ${EXPENDITURE_MIN_DAYS} vollständigen Tagen`
-                    : `${fmt0(state.completeDays)} vollständige Tage`,
-                  state.weighIns < EXPENDITURE_MIN_WEIGH_INS
-                    ? `${fmt0(state.weighIns)} von ${EXPENDITURE_MIN_WEIGH_INS} Wiegungen`
-                    : `${fmt0(state.weighIns)} Wiegungen`,
-                ]}
+                sub={missingSub(state)}
               />
             </>
           )}
@@ -211,6 +230,8 @@ export function ExpenditureCard({
           </EmptyPlace>
         ) : goalFits ? (
           <Footnote>{goalNote} passt dazu</Footnote>
+        ) : suggested !== null && currentAvg !== null && !state.maySuggest ? (
+          <Footnote>Vorschlag für dein Ziel ab {fmtDayMonthShort(state.suggestFrom!)}</Footnote>
         ) : null}
       </SectionBody>
       {est && (
@@ -223,15 +244,12 @@ export function ExpenditureCard({
                 {est.exerciseAvg > 0 && (
                   <KeyValueRow label="Training" value={`Ø ${fmt0(est.exerciseAvg)} kcal`} />
                 )}
-                <KeyValueRow
-                  label="Gewichtstrend"
-                  value={`${est.weeklyTrendKg > 0 ? '+' : ''}${fmt2(est.weeklyTrendKg)} kg pro Woche`}
-                />
-                <KeyValueRow label="Vollständige Tage" value={fmt0(est.days)} />
-                <KeyValueRow label="Wiegungen" value={fmt0(est.weighIns)} />
-                <KeyValueRow label="Seit" value={fmtDate(est.from)} />
+                <KeyValueRow label="Vollständige Tage" value={fmt0(state.completeDays)} />
+                <KeyValueRow label="Wiegungen" value={fmt0(state.weighIns)} />
+                <KeyValueRow label="Seit" value={fmtDate(state.from!)} />
+                <KeyValueRow label="Startwert" value={`${fmt0(est.startKcal)} kcal`} />
               </KeyValueList>
-              {state.excluded.length > 0 && <Footnote>{excludedSentence(state.excluded)}</Footnote>}
+              {state.phases.length > 0 && <Footnote>{waterSentence(state.phases, today)}</Footnote>}
             </SectionBody>
           </CollapsibleContent>
         </Collapsible>

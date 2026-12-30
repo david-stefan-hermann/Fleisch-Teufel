@@ -111,6 +111,11 @@ test('Mehr → Kreatin: a loading phase is logged, edited, given own water, dele
   // Without a phase the card suggests a target.
   await page.goto('/progress');
   await expect(page.getByRole('button', { name: /^Ziel auf .* setzen$/ })).toBeVisible();
+  // "Tag abschließen" calculates with the same measured value.
+  const need = page.locator('section', { has: page.getByRole('heading', { name: 'Bedarf am Tag' }) });
+  const kcal = /[\d.]+(?=\s±\s)/.exec((await need.locator('dl').first().textContent())!)![0];
+  await page.goto(`/day/${await appDay(page)}/complete`);
+  await expect(page.getByText(`Erhaltungsbedarf ${kcal} kcal`)).toBeVisible();
   await page.goto('/more');
   await page.getByRole('link', { name: /^Kreatin/ }).click();
   await expect(page).toHaveURL(/\/settings\/creatine$/);

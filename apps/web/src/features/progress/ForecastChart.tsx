@@ -342,8 +342,8 @@ export function ForecastChart({
               key: 'maintenance',
               swatch: 'thickLine',
               color: 'var(--primary)',
-              label: 'Bedarf (gelernt)',
-              value: view.maintenance !== null ? fmtKcal(Math.round(view.maintenance / 10) * 10) : NO_VALUE,
+              // Its number stands in the card "Bedarf am Tag" and only there.
+              label: 'Bedarf',
             },
             {
               key: 'eat',

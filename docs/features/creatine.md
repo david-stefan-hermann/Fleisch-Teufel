@@ -1,7 +1,7 @@
 # Creatine phases
 
 Starting or stopping creatine moves body water by about a kilogram within days. The person enters such phases under
-Mehr → Kreatin; the weight trend, the expenditure estimate and the forecast then leave the phase out or let the
+Mehr → Kreatin; the weight trend then leaves the phase out, the forecast and the measured expenditure let the
 weight jump, so the water does not look like fat gain or loss. "Kreatin" in the UI, `waterPhases` in code.
 
 Paths are relative to `apps/web/src` unless they start with `packages/` or `docs/`. Plan:
@@ -24,21 +24,22 @@ Paths are relative to `apps/web/src` unless they start with `packages/` or `docs
 - `phaseSpan` (days plus buffer are not counted), `phaseSettle` (6 weigh-in days spanning 7 after the span),
   `phaseStage`, `phaseOffsetKg` (the computed jump from 28 days before and after), `phaseJump` (the one place that
   says which jump counts).
-- `splitAtPhases` / `fixedJumps` / `phaseAdjustedTrend` over `segmentedTrend` (`forecast.ts`: one slope over
-  segments, a free or fixed level per segment).
+- `phaseOffsetKg` runs one common slope over the weigh-ins before and after (`segmentedTrend` in `forecast.ts`).
 
 ## Effects
 
-- Expenditure: `expenditureWindow` holds the estimate on the day before a phase until it settles or 28 days after its
-  span (`hold`); the window has 28 counted days. `estimateExpenditure({ phases })` leaves phase days out (food and
-  weigh-ins) and uses one linear trend while only one segment has weigh-ins (identical to the result without phases).
-- The card (`ExpenditureCard`, texts in `features/more/creatine.ts`): while held, "Stand <Tag>" under the measured value, no suggestion,
-  "Neuer Vorschlag ab …" / "nach N weiteren Wiegungen" and a `FooterRow` to the page; afterwards a line
-  under "Berechnung" names the days left out and the jump.
-- `weightTrend`, `weekSummary`, `periodStats` (`PeriodOptions.phases`) and "Trend / Woche" drop phase days. Sub lines
-  "letzte 30 Tage" and "ohne Kreatin" on `/progress`; the wide history view has room for "ohne Kreatin-Phase".
 - The weight model lets the level jump on phase days (`WATER_PHASE_DEFAULTS`, or `offsetKg` with
-  `FIXED_JUMP_SD_KG`), and the back-test skips pairs across a span.
+  `FIXED_JUMP_SD_KG`), and the back-test skips pairs across a span. The measured expenditure is the model's, so it goes
+  on during a phase.
+- No new target meanwhile: `phaseHold` (shared `expenditure.ts`) holds suggestions from the start of a phase until its
+  weigh-ins settle, at most 28 days after its span. The card (`ExpenditureCard`, texts in `features/more/creatine.ts`)
+  then says "Neuer Vorschlag ab …" / "nach N weiteren Wiegungen" with a `FooterRow` to the page, "Neue Bedarfsrechnung"
+  names the phase. Under "Berechnung" a line per phase says that its water is taken out, with the kg only when set by
+  hand (`waterSentence`).
+- Every weight change (`weeklyTrend`, `trendChange`, `weightTrend`) goes through `weightsWithoutWater`
+  ([`weight-and-energy.md`](weight-and-energy.md)): phase days dropped, the jump taken off afterwards; while it is not
+  known yet the trend ends before the phase, 28 days after the span it begins anew behind it. Sub lines "letzte 30 Tage"
+  and "ohne Kreatin" on `/progress`; the wide history view and the photo comparison have room for "ohne Kreatin-Phase".
 - Charts: `Chart regions` (grey `CHART_REGION`, behind the series, no text) plus a legend-only series
   `swatch: 'region'` "Kreatin-Phase"; the forecast chart draws the same areas and a `ChartLegend` row.
 
