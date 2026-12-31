@@ -23,10 +23,10 @@ import {
   type PendingMealItem,
   type Settings,
 } from '@ft/shared';
-import type { AiQueueItem, UserDb } from './dexie';
+import type { AiQueueItem, Change, UserDb } from './dexie';
 import { placedKeys, renumberRows, rowKey } from './rowOrder';
 import { DEFAULT_SETTINGS, saveSettings } from './settings';
-import { saveRecord, patchRecord, upsertRecord } from './write';
+import { saveRecord, patchRecord, trackChange, upsertRecord } from './write';
 
 /** A meal of a day on this device: the analyses that still wait stand in it. */
 export type DiaryDayMeal = DayMeal<AiQueueItem>;
@@ -460,28 +460,20 @@ export async function moveEntriesToDiaryMeal(
   });
 }
 
-/** What `placeEntriesInMeal` did, for `restorePlacedEntries`. */
-export interface PlacedEntries {
-  date: ISODate;
-  mealId: string;
-  /** Where the entries of other meals were. */
-  moved: EntryMealPlace[];
-  /** The rows of the meal before they took their new order, the moved ones included; empty when it stayed. */
-  previous: string[];
-}
-
 /**
  * Puts entries of a day at a place among the rows of one meal: before the row `before` (`rowKey`), or at the end with
  * null. Those of other meals move there (`moveEntriesToDiaryMeal`), then the rows take the order the drag inside a meal
- * writes (`reorderMealEntries`: the same times, handed out anew). Null when nothing changed.
+ * writes (`reorderMealEntries`: the same times, handed out anew). Null when nothing changed. `change` is for `undoChange`:
+ * the times of several entries belong together, so all of them go back, or none when one was changed since.
  */
 export async function placeEntriesInMeal(
   db: UserDb,
   ids: readonly string[],
   target: DiaryDayMeal,
   before: string | null,
-): Promise<PlacedEntries | null> {
+): Promise<{ moved: number; change: Change } | null> {
   return db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
+    const change = trackChange();
     const { date, id: mealId } = target;
     const moved = await moveInto(db, await buildDay(db, date, []), ids, target, target);
     const rows = groupDiaryEntries(
@@ -498,18 +490,7 @@ export async function placeEntriesInMeal(
     const previous = next.some((k, i) => k !== keys[i])
       ? await reorderMealEntries(db, date, mealId, next)
       : [];
-    return moved.length > 0 || previous.length > 0 ? { date, mealId, moved, previous } : null;
-  });
-}
-
-/** "Rückgängig" of `placeEntriesInMeal`: the old times first, then the old meals. */
-export async function restorePlacedEntries(
-  db: UserDb,
-  { date, mealId, moved, previous }: PlacedEntries,
-): Promise<void> {
-  await db.transaction('rw', [db.foodEntries, db.diaryMeals, db.settings, db.outbox], async () => {
-    if (previous.length > 0) await reorderMealEntries(db, date, mealId, previous);
-    await restoreEntryMeals(db, moved);
+    return moved.length > 0 || previous.length > 0 ? { moved: moved.length, change } : null;
   });
 }
 

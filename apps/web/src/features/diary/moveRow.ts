@@ -1,17 +1,18 @@
 import type { ISODate } from '@ft/shared';
 import { REORDERED } from '@/components/Sortable';
+import { undoChange } from '@/db/change';
 import type { UserDb } from '@/db/dexie';
 import {
   moveEntriesToDiaryMeal,
   moveEntriesToNewDiaryMeal,
   placeEntriesInMeal,
   restoreEntryMeals,
-  restorePlacedEntries,
   type DiaryDayMeal,
   type EntryMealPlace,
 } from '@/db/diaryMeals';
 import { fmt0 } from '@/lib/format';
 import { notify } from '@/lib/notify';
+import { notifyChanged } from '@/lib/notifyChanged';
 
 /**
  * Where diary rows move: a meal of their day (`before`: the row, `rowKey`, they go before, null the end; without it
@@ -47,10 +48,9 @@ export async function moveRowWithUndo(
     const { meal, before } = to;
     const placed = await around(() => placeEntriesInMeal(db, row.ids, meal, before));
     if (!placed) return false;
-    notify.undo(
-      placed.moved.length > 0 ? `${what} zu ${meal.name} verschoben` : REORDERED,
-      () => void around(() => restorePlacedEntries(db, placed)),
-    );
+    notifyChanged(db, what, () => around(() => undoChange(db, placed.change)), {
+      message: placed.moved > 0 ? `${what} zu ${meal.name} verschoben` : REORDERED,
+    });
     return true;
   }
   const moved = await around(() => moveEntriesToDiaryMeal(db, row.ids, to.meal));

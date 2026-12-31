@@ -4,7 +4,7 @@ import { foodClipboard, readClipboard } from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { readDay, readNextMeal } from '@/db/diaryMeals';
 import { placedKeys } from '@/db/rowOrder';
-import { patchRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
 import {
   amountOf,
   changeAmount,
@@ -70,6 +70,47 @@ describe('moving', () => {
     });
     expect(said()).toBe('„Brei“ zu Mittagessen verschoben');
     await undone(before);
+  });
+
+  it('leaves the whole day as it is when a moved entry was changed since', async () => {
+    const move = async () => moveRows(db, await pick('Brei'), await day(), await meal('Mittagessen'), null);
+    await move();
+    const { id, slot } = await meal('Frühstück');
+    await patchRecord(db, 'foodEntries', 'Brei', { meal: slot, diaryMealId: id });
+    let after = await now();
+    toasts.undo.at(-1)![1]();
+    await vi.waitFor(() => expect(toasts.plain).toEqual(['„Brei“ inzwischen neu geändert']));
+    expect(await now()).toEqual(after);
+
+    await move();
+    await deleteRecord(db, 'foodEntries', 'Brei');
+    after = await now();
+    toasts.undo.at(-1)![1]();
+    await vi.waitFor(() => expect(toasts.plain).toHaveLength(2));
+    expect(await now()).toEqual(after);
+  });
+
+  it('leaves an entry logged since alone when it is taken back', async () => {
+    const before = await now();
+    await moveRows(db, await pick('Brei'), await day(), await meal('Mittagessen'), null);
+    const suppe = (await db.foodEntries.get('Suppe'))!;
+    const { id, slot } = await meal('Mittagessen');
+    const { updatedAt: _u, ...rest } = suppe;
+    await saveRecord(db, 'foodEntries', {
+      ...rest,
+      id: 'Tee',
+      name: 'Tee',
+      loggedAt: suppe.loggedAt + 5,
+      meal: slot,
+      diaryMealId: id,
+    });
+    const tea = (await times(db))['Tee' as never];
+    toasts.undo.at(-1)![1]();
+    await vi.waitFor(async () => expect((await shape(db))['Frühstück']).toContain('Brei'));
+    expect((await shape(db))['Mittagessen']).toContain('Tee');
+    const { Tee, ...others } = (await times(db)) as Record<string, unknown>;
+    expect(Tee).toEqual(tea);
+    expect(others).toEqual(before[1]);
   });
 
   it('takes several rows of two meals along, a group as one', async () => {

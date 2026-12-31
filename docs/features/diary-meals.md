@@ -191,7 +191,7 @@ meal appears only while it has entries, so an undone new meal is gone from the d
   into a new meal on "Mahlzeit hinzufügen". It writes through `moveRowWithUndo` with `before`, which calls
   `placeEntriesInMeal` (`db/diaryMeals.ts`), one transaction: the entries of other meals move there
   (`moveEntriesToDiaryMeal`), then the rows of the meal take the new order (`reorderMealEntries`). "Rückgängig" is
-  `restorePlacedEntries`: the old times first, then the old meals. Toast „„…“ zu <Mahlzeit> verschoben" ("N Einträge"
+  `undoChange` over all of it: when one of the rows was changed or deleted since, nothing goes back and the toast says so. Toast „„…“ zu <Mahlzeit> verschoben" ("N Einträge"
   for several), inside one meal "Reihenfolge geändert"; a drop that changes nothing writes and says nothing.
 - Meals themselves are not dragged. The training card sorts its rows with its own `SortableDndContext`
   ([`trainings.md`](trainings.md)).
