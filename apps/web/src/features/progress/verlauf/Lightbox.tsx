@@ -21,6 +21,7 @@ import { kg2 } from './parts';
 import type { VerlaufData } from './useVerlaufData';
 import { PhotoButton } from '@/components/PhotoButton';
 import { PhotoViewer } from '@/components/PhotoViewer';
+import { cn } from '@/lib/utils';
 
 /** Outline buttons on the dark area. */
 const darkOutline =
@@ -36,11 +37,18 @@ export function Lightbox({
   data,
   list,
   photo,
+  onShow,
+  onClose,
+  className,
 }: {
-  data: VerlaufData;
+  data: Pick<VerlaufData, 'weights' | 'trend'>;
   /** The photos to step through, old to new. */
   list: readonly ProgressPhoto[];
   photo: ProgressPhoto;
+  /** A window that keeps the shown photo itself (desktop): else the search param `foto`. */
+  onShow?: (p: ProgressPhoto) => void;
+  onClose?: () => void;
+  className?: string;
 }) {
   const db = useDb();
   const router = useRouter();
@@ -49,14 +57,18 @@ export function Lightbox({
   const { run, busy, active } = useSubmitting();
   const saved = useSavedStates(useMemo(() => [photo], [photo]));
   const index = list.findIndex((p) => p.id === photo.id);
-  const show = (p: ProgressPhoto | undefined) =>
-    p && void navigate({ search: (s) => ({ ...s, foto: p.id }), replace: true, resetScroll: false });
-  const close = () =>
+  const show = (p: ProgressPhoto | undefined) => {
+    if (!p) return;
+    if (onShow) onShow(p);
+    else void navigate({ search: (s) => ({ ...s, foto: p.id }), replace: true, resetScroll: false });
+  };
+  const back = () =>
     goBackOr(
       router.history,
       1,
       () => void navigate({ search: (s) => ({ ...s, foto: undefined }), replace: true, resetScroll: false }),
     );
+  const close = onClose ?? back;
   const prev = index > 0 ? list[index - 1] : undefined;
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : undefined;
 
@@ -74,7 +86,10 @@ export function Lightbox({
 
   return (
     <div
-      className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-lg bg-photo-bg text-on-photo lg:h-[calc(100dvh-var(--safe-top)-9.5rem)] lg:min-h-112 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-lg bg-photo-bg text-on-photo lg:h-[calc(100dvh-var(--safe-top)-9.5rem)] lg:min-h-112 lg:grid-cols-[minmax(0,1fr)_20rem]',
+        className,
+      )}
       data-testid="lightbox"
       role="region"
       aria-label="Großansicht"

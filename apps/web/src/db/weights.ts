@@ -1,7 +1,7 @@
 /** Body weight writes. Free of `@/` aliases (API tests import `db/*`). */
 import { absorbWeight, dayId, historyAfter, nextVersion, type ISODate, type WeightEntry } from '@ft/shared';
 import type { Change, UserDb } from './dexie';
-import { patchRecord, upsertRecord } from './write';
+import { deleteRecord, patchRecord, restoreRecord, upsertRecord } from './write';
 
 /** A written weight: the record as it is now and the one it was written over (undefined: the day had none). */
 export interface WeightWrite {
@@ -73,4 +73,18 @@ export function takeWeight(
       ? { ...absorbWeight({ ...incoming, history: local.history }, local), updatedAt: incoming.updatedAt }
       : incoming;
   return pending || local.updatedAt === incoming.updatedAt ? absorbWeight(incoming, local) : incoming;
+}
+
+/** Deletes several weigh-ins at once (tombstones, into the trash). */
+export async function deleteWeights(db: UserDb, ids: readonly string[]) {
+  await db.transaction('rw', [db.weightEntries, db.outbox], async () => {
+    for (const id of ids) await deleteRecord(db, 'weightEntries', id);
+  });
+}
+
+/** Undo of `deleteWeights`. */
+export async function restoreWeights(db: UserDb, ids: readonly string[]) {
+  await db.transaction('rw', [db.weightEntries, db.outbox], async () => {
+    for (const id of ids) await restoreRecord(db, 'weightEntries', id);
+  });
 }
