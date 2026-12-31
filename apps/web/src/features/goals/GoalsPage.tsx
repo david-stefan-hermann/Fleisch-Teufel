@@ -33,10 +33,12 @@ import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
 import { upsertRecord } from '@/db/write';
 import { useCurrentWeight, useGoals, useSettings, useToday } from '@/hooks/data';
+import { useFollowStored } from '@/hooks/useFollowStored';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { fmt0, fmtDate, NO_VALUE } from '@/lib/format';
 import { LIMITS, rangeError } from '@/lib/limits';
+import { useInPageCard } from '@/lib/pageFrame';
 import { dayTargetErrors, firstDayTargetError, isDayTarget, type DayTargetInput } from './dayTargetErrors';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +56,10 @@ function goalsKey(plan: MacroPlan, days: DayTargetInput[], micros: Partial<Recor
     .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify({ plan, days, micros: set });
 }
+
+/** Whether the weekdays have goals of their own. */
+const differ = (days: readonly DayTargetInput[]) =>
+  days.some((x) => JSON.stringify(x) !== JSON.stringify(days[0]));
 
 const kcalText = (kcal: number | null) => (kcal === null ? NO_VALUE : fmt0(kcal));
 
@@ -93,13 +99,21 @@ function GoalsForm({
   const [days, setDays] = useState<DayTargetInput[]>(() =>
     (current?.days ?? uniformWeek(FALLBACK_TARGET)).map((x) => ({ ...x })),
   );
-  const [perDay, setPerDay] = useState(() => days.some((x) => JSON.stringify(x) !== JSON.stringify(days[0])));
+  const [perDay, setPerDay] = useState(() => differ(days));
   const [selected, setSelected] = useState(0);
   const [micros, setMicros] = useState<Partial<Record<MicroKey, number | null>>>(current?.micros ?? {});
   const savedDays = (current?.days ?? uniformWeek(FALLBACK_TARGET)).map((x) => ({ ...x }));
   const savedKey = goalsKey(initialPlan, savedDays, current?.micros ?? {});
   const weekDays = perDay ? days : uniformWeek(days[0]!);
-  const dirty = goalsKey(plan, weekDays, micros) !== savedKey;
+  const formKey = goalsKey(plan, weekDays, micros);
+  const dirty = formKey !== savedKey;
+  const inCard = useInPageCard();
+  useFollowStored(savedKey, formKey, () => {
+    setPlan(initialPlan);
+    setDays(savedDays);
+    setPerDay(differ(savedDays));
+    setMicros(current?.micros ?? {});
+  });
   const { blocker, close } = useSettingsForm(dirty, '/more');
 
   const idx = perDay ? selected : 0;
@@ -306,7 +320,8 @@ function GoalsForm({
         </SectionBody>
       </Section>
 
-      {goals && goals.length > 0 && (
+      {/* In a card the table beside it shows them ("Wirkung der Ziele"). */}
+      {!inCard && goals && goals.length > 0 && (
         <Section title="Verlauf">
           <KeyValueList>
             {[...goals].reverse().map((g) => (

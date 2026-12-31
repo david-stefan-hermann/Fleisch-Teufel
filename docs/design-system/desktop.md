@@ -174,6 +174,24 @@ last button of the page's footer. Used by the frame alone.
 
 With `fills` it is as high as the place it stands in.
 
+### A card of several parts
+
+`PartsCard` (`PartsCard.tsx`): a card whose head stays at the top while its parts scroll by; each part is a `Section` of
+the app, divided by a line. `layout` puts the parts side by side in a wide card (`@min-[…]:` classes). A card with one
+content stays `DashCard`.
+
+### A phone page fixed in a card
+
+`PhoneCard` (`features/desktop/frame/PhoneCard.tsx`) shows a page of the phone's app by its address, with its own
+router, and asks before unsaved changes are lost. `settle()` asks from outside, before something beside it writes the
+same data. It stands on `PageCard` (`PageCard.tsx`), which draws the `Page`: its footer button stands in the card's head,
+beside "Nicht gespeichert" and "Verwerfen"; a page further in shows its name and the way back there. After saving, the
+page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+
+A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
+it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`
+(`lib/pageFrame.ts`).
+
 ### A phone page over the details
 
 `PanelStack` (`PanelStack.tsx`): the fixed area on the right with a `place` over it in the same size; while `covered`

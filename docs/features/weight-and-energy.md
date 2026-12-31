@@ -129,4 +129,6 @@ One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the
 ## Desktop
 
 On a computer goals and weight are also shown by the pages `/overview` and `/weight`, with the same calculations and
-write functions ([`desktop.md`](desktop.md)).
+write functions ([`desktop.md`](desktop.md)). `/goals` shows a page of its own there: a goal chosen on it sets kind, rate and
+calories at once (`features/desktop/goals/chooseGoal.ts`), and the suggestion is the one of "Bedarf am Tag"
+(`features/goals/TargetSuggestion.tsx`).

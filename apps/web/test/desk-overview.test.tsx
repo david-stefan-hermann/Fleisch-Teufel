@@ -157,7 +157,7 @@ describe('the overview', () => {
     fireEvent.click(screen.getByRole('button', { name: /Zum Tagebuch/ }));
     expect(navigate).toHaveBeenLastCalledWith({ to: '/', search: { date: TODAY } });
     fireEvent.click(screen.getByRole('button', { name: /Alle Nährstoffe/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ to: '/reports' });
+    expect(navigate).toHaveBeenLastCalledWith({ to: '/nutrients' });
   });
 
   it('sets the period to a clicked day of the calendar and takes it back', async () => {

@@ -1,47 +1,17 @@
 import { Badge } from '@/components/ui/badge';
-import { Callout } from '@/components/Callout';
-import { EmptyPlace } from '@/components/EmptyPlace';
 import { Footnote } from '@/components/Footnote';
-import {
-  addDays,
-  averageGoalDay,
-  bmi,
-  bodyProfile,
-  currentWeeklyRate,
-  EXPENDITURE_FROM_DAYS,
-  EXPENDITURE_MIN_DAYS,
-  EXPENDITURE_MIN_WEIGH_INS,
-  goalForDate,
-  targetFromExpenditure,
-  tdee,
-  type Expenditure,
-  type Goal,
-  type ISODate,
-  type Settings,
-} from '@ft/shared';
+import { bodyProfile, tdee, type Goal, type ISODate, type Settings } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
-import { notifyChanged } from '@/lib/notifyChanged';
-import { useDb } from '@/app/session';
-import { changing } from '@/db/change';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { DisclosureRow, FooterRow } from '@/components/tappable';
-import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { applyTargetKcal } from '@/features/goals/applyTargetKcal';
-import { suggestionWait } from '@/features/goals/suggestionWait';
+import { missingSub } from '@/features/goals/missingData';
+import { TargetSuggestion, useSuggestionPause } from '@/features/goals/TargetSuggestion';
 import { holdFooter, waterSentence } from '@/features/more/creatine';
 import { useExpenditure } from '@/hooks/useExpenditure';
-import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmt0, fmt2, fmtDate, NO_VALUE } from '@/lib/format';
-
-/** A suggestion smaller than this is noise, not a reason to change the goal. */
-const SUGGEST_FROM_KCAL = 100;
-const DISMISS_KEY = 'expenditure.dismissedUntil';
-const DISMISS_DAYS = 7;
+import { fmt0, fmtDate, NO_VALUE } from '@/lib/format';
 
 /** The name of one of the two values, both on one line whether marked or not. */
 function ValueName({ applies = false, children }: { applies?: boolean; children: string }) {
@@ -51,27 +21,6 @@ function ValueName({ applies = false, children }: { applies?: boolean; children:
       {applies && <Badge variant="secondary">gilt</Badge>}
     </span>
   );
-}
-
-/** The grey lines under "Gemessen" while there is no value: what is there of what it takes. */
-function missingSub(e: Expenditure): (string | false)[] {
-  if (e.reason === 'stale')
-    return [
-      'Keine neuen Daten',
-      `Letzter vollständiger Tag ${fmtDate(e.lastComplete!)}`,
-      `Letzte Wiegung ${fmtDate(e.lastWeighIn!)}`,
-    ];
-  return [
-    e.reason === 'implausible' ? 'Daten nicht schlüssig' : 'Noch zu wenig Daten',
-    e.elapsedDays < EXPENDITURE_FROM_DAYS &&
-      `Tag ${fmt0(Math.max(1, e.elapsedDays))} von ${EXPENDITURE_FROM_DAYS}`,
-    e.completeDays < EXPENDITURE_MIN_DAYS
-      ? `${fmt0(e.completeDays)} von ${EXPENDITURE_MIN_DAYS} vollständigen Tagen`
-      : `${fmt0(e.completeDays)} vollständige Tage`,
-    e.weighIns < EXPENDITURE_MIN_WEIGH_INS
-      ? `${fmt0(e.weighIns)} von ${EXPENDITURE_MIN_WEIGH_INS} Wiegungen`
-      : `${fmt0(e.weighIns)} Wiegungen`,
-  ];
 }
 
 /**
@@ -93,15 +42,8 @@ export function ExpenditureCard({
   goals: Goal[];
   weightKg: number | null;
 }) {
-  const db = useDb();
   const state = useExpenditure(today);
-  const dismissedUntil = useLiveQuery(
-    async () => ((await db.kv.get(DISMISS_KEY))?.value as string | undefined) ?? null,
-    [db],
-  );
-  const { busy, run } = useSubmitting();
-  // The suggestion was answered just now: its place stays until the page is left, nothing below moves.
-  const [answered, setAnswered] = useState(false);
+  const dismissedUntil = useSuggestionPause();
   // The value may come a moment after the page (a year of days is read): its place is there from the start, as high
   // as the card usually is, so the chart below stays where it is.
   if (!state || dismissedUntil === undefined)
@@ -112,44 +54,8 @@ export function ExpenditureCard({
     );
   const est = state.estimate;
   const hold = state.hold;
-  const wait = suggestionWait(state, today);
   const profile = bodyProfile(settings, weightKg, today);
   const formula = profile ? Math.round(tdee(profile, settings.activityLevel)) : null;
-  const goal = goalForDate(goals, today);
-  const currentAvg = goal ? averageGoalDay(goal).kcal : null;
-  const rate = currentWeeklyRate(settings, weightKg);
-  const suggested = est
-    ? targetFromExpenditure(est.kcal, rate, {
-        sex: settings.sex,
-        bmi: weightKg !== null && settings.heightCm !== null ? bmi(weightKg, settings.heightCm) : null,
-      })
-    : null;
-  const diff = suggested !== null && currentAvg !== null ? suggested - currentAvg : 0;
-  const dismissed = dismissedUntil !== null && dismissedUntil > today;
-  const showSuggestion =
-    suggested !== null && Math.abs(diff) >= SUGGEST_FROM_KCAL && !dismissed && state.maySuggest;
-
-  async function apply() {
-    if (suggested === null || weightKg === null) return;
-    const change = await changing(db, [db.goals], () =>
-      applyTargetKcal(db, { kcal: suggested, weightKg, settings, goals, today }),
-    );
-    setAnswered(true);
-    // The card suggests nothing without a goal (`diff` is 0 then).
-    notifyChanged(db, 'Ziel', change, {
-      message: `Ziel ab heute von ${fmt0(currentAvg!)} auf ${fmt0(suggested)}\u00a0kcal geändert`,
-      description: 'Makros nach deinem Plan',
-    });
-  }
-
-  async function later() {
-    await db.kv.put({ key: DISMISS_KEY, value: addDays(today, DISMISS_DAYS) });
-    setAnswered(true);
-  }
-
-  const goalFits = suggested !== null && currentAvg !== null && Math.abs(diff) < SUGGEST_FROM_KCAL;
-  const goalNote = currentAvg === null ? null : `Dein Ziel (${fmt0(currentAvg)} kcal)`;
-
   const formulaSub = ['geschätzt nach Profil', 'ohne Training'];
 
   return (
@@ -207,35 +113,14 @@ export function ExpenditureCard({
             </>
           )}
         </StatGrid>
-        {hold ? (
-          <Footnote>{wait}</Footnote>
-        ) : suggested !== null && (showSuggestion || answered) ? (
-          <EmptyPlace
-            note={showSuggestion ? null : goalFits ? `${goalNote} passt dazu` : `${goalNote} bleibt`}
-          >
-            <Callout
-              icon={null}
-              actions={
-                <>
-                  <Button size="sm" disabled={weightKg === null} busy={busy} onClick={() => void run(apply)}>
-                    Ziel auf {fmt0(suggested)} kcal setzen
-                  </Button>
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void later()}>
-                    Später
-                  </Button>
-                </>
-              }
-            >
-              Mit deinem Tempo ({rate > 0 ? '+' : ''}
-              {fmt2(rate)} kg pro Woche) passen <strong className="tabular">{fmt0(suggested)} kcal</strong> am
-              Tag. Dein Ziel liegt bei {fmt0(currentAvg!)} kcal.
-            </Callout>
-          </EmptyPlace>
-        ) : goalFits ? (
-          <Footnote>{goalNote} passt dazu</Footnote>
-        ) : suggested !== null && currentAvg !== null && wait ? (
-          <Footnote>{wait}</Footnote>
-        ) : null}
+        <TargetSuggestion
+          state={state}
+          today={today}
+          settings={settings}
+          goals={goals}
+          weightKg={weightKg}
+          dismissedUntil={dismissedUntil}
+        />
       </SectionBody>
       {est && (
         <Collapsible className="border-t border-border/70">

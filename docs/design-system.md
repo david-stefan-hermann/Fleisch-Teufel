@@ -242,25 +242,20 @@ the area file named above each group.
 
 ### Desktop variant: [`design-system/desktop.md`](design-system/desktop.md)
 
-- A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`
+- A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`, `PartsCard`
 - The navigation on the left (the frame only): `SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus`
 - One period, day or week in the page head: `PeriodProvider`, `PeriodControls`, `HeadDate`, `DateMenu`, `DayNav`,
   `WeekNav`
-- Hour, day, week or month in a chart: `GrainSwitch`
 - A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
 - Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
 - A table: `DataTable`; an own layout: `PickTable`, `PickRow`, `WideRow`, `AddRow`, `SumRow`, `FoldButton`
-- An amount in a row, a dragged card, a rolling calendar: `AmountField`, `DragLayer`, `CalendarRoll`
-- A selection's menu in a card head: `SelectionMenu`
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
-- The screen of a phone page in a window (`PhoneWindow` only): `PhoneScreen`
-- A phone page over the details on the right: `PanelStack`, `Movable`
-- Search with matches for keys: `PickList`
-- A key: `Kbd`
-- Big photos: `desktop.md`
+- A phone page in a window (`PhoneWindow` only), in a card: `PhoneScreen`, `PageCard`
+- Big photos, amounts in a row, dragging, a selection's menu, a search with keys, lists beside an editor, layers over the
+  details: the lookup in `desktop.md`
 
 ## Rules code cannot check
 

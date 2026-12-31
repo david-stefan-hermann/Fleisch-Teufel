@@ -63,6 +63,9 @@ Paths are relative to `apps/web/src`. Which component to use for a chart or a nu
   overlay).
 - Ingredients (meal editor, AI review) get `NutrientsDisclosure` ("Nährwerte", collapsed).
 
+- Vitamins and minerals have targets on the desktop only (DGE reference values, `referenceValue` in shared; see
+  [`desktop.md`](desktop.md)). The phone shows their amounts.
+
 ## Charts
 
 - `components/Chart.tsx` (uPlot). One y axis only; text uses ink tokens, never series colours.
