@@ -160,7 +160,7 @@ fixed area on the right (`panelStays`). Never a third form.
 
 ### Something new by its name, a rename in place
 
-`NewName` (button that becomes the field) and `InlineName` (the name becomes the field). Both confirm with Enter, the
+`NewName` (button that becomes the field) and `InlineName` (the name becomes the field; `draft`: it begins with a change waiting from before). Both confirm with Enter, the
 `FieldCheck` in the field, or a click beside, and are saved when the page goes away; Esc cancels, empty changes nothing.
 
 ### A place that keeps its height

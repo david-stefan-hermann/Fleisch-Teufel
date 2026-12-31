@@ -3,6 +3,7 @@ import {
   DEFAULT_MEAL_NAMES,
   groupPlanLines,
   isPlanLogged,
+  likeShoppingFood,
   MAX_PLAN_ITEMS,
   MAX_SHOPPING_ORIGIN,
   planEntrySchema,
@@ -101,6 +102,14 @@ describe('meals of the plan', () => {
     expect(samePlanMeal(own, { slot: 3, mealName: null }, ['A', 'B', 'C', 'Pre-Workout'])).toBe(true);
   });
 
+  it('keeps two standard meals of one name apart', () => {
+    const names = ['A', 'Snack', 'Snack', 'D'];
+    const at = (slot: number) => ({ slot, mealName: null });
+    expect(samePlanMeal(at(1), at(2), names)).toBe(false);
+    expect(samePlanMeal(at(2), at(2), names)).toBe(true);
+    expect(samePlanMeal({ slot: 3, mealName: 'snack' }, at(1), names)).toBe(true);
+  });
+
   it('counts as eaten while something of it is in the diary', () => {
     expect(isPlanLogged({ loggedAt: null }, [])).toBe(false);
     expect(isPlanLogged({ loggedAt: 5 }, [])).toBe(true);
@@ -117,6 +126,8 @@ describe('meals of the plan', () => {
     const quick = item(null, 'Kuchen', null);
     expect(portionsOfMeal({ items: [quick] }, [{ ...quick, quantity: 2 }])).toBe(2);
     expect(portionsOfMeal({ items: [quick] }, [{ ...quick, name: 'Torte' }])).toBeNull();
+    // A sixteenth of a big pot is not "a few hundredths".
+    expect(portionsOfMeal({ items: [oats(1600)] }, [oats(100)])).toBe(0.0625);
     expect(planPortionsFor([oats(60)], 90)).toBe(1.5);
     expect(planPortionsFor([quick], 90)).toBeNull();
   });
@@ -163,6 +174,15 @@ describe('planShoppingLines', () => {
     expect(text(item('bls:G568900', 'Tomate geschält, Konserve', 400))).toBe(
       '400 g Tomate geschält, Konserve',
     );
+  });
+
+  it('buys no drinking glasses', () => {
+    const milk = (ml: number) =>
+      item('c4', 'Milch', ml, { portionLabel: `Glas (${ml} ml)`, portionGrams: ml, quantity: 1 });
+    const text = (...items: MealItem[]) =>
+      planShoppingLines([dish('X', '2027-01-01', items)], new Map([['c4', 'ml']]))[0]!.text;
+    expect(text(milk(250), milk(250))).toBe('500 ml Milch');
+    expect(text(milk(375))).toBe('375 ml Milch');
   });
 
   it('counts a product in its own piece while all of them are, else it weighs', () => {
@@ -232,5 +252,13 @@ describe('sameShoppingFood', () => {
     expect(sameShoppingFood('Reis poliert, gekocht', 'Kartoffeln gekocht')).toBe(false);
     expect(sameShoppingFood('Süßkartoffeln', 'Kartoffeln')).toBe(false);
     expect(sameShoppingFood('Skyr', '500 g')).toBe(false);
+  });
+  it('is in doubt, and says no, when a further word may name another thing', () => {
+    expect(sameShoppingFood('Butter', 'Butter Kekse')).toBe(false);
+    expect(sameShoppingFood('Milch', 'Milch Schokolade')).toBe(false);
+    expect(sameShoppingFood('Tomaten', 'Tomaten passiert')).toBe(false);
+    expect(sameShoppingFood('Tomaten', '500 g frische Tomaten')).toBe(true);
+    // The group the food had is still found by the looser rule.
+    expect(likeShoppingFood('Tomaten', 'Tomaten passiert')).toBe(true);
   });
 });

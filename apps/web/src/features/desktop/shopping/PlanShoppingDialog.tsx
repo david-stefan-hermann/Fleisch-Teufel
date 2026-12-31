@@ -101,8 +101,8 @@ function Form({
   const [pending, setPending] = useState<Pending | null>(() =>
     lists.length === 0 ? { id: uuidv7(), name: '' } : null,
   );
-  const [picked, setPicked] = useState<string | null>(null);
-  const listId = picked ?? lists[0]?.id ?? pending!.id;
+  // Held from the opening on: a list deleted meanwhile is said, not swapped for another one.
+  const [listId, setPicked] = useState(() => lists[0]?.id ?? pending!.id);
   const list = lists.find((l) => l.id === listId);
   const listName = list ? shoppingListName(list) : pending?.name || UNNAMED_SHOPPING_LIST;
   /** Rows turned by hand; the others are chosen unless the list has them. */
@@ -117,7 +117,8 @@ function Form({
   const add = () =>
     run(async () => {
       let target = listId;
-      if (!list) {
+      // Only the one named here has no record yet.
+      if (!list && listId === pending?.id) {
         target = await startNewShoppingList(db);
         if (pending?.name) await renameShoppingList(db, target, pending.name);
       }

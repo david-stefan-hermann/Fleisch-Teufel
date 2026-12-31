@@ -9,7 +9,7 @@ import {
   type ShoppingGroup,
 } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
 import { useEscape } from '@/components/desktop/escape';
 import { InlineName } from '@/components/desktop/InlineName';
@@ -40,6 +40,8 @@ import {
   readShoppingField,
   renameShoppingGroup,
   renameShoppingList,
+  writeShoppingDraftChange,
+  type ShoppingDraftChange,
 } from '@/db/shopping';
 import { useAiStatus } from '@/hooks/useAiStatus';
 import { useUnfolded } from '@/hooks/useUnfolded';
@@ -82,6 +84,7 @@ export function ListMain({
   renaming,
   onRenaming,
   onDeleted,
+  onHolds,
 }: OpenShoppingList & {
   listId: string;
   /** The row to bring into sight: what was added, taken back or changed. */
@@ -91,6 +94,8 @@ export function ListMain({
   renaming: boolean;
   onRenaming: (on: boolean) => void;
   onDeleted: (listId: string) => void;
+  /** Whether something of the list is marked or chosen: Delete then means that. */
+  onHolds: (holds: boolean) => void;
 }) {
   const db = useDb();
   useOpenList(listId);
@@ -105,6 +110,9 @@ export function ListMain({
   const [groupField, setGroupField] = useState<string | null>(null);
   /** The entries the new group of the field takes; empty: a group of its own. */
   const [naming, setNaming] = useState<readonly string[] | null>(null);
+  /** The change a narrow window did not finish: it stands in its field again. Undefined until it is read. */
+  const [waiting, setWaiting] = useState<ShoppingDraftChange | null>();
+  if (waiting === undefined && start) setWaiting(start.change);
   /** Groups made here that have no entry yet: the phone hides them, this page shows them until it is left. */
   const [fresh, setFresh] = useState<ReadonlySet<string>>(NONE);
   const [moving, setMoving] = useState(false);
@@ -134,6 +142,12 @@ export function ListMain({
   const emptyIds = emptied.map((g) => g.id);
   const name = list ? shoppingListName(list) : UNNAMED_SHOPPING_LIST;
 
+  const holds = acting.length > 0 || pickedIds.length > 0;
+  useEffect(() => {
+    onHolds(holds);
+    return () => onHolds(false);
+  }, [holds, onHolds]);
+
   const endPicking = () => {
     setPicking(false);
     setPicked(NONE);
@@ -142,15 +156,29 @@ export function ListMain({
   useEscape(one !== null, () => setSingle(null));
   useEscape(picking, endPicking);
 
+  /** What was brought into sight already: a later change of the list leaves the page where it is. */
+  const brought = useRef<string | null>(null);
   useEffect(() => {
-    if (seen === null) return;
-    document.querySelector(`[data-entry="${CSS.escape(seen)}"]`)?.scrollIntoView({ block: 'nearest' });
+    if (seen === brought.current) return;
+    // Not there yet: the next view of the list has it.
+    const row = seen === null ? null : document.querySelector(`[data-entry="${CSS.escape(seen)}"]`);
+    row?.scrollIntoView({ block: 'nearest' });
+    if (seen === null || row) brought.current = seen;
   }, [seen, view]);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  const draftOf = (kind: ShoppingDraftChange['kind'], id: string) =>
+    waiting?.kind === kind && waiting.id === id ? waiting.text : undefined;
+  /** The waiting change was saved or dropped. */
+  const settle = (kind: ShoppingDraftChange['kind'], id: string) => {
+    if (draftOf(kind, id) === undefined) return;
+    setWaiting(null);
+    void attempt(listId, () => writeShoppingDraftChange(db, listId, null));
+  };
 
   const clear = () => {
     setMarked(NONE);
@@ -169,6 +197,7 @@ export function ListMain({
   }
 
   async function save(id: string, text: string) {
+    settle('entry', id);
     const done = await attempt(listId, () => editShoppingEntry(db, id, text));
     if (done)
       remember(
@@ -366,14 +395,18 @@ export function ListMain({
   const actions: RowActions = {
     marked,
     chosen: one,
-    editing,
+    editing: editing ?? (waiting?.kind === 'entry' ? waiting.id : null),
+    draft: waiting?.kind === 'entry' ? waiting.text : undefined,
     twin,
     picking,
     picked,
     unfolded,
     onUnfold: unfold,
     onDone: (entry, done) => void tickEntries(db, listId, [entry], done),
-    onEdit: setEditing,
+    onEdit: (id) => {
+      if (id === null && waiting?.kind === 'entry') settle('entry', waiting.id);
+      setEditing(id);
+    },
     onSave: (id, text) => void save(id, text),
     onRemove: (entry) => void remove([entry]),
     onCopy: (entry) => void copyEntries([entry]),
@@ -467,9 +500,14 @@ export function ListMain({
         entries={own}
         actions={actions}
         menu={group ? groupMenu(group, own) : undefined}
-        renaming={group !== null && groupField === group.id}
-        onRenamed={() => setGroupField(null)}
+        renaming={group !== null && (groupField === group.id || draftOf('group', group.id) !== undefined)}
+        draft={group ? draftOf('group', group.id) : undefined}
+        onRenamed={() => {
+          settle('group', group!.id);
+          setGroupField(null);
+        }}
         onRename={async (next) => {
+          settle('group', group!.id);
           const undo = await attempt(listId, () => renameShoppingGroup(db, group!.id, next));
           remember(db, listId, 'Gruppe umbenannt', undo);
         }}
@@ -528,17 +566,22 @@ export function ListMain({
     <div className="min-w-0 print:hidden">
       <Section
         title={
-          renaming ? (
+          renaming || draftOf('list', listId) !== undefined ? (
             <InlineName
               label="Name der Liste"
+              draft={draftOf('list', listId)}
               name={list?.name ?? ''}
               placeholder={UNNAMED_SHOPPING_LIST}
               maxLength={MAX_SHOPPING_LIST_NAME}
               onSave={async (next) => {
+                settle('list', listId);
                 const undo = await attempt(listId, () => renameShoppingList(db, listId, next));
                 remember(db, listId, 'Liste umbenannt', undo);
               }}
-              onClose={() => onRenaming(false)}
+              onClose={() => {
+                settle('list', listId);
+                onRenaming(false);
+              }}
             />
           ) : (
             name

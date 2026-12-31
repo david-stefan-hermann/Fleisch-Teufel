@@ -617,6 +617,8 @@ test('what is planned is suggested in its meal, logged once and taken back', asy
   await page.getByRole('menuitem', { name: 'Geplantes eintragen' }).click();
   await expect(rows(page)).toHaveCount(2);
   await expect(suggestion(page, 'Bei Oma')).toBeVisible();
+  // Until the menu has faded out it still holds the keys.
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.keyboard.press('Control+z');
   await expect(rows(page)).toHaveCount(1);
   await expect(suggestion(page, 'Eintopf')).toBeVisible();
@@ -641,4 +643,16 @@ test("yesterday's plan can still be logged, a coming day only shows its own", as
   await navLink(page, 'Übersicht').click();
   const tile = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Nächste Tage/ }) });
   await expect(tile).toContainText('Morgen');
+});
+
+test('a paste right after the copy takes what was just copied', async ({ page }) => {
+  await twoMeals(page);
+  await row(page, 'Brot').click(ON_NAME);
+  await page.keyboard.press('Control+c');
+  await expect(toast(page, 'kopiert')).toBeVisible();
+  await row(page, 'Suppe').click(ON_NAME);
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect(row(page, 'Suppe')).toHaveCount(2);
+  await expect(row(page, 'Brot')).toHaveCount(1);
 });

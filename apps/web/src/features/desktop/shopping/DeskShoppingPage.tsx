@@ -1,12 +1,13 @@
 import { shoppingListName } from '@ft/shared';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
 import { IconShopping } from '@/components/icons';
 import { EmptyState, Section } from '@/components/Page';
 import { readShoppingLists } from '@/db/shopping';
+import { notify } from '@/lib/notify';
 import { useLeaveShoppingList, useShoppingList } from '@/features/shopping/useShoppingList';
 import { ListMain } from './ListMain';
 import { ListsCard } from './ListsCard';
@@ -26,6 +27,13 @@ export function DeskShoppingPage() {
   const shown = address ?? remembered ?? lists?.[0]?.id ?? null;
   const [seen, setSeen] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** Something of the list beside is marked or chosen. */
+  const holds = useRef(false);
+  const onHolds = useCallback((on: boolean) => {
+    holds.current = on;
+  }, []);
+  // No toasts on the shopping pages: one from the page before, as the week plan's, goes.
+  useEffect(() => void notify.dismiss(), []);
   useEffect(() => {
     if (shown !== null) last = shown;
   }, [shown]);
@@ -58,6 +66,7 @@ export function DeskShoppingPage() {
             <ListsCard
               lists={lists}
               shown={shown}
+              held={() => holds.current}
               onShow={(id) => show(id)}
               onDeleted={leave}
               onRestored={restored}
@@ -80,6 +89,7 @@ export function DeskShoppingPage() {
               renaming={renaming === shown}
               onRenaming={(on) => setRenaming(on ? shown : null)}
               onDeleted={(id) => leave([id])}
+              onHolds={onHolds}
             />
           )}
         </div>

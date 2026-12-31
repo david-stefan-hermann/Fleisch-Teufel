@@ -13,6 +13,7 @@ export function GroupCard({
   entries,
   menu,
   renaming,
+  draft,
   onRenamed,
   onRename,
   onDrag,
@@ -23,6 +24,8 @@ export function GroupCard({
   entries: readonly ShoppingEntry[];
   menu?: (HeadMenuItem | false)[];
   renaming?: boolean;
+  /** What the field of the name begins with instead of the name. */
+  draft?: string;
   onRenamed?: () => void;
   onRename?: (name: string) => void;
   /** The pointer on the head: the group is dragged. */
@@ -44,6 +47,7 @@ export function GroupCard({
             <InlineName
               label="Name der Gruppe"
               name={name}
+              draft={draft}
               maxLength={MAX_SHOPPING_GROUP_NAME}
               onSave={(next) => onRename?.(next)}
               onClose={() => onRenamed?.()}

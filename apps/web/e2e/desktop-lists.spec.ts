@@ -119,6 +119,62 @@ test('the ingredients of the week plan reach a list and show where they came fro
   const dialog = page.getByRole('dialog', { name: 'Auf die Einkaufsliste' });
   await dialog.getByRole('button', { name: /^\d+ Zutaten hinzufügen$/ }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(1);
   await navLink(page, 'Einkaufslisten').click();
   await expect(page.locator('li[data-pick]').first()).toContainText('aus dem Wochenplan');
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+});
+
+test('Delete on the lists means the marked entries, not the list clicked before', async ({ page }) => {
+  await open(page);
+  await newList(page, 'Drogerie');
+  await add(page, 'Seife\nShampoo');
+  const drug = lists(page).filter({ hasText: 'Drogerie' });
+  await drug.click();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Backspace');
+  await expect(row(page, 'Seife')).toHaveCount(1);
+  await expect(lists(page)).toHaveCount(2);
+  await page.keyboard.press('Control+a');
+  await expect(page.getByText('2 ausgewählt')).toBeVisible();
+  await page.keyboard.press('Delete');
+  await expect(row(page, 'Seife')).toHaveCount(0);
+  await expect(lists(page)).toHaveCount(2);
+  // With the keyboard on the list it means the list.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await drug.focus();
+  await page.keyboard.press('Delete');
+  await expect(lists(page)).toHaveCount(1);
+});
+
+test('a tick far up leaves the page where it is', async ({ page }) => {
+  await open(page);
+  await add(page, Array.from({ length: 40 }, (_, n) => `Ding ${n + 1}`).join('\n'));
+  await expect(page.locator('li[data-pick]')).toHaveCount(40);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.getByRole('checkbox', { name: '„Ding 3“ erledigt' }).click();
+  await expect(page.getByText('1 von 40 erledigt')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('a change begun in a narrow window stands in its row on the wide one', async ({ page }) => {
+  await open(page);
+  await add(page, 'Brot');
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.getByRole('button', { name: '„Brot“ ändern', exact: true }).click();
+  await page.getByRole('textbox').fill('Vollkornbrot');
+  await page.reload();
+  await expect(page.getByRole('textbox')).toHaveValue('Vollkornbrot');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const change = page.getByRole('textbox', { name: 'Eintrag ändern' });
+  await expect(change).toHaveValue('Vollkornbrot');
+  await field(page).pressSequentially('Eier');
+  await expect(row(page, 'Vollkornbrot')).toHaveCount(1);
+  await expect(field(page)).toHaveValue('Eier');
+  await page.reload();
+  await expect(row(page, 'Vollkornbrot')).toHaveCount(1);
+  await expect(change).toHaveCount(0);
 });

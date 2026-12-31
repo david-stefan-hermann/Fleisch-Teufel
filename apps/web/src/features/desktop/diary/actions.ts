@@ -7,7 +7,7 @@
  */
 import { groupDiaryEntries, rescaleItem, type DiaryRow, type FoodEntry, type ISODate } from '@ft/shared';
 import { changing } from '@/db/change';
-import type { Clipboard } from '@/db/clipboard';
+import { whileCopying, type Clipboard } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
 import type { DiaryDayMeal, MealChoice } from '@/db/diaryMeals';
 import { groupName } from '@/db/groupDraft';
@@ -77,7 +77,10 @@ export async function deleteRows(db: UserDb, list: Entries, day: Entries, name?:
  * Copies entries into the app's clipboard: one row as the phone's swipe does, several (or a whole meal, `name`) in the
  * form of a copied meal, `parts` with one part per row. Ingredients of a group that is not chosen as a whole become plain entries.
  */
-export async function copyRows(db: UserDb, list: Entries, day: Entries, name?: string): Promise<void> {
+export const copyRows = (db: UserDb, list: Entries, day: Entries, name?: string): Promise<void> =>
+  whileCopying(storeRows(db, list, day, name));
+
+async function storeRows(db: UserDb, list: Entries, day: Entries, name?: string): Promise<void> {
   const rows = chosenRows(list, day);
   const [row] = rows;
   if (!row) return;

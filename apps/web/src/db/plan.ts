@@ -329,7 +329,8 @@ export async function movePlanned(
         const { updatedAt: _u, deleted: _d, ...fields } = p;
         if (copy) await saveRecord(db, 'planEntries', { ...fields, ...place, id, position, loggedAt: null });
         else if (!samePlace(p, place, standard) || position !== p.position)
-          await patchRecord(db, 'planEntries', id, { ...place, position, loggedAt: null });
+          // `loggedAt` stays: an entry whose diary entries were deleted is logged again when they come back.
+          await patchRecord(db, 'planEntries', id, { ...place, position });
         done!.push(id);
       }
       // No room between two neighbours: the others were numbered again, too.

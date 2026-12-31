@@ -24,6 +24,7 @@ function focusBack(place: Element | null) {
  */
 export function InlineName({
   name,
+  draft,
   label = 'Name',
   placeholder,
   maxLength = 120,
@@ -34,6 +35,8 @@ export function InlineName({
   fieldClassName,
 }: {
   name: string;
+  /** What the field begins with instead of the name: a change that was begun before. */
+  draft?: string;
   /** For screen readers: “Name der Mahlzeit”. */
   label?: string;
   placeholder?: string;
@@ -52,7 +55,8 @@ export function InlineName({
   const over = useRef(false);
   /** What was typed so far; null before the first letter. */
   const typed = useRef<string | null>(null);
-  const [empty, setEmpty] = useState(!name.trim());
+  const initial = draft ?? name;
+  const [empty, setEmpty] = useState(!initial.trim());
   const take = (text: string) => {
     const next = text.replace(/\s+/g, ' ').trim();
     if (next && next !== name) onSave(next);
@@ -107,12 +111,12 @@ export function InlineName({
         data-inline-name=""
         aria-label={label}
         placeholder={placeholder}
-        defaultValue={name}
+        defaultValue={initial}
         maxLength={maxLength}
         autoFocus
         autoComplete="off"
         enterKeyHint="done"
-        onFocus={(e) => e.currentTarget.setSelectionRange(name.length, name.length)}
+        onFocus={(e) => e.currentTarget.setSelectionRange(initial.length, initial.length)}
         onInput={(e) => {
           typed.current = e.currentTarget.value;
           setEmpty(!typed.current.trim());

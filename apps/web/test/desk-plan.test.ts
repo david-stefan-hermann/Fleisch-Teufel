@@ -14,6 +14,7 @@ import {
   entriesOf,
   gramsOf,
   placeOfCell,
+  portionText,
   usualMeals,
 } from '@/features/desktop/plan/week';
 
@@ -75,6 +76,29 @@ describe('the grid', () => {
       'Brunch',
     ]);
   });
+  it('shows a card once where two standard meals have one name', () => {
+    const names = ['Frühstück', 'Snacks', 'Abendessen', 'Snacks'];
+    const week = weekOf(
+      [
+        planned('a', TODAY, { mealName: 'Snacks' }, { slot: 1 }),
+        planned('b', TODAY, { mealName: 'Snacks' }, { slot: 3 }),
+        planned('c', TODAY, { mealName: 'Snacks' }, { slot: 3, mealName: 'snacks' }),
+      ],
+      [meal(MONDAY, 3, 'Snacks', [entry('e')])],
+    );
+    const { rows } = buildWeek(week, { standard: names, own: [], today: TODAY, nameOf: () => 'Meal' });
+    const ids = rows.map((r) => r.cells.flatMap((c) => c.open.map((p) => p.entry.id)));
+    expect(ids).toEqual([[], ['a', 'c'], [], ['b']]);
+    expect(rows.flatMap((r) => r.cells.flatMap((c) => c.eaten))).toHaveLength(1);
+  });
+
+  it('writes a small share of a meal with two places', () => {
+    expect(portionText(0.125)).toBe('0,13 Portionen');
+    expect(portionText(0.0625)).toBe('0,06 Portionen');
+    expect(portionText(0.5)).toBe('0,5 Portionen');
+    expect(portionText(1.5)).toBe('1,5 Portionen');
+  });
+
   it('shows logged dishes only as what was eaten, and past ones as missed', () => {
     const week = weekOf(
       [

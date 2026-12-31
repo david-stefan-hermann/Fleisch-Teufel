@@ -23,6 +23,8 @@ export interface RowActions {
   chosen: string | null;
   /** The entry that stands as a field. */
   editing: string | null;
+  /** What that field begins with, when a change was waiting. */
+  draft?: string;
   /** The entry a line in the field is the same as. */
   twin: string | null;
   /** Photos are being chosen: `picked`, their ids. */
@@ -150,6 +152,7 @@ function EditRow({ entry, actions }: { entry: ShoppingEntry; actions: RowActions
         <InlineName
           label="Eintrag ändern"
           name={text}
+          draft={actions.draft}
           maxLength={2000}
           onSave={(next) => next !== base && actions.onSave(id, next)}
           onClose={() => actions.onEdit(null)}
