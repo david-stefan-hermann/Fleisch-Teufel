@@ -27,9 +27,14 @@ export function planMealOf(name: string, standard: readonly string[]): PlanMeal 
   return slot >= 0 ? { slot, mealName: null } : { slot: OWN_PLAN_SLOT, mealName: name.trim() };
 }
 
-/** Whether two places are the same row. An own name that a standard meal has now counts as that one. */
+/**
+ * Whether two places are the same row. An own name that a standard meal has now counts as that one; two standard meals
+ * stay two, also under one name.
+ */
 export const samePlanMeal = (a: PlanMeal, b: PlanMeal, standard: readonly string[]): boolean =>
-  sameMealName(planMealName(a, standard), planMealName(b, standard));
+  a.mealName === null && b.mealName === null
+    ? a.slot === b.slot
+    : sameMealName(planMealName(a, standard), planMealName(b, standard));
 
 /** Fixed ids of what a planned entry becomes in the diary: two devices that log it write the same records. */
 export const planLogId = (planId: string, n: number): string => `${planLogPrefix(planId)}${n}`;
@@ -61,7 +66,7 @@ export const sumPlanned = (list: readonly { nutrients: NutrientMap }[]): Nutrien
   sumNutrients(list.map((e) => e.nutrients));
 
 /**
- * How many portions of a saved meal these items are (rounded to hundredths); null when it is another dish: another food, or
+ * How many portions of a saved meal these items are (rounded to ten thousandths: a sixteenth of a big pot counts); null when it is another dish: another food, or
  * one of them more or less than the others.
  */
 export function portionsOfMeal(meal: Pick<Meal, 'items'>, items: readonly MealItem[]): number | null {
@@ -81,5 +86,5 @@ export function portionsOfMeal(meal: Pick<Meal, 'items'>, items: readonly MealIt
         ? Math.abs(m.quantity * factor - i.quantity) < 0.01
         : Math.abs(m.grams * factor - i.grams!) < 1),
   );
-  return same ? Math.max(0.01, Math.round(factor * 100) / 100) : null;
+  return same ? Math.max(0.0001, Math.round(factor * 10_000) / 10_000) : null;
 }

@@ -221,6 +221,10 @@ export function WeekGridAdd({
   return (
     <div
       data-grid-free=""
+      // A held key plans or pastes once: what it repeats would be a click without `detail`.
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+      }}
       className={cn(
         'flex min-h-9 flex-1 gap-1 transition-opacity',
         !placing &&

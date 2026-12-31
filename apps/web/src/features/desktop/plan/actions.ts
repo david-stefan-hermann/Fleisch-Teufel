@@ -11,7 +11,13 @@ import {
   type MealItem,
   type PlanMeal,
 } from '@ft/shared';
-import { ENRICH_TIMEOUT_MS, foodItem, type Clipboard } from '@/db/clipboard';
+import {
+  ENRICH_TIMEOUT_MS,
+  foodItem,
+  planClipboard,
+  readClipboardSettled,
+  whileCopying,
+} from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
 import { atFactor, saveMealFromItems } from '@/db/entries';
 import {
@@ -132,11 +138,12 @@ export async function planNote(basis: PlanBasis, text: string, place: PlanPlace)
 /** Pastes what was copied, here or anywhere in the app; `meal` null: each in its meal, a food in its usual one. */
 export async function pastePlan(
   basis: PlanBasis,
-  clip: Clipboard,
   date: ISODate,
   meal: PlanMeal | null,
   usual: (dish: PlanDish) => PlanMeal,
 ) {
+  const clip = planClipboard(await readClipboardSettled(basis.db));
+  if (!clip) return;
   const copy = await planCopyOf(basis.db, clip, usual);
   const list = placeCopy(copy, date, meal, basis.standard);
   await tellPlanned(basis, await addPlanned(basis.db, list, basis), named(clip.name), 'eingefügt');
@@ -181,22 +188,35 @@ export async function copyTo(basis: PlanBasis, chosen: Chosen, grabbed: Chosen, 
 }
 
 export async function copyChosen({ db }: PlanBasis, chosen: Chosen, name: string): Promise<boolean> {
-  const copy = await copyOfChosen(db, chosen);
-  if (!copy || !(await copyPlanToClipboard(db, name, { dishes: copy.dishes, week: false }))) return false;
-  notifyCopied(name);
-  return true;
+  const stored = await whileCopying(
+    (async () => {
+      const copy = await copyOfChosen(db, chosen);
+      return !!copy && !!(await copyPlanToClipboard(db, name, { dishes: copy.dishes, week: false }));
+    })(),
+  );
+  if (stored) notifyCopied(name);
+  return stored;
 }
 
 export async function copyFound({ db }: PlanBasis, found: FoundDish, meal: PlanMeal) {
-  const dish = await fullDish(db, found);
-  await copyPlanToClipboard(db, found.name, { dishes: [{ ...dish, ...meal, offset: 0 }], week: false });
+  await whileCopying(
+    (async () => {
+      const dish = await fullDish(db, found);
+      await copyPlanToClipboard(db, found.name, { dishes: [{ ...dish, ...meal, offset: 0 }], week: false });
+    })(),
+  );
   notifyCopied(found.name);
 }
 
 export async function copyDays({ db, today }: PlanBasis, from: ISODate, days: 1 | 7) {
-  const dishes = await copyOfDays(db, { from, days }, { today });
   const name = days === 1 ? fmtDayLong(from) : weekName(from);
-  if (await copyPlanToClipboard(db, name, { dishes, week: days === 7 })) notifyCopied(name);
+  const stored = await whileCopying(
+    (async () => {
+      const dishes = await copyOfDays(db, { from, days }, { today });
+      return copyPlanToClipboard(db, name, { dishes, week: days === 7 });
+    })(),
+  );
+  if (stored) notifyCopied(name);
 }
 const weekName = (monday: ISODate) => `Woche ab ${fmtDayDot(monday)}`;
 

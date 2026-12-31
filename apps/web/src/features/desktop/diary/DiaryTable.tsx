@@ -437,6 +437,10 @@ function PasteNew({
       aria-label={icon ? label : undefined}
       title={icon ? label : undefined}
       onClick={() => void run(() => pasteNew(db, clip, date, next))}
+      // A held key pastes once.
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+      }}
     >
       <IconPaste aria-hidden />
       {!icon && <span className="max-w-64 truncate">„{clip.name}“ einfügen</span>}

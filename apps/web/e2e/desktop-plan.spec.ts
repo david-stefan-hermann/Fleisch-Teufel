@@ -277,3 +277,39 @@ test('weeks are paged with the keys as one step of the history', async ({ page }
   await page.goBack();
   await expect(page).toHaveURL(start);
 });
+
+test('Enter held down opens a menu and fills a cell once', async ({ page }) => {
+  const { week } = await nextWeek(page);
+  const porridge = card(cell(page, week[1], 0), 'Haferbrei');
+  const hold = async () => {
+    await page.keyboard.down('Enter');
+    for (let n = 0; n < 6; n++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+  };
+  await porridge.focus();
+  await hold();
+  await expect(page.getByRole('menuitem', { name: 'Auch am nächsten Tag' })).toBeVisible();
+  await expect(porridge).not.toContainText('Portionen');
+  await page.keyboard.press('Escape');
+  await porridge.focus();
+  await page.keyboard.press('Control+c');
+  await expect(toast(page, '„Haferbrei“ kopiert')).toBeVisible();
+  const free = cell(page, week[1], 3);
+  const before = await free.locator('[data-pick]').count();
+  await free.getByRole('button', { name: /^Einfügen:/ }).focus();
+  await hold();
+  await expect(free.locator('[data-pick]')).toHaveCount(before + 1);
+});
+
+test('a paste right after the copy takes what was just copied', async ({ page }) => {
+  const { week } = await nextWeek(page);
+  await card(cell(page, week[1], 0), 'Haferbrei').focus();
+  await page.keyboard.press('Control+c');
+  await expect(toast(page, '„Haferbrei“ kopiert')).toBeVisible();
+  const chili = card(cell(page, week[1], LUNCH), 'Chili con Carne');
+  await chili.focus();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect(chili).toHaveCount(2);
+  await expect(card(cell(page, week[1], LUNCH), 'Haferbrei')).toHaveCount(0);
+});

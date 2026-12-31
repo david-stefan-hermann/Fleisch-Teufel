@@ -16,6 +16,7 @@ import type { EntryComposerHandle } from '@/components/EntryComposer';
 import {
   editShoppingEntry,
   finishShoppingChange,
+  readShoppingList,
   renameShoppingGroup,
   renameShoppingList,
   sendShoppingDraft,
@@ -121,6 +122,9 @@ function isThere({ kind, id }: ComposerChange<ShoppingChange>, view: ShoppingLis
   return true;
 }
 
+/** The texts that say something, one below the other. */
+const joined = (...texts: string[]) => texts.filter((t) => t.trim()).join('\n');
+
 /** The second tap of a double tap is no answer to what the first one showed. */
 const HINT_MS = 500;
 
@@ -147,7 +151,15 @@ export function useEntryField({
   into?: string | null;
 }) {
   const db = useDb();
-  const [draft, setDraft] = useState(start.text);
+  const [draft, setDraftState] = useState(start.text);
+  /** `draft` without waiting for the render: a second Enter may come before it. */
+  const typed = useRef(start.text);
+  const setDraft = useCallback((text: string) => {
+    typed.current = text;
+    setDraftState(text);
+  }, []);
+  /** Texts sent while an earlier one was still being written, in their order. */
+  const queue = useRef<string[]>([]);
   /** The entry or group added last: the page brings it into sight. */
   const [added, setAdded] = useState<string | null>(null);
   const changing = useShoppingChange(composer, listId, { start: start.change });
@@ -174,31 +186,78 @@ export function useEntryField({
 
   const sending = useRef(false);
   async function send() {
-    // A second tap while the first is still writing sends nothing twice.
-    if (sending.current || performance.now() - shownAt.current < HINT_MS) return;
-    const text = draft;
-    const { now, rest, keys, twin: same, first } = holdBackTwins(view, text, warned.current);
-    warned.current = new Set(keys);
-    setTwin(same);
-    if (same) {
-      shownAt.current = performance.now();
-      if (!now) return void bring([same]);
+    if (performance.now() - shownAt.current < HINT_MS) return;
+    const text = typed.current;
+    if (sending.current) {
+      // Enter again while the first still writes: this text waits its turn, the field is free for the next one. A
+      // second tap finds it empty and sends nothing twice.
+      if (text.trim()) {
+        queue.current.push(text);
+        setDraft('');
+      }
+      return;
     }
     sending.current = true;
-    setDraft(rest);
-    const sent = await attempt(listId, () =>
-      sendShoppingDraft(db, listId, now, { text: rest, photos: first }, into),
-    ).finally(() => {
+    try {
+      let stored = await sendText(text, view, true);
+      while (stored && queue.current.length > 0) {
+        // The page may not have drawn the entries just written yet.
+        const fresh = (await readShoppingList(db, listId))?.view ?? view;
+        stored = await sendText(queue.current.shift()!, fresh, false);
+      }
+    } finally {
       sending.current = false;
-    });
-    // Not stored: the text comes back, unless something new is being typed.
-    if (!sent) return setDraft((typed) => (typed === rest ? text : typed));
+    }
+  }
+
+  /** `inField`: the text still stands in the field, else it waited in the queue. False: it could not be stored. */
+  async function sendText(text: string, shown: ShoppingListView, inField: boolean): Promise<boolean> {
+    const { now, rest, keys, twin: same, first } = holdBackTwins(shown, text, warned.current);
+    warned.current = new Set(inField ? keys : [...warned.current, ...keys]);
+    if (same || inField) setTwin(same);
+    /** What was typed since; a text in the field is all there is. */
+    const since = inField ? '' : typed.current;
+    if (same) {
+      shownAt.current = performance.now();
+      if (!now) {
+        if (!inField) {
+          setDraft(joined(text, since));
+          await attempt(listId, () =>
+            writeShoppingDraftText(db, listId, joined(text, ...queue.current, since)),
+          );
+        }
+        await bring([same]);
+        return true;
+      }
+    }
+    const left = joined(rest, since);
+    setDraft(left);
+    const sent = await attempt(listId, () =>
+      sendShoppingDraft(
+        db,
+        listId,
+        now,
+        { text: joined(rest, ...queue.current, since), photos: first },
+        into,
+      ),
+    );
+    // Not stored: the text comes back, unless something new is being typed; what waited is never dropped.
+    if (!sent) {
+      const waited = queue.current.splice(0);
+      if (typed.current === left) setDraft(joined(text, ...waited, since));
+      else if (waited.length > 0) setDraft(joined(text, ...waited, typed.current));
+      return false;
+    }
     if (sent.ids.length > 0) remember(db, listId, addedLabel(now, sent.ids.length), sent.undo);
     // The rest is still there to be answered, and so is the keyboard.
-    if (same) return void bring([same]);
+    if (same) {
+      await bring([same]);
+      return true;
+    }
     // Closed first: the newest entry is then brought into sight above the footer where it will stand.
     if (sent.ids.length > 0) composer.current?.sent();
     await bring(sent.ids);
+    return true;
   }
 
   return {
@@ -217,7 +276,7 @@ export function useEntryField({
       setAdded(null);
       const lines = new Set(splitEntries(text).map(shoppingTextKey));
       warned.current = new Set([...warned.current].filter((key) => lines.has(key)));
-      void attempt(listId, () => writeShoppingDraftText(db, listId, text));
+      void attempt(listId, () => writeShoppingDraftText(db, listId, joined(...queue.current, text)));
     },
     send,
   };

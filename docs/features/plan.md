@@ -21,7 +21,8 @@ One synced table, `planEntries` (`planEntrySchema`), one record per planned thin
 | `loggedAt`         | when it was put into the diary; null: not yet                                                             |
 
 - A standard meal is planned by its index, so renaming it in the settings renames it in the plan. An own meal is its name.
-  An own name that is a standard meal's now is that meal (`planMealOf`, `samePlanMeal`): never two rows of one name.
+  An own name that is a standard meal's now is that meal (`planMealOf`, `samePlanMeal`): no own row beside it. Two standard
+  meals named alike stay two rows by their index, and every card stands in one of them (own names and the diary: the first).
 - A saved meal is planned by reference: changed later, the plan shows it changed. A deleted one stays readable from its
   tombstone (`mealDeleted`), also after "Endgültig löschen". Foods count as they are now (`withCurrentFood`).
 - Nothing is planned before today: `addPlanned` leaves such dishes out and says how many (`skipped`), `movePlanned` refuses.
@@ -60,7 +61,7 @@ transaction and commits it too early.
   in one meal goes into the target's, from several each keeps its own; a week starts at the Monday of the target.
 - The clipboard of the app: `copyPlannedToClipboard(db, ids, name?)` (the diary pastes it as its own), `dishesOfClipboard(db, clip)`
   and `dishesOfEntries(db, entries)` for the way back. A saved meal in another amount stays that meal with its portions
-  (`portionsOfMeal`); one that was changed when it was logged comes as its ingredients.
+  (`portionsOfMeal`, to ten thousandths; below one the page shows two places); one that was changed when it was logged comes as its ingredients.
 
 ## Into the diary
 
@@ -75,7 +76,11 @@ transaction and commits it too early.
   (`planLogId`: `pe:<id>:<n>`), so a second click finds nothing to do and two devices that log the same dish offline
   write the same records.
 - **Whether it is logged** is `isPlanLogged`, never `loggedAt` alone: when every diary entry made from it was deleted, the
-  dish is planned again. A device that has none of them yet trusts `loggedAt`.
+  dish is planned again. A device that has none of them yet trusts `loggedAt`. Moving keeps `loggedAt`, so a dish moved
+  while its entries were deleted counts as logged again when they come back; only a copy starts without it.
+- Two devices that log the same dish offline write the same ids only as far as both had the same ingredients: where the
+  saved meal had already changed on one of them, the later version wins id by id and the surplus entries of the other one
+  stay (perhaps in a second meal of the same name). No field holds the number of ingredients.
 - What is logged is not moved and keeps its portions; a copy of it is planned again.
 
 ## Onto a shopping list
@@ -85,8 +90,9 @@ transaction and commits it too early.
   packages where all dishes use the same ("3 Riegel"), everything else by weight, rounded up. A quick entry without a name is left
   out. The department comes from the BLS code and the words of the name; null when nothing fits.
 - `readPlanShopping(db, listId, days, { today })` takes the open dishes of these days and adds what the list knows (`matchPlanLines`):
-  `listed`, the open entry for the same food whatever its amount (`sameShoppingFood`), and the group the food had there
-  last, which goes before the department. `groupPlanLines` puts the lines under their headings.
+  `listed`, the open entry that surely means the same food, whatever its amount (`sameShoppingFood`: further words may only
+  say how it is, "gekocht", "frisch"; in doubt it stays chosen), and the group the food had there last (the looser
+  `likeShoppingFood`), which goes before the department. `groupPlanLines` puts the lines under their headings.
 - `addPlannedShopping(db, listId, lines)` (`db/shopping.ts`) writes the chosen lines into their groups, making those that are missing, and
   returns `ids`, `undo` (for the history of the list, `remember`) and `change` (for a toast on another page, `notifyChanged`):
   offer one of the two. A ticked entry of the same text in that group is opened again.

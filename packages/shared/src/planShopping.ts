@@ -191,7 +191,7 @@ function weightText(grams: number, unit: 'g' | 'ml'): string {
 }
 
 /** Portions a thing is bought in, as `portionLabel` names them. */
-const BOUGHT_IN = /^(Stück|Riegel|Packung|Dose|Flasche|Beutel|Glas)\b(?! \(200 ml\))/;
+const BOUGHT_IN = /^(Stück|Riegel|Packung|Dose|Flasche|Beutel|Glas(?! \(\d[\d.,]* ?ml\)))\b/;
 const MANY: Record<string, string> = {
   Packung: 'Packungen',
   Dose: 'Dosen',
@@ -333,13 +333,33 @@ export const shoppingWords = (text: string): string[] =>
     .filter((w) => w && !UNIT_WORDS.has(w))
     .map(stem);
 
+/** Words that say how a food is, not which one it is. */
+const ADDITIONS = new Set(
+  shoppingWords(
+    'roh rohe gekocht gekochte poliert polierter frisch frische reif reife groß große klein kleine mittel mittelgroß tk tiefkühl tiefgekühlt gefroren regional',
+  ),
+);
+
 /**
- * Whether two entries are for the same food, whatever their amounts: the name of one is all in the other ("Reis" and
- * "500 g Reis, gekocht"), and with it the first word of `name`.
+ * Whether two entries may be for the same food, whatever their amounts: the name of one is all in the other ("Reis" and
+ * "500 g Reis, gekocht"), and with it the first word of `name`. Good enough for the group the food had.
  */
-export function sameShoppingFood(name: string, text: string): boolean {
+export function likeShoppingFood(name: string, text: string): boolean {
   const a = shoppingWords(name);
   const b = shoppingWords(text);
   if (a.length === 0 || !b.includes(a[0]!)) return false;
   return b.every((w) => a.includes(w)) || a.every((w) => b.includes(w));
+}
+
+/**
+ * Whether they surely are: the words only one of them has all say how, never which ("Butter" is not "Butter Kekse").
+ * In doubt they are not: the ingredient is then bought once more rather than missing.
+ */
+export function sameShoppingFood(name: string, text: string): boolean {
+  if (!likeShoppingFood(name, text)) return false;
+  const a = shoppingWords(name);
+  const b = shoppingWords(text);
+  return [...a.filter((w) => !b.includes(w)), ...b.filter((w) => !a.includes(w))].every((w) =>
+    ADDITIONS.has(w),
+  );
 }

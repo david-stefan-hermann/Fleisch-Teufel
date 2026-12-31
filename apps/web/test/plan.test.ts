@@ -61,7 +61,7 @@ import {
 } from '@/db/shopping';
 import { purgeRecords } from '@/db/trash';
 import { runUndo } from '@/db/undo';
-import { deleteRecord, patchRecord, saveRecord } from '@/db/write';
+import { deleteRecord, patchRecord, saveRecord, restoreRecord } from '@/db/write';
 
 const TODAY = '2026-12-30';
 const [TOMORROW, NEXT] = [addDays(TODAY, 1), addDays(TODAY, 2)];
@@ -456,6 +456,20 @@ describe('into the diary', () => {
     expect(await shown(d)).toEqual([`30 ${LUNCH}: Rührei`]);
     expect((await logPlanned(d, ids)).logged).toHaveLength(1);
     expect(await living(d)).toHaveLength(2);
+  });
+
+  it('moved while its entries are deleted, it counts as eaten again when they come back', async () => {
+    const d = open();
+    const m = await meal(d);
+    const { ids } = await addPlanned(d, [dish(m)], opts);
+    const { entryIds } = await logPlanned(d, ids);
+    for (const id of entryIds) await deleteRecord(d, 'foodEntries', id);
+    await movePlanned(d, ids, { grabbed: ids[0]!, to: place(NEXT) }, opts);
+    expect(await shown(d)).toEqual([`01 ${LUNCH}: Rührei`]);
+    for (const id of entryIds) await restoreRecord(d, 'foodEntries', id);
+    expect(await shown(d)).toEqual([`01 ${LUNCH}: ✓ Rührei`]);
+    expect((await logPlanned(d, ids)).logged).toEqual([]);
+    expect((await living(d)).map((e) => e.date)).toEqual([TODAY, TODAY]);
   });
 
   it('does not move or change what is in the diary', async () => {

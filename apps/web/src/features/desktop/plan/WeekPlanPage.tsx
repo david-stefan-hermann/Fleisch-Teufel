@@ -23,7 +23,7 @@ import { NameDialog } from '@/components/NameDialog';
 import { Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { Button } from '@/components/ui/button';
-import { planClipboard } from '@/db/clipboard';
+import { isCopying, planClipboard } from '@/db/clipboard';
 import { removeOwnMealName, addOwnMealName } from '@/db/diaryMeals';
 import { isPlanDish, isPlanOpen, planMealOfDay, type PlannedEntry, type PlanPlace } from '@/db/plan';
 import { DeskGate, useDesk } from '@/features/desktop/data/deskData';
@@ -231,7 +231,7 @@ function Week({ week, go, today }: { week: PlanWeek; go: (date: ISODate) => void
 
   const put = (dish: FoundDish, place: PlanPlace) => attempt(() => planFound(basis, dish, place));
   const paste = (date: ISODate, meal: PlanPlace | null) => {
-    if (clip) void attempt(() => pastePlan(basis, clip, date, meal, usual));
+    void attempt(() => pastePlan(basis, date, meal, usual));
   };
   const copy = (list: ReadonlySet<string>) =>
     void run(() => copyChosen(basis, chosenOf(list), nameOfAll(list)));
@@ -342,7 +342,7 @@ function Week({ week, go, today }: { week: PlanWeek; go: (date: ISODate) => void
       return list.size > 0;
     },
     paste: (at) => {
-      if (!clip) return false;
+      if (!clip && !isCopying()) return false;
       if (at?.cell) {
         const place = placeOfCell(at.cell);
         paste(place.date, place);
