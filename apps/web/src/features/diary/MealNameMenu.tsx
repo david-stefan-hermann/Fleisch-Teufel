@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { InlineTarget } from '@/components/tappable';
 import { useDb } from '@/app/session';
 import { MarqueeText } from '@/components/MarqueeText';
@@ -22,15 +22,19 @@ export function MealNameMenu({
   meal,
   place,
   detail,
+  desk,
 }: {
   meal: DiaryDayMeal;
   place: 'card' | 'page';
   detail?: ReactNode;
+  /** The desktop's table: `rename` writes with an undo toast, `onOwnName` turns the name into the field. */
+  desk?: { rename: (name: string) => Promise<void>; onOwnName: () => void };
 }) {
   const db = useDb();
   const { run, busy } = useSubmitting();
   const [open, setOpen] = useState(false);
   const own = useOwnMealName((name) => chooseMealName(db, meal, name));
+  const toField = useRef(false);
   const label = `${meal.name}, Name ändern`;
 
   const trigger =
@@ -53,12 +57,29 @@ export function MealNameMenu({
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         {place === 'card' ? trigger : <RecordTitle name={trigger} detail={detail} />}
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent
+          align="start"
+          onCloseAutoFocus={(e) => {
+            if (!toField.current) return;
+            // The menu is gone: now the name becomes the field, and the focus stays in it.
+            toField.current = false;
+            e.preventDefault();
+            desk?.onOwnName();
+          }}
+        >
           <MealNameItems
             checked={meal.name}
             disabled={busy}
-            onPick={(name) => void run(() => chooseMealName(db, meal, name))}
-            onOwnName={own.ask}
+            onPick={(name) =>
+              void run<unknown>(() => (desk ? desk.rename(name) : chooseMealName(db, meal, name)))
+            }
+            onOwnName={
+              desk
+                ? () => {
+                    toField.current = true;
+                  }
+                : own.ask
+            }
           />
         </DropdownMenuContent>
       </DropdownMenu>

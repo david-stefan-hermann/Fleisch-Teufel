@@ -15,8 +15,6 @@ import {
 import { Link, type LinkProps } from '@tanstack/react-router';
 import { IconBolus, IconCamera, IconFood, IconMealGroup, IconNight, IconPaste } from '@/components/icons';
 import type { ReactNode } from 'react';
-import { notify, notifyCopied } from '@/lib/notify';
-import { notifyLogged } from '@/lib/notifyLogged';
 import { DashedAddButton, diaryRowClass } from '@/components/tappable';
 import { GroupPart, GroupRow } from '@/components/GroupRow';
 import { useDb } from '@/app/session';
@@ -26,19 +24,12 @@ import { RowTitle } from '@/components/RowTitle';
 import { SavedPicture } from '@/components/SavedPicture';
 import { SwipeRow, type SwipePin } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
-import { copyMealToClipboard, copyToClipboard, pasteClipboard, type Clipboard } from '@/db/clipboard';
-import {
-  prepareMealTarget,
-  reorderMealEntries,
-  type DiaryDayMeal,
-  type MealChoice,
-  type MealRef,
-} from '@/db/diaryMeals';
+import type { Clipboard } from '@/db/clipboard';
+import { reorderMealEntries, type DiaryDayMeal, type MealChoice, type MealRef } from '@/db/diaryMeals';
 import { rowKey } from '@/db/rowOrder';
 import type { UserDb } from '@/db/dexie';
 import { entryPin, groupPin } from '@/db/pins';
 import type { MealSuggestions as MealSuggestionsData } from '@/db/suggestions';
-import { deleteRecord, restoreRecord } from '@/db/write';
 import { useMealInfo } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
@@ -48,6 +39,7 @@ import { fmt0, fmt2, fmtWeight, fmtIngredients, fmtTime, fmtWeekdayShort } from 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MacroSummary } from './MacroSummary';
+import { copyWithToast, pasteWithToast, removeEntriesWithUndo } from './mealActions';
 import { DiaryMealMenu } from './DiaryMealMenu';
 import { MealNameMenu } from './MealNameMenu';
 import { MealSuggestions } from './MealSuggestions';
@@ -157,6 +149,32 @@ export function MealCard({
 // 16 px like production; one line, so leading-4 keeps the 32 px target box of InlineTarget.
 const TIME_TEXT = 'tabular -m-2 p-2 text-base leading-4 font-medium text-muted-foreground';
 
+/** The signs beside a meal's time: the confirmed bolus and the night after its day (card and desktop table). */
+export function MealBadges({ meal, marked }: { meal: Pick<DayMeal, 'date' | 'night'>; marked: boolean }) {
+  return (
+    <>
+      {marked && (
+        <Badge role="img" aria-label="Essenszeit" variant="bolus">
+          <IconBolus aria-hidden />
+        </Badge>
+      )}
+      {meal.night && (
+        <Badge variant="muted">
+          <IconNight aria-hidden />
+          {fmtWeekdayShort(addDays(meal.date, 1))}
+        </Badge>
+      )}
+    </>
+  );
+}
+
+/** The name of the field that changes a meal's time. */
+export function mealTimeLabel(meal: Pick<DayMeal, 'name' | 'date' | 'eatenAt' | 'night'>): string {
+  const time = fmtTime(meal.eatenAt);
+  const label = meal.night ? `${time}, Nacht auf ${fmtWeekdayShort(addDays(meal.date, 1))}` : time;
+  return `${meal.name} um ${label}, Uhrzeit ändern`;
+}
+
 /**
  * The line above a meal card: its time (`time` replaces the plain text) and, for a meal eaten in the
  * night after its day, a moon with that weekday. `marked`: the time is the moment of a confirmed bolus
@@ -175,17 +193,7 @@ export function MealStamp({
     // h-6 plus mb-1: the time's 44 px area (10 px past the line) stays clear of the card's title below.
     <div className="mb-1 flex h-6 items-center gap-1.5 pl-4">
       {time ?? <span className={cn(TIME_TEXT, marked && 'text-bolus')}>{fmtTime(meal.eatenAt)}</span>}
-      {marked && (
-        <Badge role="img" aria-label="Essenszeit" variant="bolus">
-          <IconBolus aria-hidden />
-        </Badge>
-      )}
-      {meal.night && (
-        <Badge variant="muted">
-          <IconNight aria-hidden />
-          {fmtWeekdayShort(addDays(meal.date, 1))}
-        </Badge>
-      )}
+      <MealBadges meal={meal} marked={marked} />
     </div>
   );
 }
@@ -196,8 +204,6 @@ export function MealStamp({
  */
 function MealTimeLine({ meal, marked }: { meal: DiaryDayMeal; marked: boolean }) {
   if (meal.entries.length === 0) return <MealStamp meal={meal} marked={marked} />;
-  const time = fmtTime(meal.eatenAt);
-  const label = meal.night ? `${time}, Nacht auf ${fmtWeekdayShort(addDays(meal.date, 1))}` : time;
   return (
     <MealStamp
       meal={meal}
@@ -205,7 +211,7 @@ function MealTimeLine({ meal, marked }: { meal: DiaryDayMeal; marked: boolean })
       time={
         <MealTime
           meal={meal}
-          label={`${meal.name} um ${label}, Uhrzeit ändern`}
+          label={mealTimeLabel(meal)}
           className={cn(TIME_TEXT, 'hover:text-foreground', marked && 'text-bolus')}
         />
       }
@@ -345,56 +351,6 @@ function PasteButton({
     >
       <IconPaste className="size-5 text-primary" aria-hidden />
     </Button>
-  );
-}
-
-/** Copies a diary row (swipe right) and says so; replaces what was copied before. */
-async function copyWithToast(
-  db: UserDb,
-  kind: 'entry' | 'group',
-  name: string,
-  entries: readonly FoodEntry[],
-): Promise<void> {
-  await copyToClipboard(db, kind, name, entries);
-  copiedToast(name);
-}
-
-/** Copies a whole diary meal ("Kopieren" in its ⋯ menu) and says so. */
-export async function copyMealWithToast(
-  db: UserDb,
-  name: string,
-  entries: readonly FoodEntry[],
-): Promise<void> {
-  await copyMealToClipboard(db, name, entries);
-  copiedToast(name);
-}
-
-function copiedToast(name: string) {
-  // The paste item of the meal heads' menus shows where it goes.
-  notifyCopied(name);
-}
-
-/** Logs the clipboard into a diary meal, with an undo toast. */
-export async function pasteWithToast(
-  db: UserDb,
-  clip: Clipboard,
-  into: MealRef,
-  mealName: string,
-): Promise<void> {
-  const ids = await pasteClipboard(db, clip, await prepareMealTarget(db, into));
-  notifyLogged(db, 'foodEntries', ids, `„${clip.name}“ in ${mealName}`);
-}
-
-/** Soft-deletes diary entries with an undo toast. */
-export async function removeEntriesWithUndo(db: UserDb, list: FoodEntry[], message?: string): Promise<void> {
-  const ids = list.map((e) => e.id);
-  // One transaction: a group is gone as a whole or not at all.
-  await db.transaction('rw', [db.foodEntries, db.outbox], async () => {
-    for (const id of ids) await deleteRecord(db, 'foodEntries', id);
-  });
-  notify.undo(
-    message ?? (list.length === 1 ? `„${list[0]!.name}“ gelöscht` : `${list.length} Einträge gelöscht`),
-    () => void Promise.all(ids.map((id) => restoreRecord(db, 'foodEntries', id))),
   );
 }
 

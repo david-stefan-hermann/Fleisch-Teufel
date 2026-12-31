@@ -10,6 +10,7 @@ import {
 import { DEFAULT_SETTINGS } from '@/db/settings';
 import { useSettings } from '@/hooks/data';
 import { mealNameChoices } from '@/lib/meals';
+import { OWN_NAMES_FULL } from '@/lib/meals';
 import { notify } from '@/lib/notify';
 
 /**
@@ -89,7 +90,7 @@ export function useOwnMealName(onName: (name: string) => Promise<{ listed: boole
       maxLength={40}
       onConfirm={async (name) => {
         const { listed } = await onName(name);
-        if (!listed) notify('Die Auswahl ist voll. Der Name gilt nur für diese Mahlzeit');
+        if (!listed) notify(OWN_NAMES_FULL);
       }}
     />
   );

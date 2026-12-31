@@ -1,13 +1,12 @@
 import type { FoodEntry } from '@ft/shared';
-import { notify } from '@/lib/notify';
 import { useDb } from '@/app/session';
-import { HeadMenu } from '@/components/HeadMenu';
+import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
 import type { Clipboard } from '@/db/clipboard';
 import type { MealRef } from '@/db/diaryMeals';
-import { saveMealFromEntries } from '@/db/entries';
 import type { YesterdayMeal } from '@/db/suggestions';
 import { fmtDate } from '@/lib/format';
-import { copyMealWithToast, pasteWithToast, removeEntriesWithUndo, useStartLogging } from './MealCard';
+import { copyMealWithToast, pasteWithToast, removeEntriesWithUndo, saveMealWithToast } from './mealActions';
+import { useStartLogging } from './MealCard';
 import { copyYesterdayWithToast } from './MealSuggestions';
 
 /**
@@ -27,6 +26,7 @@ export function DiaryMealMenu({
   clipboard,
   size = 'card',
   onDeleted,
+  desk,
 }: {
   /** This meal (`dm: 'new'` for the card of a day without meals): adding, pasting and yesterday log into it. */
   target: MealRef;
@@ -40,6 +40,8 @@ export function DiaryMealMenu({
   size?: 'card' | 'page';
   /** After "Mahlzeit löschen", for a page that shows only this meal. */
   onDeleted?: () => void;
+  /** The desktop's table: food is logged beside it (no page is left, no camera), and it adds items of its own. */
+  desk?: { onLog: () => void; items: readonly (HeadMenuItem | false)[] };
 }) {
   const db = useDb();
   const startLogging = useStartLogging(target.date);
@@ -53,9 +55,11 @@ export function DiaryMealMenu({
         {
           kind: 'add',
           label: 'Essen eintragen',
-          link: { to: '/photo', search: target },
-          onSelect: startLogging,
+          ...(desk
+            ? { onSelect: desk.onLog }
+            : { link: { to: '/photo', search: target }, onSelect: startLogging }),
         },
+        ...(desk?.items ?? []),
         filled &&
           yesterday && {
             kind: 'yesterday',
@@ -77,10 +81,7 @@ export function DiaryMealMenu({
           save: {
             thing: 'Meal',
             defaultName: `${mealName} ${fmtDate(target.date)}`,
-            onSaveNew: async (name) => {
-              await saveMealFromEntries(db, name, entries);
-              notify.success(`„${name}“ gespeichert`);
-            },
+            onSaveNew: (name) => saveMealWithToast(db, name, entries),
           },
         },
         filled && {

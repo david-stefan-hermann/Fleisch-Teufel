@@ -69,7 +69,7 @@ import { goBackOr } from '@/lib/history';
 import { rememberIntoStart } from '@/lib/into';
 import { cn } from '@/lib/utils';
 import { GroupPhotos } from './GroupPhotos';
-import { removeEntriesWithUndo } from './MealCard';
+import { removeEntriesWithUndo } from './mealActions';
 import { moveRowWithUndo } from './moveRow';
 import { useGroupPhotos } from './useGroupPhotos';
 

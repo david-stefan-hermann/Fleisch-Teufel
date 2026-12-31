@@ -137,3 +137,6 @@ export function mealNameChoices(
   if (first && ![...standard, ...own].some((n) => sameMealName(n, first))) standard.unshift(first);
   return { standard, own };
 }
+
+/** Said when a meal got its own name but the list of own names takes no more (`chooseMealName`, `listed`). */
+export const OWN_NAMES_FULL = 'Die Auswahl ist voll. Der Name gilt nur für diese Mahlzeit';

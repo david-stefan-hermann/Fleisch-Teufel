@@ -256,10 +256,10 @@ html[data-desktop] {
   }
 
   /* Tables: a pseudo element of a `tr` would become a column of its own, so the frame is drawn by the cells. */
-  :is(tr[data-chosen], tr[data-marked]) > :is(td, th):not(.sticky) {
+  :is(tr[data-chosen], tr[data-marked], tr[data-insert], tbody[data-drop] > tr) > :is(td, th):not(.sticky) {
     position: relative;
   }
-  tr[data-chosen] > :is(td, th)::after {
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :is(td, th)::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -273,11 +273,76 @@ html[data-desktop] {
   table tbody > tr[data-chosen] > :is(td, th)::after {
     border-block-width: 2px;
   }
-  tr[data-chosen] > :first-child::after {
+  tbody[data-drop] > tr:first-child > :is(td, th)::after {
+    border-top-width: 2px;
+  }
+  tbody[data-drop] > tr:last-child > :is(td, th)::after {
+    border-bottom-width: 2px;
+  }
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :first-child::after {
     border-left-width: 2px;
   }
-  tr[data-chosen] > :last-child::after {
+  :is(tr[data-chosen], tbody[data-drop] > tr) > :last-child::after {
     border-right-width: 2px;
+  }
+
+  /*
+   * Dragging (`components/desktop/drag.ts`): the source stays in place, pale; the target is tinted and framed; a bar shows
+   * the place.
+   */
+  &[data-dragging] * {
+    cursor: grabbing !important;
+  }
+  [data-drag-source] {
+    opacity: 0.45;
+    outline: 2px dashed var(--muted-foreground);
+    outline-offset: -2px;
+  }
+  [data-drop] {
+    position: relative;
+  }
+  [data-drop],
+  [data-drop] :is(tr, th, td, .shadow-card, [data-slot='swipe-content']) {
+    background: color-mix(in oklab, var(--primary) 12%, var(--card)) !important;
+  }
+  [data-drop]:not(tbody)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 2px solid var(--primary);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  [data-insert]:not(tr) {
+    position: relative;
+  }
+  [data-insert]:not(tr)::before,
+  tr[data-insert] > :is(td, th)::before {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  tr[data-insert] > :is(td, th)::before {
+    right: 0;
+    left: 0;
+  }
+  [data-insert='before']:not(tr)::before,
+  tr[data-insert='before'] > :is(td, th)::before {
+    top: -2px;
+    bottom: auto;
+  }
+  [data-insert='end']:not(tr)::before,
+  tr[data-insert='end'] > :is(td, th)::before {
+    top: auto;
+    bottom: 2px;
   }
 
   /*

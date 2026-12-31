@@ -1,3 +1,4 @@
+import type { ISODate } from '@ft/shared';
 import { Link } from '@tanstack/react-router';
 import { Spinner } from '@/components/Spinner';
 import { notify } from '@/lib/notify';
@@ -24,7 +25,14 @@ import { useRowDrag } from '@/components/Sortable';
  * Swipe left discards the photo (with undo), a failed analysis has "Wiederholen". The row itself is
  * a stretched link to the food page (like the group rows: a button cannot sit inside a link).
  */
-export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
+export function PendingAnalysisRow({
+  item,
+  onOpen,
+}: {
+  item: AiQueueItem;
+  /** The desktop's table opens the food page beside itself instead of leaving the page. */
+  onOpen?: (search: { date: ISODate; meal: number; dm?: string }) => void;
+}) {
   const db = useDb();
   const photos = useAiImages(item);
   const first = photos?.[0];
@@ -35,6 +43,7 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
   const name = item.text.trim() || 'Foto-Analyse';
   // The meal the diary shows the row in (`readDay`), so the link opens that one.
   const shownIn = waitingMealOf(item);
+  const search = { date: item.date, meal: shownIn.meal, dm: shownIn.diaryMealId ?? undefined };
   const state =
     item.status === 'analyzing'
       ? 'Wird analysiert…'
@@ -77,8 +86,12 @@ export function PendingAnalysisRow({ item }: { item: AiQueueItem }) {
             wrap={(title) => (
               <Link
                 to="/photo"
-                search={{ date: item.date, meal: shownIn.meal, dm: shownIn.diaryMealId ?? undefined }}
-                onClick={() => rememberStart(item.date)}
+                search={search}
+                onClick={(e) => {
+                  if (!onOpen) return rememberStart(item.date);
+                  e.preventDefault();
+                  onOpen(search);
+                }}
                 draggable={false}
                 className="block min-w-0 after:absolute after:inset-0 focus-visible:outline-none"
               >
