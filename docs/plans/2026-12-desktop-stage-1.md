@@ -4,7 +4,7 @@ Approved by the owner on 2026-12-31 (mockup version 8). The mockup's source is t
 this file says how it becomes part of the app. Later stages: diary, week plan, nutrients, goals, training, glucose,
 photos, meals, foods, shopping lists, settings.
 
-`MOCK` below is `/home/dev/entwuerfe/desktop-variante/app/apps/web/desktop-mockup` (read only, on the development machine).
+`MOCK` below is the source folder of the mockup, which lies outside this repository.
 
 ## Rules
 
