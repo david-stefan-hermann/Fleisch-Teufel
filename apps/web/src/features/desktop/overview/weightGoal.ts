@@ -1,6 +1,7 @@
 import { addDays, round, type ISODate } from '@ft/shared';
 import { fmtDayDot, fmtFixed, NO_VALUE } from '@/lib/format';
 import type { DeskData } from '../data/deskData';
+import { weightChange } from '../shared/weighIns';
 
 /** How far ahead the month of the goal is looked for. */
 const AHEAD = 400;
@@ -33,12 +34,11 @@ export function weightState(desk: DeskData) {
   };
 }
 
-/** The change of the trend from `a` to `b`, from the first weigh-in on; NO_VALUE before it. */
+/** The change of the weight from `a` to `b` (`weightChange`); NO_VALUE where the phone shows none. */
 export function trendChange(desk: DeskData, a: ISODate, b: ISODate): string {
-  const end = desk.trendOn(b);
-  const start = desk.trendOn(a) ?? desk.trend[0]?.kg;
-  if (end === null || start === undefined) return NO_VALUE;
-  const kg = round(end - start, 1);
+  const change = weightChange(desk, a, b);
+  if (change === null) return NO_VALUE;
+  const kg = round(change.kg, 1);
   return `${kg > 0 ? '+' : ''}${fmtFixed(kg || 0, 1)}`;
 }
 

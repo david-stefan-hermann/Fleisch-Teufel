@@ -115,6 +115,8 @@ describe('the analysis page', () => {
   it('says so while a single running day has no whole day to compare', async () => {
     await open(1);
     expect(card('Was hat sich geändert?').getByText(/der Tag läuft noch/)).toBeTruthy();
+    // Nor days before it: the head names no period of no days.
+    expect(card('Was hat sich geändert?').queryByText(/gegenüber/)).toBeNull();
     noNumberFails();
   });
 

@@ -29,7 +29,8 @@ export function Changed({ onShow }: { onShow: (key: string) => void }) {
       title="Was hat sich geändert?"
       // With "Vergleichen" the head of the page says it.
       subtitle={
-        against
+        // Nor with nothing before: an account of one day.
+        against || length(before) < 1
           ? undefined
           : `${now.from === from ? '' : `letzte ${fmt0(length(now))} Tage `}${versusPrev(length(before))}`
       }

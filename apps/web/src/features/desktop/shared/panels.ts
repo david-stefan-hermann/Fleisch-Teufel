@@ -40,6 +40,7 @@ import {
   withUnit,
   type Measure,
 } from './measures';
+import { weightChange } from './weighIns';
 
 export interface Course {
   from: ISODate;
@@ -91,10 +92,12 @@ export function noteOf(desk: DeskData, m: Measure, c: Course): string {
     const list = desk.rowsIn(c.from, c.to).flatMap((r) => m.of(desk, r) ?? []);
     if (!list.length) return '';
     if (one) return withUnit(m, list[0]!);
-    const old =
-      c.compare && c.prev ? desk.rowsIn(c.prev.from, c.prev.to).flatMap((r) => m.of(desk, r) ?? []) : [];
-    const was = old.length ? `, ${BEFORE} ${signedUnit(m, old.at(-1)! - old[0]!)}` : '';
-    return `${signedUnit(m, list.at(-1)! - list[0]!)} im Zeitraum${was}`;
+    // The only level is the weight: its change is the one of every "Veränderung".
+    const change = weightChange(desk, c.from, c.to);
+    if (!change) return '';
+    const old = c.compare && c.prev ? weightChange(desk, c.prev.from, c.prev.to) : null;
+    const was = old ? `, ${BEFORE} ${signedUnit(m, old.kg)}` : '';
+    return `${signedUnit(m, change.kg)} im Zeitraum${was}`;
   }
   const mean = meanOf(valuesIn(desk, m, c.from, c.to, true));
   if (mean === null) return '';

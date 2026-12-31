@@ -5,6 +5,9 @@ import { useChartWidth } from '@/hooks/useChartWidth';
 import { fmtDayLong, fmtMonthShort, NO_VALUE } from '@/lib/format';
 import { ChartTooltip, type TooltipRow } from './ChartTooltip';
 
+/** Room a month name needs at the top. */
+const MONTH_WIDTH = 24;
+
 /**
  * Calendar heatmap: weeks as columns, Monday on top, one field per day. One colour from light to strong
  * (amount, no verdict); a day without values is an empty frame, never the lightest level. Below optionally
@@ -128,11 +131,21 @@ export function CalendarHeatmap({
         )}
         {Array.from({ length: weeks }, (_, w) => {
           const monday = addDays(start, w * 7);
-          const first = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(monday, i)).find((d) => d.endsWith('-01'));
+          const first = [0, 1, 2, 3, 4, 5, 6]
+            .map((i) => addDays(monday, i))
+            .find((d) => d.endsWith('-01') && d <= to);
+          // A name too close to the right edge ends there instead of running out of the drawing.
+          const atEnd = LEFT + w * cell + MONTH_WIDTH > width;
           return (
             <g key={monday}>
               {(first || (w === 0 && Number(from.slice(8)) < 20)) && (
-                <text x={LEFT + w * cell} y={11} className="text-micro" fill="var(--muted-foreground)">
+                <text
+                  x={atEnd ? width : LEFT + w * cell}
+                  y={11}
+                  textAnchor={atEnd ? 'end' : undefined}
+                  className="text-micro"
+                  fill="var(--muted-foreground)"
+                >
                   {fmtMonthShort(first ?? from)}
                 </text>
               )}

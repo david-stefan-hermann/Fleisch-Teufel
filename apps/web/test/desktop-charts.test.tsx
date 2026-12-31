@@ -6,6 +6,7 @@ import { RankBars } from '@/components/desktop/RankBars';
 import { barPath, barWidth, niceTicks } from '@/components/desktop/scale';
 import { Sparkline } from '@/components/desktop/Sparkline';
 import { TimeChart, type TimePanel } from '@/components/desktop/TimeChart';
+import { fmtMonthShort } from '@/lib/format';
 
 /** The desktop charts: ticks, bar geometry, comparisons and missing values. */
 
@@ -150,4 +151,20 @@ it('marks today in the heatmap and names each day with its value', () => {
   const none = screen.getByRole('button', { name: /3\. März.*keine Werte/ });
   fireEvent.keyDown(none, { key: 'Enter' });
   expect(onSelect).toHaveBeenCalledWith('2026-03-03');
+});
+
+it('names no month that begins after the shown days, and keeps a month of the last week inside', () => {
+  const months = (to: string) => {
+    const { container } = render(
+      <CalendarHeatmap label="Jahr" from="2026-01-05" to={to} color="red" format={kcal} value={() => 1} />,
+    );
+    const texts = [...container.querySelectorAll('text')].filter((t) => t.getAttribute('y') === '11');
+    cleanup();
+    return texts;
+  };
+  expect(months('2026-12-30').map((t) => t.textContent)).not.toContain('Jan.');
+  expect(months('2026-12-30').at(-1)!.textContent).toBe(fmtMonthShort('2026-12-01'));
+  const last = months('2027-01-02').at(-1)!;
+  expect(last.textContent).toBe(fmtMonthShort('2027-01-01'));
+  expect(last.getAttribute('text-anchor')).toBe('end');
 });
