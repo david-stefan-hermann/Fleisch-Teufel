@@ -21,11 +21,20 @@ describe('the change of the weight on a computer', () => {
   const from = addDays(START, 1);
   const to = addDays(START, 90);
 
-  it('is the one of the reports on the phone, without the water of a creatine phase', () => {
-    const phone = weightTrend(weights, from, to, [PHASE])!;
-    expect(phone).not.toBe(weightTrend(weights, from, to));
-    expect(weightChange(desk([PHASE]), from, to)?.kg).toBe(phone);
-    expect(periodChange(desk([PHASE]), from, to).value).toBe(phone.toFixed(1).replace('.', ','));
+  it('leaves out the water of a creatine phase, as the phone', () => {
+    const kg = weightTrend(weights, addDays(from, -1), to, [PHASE])!;
+    expect(kg).not.toBe(weightTrend(weights, addDays(from, -1), to));
+    expect(weightChange(desk([PHASE]), from, to)?.kg).toBe(kg);
+    expect(periodChange(desk([PHASE]), from, to).value).toBe(kg.toFixed(1).replace('.', ','));
+  });
+
+  it('counts seven steps for seven days, so the weeks add up to the period', () => {
+    const change = (a: number, b: number) => weightChange(desk([]), addDays(START, a), addDays(START, b))!.kg;
+    // The trend of an even loss falls 50 g a day (its points are rounded): seven steps, not six.
+    expect(Math.abs(change(84, 90) + 0.35)).toBeLessThan(0.02);
+    expect(Math.abs(change(77, 83) + change(84, 90) - change(77, 90))).toBeLessThan(0.02);
+    // A single day shows the seven days up to it.
+    expect(periodChange(desk([]), to, to).value).toBe(periodChange(desk([]), addDays(to, -6), to).value);
   });
 
   it('says nothing with too few weigh-ins', () => {

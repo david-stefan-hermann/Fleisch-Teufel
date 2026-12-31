@@ -47,6 +47,6 @@ export function periodChange(desk: DeskData, from: ISODate, to: ISODate): { labe
   if (from !== to) return { label: 'Im Zeitraum', value: trendChange(desk, from, to) };
   return {
     label: to === desk.today ? 'Letzte 7 Tage' : `7 Tage bis ${fmtDayDot(to)}`,
-    value: trendChange(desk, addDays(to, -7), to),
+    value: trendChange(desk, addDays(to, -6), to),
   };
 }

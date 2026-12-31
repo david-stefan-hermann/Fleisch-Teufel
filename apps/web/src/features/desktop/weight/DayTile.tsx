@@ -46,7 +46,7 @@ export function DayTile({
   const ago = photo ? diffDays(photo.date, day) : 0;
   const weighed = desk.weights.find((w) => w.date === day)?.kg;
   const trend = desk.trendOn(day);
-  const since = day === from && trend !== null ? 0 : (weightChange(desk, from, day)?.kg ?? null);
+  const since = weightChange(desk, from, day)?.kg ?? null;
   const row = desk.rowByDate.get(day);
   const kcal = row && desk.nutrientOf(row, N.kcal);
   const kg = (v: number | null | undefined) => (v == null ? NO_VALUE : `${fmt2(v)}\u00a0kg`);

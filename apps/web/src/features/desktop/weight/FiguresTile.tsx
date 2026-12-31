@@ -14,9 +14,9 @@ export function FiguresTile({ from, to, end }: { from: ISODate; to: ISODate; end
   const now = desk.trendOn(to);
   const moved = weightChange(desk, from, to);
   const change = moved?.kg ?? null;
-  // A week of seven days has six between its ends: still a week.
-  const span = diffDays(from, to);
-  const weekly = moved === null || span < 6 ? null : (moved.weeklyKg ?? (moved.kg / span) * 7);
+  const days = diffDays(from, to) + 1;
+  // Null in `weeklyKg`: the last weigh-in lies before the last day.
+  const weekly = moved === null || days < 7 ? null : (moved.weeklyKg ?? (moved.kg / days) * 7);
   const last = desk.weights.findLast((w) => w.date <= to);
   const kg = (v: number | null, f: (n: number) => string) => ({
     value: v === null ? NO_VALUE : f(v),
