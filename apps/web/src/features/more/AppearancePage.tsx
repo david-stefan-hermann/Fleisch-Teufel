@@ -143,7 +143,7 @@ function ExampleDays({ mode, today }: { mode: WeekStripPref; today: ISODate }) {
   );
 }
 
-/** Mehr → Aussehen: app theme, diary macros and logo variant of this device. */
+/** Mehr → Aussehen: app theme, diary macros and logo variant, the same on every device of the account. */
 export function AppearancePage() {
   const a = useAppearance();
   const today = useToday();

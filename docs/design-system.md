@@ -344,7 +344,7 @@ the area file named above each group.
 - Tap targets at least 44 px, type in input fields never below 16 px.
 - **Nothing is marked**: one rule on `body` in `index.css` turns text selection and the long press menu of iOS off,
   so a tap on a button or a row never marks text. On: `input`, `textarea`, `contenteditable`, and a value that is
-  copied into another app, which takes `select-all` (`CopyField`, `InlineCode`, the app address of `AppBanners`); a
+  copied into another app, which takes `select-all` (`CopyField`, `InlineCode`); a
   page needs no `select-none` of its own and writes no other rule (`test/no-select.test.ts`, `e2e/no-select.spec.ts`).
 - **No scrollbars**: no scrolling box draws a bar (the page, dialogs, menus, select lists, the sideways rows); one
   rule in the base layer of `index.css` (`*` with `scrollbar-width: none`; never `::-webkit-scrollbar`, which gives

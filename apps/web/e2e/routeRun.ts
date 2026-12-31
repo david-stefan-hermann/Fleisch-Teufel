@@ -36,7 +36,6 @@ async function newAccount(browser: Browser, workerInfo: WorkerInfo): Promise<Rou
   });
   await context.addInitScript(() => {
     localStorage.setItem('ft.installHintDismissed', '1');
-    if (!localStorage.getItem('ft.theme')) localStorage.setItem('ft.theme', 'light');
   });
   const page = await context.newPage();
   // A control or page that does not come shows as its own error after 20 s, never as a test that
@@ -99,7 +98,8 @@ export async function inViewport(
 
 /** Opens `url` in `theme` and waits until the page has settled (data, lazy parts, animations). */
 export async function visit(page: Page, url: string, theme: Theme) {
-  await page.evaluate((t) => localStorage.setItem('ft.theme', t), theme);
+  // The account keeps "Wie das System": its choice would come back from the settings.
+  await page.emulateMedia({ colorScheme: theme });
   await page.goto(url);
   await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
   await settle(page);

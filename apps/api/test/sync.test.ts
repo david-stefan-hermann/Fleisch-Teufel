@@ -96,6 +96,7 @@ describe('sync', () => {
       dayStartHour: 3,
       waterPhases: [{ kind: 'creatine_load', start: '2026-12-05', days: 7, bufferDays: 3, offsetKg: 1.5 }],
       poses: ['Vorne', 'Rücken', 'Arme seitlich'],
+      look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
     };
     const goal = {
       id: dayId.goal('2026-10-01'),
@@ -536,6 +537,9 @@ describe('sync', () => {
       dayStartHour: null,
       waterPhases: null,
       poses: null,
+      // What the account chose stays, as a version 1 ms newer (`absorbLook`).
+      look: { 'app.theme': { v: 'dark', at: 5 }, 'desk.overview.hidden': { v: ['stats'], at: 6 } },
+      updatedAt: oldSettings.updatedAt + 1,
     });
   });
 
@@ -563,6 +567,43 @@ describe('sync', () => {
     ).toEqual([]);
     const { changes } = await pullAll(c);
     expect(changes.find((x) => x.table === 'settings')?.data.poses).toEqual([]);
+  });
+
+  it('no look makes a push of the settings fail', async () => {
+    const c = await registeredClient(ctx, 'look-bad@example.com');
+    const base = {
+      id: 'profile',
+      deleted: false,
+      sex: null,
+      birthDate: null,
+      heightCm: null,
+      activityLevel: 'light',
+      targetWeightKg: null,
+      weeklyRateKg: 0,
+      mealNames: ['a', 'b', 'c', 'd'],
+      addExerciseCalories: true,
+      onboardedAt: null,
+    };
+    let updatedAt = 10;
+    const kept = { 'app.future': { v: 1, at: 2 } };
+    for (const look of [
+      kept,
+      'broken',
+      { x: { v: 'a\0b\ud83c', at: 1 } },
+      { y: { v: 'x'.repeat(50_000), at: 1 } },
+      { z: 1 },
+    ]) {
+      const r = await c.post('/api/sync/push', {
+        records: [{ table: 'settings', data: { ...base, updatedAt: (updatedAt += 10), look } }],
+      });
+      expect(r.status).toBe(200);
+      expect(r.json).toMatchObject({ applied: 1, rejected: [] });
+    }
+    const { changes } = await pullAll(c);
+    expect(changes.find((x) => x.table === 'settings')?.data.look).toEqual({
+      ...kept,
+      x: { v: 'ab', at: 1 },
+    });
   });
 
   it('keeps creatine phases with the settings and refuses invalid ones', async () => {

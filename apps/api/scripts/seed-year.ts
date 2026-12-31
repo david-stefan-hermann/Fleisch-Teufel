@@ -447,6 +447,7 @@ const settings: Settings = {
   dayStartHour: 5,
   waterPhases: [{ kind: 'creatine_load', start: CREATINE_START, days: 7, bufferDays: 7, offsetKg: 0.9 }],
   poses: ['Vorne', 'Seite', 'Hinten'],
+  look: null,
 };
 
 const week = (kcal: number, weekend: number, p: number, f: number) => {

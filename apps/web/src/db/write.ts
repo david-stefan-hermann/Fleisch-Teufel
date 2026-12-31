@@ -4,6 +4,7 @@
  * so a crash can never leave a change that is not scheduled for upload.
  */
 import {
+  absorbLook,
   absorbWeight,
   incomingWins,
   nextVersion,
@@ -11,6 +12,7 @@ import {
   stableStringify,
   SYNC_SCHEMAS,
   type AnySyncRecord,
+  type Settings,
   type SyncRecordMap,
   type SyncTable,
   type WeightEntry,
@@ -223,7 +225,11 @@ export async function importRecord<T extends SyncTable>(
     const local = await t.get(backup.id);
     if (!incomingWins(local, backup)) return false;
     const record =
-      table === 'weightEntries' && local ? absorbWeight(backup as WeightEntry, local as WeightEntry) : backup;
+      table === 'weightEntries' && local
+        ? absorbWeight(backup as WeightEntry, local as WeightEntry)
+        : table === 'settings' && local
+          ? absorbLook(backup as Settings, local as Settings)
+          : backup;
     await t.put(record);
     await db.outbox.put({ key: `${table}:${record.id}`, table, id: record.id, updatedAt: record.updatedAt });
     return true;

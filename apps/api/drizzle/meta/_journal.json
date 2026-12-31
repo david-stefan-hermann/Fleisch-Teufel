@@ -239,6 +239,13 @@
       "when": 1798538442466,
       "tag": "0033_weight-history",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798734686333,
+      "tag": "0034_look",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@
  */
 import { z } from 'zod';
 import { isISODate } from './dates.js';
+import { tidyLook } from './look.js';
 import { GOAL_KINDS, MACRO_PRESET_IDS } from './tdee.js';
 import { MICRO_NUTRIENTS } from './nutrients.js';
 import type { ShoppingSortGroup } from './shopping.js';
@@ -140,6 +141,11 @@ export const settingsSchema = z.object({
    * writes the whole list; an empty list stays empty. Photos keep their pose when it leaves the list.
    */
   poses: z.array(poseNameSchema).max(MAX_POSES).nullable().default(null),
+  /**
+   * How the app looks on every device (null = nothing chosen yet), see `look.ts`. Never a reason to refuse the
+   * settings: what cannot be kept of it is left out.
+   */
+  look: z.unknown().transform(tidyLook).default(null),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 

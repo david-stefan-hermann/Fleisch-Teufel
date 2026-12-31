@@ -1,6 +1,15 @@
-import { DEFAULT_MEAL_NAMES, SETTINGS_ID, type Settings } from '@ft/shared';
+import {
+  absorbLook,
+  DEFAULT_MEAL_NAMES,
+  mergeLook,
+  sameLook,
+  SETTINGS_ID,
+  stableStringify,
+  type Look,
+  type Settings,
+} from '@ft/shared';
 import type { UserDb } from './dexie';
-import { saveRecord } from './write';
+import { backfillRecord, saveRecord } from './write';
 
 /** What the app assumes before the person saved anything (`updatedAt: 0` marks "no record yet"). */
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dayStartHour: null,
   waterPhases: null,
   poses: null,
+  look: null,
 };
 
 /**
@@ -36,12 +46,46 @@ export const DEFAULT_SETTINGS: Settings = {
  */
 export async function saveSettings(
   db: UserDb,
-  patch: Partial<Omit<Settings, 'id' | 'updatedAt' | 'deleted'>>,
+  patch: Partial<Omit<Settings, 'id' | 'updatedAt' | 'deleted' | 'look'>>,
 ): Promise<Settings> {
   return db.transaction('rw', [db.settings, db.outbox], async () => {
     const prev = await db.settings.get(SETTINGS_ID);
     // Fields an older app version did not store are written as their defaults.
     const { updatedAt: _u, deleted: _d, ...base } = { ...DEFAULT_SETTINGS, ...prev };
-    return saveRecord(db, 'settings', { ...base, ...patch, id: SETTINGS_ID });
+    return saveRecord(db, 'settings', { ...base, ...patch, look: base.look, id: SETTINGS_ID });
   });
 }
+
+/** Whether a sync of this device was ever through. */
+export const hasSynced = async (db: UserDb) => (await db.kv.get('sync.lastSyncAt')) !== undefined;
+
+/**
+ * Lays choices of how the app looks over the stored ones (`mergeLook`: of each the later one). False when there is
+ * nothing to lay them on yet: this device has no settings record, or its first sync is not through; a record made of
+ * defaults here would replace the person's settings. Choices that change nothing write nothing.
+ *
+ * The version moves by 1 ms only (`backfillRecord`): a setting another device changed earlier and has not uploaded yet
+ * still wins, and the server lays the look over it (`absorbLook`). Nobody loses a setting to a change of the look.
+ */
+export async function saveLook(db: UserDb, look: Look): Promise<boolean> {
+  return db.transaction('rw', [db.settings, db.outbox, db.kv], async () => {
+    const prev = await db.settings.get(SETTINGS_ID);
+    if (!prev || !(await hasSynced(db))) return false;
+    const next = mergeLook(prev.look, look);
+    if (!sameLook(next, prev.look)) await backfillRecord(db, 'settings', SETTINGS_ID, { look: next });
+    return true;
+  });
+}
+
+/** The settings a pull brings, with the choices of the look only this device knows (`absorbLook`). */
+export function takeSettings(local: Settings | undefined, incoming: Settings): Settings {
+  if (!local) return incoming;
+  // A server from before the field (rolled back) sends none: this device keeps its own, without a new version, which
+  // that server would strip again.
+  if (incoming.look === undefined) return local.look ? { ...incoming, look: local.look } : incoming;
+  return absorbLook(incoming, local);
+}
+
+/** Whether two versions of the settings say the same but for the look (which has readers of its own). */
+export const sameButLook = (a: Settings, b: Settings) =>
+  stableStringify({ ...a, look: null, updatedAt: 0 }) === stableStringify({ ...b, look: null, updatedAt: 0 });

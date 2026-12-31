@@ -39,8 +39,9 @@ a chunk of its own), so the iPhone checks of the gallery never see them.
   from one period to the next.
 - **A choice the person makes like a view** (period, view) is part of the browser history: `trailed()` in
   `components/desktop/trail.ts` (`pick` a new entry, `step` paging stays one entry, `undo` the same click again goes
-  back, `note` not in the history). Never `useState` for it, never `history.pushState` on a page. What only the browser
-  remembers (folded navigation, hidden cards) is `useStored`, under `ft.desktop.*`.
+  back). Never `useState` for it, never `history.pushState` on a page. How a page
+  looks (folded navigation, hidden cards, compare) is `useStored`: the same on all computers of the account, and it may change
+  from outside at any time. A new key gets its check in `KNOWN` (`packages/shared/src/look.ts`).
 - **Scroll places**: a box that scrolls in itself and keeps its place carries `data-keep-scroll="Name"`
   (`keepScroll.ts`); `steadyScroll.ts` keeps the page from being pulled up when a period changes heights.
 - **Esc** goes through `useEscape` (`escape.ts`): menu, window, input in place, last the selection. No own `keydown`
