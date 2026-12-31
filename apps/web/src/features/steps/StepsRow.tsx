@@ -40,7 +40,14 @@ export function StepsRowBody({
 export const stepsTitle = (entry: Pick<ExerciseEntry, 'steps'>) => `${fmt0(entry.steps ?? 0)} Schritte`;
 
 /** The diary's steps row: a stretched link to the steps page (fetching sits in the card header). */
-export function StepsRow({ entry }: { entry: ExerciseEntry }) {
+export function StepsRow({
+  entry,
+  onClick,
+}: {
+  entry: ExerciseEntry;
+  /** Takes the tap over from the link (`preventDefault`): the desktop opens the page beside the diary. */
+  onClick?: (e: { preventDefault: () => void }) => void;
+}) {
   return (
     <div className={cn(diaryRowClass, 'relative w-full select-none')}>
       <StepsRowBody
@@ -49,6 +56,7 @@ export function StepsRow({ entry }: { entry: ExerciseEntry }) {
           <Link
             to="/steps/$date"
             params={{ date: entry.date }}
+            onClick={onClick}
             draggable={false}
             className="block min-w-0 after:absolute after:inset-0 focus-visible:outline-none"
           >

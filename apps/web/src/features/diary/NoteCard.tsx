@@ -41,12 +41,10 @@ export function NoteCard({ date }: { date: ISODate }) {
 }
 
 /**
- * The note text is saved while typing (debounced) and in any case when the card goes away or the
- * app is hidden, so the last words of a note never get lost by switching the day or the app.
- * While nothing is typed the text follows the record (another device may edit it).
- * Only a note that was emptied says so, with "Rückgängig" (`flush`).
+ * The text of a day's note as it is typed, with every rule of saving it (debounce, flush on leaving, undo of an
+ * emptied note): the phone's card and the desktop's side use this one. Mount one per day (`key={date}`).
  */
-function NoteForm({ date, note }: { date: ISODate; note: DayNote | null }) {
+export function useNoteDraft(date: ISODate, note: DayNote | null) {
   const db = useDb();
   // null: not editing, the record's text shows. A string: typed here, waiting to be saved.
   const [local, setLocal] = useState<string | null>(null);
@@ -86,6 +84,17 @@ function NoteForm({ date, note }: { date: ISODate; note: DayNote | null }) {
     };
   }, [db, date]);
 
+  return { text, change };
+}
+
+/**
+ * The note text is saved while typing (debounced) and in any case when the card goes away or the
+ * app is hidden, so the last words of a note never get lost by switching the day or the app.
+ * While nothing is typed the text follows the record (another device may edit it).
+ * Only a note that was emptied says so, with "Rückgängig" (`flush`).
+ */
+function NoteForm({ date, note }: { date: ISODate; note: DayNote | null }) {
+  const { text, change } = useNoteDraft(date, note);
   const titleId = useId();
   return (
     <Section title={<span id={titleId}>Notiz</span>}>
@@ -126,7 +135,7 @@ function NoteForm({ date, note }: { date: ISODate; note: DayNote | null }) {
  * is not closed. Closes them at once; the toast offers undo (it holds only `db` and the days, the
  * card may be gone by then).
  */
-function CompletePastDays({ date }: { date: ISODate }) {
+export function CompletePastDays({ date }: { date: ISODate }) {
   const db = useDb();
   const open = useOpenPastDays(date);
   const { run, busy } = useSubmitting();
