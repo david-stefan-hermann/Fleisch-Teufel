@@ -182,8 +182,29 @@ beside it.
 - **Keys** (`shared/useListKeys`): Ctrl A, Ctrl C, Ctrl V, Delete on the marked rows or the row with the focus, never on
   the shown meal alone; a key held down deletes once.
 
+## Foods
+
+`/custom-foods` (`features/desktop/foods`): every food as a table (`ListTile`) and the chosen one beside it. Nothing is
+logged here.
+
+- **Rows**: the own foods, the whole database, the products stored on the device and those only the diary knows, by name;
+  a search text takes its matches and their order from the food search (`searchLocal`, `mergeOnline` with Open Food
+  Facts). The group choice holds "Eigene", "Alle Gruppen" and the database's groups; values "Werte für" 100 g, Portion or
+  100 kcal (`desk.foods.basis`); the filters are the limits, on the values shown.
+- **Beside the table** (`shared/useSideEditor`): an own food in the app's editor, any other on its food page only to look
+  at (`/food/$foodId?look=true`: values and an amount, without diary meal and "Eintragen"; "Werte korrigieren" only
+  saves the new own food, which then shows).
+- **A meal from marked foods** (`foods/pick.ts`, `usePickPanel`): from two to 100 marked the app's meal editor stands
+  there over a draft of a new meal, each ingredient in the amount the food is logged with. Marking adds and removes
+  ingredients, removing one in the editor takes its mark away; set amounts stay. It becomes a meal only with
+  "Speichern". The draft and the marks stay over other pages and a reload; taking all marks away after something was set
+  offers "Rückgängig". Below 1280 px the editor is a window ("Meal bearbeiten" in the ⋯).
+- **Actions** (⋯, on the marked rows, else the shown one): copy (several as a copied diary meal), save as meal, compare
+  two to four (`CompareTable`), pin, delete (own foods only, with undo); "Alle auswählen" up to 100 rows; paste as a new
+  food. A row pulled aside copies, pins and, for an own food, deletes. Keys as on the meals.
+
 ## Not built yet
 
-Later stages bring desktop pages for week plan, glucose, photos, foods,
+Later stages bring desktop pages for week plan, glucose, photos,
 shopping lists and settings; until then their phone pages show. Week plan and glucose also need entries in the
 navigation.

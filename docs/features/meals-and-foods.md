@@ -65,7 +65,7 @@ Paths are relative to `apps/web/src` unless they start with `packages/`.
 - `/meals`: pinned first, then by name (as `/trainings`); the order settles when the page opens
   (`usePinSnapshot`), the mark (`PinMark`) shows at once. A right swipe copies the meal at 1× as a group with its
   photo, a rest and a pull pins it (`useRowSwipe().meal`); the left swipe deletes with undo.
-- A computer shows `/meals` as a table with the editor beside it ([`desktop.md`](desktop.md)).
+- A computer shows `/meals` and `/custom-foods` as tables with an editor beside them ([`desktop.md`](desktop.md)).
 - `/custom-foods`: the same order rule; a right swipe copies an own food at its default portion and pins it; the
   left swipe deletes into the trash with undo („„<Name>“ gelöscht“, `notifyDeleted`), as `/meals`, `/trainings`
   and `/custom-sports` (`test/saved-lists-twin.test.tsx`).

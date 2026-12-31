@@ -266,9 +266,16 @@ export const routes = {
   }),
   food: createRoute({
     ...r('/food/$foodId'),
-    validateSearch: (s: Record<string, unknown>): MealSearch & IntoSearch & { entryId?: string } => ({
+    validateSearch: (
+      s: Record<string, unknown>,
+    ): MealSearch & IntoSearch & { entryId?: string; look?: true } => ({
       ...validateMeal(s),
-      ...clean({ entryId: strParam(s.entryId), into: intoParam(s.into) }),
+      // `look`: only to look at, nothing is logged (beside the foods list of the desktop variant).
+      ...clean({
+        entryId: strParam(s.entryId),
+        into: intoParam(s.into),
+        look: s.look === true ? (true as const) : undefined,
+      }),
     }),
     component: lazyRouteComponent(() => import('@/features/foods/FoodLogPage'), 'FoodLogPage'),
   }),
@@ -309,7 +316,13 @@ export const routes = {
     },
     component: lazyRouteComponent(() => import('@/features/ai/PhotoPage'), 'PhotoPage'),
   }),
-  customFoods: createRoute({ ...r('/custom-foods'), component: CustomFoodsPage }),
+  customFoods: createRoute({
+    ...r('/custom-foods'),
+    component: swapped(
+      CustomFoodsPage,
+      lazyRouteComponent(() => import('@/features/desktop/foods/DeskFoodsPage'), 'DeskFoodsPage'),
+    ),
+  }),
   customFood: createRoute({
     ...r('/custom-food/$id'),
     validateSearch: (

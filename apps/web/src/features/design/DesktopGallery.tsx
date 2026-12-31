@@ -4,6 +4,7 @@ import { AmountField } from '@/components/desktop/AmountField';
 import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap';
 import { CalendarRoll, ROLL_ROW, useRollFocus } from '@/components/desktop/CalendarRoll';
 import { ChartTooltip } from '@/components/desktop/ChartTooltip';
+import { CompareTable } from '@/components/desktop/CompareTable';
 import { ColumnChart } from '@/components/desktop/ColumnChart';
 import { DashBody, DashCard, DashGrid } from '@/components/desktop/DashGrid';
 import { DataTable, type TableColumn } from '@/components/desktop/DataTable';
@@ -59,7 +60,7 @@ import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
 import { firstOfMonth, monthOf, monthRows, monthsOfYear, type Month } from '@/lib/calendar';
-import { fmt0, fmtDayDot, fmtMonth } from '@/lib/format';
+import { fmt0, fmtDayDot, fmtMonth, fmtGrams } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 
@@ -707,6 +708,20 @@ export function DesktopGallery() {
               </Block>
               <Block name="ListTile" use="Eine Sammlung: Suche, Filter, Plus, Tabelle, Auswahl">
                 <ListExample />
+              </Block>
+              <Block name="CompareTable" use="Wenige Dinge nebeneinander, je Wert ein Balken">
+                <CompareTable
+                  columns={SAMPLE_ROWS.slice(0, 2).map((f) => ({ key: f.id, name: f.name, detail: '100 g' }))}
+                  lines={[
+                    {
+                      key: 'protein',
+                      label: 'Protein',
+                      color: 'var(--protein)',
+                      values: SAMPLE_ROWS.slice(0, 2).map((f) => f.protein),
+                      format: (v) => fmtGrams(v, 'g'),
+                    },
+                  ]}
+                />
               </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">

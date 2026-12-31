@@ -23,7 +23,7 @@ import { SelectionMenu } from './SelectionMenu';
 /** The width the name keeps at least. */
 const NAME_REM = 16;
 /** So many rows are drawn at first; more follow while scrolling. */
-const CHUNK = 100;
+const CHUNK = 60;
 
 /** The element and its width, live. */
 function useWidth(initial: number) {
@@ -54,6 +54,7 @@ export function ListTile<R>({
   rows,
   rowKey,
   rowName,
+  rowDetail,
   pinned,
   columns,
   usage,
@@ -72,6 +73,8 @@ export function ListTile<R>({
   onOpen,
   selected,
   swipe,
+  resetKey = '',
+  maxAll,
   empty,
 }: {
   /** “Meals”; stands behind the count. */
@@ -82,6 +85,8 @@ export function ListTile<R>({
   rows: readonly R[];
   rowKey: (row: R) => string;
   rowName: (row: R) => string;
+  /** Small and grey after the name: what tells two rows of the same name apart (a brand). */
+  rowDetail?: (row: R) => string | null | undefined;
   pinned: (row: R) => boolean;
   /** Everything between the name and “Gegessen”. */
   columns: readonly ListColumn<R>[];
@@ -110,6 +115,10 @@ export function ListTile<R>({
   /** The row whose details show. */
   selected: string | null;
   swipe?: ComponentProps<typeof DataTable<R>>['swipe'];
+  /** What the page's own filters are set to (`group`, `chips`): another choice starts the table at its top. */
+  resetKey?: string;
+  /** More rows are not marked at once (“Alle auswählen”, Ctrl A). */
+  maxAll?: number;
   /** What the table says while the collection is empty. */
   empty: string;
 }) {
@@ -150,14 +159,19 @@ export function ListTile<R>({
         sort: rowName,
         // `still`: hundreds of names do not run.
         cell: (r) => (
-          <span title={rowName(r)}>
+          <span title={rowName(r)} className="flex items-baseline gap-2">
             <RowTitle text={rowName(r)} pinned={pinned(r)} still className="font-medium" />
+            {rowDetail?.(r) && (
+              <span className="max-w-2/5 shrink-0 truncate text-xs text-muted-foreground">
+                {rowDetail(r)}
+              </span>
+            )}
           </span>
         ),
       },
       ...fittingColumns(all, width / 16 - NAME_REM).map(({ rem, ...c }) => ({ ...c, width: `${rem}rem` })),
     ];
-  }, [columns, usage, today, pinned, rowName, width]);
+  }, [columns, usage, today, pinned, rowName, rowDetail, width]);
   const word = total === 1 ? one : label;
   return (
     <Section aria-label={label} className="mb-0 flex h-[var(--page-fill)] min-h-120 flex-col">
@@ -188,7 +202,8 @@ export function ListTile<R>({
                 kind: 'view',
                 icon: IconSelect,
                 label: 'Alle auswählen',
-                disabled: kept.length === 0,
+                disabled: kept.length === 0 || kept.length > (maxAll ?? Infinity),
+                note: kept.length > (maxAll ?? Infinity) ? `höchstens ${fmt0(maxAll!)}` : undefined,
                 onSelect: () => selection.onChange(new Set([...selection.keys, ...kept.map(rowKey)])),
               },
               ...menu,
@@ -257,6 +272,8 @@ export function ListTile<R>({
         swipe={swipe}
         maxHeight="100%"
         chunk={CHUNK}
+        resetKey={JSON.stringify([search.value, limits, resetKey])}
+        maxAll={maxAll}
         className="min-h-0 flex-1 overscroll-contain border-t border-border/70"
         empty={total === 0 ? empty : 'Nichts gefunden'}
       />

@@ -13,7 +13,7 @@ const PAGES = [
   ['Fotos', '/progress/photos', null],
   ['Bedarf und Ziele', '/goals', 'Bedarf und Ziele'],
   ['Meals', '/meals', 'Meals'],
-  ['Lebensmittel', '/custom-foods', null],
+  ['Lebensmittel', '/custom-foods', 'Lebensmittel'],
   ['Einkaufslisten', '/shopping', null],
   ['Einstellungen', '/more', null],
 ] as const;
@@ -38,7 +38,7 @@ test('every entry of the navigation opens its page beside the navigation', async
     await navLink(page, name).click();
     await expect(page, name).toHaveURL(at(path));
     await expect(navLink(page, name)).toHaveAttribute('aria-current', 'page');
-    if (title) await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    if (title) await expect(page.getByRole('heading', { level: 1, name: title }).first()).toBeVisible();
     const head = page.getByRole('heading', { level: 1 }).or(page.locator('[data-slot=week-strip]')).first();
     await expect(page.locator('[data-frame]'), name).toHaveAttribute('data-frame', title ? 'desk' : 'phone');
     const nav = (await sideNav(page).boundingBox())!;

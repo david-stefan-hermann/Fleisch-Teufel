@@ -106,7 +106,16 @@ line instead of columns (`HAIR_DAYS`).
 `ListTile` (`ListTile.tsx`): the card with the count and ⋯, `SearchField`, a `group` slot, the folded filters (own
 limits, the page's `chips`), the plus and a `DataTable` with "Gegessen" and "Zuletzt", pinned rows first. Numeric
 columns are `numberColumn` (`listColumns.ts`); which show follows from the card's width. Search and the page's filters
-belong to the page. Long collections are drawn in steps (`DataTable chunk`). Never a second list card of a page's own.
+belong to the page. `rowDetail` puts a word after the name that tells equal names apart (a brand), `maxAll` limits
+"Alle auswählen" and Ctrl A, `resetKey` names what the page's own filters are set to. Long collections are drawn in steps
+(`DataTable chunk`), and another search or filter starts at the top again. A row is drawn again only when what it shows
+changes, so `columns`, `rowKey`, `rowName`, `pinned` and `usage` keep their identity between renders. Never a second list
+card of a page's own.
+
+### A few things side by side
+
+`CompareTable` (`CompareTable.tsx`): one column per thing, one line per value with a bar against the line's highest, a
+line nobody has a value for left out, `foot` for lines of words.
 
 ### The app's editor beside a list
 

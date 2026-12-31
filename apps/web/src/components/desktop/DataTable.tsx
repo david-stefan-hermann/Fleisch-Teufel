@@ -1,11 +1,14 @@
 import {
+  memo,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { IconCollapse, IconExpand, IconSort } from '@/components/icons';
 import { SwipeRow, type SwipeRowProps } from '@/components/SwipeRow';
@@ -49,6 +52,123 @@ function endOf<R>(columns: readonly TableColumn<R>[], i: number) {
  */
 const NONE: ReadonlySet<string> = new Set();
 
+type Swipe = Omit<SwipeRowProps, 'children' | 'disabled' | 'className' | 'contentClassName'>;
+
+const cellClass = <R,>(columns: readonly TableColumn<R>[], c: TableColumn<R>, at: number) =>
+  cn(
+    'truncate px-2 first:pl-4',
+    c.align === 'right' && 'text-right',
+    c.hideBelow && HIDE[c.hideBelow],
+    endOf(columns, at),
+  );
+
+/** What a row calls when something happens to it: always the table's latest, so a row need not be drawn for it. */
+interface RowActions<R> {
+  click: (e: MouseEvent, row: R) => void;
+  key: (e: KeyboardEvent<HTMLTableRowElement>, row: R) => void;
+  press: (e: PointerEvent, key: string) => void;
+  swipe: ((row: R) => Swipe) | undefined;
+}
+
+interface RowProps<R> {
+  row: R;
+  id: string;
+  label: string;
+  columns: readonly TableColumn<R>[];
+  actions: RefObject<RowActions<R>>;
+  lit: boolean;
+  checked: boolean;
+  /** `aria-selected`. */
+  chosen: boolean | undefined;
+  selectable: boolean;
+  active: boolean;
+  tab: number | undefined;
+  /** The column widths of a row that can be pulled; null: a plain row. */
+  tracks: string | null;
+  /** What a pulled row shows, as values: the functions are asked for when they run. */
+  copyLabel: string | undefined;
+  deleteLabel: string | undefined;
+  copies: boolean;
+  deletes: boolean;
+  pinned: boolean | undefined;
+  pinLabel: string | undefined;
+}
+
+/** One row. Drawn again only when something it shows changes: a long table stays quick to click and search. */
+function RowView<R>({
+  row,
+  id,
+  label,
+  columns,
+  actions,
+  lit,
+  checked,
+  chosen,
+  selectable,
+  active,
+  tab,
+  tracks,
+  copyLabel,
+  deleteLabel,
+  copies,
+  deletes,
+  pinned,
+  pinLabel,
+}: RowProps<R>) {
+  const now = () => actions.current.swipe!(row);
+  return (
+    <tr
+      data-row=""
+      data-pick={selectable ? id : undefined}
+      onPointerDown={selectable ? (e) => actions.current.press(e, id) : undefined}
+      tabIndex={tab}
+      aria-label={label}
+      {...pickState({ chosen: lit && !checked, marked: checked })}
+      aria-selected={chosen}
+      onClick={active ? (e) => actions.current.click(e, row) : undefined}
+      onKeyDown={active ? (e) => e.target === e.currentTarget && actions.current.key(e, row) : undefined}
+      className={cn(
+        'group/row outline-none',
+        active && choiceHoverClass,
+        active &&
+          'cursor-pointer focus-visible:bg-accent focus-visible:[&>td]:shadow-[inset_0_2px_0_var(--focus-ring),inset_0_-2px_0_var(--focus-ring)]',
+      )}
+    >
+      {tracks !== null ? (
+        <td colSpan={columns.length} className="max-w-0 border-b border-border/60 p-0">
+          <SwipeRow
+            onCopy={copies ? () => now().onCopy?.() : undefined}
+            copyLabel={copyLabel}
+            onDelete={deletes ? () => now().onDelete?.() : undefined}
+            deleteLabel={deleteLabel}
+            pin={
+              pinLabel === undefined
+                ? undefined
+                : { pinned: !!pinned, label: pinLabel, onToggle: () => now().pin?.onToggle() }
+            }
+            contentClassName="grid min-h-11 items-center group-hover/row:bg-[color-mix(in_oklab,var(--accent)_50%,var(--card))] [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] will-change-auto"
+          >
+            <div className="grid items-center" style={{ gridTemplateColumns: tracks }}>
+              {columns.map((c, at) => (
+                <span key={c.key} className={cn('min-w-0', cellClass(columns, c, at))}>
+                  {c.cell(row)}
+                </span>
+              ))}
+            </div>
+          </SwipeRow>
+        </td>
+      ) : (
+        columns.map((c, at) => (
+          <td key={c.key} className={cn('h-11 max-w-0 border-b border-border/60', cellClass(columns, c, at))}>
+            {c.cell(row)}
+          </td>
+        ))
+      )}
+    </tr>
+  );
+}
+const Row = memo(RowView) as typeof RowView;
+
 export function DataTable<R>({
   label,
   columns,
@@ -65,6 +185,8 @@ export function DataTable<R>({
   maxHeight,
   steady = false,
   chunk,
+  resetKey = '',
+  maxAll,
   empty = 'Keine Einträge',
   className,
 }: {
@@ -93,6 +215,10 @@ export function DataTable<R>({
    * near. Ctrl A still marks all of them.
    */
   chunk?: number;
+  /** With `chunk`: what search and filter are set to; another one starts again at the top with few rows. */
+  resetKey?: string;
+  /** Ctrl A marks nothing when there are more rows than this. */
+  maxAll?: number;
   empty?: string;
   className?: string;
 }) {
@@ -125,19 +251,34 @@ export function DataTable<R>({
   }, [slides, columns]);
   const sorted = useMemo(() => {
     const col = sort && columns.find((c) => c.key === sort.key);
-    const top = first && ((a: R, b: R) => Number(first(b)) - Number(first(a)));
-    if (!col?.sort) return top ? [...rows].sort(top) : rows;
-    const dir = sort!.dir === 'asc' ? 1 : -1;
-    return [...rows].sort((a, b) => {
-      const pinned = top?.(a, b);
-      if (pinned) return pinned;
-      const x = col.sort!(a);
-      const y = col.sort!(b);
+    const by = col?.sort;
+    if (!by && !first) return rows;
+    // Each row is asked once, not at every comparison.
+    const keyed = rows.map((row) => ({ row, top: Number(first?.(row) ?? 0), x: by ? by(row) : null }));
+    const dir = sort?.dir === 'asc' ? 1 : -1;
+    const german = new Intl.Collator('de');
+    keyed.sort((a, b) => {
+      if (a.top !== b.top) return b.top - a.top;
+      const { x } = a;
+      const y = b.x;
       if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-      return dir * (typeof x === 'string' ? x.localeCompare(String(y), 'de') : x - Number(y));
+      return dir * (typeof x === 'string' ? german.compare(x, String(y)) : x - Number(y));
     });
+    return keyed.map((k) => k.row);
   }, [rows, columns, sort, first]);
   const [drawn, setDrawn] = useState(chunk ?? Infinity);
+  const [reset, setReset] = useState(resetKey);
+  if (reset !== resetKey) {
+    setReset(resetKey);
+    setDrawn(chunk ?? Infinity);
+  }
+  const box = useRef<HTMLDivElement>(null);
+  const atReset = useRef(resetKey);
+  useLayoutEffect(() => {
+    if (!chunk || atReset.current === resetKey) return;
+    atReset.current = resetKey;
+    box.current!.scrollTop = 0;
+  }, [chunk, resetKey]);
   const visible = chunk ? sorted.slice(0, drawn) : sorted;
   const more = (el: HTMLElement) => {
     if (drawn < sorted.length && el.scrollHeight - el.scrollTop - el.clientHeight < 2 * el.clientHeight)
@@ -150,37 +291,32 @@ export function DataTable<R>({
     if (onOpen) onOpen(row);
     else if (selection) picking.toggle(key);
   };
-  const key = (e: KeyboardEvent<HTMLTableRowElement>, row: R, i: number) => {
+  const key = (e: KeyboardEvent<HTMLTableRowElement>, row: R) => {
+    const all = () => [...(body.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
+    const i = all().indexOf(e.currentTarget);
     const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: sorted.length - 1 }[e.key];
-    if (go !== undefined) body.current?.querySelectorAll<HTMLElement>('tr[data-row]')[go]?.focus();
+    if (go !== undefined) all()[go]?.focus();
     else if (e.key === 'Enter') onOpen?.(row);
     else if (e.key === ' ' && selection) picking.toggle(rowKey(row));
     else if (e.key === 'a' && (e.ctrlKey || e.metaKey) && selection) {
-      // Rows not drawn yet are meant as well.
-      if (chunk) selection.onChange(new Set(sorted.map(rowKey)));
+      // Rows not drawn yet are meant as well; marks that search or a filter hide stay.
+      if (maxAll !== undefined && sorted.length > maxAll) {
+        e.preventDefault();
+        return;
+      }
+      if (chunk) selection.onChange(new Set([...selection.keys, ...sorted.map(rowKey)]));
       else picking.all(e.currentTarget);
     } else return;
     e.preventDefault();
   };
+  const actions = useRef<RowActions<R>>({ click, key, press: picking.press, swipe });
+  useLayoutEffect(() => {
+    actions.current = { click, key, press: picking.press, swipe };
+  });
   const active = !!onOpen || !!selection;
-  const cellClass = (c: TableColumn<R>, at: number) =>
-    cn(
-      'truncate px-2 first:pl-4',
-      c.align === 'right' && 'text-right',
-      c.hideBelow && HIDE[c.hideBelow],
-      endOf(columns, at),
-    );
-  const cells = (row: R, widths: string) => (
-    <div className="grid items-center" style={{ gridTemplateColumns: widths }}>
-      {columns.map((c, at) => (
-        <span key={c.key} className={cn('min-w-0', cellClass(c, at))}>
-          {c.cell(row)}
-        </span>
-      ))}
-    </div>
-  );
   return (
     <div
+      ref={box}
       data-keep-scroll={maxHeight ? label : undefined}
       onScroll={chunk ? (e) => more(e.currentTarget) : undefined}
       className={cn('min-w-0 overflow-auto', className)}
@@ -254,7 +390,7 @@ export function DataTable<R>({
             })}
           </tr>
         </thead>
-        <tbody ref={body}>
+        <tbody ref={body} data-swipe-off={selection && selection.keys.size > 0 ? '' : undefined}>
           {visible.map((row, i) => {
             const k = rowKey(row);
             const checked = selection?.keys.has(k) ?? false;
@@ -262,6 +398,7 @@ export function DataTable<R>({
             const lit = selection?.keys.size ? checked : selected === k;
             const g = group && !sort ? group(row) : undefined;
             const head = g !== undefined && (i === 0 || g !== group!(visible[i - 1]!));
+            const sw = swipe?.(row);
             return [
               head && (
                 <tr key={`g-${k}`}>
@@ -274,47 +411,27 @@ export function DataTable<R>({
                   </th>
                 </tr>
               ),
-              <tr
+              <Row
                 key={k}
-                data-row=""
-                data-pick={selection ? k : undefined}
-                onPointerDown={selection ? (e) => picking.press(e, k) : undefined}
-                tabIndex={active ? (i === 0 ? 0 : -1) : undefined}
-                aria-label={rowLabel(row)}
-                {...pickState({ chosen: lit && !checked, marked: checked })}
-                aria-selected={selection ? lit : selected === k || undefined}
-                onClick={active ? (e) => click(e, row) : undefined}
-                onKeyDown={active ? (e) => e.target === e.currentTarget && key(e, row, i) : undefined}
-                className={cn(
-                  'group/row outline-none',
-                  active && choiceHoverClass,
-                  active &&
-                    'cursor-pointer focus-visible:bg-accent focus-visible:[&>td]:shadow-[inset_0_2px_0_var(--focus-ring),inset_0_-2px_0_var(--focus-ring)]',
-                )}
-              >
-                {swipe ? (
-                  <td colSpan={columns.length} className="max-w-0 border-b border-border/60 p-0">
-                    <SwipeRow
-                      {...swipe(row)}
-                      disabled={!!selection && selection.keys.size > 0}
-                      contentClassName={cn(
-                        'grid min-h-11 items-center group-hover/row:bg-[color-mix(in_oklab,var(--accent)_50%,var(--card))]',
-                      )}
-                    >
-                      {cells(row, tracks)}
-                    </SwipeRow>
-                  </td>
-                ) : (
-                  columns.map((c, at) => (
-                    <td
-                      key={c.key}
-                      className={cn('h-11 max-w-0 border-b border-border/60', cellClass(c, at))}
-                    >
-                      {c.cell(row)}
-                    </td>
-                  ))
-                )}
-              </tr>,
+                row={row}
+                id={k}
+                label={rowLabel(row)}
+                columns={columns}
+                actions={actions}
+                lit={lit}
+                checked={checked}
+                chosen={selection ? lit : selected === k || undefined}
+                selectable={!!selection}
+                active={active}
+                tab={active ? (i === 0 ? 0 : -1) : undefined}
+                tracks={sw ? tracks : null}
+                copyLabel={sw?.copyLabel}
+                deleteLabel={sw?.deleteLabel}
+                copies={!!sw?.onCopy}
+                deletes={!!sw?.onDelete}
+                pinned={sw?.pin?.pinned}
+                pinLabel={sw?.pin?.label}
+              />,
             ];
           })}
           {sorted.length === 0 && (
