@@ -40,19 +40,12 @@ const food =
   (code: string) =>
   (desk: DeskData, r: DailyRow): number | null =>
     r.logged ? desk.nutrientOf(r, code) : null;
-/** Entries carry the meal the diary shows them in: older ones have no `diaryMealId` of their own. */
 const mealHours =
   (code: string) =>
   (desk: DeskData, asEaten = false): HourSource =>
     foodHours(code, {
-      entriesOf: (day) =>
-        desk
-          .mealsOf(day)
-          .flatMap((m) => m.entries.map((e) => (e.diaryMealId === m.id ? e : { ...e, diaryMealId: m.id }))),
       mealsOf: (day) =>
-        desk
-          .mealsOf(day)
-          .map((m) => ({ id: m.id, eatenAt: m.night && !asEaten ? eatenAtOf(day, 23, 59) : m.eatenAt })),
+        desk.mealsOf(day).map((m) => (m.night && !asEaten ? { ...m, eatenAt: eatenAtOf(day, 23, 59) } : m)),
     });
 const nutrient = (
   key: string,

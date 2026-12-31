@@ -10,7 +10,7 @@ import {
   dateRange,
   diffDays,
   get,
-  parseISODate,
+  isNightOf,
   type DailyRow,
   type ExerciseEntry,
   type FoodEntry,
@@ -145,28 +145,28 @@ const sumByHour = (list: readonly { key: string; value: number }[]) => {
   for (const { key, value } of list) if (value) out.set(key, (out.get(key) ?? 0) + value);
   return out;
 };
-/** What was eaten per hour, by the meal's time: `foodHours(N.kcal, desk)`; without a meal it counts at noon. */
+/** What was eaten per hour, by the meal's time: `foodHours(N.kcal, desk)`. Every entry stands in a meal of its day. */
 export const foodHours =
   (
     code: string,
     data: {
-      entriesOf: (day: ISODate) => readonly FoodEntry[];
-      mealsOf: (day: ISODate) => readonly { id: string; eatenAt: number }[];
+      mealsOf: (day: ISODate) => readonly { eatenAt: number; entries: readonly FoodEntry[] }[];
     },
   ): HourSource =>
   (from, to) =>
     sumByHour(
-      dateRange(from, to).flatMap((day) => {
-        const eatenAt = new Map(data.mealsOf(day).map((m) => [m.id, m.eatenAt]));
-        return data.entriesOf(day).map((e) => ({
-          key: hourKey(eatenAt.get(e.diaryMealId ?? '') ?? parseISODate(day).getTime() + 12 * 3_600_000, day),
-          value: get(e.nutrients, code),
-        }));
-      }),
+      dateRange(from, to).flatMap((day) =>
+        data
+          .mealsOf(day)
+          .flatMap((m) =>
+            m.entries.map((e) => ({ key: hourKey(m.eatenAt, day), value: get(e.nutrients, code) })),
+          ),
+      ),
     );
 /**
  * From hourly values the standing of the day: what had come together by the end of each hour. So an hour can be compared
- * with a daily goal; alone it would always lie far below. Today the series ends now.
+ * with a daily goal; alone it would always lie far below. Today the series ends now; after midnight, while it is still
+ * the app's day, all of its hours lie behind.
  */
 export function runningHours(
   values: SeriesValues,
@@ -175,7 +175,7 @@ export function runningHours(
   { today, now }: { today: ISODate; now: number },
 ): SeriesValues {
   const out = new Map<string, number | null>();
-  const hour = new Date(now).getHours();
+  const hour = isNightOf(today, now) ? 23 : new Date(now).getHours();
   for (const d of dateRange(from, to > today ? today : to)) {
     let sum = 0;
     for (let h = 0; h < 24 && (d < today || h <= hour); h++) {
