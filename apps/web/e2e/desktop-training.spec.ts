@@ -59,10 +59,9 @@ test('a new training is saved in a window, copied and pasted', async ({ page }) 
   const editor = window_(page);
   await editor.getByRole('button', { name: 'Aktivität hinzufügen' }).click();
   await editor.getByRole('searchbox').fill('Joggen');
-  await editor
-    .getByRole('link', { name: /Joggen/ })
-    .first()
-    .click();
+  // The list belongs to the text: before that the row moves away under the click.
+  await expect(editor.getByRole('link')).toHaveCount(1);
+  await editor.getByRole('link', { name: /Joggen/ }).click();
   await editor.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await editor.getByRole('button', { name: 'Speichern', exact: true }).click();
   const name = page.getByRole('dialog', { name: 'Training speichern' });
