@@ -160,6 +160,15 @@ fixed area on the right (`panelStays`). Never a third form.
 content and scrolling in itself; `desktop.css` knows it by `data-phone`. With `enterSaves` Enter in a field presses the
 last button of the page's footer. Used by the frame alone.
 
+With `fills` it is as high as the place it stands in.
+
+### A phone page over the details
+
+`PanelStack` (`PanelStack.tsx`): the fixed area on the right with a `place` over it in the same size; while `covered`
+the details below stay as they were and are out of the keyboard's reach. `Movable` (`Movable.tsx`) puts its content
+into that place (`host`), or without one into a window (`frame`), and moves the elements themselves, so nothing typed is
+lost when the window gets narrower. Used by the frame and the diary.
+
 ### A search with matches for the keyboard
 
 `PickList`: the focus stays in the field, arrows go through the matches. Only for "Suchen oder springen"; a filter over

@@ -20,6 +20,8 @@ import { InlineName } from '@/components/desktop/InlineName';
 import { Kbd, MOD } from '@/components/desktop/Kbd';
 import { NewName } from '@/components/desktop/NewName';
 import { PageToolsContext } from '@/components/desktop/pageTools';
+import { Movable } from '@/components/desktop/Movable';
+import { PanelStack } from '@/components/desktop/PanelStack';
 import { PhoneScreen } from '@/components/desktop/PhoneScreen';
 import { PeriodControls } from '@/components/desktop/PeriodControls';
 import { PeriodProvider } from '@/components/desktop/period';
@@ -46,6 +48,7 @@ import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { TimeChart } from '@/components/desktop/TimeChart';
 import { IconCopy, IconDiary, IconSynced, IconWeight } from '@/components/icons';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
+import { TextField } from '@/components/Field';
 import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
@@ -129,6 +132,31 @@ function RollMonth({
         onLeave={(d) => focus(monthOf(d), `[data-date="${d}"]`)}
       />
     </div>
+  );
+}
+
+/** What is typed stays when the page moves between the fixed area and the free one. */
+function PanelDemo() {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const [covered, setCovered] = useState(false);
+  const [name, setName] = useState('Haferflocken');
+  return (
+    <>
+      <Button variant="outline" onClick={() => setCovered(!covered)}>
+        {covered ? 'Daneben zeigen' : 'Über den Details zeigen'}
+      </Button>
+      <div className="mt-2 flex h-40 gap-3">
+        <PanelStack place={setPlace} covered={covered}>
+          <p className="text-sm">Details</p>
+        </PanelStack>
+        <Movable
+          host={covered ? place : null}
+          frame={(content) => <div className="min-w-0 flex-1">{content}</div>}
+        >
+          <TextField label="Name" value={name} onChange={setName} />
+        </Movable>
+      </div>
+    </>
   );
 }
 
@@ -407,6 +435,12 @@ export function DesktopGallery() {
                 <PhoneScreen path="/design" scroller={phoneScroller} enterSaves={false} onTyped={() => {}}>
                   <p className="text-sm">Seite der App</p>
                 </PhoneScreen>
+              </Block>
+              <Block
+                name="PanelStack, Movable"
+                use="Eine Seite über den Details, die mit allem Getippten umzieht"
+              >
+                <PanelDemo />
               </Block>
               <Block name="Kbd" use="Eine Taste">
                 <span className="flex gap-1">

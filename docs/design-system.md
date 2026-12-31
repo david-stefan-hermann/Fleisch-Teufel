@@ -257,6 +257,7 @@ the area file named above each group.
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
 - The screen of a phone page in a window (`PhoneWindow` only): `PhoneScreen`
+- A phone page over the details on the right, moving to a window and back: `PanelStack`, `Movable`
 - A search with matches for the keyboard: `PickList`
 - A key: `Kbd`
 
