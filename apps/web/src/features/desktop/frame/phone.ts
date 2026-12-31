@@ -61,8 +61,14 @@ function phoneHistory(href: string) {
       asking = false;
     }
   };
+  /** Takes over closing (`keepOpen`). */
+  let keep: (() => Promise<boolean>) | null = null;
   const leave = async (delta: number, action: 'GO' | 'BACK') => {
     const to = Math.min(entries.length - 1, Math.max(0, index() + delta));
+    if (to === 0 && (await keep?.())) {
+      if (index() > 1) go(1 - index(), { ignoreBlocker: true });
+      return;
+    }
     if (to === index() || !(await ask(to, action))) return;
     go(to - index(), { ignoreBlocker: true });
   };
@@ -77,7 +83,13 @@ function phoneHistory(href: string) {
       entries[i] = `${path}?${params.toString()}`;
     }
   };
-  return { history, ask, leave, index, patchBelow, hrefs: () => entries.slice(1, index() + 1) };
+  const keepOpen = (hide: () => Promise<boolean>) => {
+    keep = hide;
+    return () => {
+      if (keep === hide) keep = null;
+    };
+  };
+  return { history, ask, leave, keepOpen, index, patchBelow, hrefs: () => entries.slice(1, index() + 1) };
 }
 
 /**
@@ -88,7 +100,7 @@ export function createPhone(
   target: PhoneTarget,
   { onPage }: { onPage?: (target: PhoneTarget) => void } = {},
 ) {
-  const { history, ask, leave, index, patchBelow, hrefs } = phoneHistory(
+  const { history, ask, leave, keepOpen, index, patchBelow, hrefs } = phoneHistory(
     app.buildLocation(target as never).href,
   );
   if (onPage) {
@@ -136,6 +148,11 @@ export function createPhone(
       renewals.add(f);
       return () => void renewals.delete(f);
     },
+    /**
+     * While registered, closing only hides: `hide` puts the window away and says true, the page stays on its first page
+     * with all that is typed. False lets it close as ever. Returns the end.
+     */
+    keepOpen,
     /** Closes everything; unsaved changes are asked about. Settled once that is decided. */
     close: () => handOver(() => leave(-index(), 'GO')),
     /** One page back; from the first one it closes. */

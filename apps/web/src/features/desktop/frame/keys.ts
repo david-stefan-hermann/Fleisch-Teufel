@@ -3,10 +3,12 @@ import { pages, type PageEntry } from './navigation';
 /** "G" and the key of a page count as one within this time. */
 const GO_MS = 1200;
 /** Where letters are typed or have a meaning of their own. */
-const OWN_KEYS = 'input, textarea, select, [contenteditable], [role="dialog"], [role="menu"]';
+const OWN_KEYS =
+  'input, textarea, select, [contenteditable], [role="dialog"]:not([data-state="closed"]), [role="menu"]:not([data-state="closed"])';
 
-/** A layer over the page that holds the keys. */
-const LAYER = '[data-slot="dialog-content"], [aria-modal="true"]';
+/** A layer over the page that holds the keys; one that only fades out does not any more. */
+const LAYER =
+  '[data-slot="dialog-content"]:not([data-state="closed"]), [aria-modal="true"]:not([data-state="closed"])';
 const FIELD = 'input, textarea, select';
 /**
  * Something is being typed in a dialog, and nobody would ask before another page or window takes it away. A page of the

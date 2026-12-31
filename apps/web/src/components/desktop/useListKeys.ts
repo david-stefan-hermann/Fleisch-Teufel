@@ -4,12 +4,13 @@ import { useEffect, useRef } from 'react';
 const OWN_KEYS = 'input, textarea, select, [contenteditable], [role="menu"], [data-phone]';
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
+/** What the page does; each says whether there was something to do. “All” is the list's own (`ListTile`). */
 export interface ListKeyActions {
-  /** `row`: the key of the row with the focus. Each says whether there was something to do. */
+  /** `row`: the key of the row with the focus, else of the chosen one, both only while the list shows them. */
   copy: (row: string | null) => boolean;
   paste: () => boolean;
+  /** `row`: the key of the row with the focus. */
   remove: (row: string | null) => boolean;
-  all: () => boolean;
 }
 
 /**
@@ -17,7 +18,7 @@ export interface ListKeyActions {
  * once, Backspace only on a row with the focus. They rest in fields, menus, windows and the editor beside the list, and
  * Ctrl C while text is marked.
  */
-export function useListKeys(actions: ListKeyActions) {
+export function useListKeys(actions: (ListKeyActions & { all: () => boolean }) | null) {
   const latest = useRef(actions);
   useEffect(() => {
     latest.current = actions;
@@ -25,6 +26,7 @@ export function useListKeys(actions: ListKeyActions) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.altKey || e.shiftKey) return;
+      if (!latest.current) return;
       const at = e.target instanceof Element ? e.target : null;
       if (at?.closest(OWN_KEYS) || document.querySelector(LAYER)) return;
       const row = at?.closest<HTMLElement>('tr[data-pick]')?.dataset.pick ?? null;

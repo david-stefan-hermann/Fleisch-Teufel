@@ -226,8 +226,14 @@ beside it.
   meal, deleting the shown one, a page of the navigation and the browser's back ask first; while a page below the editor
   shows (the ingredient search) it goes back to the editor and asks there. A window of Ctrl K over it writes the same
   draft, and the editor reads it again when that closes.
-- **Keys** (`shared/useListKeys`): Ctrl A, Ctrl C, Ctrl V, Delete on the marked rows or the row with the focus, never on
-  the shown meal alone; a key held down deletes once.
+  Per tab the address of what it shows is kept: after a reload a draft begun there, also of a new meal, stands there again
+  (`resume`). A meal another device deleted over unsaved changes is named in a toast (`shared/useLeaveDeleted`).
+- **Keys** (`keys` of `ListTile`): Ctrl A, Ctrl C, Ctrl V, Delete on the marked rows or the row with the focus, never on
+  the shown meal alone; a key held down deletes once. Ctrl V right after Ctrl C waits for the copy (`readListPaste`).
+- **All** is what search, filters and limits leave, also rows not drawn yet. Marks they hide stay, the head counts them and
+  says how many are hidden. A chosen row that is hidden counts as none.
+- **Missing values**: what no ingredient says is missing, not 0, in columns, limits and sorting. For 100 kcal the column of
+  the calories sorts by name.
 
 ## Foods
 
@@ -245,7 +251,10 @@ logged here.
   there over a draft of a new meal, each ingredient in the amount the food is logged with. Marking adds and removes
   ingredients, removing one in the editor takes its mark away; set amounts stay. It becomes a meal only with
   "Speichern". The draft and the marks stay over other pages and a reload; taking all marks away after something was set
-  offers "Rückgängig". Below 1280 px the editor is a window ("Meal bearbeiten" in the ⋯).
+  offers "Rückgängig"; a selection it takes the place of gets the same offer. Once begun the editor stays with one
+  ingredient, and with none until Esc or a click on a food. Deleting marked foods and its "Rückgängig" take the meal along.
+  Each tab has a draft of its own (`pickTab.ts`, a Web Lock); a new tab takes over one whose tab was closed. Below 1280 px
+  the editor is a window ("Meal bearbeiten" in the ⋯); closing it, also with the browser's back, only hides it.
 - **Actions** (⋯, on the marked rows, else the shown one): copy (several as a copied diary meal), save as meal, compare
   two to four (`CompareTable`), pin, delete (own foods only, with undo); "Alle auswählen" up to 100 rows; paste as a new
   food. A row pulled aside copies, pins and, for an own food, deletes. Keys as on the meals.

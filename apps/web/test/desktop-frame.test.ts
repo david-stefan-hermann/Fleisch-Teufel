@@ -122,6 +122,18 @@ describe('the keys', () => {
     press('.');
     expect(a.step.mock.calls).toEqual([[-1], [1]]);
   });
+  it('work again as soon as a menu or a dialog only fades out', () => {
+    const a = start();
+    document.body.innerHTML = '<div role="menu"></div><div role="dialog" aria-modal="true"></div>';
+    const [menu, dialog] = document.body.children as unknown as [Element, Element];
+    for (const state of ['open', 'closed']) {
+      menu.setAttribute('data-state', state);
+      dialog.setAttribute('data-state', state);
+      press('z', { ctrlKey: true }, menu);
+      expect(a.undo).toHaveBeenCalledTimes(state === 'open' ? 0 : 1);
+    }
+    document.body.replaceChildren();
+  });
   it("take the last action back with Ctrl Z, once per press; in a field the key is the browser's", () => {
     const a = start();
     expect(press('z', { ctrlKey: true })).toBe(false);

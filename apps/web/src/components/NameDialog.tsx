@@ -71,7 +71,8 @@ export function NameField({
         if (e.key === 'Enter') {
           e.preventDefault();
           // Enter that only confirms a word of the input method (Japanese, Chinese, Korean) is not a submit.
-          if (isComposingKey(e)) return;
+          // Held down it is the Enter that opened the dialog (an item of a menu), or one that confirmed already.
+          if (e.repeat || isComposingKey(e)) return;
           onEnter();
         }
       }}

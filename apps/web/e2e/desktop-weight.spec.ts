@@ -14,6 +14,7 @@ async function open(page: Page) {
 
 test('two chosen weigh-ins are deleted and come back', async ({ page }) => {
   await open(page);
+  // Not the inner text: a row out of sight (`content-visibility`) has none.
   const before = await rows(page).allTextContents();
   await rows(page)
     .nth(1)

@@ -46,9 +46,23 @@ export function valuesFor(meal: Meal, basis: Basis): Pick<MealRow, 'n' | 'grams'
       ? { n: null, grams: null }
       : { n: multiplyNutrients(whole, 100 / weight), grams: 100 };
   const kcal = get(whole, N.kcal);
+  // Exactly 100 for every meal: what rounding leaves is no order.
   return kcal
-    ? { n: multiplyNutrients(whole, 100 / kcal), grams: weight && (weight * 100) / kcal }
+    ? {
+        n: { ...multiplyNutrients(whole, 100 / kcal), [N.kcal]: 100 },
+        grams: weight && (weight * 100) / kcal,
+      }
     : { n: null, grams: null };
+}
+
+/** A value of the row; null when no ingredient says it (a missing value is not 0). */
+export const valueOf = (row: Pick<MealRow, 'n'>, code: string): number | null => row.n?.[code] ?? null;
+
+/** Protein per 100 kcal. */
+export function densityOf(row: Pick<MealRow, 'n'>): number | null {
+  const kcal = valueOf(row, N.kcal);
+  const protein = valueOf(row, N.protein);
+  return kcal && protein !== null ? (protein / kcal) * 100 : null;
 }
 
 const byCount = (names: ReadonlyMap<string, ReadonlySet<string>>) =>

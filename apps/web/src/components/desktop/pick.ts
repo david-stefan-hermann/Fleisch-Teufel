@@ -36,6 +36,8 @@ export function usePick({
   onChange,
   chosen = null,
   ids = (key) => [key],
+  order,
+  most = Infinity,
 }: {
   selected: ReadonlySet<string>;
   onChange: (next: Set<string>) => void;
@@ -43,10 +45,14 @@ export function usePick({
   chosen?: string | null;
   /** What a row comprises when it is more than itself (a meal with its ingredients). */
   ids?: (key: string) => readonly string[];
+  /** All keys in their order, for a list that does not draw all of its rows; else what stands in it. */
+  order?: () => readonly string[];
+  /** A range of more rows marks nothing. */
+  most?: number;
 }) {
-  const latest = useRef({ selected, onChange, chosen, ids });
+  const latest = useRef({ selected, onChange, chosen, ids, order });
   useEffect(() => {
-    latest.current = { selected, onChange, chosen, ids };
+    latest.current = { selected, onChange, chosen, ids, order };
   });
   const anchor = useRef<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
@@ -71,10 +77,12 @@ export function usePick({
     mark([key], !isOn(key));
   };
   const range = (key: string, list: Element) => {
-    const keys = keysIn(list);
-    const [a, b] = [keys.indexOf(anchor.current ?? latest.current.chosen ?? key), keys.indexOf(key)].sort(
-      (x, y) => x - y,
-    );
+    const { chosen, order } = latest.current;
+    const keys = order?.() ?? keysIn(list);
+    // From the row clicked last, unless a filter hides it.
+    const from = [anchor.current, chosen].find((k) => k != null && keys.includes(k)) ?? key;
+    const [a, b] = [keys.indexOf(from), keys.indexOf(key)].sort((x, y) => x - y);
+    if (b! - a! >= most) return;
     mark(keys.slice(Math.max(0, a!), b! + 1), true);
   };
   return {
