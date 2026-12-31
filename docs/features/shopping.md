@@ -142,6 +142,8 @@ again after every attempt to make one, so an access whose answer got lost can st
   `normalizeSort` and `applySort` (the AI's answer), `placeBehind` (lines added to an entry).
 - `db/shopping.ts` is the only place that reads and writes them. Every action is one transaction and returns
   `UndoStep[]` for `runUndo` (`db/undo.ts`), empty when nothing changed. Pages never call `saveRecord` on these tables.
+- `shoppingItems.origin`: the dishes of the week plan an entry is for, null for one that was typed. Written only by
+  `addPlannedShopping` ([`plan.md`](plan.md)); opening the entry again by typing it empties it (`reopenEntry`).
 - The tick is a record of its own (`setShoppingDone`), so ticking never writes the entry. `hiddenAt` on it says that the entry
   was put away into "Erledigt" (`hideDoneShoppingEntries`); it counts only from its `doneAt` on (`isPutAway`), so a new tick
   always starts in place, whatever an older app left there.

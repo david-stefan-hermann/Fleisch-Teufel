@@ -660,6 +660,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
           groupId: i === 1 || i === 2 ? 'seed-sg-1' : null,
           text,
           autoNamed: null,
+          origin: null,
           position: (i + 1) * 1024,
         },
       }),

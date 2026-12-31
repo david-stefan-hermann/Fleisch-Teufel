@@ -22,6 +22,8 @@ export * from './nutrients.js';
 export * from './nutrition.js';
 export * from './portions.js';
 export * from './pins.js';
+export * from './plan.js';
+export * from './planShopping.js';
 export * from './progressPhotos.js';
 export * from './recipes.js';
 export * from './reports.js';

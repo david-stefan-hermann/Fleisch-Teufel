@@ -83,6 +83,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
 - Shopping lists are written only in `db/shopping.ts`; what moves where is decided by the pure functions in
   `packages/shared/src/shopping.ts`. Deleting a list writes one tombstone, for the list: its entries stay alive and come
   back with it. Only `purgeRecords` deletes them, in the same transaction.
+- The week plan is written only in `db/plan.ts` ([`features/plan.md`](features/plan.md)). Whether a dish is in the diary is
+  `isPlanLogged` with its diary entries, never `loggedAt` alone, and those entries keep their fixed ids (`planLogId`).
 - Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every
   entry ever deleted. They tell them apart by the device-only mark `gone`, and check that no entry lacks it: an index on
   a mark must never be what decides alone whether a record is seen, an older app version may have written it.
