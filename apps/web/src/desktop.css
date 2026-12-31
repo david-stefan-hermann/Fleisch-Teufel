@@ -1,0 +1,343 @@
+/*
+ * The desktop variant (docs/plans/2026-12-desktop-stage-1.md). Every rule hangs on `html[data-desktop]`, which only a
+ * computer with a wide window has (`hooks/useDesktop.ts`): nothing here reaches a phone.
+ */
+html[data-desktop] {
+  /* Buttons, fields and rows; pages of the phone's app keep 44 px. */
+  --row-h: 2.25rem;
+  --topbar-h: 4rem;
+  --tabbar-h: 0px;
+  /* The one gap: left, right, above, below and between cards. */
+  --page-gap: 1rem;
+  /* A page of the phone's app in a window. */
+  --phone-w: 26.75rem;
+  /* A card that fills the window. */
+  --page-fill: calc(100dvh - var(--topbar-h) - 2 * var(--page-gap));
+  touch-action: auto;
+
+  @media (max-width: 79.99rem) {
+    [data-side-panel] {
+      --phone-w: 19rem;
+    }
+  }
+
+  /* Text can be marked and copied; not on what is pressed. Rows that are dragged or held say so themselves (`select-none`). */
+  body {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  :is(button, label, nav, .ai-btn, [role='button'], [role='menu'], [role='listbox'], [role='tablist']) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* The page beside the navigation (`Shell`): what is fixed to the window stands over the page. */
+  [data-sonner-toaster][data-x-position='center'] {
+    left: calc(50% + var(--nav-w, 0px) / 2);
+  }
+  [data-frame='desk'] .page-pattern {
+    --band-from: var(--topbar-h);
+  }
+  /* A page with an entry field scrolls in its own box (`PageShell`): the frame is as high as the window. */
+  [data-frame]:has(> [data-page-box]) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  @media print {
+    :is([data-shell-nav], [data-topbar], [data-page-tools]) {
+      display: none !important;
+    }
+    [data-frame] {
+      padding-left: 0;
+    }
+  }
+
+  /*
+   * A page of the phone's app in a window (`PhoneWindow`, `data-phone`; beside the navigation it is `data-phone='page'`): the
+   * window is its screen, its footer sticks to the lower edge, the pattern stays with the page behind.
+   */
+  [data-phone]:not([data-phone='page']) {
+    --safe-bottom: 0px;
+    :has(> main) {
+      min-height: 100%;
+    }
+    .page-pattern {
+      display: none;
+    }
+    /* The space of the last card does not add to the edge: below it is as wide as at the sides. */
+    main > :last-child:not([data-page-footer]),
+    main > :last-child:is(div, form, section, fieldset):not(.shadow-card) > :last-child {
+      margin-bottom: 0;
+    }
+    /* No camera is expected at a computer, a missing one is no news. */
+    [data-ai-avoid] > [role='alert'] {
+      display: none;
+    }
+  }
+  /* Where the values of a food come from is not said below every amount. */
+  [data-phone]:is([data-phone-path^='/food/'], [data-phone-path^='/entry/']) main > p.text-xs.mb-4 {
+    display: none;
+  }
+  [data-phone]:is([data-phone-path^='/food/'], [data-phone-path^='/entry/'])
+    main
+    > :has(+ p.text-xs.mb-4:last-child) {
+    margin-bottom: 0;
+  }
+  [data-phone-first] [data-page-head] [aria-label='Zurück'] {
+    visibility: hidden;
+    width: 0.5rem;
+  }
+  /* A barcode is typed here: the field stands first, what was found below it. */
+  [data-phone-path^='/scan'] main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /*
+   * Windows stand near the click and are as high as their content (left and top are set by script). Until their size is known
+   * they are transparent, not `hidden`, so a field in them can take the focus already.
+   */
+  [data-slot='dialog-content'][data-near] {
+    translate: none !important;
+    width: calc(100vw - 1.5rem) !important;
+    max-height: calc(100dvh - 1.5rem) !important;
+  }
+  [data-slot='dialog-content'][data-near='wait'] {
+    opacity: 0 !important;
+    animation: none !important;
+  }
+  [data-phone-fit] {
+    :has(> main) {
+      min-height: 0;
+    }
+    main {
+      padding-bottom: 1rem;
+    }
+  }
+
+  /* Every window is moved by its head. */
+  [role='dialog'] [data-slot='dialog-header'],
+  [role='dialog'] [data-page-head] {
+    cursor: grab;
+    user-select: none;
+  }
+  &[data-moving-window] * {
+    cursor: grabbing !important;
+    user-select: none !important;
+  }
+
+  /* Renaming in place: the row does not cut the frame of the field, and in a card's head it reaches to the actions. */
+  .truncate:has([data-inline-name]) {
+    overflow: visible;
+  }
+  [data-section-head] h2:has(> [data-inline-box]) {
+    flex: 1;
+  }
+
+  /* A selection: its number stands in the card's head where the title is (`SelectionMenu`). Nothing moves. */
+  [data-section-head]:has([data-selection-title]),
+  [data-tile-head]:has([data-selection-title]) {
+    position: relative;
+    > :first-child {
+      visibility: hidden;
+    }
+    [data-selection-title] {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 1rem;
+    }
+  }
+  [data-section-head] [data-selection-title] {
+    padding-top: 0.5rem;
+  }
+  [data-pick] {
+    user-select: none;
+  }
+  [data-pick] [data-slot='swipe-row'] > button.sr-only {
+    display: none;
+  }
+
+  /*
+   * Density: what the app calls `h-11` and `min-h-11` is `--row-h` high here, except on pages of the phone's app.
+   */
+  /* Inside a page of the phone's app only the buttons of the frame at its head. */
+  [data-page-tools] .h-11,
+  [data-page-tools] .h-10 {
+    height: var(--row-h);
+  }
+  :is([data-frame='desk'], [data-shell-nav], [role='dialog']) {
+    :is(.h-11, .h-10):not([data-phone] *, [data-head-date] *) {
+      height: var(--row-h);
+    }
+    .min-h-11:not([data-phone] *) {
+      min-height: var(--row-h);
+    }
+    [data-slot='select-trigger'][data-size='default']:not([data-phone] *) {
+      height: var(--row-h);
+    }
+    :is(.size-10, .size-11):not([data-phone] *) {
+      width: var(--row-h);
+      height: var(--row-h);
+    }
+    :is(tbody, thead) :is(td, th):not([data-phone] *) {
+      height: var(--row-h) !important;
+    }
+  }
+
+  /* The one big figure of a card (`Stat size="lg"`) is 24 px: it would crush the 20 px beside it. */
+  dd.text-stat-lg:not([data-phone] *) {
+    font-size: var(--text-stat-md);
+    line-height: var(--text-stat-md--line-height);
+  }
+
+  /*
+   * Chosen and marked. Chosen: area and frame. Marked: area and a filled strip with a check in the edge every row has. Both lie
+   * over the row and move nothing.
+   */
+  [data-chosen],
+  [data-marked] {
+    position: relative;
+    background: var(--accent) !important;
+  }
+  :is([data-chosen], [data-marked]) [data-slot='swipe-content'] {
+    background: var(--accent) !important;
+  }
+  [data-chosen]:not(tr)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 2px solid var(--primary);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  [data-marked]:not(tr)::before,
+  [data-marked]:not(tr)::after,
+  tr[data-marked] > :first-child::before,
+  tr[data-marked] > :first-child::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0.875rem;
+    pointer-events: none;
+  }
+  [data-marked]:not(tr)::before,
+  tr[data-marked] > :first-child::before {
+    background: var(--primary);
+  }
+  [data-marked]:not(tr)::after,
+  tr[data-marked] > :first-child::after {
+    background: var(--primary-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 0.75rem no-repeat;
+  }
+  /* Cards and photos have no free edge: the same mark sits in the corner, with the frame. */
+  [data-marked][data-pick-card] {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  [data-marked][data-pick-card]::before,
+  [data-marked][data-pick-card]::after {
+    bottom: auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 0 0 var(--radius-md) 0;
+  }
+  [data-pick-card]:is([data-chosen], [data-marked]) {
+    overflow: hidden;
+  }
+
+  /* Tables: a pseudo element of a `tr` would become a column of its own, so the frame is drawn by the cells. */
+  :is(tr[data-chosen], tr[data-marked]) > :is(td, th):not(.sticky) {
+    position: relative;
+  }
+  tr[data-chosen] > :is(td, th)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: auto;
+    background: none;
+    mask: none;
+    border: 0 solid var(--primary);
+    pointer-events: none;
+  }
+  table tbody > tr[data-chosen] > :is(td, th)::after {
+    border-block-width: 2px;
+  }
+  tr[data-chosen] > :first-child::after {
+    border-left-width: 2px;
+  }
+  tr[data-chosen] > :last-child::after {
+    border-right-width: 2px;
+  }
+
+  /*
+   * The calorie ring (`CalorieRing`) is smaller than on the phone: its figure goes with the diameter (18 %), so "4.499" keeps
+   * room to the ring as well.
+   */
+  div:not([data-phone] *):has(> svg.-rotate-90) {
+    container-type: inline-size;
+    > div > .text-stat-lg {
+      font-size: 18cqi;
+      line-height: 1.3;
+    }
+  }
+
+  /* The calendar in the head (`DateMenu`): the band of the period over the days of `MonthGrid`, rows of 36 px. */
+  [data-date-menu] {
+    [data-date] {
+      height: var(--row-h);
+    }
+    [data-date][aria-disabled] {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+    [data-span] {
+      background: var(--accent);
+    }
+    [data-span] [data-date]:hover {
+      background: transparent;
+    }
+    [data-peek] {
+      background: color-mix(in oklab, var(--accent) 60%, transparent);
+    }
+    :is(
+      [data-span~='start'],
+      [data-peek~='start'],
+      [data-span][aria-colindex='1'],
+      [data-peek][aria-colindex='1']
+    ) {
+      border-top-left-radius: var(--radius-lg);
+      border-bottom-left-radius: var(--radius-lg);
+    }
+    :is(
+      [data-span~='end'],
+      [data-peek~='end'],
+      [data-span][aria-colindex='7'],
+      [data-peek][aria-colindex='7']
+    ) {
+      border-top-right-radius: var(--radius-lg);
+      border-bottom-right-radius: var(--radius-lg);
+    }
+    :is([data-span~='start'], [data-span~='end']) [data-date] > span:last-child {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+  }
+
+  /* The app's layers over the whole phone (photos of ingredients, a label) are a window of a phone's width. */
+  body > .fixed.inset-0.bg-background[role='dialog'][aria-modal='true'] {
+    inset: 2rem auto auto 50%;
+    width: var(--phone-w);
+    height: min(44rem, calc(100dvh - 4rem));
+    translate: -50% 0;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 0 0 100vmax color-mix(in oklab, var(--scrim) 50%, transparent);
+  }
+}

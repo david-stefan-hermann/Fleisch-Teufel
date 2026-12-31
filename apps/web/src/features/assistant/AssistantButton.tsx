@@ -111,7 +111,19 @@ function measure(size: number) {
   }
   const scrolled = window.scrollY + (pageShell()?.scrollTop ?? 0);
   const safeTop = parseFloat(root.getPropertyValue('--safe-top')) || 0;
-  return { top, width, height, minY: top + safeTop + 60, maxY: floor - 12 - size, tabMaxY, avoid, scrolled };
+  // Beside the navigation of the desktop variant (`--nav-w`) the left edge of the screen is taken.
+  const nav = parseFloat(root.getPropertyValue('--nav-w')) > 0;
+  return {
+    top,
+    width,
+    height,
+    minY: top + safeTop + 60,
+    maxY: floor - 12 - size,
+    tabMaxY,
+    avoid,
+    scrolled,
+    nav,
+  };
 }
 
 /**
@@ -227,7 +239,8 @@ export function AssistantButton({
   const typing = state.phase === 'typing';
   // The free spot nearest to the wanted one; the figure reaches `overTop` above its box.
   const overTop = overhang.top * scale;
-  const sideX = pos.edge === 'left' ? GAP + over : m.width - GAP - over - S;
+  const side = m.nav ? 'right' : pos.edge;
+  const sideX = side === 'left' ? GAP + over : m.width - GAP - over - S;
   const place = (scrolled: number) =>
     placeButton({
       want: pos.y,
@@ -253,7 +266,7 @@ export function AssistantButton({
   if (isAside) y = clamp(pos.y, m.minY, Math.max(m.minY, m.tabMaxY));
   // Text mode: the button is "Senden" right above the keyboard.
   if (typing) y = m.top + m.height - S - 12;
-  let edge = pos.edge;
+  let edge = side;
   /** Where the button lies while it is put aside: only as much as the tab looks into the screen. */
   const asideX = edge === 'left' ? TAB_WIDTH - S : m.width - TAB_WIDTH;
   const pull = drag ? (drag.x - asideX) * (edge === 'left' ? 1 : -1) : 0;
@@ -263,7 +276,7 @@ export function AssistantButton({
     y = drag.y;
     if (!isTab) {
       x = drag.x;
-      edge = x + S / 2 < m.width / 2 ? 'left' : 'right';
+      edge = !m.nav && x + S / 2 < m.width / 2 ? 'left' : 'right';
     }
   }
 
@@ -328,7 +341,7 @@ export function AssistantButton({
         : lifted &&
           resting &&
           isDroppedAside({
-            edge: pos.edge,
+            edge: side,
             x: drag.x,
             size: S,
             width: m.width,

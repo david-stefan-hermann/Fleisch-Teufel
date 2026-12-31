@@ -138,5 +138,16 @@ export {
   ListOrdered as IconMealNames,
 } from 'lucide-react';
 
+// What only the desktop variant has: its navigation, the order of a table, which cards show.
+export {
+  LayoutDashboard as IconDashboard,
+  Microscope as IconNutrients,
+  Settings as IconSettings,
+  PanelLeftClose as IconSidebarClose,
+  PanelLeftOpen as IconSidebarOpen,
+  ArrowUpDown as IconSort,
+  SlidersHorizontal as IconCustomize,
+} from 'lucide-react';
+
 // Pictures of another program's buttons, shown inside a sentence (install steps).
 export { EllipsisVertical as IconChromeMenu, SquarePlus as IconHomeScreen } from 'lucide-react';

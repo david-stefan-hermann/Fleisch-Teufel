@@ -10,16 +10,19 @@ import {
   redirect,
   useRouterState,
 } from '@tanstack/react-router';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { AddSheetProvider } from '@/components/AddSheet';
 import { TabBar } from '@/components/TabBar';
+import { isDesktopNow, useComputer, useDesktop } from '@/hooks/useDesktop';
 import { ViewportVars } from '@/hooks/useVisualViewport';
 import { isMonth } from '@/lib/calendar';
 import { today } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
+import { useInPhoneWindow } from '@/lib/phoneWindow';
 import { watchScrollPlaces } from '@/lib/scrollPlaces';
+import { leaveDesk, PHONE_TWIN, useDesktopPlace, type DeskPath } from './desktopPlace';
 import { useSessionContext } from './session';
 import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
@@ -110,27 +113,56 @@ function RootLayout() {
   return <Outlet />;
 }
 
+/** The frame of the desktop variant: a file of its own, which a phone never loads. */
+const Shell = lazy(() => import('@/features/desktop/frame/Shell').then((m) => ({ default: m.Shell })));
+
 /**
  * Signed-in area. Pages render their own header; the tab bar sits on the main tabs. The add sheet
  * (tab bar "+") belongs to the layout so any page can open it; it uses the assistant's controller.
+ *
+ * On a computer the frame of the desktop variant stands around the pages, whatever the width of the window: a window that
+ * gets too narrow only swaps the navigation for the tab bar, and a form that is open keeps what was typed.
  */
-function AuthedLayout() {
+function AppLayout() {
   const { session } = useSessionContext();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const resuming = useResumeList(session?.db ?? null);
+  const computer = useComputer();
+  const desktop = useDesktop();
+  const elsewhere = useDesktopPlace(computer, desktop, session !== null);
   if (!session) return <Navigate to="/login" />;
   if (resuming) return null;
-  const showTabs = ['/', '/progress', '/reports', '/more'].includes(path);
+  const showTabs = !desktop && ['/', '/progress', '/reports', '/more'].includes(path);
+  const page = (
+    <>
+      <AppBanners />
+      {elsewhere ? <Navigate to={elsewhere} replace /> : <Outlet />}
+    </>
+  );
   return (
     <AssistantProvider>
       <AddSheetProvider>
         <ViewportVars />
-        <AppBanners />
-        <Outlet />
+        {computer ? (
+          <Suspense>
+            <Shell desktop={desktop}>{page}</Shell>
+          </Suspense>
+        ) : (
+          page
+        )}
         {showTabs && <TabBar />}
       </AddSheetProvider>
     </AssistantProvider>
   );
+}
+
+/** In a window over a desktop page (`PhoneWindow`) a page stands alone, and the diary means that the window is closed. */
+function AuthedLayout() {
+  return useInPhoneWindow() ? <WindowPage /> : <AppLayout />;
+}
+function WindowPage() {
+  const closed = useRouterState({ select: (s) => s.matches.at(-1)?.fullPath === '/' });
+  return closed ? null : <Outlet />;
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -138,8 +170,31 @@ const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: '/login'
 const authed = createRoute({ getParentRoute: () => rootRoute, id: 'authed', component: AuthedLayout });
 
 const r = <P extends string>(path: P) => ({ getParentRoute: () => authed, path }) as const;
+/** A page only the desktop variant has: without it its phone page shows. */
+const onDesktop = (path: DeskPath) => ({
+  beforeLoad: () => {
+    if (isDesktopNow()) return;
+    leaveDesk(path);
+    throw redirect({ to: PHONE_TWIN[path], replace: true });
+  },
+});
 
 export const routes = {
+  overview: createRoute({
+    ...r('/overview'),
+    ...onDesktop('/overview'),
+    component: lazyRouteComponent(() => import('@/features/desktop/overview/OverviewPage'), 'OverviewPage'),
+  }),
+  analysis: createRoute({
+    ...r('/analysis'),
+    ...onDesktop('/analysis'),
+    component: lazyRouteComponent(() => import('@/features/desktop/analysis/AnalysisPage'), 'AnalysisPage'),
+  }),
+  weight: createRoute({
+    ...r('/weight'),
+    ...onDesktop('/weight'),
+    component: lazyRouteComponent(() => import('@/features/desktop/weight/WeightPage'), 'WeightPage'),
+  }),
   diary: createRoute({ ...r('/'), validateSearch: validateDate, component: DiaryPage }),
   // The diary's calendar, opened by the date in its head; `date`: the day the diary shows (missing = today).
   calendar: createRoute({ ...r('/calendar'), validateSearch: validateDate, component: CalendarPage }),

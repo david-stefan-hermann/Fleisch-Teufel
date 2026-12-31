@@ -1,0 +1,213 @@
+import type { ISODate } from '@ft/shared';
+import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isDeskPath } from '@/app/desktopPlace';
+import { DesktopPageTools } from '@/components/desktop/DesktopPage';
+import { useKeepScroll } from '@/components/desktop/keepScroll';
+import { PageToolsContext } from '@/components/desktop/pageTools';
+import { PeriodProvider, usePeriod, useStored } from '@/components/desktop/period';
+import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
+import { startDesktopHistory } from '@/components/desktop/trail';
+import { IconLight, IconNight, IconSidebarClose, IconSidebarOpen } from '@/components/icons';
+import { useSyncView } from '@/components/SyncIndicator';
+import { Button } from '@/components/ui/button';
+import { DeskDataProvider, useDeskIfLoaded } from '@/features/desktop/data/deskData';
+import { useToday } from '@/hooks/data';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { setThemePref, useAppearance } from '@/lib/appearance';
+import { cn } from '@/lib/utils';
+import { shellKeys, type ShellKeyActions } from './keys';
+import { entryOf, GROUPS, pages } from './navigation';
+import { ShellContext, type ShellApi } from './shellContext';
+import { useShellLayers } from './ShellLayers';
+
+/** From this window width on the navigation shows its names, unless it is folded. */
+const WIDE = '(min-width: 1400px)';
+
+/**
+ * The frame around the pages of a computer: with `desktop` the navigation on the left and the page beside it, in a narrow
+ * window the page alone, as on a phone. The page keeps its place in the tree either way, so nothing typed is lost.
+ */
+export function Shell({ desktop, children }: { desktop: boolean; children: ReactNode }) {
+  const today = useToday();
+  const router = useRouter();
+  const desk = useDeskShown();
+  const [firstDay, setFirstDay] = useState<ISODate | null>(null);
+  useEffect(() => startDesktopHistory(router), [router]);
+  return (
+    <PeriodProvider firstDay={firstDay} today={today}>
+      <Frame desktop={desktop} desk={desk}>
+        {/* Around the desktop pages alone: a page of the phone's app never pays for the whole diary. */}
+        {desk ? (
+          <DeskDataProvider>
+            <FirstDay onKnown={setFirstDay} />
+            {children}
+          </DeskDataProvider>
+        ) : (
+          children
+        )}
+      </Frame>
+    </PeriodProvider>
+  );
+}
+
+/** Whether a desktop page stands beside the navigation: what the outlet renders, not the address, which is ahead of it. */
+const useDeskShown = () => useRouterState({ select: (s) => s.matches.some((m) => isDeskPath(m.fullPath)) });
+
+/** Hands the first day with data to the period, which stands above the pages. */
+function FirstDay({ onKnown }: { onKnown: (day: ISODate) => void }) {
+  const first = useDeskIfLoaded()?.firstDay;
+  useEffect(() => {
+    if (first !== undefined) onKnown(first);
+  }, [first, onKnown]);
+  return null;
+}
+
+function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; children: ReactNode }) {
+  const { api, openLogMenu, log, layers } = useShellLayers();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const wide = useMediaQuery(WIDE);
+  const [folded, setFolded] = useStored('nav.closed', false);
+  const narrow = folded || !wide;
+  useKeepScroll(path);
+  useKeys(desktop, path, api, openLogMenu);
+  // What is fixed to the window (toasts, the assistant) stands over the page, not over the navigation (`desktop.css`).
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    if (desktop) style.setProperty('--nav-w', narrow ? '4rem' : '14rem');
+    return () => void style.removeProperty('--nav-w');
+  }, [desktop, narrow]);
+  const tools = useMemo(() => ({ openSearch: api.openPalette, log }), [api, log]);
+  const frame = !desktop ? 'narrow' : desk ? 'desk' : 'phone';
+  return (
+    <ShellContext value={api}>
+      <PageToolsContext value={tools}>
+        {desktop && (
+          <Navigation
+            path={path}
+            narrow={narrow}
+            onFold={wide ? () => setFolded(!folded) : undefined}
+            folded={folded}
+          />
+        )}
+        <div
+          data-frame={frame}
+          data-phone={frame === 'phone' ? 'page' : undefined}
+          className={cn(desktop ? 'relative min-h-dvh pl-[var(--nav-w)]' : 'contents')}
+        >
+          {frame === 'phone' && pages.some((p) => p.path === path) && (
+            <div className="sticky top-0 z-31 h-0">
+              <div
+                data-page-tools=""
+                className="absolute top-0 right-[var(--page-gap)] flex h-14 items-center gap-1.5"
+              >
+                <DesktopPageTools />
+              </div>
+            </div>
+          )}
+          {children}
+        </div>
+        {layers}
+      </PageToolsContext>
+    </ShellContext>
+  );
+}
+
+function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => void) {
+  const navigate = useNavigate();
+  const { step } = usePeriod();
+  const actions: ShellKeyActions = {
+    search: api.openPalette,
+    log: openLogMenu,
+    help: api.openShortcuts,
+    go: (to) => void navigate({ to, state: { tab: true } } as never),
+    // Only the desktop pages show the period.
+    step: (dir) => void (isDeskPath(path) && step(dir)),
+  };
+  const latest = useRef(actions);
+  useEffect(() => {
+    latest.current = actions;
+  });
+  useEffect(() => (on ? shellKeys(() => latest.current) : undefined), [on]);
+}
+
+function Navigation({
+  path,
+  narrow,
+  folded,
+  onFold,
+}: {
+  path: string;
+  narrow: boolean;
+  folded: boolean;
+  /** Missing where the window decides. */
+  onFold?: () => void;
+}) {
+  const { mode } = useAppearance();
+  const active = entryOf(path);
+  const Theme = mode === 'dark' ? IconLight : IconNight;
+  const Fold = folded ? IconSidebarOpen : IconSidebarClose;
+  const list = (group: string) =>
+    pages
+      .filter((p) => p.group === group)
+      .map((p) => (
+        <SideNavItem
+          key={p.path}
+          to={p.path}
+          title={p.title}
+          icon={p.icon}
+          narrow={narrow}
+          active={p === active}
+        />
+      ));
+  return (
+    <SideNav
+      home="/overview"
+      narrow={narrow}
+      foot={
+        <>
+          {list('Einstellungen')}
+          <span className={cn('flex items-center', narrow ? 'flex-col' : 'justify-end')}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={mode === 'dark' ? 'Helle Darstellung' : 'Dunkle Darstellung'}
+              onClick={() => setThemePref(mode === 'dark' ? 'light' : 'dark')}
+            >
+              <Theme aria-hidden />
+            </Button>
+            {onFold && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={folded ? 'Navigation ausklappen' : 'Navigation einklappen'}
+                onClick={onFold}
+              >
+                <Fold aria-hidden />
+              </Button>
+            )}
+          </span>
+        </>
+      }
+    >
+      {GROUPS.map((g) => (
+        <SideNavGroup
+          key={g}
+          title={g}
+          narrow={narrow}
+          head={g === 'Tag' ? <SyncLine narrow={narrow} /> : undefined}
+        >
+          {list(g)}
+        </SideNavGroup>
+      ))}
+    </SideNav>
+  );
+}
+
+/** The sync state in the words of the diary's cloud; a click syncs now. */
+function SyncLine({ narrow }: { narrow: boolean }) {
+  const { label, spinning, warn, Icon, syncNow } = useSyncView();
+  return (
+    <SideNavStatus label={label} icon={Icon} busy={spinning} warn={warn} narrow={narrow} onClick={syncNow} />
+  );
+}
