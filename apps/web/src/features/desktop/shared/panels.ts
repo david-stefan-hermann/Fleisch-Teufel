@@ -7,8 +7,6 @@
 import {
   addDays,
   diffDays,
-  eatenAtOf,
-  isNightOf,
   LOSING_FROM_PERCENT,
   TARGET_FROM_PERCENT,
   TARGET_TO_PERCENT,
@@ -69,12 +67,8 @@ const beforeStyle = {
   quiet: true,
 } as const;
 
-/** `runningHours` until now; after midnight the running day is over by the clock. */
 const stateOfDay = (desk: DeskData, values: SeriesValues, { from, to }: Course): SeriesValues =>
-  runningHours(values, from, to, {
-    today: desk.today,
-    now: isNightOf(desk.today, desk.now) ? eatenAtOf(desk.today, 23, 59) : desk.now,
-  });
+  runningHours(values, from, to, desk);
 
 /** The target in the same step as the measure. */
 function goalValues(desk: DeskData, m: Measure, c: Course): SeriesValues | null {

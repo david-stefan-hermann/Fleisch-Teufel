@@ -13,7 +13,8 @@ before changing anything. The owner-facing overview, deployment and licences are
 - `apps/api`: Hono + Drizzle (`casing: 'snake_case'`) + PostgreSQL. Entry `src/server.ts`, app factory `src/app.ts`
   (used by tests), dev runner `src/dev.ts` (embedded PostgreSQL 17).
 - `apps/web`: React 19 + Vite + Tailwind v4 + shadcn/ui + TanStack Router (code-based routes in `src/app/router.tsx`)
-  and Dexie. Features under `src/features/<area>`, the component library under `src/components`.
+  and Dexie. Features under `src/features/<area>`, the component library under `src/components`. The desktop
+  variant (a computer with a wide window): `src/features/desktop`, `src/components/desktop`, `src/desktop.css`.
 - `tools/bls-import`: regenerates `apps/api/data/bls-4.0.json.gz`, `apps/web/public/data/bls-compact.json`,
   `packages/shared/src/nutrients-catalog.json`. `tools/skin-pack`: assistant figure packs. `tools/bolus-report`:
   evaluates the bolus advice.
@@ -175,4 +176,5 @@ Read the note of the area you change ([`docs/features/README.md`](docs/features/
 [creatine](docs/features/creatine.md), [bolus](docs/features/bolus.md),
 [progress photos](docs/features/progress-photos.md), [charts and nutrients](docs/features/charts-and-nutrients.md),
 [appearance](docs/features/appearance.md), [app shell](docs/features/app-shell.md),
+[desktop](docs/features/desktop.md),
 [account and data](docs/features/account-and-data.md), [server](docs/features/server.md).

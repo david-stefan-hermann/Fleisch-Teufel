@@ -11,7 +11,8 @@ import {
   type MacroPlan,
   type StripMark,
 } from '@ft/shared';
-import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
+import { useDesktop } from '@/hooks/useDesktop';
+import { Fragment, lazy, Suspense, useId, useRef, useState, type ReactNode } from 'react';
 import { ActionTile } from '@/components/ActionTile';
 import { AmountEditor, type Amount } from '@/components/AmountEditor';
 import { CameraControls, CameraUnavailable } from '@/components/CameraControls';
@@ -272,6 +273,9 @@ const CALENDAR_WEEK = dateRange('2026-12-10', '2026-12-13').map((d) => ({
   weekday: WEEKDAYS_SHORT_DE[weekdayIndex(d)]!,
   mark: CALENDAR_MARKS.get(d),
 }));
+
+/** The desktop building blocks, a chunk of their own: a phone never loads it. */
+const DesktopGallery = lazy(() => import('./DesktopGallery').then((m) => ({ default: m.DesktopGallery })));
 
 function Piece({ name, use, children }: { name: string; use: string; children: ReactNode }) {
   return (
@@ -750,6 +754,7 @@ function AccessPiece({ title, start }: { title: string; start: AccessStatus }) {
 }
 
 export function DesignPage() {
+  const desktop = useDesktop();
   const { theme } = useAppearance();
   const [date, setDate] = useState('2026-12-18');
   const [time, setTime] = useState('12:30');
@@ -3529,6 +3534,15 @@ export function DesignPage() {
           ))}
         </div>
       </Section>
+
+      {desktop && (
+        <>
+          <Heading>Desktop</Heading>
+          <Suspense>
+            <DesktopGallery />
+          </Suspense>
+        </>
+      )}
 
       <Dialog open={dialog === 'form'} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent>

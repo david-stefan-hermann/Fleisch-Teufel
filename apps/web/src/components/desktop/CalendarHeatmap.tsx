@@ -193,7 +193,7 @@ export function CalendarHeatmap({
                           : 'transparent'
                   }
                   strokeWidth={on || hover === d ? 2 : 1}
-                  className="group-focus-visible:stroke-[var(--focus-ring)] group-focus-visible:[stroke-width:3]"
+                  className="group-focus-visible:stroke-focus-ring group-focus-visible:[stroke-width:3]"
                 />
                 {d === today && <circle cx={x + s / 2} cy={y + sh / 2} r={2.5} fill="var(--foreground)" />}
               </g>

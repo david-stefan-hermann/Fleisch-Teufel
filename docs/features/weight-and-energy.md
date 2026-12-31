@@ -125,3 +125,8 @@ One word per thing, everywhere (`apps/web/test/weight-words.test.ts` refuses the
   itself and the "Veränderung" of the history view and the photo comparison, which is read off its line, show the weight as
   it is, with the water; the week card and the reports leave it out and then say "ohne Kreatin".
 - The week card takes every figure from the calculation of the reports (`weekSummary` over `periodStats`).
+
+## Desktop
+
+On a computer goals and weight are also shown by the pages `/overview` and `/weight`, with the same calculations and
+write functions ([`desktop.md`](desktop.md)).

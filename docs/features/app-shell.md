@@ -115,3 +115,8 @@ What the app does about it:
   `/progress` and the big photo view). `e2e/overscroll.spec.ts` (both engines, 390 x 844 with the iPhone's safe
   areas) checks that short pages do not scroll, `html` has `overscroll-behavior: none` and an open dialog has no
   transition.
+
+## Desktop
+
+A computer has a frame of its own around the signed-in pages; banners stay, the sync cloud is a line in the
+navigation, toasts stand over the page beside the navigation ([`desktop.md`](desktop.md)).

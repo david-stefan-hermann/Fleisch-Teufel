@@ -104,7 +104,7 @@ async function desk(from: string): Promise<DeskData> {
     goals: a.goals,
     weights: a.weights as WeightEntry[],
     days: daysOf({ entries: a.entries, exercises: a.exercises, meals: a.meals, notes: a.notes }),
-    model: { models: null, days: [] },
+    model: { models: null, days: [], weights: [], phases: [] },
     savedMeals: new Map(),
   });
 }
