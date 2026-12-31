@@ -47,6 +47,11 @@ const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 const title = (page: Page, name: string) =>
   page.getByRole('button', { name: `${name}, Name ändern`, exact: true });
 const question = (page: Page) => page.getByRole('dialog', { name: 'Änderungen verwerfen?' });
+/** Until the question has faded out it still lies over the page. */
+async function keepEditing(page: Page) {
+  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await expect(question(page)).toHaveCount(0);
+}
 const undo = (page: Page, text: string | RegExp) =>
   toast(page, text).getByRole('button', { name: 'Rückgängig' });
 /** On the name, where no button lies. */
@@ -143,16 +148,16 @@ test('unsaved changes are asked about before another meal, another page and the 
   await rename(page, 'Bowl', 'Bowl neu');
 
   await row(page, 'Curry').click(ON_NAME);
-  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await keepEditing(page);
   await expect(title(page, 'Bowl neu')).toBeVisible();
 
   await navLink(page, 'Tagebuch').click();
-  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await keepEditing(page);
   await expect(page).toHaveURL((url) => url.pathname === '/meals');
   await expect(title(page, 'Bowl neu')).toBeVisible();
 
   await page.goBack();
-  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await keepEditing(page);
   await expect(page).toHaveURL((url) => url.pathname === '/meals');
   await expect(title(page, 'Bowl neu')).toBeVisible();
 
@@ -228,11 +233,11 @@ test('deleting the meal with unsaved changes, and a new meal over them, ask firs
   await row(page, 'Bowl').click(ON_NAME);
   await rename(page, 'Bowl', 'Bowl neu');
   await page.getByRole('button', { name: 'Neues Meal' }).click();
-  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await keepEditing(page);
   await expect(question(page)).toHaveCount(0);
   await row(page, 'Bowl').focus();
   await page.keyboard.press('Delete');
-  await question(page).getByRole('button', { name: 'Weiter bearbeiten' }).click();
+  await keepEditing(page);
   await expect(question(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(3);
   await expect(title(page, 'Bowl neu')).toBeVisible();
