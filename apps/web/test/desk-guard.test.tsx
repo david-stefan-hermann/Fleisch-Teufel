@@ -192,37 +192,6 @@ describe('a page that gives way to its twin', () => {
   });
 });
 
-describe('the kind of pointer', () => {
-  afterEach(() => vi.unstubAllGlobals());
-  it('makes a computer until the next load, and a phone never one', async () => {
-    let fine = false;
-    const changed = new Set<() => void>();
-    vi.stubGlobal('matchMedia', () => ({
-      get matches() {
-        return fine;
-      },
-      addEventListener: (_: string, f: () => void) => changed.add(f),
-      removeEventListener: (_: string, f: () => void) => changed.delete(f),
-    }));
-    vi.resetModules();
-    const { useComputer } = await import('@/hooks/useDesktop');
-    const { useHasCamera } = await import('@/hooks/useHasCamera');
-    const { result } = renderHook(() => [useComputer(), useHasCamera()]);
-    const flip = (to: boolean) =>
-      act(() => {
-        fine = to;
-        changed.forEach((f) => f());
-      });
-    expect(result.current).toEqual([false, true]);
-    flip(false);
-    expect(result.current).toEqual([false, true]);
-    flip(true);
-    expect(result.current).toEqual([true, false]);
-    flip(false);
-    expect(result.current).toEqual([true, false]);
-  });
-});
-
 describe('a load with the window of the phone open', () => {
   async function load(state: object) {
     vi.resetModules();

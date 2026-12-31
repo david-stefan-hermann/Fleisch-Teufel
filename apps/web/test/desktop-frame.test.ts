@@ -1,8 +1,9 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { placeAfter, placeFor } from '@/app/desktopPlace';
 import { shellKeys, type ShellKeyActions } from '@/features/desktop/frame/keys';
 import { entryOf, pages } from '@/features/desktop/frame/navigation';
-import { DESKTOP_QUERY, isDesktopNow, startDesktop } from '@/hooks/useDesktop';
+import { DESKTOP_QUERY } from '@/hooks/useDesktop';
 
 const fresh = { started: false, left: null };
 const at = (path: string, over: Partial<Parameters<typeof placeFor>[0]> = {}) => ({
@@ -144,7 +145,13 @@ describe('the keys', () => {
 
 describe('html[data-desktop]', () => {
   afterEach(() => vi.unstubAllGlobals());
-  it('follows the window', () => {
+  it.each([
+    ['of a computer', true],
+    ['of a tablet that gets a mouse later never', false],
+  ])('follows the window %s', async (_what, computer) => {
+    vi.resetModules();
+    const { isDesktopNow, startDesktop } = await import('@/hooks/useDesktop');
+    let pointer = computer;
     let change = () => {};
     const list = {
       matches: false,
@@ -152,16 +159,46 @@ describe('html[data-desktop]', () => {
       removeEventListener: () => {},
     };
     vi.stubGlobal('matchMedia', (query: string) => {
-      expect(query).toBe(DESKTOP_QUERY);
-      return list;
+      if (query === DESKTOP_QUERY) return list;
+      return { matches: pointer };
     });
     const has = () => document.documentElement.hasAttribute('data-desktop');
     const stop = startDesktop();
     expect([has(), isDesktopNow()]).toEqual([false, false]);
+    pointer = true;
     list.matches = true;
     change();
-    expect([has(), isDesktopNow()]).toEqual([true, true]);
+    expect([has(), isDesktopNow()]).toEqual([computer, computer]);
     stop();
     expect(has()).toBe(false);
+  });
+});
+
+describe('the kind of pointer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([true, false])('counts as the page loads and never while it is open: %s', async (atStart) => {
+    let fine = atStart;
+    const changed = new Set<() => void>();
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return fine;
+      },
+      addEventListener: (_: string, f: () => void) => changed.add(f),
+      removeEventListener: (_: string, f: () => void) => changed.delete(f),
+    }));
+    vi.resetModules();
+    const { useComputer } = await import('@/hooks/useDesktop');
+    const { useHasCamera } = await import('@/hooks/useHasCamera');
+    const { result } = renderHook(() => [useComputer(), useHasCamera()]);
+    const flip = (to: boolean) =>
+      act(() => {
+        fine = to;
+        changed.forEach((f) => f());
+      });
+    expect(result.current).toEqual([atStart, !atStart]);
+    flip(!atStart);
+    expect(result.current).toEqual([atStart, !atStart]);
+    flip(atStart);
+    expect(result.current).toEqual([atStart, !atStart]);
   });
 });
