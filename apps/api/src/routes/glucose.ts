@@ -1,6 +1,6 @@
 /**
- * Glucose readings for the app itself (session): the access for the program that sends them (`nightscout.ts`)
- * and the recent readings. Only for the accounts in `BOLUS_ACCOUNTS`.
+ * Glucose readings for the app itself (session): the access for the program that sends them (`nightscout.ts`),
+ * the recent readings and the history. Only for the accounts in `BOLUS_ACCOUNTS`.
  */
 import { GLUCOSE_RECENT_MS, mgdlToMmol, type GlucoseRecent, type GlucoseStatus } from '@ft/shared';
 import { and, asc, eq, gte } from 'drizzle-orm';
@@ -9,7 +9,7 @@ import { issueToken, listTokens, revokeTokens } from '../auth/apiToken.js';
 import { requireUser } from '../auth/session.js';
 import { glucoseReadings } from '../db/schema.js';
 import { hasBolus } from '../env.js';
-import { logGlucoseFailure } from '../glucose/readings.js';
+import { historyOf, historyRange, logGlucoseFailure } from '../glucose/readings.js';
 import type { AppEnv, Deps } from '../types.js';
 import { noStore } from './util.js';
 
@@ -72,6 +72,18 @@ export function glucoseRoutes(deps: Deps) {
       })),
     };
     return c.json(out);
+  });
+
+  app.get('/history', allowed, async (c) => {
+    const range = historyRange(new URL(c.req.url).searchParams);
+    if (!range) return c.json({ error: 'validation' }, 400);
+    return c.json(await historyOf(db, c.get('user').id, range));
+  });
+
+  /** All readings, for good. Also for an account that lost the feature: its health data stay in its own hands. */
+  app.delete('/readings', async (c) => {
+    const gone = await db.delete(glucoseReadings).where(eq(glucoseReadings.userId, c.get('user').id));
+    return c.json({ n: Number((gone as unknown as { count?: number }).count ?? 0) });
   });
 
   return app;

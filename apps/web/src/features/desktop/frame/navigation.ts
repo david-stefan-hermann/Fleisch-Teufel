@@ -1,4 +1,4 @@
-import type { ISODate } from '@ft/shared';
+import type { ISODate, UserFeatures } from '@ft/shared';
 import type { LinkProps } from '@tanstack/react-router';
 import { today } from '@/lib/day';
 import {
@@ -6,6 +6,7 @@ import {
   IconDashboard,
   IconDiary,
   IconGallery,
+  IconGlucose,
   IconGoal,
   IconMeals,
   IconNutrients,
@@ -28,10 +29,12 @@ export interface PageEntry {
   words: string;
   /** Pages elsewhere in the router that belong to it. */
   also?: readonly string[];
+  /** Only for accounts with this feature. */
+  needs?: keyof UserFeatures;
 }
 export const GROUPS = ['Tag', 'Auswertung', 'Sammlungen'] as const;
 
-/** The navigation of the desktop variant, in its order. */
+/** The navigation of the desktop variant, in its order; an account sees `pagesFor` its features. */
 export const pages: readonly PageEntry[] = [
   {
     path: '/overview',
@@ -95,6 +98,15 @@ export const pages: readonly PageEntry[] = [
     also: ['/custom-sports', '/steps'],
   },
   {
+    path: '/glucose',
+    title: 'Blutzucker',
+    icon: IconGlucose,
+    group: 'Auswertung',
+    key: 'b',
+    words: 'Glukose Zucker CGM Sensor Time in Range Mahlzeiten',
+    needs: 'bolus',
+  },
+  {
     path: '/photos',
     title: 'Fotos',
     icon: IconGallery,
@@ -147,6 +159,9 @@ export const pages: readonly PageEntry[] = [
     also: ['/settings', '/about'],
   },
 ];
+
+export const pagesFor = (features: UserFeatures): readonly PageEntry[] =>
+  pages.filter((p) => !p.needs || features[p.needs]);
 
 /** The entry a page belongs to: the one with the longest address it lies under; null for a page of none (the search). */
 export function entryOf(path: string): PageEntry | null {

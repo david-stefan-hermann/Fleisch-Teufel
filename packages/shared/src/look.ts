@@ -129,6 +129,8 @@ const KNOWN: Record<string, (v: unknown) => boolean> = {
   'desk.photos.speed': oneOf('slow', 'normal', 'fast'),
   'desk.photos.scale': (v) => Number.isInteger(v) && (v as number) >= 40 && (v as number) <= 300,
   'desk.photos.size': (v) => Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 600,
+  'desk.glucose.days': oneOf('all', 'work', 'weekend'),
+  'desk.glucose.meal': isText(200),
   'desk.period.compare': isBool,
   'desk.period.grain': oneOf(null, 'hour', 'day', 'week', 'month'),
   'desk.assistant.aside': isBool,

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { placeAfter, placeFor } from '@/app/desktopPlace';
 import { shellKeys, type ShellKeyActions } from '@/features/desktop/frame/keys';
-import { entryOf, pages } from '@/features/desktop/frame/navigation';
+import { entryOf, pages, pagesFor } from '@/features/desktop/frame/navigation';
 import { DESKTOP_QUERY } from '@/hooks/useDesktop';
 
 const fresh = { started: false, left: null };
@@ -41,6 +41,7 @@ describe('a page only the desktop variant has', () => {
     ['/overview', '/'],
     ['/analysis', '/reports'],
     ['/weight', '/progress'],
+    ['/glucose', '/settings/glucose'],
   ])('%s gives way to %s in a narrow window and comes back in a wide one', (desk, phone) => {
     const narrow = at(desk, { desktop: false });
     expect(placeFor(narrow, { started: true, left: null })).toBe(phone);
@@ -71,6 +72,11 @@ describe('the navigation', () => {
     ['/meals/abc', 'Meals'],
     ['/settings/profile', 'Einstellungen'],
   ])('%s belongs to %s', (path, title) => expect(entryOf(path)?.title).toBe(title));
+  it('has "Blutzucker" only for an account with the feature', () => {
+    const paths = (bolus: boolean) => pagesFor({ bolus }).map((p) => p.path);
+    expect(paths(true)).toContain('/glucose');
+    expect(paths(false)).toEqual(paths(true).filter((p) => p !== '/glucose'));
+  });
   it('marks nothing on a page of no entry', () => expect(entryOf('/add')).toBeNull());
 });
 

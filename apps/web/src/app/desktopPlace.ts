@@ -12,6 +12,7 @@ export const PHONE_TWIN = {
   '/nutrients': '/reports',
   '/weight': '/progress',
   '/photos': '/progress/photos',
+  '/glucose': '/settings/glucose',
 } as const;
 export type DeskPath = keyof typeof PHONE_TWIN;
 export const isDeskPath = (path: string): path is DeskPath => Object.hasOwn(PHONE_TWIN, path);
@@ -86,6 +87,10 @@ function setPlace(next: Place) {
 /** The route guard sent a narrow window from this page to its phone page. */
 export const leaveDesk = (left: DeskPath) => setPlace({ started: true, left });
 
+/** This phone page stands in for a desktop page: once the window is wide again, `useDesktopPlace` leads back to that one. */
+export const useStandsIn = (path: string): boolean =>
+  useSyncExternalStore(subscribe, () => place.left !== null && PHONE_TWIN[place.left] === path);
+
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
 const PHONE = '[data-phone-scroll]';
 /** How often a page that is held is looked at again. */
@@ -129,9 +134,13 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
     select: ({ location }) => location.searchStr !== '' || location.state.tab === true,
   });
   const current = useSyncExternalStore(subscribe, getPlace);
+  const { history } = useRouter();
   useEffect(() => {
+    // Wide again while the phone page still loads: the page left for it shows, but it is on its way out. The state stays
+    // until the phone page is there and gives way.
+    if (desktop && history.location.pathname !== path) return;
     if (computer) setPlace(placeAfter({ desktop, signedIn, path, meant }, current));
-  }, [computer, desktop, signedIn, path, meant, current]);
+  }, [computer, desktop, signedIn, path, meant, current, history]);
   const to = computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
   return useBusy(to !== null) ? null : to;
 }

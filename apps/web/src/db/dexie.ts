@@ -28,6 +28,7 @@ import type {
   Goal,
   Meal,
   Pin,
+  PlanEntry,
   Portion,
   ProgressPhoto,
   Settings,
@@ -327,6 +328,7 @@ export class UserDb extends Dexie {
   dayNotes!: EntityTable<DayNote, 'id'>;
   progressPhotos!: EntityTable<ProgressPhoto, 'id'>;
   pins!: EntityTable<Pin, 'id'>;
+  planEntries!: EntityTable<PlanEntry, 'id'>;
   shoppingLists!: EntityTable<ShoppingList, 'id'>;
   shoppingGroups!: EntityTable<ShoppingGroup, 'id'>;
   shoppingItems!: EntityTable<ShoppingItem, 'id'>;
@@ -404,6 +406,8 @@ export class UserDb extends Dexie {
     this.version(11)
       .stores({ shoppingItems: 'id, listId, gone, [listId+gone], [listId+position]' })
       .upgrade((tx) => markStoredEntries(tx.table('shoppingItems')));
+    // v12: the week plan (synced, `db/plan.ts`). `shoppingItems.origin` needs no index.
+    this.version(12).stores({ planEntries: 'id, date' });
     this.use({ stack: 'dbcore', name: 'markEntries', create: markEntries });
     // Nobody sees the mark: a record goes to the server and into a backup as it came.
     this.shoppingItems.hook('reading', (item: StoredShoppingItem | undefined) => {

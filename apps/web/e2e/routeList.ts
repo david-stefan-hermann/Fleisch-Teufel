@@ -56,6 +56,7 @@ export const SKIPPED_ROUTES: Record<string, string> = {
   '/nutrients': 'only on a computer: on a phone a redirect to /reports',
   '/weight': 'only on a computer: on a phone a redirect to /progress',
   '/photos': 'only on a computer: on a phone a redirect to /progress/photos',
+  '/glucose': 'only on a computer: on a phone a redirect to /settings/glucose',
 };
 
 export const ROUTES: RouteCase[] = [

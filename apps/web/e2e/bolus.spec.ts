@@ -1,30 +1,10 @@
 import { currentBolusRules, today } from '@ft/shared';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { PASSWORD } from './account';
+import { signIn } from './account';
 import { createHash } from 'node:crypto';
 import { visit } from './routeRun';
 import { rowEndViolations } from './rowEnds';
 import { animationsDone, contrastViolations, headLineViolations, smallTargets } from './tapTargets';
-
-/** Registers (or, on a retry, signs in) the account BOLUS_ACCOUNTS names in playwright.config.ts. */
-async function signIn(page: Page, email: string) {
-  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
-  await page.getByLabel('E-Mail').fill(email);
-  await page.getByLabel('Passwort').fill(PASSWORD);
-  const registered = page.waitForResponse((r) => r.url().endsWith('/api/auth/register'));
-  await page.getByRole('button', { name: 'Konto erstellen' }).click();
-  if ((await registered).status() === 409) {
-    await page.goto('/login');
-    await page.getByLabel('E-Mail').fill(email);
-    await page.getByLabel('Passwort').fill(PASSWORD);
-    await page.getByRole('button', { name: 'Anmelden' }).click();
-  }
-  await expect(page).toHaveURL(/\/(onboarding)?(\?.*)?$/);
-  // Drawn, not only its address: see `createAccount`.
-  await expect(page.locator('main').first()).toBeVisible();
-}
 
 /** A quick entry with macros into a meal of today ("Eingeben" on the food page). */
 async function logQuick(

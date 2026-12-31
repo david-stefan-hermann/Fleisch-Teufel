@@ -30,6 +30,7 @@ import {
   useDeskPage,
   useDesktopPlace,
   type DeskPath,
+  useStandsIn,
 } from './desktopPlace';
 import {
   isSettingsTile,
@@ -205,7 +206,13 @@ const DeskSettings = lazyRouteComponent(
 );
 /** A settings page of the phone; on a computer its address leads to the card with it ("Einstellungen"). */
 function inSettings(tile: SettingsTile, Phone: PageComponent): PageComponent {
-  const ToCard: PageComponent = () => <Navigate to="/more" search={{ at: tile }} replace />;
+  const from = SETTINGS_TILES[tile];
+  const ToCard: PageComponent = () => {
+    // Shown for a moment longer while the next page loads: then the address is no longer this one.
+    const here = useRouterState({ select: (s) => s.location.pathname.startsWith(from) });
+    const standsIn = useStandsIn(from);
+    return here && !standsIn ? <Navigate to="/more" search={{ at: tile }} replace /> : null;
+  };
   return swapped(Phone, Object.assign(ToCard, { preload: () => DeskSettings.preload?.() }));
 }
 /** The way back: a computer whose window got too narrow for the card shows the page. */
@@ -259,6 +266,11 @@ export const routes = {
       () => import('@/features/desktop/photos/PhotoComparePage'),
       'PhotoComparePage',
     ),
+  }),
+  glucose: createRoute({
+    ...r('/glucose'),
+    ...onDesktop('/glucose'),
+    component: lazyRouteComponent(() => import('@/features/desktop/glucose/GlucosePage'), 'GlucosePage'),
   }),
   diary: createRoute({
     ...r('/'),

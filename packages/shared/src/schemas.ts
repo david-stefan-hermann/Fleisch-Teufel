@@ -522,6 +522,49 @@ export function pinId(kind: PinKind, ref: string): string {
 
 // Shopping lists. The logic over these records is in `shopping.ts`.
 
+/** Longest name of a planned entry: a note, or a food (`mealItemSchema`). */
+export const MAX_PLAN_NAME = 200;
+/** Most ingredients a planned entry brings along itself, as many as a saved meal. */
+export const MAX_PLAN_ITEMS = 100;
+/** A planned id with room for `pe:<id>:<n>`, the ids of the diary entries made from it (`planLogId`). */
+const planEntryIdSchema = idSchema.max(56);
+
+/**
+ * One planned thing of the week plan (docs/features/plan.md): a saved meal (`mealId`), ingredients of its own (`items`: a
+ * food, something copied from the diary) or, with neither, a note. With both `items` count.
+ */
+export const planEntrySchema = z.object({
+  ...base,
+  id: planEntryIdSchema,
+  date: isoDateSchema,
+  /** Which standard meal, as `foodEntries.meal`; an own one has 3 and its name. */
+  slot: z
+    .number()
+    .int()
+    .min(0)
+    .max(MEAL_COUNT - 1),
+  /** Name of an own meal of the day ("Pre-Workout"); null: the standard one of `slot`. */
+  mealName: mealNameSchema.nullable().default(null),
+  mealId: idSchema.nullable().default(null),
+  /** One portion of it. */
+  items: z.array(mealItemSchema).min(1).max(MAX_PLAN_ITEMS).nullable().default(null),
+  /**
+   * The text of a note, the name of the dish. Of a saved meal its name when it was planned: shown only while this device
+   * does not have the meal.
+   */
+  name: z.string().trim().min(1).max(MAX_PLAN_NAME),
+  /** Factor of the whole meal or of `items`; what a food weighs is its weight in `items` times this. */
+  portions: z.number().positive().max(10_000).default(1),
+  /** Order inside a meal of a day, like the entries of a shopping list. */
+  position: z.number().finite(),
+  /**
+   * When it was taken over into the diary (epoch ms); null: planned. The entries made from it have fixed ids: when all of
+   * them were deleted it counts as planned again (`isPlanLogged`).
+   */
+  loggedAt: z.number().int().nonnegative().nullable().default(null),
+});
+export type PlanEntry = z.infer<typeof planEntrySchema>;
+
 /** Longest text of one entry; a longer pasted line becomes several entries (`splitEntries`). */
 export const MAX_SHOPPING_TEXT = 500;
 /** Longest name of a shopping list. */
@@ -552,6 +595,9 @@ export const shoppingGroupSchema = z.object({
 });
 export type ShoppingGroup = z.infer<typeof shoppingGroupSchema>;
 
+/** Longest `origin` of an entry; more meals than fit are cut off (`shoppingOrigin`). */
+export const MAX_SHOPPING_ORIGIN = 300;
+
 export const shoppingItemSchema = z.object({
   ...base,
   id: shoppingItemIdSchema,
@@ -562,6 +608,8 @@ export const shoppingItemSchema = z.object({
   /** True: made for photos sent without a text ("Fotos"), hidden once its last photo is gone. Null after a rename. */
   autoNamed: z.boolean().nullable().default(null),
   position: shoppingPosition,
+  /** Put on the list from the week plan: the names of the dishes it is for. Null: typed, or from an older app version. */
+  origin: z.string().trim().max(MAX_SHOPPING_ORIGIN).nullable().default(null),
 });
 export type ShoppingItem = z.infer<typeof shoppingItemSchema>;
 
@@ -608,6 +656,7 @@ export const SYNC_SCHEMAS = {
   dayNotes: dayNoteSchema,
   progressPhotos: progressPhotoSchema,
   pins: pinSchema,
+  planEntries: planEntrySchema,
   // Parents first: a JSON backup is restored in this order.
   shoppingLists: shoppingListSchema,
   shoppingGroups: shoppingGroupSchema,

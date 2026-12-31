@@ -317,6 +317,24 @@ export const pins = pgTable(
   syncExtras,
 );
 
+/** The week plan (`packages/shared/src/plan.ts`). `meal_id` is no foreign key: a deleted meal stays planned. */
+export const planEntries = pgTable(
+  'plan_entries',
+  {
+    ...syncColumns(),
+    date: date({ mode: 'string' }).notNull(),
+    slot: integer().notNull(),
+    mealName: text(),
+    mealId: text(),
+    items: jsonb().$type<MealItem[]>(),
+    name: text().notNull(),
+    portions: doublePrecision().notNull(),
+    position: doublePrecision().notNull(),
+    loggedAt: bigint({ mode: 'number' }),
+  },
+  syncExtras,
+);
+
 /** Shopping lists (`packages/shared/src/shopping.ts`). `position` orders the rows of its list or group. */
 export const shoppingLists = pgTable(
   'shopping_lists',
@@ -350,6 +368,7 @@ export const shoppingItems = pgTable(
     text: text().notNull(),
     autoNamed: boolean(),
     position: doublePrecision().notNull(),
+    origin: text(),
   },
   syncExtras,
 );
@@ -546,7 +565,7 @@ export const apiTokens = pgTable(
 
 /**
  * Glucose readings of a CGM (`routes/nightscout.ts`), one per account and time. Health data: server only, not
- * synced, in no export, kept `GLUCOSE_KEEP_MS` (`cleanupGlucose`).
+ * synced, not in the backup of a device, kept until the person deletes them or the account.
  */
 export const glucoseReadings = pgTable(
   'glucose_readings',
@@ -688,6 +707,7 @@ export const syncTables = {
   dayNotes,
   progressPhotos,
   pins,
+  planEntries,
   shoppingLists,
   shoppingGroups,
   shoppingItems,

@@ -20,8 +20,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 ## Routes and start page
 
-- `/overview`, `/analysis`, `/nutrients`, `/weight`, `/photos` exist on the desktop only. Without it they redirect to `/`,
-  `/reports`, `/reports`, `/progress`, `/progress/photos` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
+- `/overview`, `/analysis`, `/nutrients`, `/weight`, `/photos`, `/glucose` exist on the desktop only. Without it they redirect to `/`,
+  `/reports`, `/reports`, `/progress`, `/progress/photos`, `/settings/glucose` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
 - `/` stays the diary, and every flow that returns "home" keeps working. It shows `DeskDiaryPage` or the phone's
@@ -34,8 +34,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 `features/desktop/frame/Shell.tsx`, around all signed-in pages of a computer.
 
-- Navigation on the left (`frame/navigation.ts`): Übersicht, Tagebuch; Analyse, Nährstoffe, Gewicht, Training, Fotos,
-  Bedarf und Ziele (group "Auswertung"); Meals, Lebensmittel, Einkaufslisten; Einstellungen at the foot, with the light
+- Navigation on the left (`frame/navigation.ts`): Übersicht, Tagebuch; Analyse, Nährstoffe, Gewicht, Training, Blutzucker
+  (only with `features.bolus`: `pagesFor`), Fotos, Bedarf und Ziele (group "Auswertung"); Meals, Lebensmittel, Einkaufslisten; Einstellungen at the foot, with the light
   and dark switch and the fold button. It is narrow (icons only) below 1400 px or when folded. The sync state stands
   under the first group title; a click syncs.
 - The tab bar is hidden. Toasts and the assistant stand over the page, not over the navigation; the assistant can be
@@ -131,6 +131,22 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   - **"Bedarf am Tag"** shows the measured need alone, never the value of the formula, and the suggestion of the
     phone's card (`TargetSuggestion`), which asks about unsaved goals first. "Berechnung" and the way to a creatine phase
     are the phone's (`NeedCalculation`).
+- **Glucose** (`features/desktop/glucose`, `/glucose`; only with `features.bolus`): what the sensor measured beside what
+  was eaten. It shows and never judges: no dose, no advice, no correction.
+  - **"Übersicht"**: figures, all days on each other with the typical day, day by day. A click on a day shows it alone, with
+    its meals and trainings (a training is a mark at the time it was logged, its real time is not known).
+    **"Mahlzeiten"**: the same meal on different days from its beginning on, rare ones also from the 90 days before. A meal
+    opens its window (`MealPanel`).
+  - **The day** is the app's day (`dayStartHour`), so a meal after midnight stands in its day; the axis has the hours of
+    the clock, also when the clocks change (`wallPoints`).
+  - **Figures** (`readings.ts`, sources there): weighted by time, a reading stands until the next one, at most 20 minutes.
+    Time without values is empty and counts nowhere. Range 3.9 to 10.0 mmol/l, below and above it: Battelino et al.
+    2019, only from 70 % of the time measured on. "Streuung" (coefficient of variation) and "Langzeitwert geschätzt" (GMI,
+    Bergenstal et al. 2018, may differ from the laboratory's HbA1c): from 14 days and 70 % on. The typical day needs 5 days
+    with a value at that time (own limit, no source).
+  - **Data** (`history.ts`): from the server, in memory only, asked again every minute; a year is loaded ahead, so the
+    period changes without waiting. Without an answer the last state stays with its time, or the page says so.
+  - The ⋯ of the page: access, the period as CSV, "Alle Werte löschen".
 - A click on a day opens the window of the day (`shared/DayPanel.tsx`); "Im Tagebuch öffnen" leads to editing.
 
 ## Photos
@@ -206,5 +222,5 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
 
 ## Not built yet
 
-Later stages bring desktop pages for week plan, glucose, meals, foods and shopping lists; until then their phone pages
-show. Week plan and glucose also need entries in the navigation.
+Later stages bring desktop pages for week plan, meals, foods and shopping lists; until then their phone pages show. The week
+plan also needs an entry in the navigation.

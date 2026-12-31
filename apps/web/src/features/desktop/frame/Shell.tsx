@@ -1,6 +1,7 @@
 import type { ISODate } from '@ft/shared';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { use, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFeatures } from '@/app/session';
 import { DeskPageContext, isDeskPath, SWAPPED_PATHS } from '@/app/desktopPlace';
 import { DesktopPageTools } from '@/components/desktop/DesktopPage';
 import { DragLayer } from '@/components/desktop/DragLayer';
@@ -20,7 +21,7 @@ import { setThemePref, useAppearance } from '@/lib/appearance';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { shellKeys, type ShellKeyActions } from './keys';
-import { addressOf, entryOf, GROUPS, pages } from './navigation';
+import { addressOf, entryOf, GROUPS, pages, pagesFor } from './navigation';
 import { PanelContext, type DayPage } from './panel';
 import { FirstSync } from './FirstSync';
 import { ShellContext, type ShellApi } from './shellContext';
@@ -136,7 +137,9 @@ function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => vo
   const navigate = useNavigate();
   const { step } = usePeriod();
   const { day } = useDay();
+  const features = useFeatures();
   const actions: ShellKeyActions = {
+    pages: pagesFor(features),
     search: api.openPalette,
     log: openLogMenu,
     help: api.openShortcuts,
@@ -166,11 +169,12 @@ function Navigation({
 }) {
   const { mode } = useAppearance();
   const active = entryOf(path);
+  const own = pagesFor(useFeatures());
   const { day } = useDay();
   const Theme = mode === 'dark' ? IconLight : IconNight;
   const Fold = folded ? IconSidebarOpen : IconSidebarClose;
   const list = (group: string) =>
-    pages
+    own
       .filter((p) => p.group === group)
       .map((p) => (
         <SideNavItem

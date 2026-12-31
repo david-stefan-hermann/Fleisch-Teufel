@@ -98,6 +98,14 @@ with `HeatScale` (a field per day), `RankBars` (ranking), `ChartTooltip` (all se
 chart shows, in the series' colour). Never an own SVG or own colours on a page. From 120 days on a day chart shows a
 line instead of columns (`HAIR_DAYS`).
 
+### Glucose over the hours of a day
+
+`GlucoseChart` (`GlucoseChart.tsx`): one curve, or many pale ones on each other with the typical one (`look: 'median'`)
+and the middle half (`band`), over minutes from the beginning of the day or of a meal; meals as columns with their
+carbohydrates, a mark for a training, the target range as a surface. `GlucoseStrip`: a day in a row of a list, all with
+the same axes. After 20 minutes without a value the line breaks (`glucoseScale.ts`): what was not measured is never
+drawn. The scale goes from 2 to at least 14 mmol/l. No colour for good or bad.
+
 ### A table
 
 `DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`

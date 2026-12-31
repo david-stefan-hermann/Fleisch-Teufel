@@ -47,6 +47,16 @@ test('every entry of the navigation opens its page beside the navigation', async
   }
 });
 
+test('an account without the glucose feature has no entry for it, and its address says so', async ({
+  page,
+}) => {
+  await deskAccount(page);
+  await page.goto('/glucose');
+  await expect(page.getByText('Für dieses Konto nicht verfügbar')).toBeVisible();
+  await expect(navLink(page, 'Training')).toBeVisible();
+  await expect(navLink(page, 'Blutzucker')).toHaveCount(0);
+});
+
 test('a narrow window shows the phone page, a wide one leads back', async ({ page }) => {
   await deskAccount(page);
   await page.goto('/weight');

@@ -18,3 +18,23 @@ export async function createAccount(page: Page, prefix = 'e2e'): Promise<string>
   await expect(page.getByLabel('Geburtsdatum')).toBeVisible();
   return email;
 }
+
+/** Registers (or, on a retry, signs in) the account BOLUS_ACCOUNTS names in playwright.config.ts. */
+export async function signIn(page: Page, email: string) {
+  await page.context().addInitScript(() => localStorage.setItem('ft.installHintDismissed', '1'));
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Neues Konto erstellen' }).click();
+  await page.getByLabel('E-Mail').fill(email);
+  await page.getByLabel('Passwort').fill(PASSWORD);
+  const registered = page.waitForResponse((r) => r.url().endsWith('/api/auth/register'));
+  await page.getByRole('button', { name: 'Konto erstellen' }).click();
+  if ((await registered).status() === 409) {
+    await page.goto('/login');
+    await page.getByLabel('E-Mail').fill(email);
+    await page.getByLabel('Passwort').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Anmelden' }).click();
+  }
+  await expect(page).toHaveURL(/\/(onboarding)?(\?.*)?$/);
+  // Drawn, not only its address: see `createAccount`.
+  await expect(page.locator('main').first()).toBeVisible();
+}

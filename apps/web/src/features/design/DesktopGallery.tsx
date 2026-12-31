@@ -19,6 +19,7 @@ import { PhotoArrows } from '@/components/desktop/PhotoArrows';
 import { PhotoPanes } from '@/components/desktop/PhotoPanes';
 import { SizeSlider } from '@/components/desktop/SizeSlider';
 import { TrendStrip } from '@/components/desktop/TrendStrip';
+import { GlucoseChart, GlucoseStrip } from '@/components/desktop/GlucoseChart';
 import { GoalTile } from '@/components/desktop/GoalTile';
 import { GrainSwitch } from '@/components/desktop/GrainSwitch';
 import { HeadDate } from '@/components/desktop/HeadDate';
@@ -75,6 +76,15 @@ import { cn } from '@/lib/utils';
 
 /** A fixed pattern, so the gallery looks the same every time. */
 const wave = (i: number, base: number, swing: number) => Math.round(base + swing * Math.sin(i * 1.3));
+/** Every 10 minutes, without values between 15:00 and 17:00. */
+const GLUCOSE = Array.from({ length: 144 }, (_, i) => ({
+  min: i * 10,
+  mmol: 7 + 2 * Math.sin(i / 9),
+})).filter((p) => p.min < 900 || p.min > 1020);
+const GLUCOSE_MEALS = [
+  { id: 'breakfast', min: 480, name: 'Frühstück', carbs: 60 },
+  { id: 'dinner', min: 1140, name: 'Abendessen', carbs: 80 },
+];
 
 interface Food {
   id: string;
@@ -741,6 +751,30 @@ export function DesktopGallery() {
               </Block>
               <Block name="SwatchCheck" use="Was ein Diagramm zeigt">
                 <SwatchCheck label="Kalorien" color="var(--primary)" checked={shown} onChange={setShown} />
+              </Block>
+              <Block name="GlucoseChart" use="Blutzucker über den Tag">
+                <GlucoseChart
+                  label="Blutzucker am Tag"
+                  curves={[{ key: 'day', label: 'Blutzucker', points: GLUCOSE, look: 'main' }]}
+                  range={[3.9, 10]}
+                  top={14}
+                  to={1440}
+                  ticks={[360, 720, 1080]}
+                  formatX={(min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`}
+                  meals={GLUCOSE_MEALS}
+                  height={260}
+                />
+              </Block>
+              <Block name="GlucoseStrip" use="Ein Tag in einer Liste">
+                <GlucoseStrip
+                  points={GLUCOSE}
+                  meals={GLUCOSE_MEALS}
+                  range={[3.9, 10]}
+                  top={14}
+                  width={600}
+                  height={72}
+                  ticks={[360, 720, 1080]}
+                />
               </Block>
             </DashCard>
 
