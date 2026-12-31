@@ -32,6 +32,7 @@ pnpm lint           # eslint + prettier --check   (pnpm format to fix)
 pnpm typecheck      # sequential tsc in all packages (parallel runs can run out of memory)
 pnpm build
 pnpm --filter @ft/api seed:demo   # demo user with 6 weeks of data (server must run, registration open)
+pnpm --filter @ft/api seed:year   # demo user with a year of data up to today (API_URL, SEED_EMAIL, SEED_PASSWORD)
 pnpm --filter @ft/api db:generate --name <change>   # after editing apps/api/src/db/schema.ts
 ```
 
