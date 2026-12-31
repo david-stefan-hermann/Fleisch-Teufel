@@ -248,7 +248,7 @@ the area file named above each group.
   `WeekNav`
 - A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
-- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
+- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `DayStrip`, `ChartTooltip`, `SwatchCheck`
 - A table: `DataTable`; an own layout: `PickTable`, `PickRow`, `WideRow`, `AddRow`, `SumRow`, `FoldButton`
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`

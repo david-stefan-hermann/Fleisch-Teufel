@@ -10,6 +10,7 @@ import {
   readPlanShopping,
   type PlannedEntry,
   type PlanShoppingRow,
+  usualEatenAt,
 } from '@/db/plan';
 import { shoppingTables } from '@/db/shopping';
 
@@ -21,6 +22,33 @@ export function usePlan(from: ISODate, to: ISODate): PlannedEntry[] | undefined 
   return useLiveQuery(
     () => db.transaction('r', planTables(db), async () => readPlan(db, from, to)),
     [db, from, to],
+  );
+}
+
+/** What the diary of a day still suggests from the plan. */
+export interface DiaryPlan {
+  date: ISODate;
+  /** Not in the diary (`logged` false). */
+  planned: PlannedEntry[];
+  /** When the meal of each is usually eaten, by id: the place of a meal the day does not have. */
+  times: ReadonlyMap<string, number>;
+}
+
+/** While another day is read the one before stays: compare `date`. */
+export function useDiaryPlan(date: ISODate): DiaryPlan | undefined {
+  const db = useDb();
+  return useLiveQuery(
+    () =>
+      db.transaction('r', [...planTables(db), db.diaryMeals], async () => {
+        const planned = (await readPlan(db, date, date)).filter((p) => !p.logged);
+        const times = new Map<string, number>();
+        for (const { entry, mealName } of planned) {
+          const place = { date, slot: entry.slot, mealName: entry.mealName === null ? null : mealName };
+          times.set(entry.id, await inTransaction(() => usualEatenAt(db, place)));
+        }
+        return { date, planned, times };
+      }),
+    [db, date],
   );
 }
 

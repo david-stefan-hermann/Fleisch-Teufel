@@ -1,4 +1,4 @@
-import { uuidv7, type DaySummary } from '@ft/shared';
+import { DEFAULT_MEAL_NAMES, uuidv7, type DaySummary } from '@ft/shared';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
@@ -51,6 +51,8 @@ function Page({ shown }: { shown: string | null }) {
       next={NEXT}
       clipboard={null}
       suggestions={undefined}
+      plan={undefined}
+      standard={DEFAULT_MEAL_NAMES}
       selected={selected}
       onSelect={(ids) => {
         onMark(ids);

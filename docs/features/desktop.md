@@ -89,7 +89,8 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
 ## Pages
 
 - **Overview** (`features/desktop/overview`): "Wie läuft es?" (calendar of all days, the period outlined), weight and
-  goal, training, steps, the mean day of the period, its course, what deviates in the food. "Karten" hides cards. Until
+  goal, training, steps, the mean day of the period, its course, what deviates in the food, and "Nächste Tage": the week
+  plan of the seven days after today, whatever the period, a day opens its week. "Karten" hides cards. Until
   the first food or movement it shows its start tile, and the weight tile if there is a weight.
 - **Analysis** (`features/desktop/analysis`): measures chosen at the top (also as saved views), everything below shows
   those: course, weekdays, hours, training and rest days, what changed, days over target.
@@ -167,6 +168,14 @@ window and scroll in themselves.
 - "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
   the phone's page). What a meal usually gets stands below its rows, one line high.
 
+- **The week plan** (`diary/planned.ts`, `diary/PlannedRow.tsx`, `useDiaryPlan`): what is planned for the day and not logged
+  is a suggestion in the meal it would go into (`mealOfPlanned`), else under a head marked "geplant" at its usual time
+  (`usualEatenAt`). It is no entry: in no sum, verdict, bolus, copy or shared day, not marked or dragged. "Eintragen" logs
+  one, "Geplantes eintragen" in the ⋯ of the day all, the bin takes it out of the plan, each with "Rückgängig". Past days
+  can still be logged and cleared (nothing is planned there); a coming day shows its plan without "Eintragen"; a note and
+  a meal this device does not have are only shown. Delete on a suggestion's buttons is its own, and the focus moves to the
+  next suggestion; when every entry made of a dish is deleted, it is suggested again.
+
 ## The week plan
 
 `features/desktop/plan`, at `/plan`. On the left the app's food search, on the right seven days by the meals: the four standard
@@ -189,8 +198,8 @@ ones, the own ones of the settings, then names only this week has. Data and writ
   marks, Delete deletes, Ctrl A marks what is still planned (without any, everything), Ctrl C and Ctrl V copy and paste into the cell or
   day with the focus, else under the pointer. A key held down does each once. The focus follows the card, also into the next week.
 - **Copying** goes into the app's clipboard with days and meals (`Clipboard.plan`): the diary pastes the food of it.
-- **"Geplantes eintragen"** in the menu of today logs everything still planned (`logPlanDay`); "Eintragen" one card. Only today: a coming
-  day is not eaten yet.
+- **"Geplantes eintragen"** in the menu of today logs everything still planned (`logPlanDay`); "Eintragen" one card. In the plan only
+  today: a coming day is not eaten yet; a past one is logged in the diary.
 - "Auf die Einkaufsliste" opens `shopping/PlanShoppingDialog.tsx` for the week that shows.
 
 ## Shopping lists

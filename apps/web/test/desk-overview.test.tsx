@@ -117,7 +117,7 @@ describe('the overview', () => {
       }
     }
     expect(tile('Gewicht').getByText('Noch bis zum Ziel')).toBeTruthy();
-    expect(screen.queryByText('Nächste Tage')).toBeNull();
+    expect(card('Nächste Tage').getAllByRole('listitem')).toHaveLength(7);
     // One day: that day with its meals.
     expect(card('Sonntag').getByText('Frühstück')).toBeTruthy();
     // Looking at a page writes nothing.

@@ -776,7 +776,22 @@ export async function logPlanDay(db: UserDb, date: ISODate, now = Date.now()): P
   );
 }
 
-/** Where a planned meal goes in the diary: the meal of its name the day shows, the last of several, else a new one. */
+/**
+ * The meal of the diary a planned one goes into: the one of its name the day shows, the last of several, for a standard
+ * one else its meal without a record. Undefined: it would be a new one.
+ */
+export const mealOfPlanned = <M extends { id: string; name: string; virtual?: boolean }>(
+  day: readonly M[],
+  { date, slot, mealName }: PlanPlace,
+  name: string,
+): M | undefined =>
+  day.filter((m) => sameMealName(m.name, name)).at(-1) ??
+  (mealName === null ? day.find((m) => m.virtual && m.id === dayId.diaryMeal(date, slot)) : undefined);
+
+/**
+ * Where a planned meal goes in the diary (`mealOfPlanned`), else a new meal. That one is eaten now when it is begun alone
+ * on the running day, else at its usual time.
+ */
 async function targetFor(
   db: UserDb,
   place: PlanPlace,
@@ -784,14 +799,12 @@ async function targetFor(
   usualTime: boolean,
   now: number,
 ): Promise<LogTarget> {
-  const { date, slot, mealName } = place;
-  const day = await readDay(db, date);
-  const found =
-    day.filter((m) => sameMealName(m.name, name)).at(-1) ??
-    (mealName === null ? day.find((m) => m.virtual && m.id === dayId.diaryMeal(date, slot)) : undefined);
+  const { date, slot } = place;
+  const found = mealOfPlanned(await readDay(db, date), place, name);
   if (found) return prepareMealTarget(db, { date, meal: found.slot, dm: found.id }, now);
   const target = await prepareMealTarget(db, { date, meal: slot, dm: 'new', name }, now);
-  return usualTime && target.create
+  // `eatenAt` other than now: the day is not the running one.
+  return target.create && (usualTime || target.create.eatenAt !== now)
     ? { ...target, create: { ...target.create, eatenAt: await usualEatenAt(db, place) } }
     : target;
 }

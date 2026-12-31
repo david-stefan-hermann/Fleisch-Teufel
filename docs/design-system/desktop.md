@@ -184,6 +184,9 @@ for foods and meals.
 
 ### A week with things in it
 
+`DayStrip` (`DayStrip.tsx`): a few days side by side in a card, each a button with lines of equal height and a figure
+against its goal ("Nächste Tage"). Four in a row below 960 px.
+
 `WeekGrid` (`WeekGrid.tsx`): seven days beside each other, a row per meal. `WeekGridBand` holds the heads (`WeekGridHead`), the
 feet (`WeekGridFoot`) and a wide line; `WeekGridRow` a meal with its `WeekGridCell`; in it `WeekGridCard` (planned, eaten, note,
 missed) with its menu and, while something of it is changed, a field (`WeekGridAmount`, `InlineName`), and `WeekGridAdd`, the free

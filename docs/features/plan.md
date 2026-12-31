@@ -67,7 +67,8 @@ transaction and commits it too early.
 `logPlanned(db, ids)` and `logPlanDay(db, date)` → `{ change, logged, entryIds }`; `logged` is empty when there was nothing to do.
 
 - Each dish goes into the meal of its name on its day, else a new one is begun. One new meal alone is eaten now
-  (`prepareMealTarget`); of several begun together each takes its usual time (`usualEatenAt`).
+  (`prepareMealTarget`); of several begun together, and on another day than the running one, each takes its usual time
+  (`usualEatenAt`).
 - A saved meal and a dish of several ingredients become one row of the diary, a single food an entry of its own. Amounts
   scale as when a meal is logged in portions (`logItems` with `factor`).
 - **Never twice**: the check and the writing are in one transaction, and the diary entries have fixed ids

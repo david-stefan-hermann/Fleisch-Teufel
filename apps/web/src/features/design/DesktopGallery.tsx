@@ -8,6 +8,7 @@ import { ColumnChart } from '@/components/desktop/ColumnChart';
 import { DashBody, DashCard, DashGrid } from '@/components/desktop/DashGrid';
 import { DataTable, type TableColumn } from '@/components/desktop/DataTable';
 import { DateMenu } from '@/components/desktop/DateMenu';
+import { DayStrip } from '@/components/desktop/DayStrip';
 import { DayNav, WeekNav } from '@/components/desktop/DayNav';
 import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage';
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
@@ -816,6 +817,23 @@ export function DesktopGallery() {
                     value: f.protein,
                     text: `${f.protein} g`,
                   }))}
+                />
+              </Block>
+              <Block name="DayStrip" use="Tage nebeneinander, jeder ein Knopf">
+                <DayStrip
+                  days={days.slice(-4).map((d) => ({
+                    key: d,
+                    weekday: fmtWeekdayShort(d),
+                    date: fmtDayDot(d),
+                    label: fmtDayDot(d),
+                    lines: [
+                      { key: 'a', text: 'Haferbrei' },
+                      { key: 'b', text: null },
+                    ],
+                    value: '1.650',
+                    of: '2.200',
+                  }))}
+                  onOpen={setDay}
                 />
               </Block>
               <Block name="ChartTooltip" use="Alle Reihen an einer Stelle">

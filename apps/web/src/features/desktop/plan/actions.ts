@@ -22,6 +22,7 @@ import {
   copyOfDays,
   copyPlanToClipboard,
   deleteChosen,
+  deletePlanned,
   isPlanDish,
   logPlanDay,
   logPlanned,
@@ -221,6 +222,12 @@ export async function clearDays({ db, today }: PlanBasis, from: ISODate, to: ISO
   if (change.length === 0) return;
   const what = from === to ? fmtDayLong(from) : weekName(from);
   notifyChanged(db, what, change, { message: `${what} geleert` });
+}
+
+/** One entry of the plan, of a past day too (the diary's suggestions). */
+export async function removePlanned({ db }: PlanBasis, { entry, name }: PlannedEntry) {
+  const change = await deletePlanned(db, [entry.id]);
+  if (change.length > 0) notifyChanged(db, named(name), change, { message: `${named(name)} gelöscht` });
 }
 
 // ---------------------------------------------------------------- into the diary, and a meal of it
