@@ -61,14 +61,15 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 `features/desktop/data`: `DeskDataProvider` reads the records of the device live (days per month,
 `data/deskDays.ts`), `buildDeskData` (pure) calculates, `useDesk()` returns it; `DeskGate` holds a page until all is
 loaded. Verdicts, budgets, expenditure and forecast are the phone's (`@ft/shared`, the app's weight model store): never
-a second calculation. It stands around the desktop pages only, never around a phone page. Calculations used by several
+a second calculation. While a device runs its very first sync the desktop pages wait (`frame/FirstSync.tsx`): figures from half an
+account would be wrong. It stands around the desktop pages only, never around a phone page. Calculations used by several
 pages are in `features/desktop/shared` and take `desk` as their first argument.
 
 ## Pages
 
 - **Overview** (`features/desktop/overview`): "Wie läuft es?" (calendar of all days, the period outlined), weight and
-  goal, training, steps, the mean day of the period, its course, what deviates in the food. "Karten" hides cards. A new
-  account sees what to do first instead of zeros.
+  goal, training, steps, the mean day of the period, its course, what deviates in the food. "Karten" hides cards. Until
+  the first food or movement it shows its start tile, and the weight tile if there is a weight.
 - **Analysis** (`features/desktop/analysis`): measures chosen at the top (also as saved views), everything below shows
   those: course, weekdays, hours, training and rest days, what changed, days over target.
 - **Weight** (`features/desktop/weight`): figures, weight with forecast, the chosen day with its photo (the pointer in
