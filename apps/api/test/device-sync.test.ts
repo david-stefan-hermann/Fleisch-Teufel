@@ -31,6 +31,7 @@ import {
 import { addProgressPhoto, progressPhotoSaved, removePhotos } from '../../web/src/db/progressPhotos';
 import { createBackup, restoreBackup } from '../../web/src/db/backup';
 import { prepareMealTarget, readDay, renameDiaryMeal } from '../../web/src/db/diaryMeals';
+import { addPlanned, deletePlanned, logPlanned, movePlanned, readPlan } from '../../web/src/db/plan';
 import { logItems, logQuickEntry, logTrainings, saveTraining } from '../../web/src/db/entries';
 import {
   draftFromTrainingEntries,
@@ -1973,6 +1974,113 @@ describe('device ↔ server sync', () => {
       await a.engine.sync();
       await restoreBackup(a.db, backup);
       expect(await converge(a, fresh, list)).toEqual(['Fotos', 'Kühlregal: Milch, ✓ Eier']);
+    });
+  });
+
+  describe('the week plan', () => {
+    const day = '2026-10-08';
+    const opts = { today: day };
+    const { id: _i, date: _d, meal: _m, ...food } = entry({ name: 'Ei' });
+    const eggs = {
+      ...{ date: day, slot: 1, mealName: null, name: 'Rührei', mealId: null, portions: 2 },
+      items: [food, { ...food, name: 'Butter' }],
+    };
+    /** Planned on one device and known to the other. */
+    async function planned(name: string) {
+      const [a, b] = [device(`${name}-a`), device(`${name}-b`)];
+      const { ids } = await addPlanned(a.db, [eggs], opts);
+      await a.engine.sync();
+      await b.engine.sync();
+      const settle = async () => {
+        for (const d of [a, b, a, b]) await d.engine.sync();
+      };
+      const of = async (d: { db: UserDb }) =>
+        (await readPlan(d.db, day, '2026-10-20')).filter((p) => ids.includes(p.entry.id));
+      const eaten = async (d: { db: UserDb }) =>
+        (await d.db.foodEntries.toArray())
+          .filter((e) => !e.deleted && e.id.startsWith(`pe:${ids[0]}:`))
+          .sort((x, y) => (x.id < y.id ? -1 : 1));
+      return { a, b, id: ids[0]!, ids, settle, of, eaten };
+    }
+
+    it('is in the diary once when both devices log it offline', async () => {
+      const { a, b, ids, settle, of, eaten } = await planned('plan-twice');
+      await logPlanned(a.db, ids);
+      await logPlanned(b.db, ids);
+      await settle();
+      expect((await eaten(a)).map((e) => e.name)).toEqual(['Ei', 'Butter']);
+      expect(await eaten(b)).toEqual(await eaten(a));
+      expect((await of(a)).map((p) => p.logged)).toEqual([true]);
+      // Both stand in one meal of the day.
+      const meals = (await readDay(a.db, day)).filter((m) => m.entries.some((e) => e.id.startsWith('pe:')));
+      expect(meals.map((m) => m.entries.filter((e) => e.id.startsWith(`pe:${ids[0]}:`)).length)).toEqual([2]);
+    });
+
+    it('takes a logging back on the other device, too', async () => {
+      const { a, b, ids, settle, of, eaten } = await planned('plan-undo');
+      const { change } = await logPlanned(a.db, ids);
+      await settle();
+      expect(await eaten(b)).toHaveLength(2);
+      expect(await undoChange(a.db, change)).toBe(true);
+      await settle();
+      expect(await eaten(b)).toEqual([]);
+      expect((await of(b)).map((p) => p.logged)).toEqual([false]);
+      // Changed on the other device since: nothing is taken back.
+      const again = await logPlanned(a.db, ids);
+      await settle();
+      await patchRecord(b.db, 'foodEntries', again.entryIds[0]!, { quantity: 7 });
+      await settle();
+      expect(await undoChange(a.db, again.change)).toBe(false);
+      expect(await eaten(a)).toHaveLength(2);
+    });
+
+    it('keeps the later of a move and a deletion', async () => {
+      const { a, b, id, settle, of } = await planned('plan-move');
+      await movePlanned(
+        a.db,
+        [id],
+        { grabbed: id, to: { date: '2026-10-09', slot: 2, mealName: null } },
+        opts,
+      );
+      await new Promise((r) => setTimeout(r, 5));
+      await deletePlanned(b.db, [id]);
+      await settle();
+      expect([await of(a), await of(b)]).toEqual([[], []]);
+    });
+
+    it('reaches an app that learned the table with its update', async () => {
+      const { id } = await planned('plan-update');
+      const db = new UserDb(`plan-reader-${uuidv7()}`);
+      const old = new SyncEngine(db, {
+        appVersion: '1',
+        fetch: async (path, init) => {
+          const res = await server(path, init);
+          if (!path.startsWith('/api/sync/pull')) return res;
+          const body = (await res.json()) as { changes: { table: string }[] };
+          for (const c of body.changes) if (c.table === 'planEntries') c.table = 'unknownToThisVersion';
+          return new Response(JSON.stringify(body), { status: 200 });
+        },
+      });
+      await old.sync();
+      expect(old.getState().needsUpdate).toBe(true);
+      expect(await db.planEntries.count()).toBe(0);
+      const updated = device('plan-reader', { appVersion: '2', db });
+      await updated.engine.sync();
+      expect(await db.planEntries.get(id)).toMatchObject({ name: 'Rührei', portions: 2 });
+    });
+
+    it('comes back with a backup, but not what was deleted since', async () => {
+      const { a, id } = await planned('plan-backup');
+      const { ids: gone } = await addPlanned(a.db, [{ ...eggs, name: 'Weg' }], opts);
+      await a.engine.sync();
+      const backup = await createBackup(a.db, 'test');
+      await deletePlanned(a.db, gone);
+      await a.engine.sync();
+      const c = device('plan-backup-c');
+      await restoreBackup(c.db, backup);
+      await c.engine.sync();
+      expect(await c.db.planEntries.get(id)).toMatchObject({ deleted: false });
+      expect(await c.db.planEntries.get(gone[0]!)).toMatchObject({ deleted: true });
     });
   });
 

@@ -12,7 +12,17 @@ import {
 } from '../src/index.js';
 
 const item = (id: string, text: string, over: Partial<ShoppingItem> = {}): ShoppingItem => ({
-  ...{ id, listId: 'L', groupId: null, text, autoNamed: null, position: 1, deleted: false, updatedAt: 1 },
+  ...{
+    id,
+    listId: 'L',
+    groupId: null,
+    text,
+    autoNamed: null,
+    position: 1,
+    origin: null,
+    deleted: false,
+    updatedAt: 1,
+  },
   ...over,
 });
 const check = (itemId: string, doneAt: number | null = 5): ShoppingCheck => ({

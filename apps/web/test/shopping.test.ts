@@ -526,7 +526,7 @@ describe('the upgrade from the version before (Dexie v9)', () => {
 
     const db = new UserDb(name);
     await db.open();
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(12);
     for (const table of Object.keys(V9))
       expect(await db.table(table).toArray(), table).toEqual(before[table]);
     // Nothing is queued by the upgrade itself, and the new tables work at once.

@@ -324,6 +324,7 @@ export async function addItems(
           groupId,
           text,
           autoNamed: null,
+          origin: null,
           position: first + i * SHOPPING_STEP,
         }),
       );

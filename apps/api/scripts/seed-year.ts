@@ -1,7 +1,7 @@
 /**
  * Creates a demo account with one year of invented data (weights, meals with times, trainings, steps, goals,
- * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, progress photos)
- * through the real API, ending today. The same data for the same day; the weight follows the energy balance, so
+ * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, a week plan, progress
+ * photos) through the real API, ending today. The same data for the same day; the weight follows the energy balance, so
  * the app computes an expenditure and a forecast. Nothing of it belongs to a real person. Meant for a fresh
  * account; needs a running server with registration open.
  *
@@ -22,6 +22,7 @@ import {
   metFor,
   N,
   parseISODate,
+  OWN_PLAN_SLOT,
   SHOPPING_STEP,
   shoppingCheckId,
   STEPS_MET,
@@ -46,6 +47,7 @@ import {
   type ISODate,
   type Meal,
   type Pin,
+  type PlanEntry,
   type Settings,
   type SyncTable,
   type WeightEntry,
@@ -939,6 +941,48 @@ for (const [n, back] of [182, 6].entries()) {
     photos++;
   }
 }
+
+// ---------------------------------------------------------------- Week plan
+
+/** Per day of this and the next week: a saved meal for breakfast, lunch and dinner (null: none), then own meals. */
+const WEEK_PLAN: { meals: (string | null)[]; snack?: string; own?: string; note?: string }[] = [
+  { meals: ['m-hafer', 'm-linsen', 'm-lachs'] },
+  { meals: ['m-quark', 'm-couscous', 'm-bolognese'], own: 'm-apfel' },
+  { meals: ['m-hafer', 'm-haehnchen', 'm-thunfisch'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-chili', 'm-lachs'] },
+  { meals: ['m-hafer', 'm-chili', 'm-abendbrot'], snack: 'm-shake' },
+  { meals: ['m-brot-ei', 'm-suesskartoffel', null], own: 'm-apfel', note: 'Essen bei Freunden' },
+  { meals: ['m-brot-ei', 'm-haehnchen', 'm-bolognese'] },
+  { meals: ['m-hafer', 'm-haehnchen', 'm-abendbrot'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-linsen', 'm-lachs'], own: 'm-apfel' },
+  { meals: ['m-quark', 'm-chili', 'm-thunfisch'], snack: 'm-shake' },
+  { meals: ['m-hafer', 'm-couscous', null], own: 'm-apfel' },
+  { meals: ['m-hafer', null, null] },
+];
+const planEntries: PlanEntry[] = WEEK_PLAN.flatMap((day, n) => {
+  const date = addDays(TODAY, n - weekdayIndex(TODAY));
+  // Of today only the evening: the rest is in the diary.
+  if (date < TODAY) return [];
+  const rows = [
+    ...day.meals.map((mealId, slot) => ({ slot, mealName: null, mealId, name: null as string | null })),
+    { slot: 3, mealName: null, mealId: day.snack ?? null, name: null },
+    { slot: OWN_PLAN_SLOT, mealName: PRE_WORKOUT, mealId: day.own ?? null, name: null },
+    { slot: 2, mealName: null, mealId: null, name: day.note ?? null },
+  ];
+  return rows
+    .filter((r) => (r.mealId ?? r.name) && (date > TODAY || r.slot === 2))
+    .map((r, i) => ({
+      ...base(`demo-plan-${date}-${i}`),
+      date,
+      ...r,
+      items: null,
+      name: r.name ?? mealById.get(r.mealId!)!.name,
+      portions: 1,
+      position: SHOPPING_STEP,
+      loggedAt: null,
+    }));
+});
+add('planEntries', planEntries);
 
 // ---------------------------------------------------------------- Push
 
