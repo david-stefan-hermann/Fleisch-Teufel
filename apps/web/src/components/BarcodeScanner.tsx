@@ -3,6 +3,7 @@
  * WebAssembly ponyfill (self-hosted wasm, precached → works offline). iOS Safari requires
  * `playsInline` + `muted` for inline camera video in standalone mode.
  */
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { validGtin } from '@ft/shared';
 import { BarcodeDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
@@ -149,6 +150,7 @@ export function BarcodeScanner({
   /** Called once the first camera frame is on screen (e.g. to enable a shutter). */
   onReady?: () => void;
 }) {
+  const hasCamera = useHasCamera();
   const video = useRef<HTMLVideoElement>(null);
   // Until the first frame arrives the video stays transparent over a dark placeholder, then fades in.
   const [ready, setReady] = useState(false);
@@ -225,6 +227,7 @@ export function BarcodeScanner({
   });
 
   useEffect(() => {
+    if (!hasCamera) return onError('no-camera');
     let stream: MediaStream | null = null;
     let focused: MediaStreamTrack | null = null;
     let watched: MediaStreamTrack | null = null;
@@ -384,7 +387,7 @@ export function BarcodeScanner({
       document.removeEventListener('visibilitychange', onVisibility);
       release();
     };
-  }, [onError]);
+  }, [onError, hasCamera]);
 
   return (
     // The assistant button leaves the camera picture free.

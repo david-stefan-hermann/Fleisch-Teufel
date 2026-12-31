@@ -1,3 +1,4 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { MAX_ANALYSIS_PHOTOS, uuidv7 } from '@ft/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
@@ -30,6 +31,7 @@ export function IngredientPhotoSheet({
   onAdded: () => void;
   onClose: () => void;
 }) {
+  const hasCamera = useHasCamera();
   const db = useDb();
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -74,7 +76,7 @@ export function IngredientPhotoSheet({
 
   return (
     <PhotoCaptureSheet
-      title="Foto aufnehmen oder wählen"
+      title={hasCamera ? 'Foto aufnehmen oder wählen' : 'Aus Mediathek'}
       max={MAX_ANALYSIS_PHOTOS}
       preset={IMAGE_PRESETS.analysis}
       busy={busy}

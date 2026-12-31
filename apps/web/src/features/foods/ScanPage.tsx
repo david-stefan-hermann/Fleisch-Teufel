@@ -1,7 +1,8 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { Callout } from '@/components/Callout';
 import { Footnote } from '@/components/Footnote';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { IconKeyboard, IconLabel, IconUnknownProduct } from '@/components/icons';
+import { IconKeyboard, IconLabel, IconLibrary, IconUnknownProduct } from '@/components/icons';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { useDb } from '@/app/session';
 import { BarcodeCamera } from '@/components/BarcodeCamera';
@@ -21,6 +22,7 @@ type State =
   | { kind: 'error'; code: string };
 
 export function ScanPage() {
+  const hasCamera = useHasCamera();
   const { date, meal, dm, mn, into, code: initialCode } = useSearch({ from: '/authed/scan' });
   const navigate = useNavigate();
   const ai = useAiStatus();
@@ -90,13 +92,15 @@ export function ScanPage() {
   }, [initialCode, lookup]);
 
   return (
-    <Page title="Barcode scannen" back withTabBar={false} pattern={false}>
-      <BarcodeCamera
-        onDetected={(c) => void handle(c)}
-        paused={state.kind !== 'scanning'}
-        busy={state.kind === 'looking'}
-      />
-      <div className="mt-4 min-h-24" aria-live="polite">
+    <Page title={hasCamera ? 'Barcode scannen' : 'Barcode eingeben'} back withTabBar={false} pattern={false}>
+      {hasCamera && (
+        <BarcodeCamera
+          onDetected={(c) => void handle(c)}
+          paused={state.kind !== 'scanning'}
+          busy={state.kind === 'looking'}
+        />
+      )}
+      <div className={hasCamera ? 'mt-4 min-h-24' : 'order-last mt-4'} aria-live="polite">
         {state.kind === 'looking' && (
           <Footnote busy size="sm" className="justify-center">
             Suche {state.code}…
@@ -111,7 +115,8 @@ export function ScanPage() {
                   <>
                     {/* The label photo fills the new food; "Selbst anlegen" is the empty editor. */}
                     <Button onClick={() => create(state.code, true)}>
-                      <IconLabel aria-hidden /> Etikett fotografieren
+                      {hasCamera ? <IconLabel aria-hidden /> : <IconLibrary aria-hidden />}
+                      {hasCamera ? 'Etikett fotografieren' : 'Etikett aus Mediathek'}
                     </Button>
                     <Button variant="outline" onClick={() => create(state.code, false)}>
                       Selbst anlegen
@@ -120,9 +125,11 @@ export function ScanPage() {
                 ) : (
                   <Button onClick={() => create(state.code, false)}>Produkt anlegen</Button>
                 )}
-                <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
-                  Weiter scannen
-                </Button>
+                {hasCamera && (
+                  <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
+                    Weiter scannen
+                  </Button>
+                )}
               </>
             }
           >
@@ -140,9 +147,11 @@ export function ScanPage() {
                     Selbst anlegen
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
-                  Weiter scannen
-                </Button>
+                {hasCamera && (
+                  <Button variant="outline" onClick={() => setState({ kind: 'scanning' })}>
+                    Weiter scannen
+                  </Button>
+                )}
               </>
             }
           >
@@ -156,7 +165,7 @@ export function ScanPage() {
       </div>
 
       <form
-        className="mt-2 flex items-end gap-2"
+        className={hasCamera ? 'mt-2 flex items-end gap-2' : 'flex items-end gap-2'}
         onSubmit={(e) => {
           e.preventDefault();
           const code = manual.replace(/\D/g, '');

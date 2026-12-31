@@ -1,8 +1,17 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { Callout } from '@/components/Callout';
 import { targetsForDate, type AiLabelResult, type CustomFood } from '@ft/shared';
 import { useNavigate, useParams, useRouter, useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { IconAdd, IconAi, IconBarcode, IconDelete, IconEdit, IconLabel } from '@/components/icons';
+import {
+  IconAdd,
+  IconAi,
+  IconBarcode,
+  IconDelete,
+  IconEdit,
+  IconLabel,
+  IconLibrary,
+} from '@/components/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { notify } from '@/lib/notify';
 import { notifySaved } from '@/lib/notifyChanged';
@@ -165,6 +174,7 @@ function CustomFoodEditor({ food }: { food: OwnFood }) {
 }
 
 function CustomFoodForm({ record: food, initial, conflict }: EditorFormProps<OwnFood, FoodDraft>) {
+  const hasCamera = useHasCamera();
   const search = useSearch({ from: '/authed/custom-food/$id' });
   const db = useDb();
   const navigate = useNavigate();
@@ -441,16 +451,18 @@ function CustomFoodForm({ record: food, initial, conflict }: EditorFormProps<Own
                 highlight={flash.has('barcode')}
               />
               {/* Lines up with the input under the 14 px label (label plus gap-1.5). */}
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-lg"
-                aria-label="Barcode scannen"
-                className="mt-5"
-                onClick={() => setScanning(true)}
-              >
-                <IconBarcode className="size-5" aria-hidden />
-              </Button>
+              {hasCamera && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-lg"
+                  aria-label="Barcode scannen"
+                  className="mt-5"
+                  onClick={() => setScanning(true)}
+                >
+                  <IconBarcode className="size-5" aria-hidden />
+                </Button>
+              )}
             </div>
             <Field label="Einheit">
               {(labelId) => (
@@ -617,6 +629,7 @@ function LabelEntry({
   offline: boolean;
   onOpen: () => void;
 }) {
+  const hasCamera = useHasCamera();
   if (compact)
     return (
       <Button type="button" variant="outline" className="mb-4 w-full" disabled={offline} onClick={onOpen}>
@@ -627,8 +640,8 @@ function LabelEntry({
   return (
     <ActionTile
       orientation="horizontal"
-      icon={<IconLabel aria-hidden />}
-      label="Etikett fotografieren"
+      icon={hasCamera ? <IconLabel aria-hidden /> : <IconLibrary aria-hidden />}
+      label={hasCamera ? 'Etikett fotografieren' : 'Etikett aus Mediathek'}
       detail={offline && 'Nur online'}
       disabled={offline}
       onClick={onOpen}

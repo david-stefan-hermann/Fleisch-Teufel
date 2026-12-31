@@ -14,7 +14,6 @@ import { logSearch, logTarget } from './phone';
 import { PhoneWindow } from './PhoneWindow';
 import type { PhoneTarget, ShellApi } from './shellContext';
 import { ShortcutsDialog } from './ShortcutsDialog';
-import './phone.css';
 
 export interface ShellLayers {
   /** What `useShell()` returns on every page. */

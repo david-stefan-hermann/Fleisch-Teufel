@@ -35,6 +35,9 @@ html[data-desktop] {
   [data-sonner-toaster][data-x-position='center'] {
     left: calc(50% + var(--nav-w, 0px) / 2);
   }
+  .ai-typing {
+    left: calc(var(--nav-w, 0px) + var(--page-gap));
+  }
   [data-frame='desk'] .page-pattern {
     --band-from: var(--topbar-h);
   }
@@ -334,10 +337,34 @@ html[data-desktop] {
   /* The app's layers over the whole phone (photos of ingredients, a label) are a window of a phone's width. */
   body > .fixed.inset-0.bg-background[role='dialog'][aria-modal='true'] {
     inset: 2rem auto auto 50%;
+    /* A window below (`PhoneWindow`) takes the clicks from everything beside it. */
+    pointer-events: auto;
     width: var(--phone-w);
     height: min(44rem, calc(100dvh - 4rem));
     translate: -50% 0;
     border-radius: var(--radius-lg);
     box-shadow: 0 0 0 100vmax color-mix(in oklab, var(--scrim) 50%, transparent);
+  }
+
+  /*
+   * Amount wheels (`components/desktop/wheels.ts`): the mouse wheel over them scrolls the page until one is clicked, then number
+   * and unit are ready.
+   */
+  .wheel {
+    cursor: grab;
+  }
+  :not([data-turning]) > * > .wheel {
+    overflow: hidden;
+    overscroll-behavior: auto;
+  }
+  .wheel[data-held] {
+    scroll-snap-type: none;
+  }
+  &[data-wheel-held] * {
+    cursor: grabbing !important;
+  }
+  [data-turning] > :has(> .wheel) {
+    background: color-mix(in oklab, var(--primary) 16%, transparent);
+    box-shadow: inset 0 0 0 2px var(--primary);
   }
 }

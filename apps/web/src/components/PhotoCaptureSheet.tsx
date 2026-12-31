@@ -1,3 +1,4 @@
+import { useHasCamera } from '@/hooks/useHasCamera';
 import { IconLibrary } from '@/components/icons';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { notify } from '@/lib/notify';
@@ -63,6 +64,7 @@ export function PhotoCaptureSheet({
   /** Extra layer over the camera (a barcode chip, an analysis overlay). */
   overlay?: ReactNode;
 }) {
+  const hasCamera = useHasCamera();
   const capture = useRef<CaptureFn | null>(null);
   const library = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
@@ -154,7 +156,7 @@ export function PhotoCaptureSheet({
     >
       <FileInput ref={library} accept="image/*" multiple onFiles={(files) => void add(files)} />
       {camError ? (
-        <div className="relative min-h-[28rem]">
+        <div className={hasCamera ? 'relative min-h-[28rem]' : 'relative min-h-32'}>
           <CameraUnavailable
             error={camError}
             disabled={busy || full}
