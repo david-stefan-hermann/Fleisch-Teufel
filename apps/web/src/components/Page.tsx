@@ -87,7 +87,7 @@ export function Page({
   };
   // In a card of a computer the card draws the page's head and footer (`PageCard`).
   const frame = useContext(PageFrameContext);
-  if (frame) return frame({ title, onBack: back ? goBack : null, actions, headerExtra, footer, children });
+  if (frame) return frame({ actions, headerExtra, footer, children });
   const behind = pattern && <div ref={patternRef} aria-hidden className="page-pattern" />;
   const head = (
     <header

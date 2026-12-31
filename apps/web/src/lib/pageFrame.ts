@@ -2,9 +2,6 @@ import { createContext, use, type ReactNode } from 'react';
 
 /** What a `Page` consists of, for a place that draws its head and footer itself. */
 export interface PageParts {
-  title: ReactNode;
-  /** Goes back; null on a page without a back button. */
-  onBack: (() => void) | null;
   actions: ReactNode;
   /** Under the title (tabs, a search). */
   headerExtra: ReactNode;

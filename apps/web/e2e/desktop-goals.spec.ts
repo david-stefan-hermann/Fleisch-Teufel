@@ -145,12 +145,96 @@ test('the simulation saves nothing', async ({ page }) => {
   await expect(periodButton(page)).not.toHaveAccessibleName(before);
 });
 
-test('"Ziele neu berechnen" opens in the card, back leads to the form', async ({ page }) => {
+test('"Ziele neu berechnen" opens a window with what is stored, and keeps what was typed at any width', async ({
+  page,
+}) => {
   await open(page);
+  const again = goalsCard(page).getByRole('link', { name: 'Ziele neu berechnen' });
+  const calculator = page.getByRole('dialog').filter({
+    has: page.getByRole('heading', { name: 'Ziele einrichten' }),
+  });
+  await page.getByLabel('Größe').fill('190');
+  await goalChoice(page, /Gewicht halten/).click();
+  await expect(toast(page, /^Ziel geändert, ab heute/)).toBeVisible();
+
+  // Unsaved goals are asked about first.
+  await kcal(page).fill('1850');
+  await again.click();
+  await keepEditing(page, again);
+  await expect(calculator).toHaveCount(0);
+  await expect(kcal(page)).toHaveValue('1850');
+  await again.click();
+  await discard(page).getByRole('button', { name: 'Verwerfen' }).click();
+
+  const height = calculator.getByLabel('Größe');
+  await expect(height).toHaveValue('190');
+  await height.fill('191');
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.locator('[data-frame]')).toHaveAttribute('data-frame', 'narrow');
+  // Once the field is left, the page below becomes the phone's; the window stays.
+  await calculator.getByRole('button', { name: 'Weiter' }).focus();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Ziele', exact: true, includeHidden: true }),
+  ).toHaveCount(1);
+  await expect(height).toHaveValue('191');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('[data-frame]')).toHaveAttribute('data-frame', 'desk');
+  await expect(height).toHaveValue('191');
+  for (let i = 0; i < 3; i++) await calculator.getByRole('button', { name: 'Weiter' }).click();
+  await calculator.getByRole('button', { name: 'Ziele speichern' }).click();
+  await expect(toast(page, 'Ziele geändert')).toBeVisible();
+  await expect(calculator).toHaveCount(0);
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(page.getByLabel('Größe')).toHaveValue('191');
+  await expect(goalChoice(page, /Gewicht halten/)).toBeChecked();
+  await expect(save(page)).toBeDisabled();
+});
+
+test('unsaved goals in a narrow window: "Ziele neu berechnen" asks and leads to its page', async ({
+  page,
+}) => {
+  await open(page);
+  await kcal(page).fill('1850');
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.locator('[data-frame]')).toHaveAttribute('data-frame', 'narrow');
   await goalsCard(page).getByRole('link', { name: 'Ziele neu berechnen' }).click();
-  await expect(goalsCard(page).getByRole('heading', { name: 'Ziele einrichten' })).toBeVisible();
-  await goalsCard(page).getByRole('button', { name: 'Zurück' }).click();
-  await expect(kcal(page)).toHaveValue('2050');
+  await discard(page).getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page.getByRole('heading', { name: 'Ziele einrichten' })).toBeVisible();
+});
+
+test('a suggested target asks about unsaved goals and is not overwritten by them', async ({ page }) => {
+  await open(page);
+  await kcal(page).fill('1600');
+  await save(page).click();
+  await expect(toast(page, 'Ziele geändert, gelten ab heute')).toBeVisible();
+  await kcal(page).fill('1650');
+  const take = page.getByRole('button', { name: /^Ziel auf [\d.]+ kcal setzen$/ });
+  const target = (await take.innerText()).match(/[\d.]+/)![0].replace('.', '');
+  await take.click();
+  await keepEditing(page, take);
+  await expect(kcal(page)).toHaveValue('1650');
+  await take.click();
+  await discard(page).getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(toast(page, /^Ziel ab heute von 1.600 auf/)).toBeVisible();
+  await expect(kcal(page)).toHaveValue(target);
+  await expect(save(page)).toBeDisabled();
+});
+
+test('a choice right after typing: both are saved', async ({ page }) => {
+  await open(page);
+  await page.getByLabel('Größe').fill('184');
+  await goalChoice(page, /Gewicht halten/).click();
+  await expect(toast(page, /^Ziel geändert, ab heute/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Größe')).toHaveValue('184');
+  await expect(goalChoice(page, /Gewicht halten/)).toBeChecked();
+});
+
+test('a button in the card is as wide as its words', async ({ page }) => {
+  await open(page);
+  const button = goalsCard(page).getByRole('button', { name: 'Makros übernehmen' });
+  expect((await button.boundingBox())!.width).toBeLessThan(220);
 });
 
 test('a new account: no goals, no weight, no need', async ({ page }) => {

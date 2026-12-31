@@ -20,13 +20,19 @@ export function OffTargetTile() {
   const off = list
     .filter((r) => (running ? stateOf(desk, r) === 'high' : isOff(desk, r)))
     .sort((a, b) => Math.abs(b.share! - 1) - Math.abs(a.share! - 1));
-  // Without a day that counts nothing was compared: that is not "all in the target".
-  const nothing = !list[0]?.days;
+  // Without a day that counts nothing says "all in the target".
+  const nothing = !list[0]?.days || !list[0].whole;
   return (
     <DashCard
       span={12}
       title="Neben dem Ziel"
-      subtitle={days === 1 ? `${fmtDayMonth(to)}${running ? ', bis jetzt' : ''}` : AVG_DAY}
+      subtitle={
+        days === 1
+          ? `${fmtDayMonth(to)}${running ? ', bis jetzt' : ''}`
+          : list[0]?.days && !list[0].whole
+            ? `${AVG_DAY}, kein vollständiger Tag`
+            : AVG_DAY
+      }
     >
       <DashBody className="min-h-40 grid-cols-2 content-start gap-x-8 gap-y-3.5 @min-[60rem]:min-h-28 @min-[60rem]:grid-cols-3">
         {off.length === 0 && (

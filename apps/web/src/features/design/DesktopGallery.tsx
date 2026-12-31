@@ -170,7 +170,6 @@ function PageCardDemo() {
     <PageCard
       title="Name ändern"
       path="/design"
-      home
       dirty={name !== 'Haferflocken'}
       onDiscard={() => setName('Haferflocken')}
     >

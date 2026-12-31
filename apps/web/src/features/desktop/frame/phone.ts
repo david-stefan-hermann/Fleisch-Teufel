@@ -82,12 +82,23 @@ function phoneHistory(href: string) {
 
 /**
  * A page of the phone's app over a desktop page: a second router on the app's own routes. `/`, on the phone the diary every
- * flow ends in, means "closed" here (`AuthedLayout`).
+ * flow ends in, means "closed" here (`AuthedLayout`). With `onPage` it stays on its one page: another one goes there.
  */
-export function createPhone(target: PhoneTarget) {
+export function createPhone(
+  target: PhoneTarget,
+  { onPage }: { onPage?: (target: PhoneTarget) => void } = {},
+) {
   const { history, ask, leave, index, patchBelow, hrefs } = phoneHistory(
     app.buildLocation(target as never).href,
   );
+  if (onPage) {
+    const { push } = history;
+    history.push = (href, ...rest) => {
+      const { pathname, searchParams } = new URL(href, location.origin);
+      if (pathname === '/' || pathname === history.location.pathname) return push(href, ...rest);
+      onPage({ to: pathname, search: app.options.parseSearch!(`?${searchParams.toString()}`) });
+    };
+  }
   const router = createRouter({
     routeTree: app.routeTree,
     history,

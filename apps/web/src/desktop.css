@@ -141,7 +141,7 @@ html[data-desktop] {
     }
   }
   /* As everywhere on a desktop page a button is as wide as its words and stands left. */
-  [data-card-parts] .grid > [data-slot='button']:not([class*='size-']) {
+  [data-card-parts] .grid > [data-slot='button']:not([data-size^='icon']) {
     justify-self: start;
     width: auto;
   }

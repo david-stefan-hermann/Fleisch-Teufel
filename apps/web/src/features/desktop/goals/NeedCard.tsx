@@ -2,6 +2,7 @@ import { DashBody, DashCard } from '@/components/desktop/DashGrid';
 import { ofAvg } from '@/components/desktop/words';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { missingSub } from '@/features/goals/missingData';
+import { NeedCalculation } from '@/features/goals/NeedCalculation';
 import { TargetSuggestion, useSuggestionPause } from '@/features/goals/TargetSuggestion';
 import { fmt0, NO_VALUE } from '@/lib/format';
 import { useDesk } from '../data/deskData';
@@ -9,8 +10,19 @@ import { useDesk } from '../data/deskData';
 /** Whether the need holds the training: it does while training is not credited on the budget. */
 export const needWords = (creditsTraining: boolean) => (creditsTraining ? 'ohne Training' : 'mit Training');
 
-/** The one need everything is calculated with, the goal beside it, and the suggestion of "Bedarf am Tag" on the phone. */
-export function NeedCard({ kg, goalKcal }: { kg: number | null; goalKcal: number | null }) {
+/**
+ * The one need everything is calculated with, the goal beside it, and the suggestion of "Bedarf am Tag" on the phone;
+ * `settle` asks about unsaved goals before that is taken.
+ */
+export function NeedCard({
+  kg,
+  goalKcal,
+  settle,
+}: {
+  kg: number | null;
+  goalKcal: number | null;
+  settle: () => Promise<boolean>;
+}) {
   const desk = useDesk();
   const { today, settings, goals } = desk;
   const state = desk.expenditureStateOn(today);
@@ -54,9 +66,11 @@ export function NeedCard({ kg, goalKcal }: { kg: number | null; goalKcal: number
             goals={goals}
             weightKg={kg}
             dismissedUntil={dismissedUntil}
+            settle={settle}
           />
         )}
       </DashBody>
+      <NeedCalculation state={state} today={today} start={false} />
     </DashCard>
   );
 }
