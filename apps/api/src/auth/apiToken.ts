@@ -80,12 +80,16 @@ export function requireApiToken(
 const ofKind = (userId: string, kind: TokenKind) =>
   and(eq(apiTokens.userId, userId), eq(apiTokens.kind, kind));
 
-/** Creates a token and returns it, this one time; null when the account has the most this kind allows. */
+/**
+ * Creates a token and returns it, this one time; null when the account has the most this kind allows. `replaces`: the
+ * token with this id ends in the same moment.
+ */
 export async function issueToken(
   db: Db,
   userId: string,
   kind: TokenKind,
   name: string | null = null,
+  replaces?: string,
 ): Promise<{ id: string; token: string } | null> {
   const { prefix, max } = TOKEN_KINDS[kind];
   const token = prefix + randomBytes(32).toString('base64url');
@@ -95,6 +99,8 @@ export async function issueToken(
     await lockUser(tx, userId);
     if (max === 1) await tx.delete(apiTokens).where(ofKind(userId, kind));
     else {
+      if (replaces !== undefined)
+        await tx.delete(apiTokens).where(and(ofKind(userId, kind), eq(apiTokens.id, replaces)));
       const [row] = await tx.select({ n: count() }).from(apiTokens).where(ofKind(userId, kind));
       if ((row?.n ?? 0) >= max) return null;
     }

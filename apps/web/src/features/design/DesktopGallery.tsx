@@ -3,6 +3,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { AmountField } from '@/components/desktop/AmountField';
 import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap';
 import { CalendarRoll, ROLL_ROW, useRollFocus } from '@/components/desktop/CalendarRoll';
+import { CardColumns, LoneCard } from '@/components/desktop/CardColumns';
 import { ChartTooltip } from '@/components/desktop/ChartTooltip';
 import { ColumnChart } from '@/components/desktop/ColumnChart';
 import { DashBody, DashCard, DashGrid } from '@/components/desktop/DashGrid';
@@ -27,6 +28,7 @@ import { NewName } from '@/components/desktop/NewName';
 import { PageToolsContext } from '@/components/desktop/pageTools';
 import { Movable } from '@/components/desktop/Movable';
 import { PageCard } from '@/components/desktop/PageCard';
+import { PageTiles } from '@/components/desktop/PageTiles';
 import { PanelStack } from '@/components/desktop/PanelStack';
 import { PartsCard } from '@/components/desktop/PartsCard';
 import { PhoneScreen } from '@/components/desktop/PhoneScreen';
@@ -47,6 +49,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
 import { RowBox } from '@/components/desktop/RowBox';
+import { SearchNav } from '@/components/desktop/SearchNav';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
 import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
 import { Sparkline } from '@/components/desktop/Sparkline';
@@ -175,7 +178,6 @@ function PageCardDemo() {
     <PageCard
       title="Name ändern"
       path="/design"
-      home
       dirty={name !== 'Haferflocken'}
       onDiscard={() => setName('Haferflocken')}
     >
@@ -187,6 +189,45 @@ function PageCardDemo() {
         </Section>
       </Page>
     </PageCard>
+  );
+}
+
+const demoSection = (text: string) => (
+  <Section aria-label={text}>
+    <SectionBody>{text}</SectionBody>
+  </Section>
+);
+function PageTilesDemo() {
+  return (
+    <PageTiles title="Schritte" path="/design" dirty={false} onDiscard={() => {}}>
+      <Page title="Schritte">
+        <Section title="Apple Health">
+          <SectionBody>nicht eingerichtet</SectionBody>
+        </Section>
+        <Section title="Eintragen ab">
+          <SectionBody>1000 Schritte</SectionBody>
+        </Section>
+      </Page>
+    </PageTiles>
+  );
+}
+function SearchNavDemo() {
+  const [query, setQuery] = useState('');
+  const [at, setAt] = useState('Tagebuch');
+  return (
+    <SearchNav
+      label="Bereiche (Beispiel)"
+      searchLabel="Bereiche durchsuchen"
+      scrollKey="design-areas"
+      query={query}
+      onQuery={setQuery}
+      items={[
+        { label: 'Tagebuch', icon: IconDiary },
+        { label: 'Gewicht', icon: IconWeight },
+      ]
+        .filter((i) => i.label.toLowerCase().includes(query.toLowerCase()))
+        .map((i) => ({ ...i, key: i.label, current: i.label === at, onOpen: () => setAt(i.label) }))}
+    />
   );
 }
 
@@ -525,6 +566,27 @@ export function DesktopGallery() {
               </Block>
               <Block name="PageCard" use="Eine Seite der App fest in einer Kachel">
                 <PageCardDemo />
+              </Block>
+              <Block name="PageTiles" use="Eine Seite der App, jeder Abschnitt eine Kachel">
+                <PageTilesDemo />
+              </Block>
+              <Block name="CardColumns, LoneCard" use="Kacheln verschiedener Höhe">
+                <div className="grid gap-[var(--page-gap)]">
+                  <CardColumns
+                    minWidth={200}
+                    cards={{
+                      names: <PartsCard title="Namen">{demoSection('Frühstück')}</PartsCard>,
+                      day: <PartsCard title="Tagesbeginn">{demoSection('5 Uhr')}</PartsCard>,
+                    }}
+                    columns={[[['names'], ['day']], [['names', 'day']]]}
+                  />
+                  <LoneCard>
+                    <PartsCard title="Konto">{demoSection('E-Mail')}</PartsCard>
+                  </LoneCard>
+                </div>
+              </Block>
+              <Block name="SearchNav" use="Bereiche einer Seite mit Suche">
+                <SearchNavDemo />
               </Block>
               <Block
                 name="PanelStack, Movable"

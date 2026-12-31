@@ -14,13 +14,14 @@ import { PartsCard } from '@/components/desktop/PartsCard';
 import { Section, SectionBody } from '@/components/Page';
 import { changing } from '@/db/change';
 import { saveSettings } from '@/db/settings';
-import { useSubmitting } from '@/hooks/useSubmitting';
+import { useInTurn } from '@/hooks/useInTurn';
 import { fmt0, fmt2 } from '@/lib/format';
 import { LIMITS } from '@/lib/limits';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { useDesk } from '../data/deskData';
 import { chooseGoal } from './chooseGoal';
 import { ProfileNumber } from './ProfileNumber';
+import { useSent } from './useSent';
 
 const ACTIVITIES = (Object.keys(ACTIVITY_LABELS_DE) as ActivityLevel[]).map((a) => ({
   value: a,
@@ -35,16 +36,16 @@ export function BodyCard({ kg, settle }: { kg: number | null; settle: () => Prom
   const db = useDb();
   const desk = useDesk();
   const { settings: s, today, goals } = desk;
-  const { run } = useSubmitting();
+  const run = useInTurn();
   /** `what` names it in the toast: "Größe geändert". */
   const save = async (what: string, patch: Partial<Settings>) => {
     const change = await run(() => changing(db, [db.settings], () => saveSettings(db, patch)));
     if (change) notifyChanged(db, what, change);
     return change !== undefined;
   };
-  const choose = (goalKind: GoalKind) =>
-    void run(async () => {
-      if (!(await settle())) return;
+  const choose = async (goalKind: GoalKind) => {
+    const done = await run(async () => {
+      if (!(await settle())) return false;
       const { change, kcal } = await chooseGoal(db, {
         goalKind,
         today,
@@ -56,9 +57,13 @@ export function BodyCard({ kg, settle }: { kg: number | null; settle: () => Prom
         change,
         kcal === null ? {} : { message: `Ziel geändert, ab heute ${fmt0(kcal)}\u00a0kcal am Tag` },
       );
+      return true;
     });
+    return done === true;
+  };
   // Before anything was chosen nothing is marked: the default is nobody's choice.
-  const chosen = s.goalKind ?? (goals.length > 0 ? goalKindOf(s) : null);
+  const [goalKind, sendGoal] = useSent(s.goalKind ?? (goals.length > 0 ? goalKindOf(s) : null));
+  const [activity, sendActivity] = useSent(s.activityLevel);
   return (
     <PartsCard title="Körper und Ziel" span={5}>
       <Section>
@@ -85,20 +90,16 @@ export function BodyCard({ kg, settle }: { kg: number | null; settle: () => Prom
       <Section title="Aktivität im Alltag">
         <ChoiceList
           label="Aktivität im Alltag"
-          value={s.activityLevel}
-          onChange={(activityLevel) => {
-            if (activityLevel !== s.activityLevel) void save('Aktivität', { activityLevel });
-          }}
+          value={activity}
+          onChange={(v) => sendActivity(v, (activityLevel) => save('Aktivität', { activityLevel }))}
           options={ACTIVITIES}
         />
       </Section>
       <Section title="Ziel">
         <ChoiceList
           label="Ziel"
-          value={chosen}
-          onChange={(goalKind) => {
-            if (goalKind !== s.goalKind) choose(goalKind);
-          }}
+          value={goalKind}
+          onChange={(v) => sendGoal(v, (kind) => (kind ? choose(kind) : Promise.resolve(false)))}
           options={GOAL_KINDS.map((k) => {
             const rate = kg === null ? 0 : weeklyRateForGoal(k, kg);
             return {

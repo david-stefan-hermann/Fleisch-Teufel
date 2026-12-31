@@ -243,6 +243,7 @@ the area file named above each group.
 ### Desktop variant: [`design-system/desktop.md`](design-system/desktop.md)
 
 - A desktop page and its grid: `DesktopPage`, `DesktopPageTools`, `DashGrid`, `DashCard`, `DashBody`, `PartsCard`
+- Cards of settings, their areas: `CardColumns`, `LoneCard`, `SearchNav`
 - The navigation on the left (the frame only): `SideNav`, `SideNavGroup`, `SideNavItem`, `SideNavStatus`
 - One period, day or week in the page head: `PeriodProvider`, `PeriodControls`, `HeadDate`, `DateMenu`, `DayNav`,
   `WeekNav`
@@ -253,7 +254,7 @@ the area file named above each group.
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
-- A phone page in a window (`PhoneWindow` only), in a card: `PhoneScreen`, `PageCard`
+- A phone page in a window (`PhoneWindow` only), in a card: `PhoneScreen`, `PageCard`, `PageTiles`
 - Big photos, amounts in a row, dragging, a selection's menu, a search with keys, lists beside an editor, layers over the
   details: the lookup in `desktop.md`
 

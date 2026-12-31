@@ -141,7 +141,7 @@ html[data-desktop] {
     }
   }
   /* As everywhere on a desktop page a button is as wide as its words and stands left. */
-  [data-card-parts] .grid > [data-slot='button']:not([class*='size-']) {
+  [data-card-parts] .grid > [data-slot='button']:not([data-size^='icon']) {
     justify-self: start;
     width: auto;
   }
@@ -473,6 +473,114 @@ html[data-desktop] {
     }
   }
 
+  /*
+   * Rows of the app's pages and building blocks in a card (`data-card-parts`, `data-page-tiles`): as dense as the other lists
+   * of the desktop variant, 44 px, 14 px text, signs of 18 px. From the line under the head to the first content and from the
+   * last one to the edge it is 16 px, as at the sides: a row brings a part of it along, its list (`--air`) the rest.
+   */
+  :is([data-card-parts], [data-page-tiles]) {
+    :is(.min-h-14, .min-h-16) {
+      min-height: 2.75rem;
+      padding-block: 0.25rem;
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    li .text-base:not(input) {
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    [role='radio'] span.block.text-sm {
+      font-size: var(--text-xs);
+      line-height: var(--text-xs--line-height);
+    }
+    :is(li, [role='radio']) svg.size-5 {
+      width: 1.125rem;
+      height: 1.125rem;
+    }
+    [data-slot='toggle-group-item'] {
+      height: var(--row-h);
+    }
+    /* The place of a lock is as wide as the trash of the rows beside it. */
+    [data-row-end-reserved] {
+      width: var(--row-h);
+    }
+    :is(ul, div:has(> ul), [role='radiogroup'], [data-flush-list]) {
+      --air: 0.125rem;
+    }
+    :is(ul, div:has(> ul), [role='radiogroup'], [data-flush-list]):has(span.block:is(.text-xs, .text-sm)) {
+      --air: 0.625rem;
+    }
+    section > :is(ul, div:has(> ul), [role='radiogroup']):first-child {
+      padding-top: var(--air);
+    }
+    section > :is(ul, div:has(> ul), [role='radiogroup']):last-child {
+      padding-bottom: var(--air);
+    }
+    > [data-flush-list] {
+      margin-inline: 0;
+    }
+    > [data-flush-list]:first-child {
+      padding-top: var(--air);
+    }
+    > [data-flush-list]:last-child {
+      padding-bottom: var(--air);
+    }
+    > :is(p, .text-center) {
+      padding: 0 1rem 1rem;
+    }
+    > .text-center:first-child {
+      padding-top: 1rem;
+    }
+    /* Buttons of a card stand side by side, as wide as their words. */
+    [data-card-actions] {
+      display: flex;
+      flex-wrap: wrap;
+      > [data-slot='button'] {
+        width: auto;
+        min-height: var(--row-h);
+        padding-block: 0;
+      }
+    }
+  }
+  /* Several cards of one page have the head of every other card. */
+  [data-page-tiles] section {
+    margin-bottom: 0;
+    > [data-section-head] {
+      min-height: 3.25rem;
+      padding-block: 0.5rem;
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    }
+    > [data-section-head] + :not(ul, dl) {
+      padding-top: 1rem;
+    }
+    > [data-section-head] + :is(ul, div:has(> ul)) {
+      padding-top: var(--air);
+    }
+    h2 > [data-row-foot] {
+      min-height: 3.25rem;
+    }
+    h2 > [data-row-foot][data-state='open'] {
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    }
+    h2 + div > ol {
+      padding-top: 1rem;
+    }
+  }
+  /* A search or an address led to this card. */
+  [data-found] {
+    position: relative;
+  }
+  [data-found]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border: 2px solid var(--primary);
+    border-radius: var(--radius-lg);
+    pointer-events: none;
+    animation: found 2s ease-out forwards;
+  }
+
   /* The app's layers over the whole phone (photos of ingredients, a label) are a window of a phone's width. */
   body > .fixed.inset-0.bg-background[role='dialog'][aria-modal='true'] {
     inset: 2rem auto auto 50%;
@@ -505,5 +613,14 @@ html[data-desktop] {
   [data-turning] > :has(> .wheel) {
     background: color-mix(in oklab, var(--primary) 16%, transparent);
     box-shadow: inset 0 0 0 2px var(--primary);
+  }
+}
+@keyframes found {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

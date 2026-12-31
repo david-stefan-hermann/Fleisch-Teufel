@@ -1,5 +1,6 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { createContext, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { SETTINGS_TILES } from './settingsPlace';
 
 /**
  * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
@@ -139,7 +140,15 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
  * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
  * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
  */
-export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/', '/goals', '/trainings', '/progress/photos']);
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
+  '/',
+  '/goals',
+  '/trainings',
+  '/progress/photos',
+  '/more',
+  // On a computer their card on `/more` (`inSettings` in `router.tsx`).
+  ...Object.values(SETTINGS_TILES),
+]);
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);
 

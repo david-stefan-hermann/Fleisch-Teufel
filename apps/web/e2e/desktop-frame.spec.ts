@@ -15,7 +15,7 @@ const PAGES = [
   ['Meals', '/meals', null],
   ['Lebensmittel', '/custom-foods', null],
   ['Einkaufslisten', '/shopping', null],
-  ['Einstellungen', '/more', null],
+  ['Einstellungen', '/more', 'Einstellungen'],
 ] as const;
 
 const at = (path: string) => (url: URL) => url.pathname === path;

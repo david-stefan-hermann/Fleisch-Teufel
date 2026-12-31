@@ -9,8 +9,9 @@ import {
   Outlet,
   redirect,
   useRouterState,
+  useSearch,
 } from '@tanstack/react-router';
-import { lazy, Suspense, use, useEffect, type FunctionComponent } from 'react';
+import { lazy, Suspense, use, useEffect, type FunctionComponent, type ReactNode } from 'react';
 import { AddSheetProvider } from '@/components/AddSheet';
 import { TabBar } from '@/components/TabBar';
 import { isDesktopNow, useComputer, useDesktop } from '@/hooks/useDesktop';
@@ -30,6 +31,13 @@ import {
   useDesktopPlace,
   type DeskPath,
 } from './desktopPlace';
+import {
+  isSettingsTile,
+  SETTINGS_TILES,
+  settingsPlace,
+  type SettingsPlace,
+  type SettingsTile,
+} from './settingsPlace';
 import { useSessionContext } from './session';
 import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
@@ -189,6 +197,21 @@ function swapped(Phone: PageComponent, Desk: PageComponent): PageComponent {
   return Object.assign(SwappedPage, {
     preload: () => (isDesktopNow() ? Desk : Phone).preload?.(),
   });
+}
+
+const DeskSettings = lazyRouteComponent(
+  () => import('@/features/desktop/settings/DeskSettingsPage'),
+  'DeskSettingsPage',
+);
+/** A settings page of the phone; on a computer its address leads to the card with it ("Einstellungen"). */
+function inSettings(tile: SettingsTile, Phone: PageComponent): PageComponent {
+  const ToCard: PageComponent = () => <Navigate to="/more" search={{ at: tile }} replace />;
+  return swapped(Phone, Object.assign(ToCard, { preload: () => DeskSettings.preload?.() }));
+}
+/** The way back: a computer whose window got too narrow for the card shows the page. */
+function PhoneMore(): ReactNode {
+  const { at } = useSearch({ strict: false }) as { at?: SettingsPlace };
+  return isSettingsTile(at) ? <Navigate to={SETTINGS_TILES[at]} replace /> : <MorePage />;
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -380,7 +403,10 @@ export const routes = {
   // Before the lists by id: the accesses of other programs.
   shoppingAccess: createRoute({
     ...r('/shopping/access'),
-    component: lazyRouteComponent(() => import('@/features/shopping/AccessPage'), 'AccessPage'),
+    component: inSettings(
+      'access',
+      lazyRouteComponent(() => import('@/features/shopping/AccessPage'), 'AccessPage'),
+    ),
   }),
   shoppingList: createRoute({
     ...r('/shopping/$listId'),
@@ -522,53 +548,86 @@ export const routes = {
       clean({ range: strParam(s.range), end: dateParam(s.end), metric: strParam(s.metric) }),
     component: lazyRouteComponent(() => import('@/features/reports/ReportsPage'), 'ReportsPage'),
   }),
-  more: createRoute({ ...r('/more'), component: MorePage }),
-  profile: createRoute({ ...r('/settings/profile'), component: ProfilePage }),
-  mealNames: createRoute({ ...r('/settings/meals'), component: MealNamesPage }),
+  more: createRoute({
+    ...r('/more'),
+    // `at`: the card or the area the desktop variant shows.
+    validateSearch: (s: Record<string, unknown>): { at?: SettingsPlace } =>
+      clean({ at: settingsPlace(s.at) }),
+    component: swapped(PhoneMore, DeskSettings),
+  }),
+  profile: createRoute({ ...r('/settings/profile'), component: inSettings('profile', ProfilePage) }),
+  mealNames: createRoute({ ...r('/settings/meals'), component: inSettings('names', MealNamesPage) }),
   poses: createRoute({
     ...r('/settings/poses'),
-    component: lazyRouteComponent(() => import('@/features/more/PosesPage'), 'PosesPage'),
+    component: inSettings(
+      'poses',
+      lazyRouteComponent(() => import('@/features/more/PosesPage'), 'PosesPage'),
+    ),
   }),
-  dayStart: createRoute({ ...r('/settings/day-start'), component: DayStartPage }),
+  dayStart: createRoute({ ...r('/settings/day-start'), component: inSettings('day', DayStartPage) }),
   creatine: createRoute({
     ...r('/settings/creatine'),
-    component: lazyRouteComponent(() => import('@/features/more/CreatinePage'), 'CreatinePage'),
+    component: inSettings(
+      'creatine',
+      lazyRouteComponent(() => import('@/features/more/CreatinePage'), 'CreatinePage'),
+    ),
   }),
-  account: createRoute({ ...r('/settings/account'), component: AccountPage }),
+  account: createRoute({ ...r('/settings/account'), component: inSettings('account', AccountPage) }),
   data: createRoute({
     ...r('/settings/data'),
-    component: lazyRouteComponent(() => import('@/features/more/DataPage'), 'DataPage'),
+    component: inSettings(
+      'data',
+      lazyRouteComponent(() => import('@/features/more/DataPage'), 'DataPage'),
+    ),
   }),
   stepsSettings: createRoute({
     ...r('/settings/steps'),
-    component: lazyRouteComponent(() => import('@/features/steps/StepsSettingsPage'), 'StepsSettingsPage'),
+    component: inSettings(
+      'steps',
+      lazyRouteComponent(() => import('@/features/steps/StepsSettingsPage'), 'StepsSettingsPage'),
+    ),
   }),
   glucoseSettings: createRoute({
     ...r('/settings/glucose'),
-    component: lazyRouteComponent(
-      () => import('@/features/glucose/GlucoseSettingsPage'),
-      'GlucoseSettingsPage',
+    component: inSettings(
+      'glucose',
+      lazyRouteComponent(() => import('@/features/glucose/GlucoseSettingsPage'), 'GlucoseSettingsPage'),
     ),
   }),
   reminder: createRoute({
     ...r('/settings/reminder'),
-    component: lazyRouteComponent(() => import('@/features/more/ReminderPage'), 'ReminderPage'),
+    component: inSettings(
+      'reminder',
+      lazyRouteComponent(() => import('@/features/more/ReminderPage'), 'ReminderPage'),
+    ),
   }),
   appearance: createRoute({
     ...r('/settings/appearance'),
-    component: lazyRouteComponent(() => import('@/features/more/AppearancePage'), 'AppearancePage'),
+    component: inSettings(
+      'look',
+      lazyRouteComponent(() => import('@/features/more/AppearancePage'), 'AppearancePage'),
+    ),
   }),
   assistant: createRoute({
     ...r('/settings/assistant'),
-    component: lazyRouteComponent(() => import('@/features/assistant/HistoryPage'), 'AssistantHistoryPage'),
+    component: inSettings(
+      'assistant',
+      lazyRouteComponent(() => import('@/features/assistant/HistoryPage'), 'AssistantHistoryPage'),
+    ),
   }),
   trash: createRoute({
     ...r('/settings/trash'),
-    component: lazyRouteComponent(() => import('@/features/more/TrashPage'), 'TrashPage'),
+    component: inSettings(
+      'trash',
+      lazyRouteComponent(() => import('@/features/more/TrashPage'), 'TrashPage'),
+    ),
   }),
   about: createRoute({
     ...r('/about'),
-    component: lazyRouteComponent(() => import('@/features/more/AboutPage'), 'AboutPage'),
+    component: inSettings(
+      'about',
+      lazyRouteComponent(() => import('@/features/more/AboutPage'), 'AboutPage'),
+    ),
   }),
   // The design gallery and its page with the entry field: not linked from the app, opened by their address.
   design: createRoute({

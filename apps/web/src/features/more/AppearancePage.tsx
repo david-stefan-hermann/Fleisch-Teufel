@@ -1,24 +1,12 @@
-import { SwitchRow } from '@/components/tappable';
-import {
-  stripMark,
-  parseISODate,
-  WEEKDAYS_SHORT_DE,
-  weekdayIndex,
-  type ISODate,
-  type StripMark,
-} from '@ft/shared';
-import { IconLight, IconNight, IconScreen } from '@/components/icons';
-import type { ReactNode } from 'react';
+import { parseISODate, WEEKDAYS_SHORT_DE, weekdayIndex, type ISODate } from '@ft/shared';
 import { isIos } from '@/app/pwa';
 import { useSessionContext } from '@/app/session';
-import { ItemList } from '@/components/ItemRow';
 import { Page, Section, SectionBody } from '@/components/Page';
 import { AssistantAppearanceSection } from '@/features/assistant/skins/UploadedSkins';
 import { Callout } from '@/components/Callout';
 import { StepList } from '@/components/StepList';
 import { ChoiceList } from '@/components/ChoiceList';
 import { ChoiceTiles } from '@/components/ChoiceTiles';
-import { RangeSwitch } from '@/components/RangeSwitch';
 import { RowTitle } from '@/components/RowTitle';
 import { MacroSummary } from '@/features/diary/MacroSummary';
 import { StripDay, stripDayClass } from '@/components/StripDay';
@@ -28,24 +16,16 @@ import {
   ICON_FILES,
   setDiaryMacrosPref,
   setIconPref,
-  setTeufelIcons,
-  setThemePref,
   setWeekMarksPref,
   setWeekStripPref,
   useAppearance,
   WEEK_MARKS,
   type DiaryMacrosPref,
   type IconPref,
-  type ThemePref,
-  type WeekMarksPref,
   type WeekStripPref,
 } from '@/lib/appearance';
-
-const THEMES: { value: ThemePref; label: string; icon: ReactNode }[] = [
-  { value: 'system', label: 'System', icon: <IconScreen aria-hidden /> },
-  { value: 'light', label: 'Hell', icon: <IconLight aria-hidden /> },
-  { value: 'dark', label: 'Dunkel', icon: <IconNight aria-hidden /> },
-];
+import { ExampleWeek } from './ExampleWeek';
+import { ThemeSection } from './ThemeSection';
 
 const DIARY_MACROS: { value: DiaryMacrosPref; label: string }[] = [
   { value: 'numbers', label: 'Zahlen' },
@@ -57,51 +37,6 @@ const WEEK_STRIP: { value: WeekStripPref; label: string }[] = [
 ];
 /** Fixed row of the preview (a portion of chicken fricassee). */
 const PREVIEW = { ENERCC: 695, PROT625: 52, CHO: 38, FAT: 36 };
-
-/**
- * The example week of the week strip looks (mockup v3): in the target with training, just over, under it,
- * over, far over with training, today (still running) with training and selected, an empty day.
- */
-const EXAMPLE_WEEK: { weekday: string; day: number; eaten?: number; budget: number; training?: number }[] = [
-  { weekday: 'Mo', day: 16, eaten: 2380, budget: 2420, training: 320 },
-  { weekday: 'Di', day: 17, eaten: 2260, budget: 2100 },
-  { weekday: 'Mi', day: 18, eaten: 1600, budget: 2100 },
-  { weekday: 'Do', day: 19, eaten: 2440, budget: 2100 },
-  { weekday: 'Fr', day: 20, eaten: 3150, budget: 2390, training: 290 },
-  { weekday: 'Sa', day: 21, eaten: 1150, budget: 2400, training: 300 },
-  { weekday: 'So', day: 22, budget: 2100 },
-];
-const EXAMPLE_TODAY = 5;
-const EXAMPLE_MARKS: (StripMark | undefined)[] = EXAMPLE_WEEK.map((d, i) =>
-  stripMark({
-    food: d.eaten != null,
-    training: !!d.training,
-    eatenKcal: d.eaten ?? 0,
-    budgetKcal: d.budget,
-    trainingKcal: d.training ?? 0,
-    complete: i !== EXAMPLE_TODAY,
-    hasGoal: true,
-    // The days of the example look the same for every goal.
-    losing: false,
-  }),
-);
-
-/** The example week in one look (not operable). */
-function ExampleWeek({ variant }: { variant: WeekMarksPref }) {
-  return (
-    <span aria-hidden className="grid grid-cols-7 gap-1">
-      {EXAMPLE_WEEK.map((d, i) => {
-        const selected = i === EXAMPLE_TODAY;
-        const mark = EXAMPLE_MARKS[i];
-        return (
-          <span key={d.day} className={stripDayClass({ mark, selected, today: selected, variant })}>
-            <StripDay weekday={d.weekday} day={d.day} mark={mark} selected={selected} variant={variant} />
-          </span>
-        );
-      })}
-    </span>
-  );
-}
 
 /** A diary row in one look of the macros (not operable). */
 function ExampleRow({ variant }: { variant: DiaryMacrosPref }) {
@@ -155,22 +90,7 @@ export function AppearancePage() {
   ];
   return (
     <Page title="Aussehen" back="/more" withTabBar={false}>
-      <Section title="Darstellung">
-        <SectionBody className="gap-2">
-          <RangeSwitch
-            label="Darstellung der App"
-            size="lg"
-            options={THEMES}
-            value={a.theme}
-            onChange={setThemePref}
-          />
-        </SectionBody>
-        <ItemList className="border-t border-border/70">
-          <li>
-            <SwitchRow label="Teufel-Icons" checked={a.teufelIcons} onCheckedChange={setTeufelIcons} />
-          </li>
-        </ItemList>
-      </Section>
+      <ThemeSection />
 
       {/* Three separate choices, each a ChoiceList in its own card (design system: ChoiceList). */}
       <Section title="Makros in den Tagebuchzeilen">

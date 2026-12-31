@@ -774,3 +774,39 @@ describe('deleting by a swipe', () => {
     expect(row.closest('li')!.querySelector('button[aria-label$="löschen"]')).toBeNull();
   });
 });
+
+describe('a list that changes while its rename dialog is open', () => {
+  function open(names: string[], fixed?: number) {
+    const onRename = vi.fn(async () => null);
+    const list = (now: string[]) => (
+      <EditableNameList noun="Pose" empty="" names={now} maxLength={40} onRename={onRename} fixed={fixed} />
+    );
+    const { rerender } = render(list(names));
+    return { onRename, change: (now: string[]) => rerender(list(now)) };
+  }
+  const rename = async (from: RegExp, to: string, change: () => void) => {
+    fireEvent.click(screen.getByRole('button', { name: from }));
+    const dialog = await screen.findByRole('dialog');
+    change();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: to } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    return dialog;
+  };
+
+  it('renames the name that was opened, not the one in its place now', async () => {
+    const { onRename, change } = open(['Vorne', 'Seite', 'Hinten']);
+    await rename(/Seite/, 'Profil', () => change(['Seite', 'Hinten']));
+    await waitFor(() => expect(onRename).toHaveBeenCalledWith(0, 'Profil'));
+  });
+  it('says so when it is gone', async () => {
+    const { onRename, change } = open(['Vorne', 'Seite']);
+    const dialog = await rename(/Seite/, 'Profil', () => change(['Vorne']));
+    expect(await within(dialog).findByText('„Seite“ gibt es nicht mehr')).toBeTruthy();
+    expect(onRename).not.toHaveBeenCalled();
+  });
+  it('finds a standard name by its place', async () => {
+    const { onRename, change } = open(['Frühstück', 'Snack'], 2);
+    await rename(/Snack/, 'Abends', () => change(['Frühstück', 'Imbiss']));
+    await waitFor(() => expect(onRename).toHaveBeenCalledWith(1, 'Abends'));
+  });
+});

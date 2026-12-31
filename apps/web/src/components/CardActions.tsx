@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 export function CardActions({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
+      data-card-actions=""
       className={cn(
         'grid gap-2 px-4 pb-4 [&>[data-slot=button]]:h-auto [&>[data-slot=button]]:min-h-10 [&>[data-slot=button]]:w-full [&>[data-slot=button]]:py-2 [&>[data-slot=button]]:whitespace-normal',
         className,

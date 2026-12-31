@@ -179,9 +179,27 @@ window and scroll in themselves.
 - "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
   the phone's page). What a meal usually gets stands below its rows, one line high.
 
+## Settings
+
+`features/desktop/settings`, address `/more`. The areas with their search on the left (`SearchNav`), the cards of the
+chosen one beside them; `areas.tsx` lists areas, cards and search words and sets the columns.
+
+- **The address** says what shows: `?at=` is an area or a card (`app/settingsPlace.ts`), none is "Person". Another area is an
+  entry of the browser history, a card in the same area replaces it. Every settings address of the phone (`/settings/…`,
+  `/about`, `/shopping/access`) leads to its card (`inSettings` in the router), which is scrolled to and framed for two
+  seconds (`useJump`); in a narrow window `?at=` leads to the phone's page. A new settings page of the phone goes into
+  `SETTINGS_TILES` and `AREAS`.
+- **The phone's pages** stand as `PhoneCard` in their cards; steps and glucose as several (`tiles`). Own cards: "Profil"
+  (sex, birth date), "Anrechnung" (what counts toward the goal, the ruler of the weight entry), "Zugang zu Einkaufslisten",
+  "Aussehen am Desktop". The rest of the phone's profile stands on "Bedarf und Ziele".
+- **Everything applies at once**, with only its own fields written (`useSaveSetting`, `useDraft`): a card never writes back what
+  another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page;
+  a date typed by half or impossible is not.
+- **An access to the shopping lists** is replaced in one step on the server (`replaces`); the new token stands in its card
+  until the page is left.
+- "Aussehen am Handy" opens the phone's page in a window: diary rows, week strip, app icon.
+
 ## Not built yet
 
-Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, meals, foods,
-Later stages bring desktop pages for week plan, training, glucose, photos, meals, foods,
-shopping lists and settings; until then their phone pages show. Week plan and glucose also need entries in the
-navigation.
+Later stages bring desktop pages for week plan, glucose, meals, foods and shopping lists; until then their phone pages
+show. Week plan and glucose also need entries in the navigation.

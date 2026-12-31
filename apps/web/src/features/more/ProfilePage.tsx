@@ -2,13 +2,9 @@ import { ChoiceList } from '@/components/ChoiceList';
 import {
   ACTIVITY_LABELS_DE,
   ageOn,
-  DEFAULT_WEIGHT_RANGE,
-  DEFAULT_WEIGHT_STEP,
   GOAL_KINDS,
   goalKindOf,
   weeklyRateForGoal,
-  WEIGHT_RANGES,
-  WEIGHT_STEPS,
   type ActivityLevel,
   type GoalKind,
   type Settings,
@@ -31,8 +27,8 @@ import { saveSettings } from '@/db/settings';
 import { useCurrentWeight, useSettings, useToday } from '@/hooks/data';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSubmitting } from '@/hooks/useSubmitting';
-import { fmtFixed } from '@/lib/format';
 import { LIMITS, rangeError } from '@/lib/limits';
+import { WeightInputFields } from './WeightInputFields';
 
 export function ProfilePage() {
   const settings = useSettings();
@@ -177,26 +173,7 @@ function ProfileForm({ initial, weightKg }: { initial: Settings; weightKg: numbe
       </Section>
       <Section title="Gewichtseingabe">
         <SectionBody>
-          <Field label="Raster">
-            {(labelId) => (
-              <RangeSwitch
-                aria-labelledby={labelId}
-                options={WEIGHT_STEPS.map((w) => ({ value: String(w), label: `${fmtFixed(w, 2)} kg` }))}
-                value={String(s.weightStepKg ?? DEFAULT_WEIGHT_STEP)}
-                onChange={(v) => set({ weightStepKg: Number(v) as Settings['weightStepKg'] })}
-              />
-            )}
-          </Field>
-          <Field label="Sichtbarer Bereich">
-            {(labelId) => (
-              <RangeSwitch
-                aria-labelledby={labelId}
-                options={WEIGHT_RANGES.map((w) => ({ value: String(w), label: `±${fmtFixed(w, 1)} kg` }))}
-                value={String(s.weightRangeKg ?? DEFAULT_WEIGHT_RANGE)}
-                onChange={(v) => set({ weightRangeKg: Number(v) as Settings['weightRangeKg'] })}
-              />
-            )}
-          </Field>
+          <WeightInputFields value={s} onChange={set} />
         </SectionBody>
       </Section>
       <DiscardDialog

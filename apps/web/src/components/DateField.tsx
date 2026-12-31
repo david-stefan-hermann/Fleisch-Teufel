@@ -1,4 +1,11 @@
-import { useId, useRef, useState, type FocusEventHandler, type ReactNode } from 'react';
+import {
+  useId,
+  useRef,
+  useState,
+  type FocusEventHandler,
+  type KeyboardEventHandler,
+  type ReactNode,
+} from 'react';
 import { FieldNote } from '@/components/Field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,14 +62,19 @@ export function DateField({
   disabled,
   error,
   hint,
+  onBlur,
+  onKeyDown,
   children,
   className,
 }: {
   label: string;
   /** `yyyy-MM-dd`, or empty. */
   value: string;
-  /** The chosen day; null only with `clearable` when the field was emptied. */
-  onChange: (value: string | null) => void;
+  /**
+   * The chosen day; null only with `clearable` when the field was emptied. `unfinished`: it is null because a part of the day
+   * is still missing while it is typed on a keyboard.
+   */
+  onChange: (value: string | null, unfinished: boolean) => void;
   /** The last day offered: today unless given, null for no limit (a planned day). */
   max?: string | null;
   clearable?: boolean;
@@ -71,6 +83,9 @@ export function DateField({
   error?: string | null;
   /** A grey line about the value under the field ("32 Jahre"); `children` for anything richer. */
   hint?: ReactNode;
+  /** Leaving the field, and its keys (a page that saves the day only then). */
+  onBlur?: FocusEventHandler<HTMLInputElement>;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   children?: ReactNode;
   className?: string;
 }) {
@@ -97,6 +112,8 @@ export function DateField({
           disabled={disabled}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
           // A day that cannot change (editing a weight) stays readable: grey text, not half transparent.
           className="disabled:text-muted-foreground disabled:opacity-100"
           onChange={(e) => {
@@ -106,8 +123,8 @@ export function DateField({
               return;
             }
             setTooLate(false);
-            if (v) onChange(v);
-            else if (clearable) onChange(null);
+            if (v) onChange(v, false);
+            else if (clearable) onChange(null, e.target.validity.badInput);
           }}
         />
       )}

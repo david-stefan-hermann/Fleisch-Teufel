@@ -1,12 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { usePlace } from './place';
 
 function Slot({ box }: { box: HTMLElement }) {
-  const place = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    place.current!.append(box);
-  }, [box]);
-  return <div ref={place} className="contents" />;
+  return <div ref={usePlace(box)} className="contents" />;
 }
 
 /**

@@ -32,6 +32,8 @@ a chunk of its own), so the iPhone checks of the gallery never see them.
   2.429". The change is never red or green. In columns the period before stands pale and wider behind the own bars,
   which keep place, size and colour; it counts for the scale also while off.
 - **Buttons in a card** are as wide as their words and stand left.
+- **What applies at once** (a choice, a field that is left) goes through `useInTurn` (`hooks/useInTurn.ts`), one after the
+  other; `useSubmitting` would drop the second.
 - **One heading per card**: the card's head names it, nothing below repeats it.
 - **A new name** is made in place (`NewName`), a rename too (`InlineName`); no window for a name.
 - **No camera**: nothing on a desktop page says "aufnehmen", "fotografieren" or "scannen".
@@ -178,15 +180,31 @@ With `fills` it is as high as the place it stands in.
 
 `PartsCard` (`PartsCard.tsx`): a card whose head stays at the top while its parts scroll by; each part is a `Section` of
 the app, divided by a line. `layout` puts the parts side by side in a wide card (`@min-[…]:` classes). A card with one
-content stays `DashCard`.
+content stays `DashCard`. Rows of the app in it are as dense as every list of a computer, and the buttons of `CardActions`
+stand side by side (`desktop.css`, `data-card-parts`).
+
+### Cards of different heights, areas
+
+- `CardColumns` (`CardColumns.tsx`): cards as high as their content in columns set by hand, one list per number of
+  columns. Another width moves the cards with everything typed in them. `data-column-card` names each, for a jump.
+- `LoneCard` (same file): a card alone on its page, as wide as two of three columns.
+- `SearchNav` (`SearchNav.tsx`): the areas of a page beside their cards, with a search on top; it stays in sight. The page
+  decides what the search finds. The area shown has the red frame of everything chosen. For areas of one page only; pages
+  are `SideNav`.
 
 ### A phone page fixed in a card
 
 `PhoneCard` (`features/desktop/frame/PhoneCard.tsx`) shows a page of the phone's app by its address, with its own
 router, and asks before unsaved changes are lost. `settle()` asks from outside, before something beside it writes the
 same data. It stands on `PageCard` (`PageCard.tsx`), which draws the `Page`: its footer button stands in the card's head,
-beside "Nicht gespeichert" and "Verwerfen"; a page further in shows its name and the way back there. After saving, the
-page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+beside "Nicht gespeichert" and "Verwerfen". The card shows this one page: a page further in opens in a window
+(`openPhone`), after the question about unsaved changes, so nothing beside the card changes what it has read. After
+saving, the page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+
+- `tiles`: each section of the page is a card of its own (`PageTiles`, `PageTiles.tsx`), for a page of several things.
+- No title twice: a section titled like its card leaves its head out by itself (`SaidTitleContext` in `lib/pageFrame.ts`);
+  `bare` leaves it out also when the page says the same in other words.
+- `keeps(next)`: at which addresses of its page the card stays; leaving for another one asks. Without it, all of the path.
 
 A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
 it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`
