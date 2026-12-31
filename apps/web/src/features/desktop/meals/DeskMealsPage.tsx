@@ -150,7 +150,7 @@ export function DeskMealsPage() {
     if (!(await side.leave())) return;
     await side.show(targetOf(await startNewMeal(db)));
   };
-  const paste = useListPaste('meals', (target) => side.show(target as ReturnType<typeof targetOf>));
+  const paste = useListPaste('meals', side.show);
   const pasteNow = async () => {
     if (paste && (await side.leave())) await paste.paste();
   };

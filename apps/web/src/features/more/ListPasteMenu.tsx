@@ -27,7 +27,7 @@ export function ListPasteMenu({
   | { list: Exclude<PasteList, 'sports'>; onPasteSport?: never }
   | { list: 'sports'; onPasteSport: (sport: SportPaste) => void }) {
   const navigate = useNavigate();
-  const item = useListPaste(list, (target) => navigate(target), onPasteSport);
+  const item = useListPaste(list, (target) => navigate(target as never), onPasteSport);
   if (!item) return null;
   return (
     <HeadMenu

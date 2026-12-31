@@ -5,7 +5,7 @@ import { createAccount } from './account';
 
 /** Files of the frame and the desktop pages, as the build names them. */
 const DESKTOP_CHUNK =
-  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|DeskMealsPage|deskData)-/;
+  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|DeskGoalsPage|TrainingPage|DeskMealsPage|deskData)-/;
 
 function loadedChunks(page: Page): string[] {
   const list: string[] = [];
@@ -26,6 +26,7 @@ test.describe('on a phone', () => {
     for (const [from, to] of [
       ['/overview', '/'],
       ['/analysis', '/reports'],
+      ['/nutrients', '/reports'],
       ['/weight', '/progress'],
     ] as const) {
       await page.goto(from);

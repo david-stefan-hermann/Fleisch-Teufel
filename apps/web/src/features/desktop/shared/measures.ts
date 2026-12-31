@@ -153,7 +153,10 @@ export interface Goal {
 export function goalOf(desk: DeskData, m: Measure): Goal | null {
   if (m.key === 'kcal') return { kind: 'max', of: desk.budgetOf };
   const d = m.group === 'Nährstoffe' ? nutrientDef(m.key) : undefined;
-  return d && d.source !== 'none' ? { kind: d.kind, of: (r) => targetOf(desk, d, r) } : null;
+  if (!d || d.source === 'none') return null;
+  // A reference value needs sex and birth date in the profile.
+  if (d.source === 'ref' && targetOf(desk, d, desk.rows.at(-1)!) === null) return null;
+  return { kind: d.kind, of: (r) => targetOf(desk, d, r) };
 }
 
 export const withUnit = (m: Pick<Measure, 'unit' | 'format'>, v: number) =>

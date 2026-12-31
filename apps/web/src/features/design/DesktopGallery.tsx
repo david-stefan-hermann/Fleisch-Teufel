@@ -24,7 +24,9 @@ import { SidePlace } from '@/components/desktop/SidePlace';
 import { NewName } from '@/components/desktop/NewName';
 import { PageToolsContext } from '@/components/desktop/pageTools';
 import { Movable } from '@/components/desktop/Movable';
+import { PageCard } from '@/components/desktop/PageCard';
 import { PanelStack } from '@/components/desktop/PanelStack';
+import { PartsCard } from '@/components/desktop/PartsCard';
 import { PhoneScreen } from '@/components/desktop/PhoneScreen';
 import { PeriodControls } from '@/components/desktop/PeriodControls';
 import { PeriodProvider } from '@/components/desktop/period';
@@ -51,6 +53,7 @@ import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { TimeChart } from '@/components/desktop/TimeChart';
 import { IconCopy, IconDiary, IconSynced, IconWeight } from '@/components/icons';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
+import { Page, Section, SectionBody } from '@/components/Page';
 import { TextField } from '@/components/Field';
 import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
@@ -160,6 +163,28 @@ function PanelDemo() {
         </Movable>
       </div>
     </>
+  );
+}
+
+/** The page's own name and footer go into the head of the card. */
+function PageCardDemo() {
+  const [name, setName] = useState('Haferflocken');
+  return (
+    <PageCard
+      title="Name ändern"
+      path="/design"
+      home
+      dirty={name !== 'Haferflocken'}
+      onDiscard={() => setName('Haferflocken')}
+    >
+      <Page title="Name" footer={<Button disabled={name === 'Haferflocken'}>Speichern</Button>}>
+        <Section>
+          <SectionBody>
+            <TextField label="Name" value={name} onChange={setName} />
+          </SectionBody>
+        </Section>
+      </Page>
+    </PageCard>
   );
 }
 
@@ -472,6 +497,19 @@ export function DesktopGallery() {
                 <PhoneScreen path="/design" scroller={phoneScroller} enterSaves={false} onTyped={() => {}}>
                   <p className="text-sm">Seite der App</p>
                 </PhoneScreen>
+              </Block>
+              <Block name="PartsCard" use="Mehrere Abschnitte in einer Kachel">
+                <PartsCard title="Körper und Ziel">
+                  <Section title="Größe">
+                    <SectionBody>180 cm</SectionBody>
+                  </Section>
+                  <Section title="Zielgewicht">
+                    <SectionBody>78 kg</SectionBody>
+                  </Section>
+                </PartsCard>
+              </Block>
+              <Block name="PageCard" use="Eine Seite der App fest in einer Kachel">
+                <PageCardDemo />
               </Block>
               <Block
                 name="PanelStack, Movable"

@@ -4,7 +4,7 @@ import { IconAdd, IconClose, IconFilter, IconSelect } from '@/components/icons';
 import type { HeadMenuGroup, HeadMenuItem } from '@/components/HeadMenu';
 import { NumberField } from '@/components/NumberField';
 import { Section } from '@/components/Page';
-import { PinMark } from '@/components/PinMark';
+import { RowTitle } from '@/components/RowTitle';
 import { SearchField } from '@/components/SearchField';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -148,10 +148,10 @@ export function ListTile<R>({
         key: 'name',
         label: 'Name',
         sort: rowName,
+        // `still`: hundreds of names do not run.
         cell: (r) => (
-          <span className="flex min-w-0 items-center gap-1.5" title={rowName(r)}>
-            {pinned(r) && <PinMark />}
-            <span className="truncate font-medium">{rowName(r)}</span>
+          <span title={rowName(r)}>
+            <RowTitle text={rowName(r)} pinned={pinned(r)} still className="font-medium" />
           </span>
         ),
       },
@@ -165,10 +165,15 @@ export function ListTile<R>({
         data-tile-head=""
         className="flex min-h-13 shrink-0 items-center gap-3 border-b border-border/70 py-1 pr-1.5 pl-4"
       >
-        <h2 className="tabular min-w-0 flex-1 truncate text-base font-semibold" aria-live="polite">
-          {kept.length === total
-            ? `${fmt0(total)} ${word}`
-            : `${fmt0(kept.length)} von ${fmt0(total)} ${word}`}
+        <h2 className="tabular min-w-0 flex-1 text-base font-semibold" aria-live="polite">
+          <RowTitle
+            still
+            text={
+              kept.length === total
+                ? `${fmt0(total)} ${word}`
+                : `${fmt0(kept.length)} von ${fmt0(total)} ${word}`
+            }
+          />
         </h2>
         <SelectionMenu
           count={selection.keys.size}

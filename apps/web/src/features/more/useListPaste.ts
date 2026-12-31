@@ -1,4 +1,3 @@
-import type { NavigateOptions } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDb } from '@/app/session';
 import {
@@ -25,13 +24,20 @@ const NOUN: Record<PasteList, string> = {
   sports: 'neue Sportart',
 };
 
+/** The address of an editor; a page of the desktop variant opens it in a window or beside its list. */
+export interface EditorTarget {
+  to: string;
+  params: Record<string, string>;
+  search?: Record<string, string>;
+}
+
 /**
  * What a list takes from the clipboard (the rules are in `db/clipboard.ts`): the words of its menu item and what it does,
  * null while the clipboard holds nothing for it. `open` shows the list's "new" editor, prefilled.
  */
 export function useListPaste(
   list: PasteList,
-  open: (target: NavigateOptions) => unknown,
+  open: (target: EditorTarget) => unknown,
   onPasteSport?: (sport: SportPaste) => void,
 ): { label: string; paste: () => Promise<void> } | null {
   const db = useDb();

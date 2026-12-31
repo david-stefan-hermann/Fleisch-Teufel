@@ -34,6 +34,7 @@ import {
   type DaySummary,
   type DaySums,
   type ExerciseEntry,
+  type Expenditure,
   type ExpenditureEstimate,
   type FoodEntry,
   type Goal,
@@ -147,6 +148,8 @@ export interface DeskData {
   formulaOn: (date: ISODate) => number | null;
   /** The measured expenditure without the credited movement (`measuredExpenditure`); null where the data do not suffice. */
   expenditureOn: (date: ISODate) => ExpenditureEstimate | null;
+  /** The same with what it is made of, or why there is none. */
+  expenditureStateOn: (date: ISODate) => Expenditure;
   readonly expenditureNow: ExpenditureEstimate | null;
   /** The forecast of "Fortschritt" from today on (first entry), as far ahead as asked; empty without one. */
   forecast: (days: number) => readonly ForecastDay[];
@@ -328,16 +331,16 @@ export function buildDeskData(input: DeskInput): DeskData {
     return profile && Math.round(tdee(profile, settings.activityLevel));
   });
   const kcalModel = model.models?.kcal ?? null;
-  const expenditureOn = perKey(
-    (date: ISODate) =>
-      measuredExpenditure({
-        date,
-        days: model.days,
-        model: kcalModel,
-        weights: model.weights,
-        phases: model.phases,
-      }).estimate,
+  const expenditureStateOn = perKey((date: ISODate) =>
+    measuredExpenditure({
+      date,
+      days: model.days,
+      model: kcalModel,
+      weights: model.weights,
+      phases: model.phases,
+    }),
   );
+  const expenditureOn = (date: ISODate) => expenditureStateOn(date).estimate;
   const forecast = perKey((ahead: number): readonly ForecastDay[] => {
     const chart = forecastChartModel({
       models: model.models && { kcal: model.models.kcal, trend: null },
@@ -431,6 +434,7 @@ export function buildDeskData(input: DeskInput): DeskData {
     trendOn,
     formulaOn,
     expenditureOn,
+    expenditureStateOn,
     get expenditureNow() {
       return expenditureOn(today);
     },

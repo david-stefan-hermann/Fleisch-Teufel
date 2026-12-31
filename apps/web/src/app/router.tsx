@@ -216,6 +216,14 @@ export const routes = {
     ...onDesktop('/analysis'),
     component: lazyRouteComponent(() => import('@/features/desktop/analysis/AnalysisPage'), 'AnalysisPage'),
   }),
+  nutrients: createRoute({
+    ...r('/nutrients'),
+    ...onDesktop('/nutrients'),
+    component: lazyRouteComponent(
+      () => import('@/features/desktop/nutrients/NutrientsPage'),
+      'NutrientsPage',
+    ),
+  }),
   weight: createRoute({
     ...r('/weight'),
     ...onDesktop('/weight'),
@@ -347,7 +355,10 @@ export const routes = {
   }),
   trainings: createRoute({
     ...r('/trainings'),
-    component: lazyRouteComponent(() => import('@/features/exercise/TrainingsPage'), 'TrainingsPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/exercise/TrainingsPage'), 'TrainingsPage'),
+      lazyRouteComponent(() => import('@/features/desktop/training/TrainingPage'), 'TrainingPage'),
+    ),
   }),
   training: createRoute({
     ...r('/trainings/$templateId'),
@@ -417,7 +428,10 @@ export const routes = {
   }),
   goals: createRoute({
     ...r('/goals'),
-    component: lazyRouteComponent(() => import('@/features/goals/GoalsPage'), 'GoalsPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/goals/GoalsPage'), 'GoalsPage'),
+      lazyRouteComponent(() => import('@/features/desktop/goals/DeskGoalsPage'), 'DeskGoalsPage'),
+    ),
   }),
   progress: createRoute({
     ...r('/progress'),
