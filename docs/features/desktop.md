@@ -11,8 +11,9 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   `html[data-desktop]` before the first paint; every rule of `desktop.css` hangs on that.
 - A phone and a tablet never match and never run the frame or a desktop page (lazy chunks). The service worker still
   fetches those files in the background with the rest of the app (about 52 KB gzip).
-- Once `useComputer()` said yes it stays yes until the page loads anew: a convertible that is folded to a tablet keeps
-  the frame, what was typed, and no camera (`useHasCamera`).
+- `useComputer()` is decided as the page loads and kept until it loads anew: a convertible that is folded to a tablet
+  keeps the frame, what was typed, and no camera (`useHasCamera`); a tablet that gets a mouse has the desktop variant
+  from its next start.
 - A narrow window of a computer (`useComputer()` without `useDesktop()`) has the phone's layout with the tab bar. The
   frame still stands around the page (`data-frame="narrow"`), so a form that is open keeps what was typed when the
   width changes.
