@@ -38,6 +38,7 @@ import {
 import type { UserDb } from './dexie';
 import type { LogTarget } from './diaryMeals';
 import type { MealPaste } from './mealDraft';
+import type { PlanCopy } from './plan';
 import type { TrainingPaste } from './trainingDraft';
 import {
   diaryParts,
@@ -72,6 +73,11 @@ export interface Clipboard {
   photoIds: string[] | null;
   /** Only `meal`: its rows, logged again with the same structure. `items` holds all their ingredients. */
   parts?: DiaryPart[];
+  /**
+   * Copied in the week plan: the dishes with their days, meals and portions, notes too. Only the plan pastes it; everybody
+   * else takes the food above, which is empty when only notes were copied.
+   */
+  plan?: PlanCopy;
   copiedAt: number;
 }
 
@@ -136,6 +142,10 @@ export async function pruneClipboard(db: UserDb, now = Date.now()): Promise<void
 
 /** The clipboard when it holds food (what meals paste), else null. */
 export const foodClipboard = (clip: AnyClipboard | null | undefined): Clipboard | null =>
+  clip && clip.kind !== 'training' && !(clip.plan && clip.items.length === 0) ? clip : null;
+
+/** The clipboard when the week plan can paste it: food, or copied notes. */
+export const planClipboard = (clip: AnyClipboard | null | undefined): Clipboard | null =>
   clip && clip.kind !== 'training' ? clip : null;
 
 /** The clipboard when it holds trainings (what the training card pastes), else null. */

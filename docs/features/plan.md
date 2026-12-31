@@ -3,22 +3,22 @@
 What is going to be eaten: saved meals, ingredients and notes in the meals of the coming days. A planned dish is logged
 into the diary with one tap, and the ingredients of the open dishes go onto a shopping list. "Wochenplan" in the UI, `planEntries` in code.
 
-This file covers the data half: the functions a page is built with. Plan of the stage:
+This file covers the data half: the functions a page is built with. The page is in [`desktop.md`](desktop.md). Plan of the stage:
 [`../plans/2026-12-desktop-stage-3-to-6.md`](../plans/2026-12-desktop-stage-3-to-6.md).
 
 ## Data
 
 One synced table, `planEntries` (`planEntrySchema`), one record per planned thing:
 
-| Field              | Meaning                                                                                                    |
-| ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `date`             | the day                                                                                                    |
-| `slot`, `mealName` | the meal: the index of a standard meal with `mealName` null, or an own meal by its name (`OWN_PLAN_SLOT`)  |
-| `mealId`, `items`  | what it is: a saved meal, or one portion of ingredients; both null: a note. With both, `items` count       |
-| `name`             | the text of a note, the name of the ingredients, or the name the saved meal had, while it is not here yet  |
-| `portions`         | how many portions of it; 1 for a note                                                                      |
-| `position`         | the order within the meal of the day, like the entries of a shopping list                                  |
-| `loggedAt`         | when it was put into the diary; null: not yet                                                              |
+| Field              | Meaning                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `date`             | the day                                                                                                   |
+| `slot`, `mealName` | the meal: the index of a standard meal with `mealName` null, or an own meal by its name (`OWN_PLAN_SLOT`) |
+| `mealId`, `items`  | what it is: a saved meal, or one portion of ingredients; both null: a note. With both, `items` count      |
+| `name`             | the text of a note, the name of the ingredients, or the name the saved meal had, while it is not here yet |
+| `portions`         | how many portions of it; 1 for a note                                                                     |
+| `position`         | the order within the meal of the day, like the entries of a shopping list                                 |
+| `loggedAt`         | when it was put into the diary; null: not yet                                                             |
 
 - A standard meal is planned by its index, so renaming it in the settings renames it in the plan. An own meal is its name.
   An own name that is a standard meal's now is that meal (`planMealOf`, `samePlanMeal`): never two rows of one name.
@@ -33,7 +33,10 @@ Writes and reads are only in `db/plan.ts`; pages never call `saveRecord` on the 
 returns a `Change` for one toast (`notifyChanged(db, what, change, …)`), empty when nothing changed. `today` is `useToday()` / `today()`
 of `lib/day.ts`.
 
-Hooks (`hooks/plan.ts`), undefined while reading: `usePlan(from, to)`, `usePlanDay(date)`, `usePlanShopping(listId, days, today)`.
+Hooks (`hooks/plan.ts`), undefined while reading: `usePlanWeek(monday)` (plan and diary of seven days in one read; the week before
+stays until the new one is there: compare `monday`), `usePlan(from, to)`, `usePlanDay(date)`, `usePlanShopping(listId, days, today)`.
+Several reads in one transaction go through `inTransaction(read)`: after a plain async function several steps deep Dexie loses the
+transaction and commits it too early.
 
 - `PlannedEntry`: `entry` (the record), `kind` (`meal`, `items`, `note`, `missing`: a saved meal this device does not have),
   `name`, `mealName`, `items` (one portion), `nutrients` (all portions), `mealDeleted`, `logged`. Helpers: `isPlanDish`,
@@ -44,10 +47,17 @@ Hooks (`hooks/plan.ts`), undefined while reading: `usePlan(from, to)`, `usePlanD
   meal all go into the new one; from different meals each keeps its own and all move by the same number of days.
 - `changePlannedPortions(db, id, { by } | { to })`: steps count from what is stored and stop at `MIN_PLAN_PORTIONS`. Grams:
   `to: planPortionsFor(items, grams)`.
+- `deleteChosen(db, { planned, eaten }, { today })` deletes entries of the plan and of the diary for one undo; past ones stay.
 - `renamePlanNote`, `deletePlanned`, `clearPlan(db, from, to, { today })` (only what is open).
 - Copying: `copyPlanDays(db, { from, days, to }, { today })` for a day or a week. To keep a copy and place it later:
   `copyOfDays` or `copyOfChosen` → `CopiedDish[]`, then `addPlanned(db, placeCopied(dishes, date, meal?), …)`. Both take
   what was eaten as well, each in its meal; what is planned and logged is not taken twice.
+- `copyChosenTo(db, chosen, { grabbed, to }, { today })` plans eaten or past things once more where the grabbed one is dropped, the
+  others by the rule of `movePlanned`.
+- A copy made in the plan: `copyPlanToClipboard(db, name, { dishes, week })` puts it into the app's clipboard with its days, meals and
+  notes (`Clipboard.plan`) and with its food for the diary (`foodClipboard`: null when it is only notes). `planClipboard(clip)` →
+  `planCopyOf(db, clip, usual)` → `placeCopy(copy, date, meal, standard)` → `addPlanned` pastes it, and anything copied elsewhere. What stood
+  in one meal goes into the target's, from several each keeps its own; a week starts at the Monday of the target.
 - The clipboard of the app: `copyPlannedToClipboard(db, ids, name?)` (the diary pastes it as its own), `dishesOfClipboard(db, clip)`
   and `dishesOfEntries(db, entries)` for the way back. A saved meal in another amount stays that meal with its portions
   (`portionsOfMeal`); one that was changed when it was logged comes as its ingredients.

@@ -78,9 +78,19 @@ export interface DragRowsOptions<T> {
   sources: readonly HTMLElement[];
   /** Every direction drags; else only up and down does (sideways is the swipe of the row). */
   free: boolean;
+  /** What is dragged is a button, or a row whose button opens it: pressed on it, too, it is picked up. */
+  grip?: Element;
+  /** Nothing is marked by holding: a press that rested still drags. */
+  rests?: boolean;
+  /** The page itself scrolls (`document.scrollingElement`): so much at its top is covered by heads that stay. */
+  covered?: number;
+  /** `always`: a copy comes into being; `key`: with Alt or Ctrl held, as in every file manager. */
+  copy?: 'always' | 'key';
   /** The target below the pointer, null for none. */
   aim: (under: Element | null, y: number) => DropPlace<T> | null;
-  onDrop: (target: T) => void;
+  /** The target or "copy" changed; null when the drag is over. For a preview. */
+  onAim?: (target: T | null, copy: boolean) => void;
+  onDrop: (target: T, copy: boolean) => void;
 }
 
 const OWN_USE = 'button,input,textarea,a[href]';
@@ -104,10 +114,23 @@ export function dragRows<T>(
     | 'clientY'
     | 'timeStamp'
   >,
-  { item, scroller, sources, free, aim, onDrop }: DragRowsOptions<T>,
+  {
+    item,
+    scroller,
+    sources,
+    free,
+    grip,
+    rests = false,
+    covered = 0,
+    copy,
+    aim,
+    onAim,
+    onDrop,
+  }: DragRowsOptions<T>,
 ): void {
   if (e.button !== 0 || e.pointerType !== 'mouse' || e.shiftKey || e.ctrlKey || e.metaKey) return;
-  if ((e.target as Element).closest(OWN_USE)) return;
+  const own = (e.target as Element).closest(OWN_USE);
+  if (own && !grip?.contains(own)) return;
   const [x, y, begun] = [e.clientX, e.clientY, e.timeStamp];
   const stop = new AbortController();
   const on = { signal: stop.signal };
@@ -115,6 +138,11 @@ export function dragRows<T>(
   let frame = 0;
   let at = { x, y };
   let place: DropPlace<T> | null = null;
+  let copies = copy === 'always';
+  const wholePage = scroller === document.scrollingElement;
+  // The page itself scrolls under the window: its edges are those of the screen.
+  const view = () =>
+    wholePage ? { top: covered, bottom: window.innerHeight } : scroller.getBoundingClientRect();
 
   const mark = (next: DropPlace<T> | null) => {
     const { zone, insert } = next ?? {};
@@ -131,11 +159,12 @@ export function dragRows<T>(
     place = under && scroller.contains(under) ? aim(under, at.y) : null;
     mark(place);
     dragOver(place?.name ?? null);
+    onAim?.(place?.target ?? null, copies);
   };
   /** At the edges the box scrolls on, also while the pointer rests. */
   const roll = () => {
     frame = requestAnimationFrame(roll);
-    const by = edgeStep(at.y, scroller.getBoundingClientRect());
+    const by = edgeStep(at.y, view());
     if (!by) return;
     const was = scroller.scrollTop;
     scroller.scrollTop = was + by;
@@ -148,6 +177,7 @@ export function dragRows<T>(
     mark(null);
     for (const r of sources) delete r.dataset.dragSource;
     dragEnd();
+    onAim?.(null, false);
   };
 
   window.addEventListener(
@@ -157,10 +187,10 @@ export function dragRows<T>(
         const [dx, dy] = [Math.abs(ev.clientX - x), Math.abs(ev.clientY - y)];
         if (Math.max(dx, dy) < HOLD_SLOP_PX - 2) return;
         // Sideways is the swipe, after a rest the marking goes on.
-        if ((!free && dx >= dy) || ev.timeStamp - begun > LONG_PRESS_MS - 50) return end();
+        if ((!free && dx >= dy) || (!rests && ev.timeStamp - begun > LONG_PRESS_MS - 50)) return end();
         moving = true;
         for (const r of sources) r.dataset.dragSource = '';
-        dragStart(item);
+        dragStart({ ...item, copy: copies });
         frame = requestAnimationFrame(roll);
       }
       at = { x: ev.clientX, y: ev.clientY };
@@ -174,12 +204,24 @@ export function dragRows<T>(
       const to = place;
       if (moving) swallowClick();
       end();
-      if (to) onDrop(to.target);
+      if (to) onDrop(to.target, copies);
     },
     on,
   );
   window.addEventListener('pointercancel', end, on);
   window.addEventListener('blur', end, on);
+  const onCopyKey = (k: KeyboardEvent) => {
+    if (!moving || !/^(Alt|Control|Meta)$/.test(k.key)) return;
+    // Alone, Alt would open the menu bar of the browser.
+    k.preventDefault();
+    const next = k.altKey || k.ctrlKey || k.metaKey;
+    if (copies === next) return;
+    copies = next;
+    dragCopy(copies);
+    look();
+  };
+  if (copy === 'key')
+    for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, onCopyKey, on);
   window.addEventListener(
     'keydown',
     (k) => {

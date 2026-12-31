@@ -6,6 +6,7 @@ import { deskAccount, navLink, sideNav } from './deskAccount';
 const PAGES = [
   ['Übersicht', '/overview', 'Übersicht'],
   ['Tagebuch', '/', 'Tagebuch'],
+  ['Wochenplan', '/plan', 'Wochenplan'],
   ['Analyse', '/analysis', 'Analyse'],
   ['Nährstoffe', '/reports', null],
   ['Gewicht', '/weight', 'Gewicht'],
@@ -14,7 +15,7 @@ const PAGES = [
   ['Bedarf und Ziele', '/goals', null],
   ['Meals', '/meals', null],
   ['Lebensmittel', '/custom-foods', null],
-  ['Einkaufslisten', '/shopping', null],
+  ['Einkaufslisten', '/shopping', 'Einkaufslisten'],
   ['Einstellungen', '/more', null],
 ] as const;
 
@@ -101,6 +102,7 @@ test('keys: G and a letter, ? and Ctrl K', async ({ page }) => {
   for (const [key, path, name] of [
     ['a', '/analysis', 'Analyse'],
     ['g', '/weight', 'Gewicht'],
+    ['w', '/plan', 'Wochenplan'],
     ['t', '/', 'Tagebuch'],
     ['u', '/overview', 'Übersicht'],
   ] as const) {

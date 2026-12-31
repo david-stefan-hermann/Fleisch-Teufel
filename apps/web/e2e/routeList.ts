@@ -52,6 +52,7 @@ export const SKIPPED_ROUTES: Record<string, string> = {
   '/design': 'the gallery, checked by design-system.spec.ts',
   '/progress/photos/upload': 'redirect to /progress/photos',
   '/overview': 'only on a computer: on a phone a redirect to /',
+  '/plan': 'only on a computer: on a phone a redirect to /',
   '/analysis': 'only on a computer: on a phone a redirect to /reports',
   '/weight': 'only on a computer: on a phone a redirect to /progress',
 };

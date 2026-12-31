@@ -211,6 +211,13 @@ export const routes = {
     ...onDesktop('/overview'),
     component: lazyRouteComponent(() => import('@/features/desktop/overview/OverviewPage'), 'OverviewPage'),
   }),
+  plan: createRoute({
+    ...r('/plan'),
+    // Not `date`: that is the day "Eintragen" logs into.
+    validateSearch: (s: Record<string, unknown>) => clean({ week: dateParam(s.week) }),
+    ...onDesktop('/plan'),
+    component: lazyRouteComponent(() => import('@/features/desktop/plan/WeekPlanPage'), 'WeekPlanPage'),
+  }),
   analysis: createRoute({
     ...r('/analysis'),
     ...onDesktop('/analysis'),
@@ -356,7 +363,10 @@ export const routes = {
   }),
   shoppingLists: createRoute({
     ...r('/shopping'),
-    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+      lazyRouteComponent(() => import('@/features/desktop/shopping/DeskShoppingPage'), 'DeskShoppingPage'),
+    ),
   }),
   // Before the lists by id: the accesses of other programs.
   shoppingAccess: createRoute({
@@ -365,7 +375,10 @@ export const routes = {
   }),
   shoppingList: createRoute({
     ...r('/shopping/$listId'),
-    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
+      lazyRouteComponent(() => import('@/features/desktop/shopping/DeskShoppingPage'), 'DeskShoppingPage'),
+    ),
   }),
   meal: createRoute({
     ...r('/meals/$mealId'),

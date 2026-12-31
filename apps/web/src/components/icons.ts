@@ -116,6 +116,7 @@ export {
   ShoppingBasket as IconShopping,
   // The accesses of other programs (a token each).
   KeyRound as IconAccess,
+  Printer as IconPrint,
   Sparkles as IconAi,
   ImageIcon as IconPhoto,
   ImageOff as IconPhotoMissing,
@@ -141,6 +142,8 @@ export {
 // What only the desktop variant has: its navigation, the order of a table, which cards show.
 export {
   LayoutDashboard as IconDashboard,
+  CalendarRange as IconPlan,
+  Minus as IconLess,
   Microscope as IconNutrients,
   Settings as IconSettings,
   PanelLeftClose as IconSidebarClose,
