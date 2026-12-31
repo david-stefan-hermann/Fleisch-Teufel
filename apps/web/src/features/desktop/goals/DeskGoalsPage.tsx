@@ -55,7 +55,7 @@ function Content() {
       <SimulationCard kg={kg} goalKcal={goalKcal} />
       <PhoneCard ref={form} title="Ziele setzen" target={{ to: '/goals' }} span={12} layout={GOALS_FORM} />
       <div className="col-span-12 flex flex-col gap-[var(--page-gap)] @min-[60rem]:col-span-7">
-        <NeedCard kg={kg} goalKcal={goalKcal} />
+        <NeedCard kg={kg} goalKcal={goalKcal} settle={settle} />
         <EffectCard />
       </div>
       <NeedChart />

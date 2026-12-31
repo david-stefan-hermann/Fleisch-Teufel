@@ -17,7 +17,7 @@ import { DeskGate, useDesk } from '../data/deskData';
 import { useShell } from '../frame/shellContext';
 import { smooth7 } from '../shared/measures';
 import {
-  countedDays,
+  basisDays,
   fmtNutrient,
   knownShare,
   nutrientRows,
@@ -66,7 +66,7 @@ function Nutrients() {
   const [query, setQuery] = useState('');
   const [others, setOthers] = useState(false);
 
-  const counted = countedDays(desk, from, to);
+  const { list: counted, whole } = basisDays(desk, from, to);
   const main = nutrientRows(desk, from, to, prev);
   // The further components of the catalog that the foods of the period say anything about.
   const further = OTHER_NUTRIENTS.filter((d) =>
@@ -83,7 +83,7 @@ function Nutrients() {
   const amount = (r: NutrientRow) => (r.days && r.known !== 0 ? fmtNutrient(r.mean) : NO_VALUE);
   const spark = (d: NutrientDef) => {
     const of = (r: (typeof counted)[number]) =>
-      desk.isComplete(r) && (d.source !== 'ref' || knownShare(desk, [r], [d.code]) > 0)
+      (whole ? desk.isComplete(r) : r.logged) && (d.source !== 'ref' || knownShare(desk, [r], [d.code]) > 0)
         ? desk.nutrientOf(r, d.code)
         : null;
     return days > 45 ? desk.rowsIn(from, to).map(of) : [...smooth7(desk, from, to, of).values()];
@@ -222,7 +222,9 @@ function Nutrients() {
           subtitle={
             days === 1
               ? `${fmtDayMonth(to)}${to === desk.today ? ', bis jetzt' : ''}`
-              : `${AVG_DAY}, aus ${fmt0(counted.length)} vollständigen von ${fmt0(days)} Tagen`
+              : whole
+                ? `${AVG_DAY}, aus ${fmt0(counted.length)} vollständigen von ${fmt0(days)} Tagen`
+                : `${AVG_DAY}, aus ${fmt0(counted.length)} ${counted.length === 1 ? 'Tag' : 'Tagen'} mit Einträgen, kein vollständiger Tag`
           }
         >
           <DashBody className="flex flex-wrap items-center justify-between gap-3 pt-0">

@@ -4,6 +4,7 @@ import {
   bmi,
   currentWeeklyRate,
   goalForDate,
+  SETTINGS_ID,
   targetFromExpenditure,
   type Expenditure,
   type Goal,
@@ -49,6 +50,7 @@ export function TargetSuggestion({
   goals,
   weightKg,
   dismissedUntil,
+  settle,
 }: {
   state: Expenditure;
   today: ISODate;
@@ -57,6 +59,8 @@ export function TargetSuggestion({
   weightKg: number | null;
   /** `useSuggestionPause` */
   dismissedUntil: string | null;
+  /** Before the target is set; false leaves it (unsaved goals beside it on a computer). */
+  settle?: () => Promise<boolean>;
 }) {
   const db = useDb();
   const { busy, run } = useSubmitting();
@@ -79,13 +83,20 @@ export function TargetSuggestion({
 
   async function apply() {
     if (suggested === null || weightKg === null) return;
-    const change = await changing(db, [db.goals], () =>
-      applyTargetKcal(db, { kcal: suggested, weightKg, settings, goals, today }),
-    );
+    if (settle && !(await settle())) return;
+    let from = currentAvg;
+    const change = await changing(db, [db.goals, db.settings], async () => {
+      // Read here: the question may have saved others just now.
+      const stored = await db.goals.filter((g) => !g.deleted).toArray();
+      const { macroPlan } = (await db.settings.get(SETTINGS_ID)) ?? settings;
+      const now = goalForDate(stored, today);
+      if (now) from = averageGoalDay(now).kcal;
+      await applyTargetKcal(db, { kcal: suggested, weightKg, settings: { macroPlan }, goals: stored, today });
+    });
     setAnswered(true);
     // Nothing is suggested without a goal (`diff` is 0 then).
     notifyChanged(db, 'Ziel', change, {
-      message: `Ziel ab heute von ${fmt0(currentAvg!)} auf ${fmt0(suggested)}\u00a0kcal geändert`,
+      message: `Ziel ab heute von ${fmt0(from!)} auf ${fmt0(suggested)}\u00a0kcal geändert`,
       description: 'Makros nach deinem Plan',
     });
   }

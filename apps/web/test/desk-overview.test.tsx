@@ -7,7 +7,7 @@ import { UserDb } from '@/db/dexie';
 import { DeskDataProvider } from '@/features/desktop/data/deskData';
 import { OverviewPage } from '@/features/desktop/overview/OverviewPage';
 import { NO_VALUE } from '@/lib/format';
-import { account, weighIn, type Account } from './desk-records';
+import { account, food, weighIn, type Account } from './desk-records';
 
 let sessionDb: UserDb;
 const navigate = vi.fn();
@@ -141,6 +141,19 @@ describe('the overview', () => {
     await open({ ...account(year(10), TODAY), entries: [], meals: [], weights: [weighIn(TODAY, 80)] });
     expect(card('Ø am Tag').getByText('Kein vollständiger Tag')).toBeTruthy();
     expect(card('Neben dem Ziel').queryByText('Alles im Ziel')).toBeNull();
+    noNumberFails();
+  });
+
+  it('names what is too much also without a complete day, never "all in the target"', async () => {
+    const a = account(year(10), TODAY);
+    const only = (kcal: number) => ({ ...a, entries: [food(1, year(3), 0, kcal)], meals: [] });
+    await open(only(3500));
+    expect(card('Neben dem Ziel').getByText('Kalorien')).toBeTruthy();
+    expect(card('Neben dem Ziel').queryByText('Ballaststoffe')).toBeNull();
+    cleanup();
+    sessionDb = new UserDb(`overview-${uuidv7()}`);
+    await open(only(300));
+    expect(card('Neben dem Ziel').getByText('Kein vollständiger Tag')).toBeTruthy();
     noNumberFails();
   });
 

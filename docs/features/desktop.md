@@ -102,6 +102,9 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   - **Targets**: own goal, the app's `targetsForDate`, and for vitamins and minerals the DGE reference values by sex and
     age (`referenceValue`, `packages/shared/src/referenceValues.ts`, with source and date of retrieval). Without sex or
     birth date, and for every other component, the amount alone.
+  - **Which days** (`basisDays`): the complete ones, for the mean, its target and the foods. Without a complete day those
+    with entries, as in the reports: the subtitle says so, and only "too much" is judged. The targets stand without any
+    entry, too.
   - **Missing data is not zero** (`shared/nutrients.ts`): "Angaben" is the share of the eaten kcal whose entries say the
     amount. What is known can reach a minimum; below it, a day or a mean is "too little" only from 80 % of the kcal on
     (`KNOWN_ENOUGH`), else it is not judged. This also holds for "Neben dem Ziel" on the overview.
@@ -120,12 +123,14 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
     from today on (`chooseGoal`, one transaction, one undo). The target is calculated as in the onboarding, from the
     measured need as soon as there is one, with the same limits, and written by the phone's `applyTargetKcal`. Without
     goals, weight or profile only the kind is saved. With something unsaved in "Ziele setzen" that is asked first.
+    Choices and figures made fast are saved one after the other, none is dropped (`useInTurn`, `useSent`).
   - **"Simulation"** (`simulate`) saves nothing and has no button to apply it. It needs the measured need and a weight.
   - **"Ziele setzen"** is the phone's page in a `PhoneCard` (`frame/PhoneCard.tsx`): its fields, checks and write
     functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`); "Verlauf" is left
-    out, "Wirkung der Ziele" shows it.
+    out, "Wirkung der Ziele" shows it. "Ziele neu berechnen" opens the calculator in a window, after the question.
   - **"Bedarf am Tag"** shows the measured need alone, never the value of the formula, and the suggestion of the
-    phone's card (`TargetSuggestion`).
+    phone's card (`TargetSuggestion`), which asks about unsaved goals first. "Berechnung" and the way to a creatine phase
+    are the phone's (`NeedCalculation`).
 - A click on a day opens the window of the day (`shared/DayPanel.tsx`); "Im Tagebuch öffnen" leads to editing.
 
 ## Photos
