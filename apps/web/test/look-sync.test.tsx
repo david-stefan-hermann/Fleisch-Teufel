@@ -6,7 +6,7 @@ import { UserDb } from '@/db/dexie';
 import { DEFAULT_SETTINGS, saveSettings } from '@/db/settings';
 
 /** The app started anew on a device with what its `localStorage` holds. */
-async function start(db: UserDb, id = 'a') {
+async function start(db: UserDb, id = 'a', online = true) {
   vi.resetModules();
   const look = await import('@/lib/lookSync');
   const appearance = await import('@/lib/appearance');
@@ -16,8 +16,11 @@ async function start(db: UserDb, id = 'a') {
   look.claimLook(id, appearance.resetAppearance);
   const stop = look.startLook(db, id);
   stops.push(stop);
+  // Online: a sync of this session is through.
+  if (online && (await db.kv.get('sync.lastSyncAt'))) await sync(db);
   return { ...look, ...appearance, ...desk, stop };
 }
+const sync = (db: UserDb) => db.kv.put({ key: 'sync.lastSyncAt', value: Date.now() });
 const stops: (() => void)[] = [];
 const dbs: UserDb[] = [];
 
@@ -106,7 +109,7 @@ describe('choices of the look', () => {
     app.setThemePref('dark');
     await quiet();
     expect(await lookOf(db)).toBeNull();
-    await db.kv.put({ key: 'sync.lastSyncAt', value: 1 });
+    await sync(db);
     await waitFor(async () => expect(await valuesOf(db)).toMatchObject({ 'app.theme': 'dark' }));
   });
 
@@ -199,6 +202,74 @@ describe('what a device had before', () => {
     expect((await db.settings.get(SETTINGS_ID))!.updatedAt).toBe(updatedAt);
   });
 
+  it('waits for a sync of this session: what the account has by then is taken over as a whole', async () => {
+    localStorage.setItem('ft.assistantSize', 'large');
+    localStorage.setItem('ft.theme', 'light');
+    const db = await device();
+    const app = await start(db, 'a', false);
+    app.setIconPref('dark');
+    await quiet();
+    expect(await db.outbox.count()).toBe(0);
+    // Another phone was first.
+    const { HANDED_IN } = await import('@ft/shared');
+    await arrive(db, {
+      'app.theme': { v: 'dark', at: HANDED_IN.phone },
+      'app.assistantSize': { v: 'small', at: HANDED_IN.phone },
+      'app.weekMarks': { v: 'dots', at: HANDED_IN.phone },
+    });
+    await sync(db);
+    await waitFor(async () =>
+      expect(await valuesOf(db)).toEqual({
+        'app.theme': 'dark',
+        'app.assistantSize': 'small',
+        'app.weekMarks': 'dots',
+        'app.icon': 'dark',
+      }),
+    );
+    expect(app.currentAppearance()).toMatchObject({
+      theme: 'dark',
+      assistantSize: 'small',
+      weekMarks: 'dots',
+      icon: 'dark',
+    });
+  });
+
+  it("of a phone survives a computer's record that comes before the first sync is through", async () => {
+    localStorage.setItem('ft.theme', 'dark');
+    const db = await device('no settings');
+    await db.kv.delete('sync.lastSyncAt');
+    const app = await start(db);
+    await arrive(db, { 'app.theme': { v: 'light', at: 1 } });
+    await quiet();
+    expect(app.currentAppearance().theme).toBe('dark');
+    await sync(db);
+    await waitFor(async () => expect(await valuesOf(db)).toMatchObject({ 'app.theme': 'dark' }));
+  });
+
+  it('gives way to the default where the record has only some of the choices', async () => {
+    localStorage.setItem('ft.weekMarks', 'dots');
+    const db = await device({ 'app.theme': { v: 'system', at: 500 } });
+    const app = await start(db);
+    await waitFor(() => expect(app.currentAppearance().weekMarks).toBe('ringArc'));
+    await quiet();
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('is never the theme the gallery shows', async () => {
+    const db = await device();
+    const app = await start(db);
+    app.showTheme('dark');
+    await sync(db);
+    await quiet();
+    expect(app.currentAppearance().theme).toBe('dark');
+    expect(await lookOf(db)).toBeNull();
+    await arrive(db, { 'app.theme': { v: 'light', at: 500 } });
+    await quiet();
+    expect(app.currentAppearance().theme).toBe('dark');
+    app.setThemePref('light');
+    expect(app.currentAppearance().theme).toBe('light');
+  });
+
   it('is nothing when only the defaults apply', async () => {
     const db = await device();
     await start(db);
@@ -269,6 +340,15 @@ describe('useStored', () => {
 });
 
 describe('accounts in one browser', () => {
+  it("a tab of the account before leaves the next account's copy alone", async () => {
+    const a = await device();
+    await start(a);
+    localStorage.setItem('ft.lookOwner', 'b');
+    await arrive(a, { 'app.theme': { v: 'dark', at: 500 } });
+    await quiet();
+    expect(localStorage.getItem('ft.theme')).toBeNull();
+  });
+
   it('the next account begins with the defaults, the login page keeps the last look', async () => {
     const a = await device();
     const app = await start(a);

@@ -143,6 +143,8 @@ export function resolveAppearance(
 }
 
 let theme: ThemePref = 'system';
+/** The gallery's theme, over the choice and never kept or handed on (`showTheme`). */
+let shownTheme: ThemePref | null = null;
 let icon: IconPref = 'auto';
 let diaryMacros: DiaryMacrosPref = 'numbers';
 let weekStrip: WeekStripPref = 'week';
@@ -158,7 +160,7 @@ const listeners = new Set<() => void>();
 
 function update() {
   current = resolveAppearance(
-    theme,
+    shownTheme ?? theme,
     icon,
     media()?.matches ?? false,
     diaryMacros,
@@ -307,7 +309,13 @@ export function resetAppearance(): void {
   for (const name of Object.keys(CHOICES) as Choice[]) put(name, CHOICES[name].initial as never);
 }
 
-export const setThemePref = (next: ThemePref) => choose('theme', next);
+export const setThemePref = (next: ThemePref) => {
+  if (shownTheme !== null) {
+    shownTheme = null;
+    update();
+  }
+  choose('theme', next);
+};
 export const setIconPref = (next: IconPref) => choose('icon', next);
 export const setDiaryMacrosPref = (next: DiaryMacrosPref) => choose('diaryMacros', next);
 export const setWeekStripPref = (next: WeekStripPref) => choose('weekStrip', next);
@@ -319,7 +327,7 @@ export const setAssistantSize = (size: AssistantSize) => choose('assistantSize',
 
 /** Shows a theme until the page loads anew, kept nowhere (the gallery `/design`). */
 export function showTheme(next: ThemePref): void {
-  theme = next;
+  shownTheme = next;
   update();
 }
 

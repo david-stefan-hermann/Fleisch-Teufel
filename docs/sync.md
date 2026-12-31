@@ -163,6 +163,10 @@ Zeit: `{ "app.theme": { "v": "dark", "at": 1798675200000 } }`. Alles dazu steht 
 - **Übernahme des Vorhandenen**: Fehlt ein Teil im Feld, gibt ein Gerät ab, was es davon hat, wenn es von den Standards
   abweicht: `app.*` als Ganzes, `desk.*` je Wahl. Als Zeit steht dann 2 (Handy) oder 1 (Computer): das Aussehen des Handys
   gewinnt gegen das eines Computers, jede echte Wahl gegen beide.
+  Solange ein Gerät etwas abzugeben hat, wartet es auf einen Sync dieser Sitzung und nimmt bis dahin auch nichts an: Was das
+  Konto dann schon hat, gilt. Fehlt danach einzelnes aus `app.*` im Datensatz, gilt der Standard. Geben zwei gleichartige
+  Geräte im selben Augenblick zum ersten Mal ab, entscheidet je Wahl der Gleichstand; alle Geräte zeigen dasselbe.
+- **Eine Liste ist eine Wahl**: Legen zwei Computer offline je eine Ansicht der Analyse an, gilt die spätere Liste.
 - **Unbekanntes und Kaputtes**: Das Feld lässt nie eine Einstellung scheitern. `tidyLook` lässt weg, was keine Form hat, was
   PostgreSQL nicht speichert (NUL, halbe Emojis) und was über den Grenzen liegt (64 Wahlen, 24 000 Zeichen je Wahl, 64 000
   zusammen; das Formular lässt höchstens 50 Ansichten mit Namen bis 40 Zeichen zu). Unbekannte Wahlen und Werte einer
@@ -173,7 +177,8 @@ Zeit: `{ "app.theme": { "v": "dark", "at": 1798675200000 } }`. Alles dazu steht 
 dagegen speichert nur, was sein Schema kennt: Zod entfernt unbekannte Felder still. Deshalb muss der Server vor den Geräten
 neu sein (er liefert die App aus, das ist immer so). Speichert ein Gerät, das einen Datensatz von **vor** dem Feld hält, fehlt
 das Feld im Push und wird `null`; nur `look` ist davor geschützt, weil der Server es zusammenführt. Nach einem Zurückrollen des
-Servers behält das Gerät sein `look` (ein Pull ohne das Feld ändert es nicht).
+Servers behält das Gerät sein `look` (ein Pull ohne das Feld ändert es nicht); was in dieser Zeit gewählt wurde,
+kommt nach dem nächsten Vorrollen mit der nächsten Änderung an den Einstellungen oder am Aussehen zu den anderen Geräten.
 
 **Der Server schreibt selbst**, immer über `serverWrite` (`apps/api/src/sync/serverWrite.ts`: eine Transaktion unter der Sperre des Kontos, `nextVersion` über der gespeicherten Version, `push`, Unverändertes nicht): die Einkaufslisten-Schnittstelle für andere Programme ([`features/shopping-api.md`](features/shopping-api.md), [`features/shopping-mcp.md`](features/shopping-mcp.md)) und der Schritte-Import. Der Schritte-Import (`POST /api/steps/import`, iOS-Kurzbefehl mit eigenem Zugang, oder `POST /api/steps/health-connect`, HC Webhook auf Android)
 legt je Tag einen Trainingseintrag mit der festen ID `s:<Datum>` an und aktualisiert ihn. Er schreibt über

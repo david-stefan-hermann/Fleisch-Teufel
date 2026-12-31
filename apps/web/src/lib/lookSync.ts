@@ -8,7 +8,9 @@
  * - What the record brings goes into the local copy and never back.
  * - Handing in: what a device had before there was a record of it. For "Aussehen" all of it or nothing, and only when
  *   something differs from the defaults; of the desktop's choices each one that is missing. A phone's look counts more
- *   than a computer's (`HANDED_IN`), and any choice more than both.
+ *   than a computer's (`HANDED_IN`), and any choice more than both. As long as there is something to hand in, nothing
+ *   moves in either direction before a sync of this session is through: what the account has by now decides, not what
+ *   this device last knew of it.
  */
 import {
   fitsLook,
@@ -21,7 +23,7 @@ import {
 } from '@ft/shared';
 import { liveQuery } from 'dexie';
 import type { UserDb } from '@/db/dexie';
-import { hasSynced, saveLook } from '@/db/settings';
+import { lastSync, saveLook } from '@/db/settings';
 
 /** A group of choices with its local copy. */
 export interface LookPart {
@@ -49,8 +51,10 @@ interface Active {
   id: string;
   /** What the record said, and what this page wrote since. */
   seen: Look | null;
-  /** The record is there and the first sync is through. */
-  ready: boolean;
+  /** The record is there and a sync of this device was through once. */
+  synced: boolean;
+  /** A sync of this session was through. */
+  fresh: boolean;
   timer?: ReturnType<typeof setTimeout>;
 }
 let active: Active | null = null;
@@ -86,7 +90,7 @@ export function noteLook(key: string, v: unknown): void {
   active.timer = setTimeout(() => void flushLook(), COLLECT_MS);
 }
 
-function handedIn(seen: Look | null): Look {
+function handedIn(seen: Look | null): Look | null {
   const at = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
     ? HANDED_IN.computer
     : HANDED_IN.phone;
@@ -103,7 +107,7 @@ function handedIn(seen: Look | null): Look {
       if (fitsLook(key, v)) own[key] = { v, at };
     }
   }
-  return own;
+  return Object.keys(own).length > 0 ? own : null;
 }
 
 /** Writes what waits into the settings record, once there is one. */
@@ -111,9 +115,10 @@ async function flushLook(): Promise<void> {
   const now = active;
   if (!now) return;
   clearTimeout(now.timer);
-  if (!now.ready) return;
+  const handed = handedIn(now.seen);
+  if (!now.synced || (handed && !now.fresh)) return;
   const pending = readPending(now.id);
-  const look = mergeLook(handedIn(now.seen), pending);
+  const look = mergeLook(handed, pending);
   if (!look) return;
   try {
     if (!(await saveLook(now.db, look))) return;
@@ -126,8 +131,22 @@ async function flushLook(): Promise<void> {
   writePending(now.id, left.length > 0 ? Object.fromEntries(left) : null);
 }
 
+/** Another tab signed in with another account: the local copy is that one's. */
+function isMine(id: string): boolean {
+  try {
+    return (localStorage.getItem(OWNER) ?? id) === id;
+  } catch {
+    return true;
+  }
+}
+
 /** The record's choices into the local copy, over them what still waits here. */
 function adopt(look: Look | null) {
+  // A whole part the record has any of: what it lacks is the default.
+  for (const { prefix, held, whole, take } of parts) {
+    if (!whole || !Object.keys(look ?? {}).some((k) => k.startsWith(prefix))) continue;
+    for (const name of Object.keys(held())) if (!look?.[prefix + name]) take(name, undefined);
+  }
   for (const [key, { v }] of Object.entries(look ?? {})) {
     const part = parts.find((p) => key.startsWith(p.prefix));
     part?.take(key.slice(part.prefix.length), fitsLook(key, v) ? v : undefined);
@@ -157,17 +176,20 @@ export function forgetLook(id: string): void {
 
 /** Follows the settings record of the signed-in account. Returns the stop function. */
 export function startLook(db: UserDb, id: string): () => void {
-  const own: Active = { db, id, seen: null, ready: false };
+  const own: Active = { db, id, seen: null, synced: false, fresh: false };
+  const startedAt = Date.now();
   active = own;
   const sub = liveQuery(async () => {
     const record = await db.settings.get(SETTINGS_ID);
-    return record && { look: record.look, synced: await hasSynced(db) };
+    return record && { look: record.look, syncedAt: await lastSync(db) };
   }).subscribe({
     next: (now) => {
       if (active !== own || !now) return;
       own.seen = mergeLook(own.seen, now.look);
-      own.ready = now.synced;
-      const handed = own.ready ? handedIn(own.seen) : null;
+      own.synced = now.syncedAt !== undefined;
+      own.fresh = (now.syncedAt ?? 0) >= startedAt;
+      const handed = handedIn(own.seen);
+      if ((handed && !own.fresh) || !isMine(id)) return;
       adopt(mergeLook(mergeLook(own.seen, handed), readPending(id)));
       void flushLook();
     },

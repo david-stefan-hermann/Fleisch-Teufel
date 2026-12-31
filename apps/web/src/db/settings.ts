@@ -56,8 +56,9 @@ export async function saveSettings(
   });
 }
 
-/** Whether a sync of this device was ever through. */
-export const hasSynced = async (db: UserDb) => (await db.kv.get('sync.lastSyncAt')) !== undefined;
+/** When this device's last sync was through (its own clock); undefined: never. */
+export const lastSync = async (db: UserDb) =>
+  (await db.kv.get('sync.lastSyncAt'))?.value as number | undefined;
 
 /**
  * Lays choices of how the app looks over the stored ones (`mergeLook`: of each the later one). False when there is
@@ -70,7 +71,7 @@ export const hasSynced = async (db: UserDb) => (await db.kv.get('sync.lastSyncAt
 export async function saveLook(db: UserDb, look: Look): Promise<boolean> {
   return db.transaction('rw', [db.settings, db.outbox, db.kv], async () => {
     const prev = await db.settings.get(SETTINGS_ID);
-    if (!prev || !(await hasSynced(db))) return false;
+    if (!prev || (await lastSync(db)) === undefined) return false;
     const next = mergeLook(prev.look, look);
     if (!sameLook(next, prev.look)) await backfillRecord(db, 'settings', SETTINGS_ID, { look: next });
     return true;

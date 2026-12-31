@@ -2,8 +2,8 @@ import type { UserDb } from '@/db/dexie';
 import { currentAppearance, onAppearance } from '@/lib/appearance';
 
 /**
- * The assistant's figure was chosen on another device: an uploaded one is fetched, once per figure and again when the
- * connection is back. Until it is here, or when the account has it no more, the standard figure shows (`useSkin`); the
+ * The assistant's figure was chosen on another device: an uploaded one is fetched, once per figure and, when that
+ * failed, again when the connection or the person is back. Until it is here, or when the account has it no more, the standard figure shows (`useSkin`); the
  * choice stays as it is. Returns the stop function.
  */
 export function watchFigure(db: UserDb): () => void {
@@ -27,9 +27,15 @@ export function watchFigure(db: UserDb): () => void {
   };
   look();
   const stop = onAppearance(look);
+  const onShow = () => {
+    if (document.visibilityState === 'visible') look();
+  };
   window.addEventListener('online', look);
+  // A VPN coming up is no `online`.
+  document.addEventListener('visibilitychange', onShow);
   return () => {
     stop();
     window.removeEventListener('online', look);
+    document.removeEventListener('visibilitychange', onShow);
   };
 }
