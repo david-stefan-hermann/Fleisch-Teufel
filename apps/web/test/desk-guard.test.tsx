@@ -246,7 +246,7 @@ describe('choices of two accounts in one browser', () => {
     vi.resetModules();
     const store = await import('@/lib/deskStore');
     const { trailed } = await import('@/components/desktop/trail');
-    const { useStored } = await import('@/components/desktop/period');
+    const { useStored } = await import('@/lib/deskStore');
     const period = trailed('test', 'start');
     const read = () => {
       const { result, unmount } = renderHook(() => ({

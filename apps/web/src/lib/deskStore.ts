@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 /**
  * Where the desktop variant keeps its choices in the browser (period, hidden cards, saved views): under the account, so two
  * accounts in one browser do not share them. `app/session.tsx` names the account before a page shows. A phone keeps
@@ -33,4 +35,32 @@ export function forgetDeskAccount(id: string) {
     }
   }
   if (account === id) setDeskAccount(null);
+}
+
+/** A value that stays in the browser, per account (hidden cards) or for the device (folded navigation). */
+export function useStored<T>(
+  key: string,
+  initial: T,
+  per: 'account' | 'device' = 'account',
+): [T, (v: T) => void] {
+  const name = per === 'device' ? deviceKey(key) : deskKey(key);
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(name);
+      return raw === null ? initial : (JSON.parse(raw) as T);
+    } catch {
+      return initial;
+    }
+  });
+  return [
+    value,
+    (v) => {
+      setValue(v);
+      try {
+        localStorage.setItem(name, JSON.stringify(v));
+      } catch {
+        // Storage blocked: the value lasts until the reload.
+      }
+    },
+  ];
 }

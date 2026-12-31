@@ -5,7 +5,6 @@
  */
 import { addDays, diffDays, isISODate, type ISODate } from '@ft/shared';
 import { createContext, use, useState, type ReactNode } from 'react';
-import { deskKey, deviceKey } from '@/lib/deskStore';
 import { grainFor, grainsFor, type Grain } from './grain';
 import { trailed, type How } from './trail';
 
@@ -194,32 +193,4 @@ export function useDay() {
   const d = use(DayContext);
   if (!d) throw new Error('PeriodProvider is missing');
   return d;
-}
-
-/** A value that stays in the browser, per account (hidden cards) or for the device (folded navigation). */
-export function useStored<T>(
-  key: string,
-  initial: T,
-  per: 'account' | 'device' = 'account',
-): [T, (v: T) => void] {
-  const name = per === 'device' ? deviceKey(key) : deskKey(key);
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(name);
-      return raw === null ? initial : (JSON.parse(raw) as T);
-    } catch {
-      return initial;
-    }
-  });
-  return [
-    value,
-    (v) => {
-      setValue(v);
-      try {
-        localStorage.setItem(name, JSON.stringify(v));
-      } catch {
-        // Storage blocked: the value lasts until the reload.
-      }
-    },
-  ];
 }

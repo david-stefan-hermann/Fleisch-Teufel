@@ -1,5 +1,5 @@
 import { N } from '@ft/shared';
-import { useStored } from '@/components/desktop/period';
+import { useStored } from '@/lib/deskStore';
 import { MEASURES } from '../shared/measures';
 
 export interface View {

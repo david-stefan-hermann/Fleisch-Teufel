@@ -2,7 +2,7 @@ import type { ISODate } from '@ft/shared';
 import { useState, type ReactNode } from 'react';
 import { DashGrid } from '@/components/desktop/DashGrid';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
-import { useStored } from '@/components/desktop/period';
+import { useStored } from '@/lib/deskStore';
 import { AVG_DAY } from '@/components/desktop/words';
 import { IconCustomize } from '@/components/icons';
 import { EmptyState } from '@/components/Page';

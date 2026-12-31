@@ -1,7 +1,7 @@
 import { ChoiceChips } from '@/components/ChoiceChips';
 import { DashCard } from '@/components/desktop/DashGrid';
 import { NewName } from '@/components/desktop/NewName';
-import { useStored } from '@/components/desktop/period';
+import { useStored } from '@/lib/deskStore';
 import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { HeadMenu } from '@/components/HeadMenu';
 import { ListHeading } from '@/components/Page';
