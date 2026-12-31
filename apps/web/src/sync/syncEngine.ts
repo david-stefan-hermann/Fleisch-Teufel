@@ -30,11 +30,13 @@ import {
   type AnySyncRecord,
   type PullResult,
   type PushResult,
+  type Settings,
   type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
 import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '../db/dexie';
+import { takeSettings } from '../db/settings';
 import { takeWeight } from '../db/weights';
 import { adoptGroupPhotos, adoptTrainingPhotos, restoreEmptiedGroupPhotos } from '../db/groupPhotos';
 import { PhotoHttpError, pruneLocalPhotos, uploadPendingPhotos } from '../db/photos';
@@ -531,7 +533,9 @@ export class SyncEngine {
                       data as WeightEntry,
                       (await this.db.outbox.get(key)) !== undefined,
                     )
-                  : data;
+                  : table === 'settings'
+                    ? takeSettings(local as Settings | undefined, data as Settings)
+                    : data;
               await t.put(taken);
               if (taken.updatedAt !== data.updatedAt) {
                 // It took over what only this device knew: that goes up, in this run.

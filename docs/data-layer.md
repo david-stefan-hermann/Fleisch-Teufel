@@ -33,11 +33,16 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   Never `db.<table>.put()` a synced record directly: it would never upload.
 - A weight is written only through `db/weights.ts` (`writeWeight`), never `saveRecord` or
   `patchRecord` with a new `kg`: they keep the replaced value in `history` (`docs/sync.md`, "Frühere Werte eines Gewichts").
-  It is the one table whose losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull,
+  Beside the look in the settings it is the one table whose losing version hands something to the winner (`absorbWeight` in `push`, `takeWeight` in the pull,
   `importRecord`).
+- The look of the app (`settings.look`) is written only by `lib/lookSync.ts` through `saveLook` (`db/settings.ts`), never by
+  `saveSettings`: choices are merged one by one with their time (`docs/sync.md`, "Aussehen der App"), so `push`, the pull
+  (`takeSettings`) and `importRecord` hand the later ones of the losing version to the winner. `useSettings` leaves it out:
+  a change of the look alone gives the same settings object.
 - A one-time takeover that fills a derived field of old records (`db/groupPhotos.ts`) writes through
   `backfillRecord`: the version moves by 1 ms only, so devices doing it at once converge and an edit another
-  device has not uploaded yet wins. Never for something a person did: it would lose against older edits.
+  device has not uploaded yet wins. Never for something a person did: it would lose against older edits
+  (only `saveLook` may: its choices are merged by their own time).
 - Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
 - A save that writes over stored values can be taken back: collect what it writes with `trackChange()` inside its
   transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every

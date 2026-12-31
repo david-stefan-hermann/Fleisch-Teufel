@@ -1,4 +1,4 @@
-/** The figure the button wears on this device (Mehr → Aussehen): standard, built in or uploaded. */
+/** The figure the button wears (Mehr → Aussehen): standard, built in or uploaded. */
 import type { SkinManifest } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useSyncExternalStore } from 'react';

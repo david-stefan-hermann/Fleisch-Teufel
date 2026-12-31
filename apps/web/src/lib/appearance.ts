@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { noteLook, registerLook } from './lookSync';
 
 /**
- * Appearance of this device (not synced: a phone and a desktop may want different themes).
+ * How the app looks: the same on every device of the account (`settings.look`, `lookSync.ts`). The keys in
+ * `localStorage` are the fast copy: right before the first paint, offline and on the login page. The setters write
+ * them at once and hand the choice on.
  *
  * - App theme: system, light or dark. `public/theme-init.js` applies it before the first paint
  *   (class `dark`/`light` on `<html>`); this module keeps it up to date afterwards.
@@ -75,6 +78,15 @@ function write(key: string, value: string, isDefault: boolean) {
   }
 }
 
+function readSkin(): string {
+  try {
+    const v = localStorage.getItem(ASSISTANT_SKIN_KEY);
+    return v && /^[\w-]{1,64}$/.test(v) ? v : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
 const media = () => window.matchMedia?.('(prefers-color-scheme: dark)');
 
 export interface Appearance {
@@ -131,6 +143,8 @@ export function resolveAppearance(
 }
 
 let theme: ThemePref = 'system';
+/** The gallery's theme, over the choice and never kept or handed on (`showTheme`). */
+let shownTheme: ThemePref | null = null;
 let icon: IconPref = 'auto';
 let diaryMacros: DiaryMacrosPref = 'numbers';
 let weekStrip: WeekStripPref = 'week';
@@ -146,7 +160,7 @@ const listeners = new Set<() => void>();
 
 function update() {
   current = resolveAppearance(
-    theme,
+    shownTheme ?? theme,
     icon,
     media()?.matches ?? false,
     diaryMacros,
@@ -207,74 +221,122 @@ export function startAppearance(): void {
   update();
 }
 
-export function setThemePref(next: ThemePref): void {
-  theme = next;
-  write(THEME_KEY, next, next === 'system');
+/**
+ * Every choice: its key in `localStorage`, its default, and where it lives here. The names are those of the record
+ * (`app.*`), the switches are kept as "on" and "off".
+ */
+const CHOICES = {
+  theme: { key: THEME_KEY, initial: 'system', get: () => theme, put: (v: ThemePref) => (theme = v) },
+  icon: { key: ICON_KEY, initial: 'auto', get: () => icon, put: (v: IconPref) => (icon = v) },
+  diaryMacros: {
+    key: DIARY_MACROS_KEY,
+    initial: 'numbers',
+    get: () => diaryMacros,
+    put: (v: DiaryMacrosPref) => (diaryMacros = v),
+  },
+  weekStrip: {
+    key: WEEK_STRIP_KEY,
+    initial: 'week',
+    get: () => weekStrip,
+    put: (v: WeekStripPref) => (weekStrip = v),
+  },
+  weekMarks: {
+    key: WEEK_MARKS_KEY,
+    initial: DEFAULT_WEEK_MARKS,
+    get: () => weekMarks,
+    put: (v: WeekMarksPref) => (weekMarks = v),
+  },
+  teufelIcons: {
+    key: TEUFEL_ICONS_KEY,
+    initial: true,
+    get: () => teufelIcons,
+    put: (v: boolean) => (teufelIcons = v),
+  },
+  assistantButton: {
+    key: ASSISTANT_BUTTON_KEY,
+    initial: true,
+    get: () => assistant.button,
+    put: (button: boolean) => (assistant = { ...assistant, button }),
+  },
+  assistantSkin: {
+    key: ASSISTANT_SKIN_KEY,
+    initial: 'standard',
+    get: () => assistant.skin,
+    put: (skin: string) => (assistant = { ...assistant, skin }),
+  },
+  assistantSize: {
+    key: ASSISTANT_SIZE_KEY,
+    initial: 'small',
+    get: () => assistant.size,
+    put: (size: AssistantSize) => (assistant = { ...assistant, size }),
+  },
+} as const;
+type Choice = keyof typeof CHOICES;
+type ValueOf<C extends Choice> = Parameters<(typeof CHOICES)[C]['put']>[0];
+
+/** Into the local copy and onto the screen. False when it was so already. */
+function put<C extends Choice>(name: C, value: ValueOf<C>): boolean {
+  const { key, initial, get, put: keep } = CHOICES[name];
+  if (get() === value) return false;
+  (keep as (v: ValueOf<C>) => void)(value);
+  write(key, typeof value === 'boolean' ? (value ? 'on' : 'off') : value, value === initial);
   update();
+  return true;
+}
+/** A choice of the person: for all devices of the account. */
+function choose<C extends Choice>(name: C, value: ValueOf<C>): void {
+  if (put(name, value)) noteLook(`app.${name}`, value);
 }
 
-export function setIconPref(next: IconPref): void {
-  icon = next;
-  write(ICON_KEY, next, next === 'auto');
-  update();
+registerLook({
+  prefix: 'app.',
+  whole: true,
+  held: () => {
+    const all = Object.entries(CHOICES);
+    return all.some(([, c]) => c.get() !== c.initial)
+      ? Object.fromEntries(all.map(([name, c]) => [name, c.get()]))
+      : {};
+  },
+  // The type of `value` was checked (`fitsLook`).
+  take: (name, value) => {
+    if (Object.hasOwn(CHOICES, name))
+      put(name as Choice, (value === undefined ? CHOICES[name as Choice].initial : value) as never);
+  },
+});
+
+/** Back to the defaults on this device, nobody's choice (another account signs in). */
+export function resetAppearance(): void {
+  for (const name of Object.keys(CHOICES) as Choice[]) put(name, CHOICES[name].initial as never);
 }
 
-export function setDiaryMacrosPref(next: DiaryMacrosPref): void {
-  diaryMacros = next;
-  write(DIARY_MACROS_KEY, next, next === 'numbers');
-  update();
-}
-
-export function setWeekStripPref(next: WeekStripPref): void {
-  weekStrip = next;
-  write(WEEK_STRIP_KEY, next, next === 'week');
-  update();
-}
-
-export function setWeekMarksPref(next: WeekMarksPref): void {
-  weekMarks = next;
-  write(WEEK_MARKS_KEY, next, next === DEFAULT_WEEK_MARKS);
-  update();
-}
-
-export function setTeufelIcons(on: boolean): void {
-  teufelIcons = on;
-  write(TEUFEL_ICONS_KEY, on ? 'on' : 'off', on);
-  update();
-}
-
-function readSkin(): string {
-  try {
-    const v = localStorage.getItem(ASSISTANT_SKIN_KEY);
-    return v && /^[\w-]{1,64}$/.test(v) ? v : 'standard';
-  } catch {
-    return 'standard';
+export const setThemePref = (next: ThemePref) => {
+  if (shownTheme !== null) {
+    shownTheme = null;
+    update();
   }
-}
-
-export function setAssistantButton(on: boolean): void {
-  assistant = { ...assistant, button: on };
-  write(ASSISTANT_BUTTON_KEY, on ? 'on' : 'off', on);
-  update();
-}
-
-export function setAssistantSkin(skin: string): void {
-  assistant = { ...assistant, skin };
-  write(ASSISTANT_SKIN_KEY, skin, skin === 'standard');
-  update();
-}
-
-export function setAssistantSize(size: AssistantSize): void {
-  assistant = { ...assistant, size };
-  write(ASSISTANT_SIZE_KEY, size, size === 'small');
-  update();
-}
-
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => listeners.delete(l);
+  choose('theme', next);
 };
+export const setIconPref = (next: IconPref) => choose('icon', next);
+export const setDiaryMacrosPref = (next: DiaryMacrosPref) => choose('diaryMacros', next);
+export const setWeekStripPref = (next: WeekStripPref) => choose('weekStrip', next);
+export const setWeekMarksPref = (next: WeekMarksPref) => choose('weekMarks', next);
+export const setTeufelIcons = (on: boolean) => choose('teufelIcons', on);
+export const setAssistantButton = (on: boolean) => choose('assistantButton', on);
+export const setAssistantSkin = (skin: string) => choose('assistantSkin', skin);
+export const setAssistantSize = (size: AssistantSize) => choose('assistantSize', size);
+
+/** Shows a theme until the page loads anew, kept nowhere (the gallery `/design`). */
+export function showTheme(next: ThemePref): void {
+  shownTheme = next;
+  update();
+}
+
+export function onAppearance(l: () => void): () => void {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+export const currentAppearance = (): Appearance => current;
 
 export function useAppearance(): Appearance {
-  return useSyncExternalStore(subscribe, () => current);
+  return useSyncExternalStore(onAppearance, currentAppearance);
 }

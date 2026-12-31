@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router';
 import { IconChromeMenu, IconDownload, IconHomeScreen, IconShare, IconSignIn } from '@/components/icons';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
-import { encode } from 'uqr';
 import { AppIcon, Banner, BannerPlace } from '@/components/Banner';
 import { Callout } from '@/components/Callout';
 import { StepList } from '@/components/StepList';
@@ -16,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import { useSessionContext } from './session';
 import {
   applyUpdate,
@@ -34,14 +32,13 @@ export const INSTALL_DISMISSED_KEY = 'ft.installHintDismissed';
 /** The install banner slides in this long after the start (once no other banner is up). */
 export const INSTALL_DELAY_MS = 3000;
 
-/** Where the app runs in a browser; null when it already runs installed. */
-type Platform = 'ios' | 'android' | 'desktop' | 'other';
+/** Where the app could be installed; null when it already runs installed, and on a computer. */
+type Platform = 'ios' | 'android' | 'other';
 
 function installPlatform(): Platform | null {
-  if (isStandalone()) return null;
+  if (isStandalone() || isDesktop()) return null;
   if (isIos()) return 'ios';
   if (isAndroid()) return 'android';
-  if (isDesktop()) return 'desktop';
   return 'other';
 }
 
@@ -60,8 +57,8 @@ function readDismissed(): boolean {
  * The install banner ("get the app", like the store banners of many sites) slides in
  * `INSTALL_DELAY_MS` after the start, only in the browser and only while no other banner is up.
  * Its button depends on the device: iPhone shows the three Safari steps (Safari cannot install
- * from a script), Android opens Chrome's install dialog (or the menu steps without one), a
- * computer shows a QR code of the app for the phone. Closing it hides it for good.
+ * from a script), Android opens Chrome's install dialog (or the menu steps without one). A
+ * computer gets none. Closing it hides it for good.
  */
 export function AppBanners() {
   const { needsReauth, session } = useSessionContext();
@@ -75,7 +72,7 @@ export function AppBanners() {
   const { canPrompt, installed } = useInstallState();
   const [platform] = useState(installPlatform);
   const [dismissed, setDismissed] = useState(readDismissed);
-  const [dialog, setDialog] = useState<'ios' | 'android' | 'qr' | null>(null);
+  const [dialog, setDialog] = useState<'ios' | 'android' | null>(null);
   const eligible = !dismissed && !installed && platform !== null && (platform !== 'other' || canPrompt);
   const otherBanner = needsReauth || updateReady;
   // The delay runs only while nothing else is shown; once due, the banner waits for its turn.
@@ -97,7 +94,6 @@ export function AppBanners() {
 
   async function install() {
     if (platform === 'ios') return setDialog('ios');
-    if (platform === 'desktop') return setDialog('qr');
     if (canPrompt) {
       // Installed: `appinstalled` hides the banner. Dismissed: Chrome may offer it again later.
       await promptInstall();
@@ -148,12 +144,10 @@ export function AppBanners() {
           <AppIcon size={40} />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate font-semibold">Fleisch-Teufel</div>
-            <div className="text-xs text-muted-foreground">
-              {platform === 'desktop' ? 'Als App aufs Handy holen, kostenlos' : 'Kostenlos, ohne App Store'}
-            </div>
+            <div className="text-xs text-muted-foreground">Kostenlos, ohne App Store</div>
           </div>
           <Button size="sm" className="shrink-0" onClick={() => void install()}>
-            {platform === 'desktop' ? 'Aufs Handy' : 'Installieren'}
+            Installieren
           </Button>
         </div>
       </Banner>
@@ -172,8 +166,8 @@ const inlineIcon = 'mx-0.5 inline size-4 align-[-0.15em]';
 /** A `StepList` in a dialog body: the body has the side padding already. */
 const STEPS_IN_DIALOG = 'pr-0 pb-0 pl-5';
 
-/** Steps for the iPhone (Safari) and for Android without Chrome's dialog, or the QR code for a computer. */
-function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | null; onClose: () => void }) {
+/** Steps for the iPhone (Safari) and for Android without Chrome's dialog. */
+function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | null; onClose: () => void }) {
   const content =
     kind === 'ios'
       ? {
@@ -203,46 +197,27 @@ function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | nul
             />
           ),
         }
-      : kind === 'android'
-        ? {
-            title: 'App installieren',
-            description:
-              'Dann startet Fleisch-Teufel wie eine App, im Vollbild und mit dauerhaft gespeicherten Daten.',
-            body: (
-              <StepList
-                className={STEPS_IN_DIALOG}
-                steps={[
-                  {
-                    title: (
-                      <>
-                        In Chrome oben rechts auf <IconChromeMenu className={inlineIcon} aria-hidden /> Menü
-                        tippen
-                      </>
-                    ),
-                  },
-                  { title: '„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen' },
-                ]}
-              />
-            ),
-          }
-        : {
-            title: 'Fleisch-Teufel aufs Handy holen',
-            description: 'Code mit der Handykamera scannen, dann im Browser installieren.',
-            body: (
-              <div className="grid gap-3">
-                <QrCode text={appUrl()} className="size-48 justify-self-center" />
-                <p className="text-center text-xs break-all text-muted-foreground select-all">{appUrl()}</p>
-                <ul className="grid gap-1.5 text-sm">
-                  <li>
-                    <b>iPhone:</b> in Safari öffnen, Teilen, „Zum Home-Bildschirm“.
-                  </li>
-                  <li>
-                    <b>Android:</b> in Chrome öffnen, „Installieren“ antippen.
-                  </li>
-                </ul>
-              </div>
-            ),
-          };
+      : {
+          title: 'App installieren',
+          description:
+            'Dann startet Fleisch-Teufel wie eine App, im Vollbild und mit dauerhaft gespeicherten Daten.',
+          body: (
+            <StepList
+              className={STEPS_IN_DIALOG}
+              steps={[
+                {
+                  title: (
+                    <>
+                      In Chrome oben rechts auf <IconChromeMenu className={inlineIcon} aria-hidden /> Menü
+                      tippen
+                    </>
+                  ),
+                },
+                { title: '„App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen' },
+              ]}
+            />
+          ),
+        };
   return (
     <Dialog open={kind !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -255,35 +230,9 @@ function InstallDialog({ kind, onClose }: { kind: 'ios' | 'android' | 'qr' | nul
         </DialogHeader>
         <DialogBody>{content.body}</DialogBody>
         <DialogFooter>
-          <Button variant={kind === 'qr' ? 'outline' : 'default'} onClick={onClose}>
-            Schließen
-          </Button>
+          <Button onClick={onClose}>Schließen</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-const appUrl = () => `${window.location.origin}/`;
-
-/** QR code drawn as one SVG path, dark on white whatever the theme (cameras need the contrast). */
-export function QrCode({ text, className }: { text: string; className?: string }) {
-  const { data, size } = encode(text, { ecc: 'M', border: 2 });
-  let d = '';
-  data.forEach((row, y) =>
-    row.forEach((on, x) => {
-      if (on) d += `M${x} ${y}h1v1h-1z`;
-    }),
-  );
-  return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      shapeRendering="crispEdges"
-      role="img"
-      aria-label={`QR-Code: ${text}`}
-      className={cn('rounded-md bg-on-photo', className)}
-    >
-      <path d={d} fill="var(--photo-bg)" />
-    </svg>
   );
 }

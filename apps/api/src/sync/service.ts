@@ -6,7 +6,8 @@
  * the global `sync_seq` sequence. A per-user advisory lock serializes pushes of one user so
  * sequence values become visible in commit order, so a puller can never skip a lower value that
  * commits later. A weight keeps the values of the version that lost (`absorbWeight`), so the change of
- * another device, or of an app version that does not know the field, does not vanish.
+ * another device, or of an app version that does not know the field, does not vanish; the settings
+ * keep the later choices of how the app looks the same way (`absorbLook`).
  *
  * Pull: returns records with change_seq > cursor across all tables, merged in sequence order. All
  * tables are read in one repeatable-read transaction (one snapshot).
@@ -17,6 +18,7 @@
  * records again and pulls from 0 (see docs/sync.md).
  */
 import {
+  absorbLook,
   absorbWeight,
   CLOCK_AHEAD,
   incomingWins,
@@ -29,6 +31,7 @@ import {
   type PullResult,
   type PushRequest,
   type PushResult,
+  type Settings,
   type SyncTable,
   type WeightEntry,
 } from '@ft/shared';
@@ -129,6 +132,10 @@ export async function push(
         if (name === 'weightEntries' && stored) {
           const [winner, loser] = (wins ? [rec, stored] : [stored, rec]) as [WeightEntry, WeightEntry];
           const kept = absorbWeight(winner, loser);
+          if (wins || kept !== winner) winners.push(kept);
+        } else if (name === 'settings' && stored) {
+          const [winner, loser] = (wins ? [rec, stored] : [stored, rec]) as [Settings, Settings];
+          const kept = absorbLook(winner, loser);
           if (wins || kept !== winner) winners.push(kept);
         } else if (wins) winners.push(rec);
       }

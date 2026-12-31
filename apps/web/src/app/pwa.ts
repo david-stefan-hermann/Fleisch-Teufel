@@ -71,14 +71,9 @@ export function isAndroid(): boolean {
   return /Android/i.test(navigator.userAgent);
 }
 
-/** A computer: mouse or trackpad and a wide window (installing there is for the phone, via QR). */
+/** A computer: a mouse or trackpad, however wide the window is. The app is installed on phones only. */
 export function isDesktop(): boolean {
-  return (
-    !isIos() &&
-    !isAndroid() &&
-    !!window.matchMedia?.('(pointer: fine)').matches &&
-    !!window.matchMedia?.('(min-width: 768px)').matches
-  );
+  return !isIos() && !isAndroid() && !!window.matchMedia?.('(pointer: fine)').matches;
 }
 
 /** Chrome's install event (not in the TS DOM types). */

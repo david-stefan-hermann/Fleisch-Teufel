@@ -1,3 +1,4 @@
+import { MAX_LOOK_VIEWS, MAX_VIEW_NAME } from '@ft/shared';
 import { ChoiceChips } from '@/components/ChoiceChips';
 import { DashCard } from '@/components/desktop/DashGrid';
 import { NewName } from '@/components/desktop/NewName';
@@ -35,8 +36,8 @@ export function Picker({ picked: { keys, setKeys, add, drop } }: { picked: Picke
           <NewName
             label="Ansicht speichern"
             field="Name der Ansicht"
-            maxLength={40}
-            disabled={!keys.length}
+            maxLength={MAX_VIEW_NAME}
+            disabled={!keys.length || views.length >= MAX_LOOK_VIEWS}
             className="[&:has(input)]:w-64"
             onAdd={save}
           />

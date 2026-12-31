@@ -3,6 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-libr
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { saveLook, saveSettings } from '@/db/settings';
 import { deleteRecord, saveRecord } from '@/db/write';
 import {
   buildDeskData,
@@ -14,7 +15,7 @@ import {
 } from '@/features/desktop/data/deskData';
 import { aheadDaysFor, dayView, forecastChartModel } from '@/features/progress/forecastChart';
 import { useDailyRows, useKcalOf } from '@/hooks/diaryDays';
-import { useDaySummary, useStripMarks } from '@/hooks/data';
+import { useDaySummary, useSettings, useStripMarks } from '@/hooks/data';
 import { useExpenditure } from '@/hooks/useExpenditure';
 import { useWeightModel } from '@/hooks/useWeightModel';
 import { setDayStartHour } from '@/lib/day';
@@ -136,6 +137,27 @@ describe('live', () => {
     ]);
     return structuredClone({ entries, exercises, meals, notes });
   }
+
+  it('a change of the look alone calculates nothing anew, another setting does', async () => {
+    await store(sessionDb, account(FROM, TODAY, 3, { updatedAt: 1 }));
+    await sessionDb.kv.put({ key: 'sync.lastSyncAt', value: 1 });
+    await open();
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    const [before, count] = [desk, draws];
+    const settings = renderHook(() => useSettings()).result;
+    await waitFor(() => expect(settings.current).toBeDefined());
+    const known = settings.current;
+    await act(async () => {
+      expect(await saveLook(sessionDb, { 'app.theme': { v: 'dark', at: 5 } })).toBe(true);
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    expect((await sessionDb.settings.toArray())[0]!.look).toEqual({ 'app.theme': { v: 'dark', at: 5 } });
+    expect(desk).toBe(before);
+    expect(draws).toBe(count);
+    expect(settings.current).toBe(known);
+    await act(async () => void (await saveSettings(sessionDb, { addExerciseCalories: false })));
+    await waitFor(() => expect(desk).not.toBe(before));
+  });
 
   it('an entry logged, changed and deleted, in this month and years ago', async () => {
     await store(sessionDb, account('2026-10-01', TODAY));

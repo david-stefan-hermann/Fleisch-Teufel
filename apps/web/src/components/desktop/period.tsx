@@ -6,6 +6,7 @@
 import { addDays, diffDays, isISODate, type ISODate } from '@ft/shared';
 import { createContext, use, useState, type ReactNode } from 'react';
 import { grainFor, grainsFor, type Grain } from './grain';
+import { useStored } from '@/lib/deskStore';
 import { trailed, type How } from './trail';
 
 export type PeriodKey = '1' | '7' | '30' | '90' | '180' | '365' | 'own';
@@ -53,13 +54,11 @@ interface StoredPeriod {
   end: ISODate | null;
   /** An own range. With `end: null` only its length counts. */
   own: { from: ISODate; to: ISODate } | null;
-  compare: boolean;
-  grain: Grain | null;
   /** The period before `toggleDay`. */
   back?: Pick<StoredPeriod, 'key' | 'end' | 'own'>;
 }
 const LENGTHS: ReadonlySet<string> = new Set(['7', '30', '90', '180', '365']);
-const START: StoredPeriod = { key: '7', end: null, own: null, compare: false, grain: null };
+const START: StoredPeriod = { key: '7', end: null, own: null };
 const lengthOf = (own: StoredPeriod['own']) => (own ? diffDays(own.from, own.to) : 0);
 const isEnd = (v: unknown) => v === null || (typeof v === 'string' && isISODate(v));
 
@@ -69,7 +68,7 @@ function sameRange(a: StoredPeriod, b: StoredPeriod) {
   if (a.end === null) return lengthOf(a.own) === lengthOf(b.own);
   return a.own?.from === b.own?.from && a.own?.to === b.own?.to;
 }
-/** The period is part of the browser history, "Vergleichen" and "Werte je" are not. */
+/** The period belongs to this browser and its history. "Vergleichen" and "Werte je" are how a page looks (`useStored`). */
 const storedPeriod = trailed<StoredPeriod>('period', START, {
   keep: ({ key, end, own, back }) => ({ key, end, own, back }),
   same: sameRange,
@@ -108,6 +107,8 @@ export function PeriodProvider({
   children: ReactNode;
 }) {
   const stored = storedPeriod.use();
+  const [compare, setCompare] = useStored('period.compare', false);
+  const [grain, setGrain] = useStored<Grain | null>('period.grain', null);
   /** Null: today. */
   const [picked, setPicked] = useState<ISODate | null>(null);
 
@@ -131,7 +132,7 @@ export function PeriodProvider({
     first,
     today,
     prev: hasPrev ? prev : null,
-    compare: stored.compare && hasPrev,
+    compare: compare && hasPrev,
     setKey: (key) => patch({ key, end: null }),
     setOwn: (f, t) => {
       if (!known) return;
@@ -141,7 +142,7 @@ export function PeriodProvider({
         patch({ key: length as PeriodKey, end: endOf(b) });
       else patch({ key: 'own', own: { from: a, to: b }, end: endOf(b) });
     },
-    setCompare: (on) => patch({ compare: on }, 'note'),
+    setCompare,
     showDay: (d, top) => {
       if (known) patch({ key: '1', end: endOf(clamp(d, first, today)) }, 'pick', top);
     },
@@ -152,10 +153,10 @@ export function PeriodProvider({
         return patch({ ...(back ?? { key: '7', end: null }), back: undefined }, 'undo');
       patch({ key: '1', end: endOf(clamp(d, first, today)), back: key === '1' ? back : { key, end, own } });
     },
-    grain: grainFor(days, stored.grain),
+    grain: grainFor(days, grain),
     grains: grainsFor(days),
-    setGrain: (grain) => patch({ grain }, 'note'),
-    grainChosen: stored.grain !== null,
+    setGrain,
+    grainChosen: grain !== null,
     canStep: (dir) => known && (dir < 0 ? from > first : to < today),
     step: (dir) => {
       if (!known) return;

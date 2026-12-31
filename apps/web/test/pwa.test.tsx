@@ -35,14 +35,12 @@ describe('install prompt', () => {
     expect(screen.getByRole('status').textContent).toBe('false true');
   });
 
-  it('counts a wide window with a mouse as a computer', () => {
-    const match = (fine: boolean, wide: boolean) =>
-      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('pointer') ? fine : wide }));
-    match(true, true);
+  it('counts a mouse as a computer, however wide the window is', () => {
+    const match = (fine: boolean) =>
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('pointer') && fine }));
+    match(true);
     expect(isDesktop()).toBe(true);
-    match(false, true);
-    expect(isDesktop()).toBe(false);
-    match(true, false);
+    match(false);
     expect(isDesktop()).toBe(false);
     vi.unstubAllGlobals();
   });

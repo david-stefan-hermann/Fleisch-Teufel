@@ -1,15 +1,28 @@
 # Appearance, logo, devil drawings and the page pattern
 
-Mehr → Aussehen holds per-device choices: light or dark theme, logo and app icon variant, how diary rows show
+Mehr → Aussehen holds choices that are the same on every device of the account: light or dark theme, logo and app icon variant, how diary rows show
 macros, the week strip and the assistant figure. The app's illustrations (the "devil drawings") and the pattern
 behind pages are licensed artwork with strict rules.
 
 Paths are relative to `apps/web/src` unless they start with `apps/` or `docs/`.
 
+## The same on every device
+
+- All of `lib/appearance.ts` (theme, app icon, diary macros, week strip and its marks, devil icons, assistant button, figure
+  and size) is kept in the account's settings (`settings.look`, [`../sync.md`](../sync.md), "Aussehen der App") and copied to
+  `localStorage` (`ft.theme`, `ft.icon`, ...): the copy decides before the first paint, offline and on the login page.
+  Setters write the copy at once and hand the choice on (`lib/lookSync.ts`); nothing else writes either.
+- Without settings (before the setup) or before the first sync a choice stays on the device and is written afterwards.
+- What a device had before there was a record is handed in once, as a whole; a phone's look counts more than a computer's.
+- **Accounts**: the copy belongs to the account that signed in last (`ft.lookOwner`). Signing out keeps it, so the login page
+  has the last look. Another account in the same browser begins with the defaults, then takes its own look.
+- **Uploaded figure**: a figure chosen elsewhere is fetched by itself (`app/figure.ts`). Until it is here, and when the account
+  has it no more, the standard figure shows; the choice stays.
+- `/design` keeps nothing: its theme switch is `showTheme`.
+
 ## Theme and logo
 
-- Settings live per device in `localStorage`: app theme system / light / dark and logo variant (follows the app or
-  fixed).
+- App theme system / light / dark and logo variant (follows the app or fixed).
 - `public/theme-init.js` sets `.dark` / `.light` on `<html>` before the first paint; `lib/appearance.ts`
   (`useAppearance`) keeps it, the theme-color meta, favicon and apple-touch-icon in sync.
 - Dark tokens live under `:root.dark`. Never use `prefers-color-scheme` directly (use `useAppearance().mode`).

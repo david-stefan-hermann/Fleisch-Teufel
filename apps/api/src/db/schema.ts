@@ -17,6 +17,7 @@ import type {
   DayTarget,
   DiaryMealBolus,
   GlucoseTrend,
+  Look,
   MacroPlan,
   MealItem,
   NutrientMap,
@@ -112,6 +113,7 @@ export const userSettings = pgTable(
     dayStartHour: integer(),
     waterPhases: jsonb().$type<WaterPhase[]>(),
     poses: jsonb().$type<string[]>(),
+    look: jsonb().$type<Look>(),
   },
   syncExtras,
 );

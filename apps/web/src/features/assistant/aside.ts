@@ -1,12 +1,15 @@
 /**
  * Whether the assistant's button is put aside: a narrow tab at its edge. Two things decide, and they never write over each other:
  *
- * - The person's choice (`everywhere`), kept on the device: it holds on every page until it is changed.
+ * - The person's choice (`everywhere`): it holds on every page until it is changed. A phone keeps it on the device
+ *   (`ft.assistant.aside`), a computer per account (`useStored`), where it can change from outside at any time.
  * - A page that puts it aside by itself: a shopping list, and every page without a free spot for it (the camera).
  *   Opened there it stays open for this visit (`openedOn`); put aside again it is as on entering. Neither changes
  *   the choice for the other pages, so leaving brings back what was there before.
  */
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
+import { useComputer } from '@/hooks/useDesktop';
+import { useStored } from '@/lib/deskStore';
 
 export interface AsideChoice {
   everywhere: boolean;
@@ -26,14 +29,12 @@ export const isAsidePage = (path: string) => /^\/shopping\/(?!access$)[^/]+$/.te
 
 const KEY = 'ft.assistant.aside';
 
-function read(): AsideChoice {
-  let everywhere = false;
+function readPhone(): boolean {
   try {
-    everywhere = localStorage.getItem(KEY) === '1';
+    return localStorage.getItem(KEY) === '1';
   } catch {
-    /* private mode: open */
+    return false; // private mode: open
   }
-  return { everywhere, openedOn: null };
 }
 
 export interface Aside {
@@ -43,21 +44,25 @@ export interface Aside {
 }
 
 export function useAside(path: string): Aside {
-  const [choice, setChoice] = useState(read);
+  const computer = useComputer();
+  const [phone, setPhone] = useState(readPhone);
+  const [desk, setDesk] = useStored('assistant.aside', false);
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
+  const everywhere = computer ? desk === true : phone;
   // The visit is over: the next one begins as every other.
-  if (choice.openedOn !== null && choice.openedOn !== path) setChoice({ ...choice, openedOn: null });
+  if (openedOn !== null && openedOn !== path) setOpenedOn(null);
+  const choice: AsideChoice = { everywhere, openedOn };
   const byPage = isAsidePage(path);
-  const choose = useCallback(
-    (aside: boolean, noRoom: boolean) => {
-      const next = chooseAside(choice, path, byPage || noRoom, aside);
-      setChoice(next);
-      try {
-        localStorage.setItem(KEY, next.everywhere ? '1' : '0');
-      } catch {
-        /* the choice holds until the app is closed */
-      }
-    },
-    [choice, path, byPage],
-  );
+  const choose = (aside: boolean, noRoom: boolean) => {
+    const next = chooseAside(choice, path, byPage || noRoom, aside);
+    setOpenedOn(next.openedOn);
+    if (computer) return setDesk(next.everywhere);
+    setPhone(next.everywhere);
+    try {
+      localStorage.setItem(KEY, next.everywhere ? '1' : '0');
+    } catch {
+      /* the choice holds until the app is closed */
+    }
+  };
   return { is: (noRoom) => isAside(choice, path, byPage || noRoom), choose };
 }

@@ -37,7 +37,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   Bedarf und Ziele (group "Auswertung"); Meals, Lebensmittel, Einkaufslisten; Einstellungen at the foot, with the light
   and dark switch and the fold button. It is narrow (icons only) below 1400 px or when folded. The sync state stands
   under the first group title; a click syncs.
-- The tab bar is hidden. Toasts and the assistant stand over the page, not over the navigation.
+- The tab bar is hidden. Toasts and the assistant stand over the page, not over the navigation; the assistant can be
+  carried to either edge of the page and put aside there ([`assistant.md`](assistant.md)).
 - **Areas without a desktop page** show the phone page beside the navigation (`data-phone="page"`), in its own width,
   with its 44 px controls.
 - Every page that is an entry of the navigation has search and "Eintragen" at the right of its head, a phone page
@@ -59,17 +60,19 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 ## Period and browser history
 
 - One period and one chosen day for all pages (`components/desktop/period.tsx`): 7, 30, 90, 180 or 365 days, an own
-  range or a single day; 7 days at first. A period that ends today follows the app's day. It is kept in `localStorage`
-  (`period`, see below).
+  range or a single day; 7 days at first. A period that ends today follows the app's day. It stays in this browser
+  (`localStorage`, `ft.desktop.<account>.period`).
 - "Vergleichen" (the period before of the same length, only if the data reaches back that far) and "Werte je" (hour,
   day, week, month) apply on all pages.
 - Choosing a period is an entry of the browser history, paging stays one entry, back and forward restore period and
   scroll position, also after a reload (`components/desktop/trail.ts`, `keepScroll.ts`). "Vergleichen" and "Werte je"
   are not part of the history.
-- Folded navigation, hidden cards, reach of the forecast and saved views of the analysis stay in the browser
-  (`localStorage`, `ft.desktop.<account>.*`, `lib/deskStore.ts`), as does the period: two accounts in one browser do not
-  share them. Only the folded navigation belongs to the device (`ft.desktop.nav.closed`). Signing out keeps them, signing
-  out with the data of the device wipes them. Nothing new is synced.
+- **The same on all computers of the account** (`useStored`, `lib/deskStore.ts`, kept in `settings.look`,
+  [`../sync.md`](../sync.md)): folded navigation, hidden cards, measure of the calendar, chosen measures and saved views of
+  the analysis (at most 50), reach of the forecast, "Vergleichen", "Werte je", place of the assistant. The copy under
+  `ft.desktop.<account>.*` in `localStorage` shows at once; two accounts in one browser do not share it.
+- **Only in this browser**: period, chosen day, scroll positions and history: where one is, not how it looks.
+- Signing out keeps the copies, signing out with the data of the device wipes them.
 
 ## Data
 

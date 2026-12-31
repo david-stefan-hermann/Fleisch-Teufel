@@ -198,6 +198,7 @@ export async function seedRoutes(page: Page): Promise<SeedRefs> {
       dayStartHour: null,
       waterPhases: [{ kind: 'creatine_load', start: day(-20), days: 7, bufferDays: 7, offsetKg: null }],
       poses: null,
+      look: null,
     },
   });
   add({

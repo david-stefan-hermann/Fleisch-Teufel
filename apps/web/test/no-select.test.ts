@@ -43,7 +43,7 @@ describe('text selection', () => {
     expect(declarations(s)).toMatch(/-webkit-touch-callout:\s*default/);
   });
 
-  it.each(['components/CopyField.tsx', 'components/StepList.tsx', 'app/AppBanners.tsx'])(
+  it.each(['components/CopyField.tsx', 'components/StepList.tsx'])(
     'the value to copy in %s is selectable',
     (file) => {
       expect(readFileSync(join(SRC, file), 'utf8')).toMatch(/\bselect-all\b/);

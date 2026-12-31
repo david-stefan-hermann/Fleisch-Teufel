@@ -16,6 +16,7 @@ import {
   type ISODate,
   type ModelDay,
   type Settings,
+  type Versioned,
   type WaterPhase,
   type WeightEntry,
   type WeightModel,
@@ -23,6 +24,7 @@ import {
 import { liveQuery, type Subscription } from 'dexie';
 import type { UserDb } from '@/db/dexie';
 import { mealRecordsFor } from '@/db/diaryMeals';
+import { sameButLook } from '@/db/settings';
 import { addMonths, firstOfMonth, lastOfMonth, monthOf, type Month } from '@/lib/calendar';
 
 export interface WeightModels {
@@ -53,6 +55,15 @@ const readBasis = async (db: UserDb): Promise<Basis> => {
   ]);
   return { weights: weights.filter((w) => !w.deleted), goals: goals.filter((g) => !g.deleted), settings };
 };
+
+const isSameList = (a: readonly Versioned[], b: readonly Versioned[]) =>
+  a.length === b.length && a.every((r, i) => r.id === b[i]!.id && r.updatedAt === b[i]!.updatedAt);
+
+/** Read again without a change that counts: only the look of the app changed in the settings. */
+const isSameBasis = (a: Basis, b: Basis) =>
+  (a.settings && b.settings ? sameButLook(a.settings, b.settings) : a.settings === b.settings) &&
+  isSameList(a.weights, b.weights) &&
+  isSameList(a.goals, b.goals);
 
 /**
  * The diary days of a month, still without their targets (`withTargets`). Without a Dexie filter (a cursor, several times slower); a month at a time, so the
@@ -160,6 +171,7 @@ class WeightModelStore {
     this.listeners.add(listener);
     this.basisSub ??= liveQuery(() => readBasis(this.db)).subscribe({
       next: (basis) => {
+        if (this.basis && isSameBasis(this.basis, basis)) return;
         this.basis = basis;
         this.months().forEach((m) => this.watch(m));
         this.update();

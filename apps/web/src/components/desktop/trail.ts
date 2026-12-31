@@ -5,7 +5,6 @@
  * - `pick`: a deliberate choice is a new entry.
  * - `step`: paging. Several in a row stay one entry; paging back to where it began goes back in the history.
  * - `undo`: the same once more (a day in the heatmap): back in the history when exactly that stands there, else `pick`.
- * - `note`: applies, but is not part of the history (compare, "Werte je").
  *
  * Several choices in the same moment (day and view) are one entry. What an entry held is kept beside the history, by
  * the entry's own key and in `sessionStorage`, so it survives a reload and no entry's state is rewritten. Entries of
@@ -22,7 +21,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
-export type How = 'pick' | 'step' | 'undo' | 'note';
+export type How = 'pick' | 'step' | 'undo';
 type Values = Readonly<Record<string, unknown>>;
 interface Mark {
   now: Values;
@@ -119,7 +118,7 @@ export function trailed<T>(
     get: () => values[name] as T,
     /** `top`: where the page scrolls afterwards; without it it stays where it is. */
     set: (value: T, how: How = 'pick', top?: number) => {
-      if (how !== 'note') choose(how);
+      choose(how);
       write(name, value);
       if (top !== undefined) arrival = { top };
       show();

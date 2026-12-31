@@ -241,8 +241,9 @@ describe('a load with the window of the phone open', () => {
 });
 
 describe('choices of two accounts in one browser', () => {
-  it('are kept apart, the folded navigation is not', async () => {
+  it('are kept apart; the first account takes over the navigation the device had folded', async () => {
     localStorage.clear();
+    localStorage.setItem('ft.desktop.nav.closed', 'true');
     vi.resetModules();
     const store = await import('@/lib/deskStore');
     const { trailed } = await import('@/components/desktop/trail');
@@ -251,26 +252,26 @@ describe('choices of two accounts in one browser', () => {
     const read = () => {
       const { result, unmount } = renderHook(() => ({
         hidden: useStored('hidden', 'none'),
-        folded: useStored('folded', false, 'device'),
+        folded: useStored('nav.closed', false),
       }));
       return { ...result.current, unmount };
     };
     store.setDeskAccount('a');
     const a = read();
+    expect(a.folded[0]).toBe(true);
     act(() => {
       a.hidden[1]('weight');
-      a.folded[1](true);
       period.set('of a');
     });
     a.unmount();
     store.setDeskAccount('b');
     const b = read();
-    expect([period.get(), b.hidden[0], b.folded[0]]).toEqual(['start', 'none', true]);
+    expect([period.get(), b.hidden[0], b.folded[0]]).toEqual(['start', 'none', false]);
     b.unmount();
     store.setDeskAccount('a');
     expect([period.get(), read().hidden[0]]).toEqual(['of a', 'weight']);
     store.forgetDeskAccount('a');
     expect(period.get()).toBe('start');
-    expect(Object.keys(localStorage)).toEqual(['ft.desktop.folded']);
+    expect(Object.keys(localStorage)).toEqual([]);
   });
 });

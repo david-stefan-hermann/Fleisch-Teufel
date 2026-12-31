@@ -79,7 +79,7 @@ function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; c
   const { api, openLogMenu, log, layers, panel, dayPage } = useShellLayers();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const wide = useMediaQuery(WIDE);
-  const [folded, setFolded] = useStored('nav.closed', false, 'device');
+  const [folded, setFolded] = useStored('nav.closed', false);
   const narrow = folded || !wide;
   useKeepScroll(path);
   useKeys(desktop, path, api, openLogMenu, dayPage);

@@ -11,12 +11,15 @@ import { ensurePinnedFoods } from '@/db/pins';
 import { getFood } from '@/foods/foodService';
 import { SyncEngine } from '@/sync/syncEngine';
 import { startQueueProcessing } from '@/features/ai/queue';
+import { watchFigure } from './figure';
 import { startAssistantQueue } from '@/features/assistant/queue';
 import { disableReminder } from '@/lib/reminder';
 import { watchDayStart } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { onMediaQuota } from '@/db/progressMedia';
 import { notify } from '@/lib/notify';
+import { resetAppearance } from '@/lib/appearance';
+import { claimLook, forgetLook, startLook } from '@/lib/lookSync';
 import { forgetDeskAccount, setDeskAccount } from '@/lib/deskStore';
 import { clearScrollPlaces } from '@/lib/scrollPlaces';
 
@@ -103,6 +106,7 @@ const leaveToasts = () => void notify.dismiss();
 
 function open(user: PublicUser, onUnauthorized: () => void): Session {
   setDeskAccount(user.id);
+  claimLook(user.id, resetAppearance);
   const db = new UserDb(userDbName(user.id));
   const sync = new SyncEngine(db, {
     onUnauthorized,
@@ -180,6 +184,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const stopQueue = startQueueProcessing(session.db);
     const stopAssistant = startAssistantQueue(session.db);
     const stopDay = watchDayStart(session.db);
+    const stopLook = startLook(session.db, session.user.id);
+    const stopFigure = watchFigure(session.db);
     // Background check of the server session.
     endpoints.me().then(
       (r) => {
@@ -197,6 +203,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stopQueue();
       stopAssistant();
       stopDay();
+      stopLook();
+      stopFigure();
     };
   }, [session]);
 
@@ -231,6 +239,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (session) {
         session.sync.stop();
         if (opts.wipeLocal) {
+          forgetLook(session.user.id);
           await session.db.delete();
           forgetDeskAccount(session.user.id);
         } else session.db.close();

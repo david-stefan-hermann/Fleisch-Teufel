@@ -176,7 +176,7 @@ import {
   TEUFEL_ICON_NAMES,
   type TeufelIconName,
 } from '@/lib/teufelIcons';
-import { setThemePref, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
+import { showTheme, useAppearance, type ThemePref, type WeekMarksPref } from '@/lib/appearance';
 import { usePictures } from './pictures';
 import { notify, notifyCopied } from '@/lib/notify';
 
@@ -895,7 +895,7 @@ export function DesignPage() {
         label="Design der App"
         options={THEMES}
         value={theme}
-        onChange={setThemePref}
+        onChange={showTheme}
         className="mb-4"
       />
 
