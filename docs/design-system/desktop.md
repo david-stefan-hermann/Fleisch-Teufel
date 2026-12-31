@@ -100,6 +100,37 @@ line instead of columns (`HAIR_DAYS`).
 `DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`
 (`earlier.tsx`) puts the rows before it below, grey; sums count the period alone. Never a `<table>` on a page.
 
+### A table with a layout of its own
+
+`PickTable` (`PickTable.tsx`): only where `DataTable` cannot do it (heads between the rows, rows that unfold, places to
+drop on). It fills its card, scrolls in itself and keeps its place under `place`. In `tbody` and `tfoot`:
+
+- `PickRow`: a row that is chosen, marked (`usePick`), dragged and walked through with the keyboard. It holds one
+  `SwipeRow` with `contentClassName={cn(pickRowContent, …)}`, a grid with the widths of `columns` and 2.75 rem for the
+  actions.
+- `WideRow`: something with a layout of its own over all columns.
+- `FoldButton`: unfolds a `PickRow`; right and left on the row do the same.
+- `AddRow`: the button that begins the next block; while rows are dragged it is the place for a new one. Last `tbody`.
+- `SumRow`: sums at the foot, the first `strong`.
+
+### An amount changed in a row
+
+`AmountField` (`AmountField.tsx`): text until pointer or focus is on it, a `NumberField` below. Enter or leaving takes
+it over; Esc, empty or nought bring the old amount back. In a form an amount stays `AmountEditor` or `NumberField`.
+
+### Something dragged
+
+`DragLayer` (`DragLayer.tsx`), the card at the pointer with name, detail, count and target: once, in the frame, never
+on a page. `drag.ts` fills it: `dragStart`, `dragOver`, `dragCopy`, `dragEnd` for `dnd-kit`, `dragRows` for rows of a
+list or table (several go together, a `<tr>` cannot be lifted). Marks: `data-drag-source` on what goes, `data-drop` on
+the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
+
+### A calendar that rolls in a tile
+
+`CalendarRoll` (`CalendarRoll.tsx`): months (`MonthGrid`) or years (`YearGrid`) below each other, the head names the
+one at the top. It takes the free height of a flex column. A week is `ROLL_ROW` high; `height` says how high a part not
+drawn is. Arrow keys that leave a part go on through `useRollFocus()`.
+
 ### Chosen and marked
 
 Two states, never a third, drawn by `desktop.css` through `pickState` (`pick.ts`): chosen (one, after a plain click:

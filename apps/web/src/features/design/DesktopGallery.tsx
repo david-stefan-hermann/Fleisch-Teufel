@@ -1,6 +1,8 @@
-import { addDays, dateRange } from '@ft/shared';
-import { useRef, useState, type ReactNode } from 'react';
+import { addDays, dateRange, type ISODate } from '@ft/shared';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { AmountField } from '@/components/desktop/AmountField';
 import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap';
+import { CalendarRoll, ROLL_ROW, useRollFocus } from '@/components/desktop/CalendarRoll';
 import { ChartTooltip } from '@/components/desktop/ChartTooltip';
 import { ColumnChart } from '@/components/desktop/ColumnChart';
 import { DashBody, DashCard, DashGrid } from '@/components/desktop/DashGrid';
@@ -9,6 +11,7 @@ import { DateMenu } from '@/components/desktop/DateMenu';
 import { DayNav, WeekNav } from '@/components/desktop/DayNav';
 import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage';
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
+import { dragRows, rowBelow } from '@/components/desktop/drag';
 import { FieldCheck } from '@/components/desktop/FieldCheck';
 import { GoalTile } from '@/components/desktop/GoalTile';
 import { GrainSwitch } from '@/components/desktop/GrainSwitch';
@@ -21,7 +24,17 @@ import { PhoneScreen } from '@/components/desktop/PhoneScreen';
 import { PeriodControls } from '@/components/desktop/PeriodControls';
 import { PeriodProvider } from '@/components/desktop/period';
 import { PhotoStage } from '@/components/desktop/PhotoStage';
+import { usePick } from '@/components/desktop/pick';
 import { PickList } from '@/components/desktop/PickList';
+import {
+  AddRow,
+  FoldButton,
+  PickRow,
+  pickRowContent,
+  PickTable,
+  SumRow,
+  WideRow,
+} from '@/components/desktop/PickTable';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/desktop/Popover';
 import { RankBars } from '@/components/desktop/RankBars';
 import { RowBox } from '@/components/desktop/RowBox';
@@ -32,10 +45,14 @@ import { StatTile } from '@/components/desktop/StatTile';
 import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { TimeChart } from '@/components/desktop/TimeChart';
 import { IconCopy, IconDiary, IconSynced, IconWeight } from '@/components/icons';
+import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
+import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
-import { fmt0, fmtDayDot } from '@/lib/format';
-import { notify } from '@/lib/notify';
+import { firstOfMonth, monthOf, monthRows, monthsOfYear, type Month } from '@/lib/calendar';
+import { fmt0, fmtDayDot, fmtMonth } from '@/lib/format';
+import { notify, notifyCopied } from '@/lib/notify';
+import { cn } from '@/lib/utils';
 
 /**
  * The desktop building blocks of the gallery, with invented figures. Its own chunk: `DesignPage` loads it on a computer
@@ -84,6 +101,233 @@ function Block({ name, use, children }: { name: string; use: string; children: R
         <span className="min-w-0 text-xs text-muted-foreground">{use}</span>
       </div>
       {children}
+    </div>
+  );
+}
+
+function RollMonth({
+  month,
+  day,
+  today: now,
+  onPick,
+}: {
+  month: Month;
+  day: ISODate;
+  today: ISODate;
+  onPick: (date: ISODate) => void;
+}) {
+  const focus = useRollFocus();
+  return (
+    <div className="px-1">
+      <MonthGrid
+        month={month}
+        today={now}
+        selected={monthOf(day) === month ? day : null}
+        variant="ringArc"
+        marks={undefined}
+        onPick={onPick}
+        onLeave={(d) => focus(monthOf(d), `[data-date="${d}"]`)}
+      />
+    </div>
+  );
+}
+
+/** Its own state: a month rolled or a day picked draws nothing else of the gallery anew. */
+function RollExample() {
+  const now = today();
+  const [day, setDay] = useState(now);
+  return (
+    <div className="flex h-96 w-80 max-w-full flex-col">
+      <CalendarRoll
+        ids={monthsOfYear(Number(now.slice(0, 4)))}
+        start={monthOf(now)}
+        follow={{ id: monthOf(day), selector: `[data-date="${day}"]` }}
+        label={(m) => fmtMonth(firstOfMonth(m))}
+        head={<MonthWeekdays className="px-1 text-muted-foreground" />}
+        height={(m) => monthRows(m).length * ROLL_ROW}
+      >
+        {(m) => <RollMonth month={m} day={day} today={now} onPick={setDay} />}
+      </CalendarRoll>
+    </div>
+  );
+}
+
+interface SampleRow {
+  id: string;
+  meal: string;
+  name: string;
+  grams: number;
+  /** Per 100 g. */
+  kcal: number;
+  protein: number;
+  /** The names of its ingredients, when it unfolds. */
+  parts?: string[];
+}
+const SAMPLE_MEALS = ['Frühstück', 'Mittagessen'];
+const SAMPLE_ROWS: SampleRow[] = [
+  { id: 'oats', meal: 'Frühstück', name: 'Haferflocken', grams: 60, kcal: 370, protein: 13 },
+  { id: 'banana', meal: 'Frühstück', name: 'Banane', grams: 120, kcal: 93, protein: 1 },
+  {
+    id: 'bowl',
+    meal: 'Mittagessen',
+    name: 'Bowl',
+    grams: 450,
+    kcal: 140,
+    protein: 8,
+    parts: ['Reis', 'Hähnchen'],
+  },
+];
+/** The columns of the sample table, the same widths as its `colgroup`. */
+const SAMPLE_GRID = 'grid grid-cols-[minmax(0,1fr)_5rem_3.25rem_3.25rem_2.75rem]';
+const per = (row: SampleRow, value: number) => (row.grams * value) / 100;
+
+/** A table as the diary's, on sample rows that live in this component only: nothing is written. */
+function TableExample() {
+  const [rows, setRows] = useState(SAMPLE_ROWS);
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const pick = usePick({ selected: marked, onChange: setMarked, chosen });
+  const sum = (value: (row: SampleRow) => number) => fmt0(rows.reduce((s, r) => s + per(r, value(r)), 0));
+  const drag = (e: PointerEvent<HTMLTableRowElement>, row: SampleRow) => {
+    pick.press(e, row.id);
+    const source = e.currentTarget;
+    const scroller = source.closest('table')?.parentElement;
+    if (!scroller) return;
+    dragRows<{ meal: string; before: string | null }>(e.nativeEvent, {
+      item: { name: row.name, detail: `${fmt0(row.grams)} g` },
+      scroller,
+      sources: [source],
+      free: marked.size > 0,
+      aim: (under, y) => {
+        const zone = under?.closest<HTMLElement>('[data-meal]');
+        const meal = zone?.dataset.meal;
+        if (!zone || !meal) return null;
+        const own = [...zone.querySelectorAll<HTMLElement>('[data-pick]:not([data-part])')];
+        const below = rowBelow(
+          own.map((el) => {
+            const { top, height } = el.getBoundingClientRect();
+            return { el, top, height };
+          }),
+          y,
+        );
+        const last = [...zone.querySelectorAll<HTMLElement>('tr')].at(-1);
+        return {
+          target: { meal, before: below?.el.dataset.pick ?? null },
+          name: meal,
+          zone,
+          insert: below ? { row: below.el, at: 'before' } : last && { row: last, at: 'end' },
+        };
+      },
+      onDrop: ({ meal, before }) =>
+        setRows((was) => {
+          if (before === row.id) return was;
+          const rest = was.filter((r) => r.id !== row.id);
+          const at = rest.findIndex((r) => r.id === before);
+          return rest.toSpliced(at < 0 ? rest.length : at, 0, { ...row, meal });
+        }),
+    });
+  };
+
+  return (
+    <div className="flex h-96 flex-col">
+      <PickTable
+        label="Beispieltabelle"
+        place="design"
+        columns={[
+          { label: 'Eintrag' },
+          { label: 'Menge', width: 'w-20' },
+          { label: 'kcal', width: 'w-13' },
+          { label: 'Protein', width: 'w-13' },
+        ]}
+      >
+        {SAMPLE_MEALS.map((meal) => (
+          <tbody key={meal} data-meal={meal}>
+            <WideRow columns={5}>
+              <p className="px-4 pt-2 pb-1 font-semibold">{meal}</p>
+            </WideRow>
+            {rows
+              .filter((r) => r.meal === meal)
+              .flatMap((r) => [
+                <PickRow
+                  key={r.id}
+                  pick={r.id}
+                  parts={[r.id]}
+                  label={r.name}
+                  chosen={chosen === r.id && marked.size === 0}
+                  marked={marked.has(r.id)}
+                  expanded={r.parts ? open : undefined}
+                  tabbable={r.id === rows[0]?.id}
+                  columns={5}
+                  onPointerDown={(e) => drag(e, r)}
+                  onClick={(e) => {
+                    if (!pick.click(e, r.id)) setChosen(r.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === ' ') pick.toggle(r.id);
+                    else if (e.key === 'ArrowRight' && r.parts) setOpen(true);
+                    else if (e.key === 'ArrowLeft' && r.parts) setOpen(false);
+                    else return;
+                    e.preventDefault();
+                  }}
+                >
+                  <SwipeRow
+                    onCopy={() => notifyCopied(r.name)}
+                    copyLabel={`„${r.name}“ kopieren`}
+                    onDelete={() => {
+                      setRows((was) => was.filter((x) => x.id !== r.id));
+                      notify.undo(`„${r.name}“ gelöscht`, () => setRows(rows));
+                    }}
+                    deleteLabel={`„${r.name}“ löschen`}
+                    disabled={marked.size > 0}
+                    contentClassName={cn(pickRowContent, SAMPLE_GRID)}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 pr-2 pl-4">
+                      {r.parts && (
+                        <FoldButton
+                          label={`Zutaten von ${r.name}`}
+                          open={open}
+                          onFold={() => setOpen(!open)}
+                        />
+                      )}
+                      <span className="truncate">{r.name}</span>
+                    </span>
+                    <span className="pr-1 text-right">
+                      <AmountField
+                        label={`Menge, ${r.name}`}
+                        value={r.grams}
+                        unit="g"
+                        onCommit={(grams) => {
+                          setRows((was) => was.map((x) => (x.id === r.id ? { ...x, grams } : x)));
+                          return Promise.resolve(true);
+                        }}
+                      />
+                    </span>
+                    <span className="px-1.5 text-right">{fmt0(per(r, r.kcal))}</span>
+                    <span className="px-1.5 text-right">{fmt0(per(r, r.protein))}</span>
+                  </SwipeRow>
+                </PickRow>,
+                ...(open
+                  ? (r.parts ?? []).map((part) => (
+                      <WideRow key={`${r.id} ${part}`} columns={5}>
+                        <p className="py-2 pl-12 text-muted-foreground">{part}</p>
+                      </WideRow>
+                    ))
+                  : []),
+              ])}
+          </tbody>
+        ))}
+        <AddRow
+          columns={5}
+          label="Mahlzeit hinzufügen"
+          drop={{ label: 'Neue Mahlzeit', name: 'Abendessen' }}
+          onAdd={() => notify.success('Mahlzeit hinzufügen')}
+        />
+        <tfoot>
+          <SumRow label="Summe" strong values={[sum((r) => r.kcal), sum((r) => r.protein)]} />
+          <SumRow label="Budget" values={['2.300', '160']} />
+        </tfoot>
+      </PickTable>
     </div>
   );
 }
@@ -356,6 +600,18 @@ export function DesktopGallery() {
                     <span className="m-auto text-sm text-muted-foreground">Foto</span>
                   </PhotoStage>
                 </div>
+              </Block>
+            </DashCard>
+
+            <DashCard span={12} title="Kalender und Zeilen zum Ziehen">
+              <Block name="CalendarRoll" use="Alle Monate oder Jahre untereinander in einer Kachel">
+                <RollExample />
+              </Block>
+              <Block
+                name="PickTable, PickRow, WideRow, AddRow, SumRow, FoldButton, AmountField, DragLayer"
+                use="Tabelle mit eigenem Aufbau: wählen, markieren, wischen, ziehen, Menge am Ort"
+              >
+                <TableExample />
               </Block>
             </DashCard>
 

@@ -250,7 +250,8 @@ the area file named above each group.
 - A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
 - Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
-- A table with columns: `DataTable`
+- A table: `DataTable`; an own layout: `PickTable`, `PickRow`, `WideRow`, `AddRow`, `SumRow`, `FoldButton`
+- An amount in a row, a dragged card, a rolling calendar: `AmountField`, `DragLayer`, `CalendarRoll`
 - A selection's menu in a card head: `SelectionMenu`
 - Details of an entry: `DetailPanel`, `DetailBlock`
 - A new name or a rename in place: `NewName`, `InlineName`, `FieldCheck`

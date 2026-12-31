@@ -113,6 +113,10 @@ Where entries go is settled before the write transaction:
 Every log into a meal says „„<Name>“ eingetragen“ with "Rückgängig" (`notifyLogged`, `lib/notifyLogged.ts`); the
 meal appears only while it has entries, so an undone new meal is gone from the day.
 
+- **The actions of a meal and their toasts** (copy, paste, delete entries, save as meal, rename) stand once, in
+  `features/diary/mealActions.ts` (no React): the phone's card, menu and group page and the desktop's table
+  (`features/desktop/diary/actions.ts`) call them. A new action of a meal goes there.
+
 ## Meal names (Mehr → "Mahlzeiten-Namen")
 
 `/settings/meals` (`MealNamesPage`) is built like Mehr → Posen: `EditableNamesPage`, one card, one list, `fixed`.
@@ -181,6 +185,14 @@ meal appears only while it has entries, so an undone new meal is gone from the d
   `restoreEntryMeals` (the empty record stays).
 - The meal's page (`/diary-meal`, card "Einträge") sorts its rows the same way in a `SortableDndContext` of its own
   (no other meal to drop on; the row itself lifts, as in the training card).
+- **On a computer** the rows of the day's table (`features/desktop/diary/`) drag with the mouse (`dragRows`,
+  [`../design-system/desktop.md`](../design-system/desktop.md)), several marked ones together, a marked ingredient as
+  its whole group. The drop goes to a place: before a row of a meal or at its end, its own meal or another one, or
+  into a new meal on "Mahlzeit hinzufügen". It writes through `moveRowWithUndo` with `before`, which calls
+  `placeEntriesInMeal` (`db/diaryMeals.ts`), one transaction: the entries of other meals move there
+  (`moveEntriesToDiaryMeal`), then the rows of the meal take the new order (`reorderMealEntries`). "Rückgängig" is
+  `restorePlacedEntries`: the old times first, then the old meals. Toast „„…“ zu <Mahlzeit> verschoben" ("N Einträge"
+  for several), inside one meal "Reihenfolge geändert"; a drop that changes nothing writes and says nothing.
 - Meals themselves are not dragged. The training card sorts its rows with its own `SortableDndContext`
   ([`trainings.md`](trainings.md)).
 
