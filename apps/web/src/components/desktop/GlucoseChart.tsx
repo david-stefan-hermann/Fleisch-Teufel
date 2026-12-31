@@ -239,7 +239,7 @@ export function GlucoseChart({
               <path
                 d={barPath(cx - 9, laneBase - h, 18, h, 4)}
                 fill="var(--carbs)"
-                className="group-focus-visible:stroke-[var(--focus-ring)] group-focus-visible:[stroke-width:3]"
+                className="group-focus-visible:stroke-focus-ring group-focus-visible:stroke-3"
               />
               <text
                 x={cx}

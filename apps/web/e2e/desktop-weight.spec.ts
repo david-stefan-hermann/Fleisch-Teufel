@@ -14,7 +14,7 @@ async function open(page: Page) {
 
 test('two chosen weigh-ins are deleted and come back', async ({ page }) => {
   await open(page);
-  const before = await rows(page).allInnerTexts();
+  const before = await rows(page).allTextContents();
   await rows(page)
     .nth(1)
     .click({ modifiers: ['Control'] });
@@ -28,12 +28,7 @@ test('two chosen weigh-ins are deleted and come back', async ({ page }) => {
   const gone = toast(page, '2 Messungen gelöscht');
   await gone.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows(page)).toHaveCount(6);
-  await expect(rows(page)).toHaveText(
-    before.map((t) => t.replace(/\s+/g, ' ').trim()),
-    {
-      useInnerText: true,
-    },
-  );
+  await expect(rows(page)).toHaveText(before);
 });
 
 test('a changed weigh-in comes back', async ({ page }) => {

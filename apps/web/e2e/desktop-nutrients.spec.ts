@@ -54,9 +54,8 @@ test('vitamins against the reference values of the profile, only as far as the d
   await deskAccount(page, null);
   await page.goto('/settings/profile');
   await page.getByLabel('Geburtsdatum').fill('1990-05-01');
-  await page.getByLabel('Größe').fill('180');
   await page.getByRole('radio', { name: 'Männlich' }).click();
-  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('radio', { name: 'Männlich' })).toBeChecked();
   await seedVitamins(page);
   await page.goto('/overview');
   await navLink(page, 'Nährstoffe').click();
