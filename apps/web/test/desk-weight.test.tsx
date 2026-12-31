@@ -5,10 +5,11 @@ import { PeriodProvider } from '@/components/desktop/period';
 import { UserDb } from '@/db/dexie';
 import { deleteWeights, restoreWeights, writeWeight } from '@/db/weights';
 import { buildDeskData, daysOf, type DeskData } from '@/features/desktop/data/deskData';
-import { DeskDataProvider } from '@/features/desktop/data/DeskDataProvider';
+import { DeskDataProvider, DeskGate } from '@/features/desktop/data/DeskDataProvider';
 import { WeightDialog } from '@/features/desktop/shared/WeightDialog';
 import { curveOf, forecastOf } from '@/features/desktop/weight/useForecast';
 import { weekOf } from '@/features/desktop/weight/weeks';
+import { WeighInsTile } from '@/features/desktop/weight/WeighInsTile';
 import { WeightPage } from '@/features/desktop/weight/WeightPage';
 import { account } from './desk-records';
 
@@ -79,6 +80,20 @@ describe('the dialog from everywhere', () => {
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect((await stored(TODAY))!.kg).toBe(79.4);
     expect(toasts.success).toHaveBeenCalledWith('79,4 kg eingetragen');
+  });
+
+  it('shows the stored value when the same day is opened again after a change', async () => {
+    await writeWeight(sessionDb, TODAY, 80);
+    const close = vi.fn();
+    const { rerender } = render(<WeightDialog entry={{ date: TODAY, kg: 80 }} onClose={close} />);
+    const field = () => screen.findByLabelText<HTMLInputElement>('Genauer Wert');
+    fireEvent.change(await field(), { target: { value: '81' } });
+    fireEvent.click(button('Änderungen übernehmen'));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    rerender(<WeightDialog entry={null} onClose={close} />);
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    rerender(<WeightDialog entry={{ date: TODAY, kg: 81 }} onClose={close} />);
+    expect((await field()).value).toBe('81,00');
   });
 
   it('changes and deletes a stored one with the way back', async () => {
@@ -157,5 +172,28 @@ describe('the page', () => {
     page();
     await waitFor(() => expect(screen.getByText(/^Prognose vom /)).toBeTruthy(), { timeout: 5000 });
     await act(async () => {});
+  });
+
+  it('deletes only the chosen weigh-ins that the table still shows', async () => {
+    const day = (back: number) => addDays(TODAY, -back);
+    for (let back = 0; back < 30; back++) await writeWeight(sessionDb, day(back), 80);
+    const tile = (from: string, to: string) => (
+      <DeskDataProvider>
+        <DeskGate>
+          <WeighInsTile from={from} to={to} onOpen={() => {}} />
+        </DeskGate>
+      </DeskDataProvider>
+    );
+    const { rerender, container } = render(tile(day(29), TODAY));
+    await screen.findByText('30 im Zeitraum');
+    const click = (at: number) =>
+      fireEvent.click(container.querySelectorAll('tbody tr')[at]!.querySelector('td')!, { ctrlKey: true });
+    for (const at of [0, 20, 21]) click(at);
+    expect(screen.getByText('3 ausgewählt')).toBeTruthy();
+    // Rows 20 and 21 stay, today is out of the period.
+    rerender(tile(day(29), day(10)));
+    expect(screen.getByText('2 ausgewählt')).toBeTruthy();
+    rerender(tile(day(6), TODAY));
+    expect(screen.getByText('1 ausgewählt')).toBeTruthy();
   });
 });

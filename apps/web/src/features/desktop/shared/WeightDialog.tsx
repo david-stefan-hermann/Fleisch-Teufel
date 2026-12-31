@@ -1,3 +1,4 @@
+import type { ISODate, WeightEntry } from '@ft/shared';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
 import { removeWeightWithUndo } from '@/features/progress/removeWeight';
@@ -18,12 +19,16 @@ export function WeightDialog({
   const today = useToday();
   const weights = useWeights();
   const date = entry && entry !== 'new' ? entry.date : null;
-  // As on the phone, the record is the one of the moment the dialog opened, also while it closes.
-  const found = date ? weights?.find((w) => w.date === date) : undefined;
-  const [held, setHeld] = useState(found ?? null);
-  const record =
-    entry === null ? held : entry === 'new' ? null : held?.date === date ? held : (found ?? null);
-  if (record !== held) setHeld(record);
+  // As on the phone, the record is the one of the moment the dialog opened; `date` is null while it closes, which keeps
+  // the record on the screen, and the next opening reads it anew.
+  const [held, setHeld] = useState<{ date: ISODate | null; record: WeightEntry | null }>({
+    date: null,
+    record: null,
+  });
+  let record = held.record;
+  if (entry === 'new') record = null;
+  else if (date && (held.date !== date || !record)) record = weights?.find((w) => w.date === date) ?? null;
+  if (held.date !== date || held.record !== record) setHeld({ date, record });
   return (
     <ProgressWeightDialog
       // A weigh-in opens once its record is read, never as a new one.

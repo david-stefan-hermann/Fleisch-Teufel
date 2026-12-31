@@ -10,7 +10,7 @@ import { useDesktop } from '@/hooks/useDesktop';
 import { today } from '@/lib/day';
 import { CommandPalette } from './CommandPalette';
 import { LogMenu, openLogMenu } from './LogMenu';
-import { logSearch, logTarget } from './phone';
+import { logSearch, logTarget, type Phone } from './phone';
 import { PhoneWindow } from './PhoneWindow';
 import type { PhoneTarget, ShellApi } from './shellContext';
 import { ShortcutsDialog } from './ShortcutsDialog';
@@ -27,6 +27,35 @@ export interface ShellLayers {
 }
 
 /**
+ * The one window with a page of the phone's app. Opening another one closes the open one first, which asks about unsaved
+ * changes; when the person keeps editing, it stays and the new one does not open.
+ */
+function usePhoneWindow() {
+  const [shown, setShown] = useState<{ nr: number; target: PhoneTarget | null }>({ nr: 0, target: null });
+  const [handle] = useState(() => {
+    let phone: Phone | null = null;
+    /** What takes the place of the open window once it has closed. */
+    let next: PhoneTarget | null = null;
+    const show = (target: PhoneTarget | null) => setShown(({ nr }) => ({ nr: nr + 1, target }));
+    return {
+      open: async (target: PhoneTarget) => {
+        if (!phone) return show(target);
+        // The question about the open one is on the screen already.
+        if (next) return;
+        next = target;
+        await phone.close();
+        next = null;
+      },
+      onClose: () => show(next),
+      onStand: (p: Phone | null) => {
+        phone = p;
+      },
+    };
+  });
+  return { ...shown, ...handle };
+}
+
+/**
  * What opens over a page of the desktop variant; `Shell` calls it once. Logging takes the day the page shows (`date` in its
  * address: the diary), else today, and the phone's rule for the meal. In a narrow window, which has the phone's layout, a
  * page of the phone opens as a page.
@@ -38,7 +67,7 @@ export function useShellLayers(): ShellLayers {
   const addSheet = useAddSheet();
   const desktop = useDesktop();
   const [palette, setPalette] = useState(false);
-  const [target, setTarget] = useState<PhoneTarget | null>(null);
+  const { open: openWindow, ...phoneWindow } = usePhoneWindow();
   const [weighing, setWeighing] = useState(false);
   const [keys, setKeys] = useState(false);
   useEffect(() => {
@@ -49,7 +78,7 @@ export function useShellLayers(): ShellLayers {
 
   const { api, logFood } = useMemo(() => {
     const day = () => (router.state.location.search as { date?: ISODate }).date ?? today();
-    const openPhone = (t: PhoneTarget) => (desktop ? setTarget(t) : void navigate(t as never));
+    const openPhone = (t: PhoneTarget) => void (desktop ? openWindow(t) : navigate(t as never));
     const api: ShellApi = {
       openPalette: () => setPalette(true),
       openLog: (query) => void logTarget(db, day(), query).then(openPhone),
@@ -64,7 +93,7 @@ export function useShellLayers(): ShellLayers {
         openPhone({ to: '/food/$foodId', params: { foodId }, search }),
       );
     return { api, logFood };
-  }, [db, desktop, navigate, router]);
+  }, [db, desktop, navigate, openWindow, router]);
 
   return {
     api,
@@ -74,7 +103,7 @@ export function useShellLayers(): ShellLayers {
     layers: (
       <>
         <CommandPalette open={palette} onOpenChange={setPalette} shell={api} logFood={logFood} />
-        <PhoneWindow target={target} onClose={() => setTarget(null)} />
+        <PhoneWindow {...phoneWindow} />
         <WeightDialog entry={weighing ? 'new' : null} onClose={() => setWeighing(false)} />
         <ShortcutsDialog open={keys} onClose={() => setKeys(false)} />
       </>

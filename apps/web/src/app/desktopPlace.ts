@@ -1,5 +1,5 @@
-import { useRouterState } from '@tanstack/react-router';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useRouter, useRouterState } from '@tanstack/react-router';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 /**
  * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
@@ -79,7 +79,39 @@ function setPlace(next: Place) {
 /** The route guard sent a narrow window from this page to its phone page. */
 export const leaveDesk = (left: DeskPath) => setPlace({ started: true, left });
 
-/** The page this one gives way to (`placeFor`), live. `computer`: false on phones, where nothing of this applies. */
+const DIALOG = '[role="dialog"], [role="alertdialog"]';
+const PHONE = '[data-phone-scroll]';
+/** How often a page that is held is looked at again. */
+const LOOK_MS = 200;
+
+/**
+ * Whether the page has something a redirect would take away: an open dialog, or a blocker that wants to be asked. A phone
+ * page in its window stands beside the page (`features/desktop/frame/PhoneWindow.tsx`) and stays, with its own blocker.
+ */
+export function isPageBusy(blockers: number): boolean {
+  const dialogs = [...document.querySelectorAll(DIALOG)];
+  const others = dialogs.filter((el) => !el.querySelector(PHONE));
+  return others.length > 0 || blockers > dialogs.length - others.length;
+}
+
+/** While the page is busy the redirect waits. Looks only while there is one. */
+function useBusy(redirects: boolean): boolean {
+  const { history } = useRouter();
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!redirects) return () => {};
+      const timer = setInterval(onChange, LOOK_MS);
+      return () => clearInterval(timer);
+    },
+    [redirects],
+  );
+  return useSyncExternalStore(subscribe, () => redirects && isPageBusy(history._getBlockers().length));
+}
+
+/**
+ * The page this one gives way to (`placeFor`), live; null as long as something is open on it (`isPageBusy`). `computer`:
+ * false on phones, where nothing of this applies.
+ */
 export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: boolean) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const meant = useRouterState({
@@ -89,5 +121,6 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
   useEffect(() => {
     if (computer) setPlace(placeAfter({ desktop, signedIn, path, meant }, current));
   }, [computer, desktop, signedIn, path, meant, current]);
-  return computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
+  const to = computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
+  return useBusy(to !== null) ? null : to;
 }

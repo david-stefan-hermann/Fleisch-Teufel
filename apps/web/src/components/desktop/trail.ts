@@ -13,6 +13,7 @@
  */
 import type { AnyRouter, RouterHistory } from '@tanstack/react-router';
 import { useSyncExternalStore } from 'react';
+import { deskKey, onDeskAccount } from '@/lib/deskStore';
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -36,6 +37,8 @@ interface Def {
   /** The part that goes into the history. */
   keep: (v: never) => unknown;
   same: (a: never, b: never) => boolean;
+  /** The stored value of the account. */
+  load: () => unknown;
 }
 /** An arrival after which scroll positions are set anew: by back and forward (`pop`) or at a named place (`top`). */
 export interface Arrival {
@@ -45,7 +48,7 @@ export interface Arrival {
 }
 
 const DESKTOP_PATHS: ReadonlySet<string> = new Set(['/overview', '/analysis', '/weight']);
-const MARKS = 'ft.desktop.trail';
+const MARKS = 'trail';
 /** Older entries are forgotten: their pages keep the current choice. */
 const MARKS_KEPT = 100;
 
@@ -69,10 +72,9 @@ function show() {
 
 // ---------------------------------------------------------------- values
 
-const storageKey = (name: string) => `ft.desktop.${name}`;
 function read<T>(name: string, initial: T): T {
   try {
-    const raw = localStorage.getItem(storageKey(name));
+    const raw = localStorage.getItem(deskKey(name));
     return raw === null ? initial : (JSON.parse(raw) as T);
   } catch {
     return initial;
@@ -82,7 +84,7 @@ function write(name: string, value: unknown) {
   if (values[name] === value) return;
   values = { ...values, [name]: value };
   try {
-    localStorage.setItem(storageKey(name), JSON.stringify(value));
+    localStorage.setItem(deskKey(name), JSON.stringify(value));
   } catch {
     // Storage blocked: the value lasts until the reload.
   }
@@ -105,9 +107,12 @@ export function trailed<T>(
     fits?: (v: T) => boolean;
   } = {},
 ) {
-  defs.push({ name, path, keep, same });
-  const old = read(name, initial);
-  values = { ...values, [name]: fits(old) ? old : initial };
+  const load = () => {
+    const old = read(name, initial);
+    return fits(old) ? old : initial;
+  };
+  defs.push({ name, path, keep, same, load });
+  values = { ...values, [name]: load() };
   shown = { values, arrival };
   return {
     use: () => useSyncExternalStore(subscribe, () => shown.values[name] as T),
@@ -121,6 +126,12 @@ export function trailed<T>(
     },
   };
 }
+
+onDeskAccount(() => {
+  values = Object.fromEntries(defs.map((d) => [d.name, d.load()]));
+  arrival = {};
+  show();
+});
 
 const at = (path: string) => defs.filter((d) => !d.path || d.path === path);
 const valuesAt = (path: string): Values =>
@@ -154,7 +165,7 @@ const leave = () => {
 
 function readMarks() {
   try {
-    marks = new Map(JSON.parse(sessionStorage.getItem(MARKS) ?? '[]') as [string, Mark][]);
+    marks = new Map(JSON.parse(sessionStorage.getItem(deskKey(MARKS)) ?? '[]') as [string, Mark][]);
   } catch {
     marks = new Map();
   }
@@ -165,7 +176,7 @@ function stand(key: string, path: string, mark: Mark) {
   marks.set(key, mark);
   for (const old of [...marks.keys()].slice(0, -MARKS_KEPT)) marks.delete(old);
   try {
-    sessionStorage.setItem(MARKS, JSON.stringify([...marks]));
+    sessionStorage.setItem(deskKey(MARKS), JSON.stringify([...marks]));
   } catch {
     // Storage full or blocked: after a reload back keeps the current choice.
   }

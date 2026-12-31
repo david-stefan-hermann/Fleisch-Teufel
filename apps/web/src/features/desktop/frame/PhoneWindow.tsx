@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { setDiaryFocus } from '@/features/diary/diaryScroll';
 import { clearLogStart } from '@/lib/logFlow';
-import { createPhone } from './phone';
+import { createPhone, type Phone } from './phone';
 import { PhoneView } from './PhoneView';
 import type { PhoneTarget } from './shellContext';
 import { holdWindowEntry } from './windowEntry';
@@ -11,7 +11,16 @@ import { holdWindowEntry } from './windowEntry';
 /** The X of a layer of the page over the whole screen (`FullscreenOverlay`): Esc is meant for it. */
 const COVER = 'body > [role="dialog"][aria-modal="true"] > header button';
 
-function Pane({ target, onClose }: { target: PhoneTarget; onClose: () => void }) {
+interface Props {
+  target: PhoneTarget | null;
+  /** Counts the windows opened: another one is a new window, also with the same target. */
+  nr?: number;
+  onClose: () => void;
+  /** The window that stands, null once it is gone. A module function or from a hook: it must stay the same. */
+  onStand?: (phone: Phone | null) => void;
+}
+
+function Pane({ target, onClose, onStand }: Props & { target: PhoneTarget }) {
   const app = useRouter();
   // A window shows the page it opened with; another target is another window (`key`).
   const [phone] = useState(() => createPhone(target));
@@ -24,13 +33,15 @@ function Pane({ target, onClose }: { target: PhoneTarget; onClose: () => void })
     clearLogStart();
     const release = holdWindowEntry(app, phone);
     const end = phone.subscribe(() => phone.closed() && closed.current());
+    onStand?.(phone);
     return () => {
+      onStand?.(null);
       end();
       release();
       clearLogStart();
       setDiaryFocus(null);
     };
-  }, [app, phone]);
+  }, [app, phone, onStand]);
   return (
     <DialogContent
       aria-describedby={undefined}
@@ -61,10 +72,10 @@ function Pane({ target, onClose }: { target: PhoneTarget; onClose: () => void })
  * A page of the phone's app as a window over the current page, as high as its content. The back button of the page or the
  * browser, Esc and a click beside it close it, after a question about unsaved changes; saving closes it as well.
  */
-export function PhoneWindow({ target, onClose }: { target: PhoneTarget | null; onClose: () => void }) {
+export function PhoneWindow({ target, nr = 0, onClose, onStand }: Props) {
   return (
     <Dialog open={target !== null}>
-      {target && <Pane key={JSON.stringify(target)} target={target} onClose={onClose} />}
+      {target && <Pane key={nr} target={target} onClose={onClose} onStand={onStand} />}
     </Dialog>
   );
 }

@@ -17,6 +17,7 @@ import { watchDayStart } from '@/lib/day';
 import { recordError } from '@/lib/errorLog';
 import { onMediaQuota } from '@/db/progressMedia';
 import { notify } from '@/lib/notify';
+import { forgetDeskAccount, setDeskAccount } from '@/lib/deskStore';
 import { clearScrollPlaces } from '@/lib/scrollPlaces';
 
 const USER_KEY = 'ft.user';
@@ -101,6 +102,7 @@ onMediaQuota((e) => notify.error(errorMessage(e), { id: 'media-quota' }));
 const leaveToasts = () => void notify.dismiss();
 
 function open(user: PublicUser, onUnauthorized: () => void): Session {
+  setDeskAccount(user.id);
   const db = new UserDb(userDbName(user.id));
   const sync = new SyncEngine(db, {
     onUnauthorized,
@@ -228,8 +230,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem(USER_KEY);
       if (session) {
         session.sync.stop();
-        if (opts.wipeLocal) await session.db.delete();
-        else session.db.close();
+        if (opts.wipeLocal) {
+          await session.db.delete();
+          forgetDeskAccount(session.user.id);
+        } else session.db.close();
       }
       // Also what came while the server was asked (a step of the reminder that was still running).
       leaveToasts();

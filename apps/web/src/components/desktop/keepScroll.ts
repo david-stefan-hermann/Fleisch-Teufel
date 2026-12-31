@@ -5,10 +5,11 @@
  * choice asks the page to scroll to (`showDay(day, top)`).
  */
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { deskKey, onDeskAccount } from '@/lib/deskStore';
 import { scrollToTop as windowToTop } from '@/lib/scrollPlaces';
 import { onLeave, useArrival, type Arrival } from './trail';
 
-const STORE = 'ft.desktop.tops';
+const STORE = 'tops';
 const LET_GO = ['wheel', 'pointerdown', 'keydown', 'touchmove'] as const;
 /** A part grows this long at most; after that the scrolling belongs to the person. */
 const WAIT_MS = 2500;
@@ -21,12 +22,16 @@ const at = (place: string, name: string) => `${place} ${name}`;
 
 function read(): [string, number][] {
   try {
-    return JSON.parse(sessionStorage.getItem(STORE) ?? '[]') as [string, number][];
+    return JSON.parse(sessionStorage.getItem(deskKey(STORE)) ?? '[]') as [string, number][];
   } catch {
     return [];
   }
 }
 const tops = new Map<string, number>(read());
+onDeskAccount(() => {
+  tops.clear();
+  for (const [place, top] of read()) tops.set(place, top);
+});
 
 export function useKeepScroll(path: string) {
   const shown = useRef(path);
@@ -44,7 +49,7 @@ export function useKeepScroll(path: string) {
     };
     const keep = () => {
       try {
-        sessionStorage.setItem(STORE, JSON.stringify([...tops]));
+        sessionStorage.setItem(deskKey(STORE), JSON.stringify([...tops]));
       } catch {
         // Storage blocked: after a reload the parts begin at their top.
       }

@@ -9,7 +9,10 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 - `useDesktop()` (`hooks/useDesktop.ts`): `(min-width: 1024px) and (hover: hover) and (pointer: fine)`, live. It sets
   `html[data-desktop]` before the first paint; every rule of `desktop.css` hangs on that.
-- A phone and a tablet never match and never load the frame or a desktop page (lazy chunks).
+- A phone and a tablet never match and never run the frame or a desktop page (lazy chunks). The service worker still
+  fetches those files in the background with the rest of the app (about 52 KB gzip).
+- Once `useComputer()` said yes it stays yes until the page loads anew: a convertible that is folded to a tablet keeps
+  the frame, what was typed, and no camera (`useHasCamera`).
 - A narrow window of a computer (`useComputer()` without `useDesktop()`) has the phone's layout with the tab bar. The
   frame still stands around the page (`data-frame="narrow"`), so a form that is open keeps what was typed when the
   width changes.
@@ -18,6 +21,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 - `/overview`, `/analysis`, `/weight` exist on the desktop only. Without it they redirect to `/`, `/reports`,
   `/progress` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
+  While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
+  (`isPageBusy`).
 - `/` stays the diary, and every flow that returns "home" keeps working. The overview is the start page: the first load
   of a tab at `/` without search params goes to `/overview`. A reload (`sessionStorage`, `ft.desktop.started`) and a
   link within the app stay where they lead. Signing in starts anew.
@@ -36,9 +41,12 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 - Every page that is an entry of the navigation has search and "Eintragen" at the right of its head, a phone page
   too. The entry of a page stays marked on the pages that belong to it (`also`: `/progress` marks "Gewicht").
 - Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period,
-  `?` lists them.
+  `?` lists them. While a dialog is open the letters rest. Ctrl K works over a phone window and over a dialog to read,
+  not over a dialog with a field: nobody would ask before what was typed is gone.
 - Opened from anywhere (`useShell()`, `frame/ShellLayers.tsx`): the command palette, "Eintragen", pages of the phone
   app in a window (`PhoneWindow`), the weight dialog of "Fortschritt" (`shared/WeightDialog.tsx`), the list of keys.
+  Another phone page while a window is open closes that window first, which asks about unsaved changes; when the person
+  keeps editing, the new one does not open.
   Logging takes the day the page shows (`date` in its address), else today, and the phone's rule for the meal.
 - No camera: a computer never offers one (`hooks/useHasCamera.ts`, also in a narrow window); a photo comes from the
   library and a barcode is typed.
@@ -47,14 +55,16 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 - One period and one chosen day for all pages (`components/desktop/period.tsx`): 7, 30, 90, 180 or 365 days, an own
   range or a single day; 7 days at first. A period that ends today follows the app's day. It is kept in `localStorage`
-  (`ft.desktop.period`).
+  (`period`, see below).
 - "Vergleichen" (the period before of the same length, only if the data reaches back that far) and "Werte je" (hour,
   day, week, month) apply on all pages.
 - Choosing a period is an entry of the browser history, paging stays one entry, back and forward restore period and
   scroll position, also after a reload (`components/desktop/trail.ts`, `keepScroll.ts`). "Vergleichen" and "Werte je"
   are not part of the history.
 - Folded navigation, hidden cards, reach of the forecast and saved views of the analysis stay in the browser
-  (`localStorage`, `ft.desktop.*`). Nothing new is synced.
+  (`localStorage`, `ft.desktop.<account>.*`, `lib/deskStore.ts`), as does the period: two accounts in one browser do not
+  share them. Only the folded navigation belongs to the device (`ft.desktop.nav.closed`). Signing out keeps them, signing
+  out with the data of the device wipes them. Nothing new is synced.
 
 ## Data
 
@@ -62,7 +72,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 `data/deskDays.ts`), `buildDeskData` (pure) calculates, `useDesk()` returns it; `DeskGate` holds a page until all is
 loaded. Verdicts, budgets, expenditure and forecast are the phone's (`@ft/shared`, the app's weight model store): never
 a second calculation. While a device runs its very first sync the desktop pages wait (`frame/FirstSync.tsx`): figures from half an
-account would be wrong. It stands around the desktop pages only, never around a phone page. Calculations used by several
+account would be wrong. Once the first attempt has ended without success they show what is there, and further attempts
+do not take them away. A phone page never waits. Calculations used by several
 pages are in `features/desktop/shared` and take `desk` as their first argument.
 
 ## Pages

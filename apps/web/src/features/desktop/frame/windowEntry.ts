@@ -23,6 +23,15 @@ const holdUp = () => {
   });
 };
 
+let looked = false;
+/** A page that was loaded anew with a window open begins on the window's entry: the one below shows the same page. */
+export function dropLeftEntry(app: AnyRouter) {
+  if (looked) return;
+  looked = true;
+  const { state } = app.history.location;
+  if (layer === null && state.layer && state.__TSR_index > 0) app.history.back({ ignoreBlocker: true });
+}
+
 /**
  * An open window is an entry of the browser's history, so the back button goes a page back in the window and closes it at
  * last, as Esc does, and never leaves the page below or the app with something unsaved. A navigation of the app to

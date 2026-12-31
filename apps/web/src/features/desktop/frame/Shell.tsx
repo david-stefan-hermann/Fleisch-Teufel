@@ -21,6 +21,7 @@ import { entryOf, GROUPS, pages } from './navigation';
 import { FirstSync } from './FirstSync';
 import { ShellContext, type ShellApi } from './shellContext';
 import { useShellLayers } from './ShellLayers';
+import { dropLeftEntry } from './windowEntry';
 
 /** From this window width on the navigation shows its names, unless it is folded. */
 const WIDE = '(min-width: 1400px)';
@@ -35,6 +36,7 @@ export function Shell({ desktop, children }: { desktop: boolean; children: React
   const desk = useDeskShown();
   const [firstDay, setFirstDay] = useState<ISODate>();
   useEffect(() => startDesktopHistory(router), [router]);
+  useEffect(() => dropLeftEntry(router), [router]);
   return (
     <PeriodProvider firstDay={firstDay} today={today}>
       <Frame desktop={desktop} desk={desk}>
@@ -68,7 +70,7 @@ function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; c
   const { api, openLogMenu, log, layers } = useShellLayers();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const wide = useMediaQuery(WIDE);
-  const [folded, setFolded] = useStored('nav.closed', false);
+  const [folded, setFolded] = useStored('nav.closed', false, 'device');
   const narrow = folded || !wide;
   useKeepScroll(path);
   useKeys(desktop, path, api, openLogMenu);
@@ -106,7 +108,7 @@ function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; c
               </div>
             </div>
           )}
-          {desk ? <FirstSync>{children}</FirstSync> : children}
+          <FirstSync on={desk}>{children}</FirstSync>
         </div>
         {layers}
       </PageToolsContext>

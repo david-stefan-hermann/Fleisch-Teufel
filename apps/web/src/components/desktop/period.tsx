@@ -5,6 +5,7 @@
  */
 import { addDays, diffDays, isISODate, type ISODate } from '@ft/shared';
 import { createContext, use, useState, type ReactNode } from 'react';
+import { deskKey, deviceKey } from '@/lib/deskStore';
 import { grainFor, grainsFor, type Grain } from './grain';
 import { trailed, type How } from './trail';
 
@@ -195,11 +196,16 @@ export function useDay() {
   return d;
 }
 
-/** A value that stays in the browser (folded navigation, hidden cards). */
-export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
+/** A value that stays in the browser, per account (hidden cards) or for the device (folded navigation). */
+export function useStored<T>(
+  key: string,
+  initial: T,
+  per: 'account' | 'device' = 'account',
+): [T, (v: T) => void] {
+  const name = per === 'device' ? deviceKey(key) : deskKey(key);
   const [value, setValue] = useState<T>(() => {
     try {
-      const raw = localStorage.getItem(`ft.desktop.${key}`);
+      const raw = localStorage.getItem(name);
       return raw === null ? initial : (JSON.parse(raw) as T);
     } catch {
       return initial;
@@ -210,7 +216,7 @@ export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
     (v) => {
       setValue(v);
       try {
-        localStorage.setItem(`ft.desktop.${key}`, JSON.stringify(v));
+        localStorage.setItem(name, JSON.stringify(v));
       } catch {
         // Storage blocked: the value lasts until the reload.
       }
