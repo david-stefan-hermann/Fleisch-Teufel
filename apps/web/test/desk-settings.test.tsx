@@ -21,7 +21,7 @@ import { AccessCard } from '@/features/desktop/settings/AccessCard';
 import { areaAt, AREAS } from '@/features/desktop/settings/areas';
 import { findSettings } from '@/features/desktop/settings/findSettings';
 import { CreditCard, ProfileCard } from '@/features/desktop/settings/PersonCards';
-import { endpoints, type ShoppingAccess } from '@/lib/api';
+import { ApiError, endpoints, type ShoppingAccess } from '@/lib/api';
 import { useTellDirty } from '@/lib/phoneWindow';
 
 /* The page "Einstellungen" of a computer: many cards beside each other write the same record. */
@@ -29,6 +29,12 @@ import { useTellDirty } from '@/lib/phoneWindow';
 let db: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => db }));
 const ask = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
+const notified = vi.hoisted(() => [] as string[]);
+vi.mock('@/lib/notify', async (orig) => {
+  const real = await orig<typeof import('@/lib/notify')>();
+  const notify = (text: string) => void notified.push(text);
+  return { ...real, notify: Object.assign(notify, real.notify) };
+});
 vi.mock('@/features/desktop/frame/shellContext', () => ({ useShell: () => ({ openPhone: () => {} }) }));
 vi.mock('@/features/desktop/frame/phone', () => ({
   usePhonePath: () => '/settings/meals',
@@ -98,6 +104,37 @@ describe('cards beside each other', () => {
     fireEvent.focus(field);
     fireEvent.blur(field);
     expect((await stored())!.birthDate).toBe('1980-01-02');
+  });
+  it.each(['pagehide', 'visibilitychange'])(
+    'saves a whole date on %s while the field has the focus, never an impossible one',
+    async (event) => {
+      render(<ProfileCard />);
+      const field = await birth();
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      const leave = () =>
+        act(() => void (event === 'visibilitychange' ? document : window).dispatchEvent(new Event(event)));
+      fireEvent.change(field, { target: { value: '0019-05-01' } });
+      leave();
+      expect(field.value).toBe('0019-05-01');
+      expect((await stored())!.birthDate).toBe('1990-05-01');
+      fireEvent.change(field, { target: { value: '1992-05-01' } });
+      leave();
+      await waitFor(async () => expect((await stored())!.birthDate).toBe('1992-05-01'));
+      hidden.mockRestore();
+    },
+  );
+  it('writes after a reload what the page could not write any more, unless something newer came', async () => {
+    const key = `ft.draft.${db.name}.birthDate`;
+    sessionStorage.setItem(key, JSON.stringify({ v: '1993-05-01', was: '1990-05-01' }));
+    const page = render(<ProfileCard />);
+    await waitFor(async () => expect((await stored())!.birthDate).toBe('1993-05-01'));
+    expect(sessionStorage.getItem(key)).toBeNull();
+    page.unmount();
+    sessionStorage.setItem(key, JSON.stringify({ v: '1994-05-01', was: '1990-05-01' }));
+    render(<ProfileCard />);
+    await birth();
+    await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    expect((await stored())!.birthDate).toBe('1993-05-01');
   });
   it('saves a typed date when the page goes away, never an impossible one', async () => {
     const page = render(<ProfileCard />);
@@ -259,6 +296,28 @@ describe('accesses to the shopping lists', () => {
     render(<AccessCard />);
     expect(await screen.findByText('noch nie')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/ftsl_/);
+  });
+  const held = () => document.querySelector('[data-holds-page]');
+  it('holds the page while a new token is on the screen', async () => {
+    render(<AccessCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Zugang ersetzen' }));
+    expect(held()).toBeNull();
+    await confirm('Ersetzen');
+    await screen.findByText('ftsl_Home Assistant');
+    expect(held()).not.toBeNull();
+  });
+  it('says that the access to replace is gone, and shows what there is', async () => {
+    vi.mocked(endpoints.createShoppingAccess).mockImplementation(async () => {
+      server = [{ id: 'c', name: 'Skript', createdAt: Date.now(), lastUsedAt: null }];
+      throw new ApiError(404, 'not_found');
+    });
+    render(<AccessCard />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Zugang ersetzen' }));
+    await confirm('Ersetzen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('heading', { name: 'Skript' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Home Assistant' })).toBeNull();
+    expect(notified).toContain('Diesen Zugang gibt es nicht mehr');
   });
   it('deletes one after a question', async () => {
     render(<AccessCard />);

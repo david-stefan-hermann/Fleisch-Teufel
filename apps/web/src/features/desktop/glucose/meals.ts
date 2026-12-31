@@ -2,7 +2,7 @@ import { get, N, type FoodEntry, type ISODate } from '@ft/shared';
 import type { DeskData } from '../data/buildDeskData';
 import { entryName } from '../shared/entryName';
 import { askedAt, type Held } from './history';
-import { afterMeal, type AfterMeal } from './readings';
+import { afterMeal, wallMinute, type AfterMeal, type GlucoseDay } from './readings';
 
 /** A meal of the diary with the measured curve around it. */
 export interface MealCurve extends AfterMeal {
@@ -31,6 +31,18 @@ export const carbsOf = (desk: DeskData, date: ISODate): number | null =>
     desk.mealsOf(date).flatMap((m) => m.entries),
     N.carbs,
   );
+
+/** The meals of a day in its strip of the clock, where its curve has their time. */
+export const stripMeals = (desk: DeskData, day: GlucoseDay, startHour: number) =>
+  desk
+    .mealsOf(day.date)
+    .flatMap((m) =>
+      m.eatenAt >= day.start && m.eatenAt < day.end
+        ? [{ id: m.id, min: wallMinute(m.eatenAt, day, startHour), carbs: knownSum(m.entries, N.carbs) ?? 0 }]
+        : [],
+    )
+    // In the hour that comes twice a later meal can stand before an earlier one.
+    .sort((a, b) => a.min - b.min);
 
 /** The meals of a day as they stand in the diary now, in the order they were eaten. */
 export function mealCurvesOf(desk: DeskData, held: Held, date: ISODate): MealCurve[] {

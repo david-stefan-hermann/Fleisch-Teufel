@@ -62,25 +62,31 @@ function holdOf(times: readonly number[], i: number): number {
   return min <= HOLD_MIN ? min : ALONE_MIN;
 }
 
+/**
+ * The place of a moment of `day` in a curve of the clock (`wallPoints`): minutes on the clock since the hour the day
+ * begins at. The time passed, except on a day of the clock change.
+ */
+export function wallMinute(at: number, day: Pick<GlucoseDay, 'start' | 'end'>, startHour: number): number {
+  if (day.end - day.start === DAY_MIN * MIN_MS) return Math.floor((at - day.start) / MIN_MS);
+  const clock = new Date(at);
+  return (clock.getHours() * 60 + clock.getMinutes() - startHour * 60 + DAY_MIN) % DAY_MIN;
+}
+
 function dayOf(held: Held, date: ISODate, startHour: number): GlucoseDay {
   const start = dayStartAt(date, startHour);
   const end = dayStartAt(addDays(date, 1), startHour);
-  const changed = end - start !== DAY_MIN * MIN_MS;
   const readings: GlucoseReadingAt[] = [];
   for (let i = firstFrom(held.at, start); i < held.at.length && held.at[i]! < end; i++) {
     const at = held.at[i]!;
     const mgdl = held.mgdl[i]!;
     const min = (at - start) / MIN_MS;
-    const clock = changed ? new Date(at) : null;
     readings.push({
       at,
       mgdl,
       mmol: mgdlToMmol(mgdl),
       min,
       hold: Math.min(holdOf(held.at, i), (end - at) / MIN_MS),
-      wall: clock
-        ? (clock.getHours() * 60 + clock.getMinutes() - startHour * 60 + DAY_MIN) % DAY_MIN
-        : Math.floor(min),
+      wall: wallMinute(at, { start, end }, startHour),
     });
   }
   return { date, start, end, readings };

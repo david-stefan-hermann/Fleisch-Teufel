@@ -9,7 +9,7 @@ import { EmptyState, Section, SectionBody } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { accessName, useAccesses } from '@/features/shopping/useAccesses';
 import { useToday } from '@/hooks/data';
-import type { ShoppingAccess } from '@/lib/api';
+import { ApiError, type ShoppingAccess } from '@/lib/api';
 import { fmtDateOf } from '@/lib/format';
 import { notify } from '@/lib/notify';
 import { fmtReceived } from '@/lib/steps';
@@ -30,8 +30,16 @@ export function AccessCard() {
   const [open, setOpen] = useState(false);
 
   async function make(name: string, replaces?: string) {
-    const token = await create(name, replaces);
-    setMade((list) => [token, ...list.filter((m) => m.id !== replaces)]);
+    const others = (list: typeof made) => list.filter((m) => m.id !== replaces);
+    try {
+      const token = await create(name, replaces);
+      setMade((list) => [token, ...others(list)]);
+    } catch (e) {
+      // Replaced or deleted meanwhile (another tab, an answer that got lost): nothing was made.
+      if (!replaces || !(e instanceof ApiError && e.status === 404)) throw e;
+      setMade(others);
+      notify('Diesen Zugang gibt es nicht mehr');
+    }
   }
   const question = (what: 'replace' | 'delete', access: Named) => {
     setAsk({ what, access });
@@ -65,6 +73,8 @@ export function AccessCard() {
           <Section key={a.id} title={accessName(a)}>
             {token ? (
               <SectionBody>
+                {/* The token is nowhere else: a narrow window keeps the page (`app/desktopPlace.ts`). */}
+                <span hidden data-holds-page="" />
                 <CopyField label="Zugang" value={token} hint="Nur jetzt sichtbar" />
                 <CopyField label="Adresse" value={`${window.location.origin}/api/shopping`} />
               </SectionBody>

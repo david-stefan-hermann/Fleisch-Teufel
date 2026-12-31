@@ -97,8 +97,8 @@ describe('accesses', () => {
     const foreign = await newToken(alice, 'fremd');
     const replace = (id: string) => c.post('/api/shopping/tokens', { name: 'Home Assistant', replaces: id });
     const refused = await replace(foreign.id);
-    expect(refused.status).toBe(409);
-    expect(refused.json).toEqual({ error: 'token_limit' });
+    expect(refused.status).toBe(404);
+    expect(refused.json).toEqual({ error: 'not_found' });
     expect((await withToken(foreign.token).get('/api/shopping/lists')).status).toBe(200);
     const made = await replace(old.id);
     expect(made.status).toBe(201);
@@ -114,6 +114,24 @@ describe('accesses', () => {
       expect(Object.keys(row).sort()).toEqual(['createdAt', 'id', 'lastUsedAt', 'name']);
     const text = JSON.stringify([refused.json, list]);
     for (const secret of [old.token, foreign.token, made.json.token]) expect(text).not.toContain(secret);
+  });
+
+  it('creates nothing when the access to replace is gone, also for two calls at once', async () => {
+    const c = bob;
+    const names = async () =>
+      ((await c.get('/api/shopping/tokens')).json.tokens as { name: string }[]).map((t) => t.name);
+    const old = await newToken(c, 'Skript');
+    const replace = () => c.post('/api/shopping/tokens', { name: 'Skript', replaces: old.id });
+    const both = await Promise.all([replace(), replace()]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 404]);
+    expect(await names()).toEqual(['Skript']);
+    // The answer was lost and the person tries once more.
+    const again = await replace();
+    expect(again.status).toBe(404);
+    expect(again.json).toEqual({ error: 'not_found' });
+    expect(await names()).toEqual(['Skript']);
+    for (const { id } of (await c.get('/api/shopping/tokens')).json.tokens)
+      await c.req('DELETE', `/api/shopping/tokens/${id}`);
   });
 
   it('opens the shopping lists and nothing else', async () => {

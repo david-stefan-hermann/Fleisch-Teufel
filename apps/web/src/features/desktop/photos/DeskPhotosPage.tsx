@@ -111,8 +111,15 @@ function Grid({
   const chosen = list.filter((p) => marked.has(p.id));
   const pick = usePick({ selected: marked, onChange: setMarked });
 
-  async function remove(ids: readonly string[]) {
+  /** `focused`: the photo that had the focus; it goes on to the next one that stays, else to the one before. */
+  async function remove(ids: readonly string[], focused: string | null = null) {
+    const shownIds = days.flatMap((d) => d.photos.map((p) => p.id));
+    const at = focused && ids.includes(focused) ? shownIds.indexOf(focused) : -1;
+    const stays = (id: string) => !ids.includes(id);
+    const next =
+      at < 0 ? undefined : (shownIds.slice(at).find(stays) ?? shownIds.slice(0, at).findLast(stays));
     await removePhotos(db, ids);
+    if (next) document.querySelector<HTMLElement>(`[data-pick="${next}"]`)?.focus();
     clear();
     notify.undo(
       ids.length === 1 ? 'Foto gelöscht' : `${ids.length} Fotos gelöscht`,
@@ -145,7 +152,7 @@ function Grid({
   useGridKeys({
     remove: (focused) => {
       const ids = chosen.length ? chosen.map((p) => p.id) : focused ? [focused] : [];
-      if (ids.length) void run(() => remove(ids));
+      if (ids.length) void run(() => remove(ids, focused));
       return ids.length > 0;
     },
     all: () => {

@@ -13,7 +13,7 @@ import { fmt0, fmtDayLong, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import { useDesk } from '../data/deskData';
 import { Figures } from './Figures';
 import { askedAt, type Held } from './history';
-import { carbsOf, knownSum } from './meals';
+import { carbsOf, stripMeals } from './meals';
 import {
   glucoseProfile,
   glucoseStats,
@@ -194,11 +194,7 @@ const DayByDay = memo(function DayByDay({
   const rows = useMemo(
     () =>
       [...days].reverse().map(({ day, points }) => {
-        const meals = desk.mealsOf(day.date).flatMap((m) => {
-          const min = (m.eatenAt - day.start) / 60_000;
-          const carbs = knownSum(m.entries, 'CHO');
-          return min >= 0 && min < 1440 ? [{ id: m.id, min, carbs: carbs ?? 0 }] : [];
-        });
+        const meals = stripMeals(desk, day, startHour);
         const known = carbsOf(desk, day.date);
         return {
           date: day.date,
@@ -208,7 +204,7 @@ const DayByDay = memo(function DayByDay({
           stats: glucoseStats([day], { now: askedAt(held), first: held.first }),
         };
       }),
-    [days, desk, held],
+    [days, desk, held, startHour],
   );
   return (
     <DashCard

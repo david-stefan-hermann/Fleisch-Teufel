@@ -2,7 +2,8 @@ import { addDays, type ISODate } from '@ft/shared';
 import { afterAll, describe, expect, it } from 'vitest';
 import { bandPath, curvePath, runsOf } from '@/components/desktop/glucoseScale';
 import { mergeHeld, type Held } from '@/features/desktop/glucose/history';
-import { knownSum } from '@/features/desktop/glucose/meals';
+import type { DeskData } from '@/features/desktop/data/buildDeskData';
+import { knownSum, stripMeals } from '@/features/desktop/glucose/meals';
 import {
   afterMeal,
   dayStartAt,
@@ -232,6 +233,32 @@ describe('the drawing', () => {
   });
 });
 
+describe('the meals of a strip', () => {
+  const desk = (at: number) =>
+    ({ mealsOf: () => [{ id: 'm', eatenAt: at, entries: [] }] }) as unknown as DeskData;
+  // The nights of the clock changes, and the days they belong to when a day begins at 5.
+  it.each([
+    ['2026-10-25', 0, '2026-10-25T12:30'],
+    ['2026-03-29', 0, '2026-03-29T12:30'],
+    ['2026-10-24', 5, '2026-10-25T04:30'],
+    ['2026-03-28', 5, '2026-03-29T04:30'],
+    ['2026-10-25', 5, '2026-10-25T12:30'],
+    ['2026-03-29', 5, '2026-03-29T12:30'],
+  ])('stand where the curve has that time: %s, day from %i', (date, start, when) => {
+    const at = new Date(when).getTime();
+    const h = held(dayStartAt(date, start), dayStartAt(addDays(date, 1), start));
+    const [day] = glucoseDays(h, date, date, start);
+    const point = day!.readings.find((r) => r.at === at)!;
+    expect(point).toBeDefined();
+    expect(stripMeals(desk(at), day!, start)).toEqual([{ id: 'm', min: point.wall, carbs: 0 }]);
+  });
+  it('keep the meal of the last hour of the day with 25 hours', () => {
+    const [day] = glucoseDays(held(0, 0), '2026-10-25', '2026-10-25', 0);
+    const at = new Date('2026-10-25T23:30').getTime();
+    expect(stripMeals(desk(at), day!, 0)).toEqual([{ id: 'm', min: 23 * 60 + 30, carbs: 0 }]);
+  });
+});
+
 describe('what is held', () => {
   const part = (from: number, to: number, at: number[], v: number): Held => ({
     ...{ from, to, first: 0, at },
@@ -240,6 +267,17 @@ describe('what is held', () => {
   it('takes the newer answer for its stretch: corrected, added and deleted readings', () => {
     const h = mergeHeld(part(0, 100, [10, 50, 90], 1), part(40, 120, [60, 110], 2));
     expect(h).toEqual({ from: 0, to: 120, first: 0, at: [10, 60, 110], mgdl: [1, 2, 2] });
+  });
+  it('drops everything once the account has no reading left', () => {
+    const none = { from: 100, to: 120, first: null, at: [], mgdl: [] };
+    const h = mergeHeld(part(0, 100, [10, 50, 90], 1), none);
+    expect(h).toEqual({ from: 0, to: 120, first: null, at: [], mgdl: [] });
+  });
+  it('drops what is older than the first reading of the account: deleted on another device', () => {
+    const h = mergeHeld(part(0, 100, [10, 50, 90], 1), { ...part(80, 120, [110], 2), first: 110 });
+    expect(h).toEqual({ from: 0, to: 120, first: 110, at: [110], mgdl: [2] });
+    const later = mergeHeld(part(0, 100, [10, 50, 90], 1), { ...part(95, 120, [110], 2), first: 50 });
+    expect(later.at).toEqual([50, 90, 110]);
   });
   it('goes back further with an older stretch', () => {
     const h = mergeHeld(part(50, 100, [60], 1), part(0, 100, [10, 60], 2));

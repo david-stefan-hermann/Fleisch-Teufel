@@ -129,6 +129,8 @@ export function AccessSetup({
       <Section title={title}>
         {fields ? (
           <SectionBody>
+            {/* The token is nowhere else: a narrow window keeps the page (`app/desktopPlace.ts`). */}
+            <span hidden data-holds-page="" />
             <CopyField label={fields.secret.label} value={fields.secret.value} hint="Nur jetzt sichtbar" />
             <CopyField label="Adresse" value={fields.address} />
           </SectionBody>

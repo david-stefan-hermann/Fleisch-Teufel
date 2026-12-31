@@ -177,6 +177,37 @@ test('what cannot be undone asks first, a new token shows once', async ({ page }
   await expect(shop.getByText('nicht eingerichtet')).toBeVisible();
 });
 
+test('a new token stays on the screen in a narrow window, until its area is left', async ({ page }) => {
+  await open(page, '/more?at=access');
+  const narrow = async (key: string) => {
+    await expect(card(page, key).getByText('Nur jetzt sichtbar')).toBeVisible();
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.waitForTimeout(600);
+    await expect(card(page, key).getByText('Nur jetzt sichtbar')).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+  await card(page, 'access').getByRole('button', { name: 'Neuer Zugang' }).click();
+  await page.keyboard.type('Home Assistant');
+  await page.keyboard.press('Enter');
+  await narrow('access');
+  await page.goto('/more?at=steps');
+  await card(page, 'steps').getByRole('button', { name: 'Zugang erstellen' }).click();
+  await narrow('steps');
+  // Another area ends it, and then the narrow window gets the phone's page.
+  await area(page, 'Person').click();
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(areas(page)).toHaveCount(0);
+});
+
+test('a whole date typed is saved by a reload while its field has the focus', async ({ page }) => {
+  await open(page);
+  await expect(birth(page)).not.toHaveValue('');
+  await birth(page).fill('1987-06-05');
+  await expect(birth(page)).toBeFocused();
+  await page.reload();
+  await expect(birth(page)).toHaveValue('1987-06-05');
+});
+
 test('signing out from its card leads to the login page', async ({ page }) => {
   await open(page, '/more?at=account');
   await page.getByRole('button', { name: 'Abmelden', exact: true }).click();

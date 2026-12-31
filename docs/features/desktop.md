@@ -311,8 +311,10 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
   (sex, birth date), "Anrechnung" (what counts toward the goal, the ruler of the weight entry), "Zugang zu Einkaufslisten",
   "Aussehen am Desktop". The rest of the phone's profile stands on "Bedarf und Ziele".
 - **Everything applies at once**, with only its own fields written (`useSaveSetting`, `useDraft`): a card never writes back what
-  another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page;
-  a date typed by half or impossible is not.
+  another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page,
+  a reload or a hidden tab; a date typed by half or impossible is not.
 - **An access to the shopping lists** is replaced in one step on the server (`replaces`); the new token stands in its card
-  until the page is left.
+  until the page is left. An access that is gone meanwhile is not replaced: the list is loaded anew with a short message.
+- While a new token is on the screen (shopping lists, steps, glucose), a narrow window keeps the desktop page
+  (`data-holds-page`). Another area still ends it; the token is stored nowhere.
 - "Aussehen am Handy" opens the phone's page in a window: diary rows, week strip, app icon.

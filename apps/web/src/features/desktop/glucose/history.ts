@@ -43,17 +43,21 @@ export function firstFrom(times: readonly number[], at: number): number {
   return lo;
 }
 
-/** `part` answers all of its stretch; it takes the place of what `held` has there. The two touch or overlap. */
+/**
+ * `part` answers all of its stretch; it takes the place of what `held` has there. The two touch or overlap. Its `first`
+ * is the oldest reading the account has now (null: none at all): what is held from before it was deleted elsewhere.
+ */
 export function mergeHeld(held: Held | null, part: Held): Held {
   if (!held) return part;
+  const oldest = part.first === null ? held.at.length : firstFrom(held.at, part.first);
   const before = firstFrom(held.at, part.from);
-  const after = firstFrom(held.at, part.to);
+  const after = Math.max(oldest, firstFrom(held.at, part.to));
   return {
     from: Math.min(held.from, part.from),
     to: Math.max(held.to, part.to),
     first: part.first,
-    at: [...held.at.slice(0, before), ...part.at, ...held.at.slice(after)],
-    mgdl: [...held.mgdl.slice(0, before), ...part.mgdl, ...held.mgdl.slice(after)],
+    at: [...held.at.slice(oldest, before), ...part.at, ...held.at.slice(after)],
+    mgdl: [...held.mgdl.slice(oldest, before), ...part.mgdl, ...held.mgdl.slice(after)],
   };
 }
 

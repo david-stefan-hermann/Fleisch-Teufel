@@ -80,35 +80,52 @@ export function usePreload(series: readonly ProgressPhoto[]) {
   }, [series]);
 }
 
-/** Playing a series: the photo shown (and the one before, under it while fading), one step per tick. */
-export function useLapse(series: ProgressPhoto[], speed: Speed) {
-  // The position belongs to the series it was set in: another pose starts at its first photo.
-  const [at, setAt] = useState<{ series: ProgressPhoto[]; index: number; prev: number | null }>({
-    series,
-    index: 0,
+/** Where the shown photo stands now; when it is gone, the next one (the one of its day first), else the last. */
+function placeOf(series: readonly ProgressPhoto[], shown: ProgressPhoto): number {
+  const same = series.findIndex((p) => p.id === shown.id);
+  if (same >= 0) return same;
+  const next = series.findIndex((p) => p.date >= shown.date);
+  return next >= 0 ? next : Math.max(0, series.length - 1);
+}
+
+/**
+ * Playing a series: the photo shown (and the one before, under it while fading), one step per tick. The place is held by
+ * the photo, so it stays when the photos change (another device, a new pose of one); another `pose` chosen starts anew.
+ */
+export function useLapse(series: ProgressPhoto[], speed: Speed, pose: string | null) {
+  const [at, setAt] = useState<{ pose: string | null; shown: ProgressPhoto | null; prev: string | null }>({
+    pose,
+    shown: null,
     prev: null,
   });
-  const index = at.series === series ? Math.min(at.index, series.length - 1) : 0;
-  const prev = at.series === series ? at.prev : null;
+  if (at.pose !== pose) setAt({ pose, shown: null, prev: null });
+  const shown = at.pose === pose ? at.shown : null;
+  const index = shown ? placeOf(series, shown) : 0;
+  const before = at.pose === pose ? series.findIndex((p) => p.id === at.prev) : -1;
+  const prev = before < 0 ? null : before;
   const [playing, setPlaying] = useState(false);
 
   const show = (next: number) =>
-    setAt({ series, index: Math.max(0, Math.min(series.length - 1, next)), prev: index });
+    setAt({
+      pose,
+      shown: series[Math.max(0, Math.min(series.length - 1, next))] ?? null,
+      prev: series[index]?.id ?? null,
+    });
 
   // One step per tick; the last photo stays one tick, then playing stops.
   useEffect(() => {
     if (!playing) return;
     const timer = setTimeout(() => {
       if (index >= series.length - 1) setPlaying(false);
-      else setAt({ series, index: index + 1, prev: index });
+      else setAt({ pose, shown: series[index + 1]!, prev: series[index]!.id });
     }, SPEEDS[speed]);
     return () => clearTimeout(timer);
-  }, [playing, speed, series, index]);
+  }, [playing, speed, series, index, pose]);
 
   const toggle = () => {
     if (playing) return setPlaying(false);
     // At the end, play starts again from the first photo.
-    if (index >= series.length - 1) setAt({ series, index: 0, prev: null });
+    if (index >= series.length - 1) setAt({ pose, shown: series[0] ?? null, prev: null });
     setPlaying(true);
   };
   return { index, prev, playing, show, toggle, stop: () => setPlaying(false) };
@@ -122,7 +139,14 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const { pose, poses, setPose } = usePoseFilter(data, search);
   const series = useMemo(() => photoSeries(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
   const [speed, setSpeed] = useState<Speed>('normal');
-  const { index, prev, playing, show, stop, toggle: togglePlay } = useLapse(series, speed);
+  const {
+    index,
+    prev,
+    playing,
+    show,
+    stop,
+    toggle: togglePlay,
+  } = useLapse(series, speed, search.pose ?? null);
   usePreload(series);
 
   if (series.length === 0)

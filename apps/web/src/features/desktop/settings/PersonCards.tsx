@@ -1,5 +1,6 @@
 import { ageOn, type Settings } from '@ft/shared';
 import { useState } from 'react';
+import { useDb } from '@/app/session';
 import { DateField } from '@/components/DateField';
 import { PartsCard } from '@/components/desktop/PartsCard';
 import { Field } from '@/components/Field';
@@ -70,7 +71,12 @@ function BirthDate({
   // An emptied date is one, a half typed one is not.
   const [unfinished, setUnfinished] = useState(false);
   const fits = (v: string | null) => (v === null ? !unfinished : ageOn(v, today) <= OLDEST);
-  const { value, typed, change, commit, cancel } = useDraft(stored, fits, onSave);
+  const { value, typed, change, commit, cancel } = useDraft(
+    `ft.draft.${useDb().name}.birthDate`,
+    stored,
+    fits,
+    onSave,
+  );
   const [left, setLeft] = useState(false);
   const leave = () => {
     setLeft(true);

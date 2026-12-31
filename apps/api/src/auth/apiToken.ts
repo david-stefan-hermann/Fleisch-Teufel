@@ -80,17 +80,32 @@ export function requireApiToken(
 const ofKind = (userId: string, kind: TokenKind) =>
   and(eq(apiTokens.userId, userId), eq(apiTokens.kind, kind));
 
+type Issued = { id: string; token: string };
+
 /**
  * Creates a token and returns it, this one time; null when the account has the most this kind allows. `replaces`: the
- * token with this id ends in the same moment.
+ * token with this id ends in the same moment; 'gone' when the account has none with it, and nothing is created.
  */
+export function issueToken(
+  db: Db,
+  userId: string,
+  kind: TokenKind,
+  name?: string | null,
+): Promise<Issued | null>;
+export function issueToken(
+  db: Db,
+  userId: string,
+  kind: TokenKind,
+  name: string | null,
+  replaces: string | undefined,
+): Promise<Issued | 'gone' | null>;
 export async function issueToken(
   db: Db,
   userId: string,
   kind: TokenKind,
   name: string | null = null,
   replaces?: string,
-): Promise<{ id: string; token: string } | null> {
+): Promise<Issued | 'gone' | null> {
   const { prefix, max } = TOKEN_KINDS[kind];
   const token = prefix + randomBytes(32).toString('base64url');
   const id = sha256(sentFor(kind, token));
@@ -99,8 +114,14 @@ export async function issueToken(
     await lockUser(tx, userId);
     if (max === 1) await tx.delete(apiTokens).where(ofKind(userId, kind));
     else {
-      if (replaces !== undefined)
-        await tx.delete(apiTokens).where(and(ofKind(userId, kind), eq(apiTokens.id, replaces)));
+      if (replaces !== undefined) {
+        const ended = await tx
+          .delete(apiTokens)
+          .where(and(ofKind(userId, kind), eq(apiTokens.id, replaces)))
+          .returning({ id: apiTokens.id });
+        // Ended already (a lost answer, a second tab): a new one now would be one too many.
+        if (ended.length === 0) return 'gone';
+      }
       const [row] = await tx.select({ n: count() }).from(apiTokens).where(ofKind(userId, kind));
       if ((row?.n ?? 0) >= max) return null;
     }

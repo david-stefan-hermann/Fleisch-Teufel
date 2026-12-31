@@ -62,6 +62,7 @@ export function shoppingRoutes(deps: Deps, access: ShoppingAccess) {
     const body = await parseJson(c, tokenSchema);
     if (!body.ok) return body.response;
     const issued = await issueToken(db, c.get('user').id, 'shopping', body.data.name, body.data.replaces);
+    if (issued === 'gone') return c.json({ error: 'not_found' }, 404);
     if (!issued) return c.json({ error: 'token_limit' }, 409);
     return c.json({ ...issued, name: body.data.name }, 201);
   });

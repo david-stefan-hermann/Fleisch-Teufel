@@ -77,6 +77,8 @@ it('without an access: creates one, shows password and address once, with the st
   expect(screen.getByText('API_SECRET')).toBeTruthy();
   fireEvent.click(await button('Zugang erstellen'));
   expect(await screen.findByText('invented-password')).toBeTruthy();
+  // A narrow window must not take the page away while the password is on it (`app/desktopPlace.ts`).
+  expect(document.querySelector('[data-holds-page]')).not.toBeNull();
   expect(screen.getByText('Nur jetzt sichtbar')).toBeTruthy();
   expect(screen.getByText(window.location.origin)).toBeTruthy();
   expect(screen.getByText('API_SECRET')).toBeTruthy();

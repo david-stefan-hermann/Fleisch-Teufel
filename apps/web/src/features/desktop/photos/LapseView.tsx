@@ -16,6 +16,7 @@ import { fmt0, fmt2, fmtDate, fmtDayDot, fmtWeekdayDot, NO_VALUE } from '@/lib/f
 import { useStored } from '@/lib/deskStore';
 import type { PhotoData } from './parts';
 import { widest } from './series';
+import { photoPose } from './state';
 
 /** How many big images are loaded ahead of the one shown, never all of a long series. */
 const AHEAD = 8;
@@ -39,7 +40,7 @@ export function LapseView({
   const [speed, setSpeed] = useStored<Speed>('photos.speed', 'normal');
   const [scale, setScale] = useStored('photos.scale', 100);
   const series = useMemo(() => photoSeries([...list], ALL_POSES), [list]);
-  const { index, prev, playing, show, toggle, stop } = useLapse(series, speed);
+  const { index, prev, playing, show, toggle, stop } = useLapse(series, speed, photoPose.use());
   usePreload(useMemo(() => series.slice(index, index + AHEAD), [series, index]));
   const over = useRef(false);
   useArrowKeys(over, (by) => {

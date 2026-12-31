@@ -101,6 +101,12 @@ test('all photos: upload, pose and back, delete several and back, a held Delete 
   await expect(tiles(page)).toHaveCount(3);
   await page.waitForTimeout(500);
   await expect(tiles(page)).toHaveCount(3);
+  // The focus went on to the next photo; after the last one it goes back to the one before.
+  await expect(tiles(page).first()).toBeFocused();
+  await tiles(page).last().focus();
+  await page.keyboard.press('Delete');
+  await expect(tiles(page)).toHaveCount(2);
+  await expect(tiles(page).last()).toBeFocused();
 });
 
 test('comparison and time lapse: two chosen photos, no ids in the address, narrow leads to the phone page', async ({

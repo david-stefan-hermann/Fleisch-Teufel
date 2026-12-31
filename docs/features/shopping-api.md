@@ -18,11 +18,11 @@ Paths are relative to `apps/api/src`.
 
 These three take the session of the app, never a token:
 
-| Route                             | Body                  | Answer                                                                                                        |
-| --------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET /api/shopping/tokens`        |                       | `{ tokens: [{ id, name, createdAt, lastUsedAt }] }` (epoch ms)                                                |
-| `POST /api/shopping/tokens`       | `{ name, replaces? }` | 201 `{ id, token, name }`; 409 `token_limit` at 20. The access with the id `replaces` ends in the same moment |
-| `DELETE /api/shopping/tokens/:id` |                       | `{ ok: true }`; 404 when it is not a shopping access of this account                                          |
+| Route                             | Body                  | Answer                                                                                                                                                                                 |
+| --------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/shopping/tokens`        |                       | `{ tokens: [{ id, name, createdAt, lastUsedAt }] }` (epoch ms)                                                                                                                         |
+| `POST /api/shopping/tokens`       | `{ name, replaces? }` | 201 `{ id, token, name }`; 409 `token_limit` at 20. The access with the id `replaces` ends in the same moment; 404 `not_found` when this account has none with it, and nothing is made |
+| `DELETE /api/shopping/tokens/:id` |                       | `{ ok: true }`; 404 when it is not a shopping access of this account                                                                                                                   |
 
 ## Routes
 
