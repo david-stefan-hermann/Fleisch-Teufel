@@ -565,7 +565,7 @@ export const apiTokens = pgTable(
 
 /**
  * Glucose readings of a CGM (`routes/nightscout.ts`), one per account and time. Health data: server only, not
- * synced, in no export, kept `GLUCOSE_KEEP_MS` (`cleanupGlucose`).
+ * synced, not in the backup of a device, kept until the person deletes them or the account.
  */
 export const glucoseReadings = pgTable(
   'glucose_readings',

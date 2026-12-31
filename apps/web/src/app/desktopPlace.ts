@@ -10,6 +10,7 @@ export const PHONE_TWIN = {
   '/analysis': '/reports',
   '/nutrients': '/reports',
   '/weight': '/progress',
+  '/glucose': '/settings/glucose',
 } as const;
 export type DeskPath = keyof typeof PHONE_TWIN;
 export const isDeskPath = (path: string): path is DeskPath => Object.hasOwn(PHONE_TWIN, path);

@@ -5,7 +5,7 @@ import { createAccount } from './account';
 
 /** Files of the frame and the desktop pages, as the build names them. */
 const DESKTOP_CHUNK =
-  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|DeskGoalsPage|TrainingPage|deskData)-/;
+  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|DeskGoalsPage|TrainingPage|GlucosePage|deskData)-/;
 
 function loadedChunks(page: Page): string[] {
   const list: string[] = [];
@@ -28,11 +28,18 @@ test.describe('on a phone', () => {
       ['/analysis', '/reports'],
       ['/nutrients', '/reports'],
       ['/weight', '/progress'],
+      ['/glucose', '/settings/glucose'],
     ] as const) {
       await page.goto(from);
       await expect(page, from).toHaveURL((url) => url.pathname === to);
-      const tabs = page.getByRole('navigation', { name: 'Hauptnavigation' });
-      await expect(tabs.getByRole('button', { name: 'Eintragen' })).toBeVisible();
+      // The phone page is drawn: one of the tab bar, or the page of the glucose access, which has no tab bar.
+      const drawn =
+        to === '/settings/glucose'
+          ? page.getByRole('heading', { level: 1, name: 'Blutzucker' })
+          : page
+              .getByRole('navigation', { name: 'Hauptnavigation' })
+              .getByRole('button', { name: 'Eintragen' });
+      await expect(drawn, from).toBeVisible();
       await expect(page.locator('html')).not.toHaveAttribute('data-desktop');
       await expect(page.locator('[data-frame]')).toHaveCount(0);
       await page.waitForLoadState('networkidle');

@@ -27,7 +27,7 @@ vi.mock('@/features/desktop/frame/PhoneView', () => ({
 vi.mock('@/features/desktop/shared/WeightDialog', () => ({ WeightDialog: () => null }));
 vi.mock('@/features/desktop/frame/CommandPalette', () => ({ CommandPalette: () => null }));
 vi.mock('@/components/AddSheet', () => ({ useAddSheet: () => ({ open: () => {} }) }));
-vi.mock('@/app/session', () => ({ useDb: () => ({}) }));
+vi.mock('@/app/session', () => ({ useDb: () => ({}), useFeatures: () => ({ bolus: false }) }));
 vi.mock('@/hooks/useDesktop', async (original) => ({
   ...(await original<object>()),
   useDesktop: () => true,

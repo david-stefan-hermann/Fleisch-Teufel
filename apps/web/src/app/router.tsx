@@ -229,6 +229,11 @@ export const routes = {
     ...onDesktop('/weight'),
     component: lazyRouteComponent(() => import('@/features/desktop/weight/WeightPage'), 'WeightPage'),
   }),
+  glucose: createRoute({
+    ...r('/glucose'),
+    ...onDesktop('/glucose'),
+    component: lazyRouteComponent(() => import('@/features/desktop/glucose/GlucosePage'), 'GlucosePage'),
+  }),
   diary: createRoute({
     ...r('/'),
     validateSearch: validateDate,

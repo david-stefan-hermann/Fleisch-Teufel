@@ -52,6 +52,7 @@ const DESKTOP_PATHS: ReadonlySet<string> = new Set([
   '/overview',
   '/analysis',
   '/weight',
+  '/glucose',
   '/goals',
   '/trainings',
 ]);

@@ -125,6 +125,8 @@ const KNOWN: Record<string, (v: unknown) => boolean> = {
     (v) => isObject(v) && isText(MAX_VIEW_NAME)(v.name) && isList(200, isText(60))(v.keys),
   ),
   'desk.weight.days-ahead': oneOf('14', '30', '60', '120'),
+  'desk.glucose.days': oneOf('all', 'work', 'weekend'),
+  'desk.glucose.meal': isText(200),
   'desk.period.compare': isBool,
   'desk.period.grain': oneOf(null, 'hour', 'day', 'week', 'month'),
   'desk.assistant.aside': isBool,

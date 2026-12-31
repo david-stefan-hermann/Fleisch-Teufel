@@ -1,6 +1,7 @@
 import { get, N } from '@ft/shared';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
+import { useFeatures } from '@/app/session';
 import {
   IconAdd,
   IconDate,
@@ -19,7 +20,7 @@ import { useDay } from '@/components/desktop/period';
 import { Kbd } from '@/components/desktop/Kbd';
 import { PickList, type PickItem } from '@/components/desktop/PickList';
 import { dayFrom, useFound } from './finder';
-import { addressOf, pages } from './navigation';
+import { addressOf, pagesFor } from './navigation';
 import type { ShellApi } from './shellContext';
 
 /** "Suchen oder springen" (Ctrl K): pages, days ("10.12."), meals, foods and actions in one list. */
@@ -71,6 +72,7 @@ function Palette({
     f();
   };
   const day = dayFrom(q, today);
+  const pages = pagesFor(useFeatures());
   const items: PickItem[] = [];
   if (day)
     items.push({

@@ -10,7 +10,8 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Kbd, MOD } from '@/components/desktop/Kbd';
-import { pages } from './navigation';
+import { useFeatures } from '@/app/session';
+import { pagesFor } from './navigation';
 
 const GENERAL: [string[], string][] = [
   [[MOD, 'K'], 'Suchen oder springen'],
@@ -57,6 +58,7 @@ function Part({ title, rows }: { title: string; rows: readonly [string[], string
 
 /** All keys at a glance ("?"). */
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const pages = pagesFor(useFeatures());
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl" aria-describedby={undefined}>

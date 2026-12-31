@@ -18,6 +18,8 @@ const isTyping = () =>
   );
 
 export interface ShellKeyActions {
+  /** The pages of the account; without it all of them. */
+  pages?: readonly PageEntry[];
   search: () => void;
   log: () => void;
   help: () => void;
@@ -33,7 +35,7 @@ export function shellKeys(actions: () => ShellKeyActions): () => void {
   let goAt = -Infinity;
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
-    const { search, log, help, go, step, undo } = actions();
+    const { pages: own, search, log, help, go, step, undo } = actions();
     const key = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && key === 'k') {
       e.preventDefault();
@@ -52,7 +54,7 @@ export function shellKeys(actions: () => ShellKeyActions): () => void {
     if (document.querySelector('.ai-typing')) return;
     if (e.timeStamp - goAt < GO_MS) {
       goAt = -Infinity;
-      const page = pages.find((p) => p.key === key);
+      const page = (own ?? pages).find((p) => p.key === key);
       if (page) {
         e.preventDefault();
         go(page.path);

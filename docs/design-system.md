@@ -227,8 +227,8 @@ the area file named above each group.
   `AnalyzingOverlay`
 - A record changed (on another device, by an undo) while an editor holds unsaved changes: `ConflictBanner`
 - A page waiting for a server request: `PageSkeleton`
-- A grey placeholder block inside a server-loaded part of a page: `Skeleton`
-- A loading or busy sign (an action or a load running): `Spinner`
+- A placeholder block in a server-loaded part of a page: `Skeleton`
+- A loading or busy sign: `Spinner`
 
 ### Figures and charts: [`design-system/figures-and-charts.md`](design-system/figures-and-charts.md)
 
@@ -249,7 +249,8 @@ the area file named above each group.
 - Hour, day, week or month in a chart: `GrainSwitch`
 - A surface at a button that is no menu: `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverAnchor`
 - A figure with its course, the way to a goal: `StatTile`, `GoalTile`, `Sparkline`
-- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`
+- Charts: `TimeChart`, `ColumnChart`, `CalendarHeatmap`, `HeatScale`, `RankBars`, `ChartTooltip`, `SwatchCheck`,
+  `GlucoseChart`, `GlucoseStrip`
 - A table: `DataTable`; an own layout: `PickTable`, `PickRow`, `WideRow`, `AddRow`, `SumRow`, `FoldButton`
 - An amount in a row, a dragged card, a rolling calendar: `AmountField`, `DragLayer`, `CalendarRoll`
 - A selection's menu in a card head: `SelectionMenu`

@@ -1,8 +1,8 @@
 /**
- * Glucose readings of a CGM (`/api/glucose/*`, only for accounts with `features.bolus`): the access for the
- * iPhone app Zukka, which uploads them, and the last readings for the bolus panel. This device remembers the
- * last status it saw in `kv` (`glucose.status`), like the steps. Readings are only held in memory while a panel
- * shows them, never stored.
+ * Glucose readings of a CGM (`/api/glucose/*`, only for accounts with `features.bolus`): the access for the iPhone app
+ * Zukka, which uploads them, the last readings for the bolus panel and their history for the desktop page. This device
+ * remembers the last status it saw in `kv` (`glucose.status`), like the steps. Readings are only held in memory, never
+ * stored.
  */
 import {
   bolusPreselect,
@@ -10,6 +10,7 @@ import {
   type BolusGlucose,
   type BolusNoRow,
   type BolusRules,
+  type GlucoseHistory,
   type GlucoseReading,
   type GlucoseRecent,
   type GlucoseStatus,
@@ -26,6 +27,10 @@ export const glucoseApi = {
   status: () => api<GlucoseStatus>('/api/glucose/status'),
   createToken: () => api<{ token: string }>('/api/glucose/token', { method: 'POST' }),
   deleteToken: () => api<{ ok: true }>('/api/glucose/token', { method: 'DELETE' }),
+  /** Epoch ms, `to` excluded, at most `GLUCOSE_HISTORY_MAX_MS` long. */
+  history: (from: number, to: number, signal: AbortSignal) =>
+    api<GlucoseHistory>(`/api/glucose/history?from=${from}&to=${to}`, { signal, timeoutMs: 30_000 }),
+  deleteReadings: () => api<{ n: number }>('/api/glucose/readings', { method: 'DELETE' }),
   recent: (signal: AbortSignal) => api<GlucoseRecent>('/api/glucose/recent', { signal }),
 };
 
