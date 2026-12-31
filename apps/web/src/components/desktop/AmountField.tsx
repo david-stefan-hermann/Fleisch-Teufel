@@ -46,7 +46,7 @@ export function AmountField({
           onType?.(v && v > 0 ? v : null);
         }}
         className="justify-items-end"
-        inputClassName="h-9! border-transparent bg-transparent text-sm font-normal shadow-none group-hover/row:border-input focus:border-input focus:bg-card"
+        inputClassName="h-9! border-transparent bg-transparent text-sm font-normal shadow-none dark:bg-transparent group-hover/row:border-input focus:border-input focus:bg-card dark:focus:bg-card"
         onBlur={() => {
           const next = typed.current;
           typed.current = null;

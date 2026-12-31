@@ -189,6 +189,47 @@ html[data-desktop] {
     }
   }
 
+  /* A suggestion has two lines and keeps its height; in a table it is one line, as high as the rows, its caption beside it. */
+  .suggestion-row > li > button.h-11 {
+    height: 2.75rem !important;
+  }
+  [data-pick-list] {
+    :has(> div > .suggestion-row) {
+      margin-block: 0;
+      padding-block: 0.25rem;
+    }
+    :has(> .suggestion-row) {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      > :first-child {
+        flex: none;
+        margin: 0;
+        padding: 0;
+        font-size: var(--text-xs);
+      }
+    }
+    .suggestion-row {
+      min-width: 0;
+      padding: 0;
+      > li > button.h-11 {
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        height: 1.75rem !important;
+        max-width: 20rem;
+        > :first-child:not(span) {
+          display: none;
+        }
+        > :last-child:not(:first-child) {
+          display: flex;
+          align-items: baseline;
+          gap: 0.375rem;
+        }
+      }
+    }
+  }
+
   /* The one big figure of a card (`Stat size="lg"`) is 24 px: it would crush the 20 px beside it. */
   dd.text-stat-lg:not([data-phone] *) {
     font-size: var(--text-stat-md);

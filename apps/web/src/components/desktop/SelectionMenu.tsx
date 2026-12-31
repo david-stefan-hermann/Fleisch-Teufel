@@ -32,7 +32,7 @@ export function SelectionMenu({
   group?: HeadMenuGroup | null;
   onClear: () => void;
   /** The tile's menu that is always there. */
-  tile?: { label: string; items: Items };
+  tile?: { label: string; items: Items; group?: HeadMenuGroup | null };
   label?: string;
   className?: string;
 }) {
@@ -63,7 +63,7 @@ export function SelectionMenu({
           <HeadMenu
             label={tile?.label ?? label}
             items={[...(acts ? items : []), ...(tile?.items ?? (acts ? [] : items))]}
-            group={acts ? group : null}
+            group={(acts && group) || tile?.group || null}
           />
         </span>
       )}

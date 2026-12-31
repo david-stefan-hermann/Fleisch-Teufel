@@ -1,4 +1,6 @@
+import type { ISODate } from '@ft/shared';
 import type { LinkProps } from '@tanstack/react-router';
+import { today } from '@/lib/day';
 import {
   IconChart,
   IconDashboard,
@@ -156,3 +158,10 @@ export function entryOf(path: string): PageEntry | null {
       }
   return best;
 }
+
+/** Where an entry leads: the diary shows the day that is selected (`useDay`). */
+export const addressOf = (
+  to: PageEntry['path'],
+  day: ISODate,
+): { to: PageEntry['path']; search?: { date: ISODate } } =>
+  to === '/' && day !== today() ? { to, search: { date: day } } : { to };

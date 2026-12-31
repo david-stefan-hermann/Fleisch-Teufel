@@ -147,15 +147,17 @@ test('Ctrl K over a window with unsaved input asks, and keeping on editing keeps
   }
 });
 
-test('an entry is changed through the diary beside the navigation', async ({ page }) => {
+test('an entry is changed in the diary, beside its table', async ({ page }) => {
   await openToday(page);
   await navLink(page, 'Tagebuch').click();
-  await page.getByRole('link', { name: /^Mittagessen Schnell/ }).click();
+  const row = page.locator('tr[data-pick]').filter({ hasText: 'Mittagessen' });
+  await row.click({ position: { x: 60, y: 15 } });
   await expect(navLink(page, 'Tagebuch')).toHaveAttribute('aria-current', 'page');
   await page.getByLabel('Kalorien').fill('500');
   await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
+  await expect(page.locator('[data-phone]')).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.pathname === '/');
-  await expect(page.getByRole('link', { name: /^Mittagessen Schnell/ })).toContainText('500');
+  await expect(row).toContainText('500');
   await navLink(page, 'Übersicht').click();
   await expect(eaten(page)).toContainText('1.450');
 });

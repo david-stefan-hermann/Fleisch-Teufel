@@ -310,7 +310,7 @@ export const DiaryTable = memo(function DiaryTable({
       {meals.length === 0 && (
         <tbody>
           <tr>
-            <td colSpan={COLUMN_COUNT} className="h-32 text-center text-muted-foreground">
+            <td colSpan={COLUMN_COUNT} className="py-8 text-center text-muted-foreground">
               Noch nichts eingetragen
               {clipboard && (
                 <span className="mt-2 flex justify-center">

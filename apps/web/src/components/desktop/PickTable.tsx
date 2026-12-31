@@ -237,7 +237,7 @@ export function PickRow({
         // Fields and buttons in the row have their own keys.
         if (e.target === e.currentTarget) onKeyDown(e);
       }}
-      className="group/row cursor-pointer outline-none"
+      className="group/row scroll-mt-11 cursor-pointer outline-none"
     >
       <td colSpan={columns} className="border-b border-border/60 p-0">
         {children}

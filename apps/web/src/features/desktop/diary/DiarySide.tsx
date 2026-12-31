@@ -20,6 +20,7 @@ import { IconDone } from '@/components/icons';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { MacroBars } from '@/components/MacroBars';
 import { MicroRow } from '@/components/NutrientBreakdown';
+import { NutrientsDisclosure } from '@/components/NutrientsDisclosure';
 import { Stat, StatGrid } from '@/components/StatGrid';
 import { TextLink } from '@/components/tappable';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,7 @@ export function DiarySide({
   exercises,
   selection,
   bolus,
+  onBolusDone,
   action,
   onOpen,
   className,
@@ -68,6 +70,8 @@ export function DiarySide({
   selection: readonly FoodEntry[];
   /** The meal whose bolus advice shows. */
   bolus: DiaryDayMeal | null;
+  /** The bolus was confirmed: it closes, as on the phone. */
+  onBolusDone: () => void;
   /** Right in its head. */
   action?: ReactNode;
   /** Opens a page of the phone app beside the diary. */
@@ -95,7 +99,7 @@ export function DiarySide({
       actions={action}
       className={className}
     >
-      {bolusMeal && <Bolus key={bolusMeal.id} meal={bolusMeal} />}
+      {bolusMeal && <Bolus key={bolusMeal.id} meal={bolusMeal} onDone={onBolusDone} />}
       <DetailBlock>
         <div className="flex min-h-28 items-center gap-4" aria-live="polite">
           {picked ? (
@@ -153,6 +157,13 @@ export function DiarySide({
             <MicroRow key={code} code={code} value={nutrients[code]} target={summary.targets.micros[code]} />
           ))}
         </ul>
+      </DetailBlock>
+      <DetailBlock className="py-0 [&>div>*]:mb-0 [&>div>*]:border-t-0">
+        <NutrientsDisclosure
+          title={picked ? 'Auswahl' : 'Tag'}
+          nutrients={nutrients}
+          targets={summary.targets}
+        />
       </DetailBlock>
       {!future && (
         <>
@@ -280,12 +291,12 @@ function NoteForm({
 }
 
 /** The app's bolus panel, under the phone's conditions: the feature, and advice or a confirmed bolus. */
-function Bolus({ meal }: { meal: DiaryDayMeal }) {
+function Bolus({ meal, onDone }: { meal: DiaryDayMeal; onDone: () => void }) {
   const state = useBolusAdvice(meal);
   if (!state || (!state.advice && !state.frozen)) return null;
   return (
     <DetailBlock title={`Bolus, ${meal.name}`} className={FULL_BLEED}>
-      <BolusPanel meal={meal} state={state} />
+      <BolusPanel meal={meal} state={{ ...state, setOpen: (open) => !open && onDone() }} />
     </DetailBlock>
   );
 }

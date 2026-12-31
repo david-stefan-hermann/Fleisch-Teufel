@@ -10,7 +10,7 @@ import {
   redirect,
   useRouterState,
 } from '@tanstack/react-router';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, use, useEffect } from 'react';
 import { AddSheetProvider } from '@/components/AddSheet';
 import { TabBar } from '@/components/TabBar';
 import { isDesktopNow, useComputer, useDesktop } from '@/hooks/useDesktop';
@@ -22,7 +22,14 @@ import { intoParam, searchIntoParam, trainingIntoParam } from '@/lib/into';
 import { dmParam } from '@/lib/meals';
 import { useInPhoneWindow } from '@/lib/phoneWindow';
 import { watchScrollPlaces } from '@/lib/scrollPlaces';
-import { leaveDesk, PHONE_TWIN, useDesktopPlace, type DeskPath } from './desktopPlace';
+import {
+  DeskDiaryContext,
+  leaveDesk,
+  PHONE_TWIN,
+  useDeskDiary,
+  useDesktopPlace,
+  type DeskPath,
+} from './desktopPlace';
 import { useSessionContext } from './session';
 import { useResumeList } from './useResumeList';
 import { AppBanners } from './AppBanners';
@@ -130,6 +137,7 @@ function AppLayout() {
   const computer = useComputer();
   const desktop = useDesktop();
   const elsewhere = useDesktopPlace(computer, desktop, session !== null);
+  const deskDiary = useDeskDiary(desktop);
   if (!session) return <Navigate to="/login" />;
   if (resuming) return null;
   const showTabs = !desktop && ['/', '/progress', '/reports', '/more'].includes(path);
@@ -144,9 +152,11 @@ function AppLayout() {
       <AddSheetProvider>
         <ViewportVars />
         {computer ? (
-          <Suspense>
-            <Shell desktop={desktop}>{page}</Shell>
-          </Suspense>
+          <DeskDiaryContext value={deskDiary}>
+            <Suspense>
+              <Shell desktop={desktop}>{page}</Shell>
+            </Suspense>
+          </DeskDiaryContext>
         ) : (
           page
         )}
@@ -163,6 +173,19 @@ function AuthedLayout() {
 function WindowPage() {
   const closed = useRouterState({ select: (s) => s.matches.at(-1)?.fullPath === '/' });
   return closed ? null : <Outlet />;
+}
+
+/** The diary of the desktop variant: a file of its own too. */
+const DeskDiaryPage = lazy(() =>
+  import('@/features/desktop/diary/DeskDiaryPage').then((m) => ({ default: m.DeskDiaryPage })),
+);
+function HomePage() {
+  if (!use(DeskDiaryContext)) return <DiaryPage />;
+  return (
+    <Suspense>
+      <DeskDiaryPage />
+    </Suspense>
+  );
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -195,7 +218,7 @@ export const routes = {
     ...onDesktop('/weight'),
     component: lazyRouteComponent(() => import('@/features/desktop/weight/WeightPage'), 'WeightPage'),
   }),
-  diary: createRoute({ ...r('/'), validateSearch: validateDate, component: DiaryPage }),
+  diary: createRoute({ ...r('/'), validateSearch: validateDate, component: HomePage }),
   // The diary's calendar, opened by the date in its head; `date`: the day the diary shows (missing = today).
   calendar: createRoute({ ...r('/calendar'), validateSearch: validateDate, component: CalendarPage }),
   // Its years as pictures; `month`: where the months stood.

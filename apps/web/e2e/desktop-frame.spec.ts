@@ -5,7 +5,7 @@ import { deskAccount, navLink, sideNav } from './deskAccount';
 
 const PAGES = [
   ['Übersicht', '/overview', 'Übersicht'],
-  ['Tagebuch', '/', null],
+  ['Tagebuch', '/', 'Tagebuch'],
   ['Analyse', '/analysis', 'Analyse'],
   ['Nährstoffe', '/reports', null],
   ['Gewicht', '/weight', 'Gewicht'],

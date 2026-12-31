@@ -1,12 +1,14 @@
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
+import { cn } from '@/lib/utils';
 
 /**
  * The screen a page of the phone's app stands on inside a window of the desktop variant (`PhoneWindow`): as high as its
- * content, scrolling in itself. `desktop.css` knows it by `data-phone`.
+ * content, scrolling in itself; with `fills` as high as the place it stands in (the right column of the diary). `desktop.css` knows it by `data-phone`.
  */
 export function PhoneScreen({
   path,
   scroller,
+  fills = false,
   enterSaves,
   onTyped,
   children,
@@ -15,6 +17,8 @@ export function PhoneScreen({
   path: string;
   /** What scrolls. */
   scroller: Ref<HTMLDivElement>;
+  /** It fills its place in the page instead of a window. */
+  fills?: boolean;
   /** Enter in a field outside a form presses the last button of the page's footer. */
   enterSaves: boolean;
   onTyped: () => void;
@@ -34,16 +38,19 @@ export function PhoneScreen({
   return (
     <div
       data-phone=""
-      data-phone-fit=""
+      data-phone-fit={fills ? undefined : ''}
       data-phone-path={path}
-      className="relative min-h-0 overflow-hidden contain-layout"
+      className={cn('relative min-h-0 overflow-hidden contain-layout', fills && 'h-full')}
       onKeyDown={onKeyDown}
       onInput={onTyped}
     >
       <div
         ref={scroller}
         data-phone-scroll=""
-        className="max-h-[calc(100dvh-1.625rem)] overflow-y-auto overscroll-contain"
+        className={cn(
+          'overflow-y-auto overscroll-contain',
+          fills ? 'absolute inset-0' : 'max-h-[calc(100dvh-1.625rem)]',
+        )}
       >
         {children}
       </div>

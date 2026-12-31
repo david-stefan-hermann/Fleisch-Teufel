@@ -1,11 +1,12 @@
 import type { ISODate } from '@ft/shared';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isDeskPath } from '@/app/desktopPlace';
+import { use, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { DeskDiaryContext, isDeskPath } from '@/app/desktopPlace';
 import { DesktopPageTools } from '@/components/desktop/DesktopPage';
+import { DragLayer } from '@/components/desktop/DragLayer';
 import { useKeepScroll } from '@/components/desktop/keepScroll';
 import { PageToolsContext } from '@/components/desktop/pageTools';
-import { PeriodProvider, usePeriod } from '@/components/desktop/period';
+import { PeriodProvider, useDay, usePeriod } from '@/components/desktop/period';
 import { useStored } from '@/lib/deskStore';
 import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
 import { startDesktopHistory } from '@/components/desktop/trail';
@@ -18,11 +19,12 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { setThemePref, useAppearance } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 import { shellKeys, type ShellKeyActions } from './keys';
-import { entryOf, GROUPS, pages } from './navigation';
+import { addressOf, entryOf, GROUPS, pages } from './navigation';
+import { PanelContext, type DayPage } from './panel';
 import { FirstSync } from './FirstSync';
 import { ShellContext, type ShellApi } from './shellContext';
 import { useShellLayers } from './ShellLayers';
-import { dropLeftEntry } from './windowEntry';
+import { skipLeftEntries } from './windowEntry';
 
 /** From this window width on the navigation shows its names, unless it is folded. */
 const WIDE = '(min-width: 1400px)';
@@ -37,7 +39,7 @@ export function Shell({ desktop, children }: { desktop: boolean; children: React
   const desk = useDeskShown();
   const [firstDay, setFirstDay] = useState<ISODate>();
   useEffect(() => startDesktopHistory(router), [router]);
-  useEffect(() => dropLeftEntry(router), [router]);
+  useEffect(() => skipLeftEntries(router), [router]);
   return (
     <PeriodProvider firstDay={firstDay} today={today}>
       <Frame desktop={desktop} desk={desk}>
@@ -56,7 +58,13 @@ export function Shell({ desktop, children }: { desktop: boolean; children: React
 }
 
 /** Whether a desktop page stands beside the navigation: what the outlet renders, not the address, which is ahead of it. */
-const useDeskShown = () => useRouterState({ select: (s) => s.matches.some((m) => isDeskPath(m.fullPath)) });
+function useDeskShown(): boolean {
+  const diary = use(DeskDiaryContext);
+  return useRouterState({
+    select: ({ matches }) =>
+      matches.some((m) => isDeskPath(m.fullPath)) || (diary && matches.at(-1)?.fullPath === '/'),
+  });
+}
 
 /** Hands the first day with data to the period, which stands above the pages. */
 function FirstDay({ onKnown }: { onKnown: (day: ISODate) => void }) {
@@ -68,13 +76,13 @@ function FirstDay({ onKnown }: { onKnown: (day: ISODate) => void }) {
 }
 
 function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; children: ReactNode }) {
-  const { api, openLogMenu, log, layers } = useShellLayers();
+  const { api, openLogMenu, log, layers, panel, dayPage } = useShellLayers();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const wide = useMediaQuery(WIDE);
   const [folded, setFolded] = useStored('nav.closed', false, 'device');
   const narrow = folded || !wide;
   useKeepScroll(path);
-  useKeys(desktop, path, api, openLogMenu);
+  useKeys(desktop, path, api, openLogMenu, dayPage);
   // What is fixed to the window (toasts, the assistant) stands over the page, not over the navigation (`desktop.css`).
   useLayoutEffect(() => {
     const { style } = document.documentElement;
@@ -109,24 +117,28 @@ function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; c
               </div>
             </div>
           )}
-          <FirstSync on={desk}>{children}</FirstSync>
+          <PanelContext value={panel}>
+            <FirstSync on={desk}>{children}</FirstSync>
+          </PanelContext>
         </div>
         {layers}
+        {desktop && <DragLayer />}
       </PageToolsContext>
     </ShellContext>
   );
 }
 
-function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => void) {
+function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => void, dayPage: DayPage | null) {
   const navigate = useNavigate();
   const { step } = usePeriod();
+  const { day } = useDay();
   const actions: ShellKeyActions = {
     search: api.openPalette,
     log: openLogMenu,
     help: api.openShortcuts,
-    go: (to) => void navigate({ to, state: { tab: true } } as never),
-    // Only the desktop pages show the period.
-    step: (dir) => void (isDeskPath(path) && step(dir)),
+    go: (to) => void navigate({ ...addressOf(to, day), state: { tab: true } } as never),
+    // Only the evaluating pages show the period; the diary pages by day.
+    step: (dir) => (dayPage ? dayPage.step(dir) : void (isDeskPath(path) && step(dir))),
   };
   const latest = useRef(actions);
   useEffect(() => {
@@ -149,6 +161,7 @@ function Navigation({
 }) {
   const { mode } = useAppearance();
   const active = entryOf(path);
+  const { day } = useDay();
   const Theme = mode === 'dark' ? IconLight : IconNight;
   const Fold = folded ? IconSidebarOpen : IconSidebarClose;
   const list = (group: string) =>
@@ -157,7 +170,7 @@ function Navigation({
       .map((p) => (
         <SideNavItem
           key={p.path}
-          to={p.path}
+          {...addressOf(p.path, day)}
           title={p.title}
           icon={p.icon}
           narrow={narrow}

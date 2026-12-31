@@ -63,7 +63,16 @@ function phoneHistory(href: string) {
   };
   history.go = (n) => void leave(n, 'GO');
   history.back = () => void leave(-1, 'BACK');
-  return { history, leave, index };
+  /** Gives the pages below the current one other search params, so going back finds them too. */
+  const patchBelow = (patch: (params: URLSearchParams) => void) => {
+    for (let i = 1; i < index(); i++) {
+      const [path = '', query = ''] = entries[i]!.split('?');
+      const params = new URLSearchParams(query);
+      patch(params);
+      entries[i] = `${path}?${params.toString()}`;
+    }
+  };
+  return { history, leave, index, patchBelow };
 }
 
 /**
@@ -71,7 +80,7 @@ function phoneHistory(href: string) {
  * flow ends in, means "closed" here (`AuthedLayout`).
  */
 export function createPhone(target: PhoneTarget) {
-  const { history, leave, index } = phoneHistory(app.buildLocation(target as never).href);
+  const { history, leave, index, patchBelow } = phoneHistory(app.buildLocation(target as never).href);
   const router = createRouter({
     routeTree: app.routeTree,
     history,
@@ -91,6 +100,23 @@ export function createPhone(target: PhoneTarget) {
     /** One page back; from the first one it closes. */
     back: () => handOver(() => leave(-1, 'BACK')),
     path: () => history.location.pathname,
+    href: () => history.location.href,
+    /** "Eintragen" that is open is for another day from now on; what was typed stays. */
+    move: async ({ date, meal, dm }: Awaited<ReturnType<typeof logSearch>>) => {
+      patchBelow((params) => {
+        params.set('date', date);
+        params.set('meal', String(meal));
+        params.delete('mn');
+        if (dm) params.set('dm', dm);
+        else params.delete('dm');
+      });
+      await router.navigate({
+        to: '.',
+        search: (s: object) => ({ ...s, date, meal, dm, mn: undefined }),
+        replace: true,
+        ignoreBlocker: true,
+      } as never);
+    },
     closed: () => history.location.pathname === '/',
     subscribe: (f: () => void) => history.subscribe(f),
   };
@@ -111,3 +137,7 @@ export type Phone = ReturnType<typeof createPhone>;
 
 /** The path of the page that shows, live. */
 export const usePhonePath = (phone: Phone) => useSyncExternalStore(phone.subscribe, phone.path);
+/** Its whole address, live; null without a page. */
+export const usePhoneHref = (phone: Phone | null) =>
+  useSyncExternalStore(phone?.subscribe ?? never, () => (phone && !phone.closed() ? phone.href() : null));
+const never = () => () => {};

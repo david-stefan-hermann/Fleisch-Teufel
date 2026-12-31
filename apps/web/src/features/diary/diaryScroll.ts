@@ -22,19 +22,25 @@ export function setDiaryFocus(next: DiaryFocus | null): void {
   focus = next;
 }
 
-function takeFocus(date: string): DiaryFocus | null {
+/** What is asked for, once: the desktop's diary shows it when a page beside its table has closed. */
+export function takeDiaryFocus(): DiaryFocus | null {
   const f = focus;
   focus = null;
+  return f;
+}
+
+function takeFocus(date: string): DiaryFocus | null {
+  const f = takeDiaryFocus();
   return f?.date === date ? f : null;
 }
 
 const attr = (value: string) => value.replace(/["\\]/g, '\\$&');
 
 /** The element of a focus: the row of an entry, the group row it is part of, else its meal card. */
-function focusElement(f: DiaryFocus): Element | null {
+export function focusElement(f: DiaryFocus): Element | null {
   for (const id of f.rows) {
     const el =
-      document.querySelector(`[data-row="${attr(id)}"]`) ??
+      document.querySelector(`[data-row~="${attr(id)}"]`) ??
       document.querySelector(`[data-rows~="${attr(id)}"]`);
     if (el) return el;
   }

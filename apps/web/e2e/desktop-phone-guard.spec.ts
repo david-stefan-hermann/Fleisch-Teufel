@@ -4,7 +4,8 @@ import { createAccount } from './account';
 /** A phone never gets the desktop variant: its pages lead to their phone pages and none of its files is loaded. */
 
 /** Files of the frame and the desktop pages, as the build names them. */
-const DESKTOP_CHUNK = /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|deskData)-/;
+const DESKTOP_CHUNK =
+  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|deskData)-/;
 
 function loadedChunks(page: Page): string[] {
   const list: string[] = [];
@@ -47,4 +48,6 @@ test('a computer loads them', async ({ page }) => {
   await expect(page.locator('[data-frame=desk]')).toBeVisible();
   await expect.poll(() => chunks.some((u) => u.includes('/OverviewPage-'))).toBe(true);
   expect(chunks.some((u) => u.includes('/Shell-'))).toBe(true);
+  await page.goto('/?date=2026-01-15');
+  await expect.poll(() => chunks.some((u) => u.includes('/DeskDiaryPage-'))).toBe(true);
 });

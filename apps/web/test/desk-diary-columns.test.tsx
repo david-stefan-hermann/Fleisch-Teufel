@@ -133,6 +133,7 @@ describe('the right column', () => {
         exercises={exercises}
         selection={pick ? meals.flatMap((m) => m.entries).slice(0, 2) : []}
         bolus={null}
+        onBolusDone={() => {}}
         onOpen={opened}
       />
     );

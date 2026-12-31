@@ -76,12 +76,14 @@ export function SideNavGroup({
 /** A page. Every page keeps its scroll position; a click on the one that is open leads to its top. */
 export function SideNavItem({
   to,
+  search,
   title,
   icon: Icon,
   narrow,
   active,
 }: {
   to: LinkProps['to'];
+  search?: LinkProps['search'];
   title: string;
   icon: IconType;
   narrow: boolean;
@@ -92,15 +94,16 @@ export function SideNavItem({
   function again(e: MouseEvent) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     const here = router.latestLocation;
-    const next = router.buildLocation({ to });
+    const next = router.buildLocation({ to, search } as LinkProps);
     if (here.pathname !== next.pathname) return;
     e.preventDefault();
-    if (here.href !== next.href) void router.navigate({ to, resetScroll: false });
+    if (here.href !== next.href) void router.navigate({ to, search, resetScroll: false } as never);
     scrollToTop();
   }
   return (
     <Link
       to={to}
+      search={search}
       state={{ tab: true }}
       activeOptions={{ exact: true, includeSearch: false }}
       aria-current={active ? 'page' : undefined}

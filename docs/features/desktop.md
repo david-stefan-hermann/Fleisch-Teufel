@@ -1,9 +1,9 @@
 # Desktop variant
 
-On a computer with a wide window the app has its own frame and three pages of its own: overview, analysis and weight.
+On a computer with a wide window the app has its own frame and four pages of its own: overview, diary, analysis and weight.
 It is one app, one build, one database and one set of write functions; the phone is not affected. Building blocks and
 their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The plan:
-[`../plans/2026-12-desktop-stage-1.md`](../plans/2026-12-desktop-stage-1.md).
+[stage 1](../plans/2026-12-desktop-stage-1.md), [stage 2, the diary](../plans/2026-12-desktop-stage-2.md).
 
 ## When it shows
 
@@ -23,7 +23,9 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   `/progress` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
-- `/` stays the diary, and every flow that returns "home" keeps working. The overview is the start page: the first load
+- `/` stays the diary, and every flow that returns "home" keeps working. It shows `DeskDiaryPage` or the phone's
+  `DiaryPage` (`useDeskDiary`, `app/desktopPlace.ts`); while a dialog, a page of the phone's app or a field in place is in
+  use, a new width waits. The overview is the start page: the first load
   of a tab at `/` without search params goes to `/overview`. A reload (`sessionStorage`, `ft.desktop.started`) and a
   link within the app stay where they lead. Signing in starts anew.
 
@@ -40,7 +42,7 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   with its 44 px controls.
 - Every page that is an entry of the navigation has search and "Eintragen" at the right of its head, a phone page
   too. The entry of a page stays marked on the pages that belong to it (`also`: `/progress` marks "Gewicht").
-- Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period,
+- Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period, in the diary the day,
   `?` lists them. While a dialog is open the letters rest. Ctrl K works over a phone window and over a dialog to read,
   not over a dialog with a field: nobody would ask before what was typed is gone.
 - Opened from anywhere (`useShell()`, `frame/ShellLayers.tsx`): the command palette, "Eintragen", pages of the phone
@@ -50,6 +52,9 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   Logging takes the day the page shows (`date` in its address), else today, and the phone's rule for the meal.
 - No camera: a computer never offers one (`hooks/useHasCamera.ts`, also in a narrow window); a photo comes from the
   library and a barcode is typed.
+
+- A page of the phone's app that is open is an entry of the browser history: back leads back in it and closes it at last.
+  The entry goes when the page closes; one that was left standing is skipped (`frame/windowEntry.ts`).
 
 ## Period and browser history
 
@@ -87,8 +92,34 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   the chart chooses the day), weeks and weigh-ins. Weighing in, changing and deleting are those of "Fortschritt".
 - A click on a day opens the window of the day (`shared/DayPanel.tsx`); "Im Tagebuch öffnen" leads to editing.
 
+## The diary
+
+`features/desktop/diary`. From 1280 px on three columns: calendar and week, the table of the day, the day itself
+(`DiarySide`); below that the day stands under the calendar. The table and the right column end at the lower edge of the
+window and scroll in themselves.
+
+- **The day** is `?date=` as on the phone (the assistant and "Eintragen" read it), and at the same time the selected day
+  of the desktop pages (`useDay()`): the navigation leads back to it. Choosing a day is an entry of the browser history,
+  paging (arrows in the head, `,` and `.`) stays one. The arrows go back to the first day with data; the calendar goes
+  further.
+- **Pages of the phone's app** (an entry, a group, "Eintragen", a training) open over the right column, in its width, else
+  as a window; it is the same page (`frame/PhoneWindow.tsx`, `components/desktop/Movable.tsx`), so a new width keeps what
+  was typed. Esc closes it from any depth, saving does too. The open entry is framed in the table.
+- **Another day** takes an open "Eintragen" (its first page or the search) along: it is for the new day then. An entry
+  closes, after the question about unsaved changes. The same question comes before another entry, a page of the navigation
+  and the browser's back (`diary/usePanelPhone.ts`).
+- What was logged is brought into view in the table; when it went to another day (at night), the diary shows that day, as
+  on the phone.
+- **The ⋯ above the table** acts on the marked rows, without them on the open entry: copy, save as a meal, delete. For the
+  day: paste, copy the day, choose all, "Tag teilen", and what was copied with "Zwischenablage leeren".
+- **Keys** (`diary/useDiaryKeys.ts`, beside those of the table): Ctrl A chooses all, Ctrl C copies the marked rows, the open
+  entry or the row with the focus, Ctrl V pastes into the meal under the pointer or with the focus, else as a new one,
+  Delete deletes. They rest in fields, menus, windows and phone pages, and Ctrl C while text is marked.
+- "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
+  the phone's page). What a meal usually gets stands below its rows, one line high.
+
 ## Not built yet
 
-Later stages bring desktop pages for diary, week plan, nutrients, goals, training, glucose, photos, meals, foods,
+Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, photos, meals, foods,
 shopping lists and settings; until then their phone pages show. Week plan and glucose also need entries in the
 navigation.

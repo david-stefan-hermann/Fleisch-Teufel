@@ -91,7 +91,10 @@ export const EntryRow = memo(
             ) : (
               group && !group.saved && <MealGroupIcon fromPhoto={entries.some((e) => e.source === 'ai')} />
             )}
-            <span className="min-w-0" title={(!group && entries[0]!.brand) || undefined}>
+            <span
+              className="min-w-0 [&_[data-row-title]>span]:line-clamp-2"
+              title={[name, !group && entries[0]!.brand].filter(Boolean).join(', ')}
+            >
               <RowTitle text={name} pinned={pin?.pinned} lines className="py-1" />
             </span>
             {detail && (

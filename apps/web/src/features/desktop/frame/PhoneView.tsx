@@ -17,10 +17,10 @@ function fieldOf(path: string): string | null {
 }
 
 /**
- * A page of the phone's app inside a page of the computer, as wide as on a phone and as high as its content. It scrolls in
- * itself, its head and footer stay. For the keyboard: the search or the amount has the focus at once, Enter saves.
+ * A page of the phone's app inside a page of the computer. In a window it is as wide as on a phone and as high as its
+ * content; with `stays` it fills the place it has in the page. It scrolls in itself, its head and footer stay. For the keyboard: the search or the amount has the focus at once, Enter saves.
  */
-export function PhoneView({ phone }: { phone: Phone }) {
+export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: boolean }) {
   const path = usePhonePath(phone);
   const box = useRef<HTMLDivElement>(null);
   /** Something was typed: from here on the field belongs to the person. */
@@ -72,6 +72,7 @@ export function PhoneView({ phone }: { phone: Phone }) {
     <PhoneScreen
       path={path}
       scroller={box}
+      fills={stays}
       enterSaves={ENTER_SAVES.test(path)}
       onTyped={() => (typed.current = true)}
     >

@@ -218,7 +218,7 @@ describe('the kind of pointer', () => {
 describe('a load with the window of the phone open', () => {
   async function load(state: object) {
     vi.resetModules();
-    const { dropLeftEntry } = await import('@/features/desktop/frame/windowEntry');
+    const { skipLeftEntries } = await import('@/features/desktop/frame/windowEntry');
     window.history.replaceState({ __TSR_index: 0, __TSR_key: 'a' }, '', '/below');
     window.history.pushState({ __TSR_index: 1, __TSR_key: 'b', ...state }, '', '/below');
     const history = createBrowserHistory();
@@ -227,8 +227,8 @@ describe('a load with the window of the phone open', () => {
     const router = createRouter({ routeTree: root.addChildren([below]), history });
     render(<RouterProvider router={router} />);
     await wait();
-    dropLeftEntry(router);
-    dropLeftEntry(router);
+    skipLeftEntries(router);
+    skipLeftEntries(router);
     await wait(80);
     const at = history.location.state.__TSR_index;
     history.destroy();

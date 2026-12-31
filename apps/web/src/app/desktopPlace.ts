@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
@@ -94,8 +94,12 @@ export function isPageBusy(blockers: number): boolean {
   return others.length > 0 || blockers > dialogs.length - others.length;
 }
 
-/** While the page is busy the redirect waits. Looks only while there is one. */
-function useBusy(redirects: boolean): boolean {
+/** A field of one line in the page keeps what is typed until it is left (an amount or a name in place). */
+const TYPING = 'main input';
+const isTyping = () => !!document.activeElement?.matches(TYPING);
+
+/** While the page is busy the change waits. Looks only while there is one. */
+function useBusy(redirects: boolean, look = isPageBusy): boolean {
   const { history } = useRouter();
   const subscribe = useCallback(
     (onChange: () => void) => {
@@ -105,7 +109,7 @@ function useBusy(redirects: boolean): boolean {
     },
     [redirects],
   );
-  return useSyncExternalStore(subscribe, () => redirects && isPageBusy(history._getBlockers().length));
+  return useSyncExternalStore(subscribe, () => redirects && look(history._getBlockers().length));
 }
 
 /**
@@ -123,4 +127,21 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
   }, [computer, desktop, signedIn, path, meant, current]);
   const to = computer ? placeFor({ desktop, signedIn, path, meant }, current) : null;
   return useBusy(to !== null) ? null : to;
+}
+
+/** `/` shows the diary of the desktop variant (`DeskDiaryPage`) instead of the phone's. */
+export const DeskDiaryContext = createContext(false);
+
+const isDiaryBusy = (blockers: number) => isPageBusy(blockers) || isTyping();
+
+/**
+ * Which diary `/` shows: that of the width of the window, live. While something is open on the one that shows, or typed in
+ * place, a new width waits until that is over, like the redirects above. Always false on phones.
+ */
+export function useDeskDiary(desktop: boolean): boolean {
+  const here = useRouterState({ select: (s) => s.location.pathname === '/' });
+  const [shown, setShown] = useState(desktop);
+  const busy = useBusy(here && shown !== desktop, isDiaryBusy);
+  if (shown !== desktop && !busy) setShown(desktop);
+  return busy ? shown : desktop;
 }

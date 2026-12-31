@@ -10,9 +10,13 @@ interface NavProps {
   onChange: (d: ISODate) => void;
   today?: ISODate;
 }
+interface DayNavProps extends NavProps {
+  /** The arrows, where paging is something else than choosing a day (one step of the browser history). */
+  onStep?: (dir: -1 | 1) => void;
+}
 
 /** The day in the page header (`controls` of `DesktopPage`): `HeadDate` with one date. */
-export function DayNav({ day, min, max, onChange, today = appToday() }: NavProps) {
+export function DayNav({ day, min, max, onChange, onStep, today = appToday() }: DayNavProps) {
   return (
     <HeadDate
       kind="day"
@@ -24,7 +28,7 @@ export function DayNav({ day, min, max, onChange, today = appToday() }: NavProps
       max={max}
       back={{ label: 'Tag zurück', ended: day <= min }}
       forward={{ label: 'Tag vor', ended: day >= max }}
-      onStep={(dir) => onChange(addDays(day, dir))}
+      onStep={onStep ?? ((dir) => onChange(addDays(day, dir)))}
       onToday={day === today ? null : () => onChange(today)}
       today={today}
     />

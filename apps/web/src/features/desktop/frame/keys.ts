@@ -1,4 +1,4 @@
-import { pages } from './navigation';
+import { pages, type PageEntry } from './navigation';
 
 /** "G" and the key of a page count as one within this time. */
 const GO_MS = 1200;
@@ -21,8 +21,8 @@ export interface ShellKeyActions {
   search: () => void;
   log: () => void;
   help: () => void;
-  go: (path: string) => void;
-  /** The period back (-1) or forward (1). */
+  go: (path: PageEntry['path']) => void;
+  /** The period, in the diary the day, back (-1) or forward (1). */
   step: (dir: -1 | 1) => void;
 }
 

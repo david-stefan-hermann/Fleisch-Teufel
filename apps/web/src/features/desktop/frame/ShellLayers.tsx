@@ -1,15 +1,17 @@
 import type { ISODate } from '@ft/shared';
-import { useNavigate, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate, useRouter, type HistoryLocation } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDb } from '@/app/session';
 import { useAddSheet } from '@/components/AddSheet';
 import { startNearClick } from '@/components/desktop/nearClick';
 import { startWheels } from '@/components/desktop/wheels';
 import { WeightDialog } from '@/features/desktop/shared/WeightDialog';
+import { takeDiaryFocus } from '@/features/diary/diaryScroll';
 import { useDesktop } from '@/hooks/useDesktop';
 import { today } from '@/lib/day';
 import { CommandPalette } from './CommandPalette';
 import { LogMenu, openLogMenu } from './LogMenu';
+import type { DayPage, PanelValue } from './panel';
 import { logSearch, logTarget, type Phone } from './phone';
 import { PhoneWindow } from './PhoneWindow';
 import type { PhoneTarget, ShellApi } from './shellContext';
@@ -24,6 +26,10 @@ export interface ShellLayers {
   log: ReactNode;
   /** Everything that lies over the page: command palette, phone window, weight dialog, list of keys. */
   layers: ReactNode;
+  /** For a page that has a place for phone pages in itself (`useDayPage`). */
+  panel: PanelValue;
+  /** The diary, while it shows. */
+  dayPage: DayPage | null;
 }
 
 /**
@@ -31,6 +37,7 @@ export interface ShellLayers {
  * changes; when the person keeps editing, it stays and the new one does not open.
  */
 function usePhoneWindow() {
+  const [phone, setPhone] = useState<Phone | null>(null);
   const [shown, setShown] = useState<{ nr: number; target: PhoneTarget | null }>({ nr: 0, target: null });
   const [handle] = useState(() => {
     let phone: Phone | null = null;
@@ -49,10 +56,11 @@ function usePhoneWindow() {
       onClose: () => show(next),
       onStand: (p: Phone | null) => {
         phone = p;
+        setPhone(p);
       },
     };
   });
-  return { ...shown, ...handle };
+  return { phone, ...shown, ...handle };
 }
 
 /**
@@ -67,7 +75,21 @@ export function useShellLayers(): ShellLayers {
   const addSheet = useAddSheet();
   const desktop = useDesktop();
   const [palette, setPalette] = useState(false);
-  const { open: openWindow, ...phoneWindow } = usePhoneWindow();
+  const { open: openWindow, phone, onClose, ...phoneWindow } = usePhoneWindow();
+  const [dayPage, setDayPage] = useState<DayPage | null>(null);
+  const panel = useMemo(() => ({ phone, setDayPage }), [phone]);
+  // The diary below goes to another day by itself, and the page over it comes along or closes (`usePanelPhone`). Its own
+  // address once more ("Tagebuch" in the navigation) means the day without a page over it.
+  const onSamePage = useCallback(
+    (next: HistoryLocation) => {
+      if (!dayPage || next.pathname !== '/') return false;
+      const date = (router.options.parseSearch!(next.search) as { date?: ISODate }).date ?? today();
+      if (date === dayPage.date) void phone?.close();
+      else dayPage.toDay(date);
+      return true;
+    },
+    [dayPage, phone, router],
+  );
   const [weighing, setWeighing] = useState(false);
   const [keys, setKeys] = useState(false);
   useEffect(() => {
@@ -96,6 +118,8 @@ export function useShellLayers(): ShellLayers {
   }, [db, desktop, navigate, openWindow, router]);
 
   return {
+    panel,
+    dayPage,
     api,
     // A page without the button in its head (the search beside the navigation) has the phone's sheet.
     openLogMenu: () => void (openLogMenu() || addSheet.open()),
@@ -103,8 +127,22 @@ export function useShellLayers(): ShellLayers {
     layers: (
       <>
         <CommandPalette open={palette} onOpenChange={setPalette} shell={api} logFood={logFood} />
-        <PhoneWindow {...phoneWindow} />
-        <WeightDialog entry={weighing ? 'new' : null} onClose={() => setWeighing(false)} />
+        <PhoneWindow
+          {...phoneWindow}
+          host={dayPage?.host}
+          onSamePage={onSamePage}
+          onClose={() => {
+            // Before the page is gone and with it what it asked the diary to show.
+            const focus = takeDiaryFocus();
+            onClose();
+            dayPage?.onClosed(focus);
+          }}
+        />
+        <WeightDialog
+          entry={weighing ? 'new' : null}
+          date={dayPage && dayPage.date < today() ? dayPage.date : undefined}
+          onClose={() => setWeighing(false)}
+        />
         <ShortcutsDialog open={keys} onClose={() => setKeys(false)} />
       </>
     ),
