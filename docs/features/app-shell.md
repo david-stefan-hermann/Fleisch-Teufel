@@ -24,9 +24,9 @@ of the design system ([`../design-system/pages-and-heads.md`](../design-system/p
 - `Banner`; the expired session is a `Callout warn` in `BannerPlace`. Only one at a time: session expired > update >
   install.
 - The install banner (store-banner style, app icon; shown after `INSTALL_DELAY_MS` without another banner, never in
-  standalone mode, closed for good via `ft.installHintDismissed`) shows the Safari steps on iOS, Chrome's dialog on
-  Android (`beforeinstallprompt` kept by `captureInstallPrompt` in `app/pwa.ts`) and a QR code (`uqr`) of the app on a
-  computer (`isDesktop`).
+  standalone mode, closed for good via `ft.installHintDismissed`) shows the Safari steps on iOS and Chrome's dialog on
+  Android (`beforeinstallprompt` kept by `captureInstallPrompt` in `app/pwa.ts`). A computer (`isDesktop`: a mouse or
+  trackpad) gets none, however wide the window is.
 - E2E specs set the dismissed key so the banner stays out of the way.
 - The update banner follows the service worker's prompt flow ([`../data-layer.md`](../data-layer.md)).
 

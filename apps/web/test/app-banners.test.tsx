@@ -32,7 +32,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 const { AppBanners, INSTALL_DELAY_MS, INSTALL_DISMISSED_KEY } = await import('@/app/AppBanners');
 
-const installButton = () => screen.queryByRole('button', { name: /^(Installieren|Aufs Handy)$/ });
+const installButton = () => screen.queryByRole('button', { name: 'Installieren' });
 
 describe('install banner', () => {
   beforeEach(() => {
@@ -113,18 +113,12 @@ describe('install banner', () => {
     );
   });
 
-  it('on a computer it leads to the phone with a QR code of the app', () => {
+  it('shows nothing on a computer, not even where the browser could install', () => {
     env.desktop = true;
-    env.canPrompt = true; // desktop Chrome could install, but the app is meant for the phone
-    render(<AppBanners />);
-    act(() => void vi.advanceTimersByTime(INSTALL_DELAY_MS));
-    expect(screen.getByText('Als App aufs Handy holen, kostenlos')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Aufs Handy' }));
-    expect(promptInstall).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog', { name: 'Fleisch-Teufel aufs Handy holen' });
-    const qr = screen.getByRole('img', { name: `QR-Code: ${window.location.origin}/` });
-    expect(dialog.contains(qr)).toBe(true);
-    expect(qr.querySelector('path')?.getAttribute('d')).toMatch(/^M\d/);
+    env.canPrompt = true;
+    const { container } = render(<AppBanners />);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(container.textContent).toBe('');
   });
 
   it('shows nowhere else unless the browser can install', () => {

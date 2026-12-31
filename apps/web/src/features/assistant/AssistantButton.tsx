@@ -1,7 +1,8 @@
 /**
  * The floating assistant button with what hangs on it: the small buttons (keyboard, discard), the
  * bubble (question or reply) and the text layer. It is carried by dragging and snaps to the left or
- * right edge; the wanted position is kept per device (`ft.assistant.pos`). Whatever sits at the
+ * right edge of the page (beside the navigation of the desktop variant, `--nav-w`); the wanted spot is kept by
+ * `useSpot`. Whatever sits at the
  * bottom (tab bar, page footer, toasts) pushes it up; areas marked `[data-ai-avoid]` (the camera
  * picture, the buttons under it) are left free: the button takes the free spot of its edge nearest to the wanted
  * one (`placeButton`). It never changes the edge by itself.
@@ -36,8 +37,9 @@ import type { Aside } from './aside';
 import type { AssistantController } from './controller';
 import { DRAG_PX, initialState, LONG_PRESS_MS, LISTEN_MS, type MachineState } from './machine';
 import { scrollPage, type PageScroll } from './pageScroll';
-import { isDroppedAside, placeButton, PULL_PX } from './place';
+import { edgeOf, isDroppedAside, placeButton, PULL_PX } from './place';
 import { SkinFace, skinOverhang, type SkinView } from './skins/SkinFace';
+import { useSpot } from './spot';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -54,33 +56,15 @@ const AVOID_GAP = 8;
  * depended on what lies below would change while the page scrolls.
  */
 const TAB_HIT = { width: 18, height: 104 };
-const POS_KEY = 'ft.assistant.pos';
-
-interface Pos {
-  edge: 'left' | 'right';
-  /** Distance from the top of the visual viewport; Infinity: as low as allowed. */
-  y: number;
-}
-
-function readPos(): Pos {
-  try {
-    const v = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null') as Pos | null;
-    if (v && (v.edge === 'left' || v.edge === 'right') && typeof v.y === 'number') return v;
-  } catch {
-    /* private mode or garbage: the default */
-  }
-  return { edge: 'right', y: Number.POSITIVE_INFINITY };
-}
-
-function writePos(p: Pos) {
-  try {
-    localStorage.setItem(POS_KEY, JSON.stringify(p));
-  } catch {
-    /* the position holds until the app is closed */
-  }
-}
-
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** The width of the navigation of the desktop variant (`--nav-w`, set by its frame) in px; 0 without one. */
+function navWidth(): number {
+  const root = document.documentElement;
+  const value = root.style.getPropertyValue('--nav-w');
+  const rem = value.endsWith('rem') ? parseFloat(getComputedStyle(root).fontSize) || 16 : 1;
+  return (parseFloat(value) || 0) * rem;
+}
 
 /**
  * The visible area, what a button of `size` must not cover at the bottom (tab bar, page footer,
@@ -111,9 +95,9 @@ function measure(size: number) {
   }
   const scrolled = window.scrollY + (pageShell()?.scrollTop ?? 0);
   const safeTop = parseFloat(root.getPropertyValue('--safe-top')) || 0;
-  // Beside the navigation of the desktop variant (`--nav-w`) the left edge of the screen is taken.
-  const nav = parseFloat(root.getPropertyValue('--nav-w')) > 0;
   return {
+    // The left side of the page, beside the navigation.
+    left: navWidth(),
     top,
     width,
     height,
@@ -122,7 +106,6 @@ function measure(size: number) {
     tabMaxY,
     avoid,
     scrolled,
-    nav,
   };
 }
 
@@ -158,6 +141,14 @@ function useLayoutTick(scrolling: boolean): void {
     window.visualViewport?.addEventListener('scroll', pushed);
     const mo = new MutationObserver(bump);
     mo.observe(document.body, { childList: true, subtree: true });
+    // The navigation folds, or its frame only just said how wide it is.
+    let nav = navWidth();
+    const frameMo = new MutationObserver(() => {
+      if (navWidth() === nav) return;
+      nav = navWidth();
+      bump();
+    });
+    frameMo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(settle);
@@ -166,6 +157,7 @@ function useLayoutTick(scrolling: boolean): void {
       window.visualViewport?.removeEventListener('resize', bump);
       window.visualViewport?.removeEventListener('scroll', pushed);
       mo.disconnect();
+      frameMo.disconnect();
     };
   }, [scrolling]);
 }
@@ -215,7 +207,6 @@ export function AssistantButton({
     return ownTouch(el);
   }, []);
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
-  const [pos, setPos] = useState(readPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const press = useRef<{
     id: number;
@@ -236,14 +227,15 @@ export function AssistantButton({
   const overhang = skinOverhang(skin);
   const over = overhang.x * scale;
   const m = measure(S);
+  const spot = useSpot({ top: m.top, min: m.minY, max: Math.max(m.minY, m.top + m.height - 12 - S) });
   const typing = state.phase === 'typing';
   // The free spot nearest to the wanted one; the figure reaches `overTop` above its box.
   const overTop = overhang.top * scale;
-  const side = m.nav ? 'right' : pos.edge;
-  const sideX = side === 'left' ? GAP + over : m.width - GAP - over - S;
+  const side = spot.edge;
+  const sideX = side === 'left' ? m.left + GAP + over : m.width - GAP - over - S;
   const place = (scrolled: number) =>
     placeButton({
-      want: pos.y,
+      want: spot.want,
       size: S,
       min: m.minY,
       max: Math.max(m.minY, m.maxY),
@@ -261,14 +253,14 @@ export function AssistantButton({
   const writing = useSyncExternalStore(subscribeTyping, isWritingEntry);
   const hidden = writing && state.phase === 'idle' && !drag;
   let x = sideX;
-  let y = placed ?? clamp(pos.y, m.minY, Math.max(m.minY, m.maxY));
+  let y = placed ?? clamp(spot.want, m.minY, Math.max(m.minY, m.maxY));
   // The tab keeps its height whatever scrolls or comes beside it: areas left free and toasts end before it.
-  if (isAside) y = clamp(pos.y, m.minY, Math.max(m.minY, m.tabMaxY));
+  if (isAside) y = clamp(spot.want, m.minY, Math.max(m.minY, m.tabMaxY));
   // Text mode: the button is "Senden" right above the keyboard.
   if (typing) y = m.top + m.height - S - 12;
   let edge = side;
   /** Where the button lies while it is put aside: only as much as the tab looks into the screen. */
-  const asideX = edge === 'left' ? TAB_WIDTH - S : m.width - TAB_WIDTH;
+  const asideX = edge === 'left' ? m.left + TAB_WIDTH - S : m.width - TAB_WIDTH;
   const pull = drag ? (drag.x - asideX) * (edge === 'left' ? 1 : -1) : 0;
   const isTab = isAside && pull < PULL_PX;
   useLayoutTick(!isAside);
@@ -276,7 +268,7 @@ export function AssistantButton({
     y = drag.y;
     if (!isTab) {
       x = drag.x;
-      edge = !m.nav && x + S / 2 < m.width / 2 ? 'left' : 'right';
+      edge = edgeOf(x, S, m.left, m.width);
     }
   }
 
@@ -344,13 +336,12 @@ export function AssistantButton({
             edge: side,
             x: drag.x,
             size: S,
+            left: m.left,
             width: m.width,
             dx: e.clientX - p.sx,
             dy: e.clientY - p.sy,
           });
-      const next: Pos = { edge, y: drag.y - m.top };
-      setPos(next);
-      writePos(next);
+      spot.keep(edge, drag.y);
       setDrag(null);
       if (gone !== isAside) aside.choose(gone, noRoom);
       controller.mood('carried', 500);
@@ -447,7 +438,7 @@ export function AssistantButton({
           isTab
             ? {
                 ...TAB_HIT,
-                translate: `${edge === 'left' ? 0 : m.width - TAB_HIT.width}px ${tabY}px`,
+                translate: `${edge === 'left' ? m.left : m.width - TAB_HIT.width}px ${tabY}px`,
               }
             : { translate: `${x}px ${y}px`, scale: scale === 1 ? undefined : String(scale) }
         }
@@ -536,7 +527,7 @@ function QuestionBubble({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const w = Math.min(260, m.width - 2 * GAP - S - 2 * over - 8);
+  const w = Math.min(260, m.width - m.left - 2 * GAP - S - 2 * over - 8);
   const bx = edge === 'left' ? x + S + over + 8 : x - over - 8 - w;
   const by = clamp(y + S / 2 - h / 2, m.minY, Math.max(m.minY, m.maxY + S - h));
   return (

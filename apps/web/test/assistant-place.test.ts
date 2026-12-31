@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeButton } from '@/features/assistant/place';
+import { atShare, edgeOf, isDroppedAside, placeButton, shareOf } from '@/features/assistant/place';
 
 const base = { size: 56, min: 100, max: 700, gap: 8 };
 
@@ -57,5 +57,64 @@ describe('placeButton', () => {
 
   it('nothing free when max is below min', () => {
     expect(placeButton({ ...base, min: 300, max: 200, want: 250, zones: [] })).toBeNull();
+  });
+});
+
+describe('the page beside the navigation', () => {
+  // A window of 1440 px with a navigation of 224 px.
+  const page = { left: 224, width: 1440 };
+
+  it('takes the edge from the middle of the page, not of the window', () => {
+    // The middle of the page is at 832.
+    expect(edgeOf(800, 56, page.left, page.width)).toBe('left');
+    expect(edgeOf(805, 56, page.left, page.width)).toBe('right');
+    expect(edgeOf(600, 56, 0, page.width)).toBe('left');
+    expect(edgeOf(0, 56, 0, 390)).toBe('left');
+    expect(edgeOf(200, 56, 0, 390)).toBe('right');
+  });
+
+  const drop = (edge: 'left' | 'right', x: number, dx: number, dy = 0) =>
+    isDroppedAside({ edge, x, size: 56, dx, dy, ...page });
+
+  it('puts it aside at the left edge of the page: by a swipe, or carried over that edge', () => {
+    expect(drop('left', 200, -40)).toBe(true);
+    expect(drop('left', 260, 20)).toBe(false);
+    // Carried there from the right: 40 % over the edge of the page (224 − 22.4).
+    expect(drop('right', 201, -1100)).toBe(true);
+    expect(drop('right', 203, -1100)).toBe(false);
+  });
+
+  it('puts it aside at the right edge as before', () => {
+    expect(drop('right', 1400, 30)).toBe(true);
+    expect(drop('left', 1407, 1100)).toBe(true);
+    expect(drop('left', 1300, 1000)).toBe(false);
+  });
+
+  it('counts from 0 without a navigation', () => {
+    expect(isDroppedAside({ edge: 'right', x: -23, size: 56, width: 390, dx: -300, dy: 0 })).toBe(true);
+    expect(isDroppedAside({ edge: 'right', x: -20, size: 56, width: 390, dx: -300, dy: 0 })).toBe(false);
+  });
+});
+
+describe('the height as a share of the usable range', () => {
+  it('goes there and back', () => {
+    expect(atShare(0, 60, 832)).toBe(60);
+    expect(atShare(1, 60, 832)).toBe(832);
+    expect(shareOf(atShare(0.25, 60, 832), 60, 832)).toBeCloseTo(0.25);
+  });
+
+  it('keeps its share in another window', () => {
+    const at = shareOf(446, 60, 832);
+    expect(atShare(at, 60, 632)).toBe(346);
+  });
+
+  it('stays within the range', () => {
+    expect(atShare(7, 60, 832)).toBe(832);
+    expect(atShare(-1, 60, 832)).toBe(60);
+    expect(shareOf(2000, 60, 832)).toBe(1);
+    expect(shareOf(0, 60, 832)).toBe(0);
+    // A window with no room at all.
+    expect(atShare(0.5, 60, 40)).toBe(60);
+    expect(shareOf(50, 60, 40)).toBe(0);
   });
 });

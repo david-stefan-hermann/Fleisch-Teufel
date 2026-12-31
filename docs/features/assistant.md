@@ -25,11 +25,17 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
 - Tap records (`recorder.ts`: MediaRecorder webm/opus or mp4, 32 kbit/s, `MAX_RECORD_MS` 2 min, the last 10 s count
   down); a second tap sends. A long press (450 ms) offers the keyboard. During a recording: keyboard
   (`/api/assistant/transcribe`, same `requestId`) and X.
-- Dragging snaps to an edge (`ft.assistant.pos`, the wanted spot). The button stays above the tab bar,
+- Dragging snaps to the left or right edge of the page (`useSpot` keeps the wanted spot, see below). The button stays above the tab bar,
   `[data-page-footer]`, toasts and the home indicator, and keeps areas marked `[data-ai-avoid]` free (the camera
   picture of `BarcodeScanner`, its fallback, "Eingeben"/"Suchen", the note "KI-Analyse auf dem Server
   ausgeschaltet"). `placeButton` (`place.ts`) takes the free spot of its edge nearest to the wanted one. It never changes
   the edge by itself. The open button measures again when the page scrolls, also the box of a `Page followKeyboard`.
+- Where it stands (`spot.ts`): a phone keeps edge and pixels from the top (`ft.assistant.pos`). A computer, at any window
+  width, keeps edge and share of the usable height (0 to 1: windows differ in height) per account (`useStored`
+  `assistant.place`), and the choice to put it aside in `assistant.aside`; the value may change from outside at any time.
+- Beside the navigation of the desktop variant the left edge is the page's, not the window's (`--nav-w`, followed when the
+  navigation folds): button, tab, small buttons, bubble and text layer never cover an entry. Put aside there by a swipe
+  towards that edge or by carrying it over it.
 - Text mode is a dark layer; the button becomes "Senden".
 - The button is the one exception to the page lint rules (`AssistantButton.tsx`, see the design system, "Enforced").
 
@@ -39,7 +45,7 @@ documentation (for Claude Code: the `claude-api` skill) before changing `apps/ap
   the same shape for every figure: a card with the microphone like the small sign of a figure, red for the round button. Waiting
   utterances show as their number in place of the microphone. A swipe towards the edge, or carrying it over an edge, puts it aside (`isDroppedAside`); a tap or a pull brings it out, along
   the edge it moves. For screen readers and keys: "Assistent einklappen" / "Assistent ausklappen".
-- The person's choice (`ft.assistant.aside`) holds on every page. The page of one shopping list puts it aside by itself, so
+- The person's choice (`ft.assistant.aside`, on a computer `assistant.aside`) holds on every page. The page of one shopping list puts it aside by itself, so
   does a page without a free spot (the camera on a short screen). Opened there it stays open for this visit, and
   neither changes the choice for the other pages: leaving brings back what was there before.
 - While an utterance runs, a question or a reply is open or the keyboard is offered, it is always the whole button. So it is
