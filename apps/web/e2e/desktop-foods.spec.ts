@@ -180,3 +180,172 @@ test('below 1280 px the meal editor is a window of the menu', async ({ page }) =
     page.getByRole('dialog').getByRole('button', { name: 'Speichern', exact: true }),
   ).toBeVisible();
 });
+
+const named = (page: Page, name: string) =>
+  panel(page).getByRole('button', { name: `${name}, Name ändern`, exact: true });
+async function nameMeal(page: Page, name: string) {
+  await panel(page)
+    .getByRole('button', { name: /Name ändern$/ })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Umbenennen' });
+  await dialog.getByRole('textbox').fill(name);
+  await dialog.getByRole('textbox').press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(named(page, name)).toBeVisible();
+}
+
+test('deleting the marked foods and its undo take the meal made of them along', async ({ page }) => {
+  await openFoods(page);
+  await markOwn(page);
+  await nameMeal(page, 'Frühstück');
+  await row(page, 'Testbrot').focus();
+  await page.keyboard.press('Delete');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(named(page, 'Frühstück')).toHaveCount(0);
+  await undo(page, '2 Lebensmittel gelöscht').click();
+  await expect(rows(page)).toHaveCount(2);
+  await marked(page, 2);
+  await expect(named(page, 'Frühstück')).toBeVisible();
+});
+
+test('the undo of an older selection keeps the new one within reach', async ({ page }) => {
+  await openFoods(page);
+  await markOwn(page);
+  await nameMeal(page, 'Erstes');
+  await page.keyboard.press('Escape');
+  await marked(page, 0);
+  await markOwn(page);
+  await nameMeal(page, 'Zweites');
+  await undo(page, 'Auswahl aufgehoben').click();
+  await expect(named(page, 'Erstes')).toBeVisible();
+  await undo(page, 'Auswahl aufgehoben').last().click();
+  await expect(named(page, 'Zweites')).toBeVisible();
+});
+
+test('an ingredient removed from two leaves the editor, its undo and the name', async ({ page }) => {
+  await openFoods(page);
+  await markOwn(page);
+  await nameMeal(page, 'Frühstück');
+  await panel(page)
+    .getByRole('button', { name: /Testbrot.*entfernen/ })
+    .click();
+  await marked(page, 1);
+  await expect(named(page, 'Frühstück')).toBeVisible();
+  await undo(page, '„Testbrot“ entfernt').click();
+  await marked(page, 2);
+
+  // "Auswahl als Meal speichern" offers the name it has. Held down, Enter neither confirms nor opens the menu again.
+  await page.getByRole('button', { name: 'Aktionen für Lebensmittel' }).focus();
+  await page.keyboard.press('Enter');
+  const item = page.getByRole('menuitem', { name: 'Auswahl als Meal speichern' });
+  await item.focus();
+  await page.keyboard.down('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Meal speichern' });
+  await expect(dialog.getByRole('textbox')).toHaveValue('Frühstück');
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.up('Enter');
+  await page.keyboard.down('Enter');
+  await expect(dialog).toHaveCount(0);
+  for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(toast(page, '„Frühstück“ gespeichert')).toHaveCount(1);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('below 1280 px closing the meal window only hides it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await openFoods(page);
+  await search(page).fill('Test');
+  await expect(rows(page)).toHaveCount(2);
+  await row(page, 'Testbrot').click({ ...ON_NAME, modifiers: ['Control'] });
+  await row(page, 'Testquark').click({ ...ON_NAME, modifiers: ['Control'] });
+  await menu(page, 'Meal bearbeiten');
+  const window = page.getByRole('dialog', { name: 'Neues Meal' });
+  await expect(window).toBeVisible();
+  await nameMeal(page, 'Frühstück');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await marked(page, 2);
+
+  // The browser's back closes the window, not the page.
+  await menu(page, 'Meal bearbeiten');
+  await expect(named(page, 'Frühstück')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL((url) => url.pathname === '/custom-foods');
+  await marked(page, 2);
+
+  // Beside it; saving still ends it.
+  await menu(page, 'Meal bearbeiten');
+  await expect(window).toBeVisible();
+  await page.mouse.click(20, 400);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await menu(page, 'Meal bearbeiten');
+  await window.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(toast(page, '„Frühstück“ gespeichert')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await marked(page, 0);
+});
+
+test('two tabs have a selection of their own, also after a reload', async ({ page, context }) => {
+  await openFoods(page);
+  await markOwn(page);
+  await nameMeal(page, 'Tab eins');
+  const other = await context.newPage();
+  await other.route('**/api/foods/search**', (r) => r.fulfill({ json: { foods: [], limited: false } }));
+  await other.goto('/custom-foods');
+  await expect(rows(other).first()).toBeVisible({ timeout: 30_000 });
+  await marked(other, 0);
+  await markOwn(other);
+  await nameMeal(other, 'Tab zwei');
+  await page.reload();
+  await expect(named(page, 'Tab eins')).toBeVisible({ timeout: 30_000 });
+  await other.reload();
+  await expect(named(other, 'Tab zwei')).toBeVisible({ timeout: 30_000 });
+});
+
+test('End goes to the last of all foods, Home back to the first', async ({ page }) => {
+  await openFoods(page);
+  await rows(page).first().focus();
+  const first = await rows(page).first().getAttribute('data-pick');
+  await page.keyboard.press('End');
+  await expect(rows(page).last()).toBeFocused();
+  await expect(rows(page).last()).toBeInViewport();
+  const last = await rows(page).last().getAttribute('data-pick');
+  // Up through what is not drawn yet: with the keys and with the scrollbar.
+  for (let i = 0; i < 80; i++) await page.keyboard.press('ArrowUp');
+  await expect(page.locator('tr[data-pick]:focus')).toBeInViewport();
+  const table = page.locator('[data-keep-scroll="Lebensmittel"]');
+  await table.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+  const middle = await table.evaluate((el) => {
+    const { left, top } = el.getBoundingClientRect();
+    return [left + 60, top + el.clientHeight / 2] as const;
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('tr[data-pick]'), middle),
+    )
+    .toBe(true);
+  expect(await rows(page).count()).toBeLessThan(400);
+  await rows(page).first().focus();
+  await page.keyboard.press('Home');
+  await expect(rows(page).first()).toBeFocused();
+  await expect(rows(page).first()).toHaveAttribute('data-pick', first!);
+  await page.keyboard.press('End');
+  await expect(rows(page).last()).toBeFocused();
+  await expect(rows(page).last()).toHaveAttribute('data-pick', last!);
+});
+
+test('a mark set right after Esc stays', async ({ page }) => {
+  await openFoods(page);
+  await markOwn(page);
+  await row(page, 'Testbrot').evaluate((el) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    el.dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(500);
+  await marked(page, 1);
+});

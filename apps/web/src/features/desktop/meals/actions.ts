@@ -1,10 +1,10 @@
 /** What a person does with rows of the meals list on a computer: the app's functions and toasts. No React. */
 import { uuidv7, type Meal } from '@ft/shared';
-import { copySavedMealsToClipboard, copySavedMealToClipboard } from '@/db/clipboard';
+import { copySavedMealsToClipboard, copySavedMealToClipboard, whileCopying } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
 import { mealItem } from '@/db/mealDraft';
 import { mealPin, readPinIndex, setPinned } from '@/db/pins';
-import { deleteRecord, restoreRecord, saveRecord } from '@/db/write';
+import { deleteRecord, restoreRecords, saveRecord } from '@/db/write';
 import { fmt0 } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
 
@@ -18,19 +18,22 @@ export async function copyMeals(db: UserDb, meals: readonly Meal[]): Promise<voi
   const [first] = meals;
   if (!first) return;
   const name = meals.length === 1 ? first.name : `${fmt0(meals.length)} Meals`;
-  if (meals.length === 1) await copySavedMealToClipboard(db, first);
-  else await copySavedMealsToClipboard(db, name, meals);
+  await whileCopying<unknown>(
+    meals.length === 1 ? copySavedMealToClipboard(db, first) : copySavedMealsToClipboard(db, name, meals),
+  );
   notifyCopied(name);
 }
 
 export async function pinMeals(db: UserDb, meals: readonly Meal[], on: boolean): Promise<void> {
   const pins = await readPinIndex(db);
   const changed = meals.filter((meal) => pins.isPinned(mealPin(meal)) !== on);
-  for (const meal of changed) await setPinned(db, mealPin(meal), on);
   if (changed.length === 0) return;
-  notify.undo(`${nameOfMeals(changed)} ${on ? 'angepinnt' : 'nicht mehr angepinnt'}`, () => {
-    for (const meal of changed) void setPinned(db, mealPin(meal), !on);
-  });
+  const pinAll = (to: boolean) =>
+    db.transaction('rw', [db.pins, db.outbox, db.foodCache], async () => {
+      for (const meal of changed) await setPinned(db, mealPin(meal), to);
+    });
+  await pinAll(on);
+  notify.undo(`${nameOfMeals(changed)} ${on ? 'angepinnt' : 'nicht mehr angepinnt'}`, () => void pinAll(!on));
 }
 
 export async function deleteMeals(db: UserDb, meals: readonly Meal[]): Promise<void> {
@@ -38,9 +41,15 @@ export async function deleteMeals(db: UserDb, meals: readonly Meal[]): Promise<v
   await db.transaction('rw', [db.meals, db.outbox], async () => {
     for (const meal of meals) await deleteRecord(db, 'meals', meal.id);
   });
-  notify.undo(`${nameOfMeals(meals)} gelöscht`, () => {
-    for (const meal of meals) void restoreRecord(db, 'meals', meal.id);
-  });
+  notify.undo(
+    `${nameOfMeals(meals)} gelöscht`,
+    () =>
+      void restoreRecords(
+        db,
+        'meals',
+        meals.map((m) => m.id),
+      ),
+  );
 }
 
 /** One new meal with the ingredients of all of them. */

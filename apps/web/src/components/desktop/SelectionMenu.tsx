@@ -14,6 +14,7 @@ type Items = readonly (HeadMenuItem | false | null | undefined)[];
  */
 export function SelectionMenu({
   count,
+  hidden = 0,
   single = false,
   items,
   group,
@@ -24,6 +25,8 @@ export function SelectionMenu({
 }: {
   /** How many are marked. */
   count: number;
+  /** So many of them the list does not show right now (search, filters): said beside the count. */
+  hidden?: number;
   /** Nothing is marked, but one entry is chosen: the menu acts on it. */
   single?: boolean;
   /** What one does with the selection; there only while something is chosen or marked. */
@@ -54,6 +57,11 @@ export function SelectionMenu({
           aria-live="polite"
         >
           {count} ausgewählt
+          {hidden > 0 && (
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              davon {hidden} ausgeblendet
+            </span>
+          )}
         </span>
       )}
       <span inert={!on} className={cn(!on && 'invisible')}>

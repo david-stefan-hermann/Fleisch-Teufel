@@ -11,7 +11,11 @@ export function numberColumn<R>(
   unit: string | undefined,
   rem: number,
   of: (row: R) => number | null,
-  { rank, format = fmt0 }: { rank?: number; format?: (n: number) => string } = {},
+  {
+    rank,
+    format = fmt0,
+    even,
+  }: { rank?: number; format?: (n: number) => string; even?: TableColumn<R>['even'] } = {},
 ): ListColumn<R> {
   return {
     key,
@@ -21,6 +25,7 @@ export function numberColumn<R>(
     rem,
     rank,
     sort: of,
+    even,
     cell: (r) => {
       const v = of(r);
       return v === null ? NO_VALUE : format(v);

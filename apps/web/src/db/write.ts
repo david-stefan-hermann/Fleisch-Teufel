@@ -248,3 +248,15 @@ export async function deleteRecord(db: UserDb, table: SyncTable, id: string): Pr
 export async function restoreRecord(db: UserDb, table: SyncTable, id: string): Promise<boolean> {
   return !!(await patchRecord(db, table, id, { deleted: false } as never));
 }
+
+/**
+ * `restoreRecord` for many at once (the undo of deleting several): one transaction, so all or none come back and whatever
+ * watches the table reads it once, not once per record. Returns how many came back.
+ */
+export async function restoreRecords(db: UserDb, table: SyncTable, ids: readonly string[]): Promise<number> {
+  return db.transaction('rw', [db.syncTable(table), db.outbox], async () => {
+    let restored = 0;
+    for (const id of ids) if (await restoreRecord(db, table, id)) restored++;
+    return restored;
+  });
+}

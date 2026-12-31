@@ -19,6 +19,7 @@ import {
   type ListLimits,
 } from './listColumns';
 import { SelectionMenu } from './SelectionMenu';
+import { useListKeys, type ListKeyActions } from './useListKeys';
 
 /** The width the name keeps at least. */
 const NAME_REM = 16;
@@ -45,7 +46,8 @@ function useWidth(initial: number) {
  * folded filters and the plus, then the table, which scrolls in itself and fills the window. Pinned rows always stand
  * first. Holding marks, pulling a row aside copies, pins or deletes. Which columns show follows from the card's width.
  * The limits of the filters are the card's own; search and every other filter belong to the page, which hands over the
- * rows they leave.
+ * rows they leave. What “all” means only the card knows: the rows that are left after all of it (`kept`), also those not
+ * drawn yet. A chosen row it does not show counts as none.
  */
 export function ListTile<R>({
   label,
@@ -68,6 +70,7 @@ export function ListTile<R>({
   add,
   menu = [],
   selection,
+  keys,
   actions,
   actionGroup,
   onOpen,
@@ -108,6 +111,8 @@ export function ListTile<R>({
   /** Items of the card's ⋯ beside “Alle auswählen” (paste). */
   menu?: readonly (HeadMenuItem | false | null | undefined)[];
   selection: { keys: ReadonlySet<string>; onChange: (keys: Set<string>) => void };
+  /** The keys Ctrl C, Ctrl V and Delete; Ctrl A comes with them. */
+  keys?: ListKeyActions;
   /** What one does with the marked rows, without them with the selected one (`SelectionMenu`). */
   actions: readonly (HeadMenuItem | false | null | undefined)[];
   actionGroup?: HeadMenuGroup;
@@ -130,6 +135,24 @@ export function ListTile<R>({
   const kept = useMemo(
     () => rows.filter((r) => withinLimits(limits, (code) => nutrient(r, code))),
     [rows, limits, nutrient],
+  );
+  const here = useMemo(() => new Set(kept.map(rowKey)), [kept, rowKey]);
+  const chosen = selected !== null && here.has(selected) ? selected : null;
+  const hidden = [...selection.keys].filter((k) => !here.has(k)).length;
+  const tooMany = kept.length > (maxAll ?? Infinity);
+  /** Marks that search or a filter hide stay: the head counts them. */
+  const markAll = () => selection.onChange(new Set([...selection.keys, ...here]));
+  useListKeys(
+    keys
+      ? {
+          ...keys,
+          copy: (row) => keys.copy(row ?? chosen),
+          all: () => {
+            if (kept.length > 0 && !tooMany) markAll();
+            return true;
+          },
+        }
+      : null,
   );
   const shown = useMemo((): TableColumn<R>[] => {
     const all: ListColumn<R>[] = [
@@ -191,7 +214,8 @@ export function ListTile<R>({
         </h2>
         <SelectionMenu
           count={selection.keys.size}
-          single={selection.keys.size === 0 && selected !== null}
+          hidden={hidden}
+          single={selection.keys.size === 0 && chosen !== null}
           onClear={() => selection.onChange(new Set())}
           items={actions}
           group={actionGroup}
@@ -202,9 +226,9 @@ export function ListTile<R>({
                 kind: 'view',
                 icon: IconSelect,
                 label: 'Alle auswählen',
-                disabled: kept.length === 0 || kept.length > (maxAll ?? Infinity),
-                note: kept.length > (maxAll ?? Infinity) ? `höchstens ${fmt0(maxAll!)}` : undefined,
-                onSelect: () => selection.onChange(new Set([...selection.keys, ...kept.map(rowKey)])),
+                disabled: kept.length === 0 || tooMany,
+                note: tooMany ? `höchstens ${fmt0(maxAll!)}` : undefined,
+                onSelect: markAll,
               },
               ...menu,
             ],
@@ -267,7 +291,7 @@ export function ListTile<R>({
         initialSort={{ key: 'count', dir: 'desc' }}
         first={pinned}
         onOpen={onOpen}
-        selected={selected}
+        selected={chosen}
         selection={selection}
         swipe={swipe}
         maxHeight="100%"

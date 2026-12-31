@@ -1,7 +1,15 @@
 import type { FoodEntry, Meal } from '@ft/shared';
 import { describe, expect, it } from 'vitest';
 import { fittingColumns, numberColumn, withinLimits } from '@/components/desktop/listColumns';
-import { findRows, mealOf, mealRows, mealUses, valuesFor } from '@/features/desktop/meals/rows';
+import {
+  densityOf,
+  findRows,
+  mealOf,
+  mealRows,
+  mealUses,
+  valueOf,
+  valuesFor,
+} from '@/features/desktop/meals/rows';
 
 const item = (name: string, grams: number, kcal: number) =>
   ({ name, grams, nutrients: { ENERCC: kcal } }) as unknown as Meal['items'][number];
@@ -27,6 +35,23 @@ describe('the values of a saved meal', () => {
     const empty = { ...meal('a', 'x'), items: [item('Wasser', 0, 0)] };
     expect(valuesFor(empty, '100')).toEqual({ n: null, grams: null });
     expect(valuesFor(empty, 'kcal')).toEqual({ n: null, grams: null });
+  });
+});
+
+describe('a value no ingredient says', () => {
+  const row = valuesFor(meal('a', 'Auflauf'), 'portion');
+
+  it('is missing, not 0, for the limits and the density', () => {
+    expect(valueOf(row, 'ENERCC')).toBe(500);
+    expect(valueOf(row, 'SUGAR')).toBeNull();
+    expect(densityOf(row)).toBeNull();
+    expect(withinLimits({ sugar: 5 }, (code) => valueOf(row, code))).toBe(false);
+    expect(withinLimits({ fat: 5 }, (code) => valueOf(row, code))).toBe(false);
+  });
+
+  it('leaves exactly 100 kcal for every meal on that basis', () => {
+    for (const kcal of [3, 7, 333.3, 611.7])
+      expect(valuesFor({ ...meal('a', 'x'), items: [item('x', 90, kcal)] }, 'kcal').n?.ENERCC).toBe(100);
   });
 });
 

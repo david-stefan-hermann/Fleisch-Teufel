@@ -9,7 +9,7 @@ import { getFood } from '@/foods/foodService';
 import { fmt0, fmtGrams, fmtKcal } from '@/lib/format';
 import { BASES } from '../meals/rows';
 import { COMPARE_ROWS } from './compareRows';
-import { basisGrams, valueOf, type Basis, type FoodRow } from './rows';
+import { basisText, valueOf, type Basis, type FoodRow } from './rows';
 
 /** The rows with all values of their foods, as far as the server has them. */
 function useFull(rows: readonly FoodRow[], open: boolean): readonly FoodRow[] {
@@ -53,15 +53,12 @@ export function FoodCompare({
         <DialogBody>
           <RangeSwitch label="Menge" options={BASES} value={basis} onChange={onBasis} className="w-80" />
           <CompareTable
-            columns={full.map((r) => {
-              const g = basisGrams(r, basis);
-              return {
-                key: r.food.id,
-                name: r.food.name,
-                detail: g === null ? 'keine Portion' : `${fmt0(g)} ${r.food.unit}`,
-                extra: <EnergySplitBar breakdown={energyBreakdown(r.food.nutrients)} className="mt-2 mb-0" />,
-              };
-            })}
+            columns={full.map((r) => ({
+              key: r.food.id,
+              name: r.food.name,
+              detail: basisText(r, basis),
+              extra: <EnergySplitBar breakdown={energyBreakdown(r.food.nutrients)} className="mt-2 mb-0" />,
+            }))}
             lines={COMPARE_ROWS.map((line) => ({
               key: line.code,
               label: line.label,

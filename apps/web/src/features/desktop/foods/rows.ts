@@ -1,6 +1,7 @@
 /** The rows of the foods list: every food the device knows, what was eaten of it, and its values for an amount. */
 import {
   defaultPortion,
+  N,
   portionsFor,
   type CustomFood,
   type Food,
@@ -9,6 +10,7 @@ import {
   type Portion,
 } from '@ft/shared';
 import { customToFood, ownBarcodes, shadowedByOwn, type FoodUsage } from '@/foods/foodService';
+import { fmt0 } from '@/lib/format';
 import type { PhoneTarget } from '../frame/shellContext';
 
 export interface FoodUse {
@@ -117,9 +119,18 @@ export function basisGrams(row: FoodRow, basis: Basis): number | null {
   return kcal ? 10_000 / kcal : null;
 }
 
+/** The amount the numbers of a row are for, in words. */
+export function basisText(row: FoodRow, basis: Basis): string {
+  const grams = basisGrams(row, basis);
+  if (grams !== null) return `${fmt0(grams)} ${row.food.unit}`;
+  return basis === 'kcal' ? 'keine Kalorien' : 'keine Portion';
+}
+
 export function valueOf(row: FoodRow, code: string, basis: Basis): number | null {
   const grams = basisGrams(row, basis);
   const v = row.food.nutrients[code];
+  // Exactly 100 for every food: what rounding leaves is no order.
+  if (basis === 'kcal' && code === N.kcal) return grams === null ? null : 100;
   return grams === null || v === undefined ? null : (v * grams) / 100;
 }
 

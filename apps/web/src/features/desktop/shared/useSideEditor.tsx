@@ -4,6 +4,7 @@ import { useEscape } from '@/components/desktop/escape';
 import { Movable } from '@/components/desktop/Movable';
 import { SidePlace } from '@/components/desktop/SidePlace';
 import { Dialog } from '@/components/ui/dialog';
+import { deskKey } from '@/lib/deskStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { PanelContext } from '../frame/panel';
 import { createPhone, type Phone } from '../frame/phone';
@@ -18,6 +19,24 @@ const MOUNT_MS = 600;
 const STEP_MS = 25;
 
 const never = () => () => {};
+
+/** What the editor of a list shows, per tab: a reload finds a draft begun there again. */
+const placeKey = (path: string) => deskKey(`editor.${path}`);
+function readPlace(path: string): string | null {
+  try {
+    return sessionStorage.getItem(placeKey(path));
+  } catch {
+    return null;
+  }
+}
+function writePlace(path: string, href: string | null) {
+  try {
+    if (href === null) sessionStorage.removeItem(placeKey(path));
+    else sessionStorage.setItem(placeKey(path), href);
+  } catch {
+    // Storage blocked: a reload starts with the top row.
+  }
+}
 
 async function until(done: () => boolean) {
   for (let left = MOUNT_MS; left > 0 && !done(); left -= STEP_MS)
@@ -51,12 +70,13 @@ async function leaveEditor(phone: Phone | null) {
  * The app's own editor beside a list: the page of the phone app for the chosen thing (`PhoneView`), from 1280 px on fixed
  * at the right (`panel`), below that in a window. It is one and the same page in both places, so a new width keeps what was
  * typed; with unsaved changes the desktop page also stays when the window gets narrow. Another thing, another page of the
- * app and the browser's back ask first. Fixed at the right it is never empty while `fallback` names something.
+ * app and the browser's back ask first. After a reload it goes on with what is unsaved (`resume`). Fixed at the right it is never empty while `fallback` names something.
  */
 export function useSideEditor({
   path,
   title,
   fallback,
+  resume,
   ready,
   empty,
 }: {
@@ -66,6 +86,8 @@ export function useSideEditor({
   title: string;
   /** What the fixed editor shows once nothing is open; `last`: what it showed last (its address). */
   fallback: (last: string | null) => Promise<PhoneTarget | null>;
+  /** After a reload: where the editor goes on when what it showed (its address) has a draft, else null. */
+  resume: (last: string) => Promise<PhoneTarget | null>;
   /** Changes when `fallback` may answer differently (the list has arrived). */
   ready: unknown;
   /** Stands at the right while nothing can be shown (an empty collection). */
@@ -96,8 +118,10 @@ export function useSideEditor({
 
   const last = useRef<string | null>(null);
   useEffect(() => {
+    if (href === null && last.current === null) return;
     if (href !== null) last.current = href;
-  }, [href]);
+    writePlace(path, href);
+  }, [href, path]);
   /** Something of this hook is on its way; the editor is not filled meanwhile. */
   const busy = useRef(0);
   const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
@@ -153,16 +177,34 @@ export function useSideEditor({
     [phone, run],
   );
 
-  const latest = useRef(fallback);
+  const latest = useRef({ fallback, resume });
   useEffect(() => {
-    latest.current = fallback;
+    latest.current = { fallback, resume };
   });
+  /** A draft of before the reload is looked for; nothing else fills the editor until that is known. */
+  const [starting, setStarting] = useState(() => readPlace(path));
   useEffect(() => {
-    if (!wide) return;
+    if (starting === null) return;
+    let live = true;
+    const start = (target: PhoneTarget | null) => {
+      if (!live) return;
+      setStarting(null);
+      if (!target) return;
+      // Something opened meanwhile stays.
+      setPhone((now) => now ?? createPhone(target));
+      setAsked(true);
+    };
+    latest.current.resume(starting).then(start, () => start(null));
+    return () => {
+      live = false;
+    };
+  }, [starting]);
+  useEffect(() => {
+    if (!wide || starting !== null) return;
     let live = true;
     const fill = async () => {
       if (busy.current || (phone && !phone.closed())) return;
-      const target = await latest.current(last.current);
+      const target = await latest.current.fallback(last.current);
       if (!live || !target || busy.current) return;
       if (!phone) setPhone((now) => now ?? createPhone(target));
       else if (phone.closed()) await phone.router.navigate({ ...target, ignoreBlocker: true } as never);
@@ -176,7 +218,7 @@ export function useSideEditor({
       live = false;
       end?.();
     };
-  }, [phone, wide, ready]);
+  }, [phone, wide, ready, starting]);
 
   // Another page of the app and the browser's back.
   const guarded = held || shownInWindow;

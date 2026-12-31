@@ -10,9 +10,11 @@ import { IconCompare, IconEdit, IconPinned, IconUnpin } from '@/components/icons
 import { NameDialog } from '@/components/NameDialog';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { isCopying } from '@/db/clipboard';
+import { foodDrafts } from '@/db/foodDraft';
 import { foodPin } from '@/db/pins';
 import { deleteRecord } from '@/db/write';
-import { useListPaste } from '@/features/more/useListPaste';
+import { readListPaste, useListPaste } from '@/features/more/useListPaste';
 import { ownBarcodes, rememberFood, rowFoodAmount } from '@/foods/foodService';
 import { useToday } from '@/hooks/data';
 import { usePinIndex } from '@/hooks/usePins';
@@ -23,11 +25,11 @@ import { notify } from '@/lib/notify';
 import { attempt } from '../diary/actions';
 import { useShell, type PhoneTarget } from '../frame/shellContext';
 import { BASES } from '../meals/rows';
-import { useListKeys } from '../shared/useListKeys';
+import { useLeaveDeleted } from '../shared/useLeaveDeleted';
 import { useSideEditor } from '../shared/useSideEditor';
 import { copyFoods, deleteFoods, itemOf, pinFoods } from './actions';
 import { FoodCompare } from './FoodCompare';
-import { MAX_ITEMS } from './pick';
+import { MAX_ITEMS, type PickUndo } from './pick';
 import {
   ALL,
   basisGrams,
@@ -41,7 +43,7 @@ import {
   type FoodRow,
 } from './rows';
 import { useFoodRows } from './useFoodRows';
-import { usePickPanel } from './usePickPanel';
+import { offerPick, usePickPanel } from './usePickPanel';
 
 /** Two to this many foods are compared. */
 const MAX_COMPARED = 4;
@@ -75,7 +77,10 @@ function columnsFor(basis: Basis): ListColumn<FoodRow>[] {
       cell: (r) => <span className="text-muted-foreground">{groupWord(r.food)}</span>,
     },
     ...(basis === '100' ? [] : [amount]),
-    numberColumn('kcal', 'Kalorien', 'kcal', 6.5, of(N.kcal)),
+    // For 100 kcal all are equal there: by name then.
+    numberColumn('kcal', 'Kalorien', 'kcal', 6.5, of(N.kcal), {
+      even: basis === 'kcal' ? nameOf : undefined,
+    }),
     numberColumn('protein', 'Protein', 'g', 6, of(N.protein), { format: fmt1 }),
     numberColumn('carbs', 'KH', 'g', 4.5, of(N.carbs), { rank: 1, format: fmt1 }),
     numberColumn('fat', 'Fett', 'g', 5, of(N.fat), { rank: 1, format: fmt1 }),
@@ -101,12 +106,11 @@ export function DeskFoodsPage() {
   const [comparing, setComparing] = useState(false);
   const { all, rows: found, matches, byId, groups, usage, portions } = useFoodRows(query);
   const picking = usePickPanel();
-  const { pick, marked, editing } = picking;
+  const { pick, marked, editing, clear } = picking;
   const pinIndex = usePinIndex();
   const swipe = useRowSwipe(pinIndex);
 
   const rows = useMemo(() => (found ?? []).filter((r) => inGroup(r.food, group)), [found, group]);
-  const listed = useMemo(() => new Set(rows.map(keyOf)), [rows]);
   const columns = useMemo(() => columnsFor(basis), [basis]);
   /** The filters of the card compare with what the columns show, as on the meals. */
   const nutrientOf = useCallback((r: FoodRow, code: string) => valueOf(r, code, basis), [basis]);
@@ -133,14 +137,19 @@ export function DeskFoodsPage() {
         if (!top || rank(r) - rank(top) > 0 || (rank(r) === rank(top) && r.count > top.count)) top = r;
       return top ? targetOf(top.food) : null;
     },
+    resume: async (last) => {
+      const id = foodOf(last);
+      const draft = id ? await foodDrafts.read(db, id) : null;
+      if (!draft) return null;
+      const own = await db.customFoods.get(draft.foodId);
+      return (own ? !own.deleted : draft.isNew)
+        ? { to: '/custom-food/$id', params: { id: draft.foodId } }
+        : null;
+    },
   });
   const shown = foodOf(side.shown);
 
-  // An own food deleted on another device leaves the panel to the next one.
-  const gone = useLiveQuery(
-    async () => (shown ? (await db.customFoods.get(shown))?.deleted === true : false),
-    [db, shown],
-  );
+  useLeaveDeleted('customFoods', shown, side.close);
   // A product just corrected ("Werte korrigieren") stands as the own food from here on.
   const corrected = useLiveQuery(async () => {
     if (!shown?.startsWith('off:')) return null;
@@ -148,10 +157,7 @@ export function DeskFoodsPage() {
     const own = await db.customFoods.filter((f) => !f.deleted && ownBarcodes([f]).has(code)).first();
     return own?.id ?? null;
   }, [db, shown]);
-  const { close, show } = side;
-  useEffect(() => {
-    if (gone) void close();
-  }, [gone, close]);
+  const { show } = side;
   useEffect(() => {
     if (corrected) void show({ to: '/custom-food/$id', params: { id: corrected } });
   }, [corrected, show]);
@@ -164,10 +170,6 @@ export function DeskFoodsPage() {
 
   const items = (ids: readonly string[]) =>
     Promise.all(foodsOf(new Set(ids)).map((f) => itemOf(db, f, amounts)));
-  const clear = async () => {
-    const undo = await pick.clear();
-    if (undo) notify.undo('Auswahl aufgehoben', () => void undo());
-  };
   const mark = (keys: ReadonlySet<string>) => {
     if (keys.size === 0) return void clear();
     // A product the server found stays in the list once it is marked, also without the search text.
@@ -183,12 +185,10 @@ export function DeskFoodsPage() {
     if (!foods.length || foods.some((f) => f.source !== 'custom')) return;
     const open = !!shown && ids.has(shown);
     if (open && !(await side.settle())) return;
-    if (!(await attempt(() => deleteFoods(db, foods)))) return;
-    if (marked.size) {
-      const left = new Set([...marked].filter((id) => !ids.has(id)));
-      if (left.size) void attempt(() => pick.mark(left, items));
-      else await pick.clear();
-    }
+    // The marks and the meal made of them come back with the foods.
+    let remark: PickUndo | null = null;
+    if (!(await attempt(() => deleteFoods(db, foods, () => remark?.().then(offerPick))))) return;
+    remark = await pick.without(ids);
     if (open) await side.close();
   };
   // Beside the meal editor a new food opens in a window of its own.
@@ -198,7 +198,8 @@ export function DeskFoodsPage() {
   };
   const paste = useListPaste('foods', open);
   const pasteNow = async () => {
-    if (paste && (picking.beside || (await side.leave()))) await paste.paste();
+    const take = await readListPaste(db, 'foods', open);
+    if (take && (picking.beside || (await side.leave()))) await take();
   };
   const create = async () => {
     if (picking.beside || (await side.leave())) await open(NEW_FOOD);
@@ -206,27 +207,25 @@ export function DeskFoodsPage() {
 
   /** The marked rows, else the one with the focus. */
   const meant = (row: string | null) => (marked.size ? marked : row ? new Set([row]) : null);
-  useListKeys({
-    copy: (row) => {
-      const ids = meant(row) ?? (shown ? new Set([shown]) : null);
+  const listKeys = {
+    copy: (row: string | null) => {
+      const ids = meant(row);
       if (ids) copy(ids);
       return !!ids;
     },
     paste: () => {
-      void pasteNow();
-      return !!paste;
+      // Right after Ctrl C the page does not know yet what was copied.
+      if (!paste && !isCopying()) return false;
+      void attempt(pasteNow);
+      return true;
     },
     // Never the food beside the list alone: it is always there, and nobody marked it.
-    remove: (row) => {
+    remove: (row: string | null) => {
       const ids = meant(row);
       if (ids) void remove(ids);
       return !!ids;
     },
-    all: () => {
-      if (rows.length <= MAX_ITEMS) mark(new Set([...marked, ...rows.map(keyOf)]));
-      return true;
-    },
-  });
+  };
 
   if (!all || !found) return null;
   return (
@@ -283,12 +282,13 @@ export function DeskFoodsPage() {
         add={{ label: 'Eigenes Lebensmittel anlegen', onAdd: () => void create() }}
         menu={[paste && { kind: 'paste', label: paste.label, onSelect: pasteNow }]}
         selection={{ keys: marked, onChange: mark }}
+        keys={listKeys}
         actions={[
           { kind: 'copy', label: 'Auswahl kopieren', onSelect: () => copy(acting) },
           {
             kind: 'save',
             label: 'Auswahl als Meal speichern',
-            disabled: !editing,
+            disabled: !editing || chosen.length < 2,
             note:
               chosen.length < 2 ? 'ab 2' : chosen.length > MAX_ITEMS ? `höchstens ${MAX_ITEMS}` : undefined,
             onSelect: () => setNaming(true),
@@ -325,12 +325,13 @@ export function DeskFoodsPage() {
         ]}
         onOpen={(r) =>
           void (async () => {
+            // Only the editor without an ingredient still stands there.
+            if (editing && marked.size === 0) await clear();
             if (r.food.source === 'off') await rememberFood(db, r.food);
             await side.show(targetOf(r.food));
           })()
         }
-        // A food the search or the group hides does not join what is marked next.
-        selected={!picking.beside && shown && listed.has(shown) ? shown : null}
+        selected={picking.beside ? null : shown}
         swipe={({ food }: { food: Food }) => ({
           ...swipe.food(food, rowFoodAmount(food, usage, portions.get(food.id))),
           copyLabel: `„${food.name}“ kopieren`,
@@ -355,10 +356,13 @@ export function DeskFoodsPage() {
         onOpenChange={setNaming}
         title="Meal speichern"
         confirmLabel="Meal speichern"
-        defaultName={chosen
-          .slice(0, 2)
-          .map((f) => f.name.split(/[ ,(]/)[0])
-          .join(' und ')}
+        defaultName={
+          picking.name ||
+          chosen
+            .slice(0, 2)
+            .map((f) => f.name.split(/[ ,(]/)[0])
+            .join(' und ')
+        }
         maxLength={120}
         onConfirm={async (name) => {
           const id = await pick.save(name);

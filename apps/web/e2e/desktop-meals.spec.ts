@@ -297,3 +297,91 @@ test('several meals: pin, copy, save as one, paste, delete; a new meal', async (
   await expect(panel(page).getByRole('button', { name: 'Zutat hinzufügen' })).toBeVisible();
   await expect(title(page, 'Neues Meal')).toBeVisible();
 });
+
+/** The limit "kcal bis" in the folded filters. */
+async function limitKcal(page: Page, kcal: string) {
+  const filter = page.getByRole('button', { name: /^Filter/ });
+  if ((await filter.getAttribute('aria-expanded')) === 'false') await filter.click();
+  const field = page.getByRole('textbox', { name: /kcal bis/ });
+  await field.fill(kcal);
+  await field.press('Tab');
+}
+
+test('Ctrl A and Delete reach only what the filters leave', async ({ page }) => {
+  await openMeals(page);
+  await limitKcal(page, '550');
+  await expect(rows(page)).toHaveCount(1);
+  // The focus is on no row.
+  await page.getByRole('heading', { name: '1 von 3 Meals' }).click();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByText('1 ausgewählt')).toBeVisible();
+  await page.keyboard.press('Delete');
+  await expect(toast(page, '„Bowl“ gelöscht')).toBeVisible();
+  await page.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(rows(page)).toHaveCount(2);
+
+  // A mark the filter hides is still counted, and said.
+  await row(page, 'Curry').click({ ...ON_NAME, modifiers: ['Control'] });
+  await limitKcal(page, '100');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText(/^davon \d ausgeblendet$/)).toBeVisible();
+});
+
+test('a draft that was begun stands there again after a reload', async ({ page }) => {
+  await openMeals(page);
+  await page.getByRole('button', { name: 'Neues Meal' }).click();
+  await rename(page, 'Neues Meal', 'Eintopf');
+  // It is in no row yet: the ⋯ offers nothing for it.
+  await page.getByRole('button', { name: 'Aktionen für Meals' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Alle auswählen' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Ausgewählte löschen' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.reload();
+  await expect(title(page, 'Eintopf')).toBeVisible({ timeout: 30_000 });
+
+  // Below 1280 px in its window.
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Meal' })).toBeVisible({ timeout: 30_000 });
+  await expect(title(page, 'Eintopf')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await row(page, 'Curry').click(ON_NAME);
+  await question(page).getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(question(page)).toHaveCount(0);
+  await rename(page, 'Curry', 'Curry neu');
+  await page.reload();
+  await expect(title(page, 'Curry neu')).toBeVisible({ timeout: 30_000 });
+});
+
+test('Ctrl V right after Ctrl C pastes what was just copied', async ({ page }) => {
+  await openMeals(page);
+  await row(page, 'Curry').focus();
+  await page.keyboard.press('Control+c');
+  await expect(toast(page, '„Curry“ kopiert')).toBeVisible();
+  await row(page, 'Bowl').focus();
+  await page.evaluate(() => {
+    for (const key of ['c', 'v'])
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+  });
+  await expect(panel(page).getByRole('button', { name: 'Speichern', exact: true })).toBeEnabled();
+  await expect(title(page, 'Bowl')).toBeVisible();
+  await panel(page).getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'Bowl')).toHaveCount(2);
+});
+
+test('a meal deleted on another device over unsaved changes is said', async ({ page }) => {
+  await openMeals(page);
+  await row(page, 'Bowl').click(ON_NAME);
+  await rename(page, 'Bowl', 'Bowl neu');
+  const gone = meal('m-Bowl', 'Bowl', 500, Date.now() + 5000);
+  await push(page, [{ ...gone, data: { ...gone.data, deleted: true } }]);
+  await syncUntil(page, toast(page, '„Bowl“ wurde auf einem anderen Gerät gelöscht'));
+  await expect(rows(page)).toHaveCount(2);
+  await expect(panel(page).getByRole('button', { name: /, Name ändern$/ })).toBeVisible();
+});

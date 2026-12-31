@@ -43,7 +43,8 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `backfillRecord`: the version moves by 1 ms only, so devices doing it at once converge and an edit another
   device has not uploaded yet wins. Never for something a person did: it would lose against older edits
   (only `saveLook` may: its choices are merged by their own time).
-- Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`.
+- Deletes are soft (`deleted: true`); all queries filter `!deleted`. Offer undo via `restoreRecord`, for
+  several at once via `restoreRecords` (one transaction).
 - A save that writes over stored values can be taken back: collect what it writes with `trackChange()` inside its
   transaction (or run it in `changing`, `db/change.ts`) and hand the `Change` to `notifyChanged`. `undoChange` puts every
   record back in one transaction, all or nothing: a record changed since, here or by a pull, leaves everything as it is

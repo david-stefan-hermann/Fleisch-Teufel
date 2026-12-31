@@ -1,9 +1,9 @@
 /** What a person does with rows of the foods list on a computer: the app's functions and toasts. No React. */
 import type { Food, MealItem, Portion } from '@ft/shared';
-import { copyFoodsToClipboard, copyFoodToClipboard, foodItem } from '@/db/clipboard';
+import { copyFoodsToClipboard, copyFoodToClipboard, foodItem, whileCopying } from '@/db/clipboard';
 import type { UserDb } from '@/db/dexie';
 import { foodPin, readPinIndex, setPinned } from '@/db/pins';
-import { deleteRecord, restoreRecord } from '@/db/write';
+import { deleteRecord, restoreRecords } from '@/db/write';
 import { getFood, rememberFood, rowFoodAmount, type FoodUsage } from '@/foods/foodService';
 import { fmt0 } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
@@ -23,7 +23,10 @@ export async function itemOf(db: UserDb, food: Food, { usage, portions }: Amount
   return foodItem(full, rowFoodAmount(full, usage, portions.get(food.id)));
 }
 
-export async function copyFoods(db: UserDb, foods: readonly Food[], amounts: Amounts): Promise<void> {
+export const copyFoods = (db: UserDb, foods: readonly Food[], amounts: Amounts): Promise<void> =>
+  whileCopying(storeFoods(db, foods, amounts));
+
+async function storeFoods(db: UserDb, foods: readonly Food[], amounts: Amounts): Promise<void> {
   const [first] = foods;
   if (!first) return;
   if (foods.length === 1) {
@@ -42,20 +45,28 @@ export async function copyFoods(db: UserDb, foods: readonly Food[], amounts: Amo
 export async function pinFoods(db: UserDb, foods: readonly Food[], on: boolean): Promise<void> {
   const pins = await readPinIndex(db);
   const changed = foods.filter((f) => pins.isPinned(foodPin(f)) !== on);
-  for (const food of changed) await setPinned(db, foodPin(food), on, food);
   if (changed.length === 0) return;
-  notify.undo(`${nameOfFoods(changed)} ${on ? 'angepinnt' : 'nicht mehr angepinnt'}`, () => {
-    for (const food of changed) void setPinned(db, foodPin(food), !on, food);
-  });
+  const pinAll = (to: boolean) =>
+    db.transaction('rw', [db.pins, db.outbox, db.foodCache], async () => {
+      for (const food of changed) await setPinned(db, foodPin(food), to, food);
+    });
+  await pinAll(on);
+  notify.undo(`${nameOfFoods(changed)} ${on ? 'angepinnt' : 'nicht mehr angepinnt'}`, () => void pinAll(!on));
 }
 
-/** Own foods only: the others are not the person's to delete. */
-export async function deleteFoods(db: UserDb, foods: readonly Food[]): Promise<void> {
+/** Own foods only: the others are not the person's to delete. `onUndo`: what else comes back with them. */
+export async function deleteFoods(db: UserDb, foods: readonly Food[], onUndo?: () => unknown): Promise<void> {
   if (foods.length === 0) return;
   await db.transaction('rw', [db.customFoods, db.outbox], async () => {
     for (const food of foods) await deleteRecord(db, 'customFoods', food.id);
   });
-  notify.undo(`${nameOfFoods(foods)} gelöscht`, () => {
-    for (const food of foods) void restoreRecord(db, 'customFoods', food.id);
-  });
+  notify.undo(
+    `${nameOfFoods(foods)} gelöscht`,
+    () =>
+      void restoreRecords(
+        db,
+        'customFoods',
+        foods.map((f) => f.id),
+      ).then(onUndo),
+  );
 }

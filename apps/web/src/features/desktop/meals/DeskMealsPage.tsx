@@ -1,7 +1,7 @@
 import { compareByName, fmt1, fmtWeekdayDot } from '@/lib/format';
-import { addDays, DEFAULT_MEAL_NAMES, get, N, SETTINGS_ID } from '@ft/shared';
+import { addDays, DEFAULT_MEAL_NAMES, N, SETTINGS_ID } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
 import { ChoiceChips } from '@/components/ChoiceChips';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
@@ -14,42 +14,46 @@ import { EmptyState } from '@/components/Page';
 import { RangeSwitch } from '@/components/RangeSwitch';
 import { currentMeals } from '@/db/currentFood';
 import { mealNames as readMealNames, ownMealNames } from '@/db/diaryMeals';
-import { startNewMeal } from '@/db/mealDraft';
-import { useListPaste } from '@/features/more/useListPaste';
+import { isCopying } from '@/db/clipboard';
+import { readMealDraft, startNewMeal } from '@/db/mealDraft';
+import { readListPaste, useListPaste } from '@/features/more/useListPaste';
 import { useToday } from '@/hooks/data';
 import { usePinIndex } from '@/hooks/usePins';
 import { useRowSwipe } from '@/hooks/useRowSwipe';
 import { useStored } from '@/lib/deskStore';
-import { useListKeys } from '../shared/useListKeys';
+import { useLeaveDeleted } from '../shared/useLeaveDeleted';
 import { useSideEditor } from '../shared/useSideEditor';
 import { attempt } from '../diary/actions';
 import { planMeals } from '../plan/actions';
 import { copyMeals, deleteMeals, joinMeals, MAX_ITEMS, pinMeals } from './actions';
-import { BASES, findRows, mealOf, mealRows, mealUses, type Basis, type MealRow } from './rows';
+import {
+  BASES,
+  densityOf,
+  findRows,
+  mealOf,
+  mealRows,
+  mealUses,
+  valueOf,
+  type Basis,
+  type MealRow,
+} from './rows';
 
 type Row = MealRow & { text: string };
 
-const of = (code: string) => (r: Row) => (r.n ? get(r.n, code) : null);
-const COLUMNS: ListColumn<Row>[] = [
-  numberColumn('kcal', 'Kalorien', 'kcal', 6.5, of(N.kcal)),
+const of = (code: string) => (r: Row) => valueOf(r, code);
+const nameOf = (r: Row) => r.meal.name;
+const columnsFor = (basis: Basis): ListColumn<Row>[] => [
+  // For 100 kcal all are equal there: by name then.
+  numberColumn('kcal', 'Kalorien', 'kcal', 6.5, of(N.kcal), { even: basis === 'kcal' ? nameOf : undefined }),
   numberColumn('protein', 'Protein', 'g', 6, of(N.protein)),
   numberColumn('carbs', 'KH', 'g', 4.5, of(N.carbs), { rank: 1 }),
   numberColumn('fat', 'Fett', 'g', 5, of(N.fat), { rank: 1 }),
-  numberColumn(
-    'density',
-    'Protein je 100 kcal',
-    'g',
-    12,
-    (r) => (r.n && get(r.n, N.kcal) ? (get(r.n, N.protein) / get(r.n, N.kcal)) * 100 : null),
-    { rank: 5, format: fmt1 },
-  ),
+  numberColumn('density', 'Protein je 100 kcal', 'g', 12, densityOf, { rank: 5, format: fmt1 }),
   numberColumn('grams', 'Menge', 'g', 6, (r) => r.grams, { rank: 3 }),
   numberColumn('items', 'Zutaten', undefined, 6, (r) => r.meal.items.length, { rank: 4 }),
 ];
 const keyOf = (r: Row) => r.meal.id;
-const nameOf = (r: Row) => r.meal.name;
 const useOf = (r: Row) => r.use;
-const nutrientOf = (r: Row, code: string) => of(code)(r);
 const targetOf = (mealId: string) => ({ to: '/meals/$mealId', params: { mealId } });
 
 /**
@@ -94,6 +98,7 @@ export function DeskMealsPage() {
     () => (meals && logged ? mealRows(meals, logged.uses, basis) : []),
     [meals, logged, basis],
   );
+  const columns = useMemo(() => columnsFor(basis), [basis]);
   const rows = useMemo(() => findRows(all, search, slot), [all, search, slot]);
   const isPinned = useCallback(
     (r: Row) => !!pinIndex?.isPinned({ kind: 'meal', ref: r.meal.id }),
@@ -115,18 +120,17 @@ export function DeskMealsPage() {
       const meal = top && (await db.meals.get(top.meal.id));
       return meal && !meal.deleted ? targetOf(meal.id) : null;
     },
+    resume: async (last) => {
+      const id = mealOf(last);
+      const draft = id ? await readMealDraft(db, id) : null;
+      if (!draft) return null;
+      const meal = await db.meals.get(draft.mealId);
+      return (meal ? !meal.deleted : draft.isNew) ? targetOf(draft.mealId) : null;
+    },
   });
   const shown = mealOf(side.shown);
 
-  // A meal deleted on another device leaves the editor to the next one.
-  const gone = useLiveQuery(
-    async () => (shown ? (await db.meals.get(shown))?.deleted === true : false),
-    [db, shown],
-  );
-  const { close } = side;
-  useEffect(() => {
-    if (gone) void close();
-  }, [gone, close]);
+  useLeaveDeleted('meals', shown, side.close);
 
   const keys = useMemo(
     () => new Set((meals ?? []).filter((m) => marked.has(m.id)).map((m) => m.id)),
@@ -154,7 +158,8 @@ export function DeskMealsPage() {
   };
   const paste = useListPaste('meals', side.show);
   const pasteNow = async () => {
-    if (paste && (await side.leave())) await paste.paste();
+    const take = await readListPaste(db, 'meals', side.show);
+    if (take && (await side.leave())) await take();
   };
   const copy = (ids: ReadonlySet<string>) =>
     void attempt(() =>
@@ -165,27 +170,25 @@ export function DeskMealsPage() {
     );
   /** The marked rows, else the one with the focus. */
   const meant = (row: string | null) => (keys.size ? keys : row ? new Set([row]) : null);
-  useListKeys({
-    copy: (row) => {
-      const ids = meant(row) ?? (shown ? new Set([shown]) : null);
+  const listKeys = {
+    copy: (row: string | null) => {
+      const ids = meant(row);
       if (ids) copy(ids);
       return !!ids;
     },
     paste: () => {
-      void pasteNow();
-      return !!paste;
+      // Right after Ctrl C the page does not know yet what was copied.
+      if (!paste && !isCopying()) return false;
+      void attempt(pasteNow);
+      return true;
     },
     // Never the meal beside the list alone: it is always there, and nobody marked it.
-    remove: (row) => {
+    remove: (row: string | null) => {
       const ids = meant(row);
       if (ids) void remove(ids);
       return !!ids;
     },
-    all: () => {
-      setMarked(new Set(rows.map(keyOf)));
-      return true;
-    },
-  });
+  };
 
   if (!meals || !logged) return null;
   return (
@@ -205,10 +208,10 @@ export function DeskMealsPage() {
         rowKey={keyOf}
         rowName={nameOf}
         pinned={isPinned}
-        columns={COLUMNS}
+        columns={columns}
         usage={useOf}
         today={today}
-        nutrient={nutrientOf}
+        nutrient={valueOf}
         search={{ label: 'Meals suchen', placeholder: 'Meal oder Zutat', value: query, onChange: setQuery }}
         chips={
           <ChoiceChips label="Mahlzeit" options={logged.slots} value={slot} onChange={setSlot} allowNone />
@@ -218,6 +221,7 @@ export function DeskMealsPage() {
         add={{ label: 'Neues Meal', onAdd: () => void create() }}
         menu={[paste && { kind: 'paste', label: paste.label, onSelect: pasteNow }]}
         selection={{ keys, onChange: setMarked }}
+        keys={listKeys}
         actions={[
           { kind: 'copy', label: 'Auswahl kopieren', onSelect: () => copy(acting) },
           {

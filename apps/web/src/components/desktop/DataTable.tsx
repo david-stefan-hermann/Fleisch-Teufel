@@ -1,4 +1,6 @@
+import { flushSync } from 'react-dom';
 import {
+  Fragment,
   memo,
   useLayoutEffect,
   useMemo,
@@ -25,6 +27,8 @@ export interface TableColumn<R> {
   cell: (row: R) => ReactNode;
   /** What the column sorts by; without `sort` it cannot be sorted. null always stands at the end. */
   sort?: (row: R) => number | string | null;
+  /** Orders rows of the same value, always upwards; without it they stay in the order of `rows`. */
+  even?: (row: R) => string;
   align?: 'left' | 'right';
   /** Width of the column (`'7rem'`); without it the rest is shared. */
   width?: string;
@@ -146,7 +150,7 @@ function RowView<R>({
                 ? undefined
                 : { pinned: !!pinned, label: pinLabel, onToggle: () => now().pin?.onToggle() }
             }
-            contentClassName="grid min-h-11 items-center group-hover/row:bg-[color-mix(in_oklab,var(--accent)_50%,var(--card))] [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] will-change-auto"
+            contentClassName="grid min-h-11 items-center group-hover/row:bg-[color-mix(in_oklab,var(--accent)_50%,var(--card))] [contain-intrinsic-size:auto_var(--row-h,2.75rem)] [content-visibility:auto] will-change-auto"
           >
             <div className="grid items-center" style={{ gridTemplateColumns: tracks }}>
               {columns.map((c, at) => (
@@ -212,12 +216,13 @@ export function DataTable<R>({
   steady?: boolean;
   /**
    * For very long tables (with `maxHeight`): so many rows are drawn at first, after sorting, and more as the end comes
-   * near. Ctrl A still marks all of them.
+   * near. End goes on with the last ones, what lies between them is drawn once one scrolls there. Ctrl A and a range with
+   * Shift still mean all of them.
    */
   chunk?: number;
   /** With `chunk`: what search and filter are set to; another one starts again at the top with few rows. */
   resetKey?: string;
-  /** Ctrl A marks nothing when there are more rows than this. */
+  /** Ctrl A and Shift mark nothing when it would be more rows than this at once. */
   maxAll?: number;
   empty?: string;
   className?: string;
@@ -225,11 +230,6 @@ export function DataTable<R>({
   const [sort, setSort] = useState(initialSort ?? null);
   const body = useRef<HTMLTableSectionElement>(null);
   const table = useRef<HTMLTableElement>(null);
-  const picking = usePick({
-    selected: selection?.keys ?? NONE,
-    chosen: selected,
-    onChange: (keys) => selection?.onChange(keys),
-  });
   // A row that can be pulled is one cell across all columns; inside it the values lie below their heads.
   const [tracks, setTracks] = useState('');
   const slides = !!swipe;
@@ -257,20 +257,32 @@ export function DataTable<R>({
     const keyed = rows.map((row) => ({ row, top: Number(first?.(row) ?? 0), x: by ? by(row) : null }));
     const dir = sort?.dir === 'asc' ? 1 : -1;
     const german = new Intl.Collator('de');
+    const even = (a: R, b: R) => (col?.even ? german.compare(col.even(a), col.even(b)) : 0);
     keyed.sort((a, b) => {
       if (a.top !== b.top) return b.top - a.top;
       const { x } = a;
       const y = b.x;
-      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-      return dir * (typeof x === 'string' ? german.compare(x, String(y)) : x - Number(y));
+      if (x === null || y === null) return x === y ? even(a.row, b.row) : x === null ? 1 : -1;
+      const by = typeof x === 'string' ? german.compare(x, String(y)) : x - Number(y);
+      return dir * by || even(a.row, b.row);
     });
     return keyed.map((k) => k.row);
   }, [rows, columns, sort, first]);
+  const picking = usePick({
+    selected: selection?.keys ?? NONE,
+    chosen: selected,
+    onChange: (keys) => selection?.onChange(keys),
+    order: chunk ? () => sorted.map(rowKey) : undefined,
+    most: maxAll,
+  });
   const [drawn, setDrawn] = useState(chunk ?? Infinity);
+  /** So many rows at the top are only room of their height (after End). */
+  const [skipped, setSkipped] = useState({ rows: 0, height: 0 });
   const [reset, setReset] = useState(resetKey);
   if (reset !== resetKey) {
     setReset(resetKey);
     setDrawn(chunk ?? Infinity);
+    setSkipped({ rows: 0, height: 0 });
   }
   const box = useRef<HTMLDivElement>(null);
   const atReset = useRef(resetKey);
@@ -279,8 +291,23 @@ export function DataTable<R>({
     atReset.current = resetKey;
     box.current!.scrollTop = 0;
   }, [chunk, resetKey]);
-  const visible = chunk ? sorted.slice(0, drawn) : sorted;
+  const start = chunk ? Math.min(skipped.rows, Math.max(0, sorted.length - chunk)) : 0;
+  const visible = chunk ? sorted.slice(start, drawn) : sorted;
   const more = (el: HTMLElement) => {
+    if (start > 0) {
+      const { height } = skipped;
+      const above =
+        body.current!.querySelector('tr[data-row]')!.getBoundingClientRect().top -
+        el.getBoundingClientRect().top;
+      // Far above what is drawn (the scrollbar): on from there. Else a few more on top.
+      if (above > el.clientHeight) {
+        const at = Math.floor(el.scrollTop / height);
+        setSkipped({ rows: Math.max(0, at - chunk!), height });
+        setDrawn(at + Math.ceil(el.clientHeight / height) + chunk!);
+        return;
+      }
+      if (above > -2 * el.clientHeight) setSkipped({ rows: Math.max(0, start - chunk!), height });
+    }
     if (drawn < sorted.length && el.scrollHeight - el.scrollTop - el.clientHeight < 2 * el.clientHeight)
       setDrawn(drawn + chunk!);
   };
@@ -294,7 +321,20 @@ export function DataTable<R>({
   const key = (e: KeyboardEvent<HTMLTableRowElement>, row: R) => {
     const all = () => [...(body.current?.querySelectorAll<HTMLElement>('tr[data-row]') ?? [])];
     const i = all().indexOf(e.currentTarget);
-    const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: sorted.length - 1 }[e.key];
+    // The first or last row may not be drawn. Never all at once: thousands of them stop the page.
+    if (chunk && e.key === 'End' && drawn < sorted.length) {
+      const height = e.currentTarget.offsetHeight || 44;
+      flushSync(() => {
+        setSkipped({ rows: Math.max(0, sorted.length - chunk), height });
+        setDrawn(sorted.length);
+      });
+    }
+    if (chunk && e.key === 'Home' && start > 0)
+      flushSync(() => {
+        setSkipped({ rows: 0, height: 0 });
+        setDrawn(chunk);
+      });
+    const go = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all().length - 1 }[e.key];
     if (go !== undefined) all()[go]?.focus();
     else if (e.key === 'Enter') onOpen?.(row);
     else if (e.key === ' ' && selection) picking.toggle(rowKey(row));
@@ -391,6 +431,13 @@ export function DataTable<R>({
           </tr>
         </thead>
         <tbody ref={body} data-swipe-off={selection && selection.keys.size > 0 ? '' : undefined}>
+          {start > 0 && (
+            <tr aria-hidden>
+              <td colSpan={columns.length} className="p-0">
+                <div style={{ height: start * skipped.height }} />
+              </td>
+            </tr>
+          )}
           {visible.map((row, i) => {
             const k = rowKey(row);
             const checked = selection?.keys.has(k) ?? false;
@@ -399,40 +446,42 @@ export function DataTable<R>({
             const g = group && !sort ? group(row) : undefined;
             const head = g !== undefined && (i === 0 || g !== group!(visible[i - 1]!));
             const sw = swipe?.(row);
-            return [
-              head && (
-                <tr key={`g-${k}`}>
-                  <th
-                    scope="colgroup"
-                    colSpan={columns.length}
-                    className="h-11 border-b border-border/60 bg-muted/50 px-4 text-left text-xs font-semibold"
-                  >
-                    {g}
-                  </th>
-                </tr>
-              ),
-              <Row
-                key={k}
-                row={row}
-                id={k}
-                label={rowLabel(row)}
-                columns={columns}
-                actions={actions}
-                lit={lit}
-                checked={checked}
-                chosen={selection ? lit : selected === k || undefined}
-                selectable={!!selection}
-                active={active}
-                tab={active ? (i === 0 ? 0 : -1) : undefined}
-                tracks={sw ? tracks : null}
-                copyLabel={sw?.copyLabel}
-                deleteLabel={sw?.deleteLabel}
-                copies={!!sw?.onCopy}
-                deletes={!!sw?.onDelete}
-                pinned={sw?.pin?.pinned}
-                pinLabel={sw?.pin?.label}
-              />,
-            ];
+            // Keyed as a whole: rows drawn above keep the others, and with them the focus.
+            return (
+              <Fragment key={k}>
+                {head && (
+                  <tr>
+                    <th
+                      scope="colgroup"
+                      colSpan={columns.length}
+                      className="h-11 border-b border-border/60 bg-muted/50 px-4 text-left text-xs font-semibold"
+                    >
+                      {g}
+                    </th>
+                  </tr>
+                )}
+                <Row
+                  row={row}
+                  id={k}
+                  label={rowLabel(row)}
+                  columns={columns}
+                  actions={actions}
+                  lit={lit}
+                  checked={checked}
+                  chosen={selection ? lit : selected === k || undefined}
+                  selectable={!!selection}
+                  active={active}
+                  tab={active ? (i === 0 ? 0 : -1) : undefined}
+                  tracks={sw ? tracks : null}
+                  copyLabel={sw?.copyLabel}
+                  deleteLabel={sw?.deleteLabel}
+                  copies={!!sw?.onCopy}
+                  deletes={!!sw?.onDelete}
+                  pinned={sw?.pin?.pinned}
+                  pinLabel={sw?.pin?.label}
+                />
+              </Fragment>
+            );
           })}
           {sorted.length === 0 && (
             <tr>
