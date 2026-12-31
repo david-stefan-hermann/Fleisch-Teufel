@@ -58,7 +58,7 @@ export function OffTargetTile() {
           </div>
         ))}
       </DashBody>
-      <FooterRow icon="right" onClick={() => void navigate({ to: '/reports' })}>
+      <FooterRow icon="right" onClick={() => void navigate({ to: '/nutrients' })}>
         Alle Nährstoffe und woher sie kommen
       </FooterRow>
     </DashCard>

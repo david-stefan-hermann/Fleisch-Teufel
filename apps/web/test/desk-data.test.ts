@@ -264,12 +264,36 @@ describe('the shared measures', () => {
     );
   });
 
-  it('know only targets of the app', () => {
-    expect(
-      nutrientRows(desk, from, to, null)
-        .filter((r) => r.d.group === 'Vitamine')
-        .every((r) => r.target === null),
-    ).toBe(true);
+  it('judge a vitamin only where the data suffice', () => {
+    const day = (vitc: number | undefined) =>
+      build({
+        entries: [
+          food(1, '2026-12-01', 0, 1000, {
+            nutrients: { [N.kcal]: 1000, ...(vitc === undefined ? {} : { VITC: vitc }) },
+          }),
+          food(2, '2026-12-01', 1, 1000, { nutrients: { [N.kcal]: 1000, VITC: 10 } }),
+        ],
+      });
+    const rowOf = (d: DeskData) =>
+      nutrientRows(d, '2026-12-01', '2026-12-01', null).find((r) => r.d.code === 'VITC')!;
+    // Half of the kcal say nothing: below the target cannot be told, reached can.
+    const half = day(undefined);
+    expect(rowOf(half)).toMatchObject({ mean: 10, target: 110, known: 0.5, met: null, judged: 0 });
+    expect(stateOf(half, rowOf(half))).toBeNull();
+    const reached = day(200);
+    expect(stateOf(reached, rowOf(reached))).toBe('ok');
+    const low = day(20);
+    expect(rowOf(low)).toMatchObject({ known: 1, met: 0, judged: 1 });
+    expect(stateOf(low, rowOf(low))).toBe('low');
+  });
+
+  it('know the targets of the app and the reference values by profile', () => {
+    const vitamins = (d: DeskData) => nutrientRows(d, from, to, null).filter((r) => r.d.group === 'Vitamine');
+    expect(vitamins(desk).every((r) => r.target !== null)).toBe(true);
+    const nobody = build({ settings: settingsOf({ sex: null }) });
+    expect(vitamins(nobody).every((r) => r.target === null)).toBe(true);
+    expect(sourceText(nobody, nutrientDef('VITC'), TODAY)).toContain('Profil');
+    expect(sourceText(desk, nutrientDef('VITC'), TODAY)).toBe('DGE-Referenzwert, Nichtraucher');
     expect(sourceText(desk, nutrientDef(N.fiber), '2026-08-01')).toContain('DGE');
     expect(sourceText(desk, nutrientDef(N.fiber), TODAY)).toBe('Eigener Zielwert');
     expect(roomOf(desk, nutrientDef(N.kcal))).toEqual({ below: 25, above: 5 });
