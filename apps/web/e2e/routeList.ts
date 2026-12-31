@@ -54,6 +54,7 @@ export const SKIPPED_ROUTES: Record<string, string> = {
   '/overview': 'only on a computer: on a phone a redirect to /',
   '/plan': 'only on a computer: on a phone a redirect to /',
   '/analysis': 'only on a computer: on a phone a redirect to /reports',
+  '/nutrients': 'only on a computer: on a phone a redirect to /reports',
   '/weight': 'only on a computer: on a phone a redirect to /progress',
 };
 

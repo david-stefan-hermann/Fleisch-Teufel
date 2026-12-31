@@ -1,6 +1,6 @@
 # Desktop variant
 
-On a computer with a wide window the app has its own frame and four pages of its own: overview, diary, analysis and weight.
+On a computer with a wide window the app has its own frame and pages of its own (below).
 It is one app, one build, one database and one set of write functions; the phone is not affected. Building blocks and
 their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The plan:
 [stage 1](../plans/2026-12-desktop-stage-1.md), [stage 2, the diary](../plans/2026-12-desktop-stage-2.md).
@@ -20,8 +20,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 ## Routes and start page
 
-- `/overview`, `/plan`, `/analysis`, `/weight` exist on the desktop only. Without it they redirect to `/`, `/`, `/reports`,
-  `/progress` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
+- `/overview`, `/plan`, `/analysis`, `/nutrients`, `/weight` exist on the desktop only. Without it they redirect to `/`, `/`,
+  `/reports`, `/reports`, `/progress` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
 - `/` stays the diary, and every flow that returns "home" keeps working. It shows `DeskDiaryPage` or the phone's
@@ -95,6 +95,42 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   those: course, weekdays, hours, training and rest days, what changed, days over target.
 - **Weight** (`features/desktop/weight`): figures, weight with forecast, the chosen day with its photo (the pointer in
   the chart chooses the day), weeks and weigh-ins. Weighing in, changing and deleting are those of "Fortschritt".
+- **Nutrients** (`features/desktop/nutrients`, `/nutrients`; without the desktop `/reports`): every nutrient as its
+  mean per counted day against its target, in the fixed area on the right the chosen one (foods as eaten and per 100 g,
+  course, days). "Alle … Nährstoffe" adds the other BLS components with their amounts. "Export" opens the phone's
+  "Berichte" (figures of the period, CSV) in a window. A food opens its page, a quick entry the search.
+  - **Targets**: own goal, the app's `targetsForDate`, and for vitamins and minerals the DGE reference values by sex and
+    age (`referenceValue`, `packages/shared/src/referenceValues.ts`, with source and date of retrieval). Without sex or
+    birth date, and for every other component, the amount alone.
+  - **Which days** (`basisDays`): the complete ones, for the mean, its target and the foods. Without a complete day those
+    with entries, as in the reports: the subtitle says so, and only "too much" is judged. The targets stand without any
+    entry, too.
+  - **Missing data is not zero** (`shared/nutrients.ts`): "Angaben" is the share of the eaten kcal whose entries say the
+    amount. What is known can reach a minimum; below it, a day or a mean is "too little" only from 80 % of the kcal on
+    (`KNOWN_ENOUGH`), else it is not judged. This also holds for "Neben dem Ziel" on the overview.
+- **Training** (`features/desktop/training`, `/trainings`, the address of the phone's saved trainings; it covers
+  "Eigene Sportarten" too, so `/custom-sports` and the steps pages stand under its entry of the navigation). The
+  figures of the period always show their change (`PeriodControls compare="always"`); training per week from 14 days
+  on, as in the overview. Then the training by sport (from 120 days on day by day as a calendar), the sports with the
+  trainings per weekday, the steps against the goal of 6.000, what is logged, the saved trainings and the own sports.
+  "Werte je" begins at the day here. A day in a chart opens the window of the day.
+  A row opens the phone's editor in a window, an own sport the app's dialog; what one does with it (Eintragen,
+  Kopieren, Anpinnen, Löschen, and Delete on the keyboard) is that of the phone, with the same toasts and undo.
+  "Eintragen" takes today. The paste of the phone's lists is in the tile's ⋯ (`useListPaste`).
+- **Goals** (`features/desktop/goals`, `/goals`, the address of the phone's "Ziele setzen"): body and goal, simulation,
+  the phone's page in a card, the need with its course, what the goals did.
+  - **"Körper und Ziel"** applies each choice at once, with "Rückgängig". A goal sets kind, rate and calories together
+    from today on (`chooseGoal`, one transaction, one undo). The target is calculated as in the onboarding, from the
+    measured need as soon as there is one, with the same limits, and written by the phone's `applyTargetKcal`. Without
+    goals, weight or profile only the kind is saved. With something unsaved in "Ziele setzen" that is asked first.
+    Choices and figures made fast are saved one after the other, none is dropped (`useInTurn`, `useSent`).
+  - **"Simulation"** (`simulate`) saves nothing and has no button to apply it. It needs the measured need and a weight.
+  - **"Ziele setzen"** is the phone's page in a `PhoneCard` (`frame/PhoneCard.tsx`): its fields, checks and write
+    functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`); "Verlauf" is left
+    out, "Wirkung der Ziele" shows it. "Ziele neu berechnen" opens the calculator in a window, after the question.
+  - **"Bedarf am Tag"** shows the measured need alone, never the value of the formula, and the suggestion of the
+    phone's card (`TargetSuggestion`), which asks about unsaved goals first. "Berechnung" and the way to a creatine phase
+    are the phone's (`NeedCalculation`).
 - A click on a day opens the window of the day (`shared/DayPanel.tsx`); "Im Tagebuch öffnen" leads to editing.
 
 ## The diary
@@ -180,5 +216,5 @@ ones, the own ones of the settings, then names only this week has. Data and writ
 
 ## Not built yet
 
-Later stages bring desktop pages for nutrients, goals, training, glucose, photos, meals, foods
-and settings; until then their phone pages show. Glucose also needs an entry in the navigation.
+Later stages bring desktop pages for glucose, photos, meals, foods and settings; until then their phone pages show. Glucose
+also needs an entry in the navigation.

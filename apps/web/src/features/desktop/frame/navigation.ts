@@ -77,12 +77,13 @@ export const pages: readonly PageEntry[] = [
     words: 'Diagramme Zusammenhang Vergleich',
   },
   {
-    path: '/reports',
+    path: '/nutrients',
     title: 'Nährstoffe',
     icon: IconNutrients,
     group: 'Auswertung',
     key: 'n',
-    words: 'Makros Vitamine Mineralstoffe Quellen',
+    words: 'Makros Vitamine Mineralstoffe Quellen Berichte Export CSV',
+    also: ['/reports'],
   },
   {
     path: '/weight',
@@ -99,7 +100,8 @@ export const pages: readonly PageEntry[] = [
     icon: IconTraining,
     group: 'Auswertung',
     key: 'r',
-    words: 'Schritte Sport Aktivitäten Trainings',
+    words: 'Schritte Sport Aktivitäten Trainings Eigene Sportarten',
+    also: ['/custom-sports', '/steps'],
   },
   {
     path: '/progress/photos',
@@ -151,7 +153,7 @@ export const pages: readonly PageEntry[] = [
     group: 'Einstellungen',
     key: 's',
     words: 'Profil Konto Aussehen Papierkorb Daten Assistent',
-    also: ['/settings', '/about', '/custom-sports'],
+    also: ['/settings', '/about'],
   },
 ];
 

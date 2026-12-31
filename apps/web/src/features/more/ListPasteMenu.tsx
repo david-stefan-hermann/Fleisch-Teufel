@@ -34,6 +34,17 @@ const NOUN: Record<PasteList, string> = {
   sports: 'neue Sportart',
 };
 
+type PasteProps =
+  | { list: Exclude<PasteList, 'sports'>; onPasteSport?: never }
+  | { list: 'sports'; onPasteSport: (sport: SportPaste) => void };
+
+/** Where an editor opens: the router by default; the desktop variant opens it in a window. */
+type Open = (target: {
+  to: string;
+  params: Record<string, string>;
+  search?: Record<string, string>;
+}) => unknown;
+
 /**
  * The paste of Mehr → Meals, Eigene Lebensmittel, Trainings and Eigene Sportarten (one piece for all four, so
  * they look and behave the same): the head's ⋯ (`HeadMenu`) with the one item „„…“ als neues … einfügen“, shown only while
@@ -43,14 +54,17 @@ const NOUN: Record<PasteList, string> = {
  * same name; nothing is stored until "Speichern", and an untouched copy leaves without a question.
  * The editor of a sport is the dialog of its page: `onPasteSport` opens it.
  */
-export function ListPasteMenu({
-  list,
-  onPasteSport,
-}:
-  | { list: Exclude<PasteList, 'sports'>; onPasteSport?: never }
-  | { list: 'sports'; onPasteSport: (sport: SportPaste) => void }) {
+export function ListPasteMenu(props: PasteProps) {
+  const item = useListPaste(props);
+  if (!item) return null;
+  return <HeadMenu label={`Aktionen für ${TITLE[props.list]}`} size="page" items={[item]} />;
+}
+
+/** The item of that menu, null while the clipboard holds nothing for the list; for a page with a menu of its own. */
+export function useListPaste({ list, onPasteSport, open }: PasteProps & { open?: Open }) {
   const db = useDb();
   const navigate = useNavigate();
+  const go: Open = open ?? ((target) => navigate(target as never));
   const clip = useClipboard();
   const meal = list === 'meals' ? mealSource(clip) : null;
   const food = list === 'foods' ? ownFoodSource(clip) : null;
@@ -70,22 +84,16 @@ export function ListPasteMenu({
   async function paste() {
     if (meal) {
       const mealId = await startNewMeal(db, mealPaste(meal));
-      await navigate({ to: '/meals/$mealId', params: { mealId } });
+      await go({ to: '/meals/$mealId', params: { mealId } });
     } else if (training) {
       const templateId = await startNewTraining(db, await trainingPaste(db, training));
-      await navigate({ to: '/trainings/$templateId', params: { templateId } });
+      await go({ to: '/trainings/$templateId', params: { templateId } });
     } else if (food) {
-      await navigate({ to: '/custom-food/$id', params: { id: 'new' }, search: { copy: food.foodId } });
+      await go({ to: '/custom-food/$id', params: { id: 'new' }, search: { copy: food.foodId } });
     } else if (sport) {
       onPasteSport?.(sport);
     }
   }
 
-  return (
-    <HeadMenu
-      label={`Aktionen für ${TITLE[list]}`}
-      size="page"
-      items={[{ kind: 'paste', label: `„${name}“ als ${NOUN[list]} einfügen`, onSelect: paste }]}
-    />
-  );
+  return { kind: 'paste' as const, label: `„${name}“ als ${NOUN[list]} einfügen`, onSelect: paste };
 }

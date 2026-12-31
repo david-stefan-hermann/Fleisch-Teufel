@@ -9,7 +9,7 @@ import { PageToolsContext } from '@/components/desktop/pageTools';
 import { PeriodProvider, useDay, usePeriod } from '@/components/desktop/period';
 import { useStored } from '@/lib/deskStore';
 import { SideNav, SideNavGroup, SideNavItem, SideNavStatus } from '@/components/desktop/SideNav';
-import { startDesktopHistory } from '@/components/desktop/trail';
+import { showsPeriod, startDesktopHistory } from '@/components/desktop/trail';
 import { IconLight, IconNight, IconSidebarClose, IconSidebarOpen } from '@/components/icons';
 import { useSyncView } from '@/components/SyncIndicator';
 import { Button } from '@/components/ui/button';
@@ -143,7 +143,7 @@ function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => vo
     // Only the evaluating pages show the period; the diary pages by day, the plan by week.
     step: (dir) => {
       if (dayPage) dayPage.step(dir);
-      else if (!pageBy(dir) && isDeskPath(path)) step(dir);
+      else if (!pageBy(dir) && showsPeriod(path)) step(dir);
     },
   };
   const latest = useRef(actions);

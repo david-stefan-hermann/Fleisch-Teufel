@@ -58,7 +58,7 @@ const numbers = (d: DeskData) => {
     marks: [...d.dayMarks()].sort(([a], [b]) => a.localeCompare(b)),
     stats: d.statsIn(from, d.today),
     meals: d.rows.map((r) => d.mealsOf(r.date)),
-    uses: d.foodUse(from, d.today).map((u) => [u.foodId, u.count, u.grams, u.of(N.kcal), u.last]),
+    uses: d.foodUse(d.rowsIn(from, d.today)).map((u) => [u.foodId, u.count, u.grams, u.of(N.kcal), u.last]),
     weekly: d.weeklyMeans(from, d.today, (r) => d.nutrientOf(r, N.kcal)),
     trend: d.trend,
     panels: coursePanels(
@@ -127,7 +127,7 @@ describe('the days', () => {
   it('adds up what was eaten to the sum of the days', () => {
     const [from, to] = ['2026-11-01', '2026-11-30'];
     const all = desk.rowsIn(from, to).reduce((s, r) => s + desk.nutrientOf(r, N.kcal), 0);
-    expect(desk.foodUse(from, to).reduce((s, u) => s + u.of(N.kcal), 0)).toBeCloseTo(all, 3);
+    expect(desk.foodUse(desk.rowsIn(from, to)).reduce((s, u) => s + u.of(N.kcal), 0)).toBeCloseTo(all, 3);
   });
 });
 
@@ -210,9 +210,9 @@ describe('little data', () => {
     const d = build({});
     expect(d.firstDay).toBe(TODAY);
     expect(d.rows).toHaveLength(1);
-    expect(everything(d).every((r) => r.target === null && !isOff(d, r) && stateOf(d, r) === null)).toBe(
-      true,
-    );
+    const rows = everything(d);
+    expect(rows.every((r) => !isOff(d, r) && stateOf(d, r) === null)).toBe(true);
+    expect(rows.filter((r) => r.d.source === 'own').every((r) => r.target === null)).toBe(true);
     expect([d.trendOn(TODAY), d.formulaOn(TODAY), d.expenditureNow, d.energyIn(from, TODAY)]).toEqual([
       null,
       null,
@@ -264,12 +264,52 @@ describe('the shared measures', () => {
     );
   });
 
-  it('know only targets of the app', () => {
-    expect(
-      nutrientRows(desk, from, to, null)
-        .filter((r) => r.d.group === 'Vitamine')
-        .every((r) => r.target === null),
-    ).toBe(true);
+  it('without a complete day take the days with entries, as the reports do; the targets stand without any', () => {
+    const goals = [goalFrom('2026-11-01', 2000)];
+    const some = build({ goals, entries: [food(1, '2026-12-01', 0, 600), food(2, '2026-12-02', 0, 1000)] });
+    const [a, b] = ['2026-11-30', '2026-12-03'];
+    const stats = some.statsIn(a, b);
+    expect(stats.basis).toBe('logged');
+    const kcal = nutrientRows(some, a, b, null).find((r) => r.d.code === N.kcal)!;
+    expect(kcal).toMatchObject({ mean: stats.avg.kcal, target: 2000, days: 2, whole: false, met: null });
+    // Below the target says nothing of days that are not whole.
+    expect(nutrientRows(some, a, b, null).some((r) => stateOf(some, r) === 'low')).toBe(false);
+    const none = build({ goals, entries: [food(1, '2026-11-20', 0, 600)] });
+    const rows = nutrientRows(none, a, b, null);
+    expect(rows.find((r) => r.d.code === N.kcal)).toMatchObject({ target: 2000, days: 0, share: null });
+    expect(rows.every((r) => r.target !== null && !isOff(none, r))).toBe(true);
+  });
+
+  it('judge a vitamin only where the data suffice', () => {
+    const day = (vitc: number | undefined) =>
+      build({
+        entries: [
+          food(1, '2026-12-01', 0, 1000, {
+            nutrients: { [N.kcal]: 1000, ...(vitc === undefined ? {} : { VITC: vitc }) },
+          }),
+          food(2, '2026-12-01', 1, 1000, { nutrients: { [N.kcal]: 1000, VITC: 10 } }),
+        ],
+      });
+    const rowOf = (d: DeskData) =>
+      nutrientRows(d, '2026-12-01', '2026-12-01', null).find((r) => r.d.code === 'VITC')!;
+    // Half of the kcal say nothing: below the target cannot be told, reached can.
+    const half = day(undefined);
+    expect(rowOf(half)).toMatchObject({ mean: 10, target: 110, known: 0.5, met: null, judged: 0 });
+    expect(stateOf(half, rowOf(half))).toBeNull();
+    const reached = day(200);
+    expect(stateOf(reached, rowOf(reached))).toBe('ok');
+    const low = day(20);
+    expect(rowOf(low)).toMatchObject({ known: 1, met: 0, judged: 1 });
+    expect(stateOf(low, rowOf(low))).toBe('low');
+  });
+
+  it('know the targets of the app and the reference values by profile', () => {
+    const vitamins = (d: DeskData) => nutrientRows(d, from, to, null).filter((r) => r.d.group === 'Vitamine');
+    expect(vitamins(desk).every((r) => r.target !== null)).toBe(true);
+    const nobody = build({ settings: settingsOf({ sex: null }) });
+    expect(vitamins(nobody).every((r) => r.target === null)).toBe(true);
+    expect(sourceText(nobody, nutrientDef('VITC'), TODAY)).toContain('Profil');
+    expect(sourceText(desk, nutrientDef('VITC'), TODAY)).toBe('DGE-Referenzwert, Nichtraucher');
     expect(sourceText(desk, nutrientDef(N.fiber), '2026-08-01')).toContain('DGE');
     expect(sourceText(desk, nutrientDef(N.fiber), TODAY)).toBe('Eigener Zielwert');
     expect(roomOf(desk, nutrientDef(N.kcal))).toEqual({ below: 25, above: 5 });

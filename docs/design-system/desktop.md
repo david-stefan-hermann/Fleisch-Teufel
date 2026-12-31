@@ -32,6 +32,8 @@ a chunk of its own), so the iPhone checks of the gallery never see them.
   2.429". The change is never red or green. In columns the period before stands pale and wider behind the own bars,
   which keep place, size and colour; it counts for the scale also while off.
 - **Buttons in a card** are as wide as their words and stand left.
+- **What applies at once** (a choice, a field that is left) goes through `useInTurn` (`hooks/useInTurn.ts`), one after the
+  other; `useSubmitting` would drop the second.
 - **One heading per card**: the card's head names it, nothing below repeats it.
 - **A new name** is made in place (`NewName`), a rename too (`InlineName`); no window for a name.
 - **No camera**: nothing on a desktop page says "aufnehmen", "fotografieren" or "scannen".
@@ -192,6 +194,25 @@ marking `usePick`.
 
 `PlanBar` (`PlanBar.tsx`): eaten full, planned pale, what a drag would add on top, the goal as a mark. No verdict and no other
 colour beyond the goal; a budget with a verdict is the app's calorie bar.
+
+### A card of several parts
+
+`PartsCard` (`PartsCard.tsx`): a card whose head stays at the top while its parts scroll by; each part is a `Section` of
+the app, divided by a line. `layout` puts the parts side by side in a wide card (`@min-[…]:` classes). A card with one
+content stays `DashCard`.
+
+### A phone page fixed in a card
+
+`PhoneCard` (`features/desktop/frame/PhoneCard.tsx`) shows a page of the phone's app by its address, with its own
+router, and asks before unsaved changes are lost. `settle()` asks from outside, before something beside it writes the
+same data. It stands on `PageCard` (`PageCard.tsx`), which draws the `Page`: its footer button stands in the card's head,
+beside "Nicht gespeichert" and "Verwerfen". The card shows this one page: a page further in opens in a window
+(`openPhone`), after the question about unsaved changes, so nothing beside the card changes what it has read. After
+saving, the page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+
+A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
+it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`
+(`lib/pageFrame.ts`).
 
 ### A phone page over the details
 

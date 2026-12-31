@@ -9,6 +9,7 @@ export const PHONE_TWIN = {
   '/overview': '/',
   '/plan': '/',
   '/analysis': '/reports',
+  '/nutrients': '/reports',
   '/weight': '/progress',
 } as const;
 export type DeskPath = keyof typeof PHONE_TWIN;
@@ -138,7 +139,13 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
  * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
  * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
  */
-export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/', '/shopping', '/shopping/$listId']);
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
+  '/',
+  '/goals',
+  '/trainings',
+  '/shopping',
+  '/shopping/$listId',
+]);
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);
 

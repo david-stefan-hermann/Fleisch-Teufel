@@ -179,6 +179,39 @@ html[data-desktop] {
     }
   }
 
+  /*
+   * A card made of parts (`PartsCard`, `PageCard`): the cards in it are its parts, with a line between them. The buttons of a
+   * page's footer stand in the card's head, as wide as their words.
+   */
+  [data-card-parts] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    > * {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    > section {
+      border-width: 1px 0 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    > section:first-of-type {
+      border-top-width: 0;
+    }
+  }
+  /* As everywhere on a desktop page a button is as wide as its words and stands left. */
+  [data-card-parts] .grid > [data-slot='button']:not([data-size^='icon']) {
+    justify-self: start;
+    width: auto;
+  }
+  [data-card-end] button:not(.size-10) {
+    flex: none;
+    height: var(--row-h);
+    padding-inline: 1rem;
+    font-size: var(--text-sm);
+  }
+
   /* Every window is moved by its head. */
   [role='dialog'] [data-slot='dialog-header'],
   [role='dialog'] [data-page-head] {
