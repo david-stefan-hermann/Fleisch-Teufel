@@ -7,6 +7,7 @@ import { createContext, useCallback, useEffect, useState, useSyncExternalStore }
  */
 export const PHONE_TWIN = {
   '/overview': '/',
+  '/plan': '/',
   '/analysis': '/reports',
   '/nutrients': '/reports',
   '/weight': '/progress',
@@ -144,6 +145,8 @@ export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
   '/trainings',
   '/meals',
   '/custom-foods',
+  '/shopping',
+  '/shopping/$listId',
 ]);
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);

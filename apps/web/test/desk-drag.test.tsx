@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cardPlace, DragLayer } from '@/components/desktop/DragLayer';
-import { dragRows, edgeStep, rowBelow } from '@/components/desktop/drag';
+import { dragRows, edgeStep, rowBelow, type DragRowsOptions } from '@/components/desktop/drag';
 
 afterEach(() => {
   cleanup();
@@ -39,7 +39,7 @@ describe('dragRows', () => {
     const e = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
     act(() => void window.dispatchEvent(e));
   };
-  function setup({ free = false } = {}) {
+  function setup({ free = false, ...more }: Partial<DragRowsOptions<string>> = {}) {
     render(<DragLayer />);
     const box = document.createElement('div');
     box.innerHTML = '<p id="a">a</p><p id="b">b</p>';
@@ -69,6 +69,7 @@ describe('dragRows', () => {
             ? { target: 'b', name: 'Mittagessen', zone: b!, insert: { row: b!, at: 'before' } }
             : null,
         onDrop,
+        ...more,
       },
     );
     return { a: a!, b: b!, onDrop };
@@ -85,7 +86,7 @@ describe('dragRows', () => {
     expect(screen.getByRole('status').textContent).toBe('Mittagessen');
     expect(b.getAttribute('data-insert')).toBe('before');
     send('pointerup', 1, 70);
-    expect(onDrop).toHaveBeenCalledExactlyOnceWith('b');
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith('b', false);
     expect(
       document.querySelector('[data-drag-card],[data-drop],[data-insert],[data-drag-source]'),
     ).toBeNull();
@@ -113,5 +114,27 @@ describe('dragRows', () => {
     send('pointermove', 30, 70);
     send('pointerup', 30, 70);
     expect(second.onDrop).toHaveBeenCalledOnce();
+  });
+
+  it('copies while Alt or Ctrl is held, and says so', () => {
+    const onAim = vi.fn();
+    const { onDrop } = setup({ free: true, copy: 'key', onAim });
+    const key = (type: string, altKey: boolean) =>
+      act(() => void window.dispatchEvent(new KeyboardEvent(type, { key: 'Alt', altKey, cancelable: true })));
+    send('pointermove', 1, 70);
+    expect(onAim).toHaveBeenLastCalledWith('b', false);
+    key('keydown', true);
+    expect(onAim).toHaveBeenLastCalledWith('b', true);
+    key('keyup', false);
+    key('keydown', true);
+    send('pointerup', 1, 70);
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith('b', true);
+    expect(onAim).toHaveBeenLastCalledWith(null, false);
+  });
+  it('makes a copy of what always is one', () => {
+    const { onDrop } = setup({ free: true, copy: 'always' });
+    send('pointermove', 1, 70);
+    send('pointerup', 1, 70);
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith('b', true);
   });
 });

@@ -32,6 +32,8 @@ a chunk of its own), so the iPhone checks of the gallery never see them.
   2.429". The change is never red or green. In columns the period before stands pale and wider behind the own bars,
   which keep place, size and colour; it counts for the scale also while off.
 - **Buttons in a card** are as wide as their words and stand left.
+- **What applies at once** (a choice, a field that is left) goes through `useInTurn` (`hooks/useInTurn.ts`), one after the
+  other; `useSubmitting` would drop the second.
 - **One heading per card**: the card's head names it, nothing below repeats it.
 - **A new name** is made in place (`NewName`), a rename too (`InlineName`); no window for a name.
 - **No camera**: nothing on a desktop page says "aufnehmen", "fotografieren" or "scannen".
@@ -145,7 +147,9 @@ it over, and so does a page that goes away; Esc, empty or nought bring the old a
 
 `DragLayer` (`DragLayer.tsx`), the card at the pointer with name, detail, count and target: once, in the frame, never
 on a page. `drag.ts` fills it: `dragStart`, `dragOver`, `dragCopy`, `dragEnd` for `dnd-kit`, `dragRows` for rows of a
-list or table (several go together, a `<tr>` cannot be lifted). Marks: `data-drag-source` on what goes, `data-drop` on
+list or table (several go together, a `<tr>` cannot be lifted). Its options: `grip` for what is a button itself, `rests` where
+nothing is marked by holding, `scroller: document.scrollingElement` with `covered` where the page scrolls, `copy` (`key`: Alt or
+Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
 the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
 
 ### A calendar that rolls in a tile
@@ -160,6 +164,16 @@ Two states, never a third, drawn by `desktop.css` through `pickState` (`pick.ts`
 accent and 2 px frame), marked (several: accent, filled strip with a check, cards and photos in the corner). `usePick`:
 hold, Ctrl, Shift, Space, Ctrl A mark. What one does with them is `SelectionMenu` in the card's head: the count stands
 where the title is, nothing moves.
+
+### Cards of different heights beside each other
+
+`SteadyColumns` (`SteadyColumns.tsx`): each card keeps its column, so one that grows only moves what is below it. Never
+CSS columns for cards that change.
+
+### Pointer and keys for rows of the app
+
+`PickArea` (`PickArea.tsx`) around rows with `data-pick` (or the head of a card, `match`): press, click, double click
+and keys of the focused row, for `usePick` and `dragRows`. Never a handler on a `div` in a page.
 
 ### Details of an entry
 
@@ -184,6 +198,28 @@ last button of the page's footer. Used by the frame alone.
 
 With `fills` it is as high as the place it stands in.
 
+### The app's food search to choose from
+
+`PickScreen` (`PickScreen.tsx`) around `/add` with `FoodPickContext` (`features/foods/foodPick.tsx`), as `plan/FoodSearch.tsx`
+does it: in a card or a window that has the title, rows of 48 px, a click or a drag hands the dish over. Never a second search
+for foods and meals.
+
+### A week with things in it
+
+`DayStrip` (`DayStrip.tsx`): a few days side by side in a card, each a button with lines of equal height and a figure
+against its goal ("Nächste Tage"). Four in a row below 960 px.
+
+`WeekGrid` (`WeekGrid.tsx`): seven days beside each other, a row per meal. `WeekGridBand` holds the heads (`WeekGridHead`), the
+feet (`WeekGridFoot`) and a wide line; `WeekGridRow` a meal with its `WeekGridCell`; in it `WeekGridCard` (planned, eaten, note,
+missed) with its menu and, while something of it is changed, a field (`WeekGridAmount`, `InlineName`), and `WeekGridAdd`, the free
+place. Its `Section` needs `overflow-clip`, so the heads stay. The arrows walk from card to card. Dragging is `dragRows`,
+marking `usePick`.
+
+### An amount that is partly planned
+
+`PlanBar` (`PlanBar.tsx`): eaten full, planned pale, what a drag would add on top, the goal as a mark. No verdict and no other
+colour beyond the goal; a budget with a verdict is the app's calorie bar.
+
 ### A card of several parts
 
 `PartsCard` (`PartsCard.tsx`): a card whose head stays at the top while its parts scroll by; each part is a `Section` of
@@ -195,8 +231,9 @@ content stays `DashCard`.
 `PhoneCard` (`features/desktop/frame/PhoneCard.tsx`) shows a page of the phone's app by its address, with its own
 router, and asks before unsaved changes are lost. `settle()` asks from outside, before something beside it writes the
 same data. It stands on `PageCard` (`PageCard.tsx`), which draws the `Page`: its footer button stands in the card's head,
-beside "Nicht gespeichert" and "Verwerfen"; a page further in shows its name and the way back there. After saving, the
-page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
+beside "Nicht gespeichert" and "Verwerfen". The card shows this one page: a page further in opens in a window
+(`openPhone`), after the question about unsaved changes, so nothing beside the card changes what it has read. After
+saving, the page is built anew without a jump (`holdStill.ts`). Never rebuild a form of the phone for a card.
 
 A form shown this way calls `useFollowStored` (`hooks/useFollowStored.ts`), so that it takes over what is changed beside
 it while nothing is unsaved. What the desktop page shows better elsewhere is left out with `useInPageCard()`

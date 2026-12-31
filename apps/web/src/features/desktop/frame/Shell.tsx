@@ -21,7 +21,7 @@ import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { shellKeys, type ShellKeyActions } from './keys';
 import { addressOf, entryOf, GROUPS, pages } from './navigation';
-import { PanelContext, type DayPage } from './panel';
+import { pageBy, PanelContext, type DayPage } from './panel';
 import { FirstSync } from './FirstSync';
 import { ShellContext, type ShellApi } from './shellContext';
 import { useShellLayers } from './ShellLayers';
@@ -140,8 +140,11 @@ function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => vo
     help: api.openShortcuts,
     undo: notify.undoLast,
     go: (to) => void navigate({ ...addressOf(to, day), state: { tab: true } } as never),
-    // Only the evaluating pages show the period; the diary pages by day.
-    step: (dir) => (dayPage ? dayPage.step(dir) : void (showsPeriod(path) && step(dir))),
+    // Only the evaluating pages show the period; the diary pages by day, the plan by week.
+    step: (dir) => {
+      if (dayPage) dayPage.step(dir);
+      else if (!pageBy(dir) && showsPeriod(path)) step(dir);
+    },
   };
   const latest = useRef(actions);
   useEffect(() => {

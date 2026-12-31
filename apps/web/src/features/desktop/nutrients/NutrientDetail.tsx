@@ -17,7 +17,7 @@ import { useDesk } from '../data/deskData';
 import { useShell } from '../frame/shellContext';
 import { nutrientMeasure, sumOf } from '../shared/measures';
 import {
-  countedDays,
+  basisDays,
   dayState,
   fmtNutrient,
   isSparse,
@@ -42,17 +42,17 @@ export function NutrientDetail({ row }: { row: NutrientRow }) {
   const { from, to, prev, compare, grain } = usePeriod();
   const [by, setBy] = useState<(typeof BY)[number]['value']>('eaten');
   const d = row.d;
-  const known = countedDays(desk, from, to);
+  // The foods are of the days the mean is of.
+  const { list: known } = basisDays(desk, from, to);
   const sparse = isSparse(d);
 
-  const uses = desk.foodUse(from, to, d.code).filter((u) => u.of(d.code) > 0);
+  const uses = desk.foodUse(known, d.code).filter((u) => u.of(d.code) > 0);
   const total = sumOf(uses.map((u) => u.of(d.code)));
-  const logged = desk.rowsIn(from, to).filter((r) => r.logged).length || 1;
   const eaten = uses.slice(0, LIST).map((u) => ({
     key: u.foodId,
     label: u.name,
     value: u.of(d.code),
-    text: withNutrientUnit(d, u.of(d.code) / logged),
+    text: withNutrientUnit(d, u.of(d.code) / known.length),
     share: `${fmt0((u.of(d.code) / total) * 100)}\u00a0%`,
   }));
   // The density of what was eaten; entries without a weight say none.
@@ -70,7 +70,7 @@ export function NutrientDetail({ row }: { row: NutrientRow }) {
   const list = by === 'eaten' ? eaten : dense;
   const three = sumOf(eaten.slice(0, 3).map((e) => e.value)) / (total || 1);
   // A food of the database opens its page; a quick entry has none, its name is searched.
-  const ids = new Set(desk.rowsIn(from, to).flatMap((r) => desk.entriesOf(r.date).map((e) => e.foodId)));
+  const ids = new Set(known.flatMap((r) => desk.entriesOf(r.date).map((e) => e.foodId)));
   const open = (key: string) =>
     ids.has(key) ? openPhone({ to: '/food/$foodId', params: { foodId: key } }) : openLog(key);
 

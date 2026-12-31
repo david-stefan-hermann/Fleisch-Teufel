@@ -47,6 +47,20 @@ describe('the list of meals', () => {
     expect(rows[1]!.use).toEqual({ count: 0, last: null, names: [] });
   });
 
+  it('names the diary meal it is mostly logged into first', () => {
+    const uses = mealUses(
+      [
+        entry({ id: '1', groupId: 'a' }),
+        entry({ id: '2', groupId: 'a' }),
+        entry({ id: '3', groupId: 'a' }),
+        entry({ id: '4', groupId: 'b', meal: 1 }),
+        entry({ id: '5', groupId: 'c', meal: 1 }),
+      ],
+      (e) => (e.meal === 1 ? 'Abendessen' : 'Frühstück'),
+    );
+    expect([...uses.values()][0]!.names).toEqual(['Abendessen', 'Frühstück']);
+  });
+
   it('finds names and ingredients, umlauts typed any way, and the diary meal', () => {
     const names = (q: string, slot: string | null = null) => findRows(rows, q, slot).map((r) => r.meal.name);
     expect(names('kaese')).toEqual(['Auflauf', 'Bowl']);

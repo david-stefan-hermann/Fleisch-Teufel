@@ -19,6 +19,7 @@ import { AverageTile } from './AverageTile';
 import { isBlank } from './blank';
 import { CourseTile } from './CourseTile';
 import { DayMap } from './DayMap';
+import { NextDaysTile } from './NextDaysTile';
 import { OffTargetTile } from './OffTargetTile';
 import { StartTile } from './StartTile';
 import { StepsTile } from './StepsTile';
@@ -31,12 +32,13 @@ const CARDS = [
   ['today', AVG_DAY],
   ['course', 'Verlauf'],
   ['nutrients', 'Neben dem Ziel'],
+  ['plan', 'Nächste Tage'],
 ] as const;
 type CardKey = (typeof CARDS)[number][0];
 
 /**
  * The start page of the desktop: "how is it going?". The calendar of all days carries it with the period outlined; below
- * it the figures, the mean day of the period beside its course, and what deviates in the food.
+ * it the figures, the mean day of the period beside its course, what deviates in the food and what is planned.
  */
 export function OverviewPage() {
   const [hidden, setHidden] = useStored<CardKey[]>('overview.hidden', []);
@@ -122,6 +124,7 @@ function Content({
         {on('today') && <AverageTile span={alone ? 12 : 4} />}
         {on('course') && <CourseTile span={alone ? 12 : 8} picked={picked} onPick={onPick} />}
         {on('nutrients') && <OffTargetTile />}
+        {on('plan') && <NextDaysTile />}
       </DashGrid>
       {CARDS.every(([k]) => !on(k)) && <EmptyState title="Alle Karten sind ausgeblendet" />}
     </>

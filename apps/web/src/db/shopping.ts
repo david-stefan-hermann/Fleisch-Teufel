@@ -27,6 +27,7 @@ import {
   placedEntries,
   placeInOrder,
   placeRows,
+  sameShoppingFood,
   SHOPPING_PHOTOS_TEXT,
   SHOPPING_STEP,
   shoppingCheckId,
@@ -36,6 +37,7 @@ import {
   uuidv7Timestamp,
   type ItemPlacement,
   type KnownEntry,
+  type PlanShoppingLine,
   type PositionChange,
   type ShoppingCounts,
   type ShoppingEntry,
@@ -47,10 +49,10 @@ import {
   type SyncTable,
 } from '@ft/shared';
 import Dexie from 'dexie';
-import { markStoredEntries, type UndoStep, type UserDb } from './dexie';
+import { markStoredEntries, type Change, type UndoStep, type UserDb } from './dexie';
 import { appendDraftPhotos, readDraftPhotos, readImage } from './draftPhotos';
 import { storePhotoBytes } from './photos';
-import { deleteRecord, patchRecord, saveRecord } from './write';
+import { deleteRecord, patchRecord, saveRecord, trackChange } from './write';
 
 /** The tables a list's content is deleted from when the list leaves the trash for good. */
 export const SHOPPING_CONTENT = ['shoppingGroups', 'shoppingItems', 'shoppingPhotos'] as const;
@@ -432,15 +434,17 @@ async function insertEntries(
   texts: readonly string[],
   autoNamed: true | null = null,
   into: string | null = null,
+  origins: readonly (string | null)[] = [],
 ): Promise<AddedEntries> {
   if (texts.length === 0 || !(await ensureList(db, listId))) return NOTHING_ADDED;
   const former = await readFormerGroups(db, listId);
   let position = await nextEntryPosition(db, listId);
   const ids: string[] = [];
-  for (const text of texts) {
+  for (const [i, text] of texts.entries()) {
     const id = uuidv7();
+    const origin = origins[i] ?? null;
     const groupId = into ?? (autoNamed ? null : (former.get(shoppingTextKey(text)) ?? null));
-    await saveRecord(db, 'shoppingItems', { id, listId, groupId, text, autoNamed, position });
+    await saveRecord(db, 'shoppingItems', { id, listId, groupId, text, autoNamed, position, origin });
     ids.push(id);
     position += SHOPPING_STEP;
   }
@@ -466,14 +470,23 @@ export async function addShoppingEntries(
 
 /**
  * A ticked entry is wanted again: it is open, where it stands, spelled as typed now. Not only the tick is written but the
- * entry too: another device may have deleted it, and with the tick alone what was typed would be gone with it.
+ * entry too: another device may have deleted it, and with the tick alone what was typed would be gone with it. What it was
+ * for last time (`origin`) no longer holds.
  */
-async function reopenEntry(db: UserDb, item: ShoppingItem, text: string): Promise<UndoStep[]> {
-  await patchRecord(db, 'shoppingItems', item.id, { text });
+async function reopenEntry(
+  db: UserDb,
+  item: ShoppingItem,
+  text: string,
+  origin: string | null,
+): Promise<UndoStep[]> {
+  await patchRecord(db, 'shoppingItems', item.id, { text, origin });
+  const before = item.origin ?? null;
+  const fields = {
+    ...(item.text !== text && { text: item.text }),
+    ...(before !== origin && { origin: before }),
+  };
   const undo: UndoStep[] =
-    item.text === text
-      ? []
-      : [{ kind: 'patch', table: 'shoppingItems', id: item.id, fields: { text: item.text } }];
+    Object.keys(fields).length === 0 ? [] : [{ kind: 'patch', table: 'shoppingItems', id: item.id, fields }];
   return [...undo, ...(await setShoppingDone(db, [item.id], false))];
 }
 
@@ -486,6 +499,7 @@ async function addOrReopen(
   listId: string,
   texts: readonly string[],
   into: string | null = null,
+  origins: readonly (string | null)[] = [],
 ): Promise<AddedEntries> {
   const ticked = new Map<string, ShoppingEntry>();
   for (const e of allEntries(buildShoppingList(listId, await recordsOf(db, listId)))) {
@@ -501,39 +515,45 @@ async function addOrReopen(
     if (!entry) continue;
     // A second line of the same text is a new entry.
     ticked.delete(shoppingTextKey(text));
-    undo.push(...(await reopenEntry(db, entry.item, text)));
+    undo.push(...(await reopenEntry(db, entry.item, text, origins[i] ?? null)));
     again.set(i, entry.item.id);
   }
+  const fresh = texts.map((_, i) => i).filter((i) => !again.has(i));
   const added = await insertEntries(
     db,
     listId,
-    texts.filter((_, i) => !again.has(i)),
+    fresh.map((i) => texts[i]!),
     null,
     into,
+    fresh.map((i) => origins[i] ?? null),
   );
-  const fresh = added.ids.values();
-  const ids = texts.flatMap((_, i) => again.get(i) ?? fresh.next().value ?? []);
+  const made = added.ids.values();
+  const ids = texts.flatMap((_, i) => again.get(i) ?? made.next().value ?? []);
   return { ids, undo: [...undo, ...added.undo] };
 }
 
 /**
  * Sends the field: every line of `text` becomes an entry or opens the ticked one of the same text again; the waiting photos
  * belong to the first one; photos without a text get an entry "Fotos". Empties the field, but for what is to stay in it
- * (`rest`, with the photos when it holds the first line). Nothing to send: changes nothing.
+ * (`rest`, with the photos when it holds the first line). Nothing to send: changes nothing. `groupId`: the group chosen
+ * for them, as with `addShoppingEntries`.
  */
 export async function sendShoppingDraft(
   db: UserDb,
   listId: string,
   text: string,
   rest: { text: string; photos: boolean } = { text: '', photos: false },
+  groupId: string | null = null,
 ): Promise<AddedEntries> {
   return write(db, async () => {
+    const group = groupId === null ? undefined : await db.shoppingGroups.get(groupId);
+    const into = group && !group.deleted && group.listId === listId ? group.id : null;
     const photos = rest.photos ? [] : await readDraftPhotos(db, shoppingDraftPhotosKey(listId));
     const texts = splitEntries(text);
     const onlyPhotos = texts.length === 0 && photos.length > 0;
     const added = onlyPhotos
-      ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true)
-      : await addOrReopen(db, listId, texts);
+      ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true, into)
+      : await addOrReopen(db, listId, texts, into);
     if (added.ids.length === 0) return added;
     const photoRecords: string[] = [];
     const before = nextPosition(await db.shoppingPhotos.where('itemId').equals(added.ids[0]!).toArray());
@@ -575,7 +595,15 @@ export async function editShoppingEntry(db: UserDb, itemId: string, text: string
     for (const { id, groupId, position } of placed) {
       const line = texts.get(id);
       if (line !== undefined)
-        await saveRecord(db, 'shoppingItems', { id, listId, groupId, text: line, autoNamed: null, position });
+        await saveRecord(db, 'shoppingItems', {
+          id,
+          listId,
+          groupId,
+          text: line,
+          autoNamed: null,
+          position,
+          origin: null,
+        });
     }
     const pushed = await patchWithUndo(
       db,
@@ -740,6 +768,83 @@ export async function dissolveShoppingGroup(db: UserDb, groupId: string): Promis
       ...(await appendToGroup(db, group.listId, inside, null)),
       ...(await deleteWithUndo(db, 'shoppingGroups', [groupId])),
     ];
+  });
+}
+
+// ---------------------------------------------------------------- from the week plan
+
+/** A line for the list from the week plan (`planShoppingLines`). */
+export type PlannedLine = Pick<PlanShoppingLine, 'text' | 'group' | 'origin'>;
+
+const nameKey = (name: string) => name.trim().toLocaleLowerCase('de');
+
+/**
+ * Where the lines of the week plan belong on this list and what of it is there already: an open entry for the same food
+ * (`listed`), and the group the food had here last, whatever its amount, instead of its department.
+ */
+export async function matchPlanLines<T extends Pick<PlanShoppingLine, 'name' | 'group'>>(
+  db: UserDb,
+  listId: string,
+  lines: readonly T[],
+): Promise<(T & { listed: ShoppingItem | null })[]> {
+  const records = await recordsOf(db, listId);
+  const view = buildShoppingList(listId, records);
+  const open = allEntries(view).filter((e) => e.doneAt === null && !e.item.autoNamed);
+  const names = new Map(view.allGroups.map((g) => [g.id, g.name]));
+  // What came onto the list later goes first.
+  const former = [...(await readFormerGroups(db, listId))].reverse();
+  return lines.map((line) => {
+    const listed = open.find((e) => sameShoppingFood(line.name, e.item.text))?.item ?? null;
+    const last = former.find(([text, id]) => id !== null && sameShoppingFood(line.name, text))?.[1];
+    return { ...line, listed, group: (last && names.get(last)) ?? line.group };
+  });
+}
+
+/**
+ * Puts lines of the week plan on a list, each into its group: the one of that name, which is made if the list has none. A
+ * ticked entry of the same text in that group is opened again, as when it is typed. `change` is for a toast elsewhere
+ * (`notifyChanged`), `undo` for the history of the list; take back only one of them. A deleted list takes nothing.
+ */
+export async function addPlannedShopping(
+  db: UserDb,
+  listId: string,
+  lines: readonly PlannedLine[],
+): Promise<AddedEntries & { change: Change }> {
+  return write(db, async () => {
+    const change = trackChange();
+    if ((await db.shoppingLists.get(listId))?.deleted || !(await ensureList(db, listId)))
+      return { ...NOTHING_ADDED, change };
+    const byGroup = new Map<string, PlannedLine[]>();
+    for (const line of lines) {
+      const key = nameKey(line.group ?? '');
+      byGroup.set(key, [...(byGroup.get(key) ?? []), line]);
+    }
+    const ids: string[] = [];
+    const undo: UndoStep[] = [];
+    for (const [key, own] of byGroup) {
+      let into: string | null = null;
+      if (key) {
+        const view = buildShoppingList(listId, await recordsOf(db, listId));
+        into = view.groups.find((g) => nameKey(g.group.name) === key)?.group.id ?? null;
+        if (into === null) {
+          const made = await createShoppingGroup(db, listId, own[0]!.group!, []);
+          into = made.id;
+          undo.unshift(...made.undo);
+        }
+      }
+      const texts = own.map((l) => splitEntries(l.text)[0]!);
+      const added = await addOrReopen(
+        db,
+        listId,
+        texts,
+        into,
+        own.map((l) => l.origin || null),
+      );
+      ids.push(...added.ids);
+      undo.push(...added.undo);
+    }
+    // A list begun with it stays: something else may stand on it by then.
+    return { ids, undo, change: change.filter((c) => c.table !== 'shoppingLists') };
   });
 }
 

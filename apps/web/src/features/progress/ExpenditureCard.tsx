@@ -1,17 +1,12 @@
 import { Badge } from '@/components/ui/badge';
-import { Footnote } from '@/components/Footnote';
 import { bodyProfile, tdee, type Goal, type ISODate, type Settings } from '@ft/shared';
-import { Link } from '@tanstack/react-router';
-import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { Section, SectionBody } from '@/components/Page';
 import { Stat, StatGrid } from '@/components/StatGrid';
-import { DisclosureRow, FooterRow } from '@/components/tappable';
-import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { missingSub } from '@/features/goals/missingData';
+import { NeedCalculation } from '@/features/goals/NeedCalculation';
 import { TargetSuggestion, useSuggestionPause } from '@/features/goals/TargetSuggestion';
-import { holdFooter, waterSentence } from '@/features/more/creatine';
 import { useExpenditure } from '@/hooks/useExpenditure';
-import { fmt0, fmtDate, NO_VALUE } from '@/lib/format';
+import { fmt0, NO_VALUE } from '@/lib/format';
 
 /** The name of one of the two values, both on one line whether marked or not. */
 function ValueName({ applies = false, children }: { applies?: boolean; children: string }) {
@@ -53,7 +48,6 @@ export function ExpenditureCard({
       </Section>
     );
   const est = state.estimate;
-  const hold = state.hold;
   const profile = bodyProfile(settings, weightKg, today);
   const formula = profile ? Math.round(tdee(profile, settings.activityLevel)) : null;
   const formulaSub = ['geschätzt nach Profil', 'ohne Training'];
@@ -122,33 +116,7 @@ export function ExpenditureCard({
           dismissedUntil={dismissedUntil}
         />
       </SectionBody>
-      {est && (
-        <Collapsible className="border-t border-border/70">
-          <DisclosureRow className="px-4">Berechnung</DisclosureRow>
-          <CollapsibleContent>
-            <SectionBody className="gap-2 pt-0">
-              <KeyValueList dense>
-                <KeyValueRow label="Gegessen" value={`Ø ${fmt0(est.intakeAvg)} kcal`} />
-                {est.exerciseAvg > 0 && (
-                  <KeyValueRow label="Training" value={`Ø ${fmt0(est.exerciseAvg)} kcal`} />
-                )}
-                <KeyValueRow label="Vollständige Tage" value={fmt0(state.completeDays)} />
-                <KeyValueRow label="Wiegungen" value={fmt0(state.weighIns)} />
-                <KeyValueRow label="Seit" value={fmtDate(state.from!)} />
-                <KeyValueRow label="Startwert" value={`${fmt0(est.startKcal)} kcal`} />
-              </KeyValueList>
-              {state.phases.length > 0 && <Footnote>{waterSentence(state.phases, today)}</Footnote>}
-            </SectionBody>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-      {hold && (
-        <FooterRow icon="right" asChild>
-          <Link to="/settings/creatine">
-            <span>{holdFooter(hold, today)}</span>
-          </Link>
-        </FooterRow>
-      )}
+      <NeedCalculation state={state} today={today} />
     </Section>
   );
 }

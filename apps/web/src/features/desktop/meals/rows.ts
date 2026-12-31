@@ -23,7 +23,7 @@ export type Basis = (typeof BASES)[number]['value'];
 export interface MealUse {
   count: number;
   last: ISODate | null;
-  /** The names of the diary meals it was logged into. */
+  /** The names of the diary meals it was logged into, the most frequent first. */
   names: readonly string[];
 }
 const UNUSED: MealUse = { count: 0, last: null, names: [] };
@@ -51,6 +51,9 @@ export function valuesFor(meal: Meal, basis: Basis): Pick<MealRow, 'n' | 'grams'
     : { n: null, grams: null };
 }
 
+const byCount = (names: ReadonlyMap<string, ReadonlySet<string>>) =>
+  [...names].sort((a, b) => b[1].size - a[1].size).map(([name]) => name);
+
 /**
  * How often each saved meal was logged (a logging is its group), on which day last and into which diary meals.
  * `nameOf`: the name of the diary meal an entry is in.
@@ -59,18 +62,18 @@ export function mealUses(
   entries: readonly FoodEntry[],
   nameOf: (entry: FoodEntry) => string | undefined,
 ): Map<string, MealUse> {
-  const found = new Map<string, { loggings: Set<string>; last: ISODate; names: Set<string> }>();
+  const found = new Map<string, { loggings: Set<string>; last: ISODate; names: Map<string, Set<string>> }>();
   for (const e of entries) {
     if (e.deleted || !e.mealId) continue;
     let use = found.get(e.mealId);
-    if (!use) found.set(e.mealId, (use = { loggings: new Set(), last: e.date, names: new Set() }));
+    if (!use) found.set(e.mealId, (use = { loggings: new Set(), last: e.date, names: new Map() }));
     use.loggings.add(e.groupId ?? e.id);
     if (e.date > use.last) use.last = e.date;
     const name = nameOf(e);
-    if (name) use.names.add(name);
+    if (name) use.names.set(name, (use.names.get(name) ?? new Set()).add(e.groupId ?? e.id));
   }
   return new Map(
-    [...found].map(([id, u]) => [id, { count: u.loggings.size, last: u.last, names: [...u.names] }]),
+    [...found].map(([id, u]) => [id, { count: u.loggings.size, last: u.last, names: byCount(u.names) }]),
   );
 }
 

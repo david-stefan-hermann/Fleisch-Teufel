@@ -127,14 +127,14 @@ export function MealHead({
   );
 }
 
-function HeadRow({
+export function HeadRow({
   children,
   values,
   end,
 }: {
   children: ReactNode;
   values: NutrientMap | null;
-  end: ReactNode;
+  end?: ReactNode;
 }) {
   return (
     <tr className="[&>*]:h-11 [&>*]:border-b [&>*]:border-border/60 [&>*]:bg-muted/50 [&>*]:font-semibold">

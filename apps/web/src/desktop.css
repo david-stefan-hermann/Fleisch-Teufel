@@ -54,6 +54,19 @@ html[data-desktop] {
     [data-frame] {
       padding-left: 0;
     }
+    /* A slip of paper (the shopping list): black on white in both themes, nothing that floats over the page. */
+    .ai-btn,
+    .page-pattern {
+      display: none !important;
+    }
+    body:has([data-shop-print]) {
+      background: white !important;
+    }
+    [data-shop-print] * {
+      border-color: black !important;
+      background: transparent !important;
+      color: black !important;
+    }
   }
 
   /*
@@ -119,6 +132,53 @@ html[data-desktop] {
     }
   }
 
+  /* The app's food search to choose from (`plan/FoodSearch`): its card or window has the title. Rows of 48 px. */
+  [data-food-pick] {
+    [data-page-head] {
+      background: var(--card) !important;
+    }
+    [role='dialog'] & [data-page-head] {
+      background: var(--background) !important;
+    }
+    [data-page-head] > div:first-child {
+      display: none;
+    }
+    [data-page-head] > div:last-child {
+      padding-top: 0.75rem;
+    }
+    ul[aria-label='Notiz'] {
+      border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    }
+    li[data-dish] {
+      user-select: none;
+    }
+    &[data-draggable] li[data-dish] button {
+      cursor: grab;
+    }
+    li .min-h-14 {
+      min-height: 3rem;
+      padding-block: 0.25rem;
+    }
+    li .text-base {
+      font-size: var(--text-sm);
+      line-height: var(--text-sm--line-height);
+    }
+    li .size-12 {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+    [data-slot='usage-subtitle'] {
+      flex-wrap: nowrap;
+      [data-slot='badge'] {
+        flex-shrink: 0;
+        padding-block: 0;
+      }
+      [data-slot='usage-part'] {
+        min-width: 0;
+      }
+    }
+  }
+
   /*
    * A card made of parts (`PartsCard`, `PageCard`): the cards in it are its parts, with a line between them. The buttons of a
    * page's footer stand in the card's head, as wide as their words.
@@ -141,7 +201,7 @@ html[data-desktop] {
     }
   }
   /* As everywhere on a desktop page a button is as wide as its words and stands left. */
-  [data-card-parts] .grid > [data-slot='button']:not([class*='size-']) {
+  [data-card-parts] .grid > [data-slot='button']:not([data-size^='icon']) {
     justify-self: start;
     width: auto;
   }

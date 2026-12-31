@@ -5,7 +5,7 @@ import { PageCard } from '@/components/desktop/PageCard';
 import type { Span } from '@/components/desktop/span';
 import { PhoneDirtyContext, PhoneWindowContext } from '@/lib/phoneWindow';
 import { createPhone, usePhonePath } from './phone';
-import type { PhoneTarget } from './shellContext';
+import { useShell, type PhoneTarget } from './shellContext';
 
 export interface PhoneCardApi {
   /**
@@ -19,6 +19,8 @@ export interface PhoneCardApi {
  * A page of the phone's app fixed in a card of a desktop page (`PageCard`), with a router of its own as in a window
  * (`PhoneWindow`). When the page closes itself (saved), it stands there anew. Its own question about unsaved changes comes
  * before the browser leaves the page around it. A form in it follows what changes beside it with `useFollowStored`.
+ * It shows this one page: a page further in opens in a window, after the question, so nothing beside the card can change
+ * what that page has read.
  */
 export function PhoneCard({
   title,
@@ -36,21 +38,23 @@ export function PhoneCard({
   className?: string;
   ref?: Ref<PhoneCardApi>;
 }) {
-  const [{ phone, nr }, setPhone] = useState(() => ({ phone: createPhone(target), nr: 0 }));
-  const [start] = useState(() => phone.path());
+  const { openPhone } = useShell();
+  const [home] = useState(target);
+  const further = useRef<(target: PhoneTarget) => void>(() => {});
+  const [create] = useState(() => () => createPhone(home, { onPage: (to) => further.current(to) }));
+  const [{ phone, nr }, setPhone] = useState(() => ({ phone: create(), nr: 0 }));
   const [dirty, setDirty] = useState(false);
   const path = usePhonePath(phone);
   const card = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const over = useRef<HTMLDivElement>(null);
-  const [home] = useState(target);
 
   const reload = useCallback(() => {
     holdStill(box.current, over.current, '[data-card-parts]');
     // The button that was pressed goes with the page: the keyboard goes on from the card.
     if (card.current?.contains(document.activeElement)) card.current.focus({ preventScroll: true });
-    setPhone((was) => ({ phone: createPhone(home), nr: was.nr + 1 }));
-  }, [home]);
+    setPhone((was) => ({ phone: create(), nr: was.nr + 1 }));
+  }, [create]);
   useEffect(() => phone.subscribe(() => phone.closed() && reload()), [phone, reload]);
   const tell = useCallback(
     (now: boolean) => {
@@ -65,6 +69,9 @@ export function PhoneCard({
     if (left) reload();
     return left;
   }, [phone, reload]);
+  useEffect(() => {
+    further.current = (to) => void settle().then((left) => left && openPhone(to));
+  });
   useImperativeHandle(ref, () => ({ settle }), [settle]);
   useBlocker({
     disabled: !dirty,
@@ -80,7 +87,6 @@ export function PhoneCard({
       over={over}
       title={title}
       path={path}
-      home={path === start || path === '/'}
       dirty={dirty}
       onDiscard={reload}
       span={span}

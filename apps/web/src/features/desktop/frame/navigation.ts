@@ -1,4 +1,4 @@
-import type { ISODate } from '@ft/shared';
+import { startOfWeek, type ISODate } from '@ft/shared';
 import type { LinkProps } from '@tanstack/react-router';
 import { today } from '@/lib/day';
 import {
@@ -10,6 +10,7 @@ import {
   IconMeals,
   IconNutrients,
   IconOwnFood,
+  IconPlan,
   IconSettings,
   IconShopping,
   IconTraining,
@@ -58,6 +59,14 @@ export const pages: readonly PageEntry[] = [
       '/quick-add',
       '/exercise-entry',
     ],
+  },
+  {
+    path: '/plan',
+    title: 'Wochenplan',
+    icon: IconPlan,
+    group: 'Tag',
+    key: 'w',
+    words: 'Planen Woche Essensplan Vorkochen',
   },
   {
     path: '/analysis',
@@ -161,9 +170,12 @@ export function entryOf(path: string): PageEntry | null {
   return best;
 }
 
-/** Where an entry leads: the diary shows the day that is selected (`useDay`). */
-export const addressOf = (
+/** Where an entry leads: the diary shows the day that is selected (`useDay`), the week plan its week. */
+export function addressOf(
   to: PageEntry['path'],
   day: ISODate,
-): { to: PageEntry['path']; search?: { date: ISODate } } =>
-  to === '/' && day !== today() ? { to, search: { date: day } } : { to };
+): { to: PageEntry['path']; search?: { date: ISODate } | { week: ISODate } } {
+  if (to === '/' && day !== today()) return { to, search: { date: day } };
+  const week = startOfWeek(day);
+  return to === '/plan' && week !== startOfWeek(today()) ? { to, search: { week } } : { to };
+}

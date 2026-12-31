@@ -169,6 +169,8 @@ export interface NutrientRow {
   met: number | null;
   judged: number;
   days: number;
+  /** False: no day of the period is complete, `days` are those with entries (`basisDays`). */
+  whole: boolean;
   before: number | null;
   /** Share of the eaten kcal with data (`isSparse` only, else null). 0: nothing is known about the amount. */
   known: number | null;
@@ -176,6 +178,15 @@ export interface NutrientRow {
 /** The days that count (`DeskData.isComplete`); a single day also while it runs. */
 export const countedDays = (desk: DeskData, from: ISODate, to: ISODate) =>
   desk.rowsIn(from, to).filter((r) => (from === to ? r.logged : desk.isComplete(r)));
+/**
+ * The days a mean is of, as in the reports (`periodStats`): the ones that count, and without any those with entries
+ * (`whole` false then: they tell what is too much, never what is too little).
+ */
+export function basisDays(desk: DeskData, from: ISODate, to: ISODate): { list: DailyRow[]; whole: boolean } {
+  const counted = countedDays(desk, from, to);
+  const list = counted.length ? counted : desk.rowsIn(from, to).filter((r) => r.logged);
+  return { list, whole: counted.length > 0 || list.length === 0 };
+}
 const meanOf = (list: readonly DailyRow[], v: (r: DailyRow) => number) =>
   list.reduce((s, r) => s + v(r), 0) / (list.length || 1);
 
@@ -202,22 +213,28 @@ export function nutrientRows(
   prev: { from: ISODate; to: ISODate } | null,
   defs: readonly NutrientDef[] = NUTRIENTS,
 ): NutrientRow[] {
-  const list = countedDays(desk, from, to);
-  const old = prev ? countedDays(desk, prev.from, prev.to) : [];
+  const { list, whole } = basisDays(desk, from, to);
+  const before = prev ? basisDays(desk, prev.from, prev.to) : null;
+  // Days that are not whole say nothing beside whole ones.
+  const old = before?.whole === whole ? before.list : [];
+  // Without entries the targets stand all the same, but no stand-in for goals nobody set.
+  const aimed = (d: NutrientDef) =>
+    list.length ? list : desk.rowsIn(from, to).filter((r) => d.source !== 'own' || r.hasGoal);
   return defs.map((d) => {
     const mean = meanOf(list, (r) => desk.nutrientOf(r, d.code));
-    const targets = list.flatMap((r) => targetOf(desk, d, r) ?? []);
+    const targets = aimed(d).flatMap((r) => targetOf(desk, d, r) ?? []);
     const target = targets.length ? targets.reduce((a, b) => a + b, 0) / targets.length : null;
     const known = isSparse(d) ? knownShare(desk, list, [d.code]) : null;
-    const states = list.flatMap((r) => dayState(desk, d, r) ?? []);
+    const states = whole ? list.flatMap((r) => dayState(desk, d, r) ?? []) : [];
     return {
       d,
       mean,
       target,
-      share: target && known !== 0 ? mean / target : null,
+      share: target && list.length && known !== 0 ? mean / target : null,
       met: target === null || !states.length ? null : states.filter((s) => s === 'ok').length,
       judged: states.length,
       days: list.length,
+      whole,
       before:
         old.length && !(isSparse(d) && !knownShare(desk, old, [d.code]))
           ? meanOf(old, (r) => desk.nutrientOf(r, d.code))
@@ -229,8 +246,11 @@ export function nutrientRows(
 /** Too little, too much or in the target; null where it cannot be told. */
 export const stateOf = (
   desk: DeskData,
-  { d, mean, target, days, known }: NutrientRow,
-): NutrientState | null => (target && days ? judged(desk, d, mean, target, () => known ?? 1) : null);
+  { d, mean, target, days, whole, known }: NutrientRow,
+): NutrientState | null => {
+  const state = target && days ? judged(desk, d, mean, target, () => known ?? 1) : null;
+  return whole || state === 'high' ? state : null;
+};
 export const isOff = (desk: DeskData, r: NutrientRow) => {
   const state = stateOf(desk, r);
   return state === 'low' || state === 'high';

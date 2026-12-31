@@ -116,6 +116,25 @@ test('the table with the editor beside it: pinned first, values per chosen amoun
   await expect(rows(page)).toHaveCount(3);
 });
 
+test('"Planen für" puts the marked meals into the week plan, undo takes them out', async ({ page }) => {
+  await openMeals(page);
+  await row(page, 'Bowl').click(ON_NAME);
+  await row(page, 'Curry').click({ ...ON_NAME, modifiers: ['Control'] });
+  await page.getByRole('button', { name: 'Aktionen für Meals' }).click();
+  // The seven days, today first.
+  const days = page.getByRole('menuitem', { name: /^\p{L}{2}\.? \d+\.\d+\.$/u });
+  await expect(days).toHaveCount(7);
+  await days.first().click();
+  await expect(toast(page, /^2 Einträge geplant/)).toBeVisible();
+  // The marks are gone; Bowl stays the one beside the list.
+  await expect(row(page, 'Curry')).toHaveAttribute('aria-selected', 'false');
+  await navLink(page, 'Wochenplan').click();
+  const cards = page.locator('[data-plan]');
+  await expect(cards).toHaveCount(2);
+  await undo(page, /^2 Einträge geplant/).click();
+  await expect(cards).toHaveCount(0);
+});
+
 test('unsaved changes are asked about before another meal, another page and the back button', async ({
   page,
 }) => {

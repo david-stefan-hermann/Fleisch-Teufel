@@ -1,5 +1,5 @@
-import { compareByName, fmt1 } from '@/lib/format';
-import { get, N, SETTINGS_ID } from '@ft/shared';
+import { compareByName, fmt1, fmtWeekdayDot } from '@/lib/format';
+import { addDays, DEFAULT_MEAL_NAMES, get, N, SETTINGS_ID } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useDb } from '@/app/session';
@@ -8,7 +8,7 @@ import { DesktopPage } from '@/components/desktop/DesktopPage';
 import { numberColumn, type ListColumn } from '@/components/desktop/listColumns';
 import { ListTile } from '@/components/desktop/ListTile';
 import { pickedOf } from '@/components/desktop/pick';
-import { IconMeals, IconPinned, IconUnpin } from '@/components/icons';
+import { IconMeals, IconPinned, IconPlan, IconUnpin } from '@/components/icons';
 import { NameDialog } from '@/components/NameDialog';
 import { EmptyState } from '@/components/Page';
 import { RangeSwitch } from '@/components/RangeSwitch';
@@ -23,6 +23,7 @@ import { useStored } from '@/lib/deskStore';
 import { useListKeys } from '../shared/useListKeys';
 import { useSideEditor } from '../shared/useSideEditor';
 import { attempt } from '../diary/actions';
+import { planMeals } from '../plan/actions';
 import { copyMeals, deleteMeals, joinMeals, MAX_ITEMS, pinMeals } from './actions';
 import { BASES, findRows, mealOf, mealRows, mealUses, type Basis, type MealRow } from './rows';
 
@@ -83,7 +84,8 @@ export function DeskMealsPage() {
       e.diaryMealId ? named.get(e.diaryMealId) : names.unrecorded[e.meal],
     );
     const own = settings ? ownMealNames(settings) : [];
-    return { uses, slots: [...names.standard, ...own].map((n) => ({ value: n, label: n })) };
+    const standard = settings?.mealNames ?? DEFAULT_MEAL_NAMES;
+    return { uses, standard, slots: [...names.standard, ...own].map((n) => ({ value: n, label: n })) };
   }, [db]);
   const pinIndex = usePinIndex();
   const swipe = useRowSwipe(pinIndex);
@@ -237,6 +239,20 @@ export function DeskMealsPage() {
           },
           { kind: 'destructive', label: 'Ausgewählte löschen', onSelect: () => void remove(acting) },
         ]}
+        actionGroup={{
+          overline: 'Wochenplan',
+          title: 'Planen für',
+          items: Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((date) => ({
+            kind: 'arrange',
+            icon: IconPlan,
+            label: fmtWeekdayDot(date),
+            onSelect: async () => {
+              const { standard, uses } = logged;
+              const list = chosen.map((m) => ({ id: m.id, name: m.name, usual: uses.get(m.id)?.names[0] }));
+              if (await attempt(() => planMeals({ db, today, standard }, list, date))) clear();
+            },
+          })),
+        }}
         onOpen={(r) => void side.show(targetOf(r.meal.id))}
         selected={shown}
         swipe={({ meal }) => ({

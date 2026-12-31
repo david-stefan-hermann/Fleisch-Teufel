@@ -1,4 +1,4 @@
-import type { FoodEntry, ISODate } from '@ft/shared';
+import { DEFAULT_MEAL_NAMES, type FoodEntry, type ISODate } from '@ft/shared';
 import { useSearch } from '@tanstack/react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,10 +9,11 @@ import { Movable } from '@/components/desktop/Movable';
 import { PanelStack } from '@/components/desktop/PanelStack';
 import { usePeriod } from '@/components/desktop/period';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
-import { IconAdd, IconSelect, IconShare } from '@/components/icons';
+import { IconAdd, IconFood, IconSelect, IconShare } from '@/components/icons';
 import { Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
 import { foodClipboard } from '@/db/clipboard';
+import { isPlanDish } from '@/db/plan';
 import { clipboardGroup } from '@/features/diary/DiaryHeadMenu';
 import { DiaryOffers, NoGoalsNotice } from '@/features/diary/DiaryNotices';
 import { focusElement, type DiaryFocus } from '@/features/diary/diaryScroll';
@@ -29,6 +30,7 @@ import {
   useToday,
 } from '@/hooks/data';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useDiaryPlan } from '@/hooks/plan';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { calendarYears } from '@/lib/calendar';
 import { fmtDayLong } from '@/lib/format';
@@ -36,6 +38,7 @@ import { clearLogStart } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
 import { DeskGate } from '../data/deskData';
 import { useShell, type PhoneTarget } from '../frame/shellContext';
+import { logDay } from '../plan/actions';
 import {
   attempt,
   copyRows,
@@ -79,6 +82,7 @@ function Day() {
   const exercises = useDayExercises(date);
   const next = useMealChoice(date, 0, 'new')?.next;
   const suggestions = useDaySuggestions(date);
+  const plan = useDiaryPlan(date);
   const settings = useSettings();
   const note = useDayNote(date);
   const clipboard = useClipboard() ?? null;
@@ -215,6 +219,8 @@ function Day() {
   });
 
   const loaded = summary && exercises && settings && meals && next;
+  // A coming day is not eaten yet.
+  const loggable = date <= today && plan?.date === date && plan.planned.some(isPlanDish);
   const side = loaded && (
     <DiarySide
       date={date}
@@ -308,6 +314,15 @@ function Day() {
                       disabled: day.length === 0,
                       onSelect: all,
                     },
+                    loggable && {
+                      kind: 'view',
+                      icon: IconFood,
+                      label: 'Geplantes eintragen',
+                      onSelect: () =>
+                        void run(() =>
+                          logDay({ db, today, standard: settings?.mealNames ?? DEFAULT_MEAL_NAMES }, date),
+                        ),
+                    },
                     {
                       kind: 'view',
                       icon: IconShare,
@@ -330,6 +345,8 @@ function Day() {
                 next={next}
                 clipboard={food}
                 suggestions={suggestions}
+                plan={plan}
+                standard={settings.mealNames}
                 selected={ids}
                 onSelect={select}
                 shown={shown}

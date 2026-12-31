@@ -523,3 +523,122 @@ test('the page of a group asks before its row moves, shows it as stored then and
   await page.keyboard.press('Escape');
   await expect(question(page)).toBeVisible();
 });
+
+const suggestion = (page: Page, name: string) =>
+  page.locator('tr[data-suggestion]').filter({ hasText: name });
+const logButton = (page: Page, name: string) =>
+  suggestion(page, name).getByRole('button', { name: `„${name}“ eintragen` });
+const sumRow = (page: Page) => page.getByRole('row', { name: /^Summe/ });
+
+/** Quick dishes of one item each, planned for a day `offset` days from today; a note without a food. */
+async function plan(page: Page, list: { name: string; offset: number; slot: number; note?: boolean }[]) {
+  const records = await Promise.all(
+    list.map(async ({ name, offset, slot, note }, n) => ({
+      table: 'planEntries',
+      data: {
+        ...{
+          id: `e2e-suggest-${n}`,
+          updatedAt: Date.now(),
+          deleted: false,
+          date: await appDay(page, offset),
+        },
+        ...{
+          slot,
+          mealName: null,
+          mealId: null,
+          name,
+          portions: 1,
+          position: 1024 * (n + 1),
+          loggedAt: null,
+        },
+        items: note
+          ? null
+          : [
+              {
+                ...{ foodId: null, source: 'custom', name, brand: null, grams: 100, quantity: 100 },
+                ...{ portionLabel: null, portionGrams: null, per100: { ENERCC: 100 * (n + 1) } },
+                nutrients: { ENERCC: 100 * (n + 1) },
+              },
+            ],
+      },
+    })),
+  );
+  const res = await page.request.post('/api/sync/push', { data: { records } });
+  expect(((await res.json()) as { rejected: unknown[] }).rejected).toEqual([]);
+}
+
+test('what is planned is suggested in its meal, logged once and taken back', async ({ page }) => {
+  await deskAccount(page, null);
+  await page.goto('/overview');
+  await plan(page, [
+    { name: 'Porridge', offset: 0, slot: 1 },
+    { name: 'Eintopf', offset: 0, slot: 1 },
+    { name: 'Bei Oma', offset: 0, slot: 2, note: true },
+  ]);
+  await page.goto('/');
+  await expect(suggestion(page, 'Porridge')).toBeVisible({ timeout: 30_000 });
+  await expect(rows(page)).toHaveCount(0);
+  await expect(sumRow(page).locator('td').first()).toHaveText('0');
+  await expect(suggestion(page, 'Bei Oma').getByRole('button', { name: /eintragen/ })).toHaveCount(0);
+
+  // A double click logs one, not also the one that moved under the pointer.
+  await logButton(page, 'Porridge').dblclick();
+  await expect(row(page, 'Porridge')).toBeVisible();
+  await expect(suggestion(page, 'Porridge')).toHaveCount(0);
+  await expect(suggestion(page, 'Eintopf')).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(sumRow(page).locator('td').first()).toHaveText('100');
+
+  // Ctrl A and Delete on the entries leave the plan; the deleted dish is suggested again.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(suggestion(page, 'Porridge')).toBeVisible();
+  await expect(suggestion(page, 'Eintopf')).toBeVisible();
+  await undo(page, /gelöscht/).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(suggestion(page, 'Porridge')).toHaveCount(0);
+
+  // Delete on a suggestion takes it out of the plan and leaves the marked entry.
+  await page.keyboard.press('Control+a');
+  await suggestion(page, 'Eintopf')
+    .getByRole('button', { name: /entfernen/ })
+    .focus();
+  await page.keyboard.press('Delete');
+  await expect(suggestion(page, 'Eintopf')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  await undo(page, '„Eintopf“ gelöscht').click();
+  await expect(suggestion(page, 'Eintopf')).toBeVisible();
+
+  await page
+    .getByRole('button', { name: /^Aktionen/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem', { name: 'Geplantes eintragen' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(suggestion(page, 'Bei Oma')).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(suggestion(page, 'Eintopf')).toBeVisible();
+});
+
+test("yesterday's plan can still be logged, a coming day only shows its own", async ({ page }) => {
+  await deskAccount(page, null);
+  await page.goto('/overview');
+  await plan(page, [
+    { name: 'Vergessen', offset: -1, slot: 2 },
+    { name: 'Morgen', offset: 1, slot: 0 },
+  ]);
+  await page.goto(`/?date=${await appDay(page, -1)}`);
+  await logButton(page, 'Vergessen').click({ timeout: 30_000 });
+  await expect(row(page, 'Vergessen')).toBeVisible();
+  await expect(sumRow(page).locator('td').first()).toHaveText('100');
+
+  await page.goto(`/?date=${await appDay(page, 1)}`);
+  await expect(suggestion(page, 'Morgen')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /“ eintragen$/ })).toHaveCount(0);
+
+  await navLink(page, 'Übersicht').click();
+  const tile = page.locator('section').filter({ has: page.getByRole('heading', { name: /^Nächste Tage/ }) });
+  await expect(tile).toContainText('Morgen');
+});
