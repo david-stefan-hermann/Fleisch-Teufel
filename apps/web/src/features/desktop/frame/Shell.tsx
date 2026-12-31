@@ -1,7 +1,7 @@
 import type { ISODate } from '@ft/shared';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import { use, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { DeskDiaryContext, isDeskPath } from '@/app/desktopPlace';
+import { DeskPageContext, isDeskPath, SWAPPED_PATHS } from '@/app/desktopPlace';
 import { DesktopPageTools } from '@/components/desktop/DesktopPage';
 import { DragLayer } from '@/components/desktop/DragLayer';
 import { useKeepScroll } from '@/components/desktop/keepScroll';
@@ -60,10 +60,11 @@ export function Shell({ desktop, children }: { desktop: boolean; children: React
 
 /** Whether a desktop page stands beside the navigation: what the outlet renders, not the address, which is ahead of it. */
 function useDeskShown(): boolean {
-  const diary = use(DeskDiaryContext);
+  const swapped = use(DeskPageContext);
   return useRouterState({
     select: ({ matches }) =>
-      matches.some((m) => isDeskPath(m.fullPath)) || (diary && matches.at(-1)?.fullPath === '/'),
+      matches.some((m) => isDeskPath(m.fullPath)) ||
+      (swapped && SWAPPED_PATHS.has(matches.at(-1)?.fullPath ?? '')),
   });
 }
 

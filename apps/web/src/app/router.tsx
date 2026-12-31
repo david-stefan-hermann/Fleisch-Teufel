@@ -10,7 +10,7 @@ import {
   redirect,
   useRouterState,
 } from '@tanstack/react-router';
-import { lazy, Suspense, use, useEffect } from 'react';
+import { lazy, Suspense, use, useEffect, type FunctionComponent } from 'react';
 import { AddSheetProvider } from '@/components/AddSheet';
 import { TabBar } from '@/components/TabBar';
 import { isDesktopNow, useComputer, useDesktop } from '@/hooks/useDesktop';
@@ -23,10 +23,10 @@ import { dmParam } from '@/lib/meals';
 import { useInPhoneWindow } from '@/lib/phoneWindow';
 import { watchScrollPlaces } from '@/lib/scrollPlaces';
 import {
-  DeskDiaryContext,
+  DeskPageContext,
   leaveDesk,
   PHONE_TWIN,
-  useDeskDiary,
+  useDeskPage,
   useDesktopPlace,
   type DeskPath,
 } from './desktopPlace';
@@ -137,7 +137,7 @@ function AppLayout() {
   const computer = useComputer();
   const desktop = useDesktop();
   const elsewhere = useDesktopPlace(computer, desktop, session !== null);
-  const deskDiary = useDeskDiary(desktop);
+  const deskPage = useDeskPage(desktop);
   if (!session) return <Navigate to="/login" />;
   if (resuming) return null;
   const showTabs = !desktop && ['/', '/progress', '/reports', '/more'].includes(path);
@@ -152,11 +152,11 @@ function AppLayout() {
       <AddSheetProvider>
         <ViewportVars />
         {computer ? (
-          <DeskDiaryContext value={deskDiary}>
+          <DeskPageContext value={deskPage}>
             <Suspense>
               <Shell desktop={desktop}>{page}</Shell>
             </Suspense>
-          </DeskDiaryContext>
+          </DeskPageContext>
         ) : (
           page
         )}
@@ -175,17 +175,20 @@ function WindowPage() {
   return closed ? null : <Outlet />;
 }
 
-/** The diary of the desktop variant: a file of its own too. */
-const DeskDiaryPage = lazy(() =>
-  import('@/features/desktop/diary/DeskDiaryPage').then((m) => ({ default: m.DeskDiaryPage })),
-);
-function HomePage() {
-  if (!use(DeskDiaryContext)) return <DiaryPage />;
-  return (
-    <Suspense>
-      <DeskDiaryPage />
-    </Suspense>
-  );
+type PageComponent = FunctionComponent & { preload?: () => Promise<void> | undefined };
+/**
+ * An address with a page for the phone and one for the desktop variant (a file of its own, which a phone never loads); it
+ * stands in `SWAPPED_PATHS` too. The router loads the one that will show before it leaves the page before.
+ */
+function swapped(Phone: PageComponent, Desk: PageComponent): PageComponent {
+  function SwappedPage() {
+    const window = useInPhoneWindow();
+    const desk = use(DeskPageContext) && !window;
+    return <Suspense>{desk ? <Desk /> : <Phone />}</Suspense>;
+  }
+  return Object.assign(SwappedPage, {
+    preload: () => (isDesktopNow() ? Desk : Phone).preload?.(),
+  });
 }
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -218,7 +221,14 @@ export const routes = {
     ...onDesktop('/weight'),
     component: lazyRouteComponent(() => import('@/features/desktop/weight/WeightPage'), 'WeightPage'),
   }),
-  diary: createRoute({ ...r('/'), validateSearch: validateDate, component: HomePage }),
+  diary: createRoute({
+    ...r('/'),
+    validateSearch: validateDate,
+    component: swapped(
+      DiaryPage,
+      lazyRouteComponent(() => import('@/features/desktop/diary/DeskDiaryPage'), 'DeskDiaryPage'),
+    ),
+  }),
   // The diary's calendar, opened by the date in its head; `date`: the day the diary shows (missing = today).
   calendar: createRoute({ ...r('/calendar'), validateSearch: validateDate, component: CalendarPage }),
   // Its years as pictures; `month`: where the months stood.

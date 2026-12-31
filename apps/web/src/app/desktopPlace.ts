@@ -129,19 +129,24 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
   return useBusy(to !== null) ? null : to;
 }
 
-/** `/` shows the diary of the desktop variant (`DeskDiaryPage`) instead of the phone's. */
-export const DeskDiaryContext = createContext(false);
+/**
+ * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
+ * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
+ */
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/']);
+/** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
+export const DeskPageContext = createContext(false);
 
-const isDiaryBusy = (blockers: number) => isPageBusy(blockers) || isTyping();
+const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping();
 
 /**
- * Which diary `/` shows: that of the width of the window, live. While something is open on the one that shows, or typed in
+ * Which page an address of `SWAPPED_PATHS` shows: that of the width of the window, live. While something is open on the one that shows, or typed in
  * place, a new width waits until that is over, like the redirects above. Always false on phones.
  */
-export function useDeskDiary(desktop: boolean): boolean {
-  const here = useRouterState({ select: (s) => s.location.pathname === '/' });
+export function useDeskPage(desktop: boolean): boolean {
+  const here = useRouterState({ select: (s) => SWAPPED_PATHS.has(s.matches.at(-1)?.fullPath ?? '') });
   const [shown, setShown] = useState(desktop);
-  const busy = useBusy(here && shown !== desktop, isDiaryBusy);
+  const busy = useBusy(here && shown !== desktop, isSwapBusy);
   if (shown !== desktop && !busy) setShown(desktop);
   return busy ? shown : desktop;
 }

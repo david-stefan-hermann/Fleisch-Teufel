@@ -25,7 +25,7 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
 - `/` stays the diary, and every flow that returns "home" keeps working. It shows `DeskDiaryPage` or the phone's
-  `DiaryPage` (`useDeskDiary`, `app/desktopPlace.ts`); while a dialog, a page of the phone's app or a field in place is in
+  `DiaryPage` (`swapped` in `app/router.tsx`, `SWAPPED_PATHS` and `useDeskPage` in `app/desktopPlace.ts`); while a dialog, a page of the phone's app or a field in place is in
   use, a new width waits. The overview is the start page: the first load
   of a tab at `/` without search params goes to `/overview`. A reload (`sessionStorage`, `ft.desktop.started`) and a
   link within the app stay where they lead. Signing in starts anew.
