@@ -18,6 +18,7 @@ import { setThemePref, useAppearance } from '@/lib/appearance';
 import { cn } from '@/lib/utils';
 import { shellKeys, type ShellKeyActions } from './keys';
 import { entryOf, GROUPS, pages } from './navigation';
+import { FirstSync } from './FirstSync';
 import { ShellContext, type ShellApi } from './shellContext';
 import { useShellLayers } from './ShellLayers';
 
@@ -105,7 +106,7 @@ function Frame({ desktop, desk, children }: { desktop: boolean; desk: boolean; c
               </div>
             </div>
           )}
-          {children}
+          {desk ? <FirstSync>{children}</FirstSync> : children}
         </div>
         {layers}
       </PageToolsContext>
