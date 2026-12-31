@@ -18,6 +18,9 @@ import { GrainSwitch } from '@/components/desktop/GrainSwitch';
 import { HeadDate } from '@/components/desktop/HeadDate';
 import { InlineName } from '@/components/desktop/InlineName';
 import { Kbd, MOD } from '@/components/desktop/Kbd';
+import { numberColumn } from '@/components/desktop/listColumns';
+import { ListTile } from '@/components/desktop/ListTile';
+import { SidePlace } from '@/components/desktop/SidePlace';
 import { NewName } from '@/components/desktop/NewName';
 import { PageToolsContext } from '@/components/desktop/pageTools';
 import { Movable } from '@/components/desktop/Movable';
@@ -210,6 +213,40 @@ const SAMPLE_GRID = 'grid grid-cols-[minmax(0,1fr)_5rem_3.25rem_3.25rem_2.75rem]
 const per = (row: SampleRow, value: number) => (row.grams * value) / 100;
 
 /** A table as the diary's, on sample rows that live in this component only: nothing is written. */
+const LIST_COLUMNS = [numberColumn<SampleRow>('grams', 'Menge', 'g', 6, (f) => f.grams)];
+const listKey = (f: SampleRow) => f.id;
+const listName = (f: SampleRow) => f.name;
+const notPinned = () => false;
+const unused = () => ({ count: 0, last: null });
+const noNutrient = () => null;
+
+function ListExample() {
+  const [query, setQuery] = useState('');
+  const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<string | null>(null);
+  return (
+    <ListTile
+      label="Lebensmittel"
+      total={SAMPLE_ROWS.length}
+      rows={SAMPLE_ROWS.filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))}
+      rowKey={listKey}
+      rowName={listName}
+      pinned={notPinned}
+      columns={LIST_COLUMNS}
+      usage={unused}
+      today={today()}
+      nutrient={noNutrient}
+      search={{ label: 'Beispiele suchen', placeholder: 'Name', value: query, onChange: setQuery }}
+      add={{ label: 'Neues Beispiel', onAdd: () => notify.success('Neu') }}
+      selection={{ keys: marked, onChange: setMarked }}
+      actions={[{ kind: 'copy', label: 'Kopieren', onSelect: () => notify.success('Kopiert') }]}
+      onOpen={(f) => setChosen(f.id)}
+      selected={chosen}
+      empty="Noch keine Beispiele"
+    />
+  );
+}
+
 function TableExample() {
   const [rows, setRows] = useState(SAMPLE_ROWS);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
@@ -442,6 +479,13 @@ export function DesktopGallery() {
               >
                 <PanelDemo />
               </Block>
+              <Block name="SidePlace" use="Der Platz rechts für den Editor der App">
+                <div className="flex h-40 [--phone-w:19rem]">
+                  <SidePlace place={null}>
+                    <p className="p-4 text-sm">Editor</p>
+                  </SidePlace>
+                </div>
+              </Block>
               <Block name="Kbd" use="Eine Taste">
                 <span className="flex gap-1">
                   <Kbd>{MOD}</Kbd>
@@ -622,6 +666,9 @@ export function DesktopGallery() {
                   onOpen={(f) => setSelected(f.id)}
                   selection={{ keys: marked, onChange: setMarked }}
                 />
+              </Block>
+              <Block name="ListTile" use="Eine Sammlung: Suche, Filter, Plus, Tabelle, Auswahl">
+                <ListExample />
               </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">

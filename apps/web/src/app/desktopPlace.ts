@@ -133,11 +133,13 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
  * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
  * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
  */
-export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/']);
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/', '/meals']);
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);
 
-const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping();
+/** A desktop page marks what a phone page would lose (an editor beside a list with unsaved changes). */
+const HELD = '[data-holds-page]';
+const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping() || !!document.querySelector(HELD);
 
 /**
  * Which page an address of `SWAPPED_PATHS` shows: that of the width of the window, live. While something is open on the one that shows, or typed in

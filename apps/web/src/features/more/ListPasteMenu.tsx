@@ -1,23 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useDb } from '@/app/session';
 import { HeadMenu } from '@/components/HeadMenu';
-import {
-  mealPaste,
-  mealSource,
-  ownFoodSource,
-  ownFoodSourceGone,
-  sportPaste,
-  trainingClipboard,
-  trainingPaste,
-  type SportPaste,
-} from '@/db/clipboard';
-import { startNewMeal } from '@/db/mealDraft';
-import { startNewTraining } from '@/db/trainingDraft';
-import { useClipboard } from '@/hooks/data';
-
-/** The four lists under "Mehr" that take what was copied as a new thing of their own. */
-export type PasteList = 'meals' | 'foods' | 'trainings' | 'sports';
+import type { SportPaste } from '@/db/clipboard';
+import { useListPaste, type PasteList } from './useListPaste';
 
 /** The list's page title, which names its menu. */
 const TITLE: Record<PasteList, string> = {
@@ -25,13 +9,6 @@ const TITLE: Record<PasteList, string> = {
   foods: 'Eigene Lebensmittel',
   trainings: 'Trainings',
   sports: 'Eigene Sportarten',
-};
-
-const NOUN: Record<PasteList, string> = {
-  meals: 'neues Meal',
-  foods: 'neues Lebensmittel',
-  trainings: 'neues Training',
-  sports: 'neue Sportart',
 };
 
 /**
@@ -49,43 +26,14 @@ export function ListPasteMenu({
 }:
   | { list: Exclude<PasteList, 'sports'>; onPasteSport?: never }
   | { list: 'sports'; onPasteSport: (sport: SportPaste) => void }) {
-  const db = useDb();
   const navigate = useNavigate();
-  const clip = useClipboard();
-  const meal = list === 'meals' ? mealSource(clip) : null;
-  const food = list === 'foods' ? ownFoodSource(clip) : null;
-  const training = list === 'trainings' ? trainingClipboard(clip) : null;
-  // A copied own food deleted since: nothing to copy the values from, so no paste (never an empty form).
-  const foodGone = useLiveQuery(
-    async () => (food ? await ownFoodSourceGone(db, food.foodId) : false),
-    [db, food?.foodId],
-  );
-  const sport = useLiveQuery(
-    async () => (list === 'sports' ? await sportPaste(db, clip) : null),
-    [db, list, clip],
-  );
-  const name = meal?.name ?? (foodGone === false ? food?.name : undefined) ?? training?.name ?? sport?.name;
-  if (name === undefined) return null;
-
-  async function paste() {
-    if (meal) {
-      const mealId = await startNewMeal(db, mealPaste(meal));
-      await navigate({ to: '/meals/$mealId', params: { mealId } });
-    } else if (training) {
-      const templateId = await startNewTraining(db, await trainingPaste(db, training));
-      await navigate({ to: '/trainings/$templateId', params: { templateId } });
-    } else if (food) {
-      await navigate({ to: '/custom-food/$id', params: { id: 'new' }, search: { copy: food.foodId } });
-    } else if (sport) {
-      onPasteSport?.(sport);
-    }
-  }
-
+  const item = useListPaste(list, (target) => navigate(target), onPasteSport);
+  if (!item) return null;
   return (
     <HeadMenu
       label={`Aktionen für ${TITLE[list]}`}
       size="page"
-      items={[{ kind: 'paste', label: `„${name}“ als ${NOUN[list]} einfügen`, onSelect: paste }]}
+      items={[{ kind: 'paste', label: item.label, onSelect: item.paste }]}
     />
   );
 }

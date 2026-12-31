@@ -15,7 +15,7 @@ import { holdWindowEntry } from './windowEntry';
 const COVER = 'body > [role="dialog"][aria-modal="true"] > header button';
 
 /** What Esc does with a phone page: a layer over it closes first. */
-function escape(leave: () => Promise<void>) {
+export function escapePhone(leave: () => Promise<void>) {
   const cover = document.querySelector<HTMLElement>(COVER);
   if (cover) cover.click();
   else void leave();
@@ -34,7 +34,16 @@ interface Props {
   onSamePage?: (next: HistoryLocation) => boolean;
 }
 
-function Window({ phone, children }: { phone: Phone; children: ReactNode }) {
+/** The window a page of the phone's app stands in; Esc, "back" and a click beside it close it (`phone`). */
+export function PhoneDialog({
+  phone,
+  title = 'Eintragen',
+  children,
+}: {
+  phone: Phone;
+  title?: string;
+  children: ReactNode;
+}) {
   return (
     <DialogContent
       aria-describedby={undefined}
@@ -44,7 +53,7 @@ function Window({ phone, children }: { phone: Phone; children: ReactNode }) {
         // Used already: an amount wheel was ready (`components/desktop/wheels.ts`).
         if (e.defaultPrevented) return;
         e.preventDefault();
-        escape(phone.back);
+        escapePhone(phone.back);
       }}
       // Only a click beside it closes: a menu that is closing gives the focus back to its row.
       onPointerDownOutside={(e) => {
@@ -53,7 +62,7 @@ function Window({ phone, children }: { phone: Phone; children: ReactNode }) {
       }}
       onInteractOutside={(e) => e.preventDefault()}
     >
-      <DialogTitle className="sr-only">Eintragen</DialogTitle>
+      <DialogTitle className="sr-only">{title}</DialogTitle>
       {children}
     </DialogContent>
   );
@@ -82,13 +91,13 @@ function Pane({ target, host, onClose, onStand, onSamePage }: Props & { target: 
     };
   }, [app, phone, onStand]);
   // In the page Esc leads back to it, however deep one is: there is no window around it that says "one back".
-  useEscape(!!host, () => escape(phone.close));
+  useEscape(!!host, () => escapePhone(phone.close));
   return (
     <Movable
       host={host ?? null}
       frame={(content) => (
         <Dialog open>
-          <Window phone={phone}>{content}</Window>
+          <PhoneDialog phone={phone}>{content}</PhoneDialog>
         </Dialog>
       )}
     >

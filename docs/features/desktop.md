@@ -131,8 +131,28 @@ window and scroll in themselves.
 - "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
   the phone's page). What a meal usually gets stands below its rows, one line high.
 
+## Meals
+
+`/meals` (`features/desktop/meals`): the saved meals as a table (`ListTile`), the app's meal editor with the chosen one
+beside it.
+
+- **Table**: values "Werte für" 100 g, Portion or 100 kcal (`desk.meals.basis`), "Gegessen" and "Zuletzt" over all of
+  the diary (a logging is its group). Pinned meals first, then by the sorted column, at first "Gegessen". Search finds
+  names and ingredients; the filters are the diary meals a meal was logged into and the limits.
+- **Actions** (⋯ of the card, on the marked rows, else on the shown one): copy (several as a copied diary meal), save
+  as one meal (from two, at most 100 ingredients), pin, delete; choose all; paste as a new meal. A row pulled aside is
+  the phone's swipe. Planning from the list comes with the week plan.
+- **Editor** (`shared/useSideEditor`): fixed at the right from 1280 px on, never empty while there is a meal (the one it
+  showed, else the top row); below that a window. One page in both places, so a new width keeps what was typed; with
+  unsaved changes the desktop page also waits below 1024 px (`data-holds-page`, `useDeskPage`). Another row, a new
+  meal, deleting the shown one, a page of the navigation and the browser's back ask first; while a page below the editor
+  shows (the ingredient search) it goes back to the editor and asks there. A window of Ctrl K over it writes the same
+  draft, and the editor reads it again when that closes.
+- **Keys** (`shared/useListKeys`): Ctrl A, Ctrl C, Ctrl V, Delete on the marked rows or the row with the focus, never on
+  the shown meal alone; a key held down deletes once.
+
 ## Not built yet
 
-Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, photos, meals, foods,
+Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, photos, foods,
 shopping lists and settings; until then their phone pages show. Week plan and glucose also need entries in the
 navigation.

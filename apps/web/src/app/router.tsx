@@ -338,7 +338,13 @@ export const routes = {
     ...r('/custom-sports'),
     component: lazyRouteComponent(() => import('@/features/exercise/CustomSportsPage'), 'CustomSportsPage'),
   }),
-  meals: createRoute({ ...r('/meals'), component: MealsPage }),
+  meals: createRoute({
+    ...r('/meals'),
+    component: swapped(
+      MealsPage,
+      lazyRouteComponent(() => import('@/features/desktop/meals/DeskMealsPage'), 'DeskMealsPage'),
+    ),
+  }),
   trainings: createRoute({
     ...r('/trainings'),
     component: lazyRouteComponent(() => import('@/features/exercise/TrainingsPage'), 'TrainingsPage'),

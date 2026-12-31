@@ -484,6 +484,34 @@ export async function copySavedMealToClipboard(
   });
 }
 
+/** Copies several saved meals: one group per meal, pasted like a copied diary meal. */
+export async function copySavedMealsToClipboard(
+  db: UserDb,
+  name: string,
+  meals: readonly Pick<Meal, 'id' | 'name' | 'items' | 'photoId'>[],
+): Promise<Clipboard> {
+  const parts: DiaryPart[] = meals.map((meal) => ({
+    kind: 'group',
+    items: entriesToMealItems(meal.items),
+    mealId: meal.id,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: meal.photoId ? [meal.photoId] : null,
+  }));
+  const photo = meals.find((m) => m.photoId)?.photoId;
+  return putClipboard(db, {
+    kind: 'meal',
+    name: name.trim().slice(0, 120),
+    items: partsItems(parts),
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: photo ? [photo] : null,
+    parts,
+    copiedAt: Date.now(),
+  });
+}
+
 /** What a training part is made of: the sport (for its MET), the activity's values and the weight. */
 export interface ActivityToCopy {
   typeKey: string;

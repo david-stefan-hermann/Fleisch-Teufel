@@ -64,6 +64,7 @@ export function DataTable<R>({
   group,
   maxHeight,
   steady = false,
+  chunk,
   empty = 'Keine Einträge',
   className,
 }: {
@@ -87,6 +88,11 @@ export function DataTable<R>({
   maxHeight?: string;
   /** With `maxHeight`: the table is always that high, also with few rows (another period changes nothing). */
   steady?: boolean;
+  /**
+   * For very long tables (with `maxHeight`): so many rows are drawn at first, after sorting, and more as the end comes
+   * near. Ctrl A still marks all of them.
+   */
+  chunk?: number;
   empty?: string;
   className?: string;
 }) {
@@ -131,6 +137,12 @@ export function DataTable<R>({
       return dir * (typeof x === 'string' ? x.localeCompare(String(y), 'de') : x - Number(y));
     });
   }, [rows, columns, sort, first]);
+  const [drawn, setDrawn] = useState(chunk ?? Infinity);
+  const visible = chunk ? sorted.slice(0, drawn) : sorted;
+  const more = (el: HTMLElement) => {
+    if (drawn < sorted.length && el.scrollHeight - el.scrollTop - el.clientHeight < 2 * el.clientHeight)
+      setDrawn(drawn + chunk!);
+  };
   const click = (e: MouseEvent, row: R) => {
     const key = rowKey(row);
     if (selection && picking.click(e, key)) return;
@@ -143,8 +155,11 @@ export function DataTable<R>({
     if (go !== undefined) body.current?.querySelectorAll<HTMLElement>('tr[data-row]')[go]?.focus();
     else if (e.key === 'Enter') onOpen?.(row);
     else if (e.key === ' ' && selection) picking.toggle(rowKey(row));
-    else if (e.key === 'a' && (e.ctrlKey || e.metaKey) && selection) picking.all(e.currentTarget);
-    else return;
+    else if (e.key === 'a' && (e.ctrlKey || e.metaKey) && selection) {
+      // Rows not drawn yet are meant as well.
+      if (chunk) selection.onChange(new Set(sorted.map(rowKey)));
+      else picking.all(e.currentTarget);
+    } else return;
     e.preventDefault();
   };
   const active = !!onOpen || !!selection;
@@ -167,6 +182,7 @@ export function DataTable<R>({
   return (
     <div
       data-keep-scroll={maxHeight ? label : undefined}
+      onScroll={chunk ? (e) => more(e.currentTarget) : undefined}
       className={cn('min-w-0 overflow-auto', className)}
       style={{ maxHeight, minHeight: steady ? maxHeight : undefined }}
     >
@@ -239,13 +255,13 @@ export function DataTable<R>({
           </tr>
         </thead>
         <tbody ref={body}>
-          {sorted.map((row, i) => {
+          {visible.map((row, i) => {
             const k = rowKey(row);
             const checked = selection?.keys.has(k) ?? false;
             // While rows are marked only they count, not the open row.
             const lit = selection?.keys.size ? checked : selected === k;
             const g = group && !sort ? group(row) : undefined;
-            const head = g !== undefined && (i === 0 || g !== group!(sorted[i - 1]!));
+            const head = g !== undefined && (i === 0 || g !== group!(visible[i - 1]!));
             return [
               head && (
                 <tr key={`g-${k}`}>

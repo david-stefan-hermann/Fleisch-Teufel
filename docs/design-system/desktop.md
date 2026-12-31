@@ -101,6 +101,19 @@ line instead of columns (`HAIR_DAYS`).
 `DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`
 (`earlier.tsx`) puts the rows before it below, grey; sums count the period alone. Never a `<table>` on a page.
 
+### A collection (meals, foods)
+
+`ListTile` (`ListTile.tsx`): the card with the count and ⋯, `SearchField`, a `group` slot, the folded filters (own
+limits, the page's `chips`), the plus and a `DataTable` with "Gegessen" and "Zuletzt", pinned rows first. Numeric
+columns are `numberColumn` (`listColumns.ts`); which show follows from the card's width. Search and the page's filters
+belong to the page. Long collections are drawn in steps (`DataTable chunk`). Never a second list card of a page's own.
+
+### The app's editor beside a list
+
+`SidePlace` (`SidePlace.tsx`): the area at the right, `--phone-w` wide, in `panel` with `panelStays`. A page takes it
+through `useSideEditor` (`features/desktop/shared/useSideEditor.tsx`), which also brings the window below 1280 px and
+the questions about unsaved changes; with it `useListKeys` for the keys of the list.
+
 ### A table with a layout of its own
 
 `PickTable` (`PickTable.tsx`): only where `DataTable` cannot do it (heads between the rows, rows that unfold, places to
