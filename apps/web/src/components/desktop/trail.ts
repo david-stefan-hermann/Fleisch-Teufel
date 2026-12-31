@@ -47,7 +47,7 @@ export interface Arrival {
 }
 
 /** The pages that show the period (`PeriodControls`), so choosing one is a step of the browser history there. */
-const DESKTOP_PATHS: ReadonlySet<string> = new Set(['/overview', '/analysis', '/weight']);
+const DESKTOP_PATHS: ReadonlySet<string> = new Set(['/overview', '/analysis', '/weight', '/photos']);
 const MARKS = 'trail';
 /** Older entries are forgotten: their pages keep the current choice. */
 const MARKS_KEPT = 100;

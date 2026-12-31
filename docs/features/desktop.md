@@ -1,6 +1,6 @@
 # Desktop variant
 
-On a computer with a wide window the app has its own frame and four pages of its own: overview, diary, analysis and weight.
+On a computer with a wide window the app has its own frame and pages of its own: overview, diary, analysis, weight and photos.
 It is one app, one build, one database and one set of write functions; the phone is not affected. Building blocks and
 their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The plan:
 [stage 1](../plans/2026-12-desktop-stage-1.md), [stage 2, the diary](../plans/2026-12-desktop-stage-2.md).
@@ -20,8 +20,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 ## Routes and start page
 
-- `/overview`, `/analysis`, `/weight` exist on the desktop only. Without it they redirect to `/`, `/reports`,
-  `/progress` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
+- `/overview`, `/analysis`, `/weight`, `/photos` exist on the desktop only. Without it they redirect to `/`, `/reports`,
+  `/progress`, `/progress/photos` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
 - `/` stays the diary, and every flow that returns "home" keeps working. It shows `DeskDiaryPage` or the phone's
@@ -97,6 +97,23 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
   the chart chooses the day), weeks and weigh-ins. Weighing in, changing and deleting are those of "Fortschritt".
 - A click on a day opens the window of the day (`shared/DayPanel.tsx`); "Im Tagebuch öffnen" leads to editing.
 
+## Photos
+
+`features/desktop/photos`, two pages. Nothing about a photo goes into an address: pose, view, A and B stay in the
+browser and its history (`state.ts`, `trailed`), "Darstellung", "Tempo" and the sizes are `useStored`.
+
+- **Fotos** (`/photos`, only on a computer; without it `/progress/photos`), the entry of the navigation: comparison
+  (side by side or slider, the trend strip with A and B, arrows through the photos of a day) and time lapse of the
+  head's period. The page never scrolls. A period with fewer than two photo days takes the last ones before, and its
+  length counts in full also before the first day of diary and weight. The time lapse loads eight big images ahead.
+- **Alle Fotos** (`/progress/photos`, the same address as the phone's "Fotos", so every link to the list stays right):
+  all photos by day, newest first, thumbnails loaded as they come near. Upload (several files), the state of the
+  upload ("N von M gesichert"), pose filter, size. Marking as everywhere; the card's ⋯ compares two, changes day and
+  time, downloads, deletes (also Delete, once per press) and downloads the archive.
+- A click opens a photo in a window (`shared/PhotoWindow.tsx`, also on "Gewicht"): day and time, share, download,
+  delete, and its pose, each change with "Rückgängig".
+- Photos are not blurred on a computer. A big image that cannot be loaded shows the thumbnail with "Nur Vorschau".
+
 ## The diary
 
 `features/desktop/diary`. From 1280 px on three columns: calendar and week, the table of the day, the day itself
@@ -133,6 +150,6 @@ window and scroll in themselves.
 
 ## Not built yet
 
-Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, photos, meals, foods,
+Later stages bring desktop pages for week plan, nutrients, goals, training, glucose, meals, foods,
 shopping lists and settings; until then their phone pages show. Week plan and glucose also need entries in the
 navigation.

@@ -12,7 +12,7 @@ import { towardsGoal } from '@/features/progress/verlauf/VerlaufView';
 import { fmt0, fmt2, fmtDate, fmtWeekdayShort, NO_VALUE } from '@/lib/format';
 import { useDesk } from '../data/deskData';
 import { weightChange } from '../shared/weighIns';
-import { PhotoArrows } from './PhotoArrows';
+import { PhotoArrows } from '@/components/desktop/PhotoArrows';
 
 /**
  * The chosen day: photo and figures. The tile is always equally high, the photo fits in (also landscape, also none).

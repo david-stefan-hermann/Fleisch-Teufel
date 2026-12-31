@@ -132,6 +132,18 @@ the target, `data-insert="before" | "end"` at the place. Never an own drag pictu
 one at the top. It takes the free height of a flex column. A week is `ROLL_ROW` high; `height` says how high a part not
 drawn is. Arrow keys that leave a part go on through `useRollFocus()`.
 
+### A page that is one card
+
+`FillCard` (`FillCard.tsx`): a `Section` exactly as high as the window leaves below the head; the page never scrolls,
+only what scrolls inside does.
+
+### Big photos
+
+`PhotoPanes` (`PhotoPanes.tsx`): one or two equal panes; a photo bigger than its pane scrolls and is dragged there, both
+panes together. `SizeSlider` ("Größe", with "Einpassen" back to what fits). `PhotoArrows`: the pictures of one day on a
+photo ("2 von 4"), with `useArrowKeys` (`arrowKeys.ts`) for the keyboard. `TrendStrip`: the weight trend with the
+photo days, marks dragged or moved with the arrow keys (comparison and time lapse, also in the history view).
+
 ### Chosen and marked
 
 Two states, never a third, drawn by `desktop.css` through `pickState` (`pick.ts`): chosen (one, after a plain click:

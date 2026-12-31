@@ -13,6 +13,11 @@ import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage'
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
 import { dragRows, rowBelow } from '@/components/desktop/drag';
 import { FieldCheck } from '@/components/desktop/FieldCheck';
+import { FillCard } from '@/components/desktop/FillCard';
+import { PhotoArrows } from '@/components/desktop/PhotoArrows';
+import { PhotoPanes } from '@/components/desktop/PhotoPanes';
+import { SizeSlider } from '@/components/desktop/SizeSlider';
+import { TrendStrip } from '@/components/desktop/TrendStrip';
 import { GoalTile } from '@/components/desktop/GoalTile';
 import { GrainSwitch } from '@/components/desktop/GrainSwitch';
 import { HeadDate } from '@/components/desktop/HeadDate';
@@ -360,6 +365,53 @@ function TableExample() {
   );
 }
 
+function PhotoDemo({ end }: { end: ISODate }) {
+  const [size, setSize] = useState(100);
+  const [index, setIndex] = useState(0);
+  const [mark, setMark] = useState(addDays(end, -20));
+  const days = [addDays(end, -40), addDays(end, -20), end];
+  return (
+    <>
+      <Block name="FillCard" use="Eine Karte, so hoch wie das Fenster">
+        <div className="h-40 overflow-hidden">
+          <FillCard title="Fotos">
+            <p className="px-4 text-sm">Inhalt</p>
+          </FillCard>
+        </div>
+      </Block>
+      <Block name="SizeSlider" use="Größe von Fotos">
+        <SizeSlider value={size} min={40} max={300} fit={100} text={`${size} %`} onChange={setSize} />
+      </Block>
+      <Block name="PhotoPanes, PhotoArrows" use="Große Fotos, die nur in ihrem Platz rollen">
+        <div className="flex h-60 flex-col">
+          <PhotoPanes
+            scale={size}
+            panes={['a', 'b'].map((key) => ({
+              key,
+              photo: (box) => <div className="bg-muted" style={{ width: size, height: box.height - 8 }} />,
+              overlay: (
+                <PhotoArrows index={index} count={3} onStep={(by) => setIndex((index + by + 3) % 3)} />
+              ),
+            }))}
+          />
+        </div>
+      </Block>
+      <Block name="TrendStrip" use="Fototage auf dem Gewichtstrend">
+        <TrendStrip
+          testId="demo"
+          trend={days.map((date, i) => ({ date, kg: 90 - i }))}
+          days={days}
+          from={days[0]!}
+          to={end}
+          marks={[{ key: 'a', label: 'Foto A', letter: 'A', date: mark }]}
+          onPoint={(_, date) => setMark(days.find((d) => d >= date) ?? end)}
+          onStep={(_, by) => setMark(days[days.indexOf(mark) + by] ?? mark)}
+        />
+      </Block>
+    </>
+  );
+}
+
 export function DesktopGallery() {
   const end = today();
   const start = addDays(end, -41);
@@ -703,6 +755,9 @@ export function DesktopGallery() {
                   </DetailPanel>
                 )}
               </Block>
+            </DashCard>
+            <DashCard span={12} title="Fotos">
+              <PhotoDemo end={end} />
             </DashCard>
           </DashGrid>
         </div>

@@ -93,13 +93,13 @@ export const pages: readonly PageEntry[] = [
     words: 'Schritte Sport Aktivitäten Trainings',
   },
   {
-    path: '/progress/photos',
+    path: '/photos',
     title: 'Fotos',
     icon: IconGallery,
     group: 'Auswertung',
     key: 'f',
     words: 'Vergleich Zeitraffer Posen',
-    also: ['/progress/verlauf'],
+    also: ['/progress/photos', '/progress/verlauf'],
   },
   {
     path: '/goals',

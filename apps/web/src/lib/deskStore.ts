@@ -11,7 +11,7 @@ import { noteLook, registerLook } from './lookSync';
 const PREFIX = 'ft.desktop.';
 const LOOK = 'desk.';
 /** Kept under the account by `trail.ts`: where one is, not how it looks. */
-const OF_BROWSER: ReadonlySet<string> = new Set(['period']);
+const OF_BROWSER: ReadonlySet<string> = new Set(['period', 'photos.view', 'photos.pose', 'photos.pair']);
 let account: string | null = null;
 const listeners = new Set<() => void>();
 const onAccount = new Set<() => void>();

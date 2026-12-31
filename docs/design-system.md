@@ -258,8 +258,9 @@ the area file named above each group.
 - A place that keeps its height, a photo in a tile: `RowBox`, `PhotoStage`
 - The screen of a phone page in a window (`PhoneWindow` only): `PhoneScreen`
 - A phone page over the details on the right: `PanelStack`, `Movable`
-- A search with matches for the keyboard: `PickList`
+- Search with matches for keys: `PickList`
 - A key: `Kbd`
+- Big photos: `desktop.md`
 
 ## Rules code cannot check
 

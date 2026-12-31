@@ -221,6 +221,14 @@ export const routes = {
     ...onDesktop('/weight'),
     component: lazyRouteComponent(() => import('@/features/desktop/weight/WeightPage'), 'WeightPage'),
   }),
+  photoCompare: createRoute({
+    ...r('/photos'),
+    ...onDesktop('/photos'),
+    component: lazyRouteComponent(
+      () => import('@/features/desktop/photos/PhotoComparePage'),
+      'PhotoComparePage',
+    ),
+  }),
   diary: createRoute({
     ...r('/'),
     validateSearch: validateDate,
@@ -421,7 +429,10 @@ export const routes = {
   }),
   progressPhotos: createRoute({
     ...r('/progress/photos'),
-    component: lazyRouteComponent(() => import('@/features/progress/photos/PhotosPage'), 'PhotosPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/progress/photos/PhotosPage'), 'PhotosPage'),
+      lazyRouteComponent(() => import('@/features/desktop/photos/DeskPhotosPage'), 'DeskPhotosPage'),
+    ),
   }),
   // The upload page merged into "Fotos"; the old address (bookmarks, open tabs) leads there.
   progressPhotosUpload: createRoute({

@@ -5,7 +5,7 @@ import { createAccount } from './account';
 
 /** Files of the frame and the desktop pages, as the build names them. */
 const DESKTOP_CHUNK =
-  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|DesktopPage|DeskDiaryPage|deskData)-/;
+  /\/assets\/(Shell|SideNav|OverviewPage|AnalysisPage|WeightPage|PhotoComparePage|DeskPhotosPage|DesktopPage|DeskDiaryPage|deskData)-/;
 
 function loadedChunks(page: Page): string[] {
   const list: string[] = [];
@@ -27,11 +27,15 @@ test.describe('on a phone', () => {
       ['/overview', '/'],
       ['/analysis', '/reports'],
       ['/weight', '/progress'],
+      ['/photos', '/progress/photos'],
     ] as const) {
       await page.goto(from);
       await expect(page, from).toHaveURL((url) => url.pathname === to);
       const tabs = page.getByRole('navigation', { name: 'Hauptnavigation' });
-      await expect(tabs.getByRole('button', { name: 'Eintragen' })).toBeVisible();
+      // The photos page of the phone has a footer instead of the tab bar.
+      if (to === '/progress/photos')
+        await expect(page.getByRole('heading', { level: 1, name: 'Fotos' })).toBeVisible();
+      else await expect(tabs.getByRole('button', { name: 'Eintragen' })).toBeVisible();
       await expect(page.locator('html')).not.toHaveAttribute('data-desktop');
       await expect(page.locator('[data-frame]')).toHaveCount(0);
       await page.waitForLoadState('networkidle');

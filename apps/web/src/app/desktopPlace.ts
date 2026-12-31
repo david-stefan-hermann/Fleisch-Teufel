@@ -5,7 +5,12 @@ import { createContext, useCallback, useEffect, useState, useSyncExternalStore }
  * Where a computer stands (docs/plans/2026-12-desktop-stage-1.md, "Routes"): the overview is its start page, and the pages
  * only the desktop variant has give way to their phone page while the window is too narrow. A phone never comes here.
  */
-export const PHONE_TWIN = { '/overview': '/', '/analysis': '/reports', '/weight': '/progress' } as const;
+export const PHONE_TWIN = {
+  '/overview': '/',
+  '/analysis': '/reports',
+  '/weight': '/progress',
+  '/photos': '/progress/photos',
+} as const;
 export type DeskPath = keyof typeof PHONE_TWIN;
 export const isDeskPath = (path: string): path is DeskPath => Object.hasOwn(PHONE_TWIN, path);
 
@@ -133,7 +138,7 @@ export function useDesktopPlace(computer: boolean, desktop: boolean, signedIn: b
  * Addresses (`fullPath` of the route) that have one page for the phone and one for the desktop variant (`swapped` in
  * `router.tsx`). In a window over a desktop page (`PhoneWindow`) they show the phone's.
  */
-export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/']);
+export const SWAPPED_PATHS: ReadonlySet<string> = new Set(['/', '/progress/photos']);
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);
 

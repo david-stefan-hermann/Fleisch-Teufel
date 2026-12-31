@@ -42,9 +42,9 @@ import {
 import { useChartWidth } from '@/hooks/useChartWidth';
 
 /** Milliseconds per photo. */
-const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
-type Speed = keyof typeof SPEEDS;
-const SPEED_OPTIONS: { value: Speed; label: string }[] = [
+export const SPEEDS = { slow: 1200, normal: 600, fast: 250 } as const;
+export type Speed = keyof typeof SPEEDS;
+export const SPEED_OPTIONS: { value: Speed; label: string }[] = [
   { value: 'slow', label: 'langsam' },
   { value: 'normal', label: 'normal' },
   { value: 'fast', label: 'schnell' },
@@ -59,7 +59,7 @@ const CHART_MIN_H = 240;
  * Loads the big images of a series in the background, at most four at a time, so the time lapse does not
  * wait for them (the stage shows the thumbnail until then).
  */
-function usePreload(series: readonly ProgressPhoto[]) {
+export function usePreload(series: readonly ProgressPhoto[]) {
   useEffect(() => {
     const queue = series.map((p) => progressMediaPath(p.mediaId));
     let alive = true;
@@ -80,13 +80,8 @@ function usePreload(series: readonly ProgressPhoto[]) {
   }, [series]);
 }
 
-/**
- * C: the photos of a series one after the other, with the weight running along on the right. Play, pause,
- * scrub, speed and pose; the timer stops at the end and when the view changes (unmount).
- */
-export function TimelapseView({ data, search }: { data: VerlaufData; search: VerlaufSearch }) {
-  const { pose, poses, setPose } = usePoseFilter(data, search);
-  const series = useMemo(() => photoSeries(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
+/** Playing a series: the photo shown (and the one before, under it while fading), one step per tick. */
+export function useLapse(series: ProgressPhoto[], speed: Speed) {
   // The position belongs to the series it was set in: another pose starts at its first photo.
   const [at, setAt] = useState<{ series: ProgressPhoto[]; index: number; prev: number | null }>({
     series,
@@ -96,8 +91,6 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const index = at.series === series ? Math.min(at.index, series.length - 1) : 0;
   const prev = at.series === series ? at.prev : null;
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>('normal');
-  usePreload(series);
 
   const show = (next: number) =>
     setAt({ series, index: Math.max(0, Math.min(series.length - 1, next)), prev: index });
@@ -112,6 +105,26 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
     return () => clearTimeout(timer);
   }, [playing, speed, series, index]);
 
+  const toggle = () => {
+    if (playing) return setPlaying(false);
+    // At the end, play starts again from the first photo.
+    if (index >= series.length - 1) setAt({ series, index: 0, prev: null });
+    setPlaying(true);
+  };
+  return { index, prev, playing, show, toggle, stop: () => setPlaying(false) };
+}
+
+/**
+ * C: the photos of a series one after the other, with the weight running along on the right. Play, pause,
+ * scrub, speed and pose; the timer stops at the end and when the view changes (unmount).
+ */
+export function TimelapseView({ data, search }: { data: VerlaufData; search: VerlaufSearch }) {
+  const { pose, poses, setPose } = usePoseFilter(data, search);
+  const series = useMemo(() => photoSeries(data.photos, pose ?? ALL_POSES), [data.photos, pose]);
+  const [speed, setSpeed] = useState<Speed>('normal');
+  const { index, prev, playing, show, stop, toggle: togglePlay } = useLapse(series, speed);
+  usePreload(series);
+
   if (series.length === 0)
     return (
       <Section>
@@ -124,13 +137,6 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
   const tFirst = trendOn(data.trend, first.date);
   const tShown = trendOn(data.trend, photo.date);
   const change = tFirst !== undefined && tShown !== undefined ? round(tShown - tFirst, 2) : null;
-  const togglePlay = () => {
-    if (playing) return setPlaying(false);
-    // At the end, play starts again from the first photo.
-    if (index >= series.length - 1) setAt({ series, index: 0, prev: null });
-    setPlaying(true);
-  };
-
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div>
@@ -189,7 +195,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             value={index}
             disabled={series.length < 2}
             onChange={(v) => {
-              setPlaying(false);
+              stop();
               show(v);
             }}
           />
@@ -212,7 +218,7 @@ export function TimelapseView({ data, search }: { data: VerlaufData; search: Ver
             poses={poses}
             value={pose}
             onChange={(p) => {
-              setPlaying(false);
+              stop();
               setPose(p);
             }}
           />

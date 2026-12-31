@@ -10,7 +10,7 @@ const PAGES = [
   ['Nährstoffe', '/reports', null],
   ['Gewicht', '/weight', 'Gewicht'],
   ['Training', '/trainings', null],
-  ['Fotos', '/progress/photos', null],
+  ['Fotos', '/photos', 'Fotos'],
   ['Bedarf und Ziele', '/goals', null],
   ['Meals', '/meals', null],
   ['Lebensmittel', '/custom-foods', null],

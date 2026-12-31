@@ -36,15 +36,25 @@ export function revealItem(revealed: boolean): HeadMenuItem {
  * page "Fotos" with them; in the wide view (`stay`) a button with the word that keeps its page and
  * turns its icon while photos are read and stored.
  */
-export function AddPhotosButton({ stay = false }: { stay?: boolean }) {
+export function AddPhotosButton({
+  stay = false,
+  onPick,
+  className,
+}: {
+  stay?: boolean;
+  /** With `stay`: called once files are chosen. */
+  onPick?: () => void;
+  /** With `stay`: of the button's word (hide it where the head is narrow). */
+  className?: string;
+}) {
   const db = useDb();
   const navigate = useNavigate();
   const busy = useUploadQueue().waiting > 0;
   if (stay)
     return (
-      <Button variant="outline" onClick={() => pickProgressPhotos(db)}>
+      <Button variant="outline" onClick={() => pickProgressPhotos(db, onPick)}>
         {busy ? <Spinner /> : <IconUpload aria-hidden />}
-        Fotos hochladen
+        <span className={className}>Fotos hochladen</span>
       </Button>
     );
   return (
