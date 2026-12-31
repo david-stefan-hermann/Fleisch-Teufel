@@ -241,6 +241,13 @@ export const routes = {
     ...onDesktop('/overview'),
     component: lazyRouteComponent(() => import('@/features/desktop/overview/OverviewPage'), 'OverviewPage'),
   }),
+  plan: createRoute({
+    ...r('/plan'),
+    // Not `date`: that is the day "Eintragen" logs into.
+    validateSearch: (s: Record<string, unknown>) => clean({ week: dateParam(s.week) }),
+    ...onDesktop('/plan'),
+    component: lazyRouteComponent(() => import('@/features/desktop/plan/WeekPlanPage'), 'WeekPlanPage'),
+  }),
   analysis: createRoute({
     ...r('/analysis'),
     ...onDesktop('/analysis'),
@@ -309,9 +316,16 @@ export const routes = {
   }),
   food: createRoute({
     ...r('/food/$foodId'),
-    validateSearch: (s: Record<string, unknown>): MealSearch & IntoSearch & { entryId?: string } => ({
+    validateSearch: (
+      s: Record<string, unknown>,
+    ): MealSearch & IntoSearch & { entryId?: string; look?: true } => ({
       ...validateMeal(s),
-      ...clean({ entryId: strParam(s.entryId), into: intoParam(s.into) }),
+      // `look`: only to look at, nothing is logged (beside the foods list of the desktop variant).
+      ...clean({
+        entryId: strParam(s.entryId),
+        into: intoParam(s.into),
+        look: s.look === true ? (true as const) : undefined,
+      }),
     }),
     component: lazyRouteComponent(() => import('@/features/foods/FoodLogPage'), 'FoodLogPage'),
   }),
@@ -352,7 +366,13 @@ export const routes = {
     },
     component: lazyRouteComponent(() => import('@/features/ai/PhotoPage'), 'PhotoPage'),
   }),
-  customFoods: createRoute({ ...r('/custom-foods'), component: CustomFoodsPage }),
+  customFoods: createRoute({
+    ...r('/custom-foods'),
+    component: swapped(
+      CustomFoodsPage,
+      lazyRouteComponent(() => import('@/features/desktop/foods/DeskFoodsPage'), 'DeskFoodsPage'),
+    ),
+  }),
   customFood: createRoute({
     ...r('/custom-food/$id'),
     validateSearch: (
@@ -389,7 +409,13 @@ export const routes = {
     ...r('/custom-sports'),
     component: lazyRouteComponent(() => import('@/features/exercise/CustomSportsPage'), 'CustomSportsPage'),
   }),
-  meals: createRoute({ ...r('/meals'), component: MealsPage }),
+  meals: createRoute({
+    ...r('/meals'),
+    component: swapped(
+      MealsPage,
+      lazyRouteComponent(() => import('@/features/desktop/meals/DeskMealsPage'), 'DeskMealsPage'),
+    ),
+  }),
   trainings: createRoute({
     ...r('/trainings'),
     component: swapped(
@@ -410,7 +436,10 @@ export const routes = {
   }),
   shoppingLists: createRoute({
     ...r('/shopping'),
-    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/shopping/ShoppingListsPage'), 'ShoppingListsPage'),
+      lazyRouteComponent(() => import('@/features/desktop/shopping/DeskShoppingPage'), 'DeskShoppingPage'),
+    ),
   }),
   // Before the lists by id: the accesses of other programs.
   shoppingAccess: createRoute({
@@ -422,7 +451,10 @@ export const routes = {
   }),
   shoppingList: createRoute({
     ...r('/shopping/$listId'),
-    component: lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
+    component: swapped(
+      lazyRouteComponent(() => import('@/features/shopping/ShoppingListPage'), 'ShoppingListPage'),
+      lazyRouteComponent(() => import('@/features/desktop/shopping/DeskShoppingPage'), 'DeskShoppingPage'),
+    ),
   }),
   meal: createRoute({
     ...r('/meals/$mealId'),

@@ -98,7 +98,8 @@ const reducedMotion = () =>
  * label); a focus on one shows the row in that action's pose, Enter or Space runs it, Escape returns it.
  *
  * `onPage` is for rows on the page ground outside a card: see-through at rest, `bg-background` while
- * moved. `disabled` (a diary drag runs, a selection) ignores gestures and closes an open row.
+ * moved. `disabled` (a diary drag runs, a selection) ignores gestures and closes an open row. Inside an element with
+ * `data-swipe-off` no gesture starts either: a long table switches all its rows off at once, without drawing them again.
  */
 export function SwipeRow({
   children,
@@ -424,7 +425,7 @@ function createMachine(el: Nodes, a: SwipeActions, live: Live) {
   }
 
   function begin(kind: Gesture['kind'], id: number, x: number, y: number) {
-    if (live.current.disabled || g) return;
+    if (live.current.disabled || g || root.closest('[data-swipe-off]')) return;
     if (openRow && openRow !== api) openRow.close();
     let base = leftOpen ? -ACTION_WIDTH : 0;
     if (content.hasAttribute('data-spring')) {

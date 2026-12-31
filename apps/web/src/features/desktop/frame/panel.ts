@@ -1,5 +1,5 @@
 import type { ISODate } from '@ft/shared';
-import { createContext, use, useLayoutEffect } from 'react';
+import { createContext, use, useEffect, useLayoutEffect } from 'react';
 import type { DiaryFocus } from '@/features/diary/diaryScroll';
 import type { Phone } from './phone';
 
@@ -32,4 +32,22 @@ export function useDayPage(page: DayPage): Phone | null {
   }, [page, setDayPage]);
   useLayoutEffect(() => () => setDayPage(null), [setDayPage]);
   return phone;
+}
+
+type Page = (dir: -1 | 1) => void;
+let pager: Page | null = null;
+
+/** The page that shows pages by something of its own (the week plan by weeks) with `,` and `.`. `page` must be memoised. */
+export function usePager(page: Page) {
+  useEffect(() => {
+    pager = page;
+    return () => {
+      if (pager === page) pager = null;
+    };
+  }, [page]);
+}
+/** Pages the page that shows; false when it has no way of its own. */
+export function pageBy(dir: -1 | 1): boolean {
+  pager?.(dir);
+  return pager !== null;
 }

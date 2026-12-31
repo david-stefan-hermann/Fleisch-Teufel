@@ -111,6 +111,28 @@ drawn. The scale goes from 2 to at least 14 mmol/l. No colour for good or bad.
 `DataTable` (sort, choose, mark, swipe, subheadings, `steady`). With few rows in the period `withEarlier`
 (`earlier.tsx`) puts the rows before it below, grey; sums count the period alone. Never a `<table>` on a page.
 
+### A collection (meals, foods)
+
+`ListTile` (`ListTile.tsx`): the card with the count and ⋯, `SearchField`, a `group` slot, the folded filters (own
+limits, the page's `chips`), the plus and a `DataTable` with "Gegessen" and "Zuletzt", pinned rows first. Numeric
+columns are `numberColumn` (`listColumns.ts`); which show follows from the card's width. Search and the page's filters
+belong to the page. `rowDetail` puts a word after the name that tells equal names apart (a brand), `maxAll` limits
+"Alle auswählen" and Ctrl A, `resetKey` names what the page's own filters are set to. Long collections are drawn in steps
+(`DataTable chunk`), and another search or filter starts at the top again. A row is drawn again only when what it shows
+changes, so `columns`, `rowKey`, `rowName`, `pinned` and `usage` keep their identity between renders. Never a second list
+card of a page's own.
+
+### A few things side by side
+
+`CompareTable` (`CompareTable.tsx`): one column per thing, one line per value with a bar against the line's highest, a
+line nobody has a value for left out, `foot` for lines of words.
+
+### The app's editor beside a list
+
+`SidePlace` (`SidePlace.tsx`): the area at the right, `--phone-w` wide, in `panel` with `panelStays`. A page takes it
+through `useSideEditor` (`features/desktop/shared/useSideEditor.tsx`), which also brings the window below 1280 px and
+the questions about unsaved changes; with it `useListKeys` for the keys of the list.
+
 ### A table with a layout of its own
 
 `PickTable` (`PickTable.tsx`): only where `DataTable` cannot do it (heads between the rows, rows that unfold, places to
@@ -133,7 +155,9 @@ it over, and so does a page that goes away; Esc, empty or nought bring the old a
 
 `DragLayer` (`DragLayer.tsx`), the card at the pointer with name, detail, count and target: once, in the frame, never
 on a page. `drag.ts` fills it: `dragStart`, `dragOver`, `dragCopy`, `dragEnd` for `dnd-kit`, `dragRows` for rows of a
-list or table (several go together, a `<tr>` cannot be lifted). Marks: `data-drag-source` on what goes, `data-drop` on
+list or table (several go together, a `<tr>` cannot be lifted). Its options: `grip` for what is a button itself, `rests` where
+nothing is marked by holding, `scroller: document.scrollingElement` with `covered` where the page scrolls, `copy` (`key`: Alt or
+Ctrl makes a copy, `always`), `onAim` for a preview. Marks: `data-drag-source` on what goes, `data-drop` on
 the target, `data-insert="before" | "end"` at the place. Never an own drag picture or overlay.
 
 ### A calendar that rolls in a tile
@@ -161,6 +185,16 @@ accent and 2 px frame), marked (several: accent, filled strip with a check, card
 hold, Ctrl, Shift, Space, Ctrl A mark. What one does with them is `SelectionMenu` in the card's head: the count stands
 where the title is, nothing moves.
 
+### Cards of different heights beside each other
+
+`SteadyColumns` (`SteadyColumns.tsx`): each card keeps its column, so one that grows only moves what is below it. Never
+CSS columns for cards that change.
+
+### Pointer and keys for rows of the app
+
+`PickArea` (`PickArea.tsx`) around rows with `data-pick` (or the head of a card, `match`): press, click, double click
+and keys of the focused row, for `usePick` and `dragRows`. Never a handler on a `div` in a page.
+
 ### Details of an entry
 
 `DetailPanel` with `DetailBlock` (`DetailPanel.tsx`): with `onClose` a window (the app's `Dialog`), without it the
@@ -183,6 +217,28 @@ content and scrolling in itself; `desktop.css` knows it by `data-phone`. With `e
 last button of the page's footer. Used by the frame alone.
 
 With `fills` it is as high as the place it stands in.
+
+### The app's food search to choose from
+
+`PickScreen` (`PickScreen.tsx`) around `/add` with `FoodPickContext` (`features/foods/foodPick.tsx`), as `plan/FoodSearch.tsx`
+does it: in a card or a window that has the title, rows of 48 px, a click or a drag hands the dish over. Never a second search
+for foods and meals.
+
+### A week with things in it
+
+`DayStrip` (`DayStrip.tsx`): a few days side by side in a card, each a button with lines of equal height and a figure
+against its goal ("Nächste Tage"). Four in a row below 960 px.
+
+`WeekGrid` (`WeekGrid.tsx`): seven days beside each other, a row per meal. `WeekGridBand` holds the heads (`WeekGridHead`), the
+feet (`WeekGridFoot`) and a wide line; `WeekGridRow` a meal with its `WeekGridCell`; in it `WeekGridCard` (planned, eaten, note,
+missed) with its menu and, while something of it is changed, a field (`WeekGridAmount`, `InlineName`), and `WeekGridAdd`, the free
+place. Its `Section` needs `overflow-clip`, so the heads stay. The arrows walk from card to card. Dragging is `dragRows`,
+marking `usePick`.
+
+### An amount that is partly planned
+
+`PlanBar` (`PlanBar.tsx`): eaten full, planned pale, what a drag would add on top, the goal as a mark. No verdict and no other
+colour beyond the goal; a budget with a verdict is the app's calorie bar.
 
 ### A card of several parts
 

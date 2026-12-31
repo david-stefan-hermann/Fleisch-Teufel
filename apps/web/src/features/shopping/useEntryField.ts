@@ -136,12 +136,15 @@ export function useEntryField({
   listId,
   start,
   view,
+  into = null,
 }: {
   composer: RefObject<EntryComposerHandle | null>;
   listId: string;
   /** What waited as the page opened. */
   start: ShoppingFieldStart;
   view: ShoppingListView;
+  /** The group new entries go into (the desktop's choice); null: their usual one. */
+  into?: string | null;
 }) {
   const db = useDb();
   const [draft, setDraft] = useState(start.text);
@@ -184,7 +187,7 @@ export function useEntryField({
     sending.current = true;
     setDraft(rest);
     const sent = await attempt(listId, () =>
-      sendShoppingDraft(db, listId, now, { text: rest, photos: first }),
+      sendShoppingDraft(db, listId, now, { text: rest, photos: first }, into),
     ).finally(() => {
       sending.current = false;
     });

@@ -57,6 +57,7 @@ export function FoodLogPage() {
     dm?: string;
     mn?: string;
     into?: string;
+    look?: true;
   };
   const db = useDb();
   // A deleted entry counts as not found: never edit (and so revive) it, e.g. back from the diary.
@@ -140,6 +141,7 @@ export function FoodLogPage() {
       defaultDm={search.dm}
       defaultName={search.mn}
       into={entry ? null : parseFoodInto(search.into)}
+      look={!entry && !!search.look}
     />
   );
 }
@@ -154,6 +156,8 @@ interface FormProps {
   defaultName?: string;
   /** Add to a saved meal / AI analysis instead of the diary. */
   into: FoodInto | null;
+  /** Only to look at the food and an amount of it: nothing is logged. */
+  look: boolean;
 }
 
 interface Initial {
@@ -234,6 +238,7 @@ function FoodLogEditor({
   defaultDm,
   defaultName,
   into,
+  look,
   customPortions,
   start,
   initial,
@@ -376,26 +381,28 @@ function FoodLogEditor({
   return (
     <Page
       // The kind of page, as its footer words it; the name stands in the content (`RecordTitle`).
-      title={entry ? 'Eintrag bearbeiten' : into ? 'Hinzufügen' : 'Eintragen'}
+      title={look ? 'Lebensmittel' : entry ? 'Eintrag bearbeiten' : into ? 'Hinzufügen' : 'Eintragen'}
       docTitle={food.name}
-      back
+      back={!look}
       withTabBar={false}
       footer={
-        <Button
-          size="lg"
-          disabled={!valid || saving || (!!entry && !dirty)}
-          busy={active === 'save'}
-          onClick={() => void run(save, 'save')}
-        >
-          {entry ? 'Änderungen übernehmen' : into ? 'Hinzufügen' : 'Eintragen'}
-        </Button>
+        !look && (
+          <Button
+            size="lg"
+            disabled={!valid || saving || (!!entry && !dirty)}
+            busy={active === 'save'}
+            onClick={() => void run(save, 'save')}
+          >
+            {entry ? 'Änderungen übernehmen' : into ? 'Hinzufügen' : 'Eintragen'}
+          </Button>
+        )
       }
       actions={
         <>
           {/* The diary meal this logs into, or the entry's meal (a pick moves it on "Änderungen
               übernehmen"); adding to a meal, a review or a group involves none (H7), and a part of a
               group has none either: a group moves only as a whole, by dragging its row. */}
-          {!into && !entry?.groupId && (
+          {!look && !into && !entry?.groupId && (
             <HeaderMealPicker
               date={date}
               meal={entry ? (move ?? entryMeal!).meal : meal}
@@ -418,14 +425,10 @@ function FoodLogEditor({
                   link: {
                     to: '/custom-food/$id',
                     params: { id: 'new' },
-                    search: {
-                      copy: food.id,
-                      date,
-                      meal,
-                      dm,
-                      mn,
-                      ...(into ? { into: formatInto(into) } : {}),
-                    },
+                    // Looked at, the new own food is only saved, not logged.
+                    search: look
+                      ? { copy: food.id }
+                      : { copy: food.id, date, meal, dm, mn, ...(into ? { into: formatInto(into) } : {}) },
                   },
                 },
               // Edits the food, not the entry; the unsaved form state survives the way there and back.

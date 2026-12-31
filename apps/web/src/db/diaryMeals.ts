@@ -83,7 +83,8 @@ export interface MealChoice {
 /** What an entry was attached to before a move, for "Rückgängig". */
 export type EntryMealPlace = Pick<FoodEntry, 'id' | 'meal' | 'diaryMealId'>;
 
-async function mealNames(db: UserDb) {
+/** The four standard names, what meals without a record are called and the start of the day. */
+export async function mealNames(db: UserDb) {
   const settings = await db.settings.get(SETTINGS_ID);
   const standard = settings?.mealNames ?? [...DEFAULT_MEAL_NAMES];
   return {

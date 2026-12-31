@@ -32,7 +32,8 @@ export function SelectionMenu({
   group?: HeadMenuGroup | null;
   onClear: () => void;
   /** The tile's menu that is always there. */
-  tile?: { label: string; items: Items; group?: HeadMenuGroup | null };
+  /** `working`: something long it started is running (the ⋯ is the spinner). */
+  tile?: { label: string; items: Items; group?: HeadMenuGroup | null; working?: boolean };
   label?: string;
   className?: string;
 }) {
@@ -62,6 +63,7 @@ export function SelectionMenu({
         <span inert={!tile && !acts} className={cn(!tile && !acts && 'invisible')}>
           <HeadMenu
             label={tile?.label ?? label}
+            working={tile?.working}
             items={[...(acts ? items : []), ...(tile?.items ?? (acts ? [] : items))]}
             group={(acts && group) || tile?.group || null}
           />

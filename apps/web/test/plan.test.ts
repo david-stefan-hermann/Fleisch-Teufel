@@ -9,10 +9,18 @@ import {
   type Meal,
   type MealItem,
 } from '@ft/shared';
+import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
 import { createBackup, parseBackup, restoreBackup } from '@/db/backup';
 import { undoChange } from '@/db/change';
-import { pasteClipboard, readClipboard, type Clipboard } from '@/db/clipboard';
+import {
+  copyToClipboard,
+  foodClipboard,
+  pasteClipboard,
+  planClipboard,
+  readClipboard,
+  type Clipboard,
+} from '@/db/clipboard';
 import { UserDb } from '@/db/dexie';
 import { prepareMealTarget, readDay } from '@/db/diaryMeals';
 import { logItems } from '@/db/entries';
@@ -20,15 +28,23 @@ import {
   addPlanned,
   changePlannedPortions,
   clearPlan,
+  copyChosenTo,
   copyOfChosen,
+  copyOfDays,
   copyPlanDays,
   copyPlannedToClipboard,
+  copyPlanToClipboard,
+  deleteChosen,
   deletePlanned,
   dishesOfClipboard,
+  inTransaction,
   logPlanDay,
   logPlanned,
   movePlanned,
   placeCopied,
+  placeCopy,
+  planCopyOf,
+  planTables,
   readPlan,
   readPlanShopping,
   renamePlanNote,
@@ -110,6 +126,26 @@ async function shown(d: UserDb, from = YESTERDAY, to = addDays(TODAY, 14)) {
 }
 const living = async (d: UserDb) => (await d.foodEntries.toArray()).filter((e) => !e.deleted);
 const [BREAKFAST, LUNCH, DINNER] = DEFAULT_SETTINGS.mealNames as [string, string, string];
+
+describe('reading', () => {
+  it('keeps the transaction of the caller, also where nothing is planned and after something was logged', async () => {
+    const d = open();
+    const read = () =>
+      d.transaction('r', [...planTables(d), d.diaryMeals, d.aiQueue], async (tx) => {
+        const plan = await readPlan(d, TODAY, NEXT);
+        expect(Dexie.currentTransaction).toBe(tx);
+        const diary = await inTransaction(() => readDay(d, TODAY));
+        expect(Dexie.currentTransaction).toBe(tx);
+        await inTransaction(() => readDay(d, TOMORROW));
+        expect(Dexie.currentTransaction).toBe(tx);
+        return [plan.length, diary.length];
+      });
+    expect(await read()).toEqual([0, 0]);
+    const { ids } = await addPlanned(d, [dish(await meal(d))], opts);
+    await logPlanned(d, ids);
+    expect(await read()).toEqual([1, 1]);
+  });
+});
 
 describe('planning', () => {
   it('puts dishes at the end of their meal and takes them back together', async () => {
@@ -555,6 +591,108 @@ describe('onto a shopping list', () => {
     expect(await origin()).toBeNull();
     await runUndo(d, typed.undo);
     expect(await origin()).toBe('Rührei');
+  });
+});
+
+describe('what is chosen on the page', () => {
+  /** Yesterday A was planned; today B, C and an egg eaten for lunch; tomorrow D in the evening. */
+  async function chosen() {
+    const d = open();
+    const { ids: past } = await addPlanned(d, [note('A', place(YESTERDAY))], { today: YESTERDAY });
+    const { ids } = await addPlanned(d, [note('B'), note('C'), note('D', place(TOMORROW, 2))], opts);
+    const target = await prepareMealTarget(d, { date: TODAY, meal: 1 });
+    const eaten = await logItems(d, [item()], target, {});
+    return { d, past, ids, eaten };
+  }
+
+  it('is deleted together, a past day stays, and one undo brings all back', async () => {
+    const { d, past, ids, eaten } = await chosen();
+    const before = await shown(d);
+    const change = await deleteChosen(d, { planned: [...past, ids[0]!], eaten }, opts);
+    expect(await shown(d)).toEqual([`29 ${LUNCH}: A`, `30 ${LUNCH}: C`, `31 ${DINNER}: D`]);
+    expect((await d.foodEntries.get(eaten[0]!))!.deleted).toBe(true);
+    // A key held down or a second click: nothing left to do.
+    expect(await deleteChosen(d, { planned: [...past, ids[0]!], eaten }, opts)).toEqual([]);
+    expect(await undoChange(d, change)).toBe(true);
+    expect(await shown(d)).toEqual(before);
+    expect((await d.foodEntries.get(eaten[0]!))!.deleted).toBe(false);
+  });
+
+  it('is copied to where the grabbed one is dropped: from one meal all, else each keeps its own', async () => {
+    const { d, ids, eaten } = await chosen();
+    const both = { planned: ids.slice(0, 2), eaten: [] };
+    const to = place(NEXT, 0);
+    const first = await copyChosenTo(d, both, { grabbed: { planned: [ids[1]!], eaten: [] }, to }, opts);
+    expect(await shown(d, NEXT, NEXT)).toEqual(['01 Frühstück: C, B']);
+    await undoChange(d, first.change);
+    await copyChosenTo(
+      d,
+      { planned: [ids[2]!], eaten },
+      { grabbed: { planned: [], eaten }, to: place(TOMORROW, 0) },
+      opts,
+    );
+    expect(await shown(d, TOMORROW)).toEqual([
+      '31 Frühstück: Hühnerei roh',
+      `31 ${DINNER}: D`,
+      `01 ${DINNER}: D`,
+    ]);
+  });
+});
+
+describe('a copy made in the plan', () => {
+  const standard = DEFAULT_SETTINGS.mealNames;
+  const usual = () => ({ slot: 3, mealName: null });
+
+  it('keeps portions, meals and notes for the plan and is food for the diary', async () => {
+    const d = open();
+    const m = await meal(d);
+    await addPlanned(d, [dish(m, { portions: 2 }), note('Gäste', place(TOMORROW, 2))], opts);
+    const plan = { dishes: await copyOfDays(d, { from: TODAY, days: 2 }, opts), week: false };
+    await copyPlanToClipboard(d, 'Zwei Tage', plan);
+    const clip = planClipboard(await readClipboard(d))!;
+    expect(foodClipboard(clip)!.items.map((i) => i.grams)).toEqual([120, 100]);
+    const copy = await planCopyOf(d, clip, usual);
+    await addPlanned(d, placeCopy(copy, NEXT, place(NEXT, 0), standard), opts);
+    expect(await shown(d, NEXT)).toEqual([`01 ${LUNCH}: Rührei`, `02 ${DINNER}: Gäste`]);
+    expect((await readPlan(d, NEXT, NEXT))[0]!.entry).toMatchObject({ mealId: m.id, portions: 2 });
+  });
+
+  it('of notes alone is nothing the diary could paste', async () => {
+    const d = open();
+    await addPlanned(d, [note('Gäste')], opts);
+    await copyPlanToClipboard(d, 'Gäste', {
+      dishes: await copyOfDays(d, { from: TODAY, days: 1 }, opts),
+      week: false,
+    });
+    const clip = await readClipboard(d);
+    expect(foodClipboard(clip)).toBeNull();
+    expect((await planCopyOf(d, planClipboard(clip)!, usual)).dishes).toMatchObject([{ name: 'Gäste' }]);
+    expect(await copyPlanToClipboard(d, 'Leer', { dishes: [], week: false })).toBeNull();
+  });
+
+  it('of a week begins on the Monday, one of a meal goes where it is pasted', async () => {
+    const at = (offset: number, slot: number) => ({
+      ...{ name: 'A', mealId: null, items: null, portions: 1, mealName: null },
+      ...{ offset, slot },
+    });
+    const to = { slot: 0, mealName: null };
+    const placed = (dishes: ReturnType<typeof at>[], week: boolean) =>
+      // 2027-01-07 is a Thursday.
+      placeCopy({ dishes, week }, '2027-01-07', to, standard).map((p) => `${p.date.slice(8)} ${p.slot}`);
+    expect(placed([at(0, 1), at(3, 1)], true)).toEqual(['04 1', '07 1']);
+    expect(placed([at(0, 1), at(2, 1)], false)).toEqual(['07 0', '09 0']);
+    expect(placed([at(0, 1), at(0, 2)], false)).toEqual(['07 1', '07 2']);
+  });
+
+  it('something copied elsewhere takes its usual meal', async () => {
+    const d = open();
+    const target = await prepareMealTarget(d, { date: TODAY, meal: 0 });
+    const ids = await logItems(d, [item()], target, {});
+    const entry = (await d.foodEntries.get(ids[0]!))!;
+    const clip = await copyToClipboard(d, 'entry', entry.name, [entry]);
+    expect((await planCopyOf(d, clip, usual)).dishes).toMatchObject([
+      { name: 'Hühnerei roh', slot: 3, offset: 0, portions: 1 },
+    ]);
   });
 });
 

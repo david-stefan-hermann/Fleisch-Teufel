@@ -535,21 +535,25 @@ async function addOrReopen(
 /**
  * Sends the field: every line of `text` becomes an entry or opens the ticked one of the same text again; the waiting photos
  * belong to the first one; photos without a text get an entry "Fotos". Empties the field, but for what is to stay in it
- * (`rest`, with the photos when it holds the first line). Nothing to send: changes nothing.
+ * (`rest`, with the photos when it holds the first line). Nothing to send: changes nothing. `groupId`: the group chosen
+ * for them, as with `addShoppingEntries`.
  */
 export async function sendShoppingDraft(
   db: UserDb,
   listId: string,
   text: string,
   rest: { text: string; photos: boolean } = { text: '', photos: false },
+  groupId: string | null = null,
 ): Promise<AddedEntries> {
   return write(db, async () => {
+    const group = groupId === null ? undefined : await db.shoppingGroups.get(groupId);
+    const into = group && !group.deleted && group.listId === listId ? group.id : null;
     const photos = rest.photos ? [] : await readDraftPhotos(db, shoppingDraftPhotosKey(listId));
     const texts = splitEntries(text);
     const onlyPhotos = texts.length === 0 && photos.length > 0;
     const added = onlyPhotos
-      ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true)
-      : await addOrReopen(db, listId, texts);
+      ? await insertEntries(db, listId, [SHOPPING_PHOTOS_TEXT], true, into)
+      : await addOrReopen(db, listId, texts, into);
     if (added.ids.length === 0) return added;
     const photoRecords: string[] = [];
     const before = nextPosition(await db.shoppingPhotos.where('itemId').equals(added.ids[0]!).toArray());

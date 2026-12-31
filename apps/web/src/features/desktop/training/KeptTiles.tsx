@@ -24,7 +24,7 @@ import { startNewTraining } from '@/db/trainingDraft';
 import { deleteRecord, restoreRecord } from '@/db/write';
 import { CustomTypeDialog, deleteSportWithUndo } from '@/features/exercise/TrainingFields';
 import { DEFAULT_SPORT_VALUES, ownTypeOption, useTypeOptions } from '@/features/exercise/training';
-import { useListPaste } from '@/features/more/ListPasteMenu';
+import { useListPaste } from '@/features/more/useListPaste';
 import { useTrainingWeight } from '@/hooks/data';
 import { usePinIndex, usePinSnapshot } from '@/hooks/usePins';
 import { useRowSwipe, type RowSwipe } from '@/hooks/useRowSwipe';
@@ -197,6 +197,9 @@ function Collection({
   );
 }
 
+const pasteItem = (from: ReturnType<typeof useListPaste>): HeadMenuItem | null =>
+  from && { kind: 'paste', label: from.label, onSelect: from.paste };
+
 const deletedText = (gone: readonly Kept[], many: string) =>
   gone.length === 1 ? `„${gone[0]!.name}“ gelöscht` : `${fmt0(gone.length)} ${many} gelöscht`;
 
@@ -239,8 +242,8 @@ export function KeptTiles({
     async () => (await db.exerciseTypes.filter((t) => !t.deleted).toArray()).sort(compareByName),
     [db],
   );
-  const trainingPaste = useListPaste({ list: 'trainings', open: openPhone });
-  const sportPasteItem = useListPaste({ list: 'sports', onPasteSport: newSport });
+  const trainingPaste = useListPaste('trainings', openPhone);
+  const sportPasteItem = useListPaste('sports', openPhone, newSport);
 
   const loggedSaved = usesBy(trainings, (t) => t.templateId);
   const loggedSports = usesBy(log, (e) => e.typeKey);
@@ -299,7 +302,7 @@ export function KeptTiles({
         empty="Noch keine Trainings"
         rows={trainingRows}
         first={first('training')}
-        paste={trainingPaste}
+        paste={pasteItem(trainingPaste)}
         onOpen={(templateId) => openPhone({ to: '/trainings/$templateId', params: { templateId } })}
         onLog={(templateId) =>
           openPhone({ to: '/trainings/$templateId', params: { templateId }, search: { date: desk.today } })
@@ -315,7 +318,7 @@ export function KeptTiles({
         empty="Noch keine eigenen Sportarten"
         rows={sportRows}
         first={first('sport')}
-        paste={sportPasteItem}
+        paste={pasteItem(sportPasteItem)}
         onOpen={(id) => setEditing(sports!.find((s) => s.id === id)!)}
         onLog={(typeKey) =>
           openPhone({ to: '/sport/$typeKey', params: { typeKey }, search: { date: desk.today } })

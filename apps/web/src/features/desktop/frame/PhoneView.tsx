@@ -48,7 +48,8 @@ export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: bool
     const focusField = (now: string) => {
       const el = box.current;
       clearInterval(waiting);
-      const selector = fieldOf(now);
+      // A food that is only looked at beside its list leaves the focus there.
+      const selector = phone.href().includes('look=') ? null : fieldOf(now);
       if (!el || !selector) return;
       // The page reads its data first and builds itself anew then: the field keeps the focus until it stands.
       let last: Element | null = null;

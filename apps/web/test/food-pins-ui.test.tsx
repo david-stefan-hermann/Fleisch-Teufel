@@ -205,7 +205,7 @@ describe('ingredient cards (meal editor, diary group editor)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '„Brötchen“ kopieren' }));
     await waitFor(() => expect(toasts.plain).toEqual(['„Brötchen“ kopiert']));
     expect((await clipboard())?.items[0]).toMatchObject({ foodId: 'bls:B101000', quantity: 2, grams: 120 });
-    fireEvent.click(screen.getByRole('button', { name: '„Brötchen“ anpinnen' }));
+    fireEvent.click(await screen.findByRole('button', { name: '„Brötchen“ anpinnen' }));
     await waitFor(() => getPinMark());
     expect(await sessionDb.pins.get(pinId('food', 'bls:B101000'))).toMatchObject({ deleted: false });
   });

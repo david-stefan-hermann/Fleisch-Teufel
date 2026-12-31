@@ -20,7 +20,7 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 ## Routes and start page
 
-- `/overview`, `/analysis`, `/nutrients`, `/weight`, `/photos`, `/glucose` exist on the desktop only. Without it they redirect to `/`,
+- `/overview`, `/plan`, `/analysis`, `/nutrients`, `/weight`, `/photos`, `/glucose` exist on the desktop only. Without it they redirect to `/`, `/`,
   `/reports`, `/reports`, `/progress`, `/progress/photos`, `/settings/glucose` (`PHONE_TWIN`, `app/desktopPlace.ts`); widening the window again leads back.
   While a dialog is open on the page, or a blocker is registered on it, either redirect waits until that is over
   (`isPageBusy`).
@@ -34,7 +34,7 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 
 `features/desktop/frame/Shell.tsx`, around all signed-in pages of a computer.
 
-- Navigation on the left (`frame/navigation.ts`): Übersicht, Tagebuch; Analyse, Nährstoffe, Gewicht, Training, Blutzucker
+- Navigation on the left (`frame/navigation.ts`): Übersicht, Tagebuch, Wochenplan; Analyse, Nährstoffe, Gewicht, Training, Blutzucker
   (only with `features.bolus`: `pagesFor`), Fotos, Bedarf und Ziele (group "Auswertung"); Meals, Lebensmittel, Einkaufslisten; Einstellungen at the foot, with the light
   and dark switch and the fold button. It is narrow (icons only) below 1400 px or when folded. The sync state stands
   under the first group title; a click syncs.
@@ -44,7 +44,7 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
   with its 44 px controls.
 - Every page that is an entry of the navigation has search and "Eintragen" at the right of its head, a phone page
   too. The entry of a page stays marked on the pages that belong to it (`also`: `/progress` marks "Gewicht").
-- Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period, in the diary the day,
+- Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period, in the diary the day, in the week plan the week (`usePager`),
   `?` lists them. Ctrl Z takes the last action back whose toast still shows "Rückgängig" (`notify.undoLast`, the toast's own
   button), pressed again the one before; in a field it belongs to the browser. While a dialog is open the letters rest. Ctrl K works over a phone window and over a dialog to read,
   not over a dialog with a field: nobody would ask before what was typed is gone.
@@ -89,7 +89,8 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
 ## Pages
 
 - **Overview** (`features/desktop/overview`): "Wie läuft es?" (calendar of all days, the period outlined), weight and
-  goal, training, steps, the mean day of the period, its course, what deviates in the food. "Karten" hides cards. Until
+  goal, training, steps, the mean day of the period, its course, what deviates in the food, and "Nächste Tage": the week
+  plan of the seven days after today, whatever the period, a day opens its week. "Karten" hides cards. Until
   the first food or movement it shows its start tile, and the weight tile if there is a weight.
 - **Analysis** (`features/desktop/analysis`): measures chosen at the top (also as saved views), everything below shows
   those: course, weekdays, hours, training and rest days, what changed, days over target.
@@ -200,6 +201,102 @@ window and scroll in themselves.
 - "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
   the phone's page). What a meal usually gets stands below its rows, one line high.
 
+- **The week plan** (`diary/planned.ts`, `diary/PlannedRow.tsx`, `useDiaryPlan`): what is planned for the day and not logged
+  is a suggestion in the meal it would go into (`mealOfPlanned`), else under a head marked "geplant" at its usual time
+  (`usualEatenAt`). It is no entry: in no sum, verdict, bolus, copy or shared day, not marked or dragged. "Eintragen" logs
+  one, "Geplantes eintragen" in the ⋯ of the day all, the bin takes it out of the plan, each with "Rückgängig". Past days
+  can still be logged and cleared (nothing is planned there); a coming day shows its plan without "Eintragen"; a note and
+  a meal this device does not have are only shown. Delete on a suggestion's buttons is its own, and the focus moves to the
+  next suggestion; when every entry made of a dish is deleted, it is suggested again.
+
+## Meals
+
+`/meals` (`features/desktop/meals`): the saved meals as a table (`ListTile`), the app's meal editor with the chosen one
+beside it.
+
+- **Table**: values "Werte für" 100 g, Portion or 100 kcal (`desk.meals.basis`), "Gegessen" and "Zuletzt" over all of
+  the diary (a logging is its group). Pinned meals first, then by the sorted column, at first "Gegessen". Search finds
+  names and ingredients; the filters are the diary meals a meal was logged into and the limits.
+- **Actions** (⋯ of the card, on the marked rows, else on the shown one): copy (several as a copied diary meal), save
+  as one meal (from two, at most 100 ingredients), pin, delete; choose all; paste as a new meal. A row pulled aside is
+  the phone's swipe. "Planen für" puts them into the week plan of one of the next seven days, each in the meal it is mostly logged into (`planMeals`).
+- **Editor** (`shared/useSideEditor`): fixed at the right from 1280 px on, never empty while there is a meal (the one it
+  showed, else the top row); below that a window. One page in both places, so a new width keeps what was typed; with
+  unsaved changes the desktop page also waits below 1024 px (`data-holds-page`, `useDeskPage`). Another row, a new
+  meal, deleting the shown one, a page of the navigation and the browser's back ask first; while a page below the editor
+  shows (the ingredient search) it goes back to the editor and asks there. A window of Ctrl K over it writes the same
+  draft, and the editor reads it again when that closes.
+- **Keys** (`shared/useListKeys`): Ctrl A, Ctrl C, Ctrl V, Delete on the marked rows or the row with the focus, never on
+  the shown meal alone; a key held down deletes once.
+
+## Foods
+
+`/custom-foods` (`features/desktop/foods`): every food as a table (`ListTile`) and the chosen one beside it. Nothing is
+logged here.
+
+- **Rows**: the own foods, the whole database, the products stored on the device and those only the diary knows, by name;
+  a search text takes its matches and their order from the food search (`searchLocal`, `mergeOnline` with Open Food
+  Facts). The group choice holds "Eigene", "Alle Gruppen" and the database's groups; values "Werte für" 100 g, Portion or
+  100 kcal (`desk.foods.basis`); the filters are the limits, on the values shown.
+- **Beside the table** (`shared/useSideEditor`): an own food in the app's editor, any other on its food page only to look
+  at (`/food/$foodId?look=true`: values and an amount, without diary meal and "Eintragen"; "Werte korrigieren" only
+  saves the new own food, which then shows).
+- **A meal from marked foods** (`foods/pick.ts`, `usePickPanel`): from two to 100 marked the app's meal editor stands
+  there over a draft of a new meal, each ingredient in the amount the food is logged with. Marking adds and removes
+  ingredients, removing one in the editor takes its mark away; set amounts stay. It becomes a meal only with
+  "Speichern". The draft and the marks stay over other pages and a reload; taking all marks away after something was set
+  offers "Rückgängig". Below 1280 px the editor is a window ("Meal bearbeiten" in the ⋯).
+- **Actions** (⋯, on the marked rows, else the shown one): copy (several as a copied diary meal), save as meal, compare
+  two to four (`CompareTable`), pin, delete (own foods only, with undo); "Alle auswählen" up to 100 rows; paste as a new
+  food. A row pulled aside copies, pins and, for an own food, deletes. Keys as on the meals.
+
+## The week plan
+
+`features/desktop/plan`, at `/plan`. On the left the app's food search, on the right seven days by the meals: the four standard
+ones, the own ones of the settings, then names only this week has. Data and writing: [`plan.md`](plan.md).
+
+- **The week** is `?week=` (any day of it; none: this week), not `date`: "Eintragen" would log into a coming week. Choosing a week is
+  an entry of the browser history, paging stays one. It goes about a year ahead. `useDay()` goes along.
+- **The search** is `AddFoodPage` on a router of its own (`plan/FoodSearch.tsx`) with `FoodPickContext`: a click chooses a row, then a click
+  in a cell plans it (Esc ends that); dragging plans it at once. Its rows have no link, no swipe and no "+". What else it leads to
+  (own food, new meal) opens as a window. Arrows go between field and list, Enter in the field takes the first result once the
+  list belongs to the text (`data-query`).
+- **"Planen"** (`PlanAskDialog`), a click on the plus of a cell: the same search, above it the note with the typed text and what was copied.
+- **Cards**: planned (white), a note (dashed), eaten (green, from the diary, the single foods of a meal as one card), planned for a past day
+  and not eaten ("geplant: …"). A click opens the menu of the card, holding marks it.
+- **Past days** are looked at and copied: no plus, no target, no "Ändern" or "Entfernen". What is eaten or past is dragged as a copy;
+  something planned moves, with Alt or Ctrl it is copied. Several marked go together (`movePlanned`, `copyChosenTo`).
+- **The sums** at the foot count what is eaten and what is still planned, and show while dragging what they would be (`plan/preview.ts`; only
+  the feet listen).
+- **Keys**: arrows walk from card to card, Alt with an arrow moves the card or all marked ones, + and - change portions by half, Space
+  marks, Delete deletes, Ctrl A marks what is still planned (without any, everything), Ctrl C and Ctrl V copy and paste into the cell or
+  day with the focus, else under the pointer. A key held down does each once. The focus follows the card, also into the next week.
+- **Copying** goes into the app's clipboard with days and meals (`Clipboard.plan`): the diary pastes the food of it.
+- **"Geplantes eintragen"** in the menu of today logs everything still planned (`logPlanDay`); "Eintragen" one card. In the plan only
+  today: a coming day is not eaten yet; a past one is logged in the diary.
+- "Auf die Einkaufsliste" opens `shopping/PlanShoppingDialog.tsx` for the week that shows.
+
+## Shopping lists
+
+`features/desktop/shopping`, at `/shopping` and `/shopping/$listId`. Data, writing and what a list does:
+[`shopping.md`](shopping.md); only `db/shopping.ts` writes.
+
+- **On the left** the lists (order by dragging, several are chosen with Ctrl or Shift), **on the right** the chosen one:
+  its head with the actions, the field, the entries without a group and the groups side by side (`SteadyColumns`), below
+  them "Erledigt" with what "Abgehakte ausblenden" put away.
+- **The field** shares the draft of the phone's (`useEntryField`, per list), so a new width or another list loses nothing.
+  Enter adds, Shift Enter starts a new line. A group chosen beside it takes the new entries. Photos are chosen as files;
+  no text names a camera. "Suchen" and "Zugänge" open the phone's pages as a window.
+- **Rows**: the circle ticks off, a double click turns the row into its field (an unchanged field writes nothing),
+  dragging moves entries within and between groups, a photo can be dragged onto another entry. Groups are ordered by
+  their heads. "aus dem Wochenplan: …" names the dishes an entry came from.
+- **No toasts.** "Rückgängig" and "Wiederholen" are the history of the list (menu, Ctrl Z, Ctrl Y); after copying the
+  head says "Kopiert". Ctrl A chooses all, Ctrl C copies, Delete deletes the marked entries.
+- **Drucken** prints the open entries with boxes to tick (`PrintSheet`).
+- **"Auf die Einkaufsliste"** (`PlanShoppingDialog`): the days with something planned, the list (also a new one, written
+  only with the ingredients), the ingredients by department. What the list already has is marked and not chosen. It opens
+  from the week plan, so it reports with a toast that takes it back.
+
 ## Settings
 
 `features/desktop/settings`, address `/more`. The areas with their search on the left (`SearchNav`), the cards of the
@@ -219,8 +316,3 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
 - **An access to the shopping lists** is replaced in one step on the server (`replaces`); the new token stands in its card
   until the page is left.
 - "Aussehen am Handy" opens the phone's page in a window: diary rows, week strip, app icon.
-
-## Not built yet
-
-Later stages bring desktop pages for week plan, meals, foods and shopping lists; until then their phone pages show. The week
-plan also needs an entry in the navigation.

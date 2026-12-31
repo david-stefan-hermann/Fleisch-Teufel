@@ -39,6 +39,7 @@ describe('the start page of a computer', () => {
 describe('a page only the desktop variant has', () => {
   it.each([
     ['/overview', '/'],
+    ['/plan', '/'],
     ['/analysis', '/reports'],
     ['/weight', '/progress'],
     ['/glucose', '/settings/glucose'],

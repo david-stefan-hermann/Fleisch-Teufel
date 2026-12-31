@@ -6,15 +6,16 @@ import { deskAccount, navLink, sideNav } from './deskAccount';
 const PAGES = [
   ['Übersicht', '/overview', 'Übersicht'],
   ['Tagebuch', '/', 'Tagebuch'],
+  ['Wochenplan', '/plan', 'Wochenplan'],
   ['Analyse', '/analysis', 'Analyse'],
   ['Nährstoffe', '/nutrients', 'Nährstoffe'],
   ['Gewicht', '/weight', 'Gewicht'],
   ['Training', '/trainings', 'Training'],
   ['Fotos', '/photos', 'Fotos'],
   ['Bedarf und Ziele', '/goals', 'Bedarf und Ziele'],
-  ['Meals', '/meals', null],
-  ['Lebensmittel', '/custom-foods', null],
-  ['Einkaufslisten', '/shopping', null],
+  ['Meals', '/meals', 'Meals'],
+  ['Lebensmittel', '/custom-foods', 'Lebensmittel'],
+  ['Einkaufslisten', '/shopping', 'Einkaufslisten'],
   ['Einstellungen', '/more', 'Einstellungen'],
 ] as const;
 
@@ -38,7 +39,7 @@ test('every entry of the navigation opens its page beside the navigation', async
     await navLink(page, name).click();
     await expect(page, name).toHaveURL(at(path));
     await expect(navLink(page, name)).toHaveAttribute('aria-current', 'page');
-    if (title) await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+    if (title) await expect(page.getByRole('heading', { level: 1, name: title }).first()).toBeVisible();
     const head = page.getByRole('heading', { level: 1 }).or(page.locator('[data-slot=week-strip]')).first();
     await expect(page.locator('[data-frame]'), name).toHaveAttribute('data-frame', title ? 'desk' : 'phone');
     const nav = (await sideNav(page).boundingBox())!;
@@ -77,7 +78,10 @@ test('an open weight dialog keeps its value in a narrow window, the redirect fol
   await deskAccount(page);
   await page.goto('/weight');
   await page.locator('[data-topbar]').getByRole('button', { name: 'Eintragen' }).click();
-  await page.getByRole('button', { name: 'Gewicht eintragen' }).click();
+  await page
+    .getByRole('dialog', { name: 'Eintragen' })
+    .getByRole('button', { name: 'Gewicht eintragen' })
+    .click();
   const dialog = page.getByRole('dialog', { name: 'Gewicht eintragen' });
   await dialog.getByLabel('Genauer Wert').fill('81,5');
   await page.setViewportSize({ width: 900, height: 900 });
@@ -111,6 +115,7 @@ test('keys: G and a letter, ? and Ctrl K', async ({ page }) => {
   for (const [key, path, name] of [
     ['a', '/analysis', 'Analyse'],
     ['g', '/weight', 'Gewicht'],
+    ['w', '/plan', 'Wochenplan'],
     ['t', '/', 'Tagebuch'],
     ['u', '/overview', 'Übersicht'],
   ] as const) {

@@ -118,6 +118,8 @@ const KNOWN: Record<string, (v: unknown) => boolean> = {
   'app.assistantSize': oneOf('small', 'medium', 'large'),
   'desk.nav.closed': isBool,
   'desk.overview.hidden': isList(MAX_LOOK_ENTRIES, isText(40)),
+  'desk.meals.basis': oneOf('100', 'portion', 'kcal'),
+  'desk.foods.basis': oneOf('100', 'portion', 'kcal'),
   'desk.overview.map': oneOf('all', 'budget', 'protein', 'training', 'steps'),
   'desk.analysis.picked': isList(200, isText(60)),
   'desk.analysis.sets': isList(

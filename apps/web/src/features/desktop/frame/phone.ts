@@ -112,6 +112,7 @@ export function createPhone(
   (self as { __TSR_ROUTER__?: unknown }).__TSR_ROUTER__ = app;
   /** Its form holds something not taken over yet (`useTellDirty`). */
   let dirty = false;
+  const dirtyListeners = new Set<() => void>();
   const renewals = new Set<() => void>();
   return {
     router,
@@ -121,6 +122,11 @@ export function createPhone(
     dirty: () => dirty,
     tellDirty: (now: boolean) => {
       dirty = now;
+      dirtyListeners.forEach((f) => f());
+    },
+    onDirty: (f: () => void) => {
+      dirtyListeners.add(f);
+      return () => void dirtyListeners.delete(f);
     },
     /** The question of closing without closing: false when the person keeps editing. */
     ask: () => handOver(() => ask(0, 'GO')),

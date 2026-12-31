@@ -13,20 +13,24 @@ import { useDb } from '@/app/session';
 import { usePick } from '@/components/desktop/pick';
 import { AddRow, PickTable, SumRow, WideRow } from '@/components/desktop/PickTable';
 import { IconPaste } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { Clipboard } from '@/db/clipboard';
 import type { DiaryDayMeal, MealChoice } from '@/db/diaryMeals';
+import type { PlannedEntry } from '@/db/plan';
 import { entryPin, groupPin } from '@/db/pins';
 import { NEXT_MEAL_KEY, type MealSuggestions as MealSuggestionsData } from '@/db/suggestions';
 import { MealSuggestions } from '@/features/diary/MealSuggestions';
 import { PendingAnalysisRow } from '@/features/diary/PendingAnalysisRow';
-import { useMealInfo } from '@/hooks/data';
+import { useMealInfo, useToday } from '@/hooks/data';
 import { usePinAction, usePinIndex } from '@/hooks/usePins';
 import { useSubmitting } from '@/hooks/useSubmitting';
 import { readExpanded, setGroupExpanded } from '@/lib/expandedGroups';
-import { fmt0 } from '@/lib/format';
+import { fmt0, fmtTime } from '@/lib/format';
 import { clearLogStart } from '@/lib/logFlow';
 import type { PhoneTarget } from '../frame/shellContext';
+import type { DiaryPlan } from '@/hooks/plan';
+import { logOne, removePlanned, type PlanBasis } from '../plan/actions';
 import {
   attempt,
   changeAmount,
@@ -42,7 +46,9 @@ import { dragRow, type RowDrop } from './dragRow';
 import { EntryRow, type RowHandlers } from './EntryRow';
 import { entryTarget } from './entryTarget';
 import { linesOf, type Line } from './lines';
-import { MealHead } from './MealHead';
+import { HeadRow, MealHead } from './MealHead';
+import { diaryBlocks } from './planned';
+import { PlannedRow } from './PlannedRow';
 import type { ChangeRows, RemoveRows } from './rowWrites';
 
 const HEADS = [
@@ -57,7 +63,7 @@ const suggests = (data: MealSuggestionsData | undefined, empty: boolean) =>
 
 /**
  * A day as one table: a head per meal with time, name and sums, below it its entries with an amount to change in place,
- * waiting analyses and what the meal usually gets; at the foot sum, budget and rest. A click opens an entry, holding
+ * waiting analyses, what is planned for it (`planned.ts`) and what the meal usually gets; at the foot sum, budget and rest. A click opens an entry, holding
  * marks (`usePick`), sideways copies, pins or deletes (`SwipeRow`), up and down moves (`dragRow`). Keyboard: the arrows
  * walk, with Shift they mark, Space marks, Enter opens, right and left unfold and fold a group, Delete deletes, Ctrl A marks all.
  */
@@ -68,6 +74,8 @@ export const DiaryTable = memo(function DiaryTable({
   next,
   clipboard,
   suggestions,
+  plan,
+  standard,
   selected,
   onSelect,
   shown,
@@ -85,6 +93,10 @@ export const DiaryTable = memo(function DiaryTable({
   /** Copied food (`foodClipboard`). */
   clipboard: Clipboard | null;
   suggestions: ReadonlyMap<string, MealSuggestionsData> | undefined;
+  /** What the plan still suggests for the day. */
+  plan: DiaryPlan | undefined;
+  /** `settings.mealNames`. */
+  standard: readonly string[];
   /** The marked entries. */
   selected: ReadonlySet<string>;
   onSelect: (ids: Set<string>) => void;
@@ -106,8 +118,12 @@ export const DiaryTable = memo(function DiaryTable({
   const day = useMemo(() => meals.flatMap((m) => m.entries), [meals]);
   const mealInfo = useMealInfo(day.map((e) => (e.groupId ? e.mealId : null)));
   const blocks = useMemo(
-    () => meals.map((meal) => ({ meal, lines: linesOf(meal.entries, open, mealInfo) })),
-    [meals, open, mealInfo],
+    () =>
+      diaryBlocks(date, meals, plan, standard).map((b) => ({
+        ...b,
+        lines: b.meal ? linesOf(b.meal.entries, open, mealInfo) : [],
+      })),
+    [date, meals, plan, standard, open, mealInfo],
   );
   const lines = useMemo(() => blocks.flatMap((b) => b.lines), [blocks]);
   const pinAction = usePinAction(usePinIndex());
@@ -268,9 +284,37 @@ export const DiaryTable = memo(function DiaryTable({
   const nextSuggestions = suggestions?.get(NEXT_MEAL_KEY);
   const firstKey = lines[0]?.key;
 
+  const today = useToday();
+  const basis: PlanBasis = { db, today, standard };
+  const plannedRows = (list: readonly PlannedEntry[], badge: boolean) =>
+    list.map((p) => (
+      <PlannedRow
+        key={p.entry.id}
+        planned={p}
+        badge={badge}
+        // A coming day is not eaten yet.
+        onLog={date <= today ? () => attempt(() => logOne(basis, p)) : undefined}
+        onRemove={() => attempt(() => removePlanned(basis, p))}
+      />
+    ));
+
   return (
     <PickTable ref={table} label="Einträge des Tages" place={`tag ${date}`} columns={HEADS}>
-      {blocks.map(({ meal, lines: own }) => {
+      {blocks.map((block) => {
+        const { meal, lines: own, planned } = block;
+        if (!meal)
+          return (
+            <tbody key={`plan ${block.name}`} data-planned-meal={block.name}>
+              <HeadRow values={null}>
+                <span className="tabular shrink-0 text-xs font-normal text-muted-foreground">
+                  {fmtTime(block.eatenAt)}
+                </span>
+                <span className="truncate text-muted-foreground">{block.name}</span>
+                <Badge variant="outline">geplant</Badge>
+              </HeadRow>
+              {plannedRows(planned, false)}
+            </tbody>
+          );
         const empty = meal.entries.length === 0 && meal.pending.length === 0;
         const target = { date, meal: meal.slot, dm: meal.id };
         const usual = suggestions?.get(meal.id);
@@ -307,6 +351,7 @@ export const DiaryTable = memo(function DiaryTable({
                 <PendingAnalysisRow item={item} onOpen={logInto} />
               </WideRow>
             ))}
+            {plannedRows(planned, true)}
             {suggests(usual, empty) && (
               <WideRow columns={COLUMN_COUNT}>
                 <MealSuggestions target={target} mealName={meal.name} data={usual} empty={empty} />
@@ -315,7 +360,7 @@ export const DiaryTable = memo(function DiaryTable({
           </tbody>
         );
       })}
-      {meals.length === 0 && (
+      {blocks.length === 0 && (
         <tbody>
           <tr>
             <td colSpan={COLUMN_COUNT} className="py-8 text-center text-muted-foreground">
@@ -336,7 +381,7 @@ export const DiaryTable = memo(function DiaryTable({
         onAdd={() => logInto(nextTarget)}
       >
         {/* An empty day offers it in its middle already. */}
-        {clipboard && meals.length > 0 && (
+        {clipboard && blocks.length > 0 && (
           <PasteNew clip={clipboard} date={date} next={next} variant="ghost" />
         )}
       </AddRow>

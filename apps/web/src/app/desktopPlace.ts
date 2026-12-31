@@ -8,6 +8,7 @@ import { SETTINGS_TILES } from './settingsPlace';
  */
 export const PHONE_TWIN = {
   '/overview': '/',
+  '/plan': '/',
   '/analysis': '/reports',
   '/nutrients': '/reports',
   '/weight': '/progress',
@@ -153,6 +154,10 @@ export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
   '/',
   '/goals',
   '/trainings',
+  '/meals',
+  '/custom-foods',
+  '/shopping',
+  '/shopping/$listId',
   '/progress/photos',
   '/more',
   // On a computer their card on `/more` (`inSettings` in `router.tsx`).
@@ -161,7 +166,9 @@ export const SWAPPED_PATHS: ReadonlySet<string> = new Set([
 /** The addresses of `SWAPPED_PATHS` show the page of the desktop variant. */
 export const DeskPageContext = createContext(false);
 
-const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping();
+/** A desktop page marks what a phone page would lose (an editor beside a list with unsaved changes). */
+const HELD = '[data-holds-page]';
+const isSwapBusy = (blockers: number) => isPageBusy(blockers) || isTyping() || !!document.querySelector(HELD);
 
 /**
  * Which page an address of `SWAPPED_PATHS` shows: that of the width of the window, live. While something is open on the one that shows, or typed in

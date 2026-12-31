@@ -31,7 +31,7 @@ export function CheckItemRow({
   leading?: ReactNode;
 } & Pick<
   ComponentProps<typeof ItemRow>,
-  'editing' | 'details' | 'select' | 'resting' | 'onDelete' | 'sortKey'
+  'editing' | 'details' | 'select' | 'resting' | 'onDelete' | 'onCopy' | 'sortKey' | 'tabIndex'
 > & {
     [key: `data-${string}`]: string | undefined;
   }) {

@@ -5,10 +5,12 @@ import { CalendarHeatmap, HeatScale } from '@/components/desktop/CalendarHeatmap
 import { CalendarRoll, ROLL_ROW, useRollFocus } from '@/components/desktop/CalendarRoll';
 import { CardColumns, LoneCard } from '@/components/desktop/CardColumns';
 import { ChartTooltip } from '@/components/desktop/ChartTooltip';
+import { CompareTable } from '@/components/desktop/CompareTable';
 import { ColumnChart } from '@/components/desktop/ColumnChart';
 import { DashBody, DashCard, DashGrid } from '@/components/desktop/DashGrid';
 import { DataTable, type TableColumn } from '@/components/desktop/DataTable';
 import { DateMenu } from '@/components/desktop/DateMenu';
+import { DayStrip } from '@/components/desktop/DayStrip';
 import { DayNav, WeekNav } from '@/components/desktop/DayNav';
 import { DesktopPage, DesktopPageTools } from '@/components/desktop/DesktopPage';
 import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
@@ -25,6 +27,9 @@ import { GrainSwitch } from '@/components/desktop/GrainSwitch';
 import { HeadDate } from '@/components/desktop/HeadDate';
 import { InlineName } from '@/components/desktop/InlineName';
 import { Kbd, MOD } from '@/components/desktop/Kbd';
+import { numberColumn } from '@/components/desktop/listColumns';
+import { ListTile } from '@/components/desktop/ListTile';
+import { SidePlace } from '@/components/desktop/SidePlace';
 import { NewName } from '@/components/desktop/NewName';
 import { PageToolsContext } from '@/components/desktop/pageTools';
 import { Movable } from '@/components/desktop/Movable';
@@ -37,7 +42,11 @@ import { PeriodControls } from '@/components/desktop/PeriodControls';
 import { PeriodProvider } from '@/components/desktop/period';
 import { PhotoStage } from '@/components/desktop/PhotoStage';
 import { usePick } from '@/components/desktop/pick';
+import { PickArea } from '@/components/desktop/PickArea';
+import { PickScreen } from '@/components/desktop/PickScreen';
+import { PlanBar } from '@/components/desktop/PlanBar';
 import { PickList } from '@/components/desktop/PickList';
+import { SteadyColumns } from '@/components/desktop/SteadyColumns';
 import {
   AddRow,
   FoldButton,
@@ -57,6 +66,17 @@ import { Sparkline } from '@/components/desktop/Sparkline';
 import { StatTile } from '@/components/desktop/StatTile';
 import { SwatchCheck } from '@/components/desktop/SwatchCheck';
 import { TimeChart } from '@/components/desktop/TimeChart';
+import {
+  WeekGrid,
+  WeekGridAdd,
+  WeekGridAmount,
+  WeekGridBand,
+  WeekGridCard,
+  WeekGridCell,
+  WeekGridFoot,
+  WeekGridHead,
+  WeekGridRow,
+} from '@/components/desktop/WeekGrid';
 import { IconCopy, IconDiary, IconSynced, IconWeight } from '@/components/icons';
 import { MonthGrid, MonthWeekdays } from '@/components/MonthGrid';
 import { Page, Section, SectionBody } from '@/components/Page';
@@ -65,7 +85,7 @@ import { SwipeRow } from '@/components/SwipeRow';
 import { Button } from '@/components/ui/button';
 import { today } from '@/lib/day';
 import { firstOfMonth, monthOf, monthRows, monthsOfYear, type Month } from '@/lib/calendar';
-import { fmt0, fmtDayDot, fmtMonth } from '@/lib/format';
+import { fmt0, fmtDayDot, fmtGrams, fmtMonth, fmtWeekdayShort } from '@/lib/format';
 import { notify, notifyCopied } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 
@@ -126,6 +146,166 @@ function Block({ name, use, children }: { name: string; use: string; children: R
       </div>
       {children}
     </div>
+  );
+}
+
+function ColumnsExample() {
+  const [picked, setPicked] = useState<string | null>(null);
+  return (
+    <SteadyColumns
+      minWidth={180}
+      items={['Obst', 'Kühlregal', 'Vorrat'].map((title, i) => ({
+        key: title,
+        size: i + 1,
+        node: (
+          <PickArea key={title} match="[data-section-head]" onPick={() => setPicked(title)}>
+            <Section title={title} className="mb-0">
+              <SectionBody>{picked === title ? 'Gewählt' : 'Kopf anklicken'}</SectionBody>
+            </Section>
+          </PickArea>
+        ),
+      }))}
+    />
+  );
+}
+
+function WeekGridExample() {
+  const days = dateRange('2026-12-14', '2026-12-20');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [weighing, setWeighing] = useState(false);
+  const [grams, setGrams] = useState(250);
+  const card = (id: string) => ({
+    id,
+    chosen: chosen === id,
+    marked: false,
+    onPress: () => {},
+    onClick: () => {
+      setChosen(id);
+      return false;
+    },
+    onKeyDown: () => {},
+  });
+  return (
+    <WeekGrid label="Beispielwoche">
+      <WeekGridBand head>
+        {days.map((d, i) => (
+          <WeekGridHead
+            key={d}
+            day={d}
+            title={fmtWeekdayShort(d)}
+            subtitle={fmtDayDot(d)}
+            today={i === 1}
+            menu={null}
+          />
+        ))}
+      </WeekGridBand>
+      <WeekGridRow name="Mittagessen">
+        {days.map((d, i) => (
+          <WeekGridCell
+            key={d}
+            label={`Mittagessen, ${fmtDayDot(d)}`}
+            cell={`demo:${d}`}
+            day={d}
+            today={i === 1}
+            low
+          >
+            {i === 0 && (
+              <>
+                <WeekGridCard
+                  {...card('eaten')}
+                  kind="eaten"
+                  name="Linsen-Eintopf"
+                  label="Linsen-Eintopf, gegessen"
+                  figures={['620 kcal']}
+                  head={{ overline: 'Mo. 14.12. Mittagessen' }}
+                  actions={[
+                    { label: 'Kopieren', icon: IconCopy, onSelect: () => notifyCopied('Linsen-Eintopf') },
+                  ]}
+                />
+                <WeekGridCard
+                  {...card('missed')}
+                  kind="missed"
+                  name="Chili"
+                  label="Chili, geplant"
+                  head={{ overline: 'Mo. 14.12. Mittagessen' }}
+                  actions={[{ label: 'Kopieren', icon: IconCopy, onSelect: () => notifyCopied('Chili') }]}
+                />
+              </>
+            )}
+            {i === 1 && (
+              <WeekGridCard
+                {...card('planned')}
+                kind="planned"
+                name="Skyr"
+                label="Skyr, geplant"
+                figures={['160 kcal', '28 g P']}
+                amount={weighing ? null : `${grams} g`}
+                head={{ overline: 'Di. 15.12. Mittagessen', subtitle: `${grams} g` }}
+                actions={[
+                  {
+                    label: 'Menge ändern',
+                    icon: IconWeight,
+                    toField: true,
+                    onSelect: () => setWeighing(true),
+                  },
+                ]}
+                field={
+                  weighing && (
+                    <WeekGridAmount
+                      label="Menge, Skyr"
+                      value={grams}
+                      unit="g"
+                      onSave={setGrams}
+                      onClose={() => setWeighing(false)}
+                    />
+                  )
+                }
+              />
+            )}
+            {i === 2 && (
+              <WeekGridCard
+                {...card('note')}
+                kind="note"
+                name="Essen bei Freunden"
+                label="Essen bei Freunden, Notiz"
+                head={{ overline: 'Mi. 16.12. Mittagessen' }}
+                actions={[{ label: 'Kopieren', icon: IconCopy, onSelect: () => notifyCopied('Notiz') }]}
+              />
+            )}
+            {i > 0 && (
+              <WeekGridAdd
+                where={`Mittagessen, ${fmtDayDot(d)}`}
+                quiet={i < 3}
+                placing={i === 6}
+                onAdd={() => notify.success('Planen')}
+              />
+            )}
+          </WeekGridCell>
+        ))}
+      </WeekGridRow>
+      <WeekGridBand name="Kalorien">
+        {days.map((d, i) => (
+          <WeekGridFoot
+            key={d}
+            day={d}
+            today={i === 1}
+            format={fmt0}
+            note={i > 1 ? 'im Ziel' : null}
+            figures={[
+              {
+                label: 'Kalorien',
+                unit: 'kcal',
+                color: 'kcal',
+                eaten: i === 0 ? 1900 : 0,
+                planned: i === 0 ? 0 : wave(i, 1900, 300),
+                preview: i === 4 ? 250 : 0,
+                goal: 2100,
+              },
+            ]}
+          />
+        ))}
+      </WeekGridBand>
+    </WeekGrid>
   );
 }
 
@@ -291,6 +471,40 @@ const SAMPLE_GRID = 'grid grid-cols-[minmax(0,1fr)_5rem_3.25rem_3.25rem_2.75rem]
 const per = (row: SampleRow, value: number) => (row.grams * value) / 100;
 
 /** A table as the diary's, on sample rows that live in this component only: nothing is written. */
+const LIST_COLUMNS = [numberColumn<SampleRow>('grams', 'Menge', 'g', 6, (f) => f.grams)];
+const listKey = (f: SampleRow) => f.id;
+const listName = (f: SampleRow) => f.name;
+const notPinned = () => false;
+const unused = () => ({ count: 0, last: null });
+const noNutrient = () => null;
+
+function ListExample() {
+  const [query, setQuery] = useState('');
+  const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<string | null>(null);
+  return (
+    <ListTile
+      label="Lebensmittel"
+      total={SAMPLE_ROWS.length}
+      rows={SAMPLE_ROWS.filter((f) => f.name.toLowerCase().includes(query.toLowerCase()))}
+      rowKey={listKey}
+      rowName={listName}
+      pinned={notPinned}
+      columns={LIST_COLUMNS}
+      usage={unused}
+      today={today()}
+      nutrient={noNutrient}
+      search={{ label: 'Beispiele suchen', placeholder: 'Name', value: query, onChange: setQuery }}
+      add={{ label: 'Neues Beispiel', onAdd: () => notify.success('Neu') }}
+      selection={{ keys: marked, onChange: setMarked }}
+      actions={[{ kind: 'copy', label: 'Kopieren', onSelect: () => notify.success('Kopiert') }]}
+      onOpen={(f) => setChosen(f.id)}
+      selected={chosen}
+      empty="Noch keine Beispiele"
+    />
+  );
+}
+
 function TableExample() {
   const [rows, setRows] = useState(SAMPLE_ROWS);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
@@ -559,6 +773,30 @@ export function DesktopGallery() {
                   </SideNav>
                 </div>
               </Block>
+              <Block name="PickScreen" use="Die Suche der App zum Wählen, in einer Kachel oder einem Fenster">
+                <PickScreen onKeyDown={() => {}} className="h-16">
+                  <p className="p-4 text-sm">Suche der App</p>
+                </PickScreen>
+              </Block>
+              <Block name="PlanBar" use="Gegessen, geplant und beim Ziehen dazu, gegen das Ziel">
+                <PlanBar
+                  label="Protein"
+                  text="120 g von 170 g"
+                  eaten={70}
+                  planned={50}
+                  preview={20}
+                  goal={170}
+                  color="protein"
+                />
+              </Block>
+              <Block
+                name="WeekGrid, WeekGridBand, WeekGridHead, WeekGridRow, WeekGridCell, WeekGridCard, WeekGridAmount, WeekGridAdd, WeekGridFoot"
+                use="Sieben Tage mal die Mahlzeiten"
+              >
+                <Section aria-label="Woche" className="mb-0 overflow-clip">
+                  <WeekGridExample />
+                </Section>
+              </Block>
               <Block name="PhoneScreen" use="Eine Seite der App in einem Fenster">
                 <PhoneScreen path="/design" scroller={phoneScroller} enterSaves={false} onTyped={() => {}}>
                   <p className="text-sm">Seite der App</p>
@@ -603,6 +841,13 @@ export function DesktopGallery() {
                 use="Eine Seite über den Details, die mit allem Getippten umzieht"
               >
                 <PanelDemo />
+              </Block>
+              <Block name="SidePlace" use="Der Platz rechts für den Editor der App">
+                <div className="flex h-40 [--phone-w:19rem]">
+                  <SidePlace place={null}>
+                    <p className="p-4 text-sm">Editor</p>
+                  </SidePlace>
+                </div>
               </Block>
               <Block name="Kbd" use="Eine Taste">
                 <span className="flex gap-1">
@@ -744,6 +989,23 @@ export function DesktopGallery() {
                   }))}
                 />
               </Block>
+              <Block name="DayStrip" use="Tage nebeneinander, jeder ein Knopf">
+                <DayStrip
+                  days={days.slice(-4).map((d) => ({
+                    key: d,
+                    weekday: fmtWeekdayShort(d),
+                    date: fmtDayDot(d),
+                    label: fmtDayDot(d),
+                    lines: [
+                      { key: 'a', text: 'Haferbrei' },
+                      { key: 'b', text: null },
+                    ],
+                    value: '1.650',
+                    of: '2.200',
+                  }))}
+                  onOpen={setDay}
+                />
+              </Block>
               <Block name="ChartTooltip" use="Alle Reihen an einer Stelle">
                 <div className="relative h-20">
                   <ChartTooltip x={40} y={40} title="Do. 17.12." rows={tip} />
@@ -809,6 +1071,23 @@ export function DesktopGallery() {
                   selection={{ keys: marked, onChange: setMarked }}
                 />
               </Block>
+              <Block name="ListTile" use="Eine Sammlung: Suche, Filter, Plus, Tabelle, Auswahl">
+                <ListExample />
+              </Block>
+              <Block name="CompareTable" use="Wenige Dinge nebeneinander, je Wert ein Balken">
+                <CompareTable
+                  columns={SAMPLE_ROWS.slice(0, 2).map((f) => ({ key: f.id, name: f.name, detail: '100 g' }))}
+                  lines={[
+                    {
+                      key: 'protein',
+                      label: 'Protein',
+                      color: 'var(--protein)',
+                      values: SAMPLE_ROWS.slice(0, 2).map((f) => f.protein),
+                      format: (v) => fmtGrams(v, 'g'),
+                    },
+                  ]}
+                />
+              </Block>
               <Block name="RowBox" use="Ein Platz, der seine Höhe behält">
                 <RowBox rows={2} className="bg-muted">
                   Eine Zeile
@@ -864,6 +1143,12 @@ export function DesktopGallery() {
                 <div className="relative mt-2 h-9">
                   <FieldCheck empty={false} onTake={() => notify.success('Übernommen')} />
                 </div>
+              </Block>
+              <Block
+                name="SteadyColumns, PickArea"
+                use="Karten in festen Spalten; Zeiger und Tasten für die Zeilen darin"
+              >
+                <ColumnsExample />
               </Block>
               <Block name="InlineName" use="Umbenennen am Ort">
                 {renaming ? (

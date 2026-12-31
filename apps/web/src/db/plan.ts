@@ -31,6 +31,7 @@ import {
   sameMealName,
   samePlanMeal,
   SETTINGS_ID,
+  startOfWeek,
   typicalEatenAt,
   uuidv7,
   withCurrentFood,
@@ -45,6 +46,7 @@ import {
   type PlanShoppingLine,
   type ShoppingItem,
 } from '@ft/shared';
+import Dexie from 'dexie';
 import { changing } from './change';
 import { CLIPBOARD_KEY, type Clipboard } from './clipboard';
 import { currentFoods } from './currentFood';
@@ -168,15 +170,23 @@ const livingBetween = async (db: UserDb, from: ISODate, to: ISODate): Promise<Pl
     .filter((p) => !p.deleted)
     .sort(byPlace);
 
+/**
+ * A read of several steps as a promise of Dexie's: awaiting it keeps the caller in its transaction. After a plain async function
+ * that awaits others the transaction is lost, what is read next runs outside of it and it commits too early.
+ */
+export const inTransaction = <T>(read: () => Promise<T>): Promise<T> => Dexie.Promise.resolve().then(read);
+
 /** What is planned from `from` to `to` (both included), logged entries too. */
-export async function readPlan(db: UserDb, from: ISODate, to: ISODate): Promise<PlannedEntry[]> {
-  return describe(db, await livingBetween(db, from, to));
+export function readPlan(db: UserDb, from: ISODate, to: ISODate): Promise<PlannedEntry[]> {
+  return inTransaction(async () => describe(db, await livingBetween(db, from, to)));
 }
 
 /** Planned entries by id, in the order of the plan; those that are gone are left out. */
-export async function readPlanned(db: UserDb, ids: readonly string[]): Promise<PlannedEntry[]> {
-  const list = (await db.planEntries.bulkGet([...ids])).filter((p): p is PlanEntry => !!p && !p.deleted);
-  return describe(db, list.sort(byPlace));
+export function readPlanned(db: UserDb, ids: readonly string[]): Promise<PlannedEntry[]> {
+  return inTransaction(async () => {
+    const list = (await db.planEntries.bulkGet([...ids])).filter((p): p is PlanEntry => !!p && !p.deleted);
+    return describe(db, list.sort(byPlace));
+  });
 }
 
 /**
@@ -372,6 +382,23 @@ export async function deletePlanned(db: UserDb, ids: readonly string[]): Promise
   });
 }
 
+/**
+ * Deletes chosen entries of the plan and of the diary together, for one undo. What lies before `today` stays: the plan of a
+ * past day is only looked at.
+ */
+export async function deleteChosen(
+  db: UserDb,
+  { planned, eaten }: Chosen,
+  { today }: { today: ISODate },
+): Promise<Change> {
+  return changing(db, [db.planEntries, db.foodEntries], async () => {
+    for (const p of await db.planEntries.bulkGet([...planned]))
+      if (p && !p.deleted && p.date >= today) await deleteRecord(db, 'planEntries', p.id);
+    for (const e of await db.foodEntries.bulkGet([...eaten]))
+      if (e && !e.deleted && e.date >= today) await deleteRecord(db, 'foodEntries', e.id);
+  });
+}
+
 /** Empties days: everything still open from `from` to `to`. What was eaten or lies before `today` stays. */
 export async function clearPlan(
   db: UserDb,
@@ -390,6 +417,19 @@ export async function clearPlan(
 /** A copied dish: how many days after the first one, and in which meal. */
 export interface CopiedDish extends PlanDish, PlanMeal {
   offset: number;
+}
+
+/** What is copied in the plan (`Clipboard.plan`). */
+export interface PlanCopy {
+  dishes: CopiedDish[];
+  /** A whole week, from its Monday on: it is pasted from the Monday of the target week on. */
+  week: boolean;
+}
+
+/** Entries of the plan and of the diary, by id. */
+export interface Chosen {
+  planned: readonly string[];
+  eaten: readonly string[];
 }
 
 const dishOf = ({ entry, name, items, kind }: PlannedEntry): PlanDish => ({
@@ -486,7 +526,7 @@ export async function copyOfDays(
 /** The chosen planned and eaten entries as a copy; `from` is the first day among them, null without any. */
 export async function copyOfChosen(
   db: UserDb,
-  { planned, eaten }: { planned: readonly string[]; eaten: readonly string[] },
+  { planned, eaten }: Chosen,
 ): Promise<{ from: ISODate; dishes: CopiedDish[] } | null> {
   const standard = await standardNames(db);
   const plan = await readPlanned(db, planned);
@@ -523,6 +563,55 @@ export const placeCopied = (
     date: addDays(date, offset),
   }));
 
+/**
+ * A copy with its new places, pasted at `date`: what stood in one meal goes into `meal`; from different meals, and a whole
+ * week, each dish keeps its own.
+ */
+export function placeCopy(
+  { dishes, week }: PlanCopy,
+  date: ISODate,
+  meal: PlanMeal | null,
+  standard: readonly string[],
+): NewPlanned[] {
+  const [first] = dishes;
+  const together = !!first && dishes.every((d) => samePlanMeal(d, first, standard));
+  return placeCopied(dishes, week ? startOfWeek(date) : date, !week && together ? meal : null);
+}
+
+/**
+ * Plans chosen entries once more, the one under the pointer (`grabbed`, a part of `chosen`) at `to`: the others follow the
+ * rule of `movePlanned`. What would lie before `today` is left out.
+ */
+export async function copyChosenTo(
+  db: UserDb,
+  chosen: Chosen,
+  { grabbed, to }: { grabbed: Chosen; to: PlanPlace },
+  opts: { today: ISODate },
+): Promise<Planned> {
+  const isGrabbed = { planned: new Set(grabbed.planned), eaten: new Set(grabbed.eaten) };
+  const [own, others, standard] = await Promise.all([
+    copyOfChosen(db, grabbed),
+    copyOfChosen(db, {
+      planned: chosen.planned.filter((id) => !isGrabbed.planned.has(id)),
+      eaten: chosen.eaten.filter((id) => !isGrabbed.eaten.has(id)),
+    }),
+    standardNames(db),
+  ]);
+  if (!own) return { change: NO_CHANGE, ids: [], skipped: 0 };
+  const first = own.dishes[0]!;
+  const together = [...own.dishes, ...(others?.dishes ?? [])].every((d) => samePlanMeal(d, first, standard));
+  return addPlanned(
+    db,
+    [
+      ...placeCopied(own.dishes, to.date, to),
+      ...(others
+        ? placeCopied(others.dishes, addDays(to.date, diffDays(own.from, others.from)), together ? to : null)
+        : []),
+    ],
+    opts,
+  );
+}
+
 /** Plans a day or a week once more from `to` on (`copyOfDays`). */
 export async function copyPlanDays(
   db: UserDb,
@@ -530,6 +619,33 @@ export async function copyPlanDays(
   opts: { today: ISODate },
 ): Promise<Planned> {
   return addPlanned(db, placeCopied(await copyOfDays(db, { from, days }, opts), to), opts);
+}
+
+/** Dishes as food of the clipboard: one as a row, several as a whole meal, none (notes) as an empty one. */
+function clipOf(list: readonly PlannedEntry[], name: string): Clipboard {
+  const parts = list.filter(isPlanDish).map((p): DiaryPart => {
+    const group = isGroup(p);
+    return {
+      kind: group ? 'group' : 'entry',
+      items: p.items.map((i) => atFactor(i, p.entry.portions)),
+      mealId: savedMealId(p),
+      groupName: group && !savedMealId(p) ? groupNameOf(p) : null,
+      aiAnalysisId: null,
+      photoIds: null,
+    };
+  });
+  const base = { name: name.trim().slice(0, 120), copiedAt: Date.now() };
+  if (parts.length === 1) return { ...parts[0]!, ...base };
+  return {
+    ...base,
+    kind: 'meal',
+    items: partsItems(parts),
+    mealId: null,
+    groupName: null,
+    aiAnalysisId: null,
+    photoIds: null,
+    parts,
+  };
 }
 
 /**
@@ -542,35 +658,55 @@ export async function copyPlannedToClipboard(
   name?: string,
 ): Promise<Clipboard | null> {
   const dishes = (await readPlanned(db, ids)).filter(isPlanDish);
-  const [only] = dishes;
-  if (!only) return null;
-  const parts = dishes.map((p): DiaryPart => {
-    const group = isGroup(p);
-    return {
-      kind: group ? 'group' : 'entry',
-      items: p.items.map((i) => atFactor(i, p.entry.portions)),
-      mealId: savedMealId(p),
-      groupName: group && !savedMealId(p) ? groupNameOf(p) : null,
-      aiAnalysisId: null,
-      photoIds: null,
-    };
-  });
-  const base = { name: (name ?? only.name).trim().slice(0, 120), copiedAt: Date.now() };
-  const clip: Clipboard =
-    dishes.length === 1
-      ? { ...parts[0]!, ...base }
-      : {
-          ...base,
-          kind: 'meal',
-          items: partsItems(parts),
-          mealId: null,
-          groupName: null,
-          aiAnalysisId: null,
-          photoIds: null,
-          parts,
-        };
+  if (!dishes[0]) return null;
+  const clip = clipOf(dishes, name ?? dishes[0].name);
   await db.kv.put({ key: CLIPBOARD_KEY, value: clip });
   return clip;
+}
+
+/**
+ * Puts a copy made in the plan into the app's clipboard: the plan pastes it with days, meals and notes, the diary its food.
+ * Null, and the clipboard stays, when it is empty.
+ */
+export async function copyPlanToClipboard(
+  db: UserDb,
+  name: string,
+  plan: PlanCopy,
+): Promise<Clipboard | null> {
+  if (plan.dishes.length === 0) return null;
+  const list = await describe(
+    db,
+    plan.dishes.map(({ offset: _o, ...dish }, n): PlanEntry => ({
+      ...dish,
+      id: `copy:${n}`,
+      items: dish.items && [...dish.items],
+      date: '',
+      position: n,
+      loggedAt: null,
+      updatedAt: 0,
+      deleted: false,
+    })),
+  );
+  const clip: Clipboard = { ...clipOf(list, name), plan };
+  await db.kv.put({ key: CLIPBOARD_KEY, value: clip });
+  return clip;
+}
+
+/**
+ * The clipboard as a copy for the plan. Something copied elsewhere knows no meal: `usual` names one, for a paste that names
+ * none either.
+ */
+export async function planCopyOf(
+  db: UserDb,
+  clip: Clipboard,
+  usual: (dish: PlanDish) => PlanMeal,
+): Promise<PlanCopy> {
+  if (clip.plan) return clip.plan;
+  const dishes = await dishesOfClipboard(db, clip);
+  const [first] = dishes;
+  // Copied together it stays together.
+  const meal = first && usual(first);
+  return { dishes: dishes.map((d) => ({ ...d, ...meal!, offset: 0 })), week: false };
 }
 
 // ---------------------------------------------------------------- into the diary
@@ -640,7 +776,22 @@ export async function logPlanDay(db: UserDb, date: ISODate, now = Date.now()): P
   );
 }
 
-/** Where a planned meal goes in the diary: the meal of its name the day shows, the last of several, else a new one. */
+/**
+ * The meal of the diary a planned one goes into: the one of its name the day shows, the last of several, for a standard
+ * one else its meal without a record. Undefined: it would be a new one.
+ */
+export const mealOfPlanned = <M extends { id: string; name: string; virtual?: boolean }>(
+  day: readonly M[],
+  { date, slot, mealName }: PlanPlace,
+  name: string,
+): M | undefined =>
+  day.filter((m) => sameMealName(m.name, name)).at(-1) ??
+  (mealName === null ? day.find((m) => m.virtual && m.id === dayId.diaryMeal(date, slot)) : undefined);
+
+/**
+ * Where a planned meal goes in the diary (`mealOfPlanned`), else a new meal. That one is eaten now when it is begun alone
+ * on the running day, else at its usual time.
+ */
 async function targetFor(
   db: UserDb,
   place: PlanPlace,
@@ -648,14 +799,12 @@ async function targetFor(
   usualTime: boolean,
   now: number,
 ): Promise<LogTarget> {
-  const { date, slot, mealName } = place;
-  const day = await readDay(db, date);
-  const found =
-    day.filter((m) => sameMealName(m.name, name)).at(-1) ??
-    (mealName === null ? day.find((m) => m.virtual && m.id === dayId.diaryMeal(date, slot)) : undefined);
+  const { date, slot } = place;
+  const found = mealOfPlanned(await readDay(db, date), place, name);
   if (found) return prepareMealTarget(db, { date, meal: found.slot, dm: found.id }, now);
   const target = await prepareMealTarget(db, { date, meal: slot, dm: 'new', name }, now);
-  return usualTime && target.create
+  // `eatenAt` other than now: the day is not the running one.
+  return target.create && (usualTime || target.create.eatenAt !== now)
     ? { ...target, create: { ...target.create, eatenAt: await usualEatenAt(db, place) } }
     : target;
 }
