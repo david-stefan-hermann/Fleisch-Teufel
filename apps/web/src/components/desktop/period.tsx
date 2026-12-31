@@ -22,7 +22,7 @@ export interface Period {
   compare: boolean;
 }
 export interface PeriodState extends Period {
-  /** The first day with data; today while there is none. */
+  /** The first day with data; today while there is none, the start of the shown period while it loads. */
   first: ISODate;
   today: ISODate;
   setKey: (key: PeriodKey) => void;
@@ -80,6 +80,9 @@ const storedPeriod = trailed<StoredPeriod>('period', START, {
       : v.key === '1' || LENGTHS.has(v.key)),
 });
 
+/** Earlier than any day: nothing is clamped to it. */
+const NO_LIMIT: ISODate = '0000-01-01';
+
 const clamp = (d: ISODate, min: ISODate, max: ISODate) => (d < min ? min : d > max ? max : d);
 
 function rangeOf({ key, end, own }: StoredPeriod, min: ISODate, today: ISODate) {
@@ -96,8 +99,11 @@ export function PeriodProvider({
   today,
   children,
 }: {
-  /** The first day with data; null while it loads or for a new account: then only today exists. */
-  firstDay: ISODate | null;
+  /**
+   * The first day with data. `undefined` while it loads: the stored period shows as it is, and no day before it can
+   * be chosen. `null` for a new account: only today exists.
+   */
+  firstDay: ISODate | null | undefined;
   today: ISODate;
   children: ReactNode;
 }) {
@@ -105,16 +111,18 @@ export function PeriodProvider({
   /** Null: today. */
   const [picked, setPicked] = useState<ISODate | null>(null);
 
-  const first = firstDay !== null && firstDay < today ? firstDay : today;
-  const { from, to } = rangeOf(stored, first, today);
+  const loading = firstDay === undefined;
+  const min = firstDay != null && firstDay < today ? firstDay : today;
+  const { from, to } = rangeOf(stored, loading ? NO_LIMIT : min, today);
+  const first = loading ? from : min;
   const days = diffDays(from, to) + 1;
   const prev = { from: addDays(from, -days), to: addDays(from, -1) };
-  const hasPrev = firstDay !== null && prev.from >= first;
+  const hasPrev = firstDay != null && prev.from >= first;
   const endOf = (d: ISODate) => (d >= today ? null : d);
   const patch = (p: Partial<StoredPeriod>, how?: How, top?: number) =>
     storedPeriod.set({ ...storedPeriod.get(), ...p }, how, top);
   // Without a first day nothing is written from what is on the screen: the stored period stays.
-  const known = firstDay !== null;
+  const known = firstDay != null;
   const period: PeriodState = {
     key: stored.key,
     from,

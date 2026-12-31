@@ -1,5 +1,5 @@
 import type { ISODate } from '@ft/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { DashGrid } from '@/components/desktop/DashGrid';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
 import { useStored } from '@/components/desktop/period';
@@ -79,6 +79,13 @@ export function OverviewPage() {
   );
 }
 
+/** The row of figures. */
+const Stats = ({ children }: { children: ReactNode }) => (
+  <div className="col-span-12 grid grid-cols-2 gap-[var(--page-gap)] @min-[60rem]:grid-cols-4">
+    {children}
+  </div>
+);
+
 function Content({
   on,
   picked,
@@ -93,6 +100,11 @@ function Content({
     return (
       <DashGrid>
         <StartTile />
+        {on('stats') && desk.weights.length > 0 && (
+          <Stats>
+            <WeightTile />
+          </Stats>
+        )}
       </DashGrid>
     );
   const alone = on('today') !== on('course');
@@ -101,11 +113,11 @@ function Content({
       <DashGrid>
         {on('map') && <DayMap />}
         {on('stats') && (
-          <div className="col-span-12 grid grid-cols-2 gap-[var(--page-gap)] @min-[60rem]:grid-cols-4">
+          <Stats>
             <WeightTile />
             <TrainingTile />
             <StepsTile />
-          </div>
+          </Stats>
         )}
         {on('today') && <AverageTile span={alone ? 12 : 4} />}
         {on('course') && <CourseTile span={alone ? 12 : 8} picked={picked} onPick={onPick} />}

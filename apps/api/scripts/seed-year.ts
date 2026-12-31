@@ -547,9 +547,11 @@ function logParts(
       mealId: meal?.id ?? null,
       aiAnalysisId: null,
       groupId: meal ? `g-${date}-${slot}-${part}` : null,
-      groupName: meal?.name ?? null,
+      groupName: null,
       photoId: null,
-      photoIds: null,
+      // As logging writes it: a group of a saved meal has a list of its own, empty without a photo. With
+      // null every device would take the list over after its first sync and send the records back.
+      photoIds: meal ? [] : null,
       note: null,
       diaryMealId: dmId,
     }),
@@ -581,8 +583,9 @@ function logTraining(date: ISODate, t: ExerciseTemplate, h: number, weightKg: nu
       note: null,
       templateId: t.id,
       groupId: `tg-${date}-${t.id}`,
-      groupName: t.name,
-      photoIds: null,
+      groupName: null,
+      // The same as for a logged meal: a package has its own list from the start.
+      photoIds: [],
       steps: null,
       distanceM: null,
       purgedAt: null,

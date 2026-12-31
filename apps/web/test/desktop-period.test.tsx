@@ -9,7 +9,7 @@ const TODAY = '2026-12-31';
 const FIRST = '2026-01-01';
 
 interface Props {
-  firstDay: string | null;
+  firstDay: string | null | undefined;
   today: string;
 }
 /** A fresh module each time: the stored period is read when the module loads, as after a reload. */
@@ -157,6 +157,29 @@ describe('desktop period', () => {
     expect(stored()).toBe(kept);
     h.change({ firstDay: FIRST, today: TODAY });
     expect(span(h.p)).toEqual(['2026-03-01', '2026-03-10']);
+  });
+
+  it('shows the stored period while the first day loads, and offers no day before it', async () => {
+    const before = await open();
+    act(() => before.p.setOwn('2026-03-01', '2026-03-10'));
+    const kept = stored();
+    cleanup();
+    const h = await open({ firstDay: undefined, today: TODAY });
+    expect([...span(h.p), h.p.days, h.p.first, h.p.prev]).toEqual([
+      '2026-03-01',
+      '2026-03-10',
+      10,
+      '2026-03-01',
+      null,
+    ]);
+    expect([h.p.canStep(-1), h.p.canStep(1)]).toEqual([false, false]);
+    act(() => {
+      h.p.step(-1);
+      h.p.setOwn('2026-02-01', '2026-02-02');
+    });
+    expect(stored()).toBe(kept);
+    h.change({ firstDay: FIRST, today: TODAY });
+    expect([...span(h.p), h.p.first]).toEqual(['2026-03-01', '2026-03-10', FIRST]);
   });
 });
 

@@ -92,6 +92,19 @@ describe('the overview', () => {
     noNumberFails();
   });
 
+  it('keeps the start tile, beside the weight, until food or training is logged', async () => {
+    const a = account(year(30), TODAY, 2, { targetWeightKg: 75 });
+    await store(sessionDb, { ...a, entries: [], exercises: [], meals: [], notes: [] });
+    await open(null, 'Noch nichts eingetragen');
+    expect(tile('Gewicht')).toBeTruthy();
+    expect(heading('Wie läuft es')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Training' })).toBeNull();
+    noNumberFails();
+    await act(async () => void (await sessionDb.foodEntries.put(a.entries[0]!)));
+    await screen.findByText('Wie läuft es?');
+    expect(screen.queryByText('Noch nichts eingetragen')).toBeNull();
+  });
+
   it('shows a year, a week and one day, with and without the comparison', async () => {
     await open(account(year(365), TODAY, 2, { targetWeightKg: 75 }));
     for (const key of ['365', '30', '7', '1'] as const) {
@@ -107,6 +120,8 @@ describe('the overview', () => {
     expect(screen.queryByText('Nächste Tage')).toBeNull();
     // One day: that day with its meals.
     expect(card('Sonntag').getByText('Frühstück')).toBeTruthy();
+    // Looking at a page writes nothing.
+    expect(await sessionDb.outbox.count()).toBe(0);
   });
 
   it('works without a target weight, weights, training and steps', async () => {

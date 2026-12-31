@@ -96,6 +96,25 @@ describe('the analysis page', () => {
     expect(card('Trainingstage und Ruhetage').getByText('Kein Training im Zeitraum')).toBeTruthy();
   });
 
+  it('names no highest and lowest day of a single weigh-in', async () => {
+    const from = addDays(TODAY, -29);
+    const a = account(from, TODAY);
+    await store(sessionDb, { ...a, weights: a.weights.slice(-1) });
+    pick(['weight']);
+    render(
+      <PeriodProvider firstDay={from} today={TODAY}>
+        <DeskDataProvider>
+          <AnalysisPage />
+        </DeskDataProvider>
+      </PeriodProvider>,
+    );
+    await screen.findByText('Was hat sich geändert?');
+    const field = card('Wann in der Woche?');
+    expect(field.getByText('Gewicht, am höchsten')).toBeTruthy();
+    expect(field.queryByText(/zum Ø der Woche$/)).toBeNull();
+    for (const day of ['Montag', 'Sonntag']) expect(field.queryByText(day, { selector: 'dd' })).toBeNull();
+  });
+
   it('shows one day, a week, hours and a year, with and without the comparison', async () => {
     pick(['weight', 'kcal', N.protein, 'training', 'steps']);
     await open(800);
@@ -118,6 +137,8 @@ describe('the analysis page', () => {
     // Nor days before it: the head names no period of no days.
     expect(card('Was hat sich geändert?').queryByText(/gegenüber/)).toBeNull();
     noNumberFails();
+    // Looking at a page writes nothing.
+    expect(await sessionDb.outbox.count()).toBe(0);
   });
 
   it('shows empty tiles with nothing chosen, and takes a saved view', async () => {

@@ -3,7 +3,7 @@ import { DashBody, DashCard } from '@/components/desktop/DashGrid';
 import { usePeriod } from '@/components/desktop/period';
 import { RowBox } from '@/components/desktop/RowBox';
 import { EmptyState } from '@/components/Page';
-import { fmtKcal, NO_VALUE } from '@/lib/format';
+import { fmtFixed, fmtKcal, NO_VALUE } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useDesk, type DeskData } from '../data/deskData';
 import { byWeekday, patternSpan } from '../shared/findings';
@@ -15,14 +15,18 @@ import { before, dash, goalWord, overWord, spanNote, strong } from './words';
 /** Monday is 0. */
 const isWeekend = (date: ISODate) => weekdayIndex(date) >= 5;
 
-/** The weight per weekday as the distance to the mean of its week: so losing weight itself drops out. */
+/**
+ * The weight per weekday as the distance to the mean of its week: so losing weight itself drops out. A weigh-in
+ * without another one in its week has nothing to be compared with and counts for no day.
+ */
 function weightByWeekday(weights: DeskData['weights'], from: ISODate, to: ISODate): (number | null)[] {
-  const near = (d: ISODate) =>
-    meanOf(weights.filter((w) => Math.abs(diffDays(d, w.date)) <= 3).map((w) => w.kg))!;
-  const list = weights.filter((w) => w.date >= from && w.date <= to);
-  return WEEKDAYS_LONG_DE.map((_, i) =>
-    meanOf(list.filter((w) => weekdayIndex(w.date) === i).map((w) => w.kg - near(w.date))),
-  );
+  const list = weights
+    .filter((w) => w.date >= from && w.date <= to)
+    .flatMap((w) => {
+      const week = weights.filter((o) => Math.abs(diffDays(w.date, o.date)) <= 3).map((o) => o.kg);
+      return week.length > 1 ? [{ day: weekdayIndex(w.date), by: w.kg - meanOf(week)! }] : [];
+    });
+  return WEEKDAYS_LONG_DE.map((_, i) => meanOf(list.filter((w) => w.day === i).map((w) => w.by)));
 }
 
 export function Weekdays({ list }: { list: readonly Measure[] }) {
@@ -36,9 +40,10 @@ export function Weekdays({ list }: { list: readonly Measure[] }) {
       const means = weightByWeekday(desk.weights, span.from, span.to);
       const top = means.indexOf(Math.max(...means.map((v) => v ?? -Infinity)));
       const low = means.indexOf(Math.min(...means.map((v) => v ?? Infinity)));
-      // Without a weigh-in in the span there is no such day.
+      // A highest and a lowest day only where two days differ (by what the unit shows).
+      const differ = fmtFixed(means[top] ?? 0, 1) !== fmtFixed(means[low] ?? 0, 1);
       const fact = (label: string, i: number): Fact =>
-        means[i] == null
+        !differ || means[i] == null
           ? { label, value: NO_VALUE }
           : { label, value: WEEKDAYS_LONG_DE[i], sub: `${signedUnit(m, means[i])} zum Ø der Woche` };
       return {

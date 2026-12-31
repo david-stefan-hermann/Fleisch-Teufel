@@ -32,7 +32,7 @@ export function Shell({ desktop, children }: { desktop: boolean; children: React
   const today = useToday();
   const router = useRouter();
   const desk = useDeskShown();
-  const [firstDay, setFirstDay] = useState<ISODate | null>(null);
+  const [firstDay, setFirstDay] = useState<ISODate>();
   useEffect(() => startDesktopHistory(router), [router]);
   return (
     <PeriodProvider firstDay={firstDay} today={today}>
