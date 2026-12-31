@@ -1,7 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PhoneScreen } from '@/components/desktop/PhoneScreen';
-import { PhoneWindowContext } from '@/lib/phoneWindow';
+import { PhoneDirtyContext, PhoneWindowContext } from '@/lib/phoneWindow';
 import { usePhonePath, type Phone } from './phone';
 
 /** Here the focus goes right into the field: the amount, the barcode. */
@@ -25,11 +25,14 @@ export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: bool
   const box = useRef<HTMLDivElement>(null);
   /** Something was typed: from here on the field belongs to the person. */
   const typed = useRef(false);
+  /** Counts how often the page was built anew (`phone.renew`). */
+  const [built, setBuilt] = useState(0);
   useEffect(() => {
     const tops = new Map<number, number>();
     let shown = phone.index();
     let shownPath = '';
     let waiting: ReturnType<typeof setInterval> | undefined;
+    let scrolling: ReturnType<typeof setInterval> | undefined;
     const arrive = () => {
       const el = box.current;
       if (!el) return;
@@ -40,9 +43,13 @@ export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: bool
       shownPath = now;
       el.scrollTop = at < shown ? (tops.get(at) ?? 0) : 0;
       shown = at;
+      focusField(now);
+    };
+    const focusField = (now: string) => {
+      const el = box.current;
       clearInterval(waiting);
       const selector = fieldOf(now);
-      if (!selector) return;
+      if (!el || !selector) return;
       // The page reads its data first and builds itself anew then: the field keeps the focus until it stands.
       let last: Element | null = null;
       typed.current = false;
@@ -62,8 +69,26 @@ export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: bool
       tops.set(shown, box.current?.scrollTop ?? 0);
     });
     const after = phone.router.subscribe('onRendered', arrive);
+    const renewed = phone.onRenew(() => {
+      const el = box.current;
+      if (!el) return;
+      const top = el.scrollTop;
+      // The focus goes back into the page only when it was there: a change in the table keeps it in the table.
+      if (el.contains(document.activeElement)) focusField(phone.path());
+      else clearInterval(waiting);
+      setBuilt((n) => n + 1);
+      if (top === 0) return;
+      clearInterval(scrolling);
+      let looks = LOOKS;
+      scrolling = setInterval(() => {
+        el.scrollTop = top;
+        if (el.scrollTop === top || --looks === 0) clearInterval(scrolling);
+      }, LOOK_MS);
+    });
     return () => {
       clearInterval(waiting);
+      clearInterval(scrolling);
+      renewed();
       before();
       after();
     };
@@ -77,7 +102,9 @@ export function PhoneView({ phone, stays = false }: { phone: Phone; stays?: bool
       onTyped={() => (typed.current = true)}
     >
       <PhoneWindowContext value>
-        <RouterProvider router={phone.router as never} />
+        <PhoneDirtyContext value={phone.tellDirty}>
+          <RouterProvider key={built} router={phone.router as never} />
+        </PhoneDirtyContext>
       </PhoneWindowContext>
     </PhoneScreen>
   );

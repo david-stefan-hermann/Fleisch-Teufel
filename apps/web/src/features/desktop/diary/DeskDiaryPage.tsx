@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDb } from '@/app/session';
 import { DayNav } from '@/components/desktop/DayNav';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
+import { Movable } from '@/components/desktop/Movable';
 import { PanelStack } from '@/components/desktop/PanelStack';
 import { usePeriod } from '@/components/desktop/period';
 import { SelectionMenu } from '@/components/desktop/SelectionMenu';
@@ -35,11 +36,21 @@ import { clearLogStart } from '@/lib/logFlow';
 import { cn } from '@/lib/utils';
 import { DeskGate } from '../data/deskData';
 import { useShell, type PhoneTarget } from '../frame/shellContext';
-import { copyRows, deleteRows, nameOfRows, pasteInto, pasteNew, rowCount, saveAsMeal } from './actions';
+import {
+  attempt,
+  copyRows,
+  deleteRows,
+  nameOfRows,
+  pasteInto,
+  pasteNew,
+  rowCount,
+  saveAsMeal,
+} from './actions';
 import { DiaryCalendar } from './DiaryCalendar';
 import { DiarySide } from './DiarySide';
 import { DiaryTable } from './DiaryTable';
 import { shownEntry } from './entryTarget';
+import type { ChangeRows, RemoveRows } from './rowWrites';
 import { useDiaryKeys } from './useDiaryKeys';
 import { usePanelPhone } from './usePanelPhone';
 
@@ -74,6 +85,8 @@ function Day() {
   const food = foodClipboard(clipboard);
   const { run } = useSubmitting();
   const [sharing, setSharing] = useState(false);
+  /** Where the day itself stands: in the right column, else under the calendar. */
+  const [sideHost, setSideHost] = useState<HTMLElement | null>(null);
   const [bolus, setBolus] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ date: ISODate; ids: ReadonlySet<string> }>({ date, ids: NONE });
   // The diary is reached: a logging flow remembered earlier must not trigger anything later.
@@ -90,8 +103,10 @@ function Day() {
     el.scrollIntoView({ block: 'nearest' });
   }, []);
   useEffect(reveal, [reveal, meals, date]);
+  const day = useMemo(() => meals?.flatMap((m) => m.entries) ?? [], [meals]);
   const { setHost, ...phone } = usePanelPhone({
     date,
+    entries: day,
     wide,
     onClosed: (focus) => {
       const row = phone.shown;
@@ -110,7 +125,6 @@ function Day() {
     },
   });
 
-  const day = useMemo(() => meals?.flatMap((m) => m.entries) ?? [], [meals]);
   const ids = picked.date === date ? picked.ids : NONE;
   const selection = useMemo(() => day.filter((e) => ids.has(e.id)), [day, ids]);
   /** What the menu and the keys act on: the marked entries, else the one that is open. */
@@ -148,11 +162,31 @@ function Day() {
   }, []);
 
   const copy = (list: readonly FoodEntry[]) => run(() => copyRows(db, list, day));
-  const remove = async () => {
-    if (selection.length === 0 && !(await phone.close())) return;
-    await run(() => deleteRows(db, acting, day));
-    setPicked({ date, ids: NONE });
+  const change: ChangeRows = async (list, write) => {
+    const written = await phone.settle(list);
+    if (!written) return false;
+    const done = await attempt(write);
+    written();
+    return done;
   };
+  /** The one way to delete: of the menu, the keys, a swipe and the head of a meal. */
+  const remove: RemoveRows = async (list, name) => {
+    const going = new Set(list.map((e) => e.id));
+    const open = day.filter((e) => shown !== null && (e.id === shown || e.groupId === shown));
+    const gone = await run(async () => {
+      // What is open and goes closes first; a group that only loses an ingredient stays.
+      if (open.length > 0 && open.every((e) => going.has(e.id)) && !(await phone.close())) return false;
+      return change(list, () => deleteRows(db, list, day, name));
+    });
+    if (gone) setPicked({ date, ids: NONE });
+    return gone === true;
+  };
+  const writes = useRef({ change, remove });
+  useEffect(() => {
+    writes.current = { change, remove };
+  });
+  const changeStored = useCallback<ChangeRows>((list, write) => writes.current.change(list, write), []);
+  const removeStored = useCallback<RemoveRows>((list, name) => writes.current.remove(list, name), []);
   const paste = (mealId: string | null) =>
     run(async () => {
       if (!food || !next) return;
@@ -171,7 +205,7 @@ function Day() {
       return food !== null;
     },
     remove: () => {
-      if (acting.length > 0) void remove();
+      if (acting.length > 0) void remove(acting);
       return acting.length > 0;
     },
     all: () => {
@@ -200,6 +234,8 @@ function Day() {
     />
   );
   const title = fmtDayLong(date);
+  // It changes its place with the width; its elements are moved, so a dialog that is open on it stays (`Movable`).
+  const sidePlace = <div ref={setSideHost} className={wide ? 'h-full' : undefined} />;
   return (
     <DesktopPage
       title="Tagebuch"
@@ -217,7 +253,7 @@ function Day() {
       panel={
         wide && (
           <PanelStack place={setHost} covered={phone.covered}>
-            {side}
+            {sidePlace}
           </PanelStack>
         )
       }
@@ -225,7 +261,7 @@ function Day() {
       <div className="flex items-start gap-(--page-gap)">
         <div className={cn('grid shrink-0 gap-(--page-gap)', wide ? 'w-70' : 'w-84')}>
           <DiaryCalendar day={date} onPick={phone.toDay} tall={wide} />
-          {!wide && side}
+          {!wide && sidePlace}
         </div>
         <div className="sticky top-[calc(var(--topbar-h)+var(--page-gap))] flex min-h-(--page-fill) min-w-0 flex-1 flex-col">
           <NoGoalsNotice />
@@ -248,7 +284,7 @@ function Day() {
                       onSaveNew: (name) => saveAsMeal(db, name, acting),
                     },
                   },
-                  { kind: 'destructive', label: 'Ausgewählte löschen', onSelect: remove },
+                  { kind: 'destructive', label: 'Ausgewählte löschen', onSelect: () => remove(acting) },
                 ]}
                 tile={{
                   label: `Aktionen für ${title}`,
@@ -298,6 +334,8 @@ function Day() {
                 onSelect={select}
                 shown={shown}
                 onOpen={open}
+                onChange={changeStored}
+                onRemove={removeStored}
                 bolusFor={bolus}
                 onBolus={showBolus}
               />
@@ -305,6 +343,9 @@ function Day() {
           </Section>
         </div>
       </div>
+      <Movable host={sideHost} frame={() => null}>
+        {side}
+      </Movable>
       {loaded && note !== undefined && (
         <ShareDayDialog
           key={`share:${date}`}

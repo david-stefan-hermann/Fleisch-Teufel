@@ -13,7 +13,10 @@ export interface DiaryKeyActions {
   all: () => boolean;
 }
 
-/** The keys of the diary beside those of its table: copy, paste, delete, choose all. Read at the press. */
+/**
+ * The keys of the diary beside those of its table: copy, paste, delete, choose all. Read at the press. Backspace deletes
+ * only on a row with the focus (`DiaryTable`): elsewhere it is no key anybody presses to delete an entry.
+ */
 export function useDiaryKeys(actions: DiaryKeyActions) {
   const latest = useRef(actions);
   useEffect(() => {
@@ -36,7 +39,7 @@ export function useDiaryKeys(actions: DiaryKeyActions) {
         const meal = document.querySelector<HTMLElement>('[data-meal]:hover') ?? at?.closest('[data-meal]');
         done = paste(meal instanceof HTMLElement ? (meal.dataset.meal ?? null) : null);
       } else if (mod && key === 'a') done = all();
-      else if (!mod && (key === 'delete' || key === 'backspace')) done = remove();
+      else if (!mod && key === 'delete') done = remove();
       if (done) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);

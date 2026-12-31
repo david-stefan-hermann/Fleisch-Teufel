@@ -77,7 +77,14 @@ describe('the keys', () => {
   let stop = () => {};
   afterEach(() => stop());
   function start() {
-    const actions = { search: vi.fn(), log: vi.fn(), help: vi.fn(), go: vi.fn(), step: vi.fn() };
+    const actions = {
+      search: vi.fn(),
+      log: vi.fn(),
+      help: vi.fn(),
+      go: vi.fn(),
+      step: vi.fn(),
+      undo: vi.fn(() => true),
+    };
     stop = shellKeys(() => actions satisfies ShellKeyActions);
     return actions;
   }
@@ -106,6 +113,21 @@ describe('the keys', () => {
     press(',');
     press('.');
     expect(a.step.mock.calls).toEqual([[-1], [1]]);
+  });
+  it("take the last action back with Ctrl Z, once per press; in a field the key is the browser's", () => {
+    const a = start();
+    expect(press('z', { ctrlKey: true })).toBe(false);
+    expect(a.undo).toHaveBeenCalledOnce();
+    press('z', { ctrlKey: true, repeat: true });
+    press('Z', { ctrlKey: true, shiftKey: true });
+    press('z');
+    const field = document.body.appendChild(document.createElement('textarea'));
+    expect(press('z', { ctrlKey: true }, field)).toBe(true);
+    field.remove();
+    expect(a.undo).toHaveBeenCalledOnce();
+    // Nothing to take back: the key goes on.
+    a.undo.mockReturnValue(false);
+    expect(press('z', { metaKey: true })).toBe(true);
   });
   it('stay out of a field, except the search', () => {
     const a = start();

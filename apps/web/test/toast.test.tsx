@@ -46,6 +46,40 @@ describe('toast', () => {
     expect(toastEl.className).toContain('bg-card');
   });
 
+  it('can be taken back without its button: the latest first, each once, only while its toast stands', () => {
+    mount();
+    const undone: string[] = [];
+    const say = (what: string) =>
+      act(() => {
+        notify.undo(`${what} gelöscht`, () => undone.push(what));
+        vi.advanceTimersByTime(20);
+      });
+    const back = () => {
+      let done = false;
+      act(() => {
+        done = notify.undoLast();
+        vi.advanceTimersByTime(1_000);
+      });
+      return done;
+    };
+    expect(back()).toBe(false);
+    say('Alt');
+    act(() => void vi.advanceTimersByTime(ACTION_MS + 1_000));
+    say('Apfel');
+    say('Brot');
+    act(() => {
+      notify('Hinweis');
+      vi.advanceTimersByTime(20);
+    });
+    expect([back(), back(), back()]).toEqual([true, true, false]);
+    expect(undone).toEqual(['Brot', 'Apfel']);
+    expect(screen.queryByText('Brot gelöscht')).toBeNull();
+    say('Kaffee');
+    act(() => screen.getByRole('button', { name: 'Rückgängig' }).click());
+    expect(back()).toBe(false);
+    expect(undone).toEqual(['Brot', 'Apfel', 'Kaffee']);
+  });
+
   it('stays while keyboard focus is on "Rückgängig" and runs its full time after', () => {
     mount();
     act(() => {

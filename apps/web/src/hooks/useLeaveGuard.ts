@@ -1,6 +1,7 @@
 import { useBlocker, useRouter, type ShouldBlockFn } from '@tanstack/react-router';
 import { useCallback, useRef } from 'react';
 import { goBackOr } from '@/lib/history';
+import { useTellDirty } from '@/lib/phoneWindow';
 
 /** Where a navigation goes, as the blocker hands it over. */
 export type LeaveTarget = Parameters<ShouldBlockFn>[0]['next'];
@@ -28,6 +29,7 @@ export function useLeaveBlocker(asks: (next: LeaveTarget) => boolean) {
  */
 export function useLeaveGuard(dirty: boolean, fallback: () => void, keeps?: (next: LeaveTarget) => boolean) {
   const router = useRouter();
+  useTellDirty(dirty);
   const { blocker, leave } = useLeaveBlocker(
     useCallback((next: LeaveTarget) => dirty && !keeps?.(next), [dirty, keeps]),
   );

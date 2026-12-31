@@ -26,6 +26,7 @@ const GENERAL: [string[], string][] = [
   [[MOD, 'A'], 'Alles auswählen'],
   [[MOD, 'C'], 'Auswahl kopieren'],
   [[MOD, 'V'], 'Einfügen'],
+  [[MOD, 'Z'], 'Rückgängig'],
   [['Entf'], 'Auswahl löschen'],
   [['Esc'], 'Schließen, Auswahl aufheben'],
   [['?'], 'Diese Übersicht'],

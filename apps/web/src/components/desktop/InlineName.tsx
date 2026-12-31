@@ -16,8 +16,8 @@ function focusBack(place: Element | null) {
 
 /**
  * Renaming in place: the name itself becomes the field, the cursor at its end. Enter, the check mark in the
- * field (`FieldCheck`) and a click beside take it over, Esc cancels, an empty name changes nothing, there are
- * no line breaks. It is the app's `Input`, the same as in `NewName`; its edges reach beyond the line it
+ * field (`FieldCheck`), a click beside and a page that goes away take it over, Esc cancels, an empty name changes
+ * nothing, there are no line breaks. It is the app's `Input`, the same as in `NewName`; its edges reach beyond the line it
  * replaces, so nothing moves: `{renaming ? <InlineName name={m.name} onSave={save} onClose={() =>
  * setRenaming(false)} /> : m.name}`. Open it from a `HeadMenu` with `toField: true`, else the menu takes the
  * focus back when it closes.
@@ -50,28 +50,40 @@ export function InlineName({
   fieldClassName?: string;
 }) {
   const over = useRef(false);
+  /** What was typed so far; null before the first letter. */
+  const typed = useRef<string | null>(null);
   const [empty, setEmpty] = useState(!name.trim());
+  const take = (text: string) => {
+    const next = text.replace(/\s+/g, ' ').trim();
+    if (next && next !== name) onSave(next);
+  };
   const end = (field: HTMLInputElement | HTMLTextAreaElement, save: boolean, byKey = false) => {
     if (over.current) return;
     over.current = true;
-    const next = field.value.replace(/\s+/g, ' ').trim();
-    if (save && next && next !== name) onSave(next);
+    if (save) take(field.value);
     const place = field.closest('[data-inline-box]')?.parentElement ?? null;
     onClose();
     if (byKey) window.setTimeout(() => focusBack(place));
   };
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  const latest = useRef(end);
+  const latest = useRef({ end, take });
   useEffect(() => {
-    latest.current = end;
+    latest.current = { end, take };
   });
+  // An element that is removed (browser back) says nothing about losing the focus.
+  useEffect(
+    () => () => {
+      if (!over.current && typed.current !== null) latest.current.take(typed.current);
+    },
+    [],
+  );
   // A window listens for Esc on the document, before the field: here Esc only cancels the input.
   useEffect(() => {
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing || e.target !== box.current || !box.current) return;
       e.preventDefault();
       e.stopPropagation();
-      latest.current(box.current, false, true);
+      latest.current.end(box.current, false, true);
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
@@ -101,7 +113,10 @@ export function InlineName({
         autoComplete="off"
         enterKeyHint="done"
         onFocus={(e) => e.currentTarget.setSelectionRange(name.length, name.length)}
-        onInput={(e) => setEmpty(!e.currentTarget.value.trim())}
+        onInput={(e) => {
+          typed.current = e.currentTarget.value;
+          setEmpty(!typed.current.trim());
+        }}
         onBlur={(e) => end(e.currentTarget, true)}
         onPaste={(e) => {
           const text = e.clipboardData.getData('text');
@@ -109,6 +124,7 @@ export function InlineName({
           e.preventDefault();
           const f = e.currentTarget;
           f.setRangeText(text.replace(/\s+/g, ' ').trim(), f.selectionStart ?? 0, f.selectionEnd ?? 0, 'end');
+          typed.current = f.value;
           setEmpty(!f.value.trim());
         }}
         // The row below has its own keys and clicks (open, choose, drag).

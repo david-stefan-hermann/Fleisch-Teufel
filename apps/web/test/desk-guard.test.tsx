@@ -113,7 +113,14 @@ describe('the keys while a layer is open', () => {
     ['a dialog to read', '<p>Tag</p>', 1],
     ['a page of the phone', '<div data-phone-scroll><input></div>', 1],
   ])('%s: the search opens only when nothing typed can get lost, letters never', (_what, html, searches) => {
-    const a = { search: vi.fn(), log: vi.fn(), help: vi.fn(), go: vi.fn(), step: vi.fn() };
+    const a = {
+      search: vi.fn(),
+      log: vi.fn(),
+      help: vi.fn(),
+      go: vi.fn(),
+      step: vi.fn(),
+      undo: vi.fn(() => true),
+    };
     const stop = shellKeys(() => a);
     layer(html);
     const press = (key: string, ctrlKey = false) => {
@@ -122,10 +129,11 @@ describe('the keys while a layer is open', () => {
       return e;
     };
     expect(press('k', true).defaultPrevented).toBe(true);
+    press('z', true);
     for (const key of ['e', '/', '?', 'g', 'w', ',']) press(key);
     stop();
     expect(a.search).toHaveBeenCalledTimes(searches);
-    for (const f of [a.log, a.help, a.go, a.step]) expect(f).not.toHaveBeenCalled();
+    for (const f of [a.log, a.help, a.go, a.step, a.undo]) expect(f).not.toHaveBeenCalled();
   });
 });
 

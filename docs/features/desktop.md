@@ -44,7 +44,8 @@ their rules: [`../design-system/desktop.md`](../design-system/desktop.md). The p
 - Every page that is an entry of the navigation has search and "Eintragen" at the right of its head, a phone page
   too. The entry of a page stays marked on the pages that belong to it (`also`: `/progress` marks "Gewicht").
 - Keys (`frame/keys.ts`): Ctrl K or `/` search, `E` log, `G` and a letter go to a page, `,` and `.` step the period, in the diary the day,
-  `?` lists them. While a dialog is open the letters rest. Ctrl K works over a phone window and over a dialog to read,
+  `?` lists them. Ctrl Z takes the last action back whose toast still shows "Rückgängig" (`notify.undoLast`, the toast's own
+  button), pressed again the one before; in a field it belongs to the browser. While a dialog is open the letters rest. Ctrl K works over a phone window and over a dialog to read,
   not over a dialog with a field: nobody would ask before what was typed is gone.
 - Opened from anywhere (`useShell()`, `frame/ShellLayers.tsx`): the command palette, "Eintragen", pages of the phone
   app in a window (`PhoneWindow`), the weight dialog of "Fortschritt" (`shared/WeightDialog.tsx`), the list of keys.
@@ -111,13 +112,21 @@ window and scroll in themselves.
 - **Another day** takes an open "Eintragen" (its first page or the search) along: it is for the new day then. An entry
   closes, after the question about unsaved changes. The same question comes before another entry, a page of the navigation
   and the browser's back (`diary/usePanelPhone.ts`).
+- **The table and the open entry** (`settle`, `useFreshPhone` in `diary/usePanelPhone.ts`): every change of rows runs through
+  `onChange`, every deletion (key, swipe, menu, head of a meal) through `onRemove` of `DeskDiaryPage`. An open page of the
+  entry that holds nothing unsaved shows the new state, also after "Rückgängig" and a sync. With something unsaved it asks
+  first, as when it closes; "Weiter bearbeiten" leaves the row as it was. An entry that is deleted closes its page.
+- **Amount and name in place** are saved also when the page goes away while typing (browser back), never after Esc. An
+  amount from another device that arrives meanwhile waits: what was typed stays and is saved.
+- The day (`DiarySide`) moves between the right column and its place under the calendar (`Movable`), so an open dialog on
+  it keeps what was typed when the window gets narrower or wider.
 - What was logged is brought into view in the table; when it went to another day (at night), the diary shows that day, as
   on the phone.
 - **The ⋯ above the table** acts on the marked rows, without them on the open entry: copy, save as a meal, delete. For the
   day: paste, copy the day, choose all, "Tag teilen", and what was copied with "Zwischenablage leeren".
 - **Keys** (`diary/useDiaryKeys.ts`, beside those of the table): Ctrl A chooses all, Ctrl C copies the marked rows, the open
   entry or the row with the focus, Ctrl V pastes into the meal under the pointer or with the focus, else as a new one,
-  Delete deletes. They rest in fields, menus, windows and phone pages, and Ctrl C while text is marked.
+  Delete deletes (Backspace only on the row with the focus; a key held down deletes once). They rest in fields, menus, windows and phone pages, and Ctrl C while text is marked.
 - "Noch keine Ziele", the week in review and the offer to calculate anew stand above the table (`DiaryNotices`, shared with
   the phone's page). What a meal usually gets stands below its rows, one line high.
 

@@ -31,7 +31,6 @@ import {
   attempt,
   changeAmount,
   copyRows,
-  deleteRows,
   moveRows,
   moveToNewMeal,
   pasteNew,
@@ -44,6 +43,7 @@ import { EntryRow, type RowHandlers } from './EntryRow';
 import { entryTarget } from './entryTarget';
 import { linesOf, type Line } from './lines';
 import { MealHead } from './MealHead';
+import type { ChangeRows, RemoveRows } from './rowWrites';
 
 const HEADS = [
   { label: 'Eintrag' },
@@ -72,6 +72,8 @@ export const DiaryTable = memo(function DiaryTable({
   onSelect,
   shown,
   onOpen,
+  onChange,
+  onRemove,
   bolusFor,
   onBolus,
 }: {
@@ -89,6 +91,9 @@ export const DiaryTable = memo(function DiaryTable({
   /** The id of the entry or group that is open beside the table. */
   shown: string | null;
   onOpen: (target: PhoneTarget) => void;
+  /** Every change of entries runs in it, every deletion through `onRemove`. */
+  onChange: ChangeRows;
+  onRemove: RemoveRows;
   /** The meal whose bolus shows beside the table. */
   bolusFor: string | null;
   onBolus: (mealId: string | null) => void;
@@ -96,7 +101,7 @@ export const DiaryTable = memo(function DiaryTable({
   const db = useDb();
   const table = useRef<HTMLTableElement>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(readExpanded);
-  const [typed, setTyped] = useState<{ line: Line; entries: readonly FoodEntry[] } | null>(null);
+  const [typed, setTyped] = useState<{ key: string; grams: number } | null>(null);
 
   const day = useMemo(() => meals.flatMap((m) => m.entries), [meals]);
   const mealInfo = useMealInfo(day.map((e) => (e.groupId ? e.mealId : null)));
@@ -120,13 +125,12 @@ export const DiaryTable = memo(function DiaryTable({
     [lines, mealInfo, pinAction],
   );
 
-  // An amount being typed counts in all sums at once; once the entries have changed they say it themselves.
-  const stored = new Map(day.map((e) => [e.id, e.updatedAt]));
-  const draft = typed?.line.entries.every((e) => stored.get(e.id) === e.updatedAt) ? typed : null;
-  const drafted = new Map(draft?.entries.map((e) => [e.id, e]));
+  // An amount being typed counts in all sums at once, over the entries as they are now.
+  const draft = typed && (lines.find((l) => l.key === typed.key) ?? null);
+  const drafted = new Map(draft && withAmount(draft.entries, typed!.grams).map((e) => [e.id, e]));
   const asTyped = (list: readonly FoodEntry[]) => list.map((e) => drafted.get(e.id) ?? e);
   const sum = (list: readonly FoodEntry[]) => sumNutrients(list.map((e) => e.nutrients));
-  const food = draft ? shifted(summary.food, sum(draft.entries), sum(draft.line.entries)) : summary.food;
+  const food = draft ? shifted(summary.food, sum(asTyped(draft.entries)), sum(draft.entries)) : summary.food;
   const { proteinG, carbsG, fatG } = summary.targets;
   const budget = [summary.budgetKcal, proteinG, carbsG, fatG];
   const eaten = (code: string) => get(food, code);
@@ -157,7 +161,7 @@ export const DiaryTable = memo(function DiaryTable({
     });
   };
   const drop = (list: readonly FoodEntry[], to: RowDrop) =>
-    void attempt(async () => {
+    void onChange(wholeRows(list, day), async () => {
       if (to !== 'new') return moveRows(db, list, day, to.meal, to.before);
       const made = await moveToNewMeal(db, date, list, day);
       // It stands where its time puts it, perhaps out of sight.
@@ -212,20 +216,22 @@ export const DiaryTable = memo(function DiaryTable({
       else if (e.key === 'ArrowLeft' && l.group) fold(l.group.id, false);
       else if (mod && e.key.toLowerCase() === 'a') onSelect(new Set(day.map((x) => x.id)));
       else if (e.key === 'Delete' || e.key === 'Backspace') {
-        const all = day.filter((x) => selected.has(x.id));
-        refocus.current = { at: i, was: day };
-        void attempt(() => deleteRows(db, all.length > 0 ? all : l.entries, day)).then((gone) => {
-          if (!gone) refocus.current = null;
-          else if (all.length > 0) onSelect(new Set());
-        });
+        // Held down it would go on with the row that takes the place, and so on through the day.
+        if (!e.repeat) {
+          const all = day.filter((x) => selected.has(x.id));
+          refocus.current = { at: i, was: day };
+          void onRemove(all.length > 0 ? all : l.entries).then((gone) => {
+            if (!gone) refocus.current = null;
+          });
+        }
       } else return;
       e.preventDefault();
     },
     fold: (l) => l.group && fold(l.group.id, !open.has(l.group.id)),
     copy: (l) => void attempt(() => copyRows(db, l.entries, day)),
-    remove: (l) => void attempt(() => deleteRows(db, l.entries, day)),
-    type: (l, grams) => setTyped(grams === null ? null : { line: l, entries: withAmount(l.entries, grams) }),
-    amount: (l, grams) => attempt(() => changeAmount(db, l.entries, l.name, grams)),
+    remove: (l) => void onRemove(l.entries),
+    type: (l, grams) => setTyped(grams === null ? null : { key: l.key, grams }),
+    amount: (l, grams) => onChange(l.entries, () => changeAmount(db, l.entries, l.name, grams)),
   };
   // One object for all rows for good: a row is only drawn anew when it shows something else.
   const latest = useRef(handlers);
@@ -279,6 +285,8 @@ export const DiaryTable = memo(function DiaryTable({
               onBolus={onBolus}
               onSelect={() => onSelect(new Set(meal.entries.map((e) => e.id)))}
               onLog={() => logInto(target)}
+              onChange={onChange}
+              onRemove={onRemove}
             />
             {own.map((l) => (
               <EntryRow

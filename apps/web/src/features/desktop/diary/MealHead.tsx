@@ -15,8 +15,8 @@ import { MealNameMenu } from '@/features/diary/MealNameMenu';
 import { MealTime } from '@/features/diary/MealTimeDialog';
 import { fmtTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { attempt } from './actions';
 import { COLUMNS } from './columns';
+import type { ChangeRows, RemoveRows } from './rowWrites';
 
 const TIME = 'tabular shrink-0 text-xs font-normal text-muted-foreground';
 
@@ -30,6 +30,8 @@ export function MealHead({
   onBolus,
   onSelect,
   onLog,
+  onChange,
+  onRemove,
 }: {
   meal: DiaryDayMeal;
   /** What the sums are of: the meal's entries, with an amount being typed. */
@@ -41,6 +43,8 @@ export function MealHead({
   /** "Auswählen": all rows of the meal. */
   onSelect: () => void;
   onLog: () => void;
+  onChange: ChangeRows;
+  onRemove: RemoveRows;
 }) {
   const db = useDb();
   const [renaming, setRenaming] = useState(false);
@@ -49,7 +53,7 @@ export function MealHead({
   // A meal of waiting analyses only has no record that could take a name or a time (as on the phone).
   const filled = meal.entries.length > 0;
   const rename = async (next: string) => {
-    await attempt(() => renameMealWithUndo(db, meal, next));
+    await onChange(meal.entries, () => renameMealWithUndo(db, meal, next));
   };
   return (
     <HeadRow
@@ -63,6 +67,7 @@ export function MealHead({
           clipboard={clipboard}
           desk={{
             onLog,
+            onDelete: () => onRemove(meal.entries, name),
             items: [
               filled && { kind: 'view', label: 'Auswählen', icon: IconSelect, onSelect },
               filled && {

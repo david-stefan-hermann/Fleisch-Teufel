@@ -40,8 +40,11 @@ export function DiaryMealMenu({
   size?: 'card' | 'page';
   /** After "Mahlzeit löschen", for a page that shows only this meal. */
   onDeleted?: () => void;
-  /** The desktop's table: food is logged beside it (no page is left, no camera), and it adds items of its own. */
-  desk?: { onLog: () => void; items: readonly (HeadMenuItem | false)[] };
+  /**
+   * The desktop's table: food is logged beside it (no page is left, no camera), it adds items of its own, and it deletes
+   * itself (an entry of the meal may be open beside it with unsaved changes).
+   */
+  desk?: { onLog: () => void; onDelete: () => Promise<unknown>; items: readonly (HeadMenuItem | false)[] };
 }) {
   const db = useDb();
   const startLogging = useStartLogging(target.date);
@@ -88,6 +91,7 @@ export function DiaryMealMenu({
           kind: 'destructive',
           label: 'Mahlzeit löschen',
           onSelect: async () => {
+            if (desk) return void (await desk.onDelete());
             await removeEntriesWithUndo(db, [...entries], `„${mealName}“ gelöscht`);
             onDeleted?.();
           },

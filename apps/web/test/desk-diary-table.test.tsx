@@ -4,7 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { patchRecord } from '@/db/write';
 import { useDaySummary, useDayMeals } from '@/hooks/data';
+import { attempt, deleteRows } from '@/features/desktop/diary/actions';
 import { DiaryTable } from '@/features/desktop/diary/DiaryTable';
 import { entryTarget, shownEntry } from '@/features/desktop/diary/entryTarget';
 import { DATE, mealId, put, seed, shape } from './desk-diary';
@@ -30,6 +32,8 @@ vi.mock('@/app/session', () => ({
 const onOpen = vi.fn();
 const onBolus = () => {};
 const onMark = vi.fn<(ids: ReadonlySet<string>) => void>();
+/** What the page answers before rows are changed or deleted: false when the person keeps editing beside the table. */
+const mayWrite = vi.fn(async () => true);
 const marked = () => onMark.mock.lastCall?.[0] ?? new Set<string>();
 const NEXT = { name: 'Abendessen', slot: 2 };
 
@@ -38,6 +42,7 @@ function Page({ shown }: { shown: string | null }) {
   const summary = useDaySummary(DATE) as DaySummary | undefined;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   if (!meals || !summary) return null;
+  const day = meals.flatMap((m) => m.entries);
   return (
     <DiaryTable
       date={DATE}
@@ -53,6 +58,12 @@ function Page({ shown }: { shown: string | null }) {
       }}
       shown={shown}
       onOpen={onOpen}
+      onChange={async (_list, write) => (await mayWrite()) && attempt(write)}
+      onRemove={async (list, name) => {
+        const gone = (await mayWrite()) && (await attempt(() => deleteRows(db, list, day, name)));
+        if (gone) setSelected(new Set());
+        return gone;
+      }}
       bolusFor={null}
       onBolus={onBolus}
     />
@@ -73,6 +84,7 @@ beforeEach(async () => {
   toasts.undo.length = 0;
   onOpen.mockReset();
   onMark.mockReset();
+  mayWrite.mockReset().mockResolvedValue(true);
   sessionStorage.clear();
   db = new UserDb(`desk-table-${uuidv7()}`);
   await seed(db);
@@ -154,7 +166,31 @@ describe('keys and marking', () => {
     key('ArrowDown', { shiftKey: true });
     key('Delete');
     await waitFor(() => expect(names()).toEqual(['Suppe', 'Brot']));
-    expect(marked().size).toBe(0);
+    expect(document.querySelector('[data-marked]')).toBeNull();
+  });
+
+  it('a key that is held down deletes no further row', async () => {
+    await show();
+    row('Brei').focus();
+    key('Delete');
+    await waitFor(() => expect(document.activeElement).toBe(row('Bowl')));
+    key('Delete', { repeat: true });
+    key('Backspace', { repeat: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(names()).toEqual(['Bowl', 'Kaffee', 'Suppe', 'Brot']);
+  });
+
+  it('deletes with a key and the menu of the meal only when the page allows it', async () => {
+    await show();
+    mayWrite.mockResolvedValue(false);
+    row('Brei').focus();
+    key('Delete');
+    await waitFor(() => expect(mayWrite).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Aktionen für Mittagessen' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Mahlzeit löschen' }));
+    await waitFor(() => expect(mayWrite).toHaveBeenCalledTimes(2));
+    expect(names()).toHaveLength(5);
+    expect(toasts.undo).toEqual([]);
   });
 });
 
@@ -173,6 +209,34 @@ describe('the amount in place', () => {
     expect(document.activeElement).toBe(row('Brei'));
     await waitFor(() => expect(sum()).toBe('900'));
     expect(toasts.undo).toHaveLength(1);
+  });
+
+  it('keeps the typed amount and its sums when a sync changes the entry, and saves what it shows', async () => {
+    await show();
+    const input = field('Brei') as HTMLInputElement;
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '300' } });
+    await act(() =>
+      patchRecord(db, 'foodEntries', 'Brei', { grams: 150, quantity: 150, nutrients: { ENERCC: 150 } }),
+    );
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(input.value).toBe('300');
+    expect(sum()).toBe('900');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(async () => expect((await db.foodEntries.get('Brei'))?.grams).toBe(300));
+    expect(input.value).toBe('300');
+  });
+
+  it('is not written when the page refuses', async () => {
+    await show();
+    mayWrite.mockResolvedValue(false);
+    const input = field('Brei') as HTMLInputElement;
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: '300' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(input.value).toBe('100'));
+    expect(sum()).toBe('700');
+    expect((await db.foodEntries.get('Brei'))?.grams).toBe(100);
   });
 
   it('Esc and nought bring the old amount back', async () => {

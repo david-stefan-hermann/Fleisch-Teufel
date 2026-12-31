@@ -41,9 +41,9 @@ function phoneHistory(href: string) {
   const go = history.go;
   /** A question is on the screen: a second Esc or "back" does not ask it again. */
   let asking = false;
-  const leave = async (delta: number, action: 'GO' | 'BACK') => {
-    const to = Math.min(entries.length - 1, Math.max(0, index() + delta));
-    if (asking || to === index()) return;
+  /** Asks about unsaved changes as before going to the entry `to`; false when the person keeps editing. */
+  const ask = async (to: number, action: 'GO' | 'BACK') => {
+    if (asking) return false;
     const [pathname = '/', search] = entries[to]!.split('?');
     const nextLocation = {
       href: entries[to]!,
@@ -55,10 +55,15 @@ function phoneHistory(href: string) {
     asking = true;
     try {
       for (const b of history._getBlockers())
-        if (await b.blockerFn({ currentLocation: history.location, nextLocation, action })) return;
+        if (await b.blockerFn({ currentLocation: history.location, nextLocation, action })) return false;
+      return true;
     } finally {
       asking = false;
     }
+  };
+  const leave = async (delta: number, action: 'GO' | 'BACK') => {
+    const to = Math.min(entries.length - 1, Math.max(0, index() + delta));
+    if (to === index() || !(await ask(to, action))) return;
     go(to - index(), { ignoreBlocker: true });
   };
   history.go = (n) => void leave(n, 'GO');
@@ -72,7 +77,7 @@ function phoneHistory(href: string) {
       entries[i] = `${path}?${params.toString()}`;
     }
   };
-  return { history, leave, index, patchBelow };
+  return { history, ask, leave, index, patchBelow, hrefs: () => entries.slice(1, index() + 1) };
 }
 
 /**
@@ -80,7 +85,9 @@ function phoneHistory(href: string) {
  * flow ends in, means "closed" here (`AuthedLayout`).
  */
 export function createPhone(target: PhoneTarget) {
-  const { history, leave, index, patchBelow } = phoneHistory(app.buildLocation(target as never).href);
+  const { history, ask, leave, index, patchBelow, hrefs } = phoneHistory(
+    app.buildLocation(target as never).href,
+  );
   const router = createRouter({
     routeTree: app.routeTree,
     history,
@@ -92,9 +99,26 @@ export function createPhone(target: PhoneTarget) {
   });
   // The router names itself to the browser's developer tools; that place belongs to the app's.
   (self as { __TSR_ROUTER__?: unknown }).__TSR_ROUTER__ = app;
+  /** Its form holds something not taken over yet (`useTellDirty`). */
+  let dirty = false;
+  const renewals = new Set<() => void>();
   return {
     router,
     index,
+    /** The addresses of its pages, the one that shows last. */
+    hrefs,
+    dirty: () => dirty,
+    tellDirty: (now: boolean) => {
+      dirty = now;
+    },
+    /** The question of closing without closing: false when the person keeps editing. */
+    ask: () => handOver(() => ask(0, 'GO')),
+    /** The page builds itself anew from what is stored. */
+    renew: () => renewals.forEach((f) => f()),
+    onRenew: (f: () => void) => {
+      renewals.add(f);
+      return () => void renewals.delete(f);
+    },
     /** Closes everything; unsaved changes are asked about. Settled once that is decided. */
     close: () => handOver(() => leave(-index(), 'GO')),
     /** One page back; from the first one it closes. */
@@ -125,7 +149,7 @@ export function createPhone(target: PhoneTarget) {
  * A field hands over what was typed when it loses the focus. Esc, the browser's back button and a click beside the window
  * leave it there, so it is taken away first, or the page would not know that there is something to ask about.
  */
-function handOver(run: () => Promise<void>): Promise<void> {
+function handOver<T>(run: () => Promise<T>): Promise<T> {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement && field.matches('[data-phone-scroll] :is(input, textarea)')))
     return run();

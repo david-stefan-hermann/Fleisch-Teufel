@@ -17,6 +17,7 @@ import { DeskDataProvider, useDeskIfLoaded } from '@/features/desktop/data/deskD
 import { useToday } from '@/hooks/data';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { setThemePref, useAppearance } from '@/lib/appearance';
+import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { shellKeys, type ShellKeyActions } from './keys';
 import { addressOf, entryOf, GROUPS, pages } from './navigation';
@@ -136,6 +137,7 @@ function useKeys(on: boolean, path: string, api: ShellApi, openLogMenu: () => vo
     search: api.openPalette,
     log: openLogMenu,
     help: api.openShortcuts,
+    undo: notify.undoLast,
     go: (to) => void navigate({ ...addressOf(to, day), state: { tab: true } } as never),
     // Only the evaluating pages show the period; the diary pages by day.
     step: (dir) => (dayPage ? dayPage.step(dir) : void (isDeskPath(path) && step(dir))),

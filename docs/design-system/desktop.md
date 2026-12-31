@@ -117,7 +117,7 @@ drop on). It fills its card, scrolls in itself and keeps its place under `place`
 ### An amount changed in a row
 
 `AmountField` (`AmountField.tsx`): text until pointer or focus is on it, a `NumberField` below. Enter or leaving takes
-it over; Esc, empty or nought bring the old amount back. In a form an amount stays `AmountEditor` or `NumberField`.
+it over, and so does a page that goes away; Esc, empty or nought bring the old amount back. In a form an amount stays `AmountEditor` or `NumberField`.
 
 ### Something dragged
 
@@ -147,7 +147,7 @@ fixed area on the right (`panelStays`). Never a third form.
 ### Something new by its name, a rename in place
 
 `NewName` (button that becomes the field) and `InlineName` (the name becomes the field). Both confirm with Enter, the
-`FieldCheck` in the field, or a click beside; Esc cancels, empty changes nothing.
+`FieldCheck` in the field, or a click beside, and are saved when the page goes away; Esc cancels, empty changes nothing.
 
 ### A place that keeps its height
 
