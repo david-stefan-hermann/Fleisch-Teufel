@@ -270,7 +270,9 @@ ones, the own ones of the settings, then names only this week has. Data and writ
   the feet listen).
 - **Keys**: arrows walk from card to card, Alt with an arrow moves the card or all marked ones, + and - change portions by half, Space
   marks, Delete deletes, Ctrl A marks what is still planned (without any, everything), Ctrl C and Ctrl V copy and paste into the cell or
-  day with the focus, else under the pointer. A key held down does each once. The focus follows the card, also into the next week.
+  day with the focus, else under the pointer. A key held down does each once, on a card, in every menu and on the free
+  place of a cell. A paste waits for a copy that is still reading (`readClipboardSettled`), here and in the diary. The focus
+  follows the card, also into the next week.
 - **Copying** goes into the app's clipboard with days and meals (`Clipboard.plan`): the diary pastes the food of it.
 - **"Geplantes eintragen"** in the menu of today logs everything still planned (`logPlanDay`); "Eintragen" one card. In the plan only
   today: a coming day is not eaten yet; a past one is logged in the diary.
@@ -285,13 +287,16 @@ ones, the own ones of the settings, then names only this week has. Data and writ
   its head with the actions, the field, the entries without a group and the groups side by side (`SteadyColumns`), below
   them "Erledigt" with what "Abgehakte ausblenden" put away.
 - **The field** shares the draft of the phone's (`useEntryField`, per list), so a new width or another list loses nothing.
-  Enter adds, Shift Enter starts a new line. A group chosen beside it takes the new entries. Photos are chosen as files;
+  Enter adds, Shift Enter starts a new line; an Enter while the last one is still written waits its turn. A group chosen beside it takes the new entries. Photos are chosen as files;
   no text names a camera. "Suchen" and "Zugänge" open the phone's pages as a window.
 - **Rows**: the circle ticks off, a double click turns the row into its field (an unchanged field writes nothing),
   dragging moves entries within and between groups, a photo can be dragged onto another entry. Groups are ordered by
   their heads. "aus dem Wochenplan: …" names the dishes an entry came from.
-- **No toasts.** "Rückgängig" and "Wiederholen" are the history of the list (menu, Ctrl Z, Ctrl Y); after copying the
-  head says "Kopiert". Ctrl A chooses all, Ctrl C copies, Delete deletes the marked entries.
+- A change a narrow window did not finish (entry, name of a group or the list) stands in its field again.
+- The page is moved to an entry only once, when it was added or brought back.
+- **No toasts.** One from the page before closes as this page opens. "Rückgängig" and "Wiederholen" are the history of the list (menu, Ctrl Z, Ctrl Y); after copying the
+  head says "Kopiert". Ctrl A chooses all, Ctrl C copies, Delete deletes the marked entries. Delete and Backspace delete a
+  list only when lists are marked or the keyboard put the focus on it, and never while something beside is marked or chosen.
 - **Drucken** prints the open entries with boxes to tick (`PrintSheet`).
 - **"Auf die Einkaufsliste"** (`PlanShoppingDialog`): the days with something planned, the list (also a new one, written
   only with the ingredients), the ingredients by department. What the list already has is marked and not chosen. It opens

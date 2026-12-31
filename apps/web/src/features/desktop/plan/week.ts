@@ -25,7 +25,7 @@ import {
   type PlanPlace,
 } from '@/db/plan';
 import type { PlanWeek } from '@/hooks/plan';
-import { fmt1, fmtDayLong, fmtWeight } from '@/lib/format';
+import { fmt1, fmt2, fmtDayLong, fmtWeight } from '@/lib/format';
 
 export const daysFrom = (monday: ISODate): ISODate[] =>
   Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -154,16 +154,16 @@ export function buildWeek(
     ...standard.map((_, slot) => ({ slot, mealName: null })),
     ...names.map((n) => planMealOf(n, standard)),
   ];
-  const rows = meals.map((meal): PlanRow => ({
+  /** The one row a meal stands in: of two standard meals of one name never both. */
+  const rowOf = (meal: PlanMeal) => meals.findIndex((row) => samePlanMeal(meal, row, standard));
+  const rows = meals.map((meal, index): PlanRow => ({
     meal,
     name: planMealName(meal, standard),
     cells: diary.map(({ date, meals: eaten }) => {
-      const here = plan.filter((p) => p.entry.date === date && samePlanMeal(p.entry, meal, standard));
+      const here = plan.filter((p) => p.entry.date === date && rowOf(p.entry) === index);
       return {
         place: { date, ...meal },
-        eaten: eaten
-          .filter((m) => samePlanMeal(m.meal, meal, standard))
-          .flatMap((m) => eatenGroups(m.entries, nameOf)),
+        eaten: eaten.filter((m) => rowOf(m.meal) === index).flatMap((m) => eatenGroups(m.entries, nameOf)),
         open: here.filter((p) => isPlanOpen(p, today)),
         missed: here.filter((p) => !p.logged && date < today),
       };
@@ -200,7 +200,7 @@ export function entriesOf({ plan, days }: PlanWeek, { planned, eaten }: Chosen) 
 
 // ---------------------------------------------------------------- words
 
-export const portionText = (n: number) => (n === 1 ? '1 Portion' : `${fmt1(n)} Portionen`);
+export const portionText = (n: number) => (n === 1 ? '1 Portion' : `${n < 1 ? fmt2(n) : fmt1(n)} Portionen`);
 
 /** One food, whose amount is said and changed in grams; null for everything else. */
 export function gramsOf(p: PlannedEntry): { grams: number; unit: 'g' | 'ml' } | null {

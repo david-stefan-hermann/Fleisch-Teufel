@@ -29,6 +29,7 @@ function DropdownMenuContent({
   onCloseAutoFocus,
   onInteractOutside,
   onPointerDownOutside,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   // A right click outside closes a menu without handing the focus back (as Radix does for a modal menu).
@@ -38,6 +39,11 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        // The Enter that opened the menu, held down, would press its first item over and over.
+        onKeyDownCapture={(event) => {
+          onKeyDownCapture?.(event);
+          if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+        }}
         // Near the bottom a menu keeps the tab bar, a page footer and the home indicator free (8 px above them).
         collisionPadding={{ bottom: bottomBarsInset() + 8, top: 8 }}
         // A finger outside closes the menu and nothing else: the click of that tap does not open the row below.

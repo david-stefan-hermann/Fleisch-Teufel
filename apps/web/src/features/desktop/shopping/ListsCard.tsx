@@ -1,6 +1,6 @@
 import { MAX_SHOPPING_LIST_NAME, shoppingListName, type ShoppingList } from '@ft/shared';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDb } from '@/app/session';
 import { NewName } from '@/components/desktop/NewName';
 import { pickState, usePick } from '@/components/desktop/pick';
@@ -26,6 +26,7 @@ import { dragList } from './shopDrag';
 export function ListsCard({
   lists,
   shown,
+  held,
   onShow,
   onDeleted,
   onRestored,
@@ -34,6 +35,8 @@ export function ListsCard({
   lists: readonly ShoppingList[];
   /** The list beside. */
   shown: string | null;
+  /** Something of the list beside is marked or chosen, read at the key. */
+  held: () => boolean;
   onShow: (listId: string) => void;
   onDeleted: (listIds: readonly string[]) => void;
   /** A list came back or changed by "Rückgängig" or "Wiederholen". */
@@ -48,6 +51,8 @@ export function ListsCard({
   const pick = usePick({ selected: marked, onChange: setMarked, chosen: shown });
   const [undo, redo] = useShoppingUndo(ALL_LISTS, (id) => id !== null && onRestored(String(id)));
   const acting = lists.filter((l) => marked.has(l.id));
+  /** The list whose row got the focus by the keyboard: only there Delete means it. */
+  const byKey = useRef<string | null>(null);
 
   async function remove(gone: readonly ShoppingList[]) {
     const ids = gone.map((l) => l.id);
@@ -126,7 +131,11 @@ export function ListsCard({
                 aria-current={l.id === shown || undefined}
                 {...pickState({ chosen: l.id === shown, marked: marked.has(l.id) })}
                 className={cn('gap-2 text-sm', l.id === shown && 'font-semibold')}
+                onFocus={(e) => {
+                  byKey.current = e.currentTarget.matches(':focus-visible') ? l.id : null;
+                }}
                 onPointerDown={(e) => {
+                  byKey.current = null;
                   pick.press(e, l.id);
                   const row = e.currentTarget.closest<HTMLElement>('[data-list]');
                   if (row) dragList(e, row, name, (before) => void move(l.id, before));
@@ -142,8 +151,10 @@ export function ListsCard({
                     e.preventDefault();
                     if (!e.repeat) pick.toggle(l.id);
                   } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                    // Not meant for the list: the key goes on to the entries beside.
+                    if (held() || (marked.size === 0 && byKey.current !== l.id)) return;
                     e.preventDefault();
-                    if (!e.repeat) void remove(marked.has(l.id) ? acting : [l]);
+                    if (!e.repeat) void remove(marked.has(l.id) || byKey.current !== l.id ? acting : [l]);
                   }
                 }}
               >

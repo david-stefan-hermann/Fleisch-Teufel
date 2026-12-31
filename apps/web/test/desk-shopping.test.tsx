@@ -1,12 +1,16 @@
 /** The desktop's shopping lists: the order a drag leaves behind, and "Auf die Einkaufsliste" of the week plan. */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { buildShoppingList, shoppingGroupKey, uuidv7, type ShoppingListView } from '@ft/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDb } from '@/db/dexie';
+import { isCopying, readClipboardSettled, whileCopying } from '@/db/clipboard';
 import { addPlanned } from '@/db/plan';
 import {
   addShoppingEntries,
   createShoppingGroup,
+  deleteShoppingLists,
+  readShoppingDraft,
+  readShoppingField,
   readShoppingList,
   readShoppingLists,
   renameShoppingList,
@@ -15,7 +19,9 @@ import {
 } from '@/db/shopping';
 import { PlanShoppingDialog } from '@/features/desktop/shopping/PlanShoppingDialog';
 import { listAsText, orderAfterGroup, orderAfterRows } from '@/features/desktop/shopping/shopOrder';
+import { useEntryField } from '@/features/shopping/useEntryField';
 import { today } from '@/lib/day';
+import { toast } from 'sonner';
 
 let db: UserDb;
 vi.mock('@/app/session', () => ({ useDb: () => db }));
@@ -37,6 +43,43 @@ const view = async (id = listId): Promise<ShoppingListView> =>
   buildShoppingList(id, { groups: [], items: [], checks: [], photos: [] });
 const id = (v: ShoppingListView, text: string) =>
   [...v.ungrouped, ...v.groups.flatMap((g) => g.entries)].find((e) => e.item.text === text)!.item.id;
+
+describe('the field of a list', () => {
+  it('sends what is entered while the first is still being written, one entry each', async () => {
+    const start = await readShoppingField(db, listId);
+    const empty = await view();
+    const composer = { current: null };
+    const { result } = renderHook(() => useEntryField({ composer, listId, start, view: empty }));
+    const sends: Promise<void>[] = [];
+    await act(async () => {
+      for (const text of ['Milch', 'Brot', 'Eier']) {
+        result.current.onDraft(text);
+        sends.push(result.current.send());
+        // A second tap of the same Enter sends nothing twice.
+        sends.push(result.current.send());
+      }
+      await Promise.all(sends);
+    });
+    await waitFor(async () =>
+      expect((await view()).ungrouped.map((e) => e.item.text).sort()).toEqual(['Brot', 'Eier', 'Milch']),
+    );
+    expect(result.current.draft).toBe('');
+    expect((await readShoppingDraft(db, listId))?.text ?? '').toBe('');
+  });
+});
+
+describe('a copy and the paste right after it', () => {
+  it('waits for the copy that is still reading', async () => {
+    const put = (name: string) =>
+      db.kv.put({ key: 'clipboard', value: { kind: 'entry', name, copiedAt: Date.now() } });
+    await put('alt');
+    const copy = whileCopying(new Promise((done) => setTimeout(done, 20)).then(() => put('neu')));
+    expect(isCopying()).toBe(true);
+    expect((await readClipboardSettled(db))?.name).toBe('neu');
+    await copy;
+    expect(isCopying()).toBe(false);
+  });
+});
 
 describe('the order after a drag', () => {
   async function seeded() {
@@ -117,6 +160,23 @@ describe('Auf die Einkaufsliste', () => {
     await act(async () => press(/^1 Zutat hinzufügen/));
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(false));
     expect(await texts(listId)).toEqual(['500 g Brühe', 'Linsen']);
+  });
+
+  it('says so when the list is deleted meanwhile, and takes no other one', async () => {
+    await plan('Suppe', [item('Brühe', 500)]);
+    await addShoppingEntries(db, listId, 'Seife');
+    const other = await startNewShoppingList(db);
+    await renameShoppingList(db, other, 'Rest');
+    open();
+    await box(/Brühe/);
+    await screen.findByText('Samstag');
+    await act(async () => void (await deleteShoppingLists(db, [listId])));
+    await waitFor(() => expect(screen.queryByText('Samstag')).toBeNull());
+    await act(async () => press(/^1 Zutat hinzufügen/));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).toBe('Die Einkaufsliste gibt es nicht mehr');
+    expect(await texts(other)).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('puts them on a list named on the spot', async () => {

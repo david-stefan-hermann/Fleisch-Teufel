@@ -12,7 +12,7 @@ import { SelectionMenu } from '@/components/desktop/SelectionMenu';
 import { IconAdd, IconFood, IconSelect, IconShare } from '@/components/icons';
 import { Section } from '@/components/Page';
 import { Button } from '@/components/ui/button';
-import { foodClipboard } from '@/db/clipboard';
+import { foodClipboard, isCopying, readClipboardSettled } from '@/db/clipboard';
 import { isPlanDish } from '@/db/plan';
 import { clipboardGroup } from '@/features/diary/DiaryHeadMenu';
 import { DiaryOffers, NoGoalsNotice } from '@/features/diary/DiaryNotices';
@@ -88,6 +88,8 @@ function Day() {
   const clipboard = useClipboard() ?? null;
   const food = foodClipboard(clipboard);
   const { run } = useSubmitting();
+  // Its own guard: a paste right after a copy waits for it instead of being dropped.
+  const { run: runPaste } = useSubmitting();
   const [sharing, setSharing] = useState(false);
   /** Where the day itself stands: in the right column, else under the calendar. */
   const [sideHost, setSideHost] = useState<HTMLElement | null>(null);
@@ -192,7 +194,9 @@ function Day() {
   const changeStored = useCallback<ChangeRows>((list, write) => writes.current.change(list, write), []);
   const removeStored = useCallback<RemoveRows>((list, name) => writes.current.remove(list, name), []);
   const paste = (mealId: string | null) =>
-    run(async () => {
+    runPaste(async () => {
+      // Read now: right after Ctrl C the page still shows what was copied before.
+      const food = foodClipboard(await readClipboardSettled(db));
       if (!food || !next) return;
       const meal = meals?.find((m) => m.id === mealId);
       await (meal ? pasteInto(db, food, meal) : pasteNew(db, food, date, next));
@@ -205,8 +209,9 @@ function Day() {
       return list.length > 0;
     },
     paste: (mealId) => {
-      if (food) void paste(mealId);
-      return food !== null;
+      if (!food && !isCopying()) return false;
+      void paste(mealId);
+      return true;
     },
     remove: () => {
       if (acting.length > 0) void remove(acting);

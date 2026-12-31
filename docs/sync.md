@@ -272,9 +272,13 @@ stehen in [`features/plan.md`](features/plan.md); geschrieben wird nur in `apps/
 
 - **Übernehmen** schreibt in einer Transaktion die Tagebucheinträge mit den festen Ids `pe:<Plan-Id>:<n>` und `loggedAt` am
   Planeintrag. Übernehmen zwei Geräte dasselbe Gericht offline, landen sie auf denselben Einträgen; die spätere Version gilt.
-  Haben beide dafür eine neue Mahlzeit begonnen, bleibt die ohne Einträge leer und wird nicht gezeigt.
+  Haben beide dafür eine neue Mahlzeit begonnen, bleibt die ohne Einträge leer und wird nicht gezeigt. Das gilt nur, solange
+  beide dasselbe übernehmen: Die Ids zählen die Zutaten. Hatte das gespeicherte Meal auf dem einen Gerät schon weniger (oder mehr)
+  Zutaten, überschreibt die spätere Version nur die gemeinsamen Ids; die überzähligen Einträge der anderen bleiben stehen,
+  gegebenenfalls in einer zweiten Mahlzeit gleichen Namens, und werden von Hand gelöscht.
 - **Gelöscht im Tagebuch**: Sind alle so entstandenen Einträge gelöscht, gilt das Gericht wieder als geplant, ohne dass jemand
-  den Planeintrag schreibt (`isPlanLogged`). Sind noch keine angekommen, zählt `loggedAt`.
+  den Planeintrag schreibt (`isPlanLogged`). Sind noch keine angekommen, zählt `loggedAt`. Verschieben lässt `loggedAt` stehen:
+  kommen die Einträge durch „Rückgängig“ wieder, gilt auch das verschobene Gericht wieder als eingetragen (eine Kopie ist neu geplant).
 - **Gleichzeitig** verschoben, geändert oder gelöscht: der spätere Datensatz gilt ganz.
 - **Ältere App-Versionen** überspringen die Tabelle („App-Update nötig“) und holen sie nach dem Update nach. Schreiben sie einen
   Eintrag einer Einkaufsliste, behalten sie dessen `origin` (`patchRecord` ändert nur, was sie kennen).

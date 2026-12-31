@@ -27,6 +27,7 @@ import {
   placedEntries,
   placeInOrder,
   placeRows,
+  likeShoppingFood,
   sameShoppingFood,
   SHOPPING_PHOTOS_TEXT,
   SHOPPING_STEP,
@@ -795,7 +796,7 @@ export async function matchPlanLines<T extends Pick<PlanShoppingLine, 'name' | '
   const former = [...(await readFormerGroups(db, listId))].reverse();
   return lines.map((line) => {
     const listed = open.find((e) => sameShoppingFood(line.name, e.item.text))?.item ?? null;
-    const last = former.find(([text, id]) => id !== null && sameShoppingFood(line.name, text))?.[1];
+    const last = former.find(([text, id]) => id !== null && likeShoppingFood(line.name, text))?.[1];
     return { ...line, listed, group: (last && names.get(last)) ?? line.group };
   });
 }

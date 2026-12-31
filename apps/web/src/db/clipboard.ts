@@ -131,6 +131,26 @@ export async function readClipboard(db: UserDb, now = Date.now()): Promise<AnyCl
   return clip && !clipboardExpired(clip, now) ? clip : null;
 }
 
+/** Copies that read before they write and are not stored yet. */
+let running = 0;
+let copied: Promise<unknown> = Promise.resolve();
+
+/** Announces a copy, so that a paste right after it waits for it (`readClipboardSettled`). */
+export function whileCopying<T>(copy: Promise<T>): Promise<T> {
+  running++;
+  const done = copy.finally(() => void running--);
+  copied = Promise.allSettled([copied, done]);
+  return done;
+}
+
+export const isCopying = (): boolean => running > 0;
+
+/** What a paste takes: what the clipboard holds once the running copies are stored, never what a page read before. */
+export async function readClipboardSettled(db: UserDb): Promise<AnyClipboard | null> {
+  await copied;
+  return readClipboard(db);
+}
+
 /** Deletes the stored content once it has expired; something copied meanwhile stays. */
 export async function pruneClipboard(db: UserDb, now = Date.now()): Promise<void> {
   await db.transaction('rw', db.kv, async () => {
