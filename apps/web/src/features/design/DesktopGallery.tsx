@@ -117,7 +117,7 @@ export function DesktopGallery() {
             <DashCard span={12} title="Rahmen">
               <Block name="DesktopPage, DesktopPageTools" use="Kopfzeile, Inhalt, fester Bereich">
                 <div className="h-72 overflow-auto bg-muted">
-                  <DesktopPage title="Designsystem" period>
+                  <DesktopPage title="Seitentitel" period>
                     <DashGrid>
                       <DashCard span={6} title="DashCard">
                         <DashBody>DashGrid, DashCard, DashBody</DashBody>

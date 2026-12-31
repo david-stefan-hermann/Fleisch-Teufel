@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { RowTitle } from '@/components/RowTitle';
 import { cn } from '@/lib/utils';
 
 /**
@@ -67,7 +68,9 @@ export function DetailPanel({
     >
       <header className="flex min-h-13 items-center gap-2 border-b border-border/70 py-2 pr-2 pl-4">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{title}</h2>
+          <h2 className="text-base font-semibold">
+            <RowTitle text={title} />
+          </h2>
           {subtitle && <p className="tabular truncate text-xs text-muted-foreground">{subtitle}</p>}
         </div>
         {actions}

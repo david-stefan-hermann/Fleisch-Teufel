@@ -8,6 +8,7 @@ import { DetailBlock, DetailPanel } from '@/components/desktop/DetailPanel';
 import { IconBack, IconDiary, IconForward } from '@/components/icons';
 import { KeyValueList, KeyValueRow } from '@/components/KeyValueList';
 import { MacroBars } from '@/components/MacroBars';
+import { RowTitle } from '@/components/RowTitle';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ProgressImage } from '@/features/progress/photos/ProgressImage';
@@ -113,7 +114,7 @@ export function DayPanel({ date, onClose }: { date: ISODate; onClose: () => void
                     <span className="tabular w-10 shrink-0 text-xs text-muted-foreground">
                       {fmtTime(m.eatenAt)}
                     </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
+                    <RowTitle text={m.name} className="flex-1 font-medium" />
                     <span className="tabular shrink-0">
                       {fmtKcal(m.entries.reduce((s, e) => s + get(e.nutrients, N.kcal), 0))}
                     </span>

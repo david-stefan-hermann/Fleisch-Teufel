@@ -62,6 +62,7 @@ describe('the navigation', () => {
   });
   it.each([
     ['/', 'Tagebuch'],
+    ['/quick-add', 'Tagebuch'],
     ['/calendar/years', 'Tagebuch'],
     ['/progress', 'Gewicht'],
     ['/progress/photos/abc', 'Fotos'],

@@ -67,10 +67,10 @@ export function DayTile({
       title={<span className="tabular">{`${fmtWeekdayShort(day)} ${fmtDate(day)}`}</span>}
       className="@max-[60rem]:col-span-12"
       action={
-        <div className="flex">
+        <>
           {arrow(-1)}
           {arrow(1)}
-        </div>
+        </>
       }
     >
       <PhotoStage rows={7}>

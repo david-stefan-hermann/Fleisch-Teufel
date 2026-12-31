@@ -53,6 +53,7 @@ export const pages: readonly PageEntry[] = [
       '/diary-training',
       '/day',
       '/entry',
+      '/quick-add',
       '/exercise-entry',
     ],
   },
