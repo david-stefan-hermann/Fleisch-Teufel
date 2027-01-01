@@ -3,7 +3,14 @@ import { timerState, type PastSession, type SessionRow, type TrainingPlan } from
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
-import { readOpen, readPast, sessionTables, trashedTraining, type OpenSession } from '@/db/trainingPlan';
+import {
+  readOpen,
+  readPast,
+  removedUnits,
+  sessionTables,
+  trashedTraining,
+  type OpenSession,
+} from '@/db/trainingPlan';
 
 /** The plans that are not deleted, by name. */
 export function useTrainingPlans(): TrainingPlan[] | undefined {
@@ -91,4 +98,10 @@ export function useChangedPlaces(): ReadonlyMap<string, ReadonlySet<string>> | u
 export function useTrashedTraining() {
   const db = useDb();
   return useLiveQuery(() => trashedTraining(db), [db]);
+}
+
+/** The units taken out of a plan that still have something done (`restoreUnit`). */
+export function useRemovedUnits(planId: string) {
+  const db = useDb();
+  return useLiveQuery(() => removedUnits(db, planId), [db, planId]);
 }

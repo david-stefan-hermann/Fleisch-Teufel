@@ -154,8 +154,8 @@ test('adds and removes a set, leaves one out and takes an exercise for today', a
   await sheet(page).getByRole('button', { name: 'doch machen' }).click();
   await expect(field(page, 'Klimmzug, Satz 1, Last')).toBeVisible();
   await page.getByRole('button', { name: 'Übung nur heute hinzufügen' }).click();
-  await page.getByRole('dialog').getByRole('textbox').fill('Seitheben');
-  await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('dialog').getByRole('combobox').fill('Seitheben');
+  await page.getByRole('dialog').getByRole('option', { name: '„Seitheben“ verwenden' }).click();
   await expect(field(page, 'Seitheben, Satz 2, Wiederholungen')).toBeVisible();
 });
 

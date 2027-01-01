@@ -270,6 +270,7 @@ describe('no row draws its name or its pin mark by hand', () => {
    * still has it is no row name, each with its reason.
    */
   const NOT_ROW_NAMES: Record<string, string> = {
+    'components/desktop/PlanColumn.tsx': 'the code and the name of a unit in the head of its column, no row',
     'components/FullscreenOverlay.tsx': 'the title of the layer',
     'components/HeaderMealPicker.tsx': 'the meal of the header picker',
     'components/SuggestionTile.tsx': 'a tile of a suggestion row, not a list row',

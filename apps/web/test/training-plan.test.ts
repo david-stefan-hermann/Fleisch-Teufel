@@ -898,3 +898,46 @@ describe('200 steps at random', () => {
     60_000,
   );
 });
+
+describe('a removed unit', () => {
+  const removed = () => tp.removedUnits(db, planId);
+  const units = async () => (await db.trainingPlans.get(planId))!.units;
+
+  it('is listed only while finished sessions of it live, with the name and day of the last one', async () => {
+    await trained(YESTERDAY);
+    expect(await removed()).toEqual([]);
+    await tp.removeUnit(db, planId, plan.units[0]!.id);
+    expect(await removed()).toEqual([{ unitId: plan.units[0]!.id, name: 'A Rücken', lastDate: YESTERDAY }]);
+    await tp.removeUnit(db, planId, plan.units[1]!.id);
+    expect(await removed()).toHaveLength(1);
+    await tp.deleteSession(db, sessionId(YESTERDAY));
+    expect(await removed()).toEqual([]);
+  });
+
+  it('comes back under its id with the exercises of its last session, at the end of the order', async () => {
+    const id = await trained(YESTERDAY, { takeAll: true });
+    await tp.removeUnit(db, planId, plan.units[0]!.id);
+    const change = await tp.restoreUnit(db, planId, plan.units[0]!.id);
+    const back = (await units()).at(-1)!;
+    expect(back).toMatchObject({ id: plan.units[0]!.id, code: 'A', name: 'Rücken' });
+    expect(back.exercises.map((e) => [e.id, e.name, e.sets, e.warmup, e.load])).toEqual([
+      [ex[0], 'Rudern', 2, 1, 'kg'],
+      [ex[1], 'Klimmzug', 2, 0, 'kg'],
+    ]);
+    expect((await db.trainingPlans.get(planId))!.cycle.at(-1)).toBe(plan.units[0]!.id);
+    expect((await tp.readPast(db, planId)).map((p) => p.session.id)).toEqual([id]);
+    expect(await removed()).toEqual([]);
+    await undoChange(db, change);
+    expect((await units()).map((u) => u.id)).toEqual([plan.units[1]!.id]);
+  });
+
+  it('leaves an exercise where it was moved to, and is not doubled', async () => {
+    await trained(YESTERDAY, { takeAll: true });
+    await tp.moveExercise(db, planId, ex[1]!, plan.units[1]!.id);
+    await tp.removeUnit(db, planId, plan.units[0]!.id);
+    await tp.restoreUnit(db, planId, plan.units[0]!.id);
+    expect((await units()).at(-1)!.exercises.map((e) => e.id)).toEqual([ex[0]]);
+    expect(await tp.restoreUnit(db, planId, plan.units[0]!.id)).toEqual([]);
+    expect(await units()).toHaveLength(2);
+  });
+});
