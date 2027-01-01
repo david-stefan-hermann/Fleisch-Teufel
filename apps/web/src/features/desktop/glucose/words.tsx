@@ -2,13 +2,14 @@ import type { LegendEntry } from '@/components/ChartLegend';
 import type { TableColumn } from '@/components/desktop/DataTable';
 import { fmt0, fmtFixed, fmtPercent, fmtTime, fmtWeekdayDot, NO_VALUE } from '@/lib/format';
 import type { MealCurve } from './meals';
-import { RANGE_MMOL } from './readings';
+import type { GlucoseRange } from './readings';
 
 /** One decimal, as every glucose value of the app; the sign for a missing value without one. */
 export const mmol = (v: number | null | undefined): string => (v == null ? NO_VALUE : fmtFixed(v, 1));
 export const withMmol = (v: number | null): string => (v === null ? NO_VALUE : `${mmol(v)}\u00a0mmol/l`);
 export const grams = (v: number | null): string => (v === null ? NO_VALUE : fmt0(v));
-export const RANGE_TEXT = `${mmol(RANGE_MMOL[0])}\u00a0bis\u00a0${mmol(RANGE_MMOL[1])}\u00a0mmol/l`;
+export const rangeText = ({ mmol: [low, high] }: GlucoseRange): string =>
+  `${mmol(low)}\u00a0bis\u00a0${mmol(high)}\u00a0mmol/l`;
 /** Minutes since the hour the day begins at as a time on the clock. */
 export const wallClock = (startHour: number) => (min: number) => {
   const m = (Math.round(min) + startHour * 60) % 1440;
@@ -20,15 +21,15 @@ export const wallTicks = (startHour: number, hours: number): number[] =>
     (a, b) => a - b,
   );
 
-export const LEGEND: Record<'curve' | 'range' | 'carbs' | 'training', LegendEntry> = {
+export const LEGEND = {
   curve: { key: 'curve', swatch: 'line', color: 'var(--bolus)', label: 'Blutzucker' },
-  range: {
+  range: (range: GlucoseRange): LegendEntry => ({
     key: 'range',
     swatch: 'region',
     color: 'var(--muted-foreground)',
     opacity: 0.2,
-    label: `Bereich ${RANGE_TEXT}`,
-  },
+    label: `Bereich ${rangeText(range)}`,
+  }),
   carbs: {
     key: 'carbs',
     swatch: 'region',
@@ -37,7 +38,7 @@ export const LEGEND: Record<'curve' | 'range' | 'carbs' | 'training', LegendEntr
     label: 'Kohlenhydrate der Mahlzeit',
   },
   training: { key: 'training', swatch: 'line', color: 'var(--exercise)', label: 'Training eingetragen' },
-};
+} satisfies Record<string, LegendEntry | ((range: GlucoseRange) => LegendEntry)>;
 
 /** The columns of a table of meals: of one day (`day`) with the name, else with the date. */
 export const mealColumns = (of: 'day' | 'name'): TableColumn<MealCurve>[] => [

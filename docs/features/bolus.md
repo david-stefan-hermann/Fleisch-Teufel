@@ -102,6 +102,8 @@ ones. Code: `apps/api/src/routes/nightscout.ts` (receiving), `routes/glucose.ts`
 (parsing), shared `glucose.ts`.
 
 - Only accounts in `BOLUS_ACCOUNTS`, checked on every request: removing an account ends its token at once.
+- The range of the desktop page (`settings.glucoseLowMmol`, `glucoseHighMmol`, [`desktop.md`](desktop.md)) is for showing only:
+  neither the rules nor the panel read it.
 - Session: `GET /api/glucose/recent` (`GlucoseRecent`), `GET /api/glucose/status`, `POST` and `DELETE /api/glucose/token`.
   The token is in the answer of the `POST` only; one per account, a new one ends the old.
 - `GET /api/glucose/history?from=&to=` (epoch ms, `to` excluded, at most `GLUCOSE_HISTORY_MAX_MS`, 370 days): all readings

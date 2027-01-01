@@ -12,7 +12,8 @@ import { loggedTrainings } from '../training/logged';
 import { Figures } from './Figures';
 import type { Held } from './history';
 import type { MealCurve } from './meals';
-import { AFTER, RANGE_MMOL, topOf, type GlucoseDay } from './readings';
+import { AFTER, topOf, type GlucoseDay } from './readings';
+import { useGlucoseRange } from './useGlucoseRange';
 import { LEGEND, mealColumns } from './words';
 
 const HOUR_MS = 3_600_000;
@@ -33,6 +34,7 @@ export function DayView({
   onMeal: (m: MealCurve) => void;
 }) {
   const desk = useDesk();
+  const range = useGlucoseRange();
   const names = useTrainingNames();
   const inDay = (at: number) => at >= day.start && at < day.end;
   const minute = (at: number) => (at - day.start) / 60_000;
@@ -67,8 +69,8 @@ export function DayView({
             <GlucoseChart
               label={`Blutzucker am ${fmtDayLong(day.date)}`}
               curves={curves}
-              range={RANGE_MMOL}
-              top={topOf(highest)}
+              range={range.mmol}
+              top={topOf(highest, range)}
               to={length}
               ticks={ticks}
               formatX={clock}
@@ -81,7 +83,12 @@ export function DayView({
             />
             <ChartLegend
               layout="inline"
-              items={[LEGEND.curve, LEGEND.range, LEGEND.carbs, ...(events.length ? [LEGEND.training] : [])]}
+              items={[
+                LEGEND.curve,
+                LEGEND.range(range),
+                LEGEND.carbs,
+                ...(events.length ? [LEGEND.training] : []),
+              ]}
             />
           </EmptyPlace>
         </DashBody>

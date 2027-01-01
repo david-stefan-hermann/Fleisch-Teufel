@@ -6,15 +6,17 @@ import { meanOf, sumOf } from '../shared/measures';
 import { askedAt, type Held } from './history';
 import { carbsOf } from './meals';
 import { glucoseStats, type GlucoseDay, type GlucoseReadingAt, type GlucoseStats } from './readings';
-import { mmol, RANGE_TEXT, share } from './words';
+import { useGlucoseRange } from './useGlucoseRange';
+import { mmol, rangeText, share } from './words';
 
 /** 9.1 to 9.5: the figures of the days that show. */
 export function Figures({ held, days }: { held: Held; days: readonly GlucoseDay[] }) {
   const desk = useDesk();
+  const range = useGlucoseRange();
   const time = { now: askedAt(held), first: held.first };
-  const s = glucoseStats(days, time);
+  const s = glucoseStats(days, time, range);
   const single = days.length === 1;
-  const each = single ? [] : days.map((d) => glucoseStats([d], time));
+  const each = single ? [] : days.map((d) => glucoseStats([d], time, range));
   const line = (f: (v: GlucoseStats) => number | null) =>
     single ? undefined : each.map((x) => (x ? f(x) : null));
   const when = (r: GlucoseReadingAt) => {
@@ -44,7 +46,7 @@ export function Figures({ held, days }: { held: Held; days: readonly GlucoseDay[
       <StatTile
         label="Time in Range"
         value={s?.range ? share(s.range.in) : NO_VALUE}
-        unit={RANGE_TEXT}
+        unit={rangeText(range)}
         sub={
           <Lines
             first={

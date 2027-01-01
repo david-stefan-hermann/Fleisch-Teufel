@@ -144,6 +144,11 @@ holt sie nach dem Update nach.
 anderen Geräts nie abgelehnt wird). Ältere App-Versionen behalten das Feld, weil Pull und `saveSettings` den
 Datensatz ganz speichern.
 
+`settings.glucoseLowMmol` und `settings.glucoseHighMmol` (Migration `0036`, mmol/l, 3 bis 7 und 5 bis 15, je `null` = Standard
+3,9 und 10,0): der Bereich der Desktop-Seite „Blutzucker“, nur zur Anzeige. Dass „Von“ unter „Bis“ liegt, prüft nur das
+Formular, damit der Datensatz eines anderen Geräts nie abgelehnt wird; passen die Grenzen nicht zusammen, gilt beim Lesen der
+Standard. Für ältere App-Versionen gilt „Unbekannte Felder der Einstellungen allgemein“ weiter unten.
+
 ### Aussehen der App (`settings.look`)
 
 `settings.look` (jsonb, Migration `0034`, `null` = noch nichts gewählt) hält, wie die App auf allen Geräten des Kontos

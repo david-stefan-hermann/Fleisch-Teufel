@@ -25,6 +25,8 @@ interface Card {
   label: string;
   /** More words the search finds it by. */
   words: string;
+  /** Words for a part only an account with glucose readings has (`features.bolus`). */
+  glucoseWords?: string;
 }
 export interface Area {
   key: AreaKey;
@@ -54,6 +56,7 @@ export const AREAS: readonly Area[] = [
         key: 'credit',
         label: 'Anrechnung',
         words: 'Training Schritte aufs Ziel anrechnen Gewichtseingabe Maßband Raster Sichtbarer Bereich',
+        glucoseWords: 'Zielbereich Blutzucker Time in Range Von Bis mmol/l',
       },
     ],
   },

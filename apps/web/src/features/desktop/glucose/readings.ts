@@ -6,15 +6,39 @@
  * - Battelino et al. 2019, "Clinical Targets for Continuous Glucose Monitoring Data Interpretation: Recommendations From
  *   the International Consensus on Time in Range", Diabetes Care 42:1593, doi 10.2337/dci19-0028, table 2: time in range
  *   is "% of readings and time 70-180 mg/dL (3.9-10.0 mmol/L)", below 70 and above 180 mg/dL count apart, glycemic
- *   variability is the coefficient of variation; "recommend 14 days" and "70% of data from 14 days".
+ *   variability is the coefficient of variation; "recommend 14 days" and "70% of data from 14 days". The range is only
+ *   the default: an own one (settings) is the person's choice and has no source.
  * - Bergenstal et al. 2018, "Glucose Management Indicator (GMI)", Diabetes Care 41:2275, doi 10.2337/dc18-1581:
  *   GMI (%) = 3.31 + 0.02392 x mean glucose in mg/dL. It can differ from the HbA1c of a laboratory.
  */
-import { addDays, dateRange, mgdlToMmol, parseISODate, type ISODate } from '@ft/shared';
+import {
+  addDays,
+  dateRange,
+  mgdlToMmol,
+  mmolToMgdl,
+  parseISODate,
+  type ISODate,
+  type Settings,
+} from '@ft/shared';
 import { firstFrom, type Held } from './history';
 
-export const RANGE_MGDL = [70, 180] as const;
-export const RANGE_MMOL = [mgdlToMmol(RANGE_MGDL[0]), mgdlToMmol(RANGE_MGDL[1])] as const;
+/** The range without an own one, mmol/l. */
+export const USUAL_LOW = 3.9;
+export const USUAL_HIGH = 10;
+export interface GlucoseRange {
+  mmol: readonly [low: number, high: number];
+  /** What the readings are compared with; both limits belong to the range. */
+  mgdl: readonly [low: number, high: number];
+}
+/**
+ * The range the page shows and counts: that of the settings, a missing limit the usual one. Two limits that came together
+ * from two devices or by an undo can leave no range between them: then the usual one counts.
+ */
+export function glucoseRangeOf(s: Pick<Settings, 'glucoseLowMmol' | 'glucoseHighMmol'>): GlucoseRange {
+  const own = [s.glucoseLowMmol ?? USUAL_LOW, s.glucoseHighMmol ?? USUAL_HIGH] as const;
+  const mmol = own[0] < own[1] ? own : ([USUAL_LOW, USUAL_HIGH] as const);
+  return { mmol, mgdl: [mmolToMgdl(mmol[0]), mmolToMgdl(mmol[1])] };
+}
 /** This share of the time must have readings, or a share of the time says nothing. */
 export const ENOUGH_COVERED = 0.7;
 /** The long-term figures need this many days. */
@@ -122,6 +146,7 @@ export interface GlucoseStats {
 export function glucoseStats(
   days: readonly GlucoseDay[],
   { now, first }: { now: number; first: number | null },
+  { mgdl: [from, to] }: GlucoseRange,
 ): GlucoseStats | null {
   let time = 0;
   let sum = 0;
@@ -137,8 +162,8 @@ export function glucoseStats(
       time += r.hold;
       sum += r.mgdl * r.hold;
       squares += r.mgdl * r.mgdl * r.hold;
-      if (r.mgdl < RANGE_MGDL[0]) below += r.hold;
-      else if (r.mgdl > RANGE_MGDL[1]) above += r.hold;
+      if (r.mgdl < from) below += r.hold;
+      else if (r.mgdl > to) above += r.hold;
       if (!low || r.mgdl < low.mgdl) low = r;
       if (!high || r.mgdl > high.mgdl) high = r;
     }
@@ -272,5 +297,6 @@ export function afterMeal(held: Held, at: number, now: number): AfterMeal {
   };
 }
 
-/** The upper end of the scale: 14 mmol/l, more when a value lies above. The lower end is always 2 (a sensor ends at 2.2). */
-export const topOf = (highest: number): number => Math.max(14, Math.ceil(highest / 2) * 2);
+/** The upper end of the scale: 14 mmol/l, more when a value or the range lies above. The lower end is always 2 (a sensor ends at 2.2). */
+export const topOf = (highest: number, range: GlucoseRange): number =>
+  Math.max(14, Math.ceil(Math.max(highest, range.mmol[1]) / 2) * 2);

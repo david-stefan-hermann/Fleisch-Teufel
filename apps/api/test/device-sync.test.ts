@@ -365,6 +365,27 @@ describe('device ↔ server sync', () => {
     expect(await a.db.outbox.count()).toBe(0);
   });
 
+  it('the glucose range reaches the other device, and one whose app does not know it keeps it', async () => {
+    const [a, b] = [device('range-a'), device('range-b')];
+    await saveSettings(a.db, { glucoseLowMmol: 4.5, glucoseHighMmol: 8 });
+    await a.engine.sync();
+    await b.engine.sync();
+    const got = (await b.db.settings.get('profile'))!;
+    expect(got).toMatchObject({ glucoseLowMmol: 4.5, glucoseHighMmol: 8 });
+    // An app from before the fields stores what the pull brought and writes only its own fields over it.
+    await saveRecord(b.db, 'settings', { ...got, heightCm: 176 });
+    await b.engine.sync();
+    await a.engine.sync();
+    expect(await a.db.settings.get('profile')).toMatchObject({
+      ...{ heightCm: 176, glucoseLowMmol: 4.5, glucoseHighMmol: 8 },
+    });
+    // Back to the default is a value like any other.
+    await saveSettings(a.db, { glucoseLowMmol: null });
+    await a.engine.sync();
+    await b.engine.sync();
+    expect(await b.db.settings.get('profile')).toMatchObject({ glucoseLowMmol: null, glucoseHighMmol: 8 });
+  });
+
   describe('the look of the app', () => {
     let own: TestCtx;
     beforeAll(async () => {

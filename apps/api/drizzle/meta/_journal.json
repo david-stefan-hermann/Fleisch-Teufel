@@ -253,6 +253,13 @@
       "when": 1798742407325,
       "tag": "0035_week-plan",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798772307865,
+      "tag": "0036_glucose-range",
+      "breakpoints": true
     }
   ]
 }
