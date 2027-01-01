@@ -193,7 +193,7 @@ export class ExercisePlayer {
     this.muscle = 0
     this.opacity = opacity.map((o) => 0.8 * o)
     this.home = this.view(clip.header.camera)
-    this.controls.autoRotate = !still()
+    this.controls.autoRotate = false
     this.look(this.home)
     this.draw()
     this.repaint()

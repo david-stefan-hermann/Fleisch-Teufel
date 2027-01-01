@@ -15,10 +15,6 @@ const weight = (load: string) => {
   const n = Number.parseFloat(load.replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : null;
 };
-/** Warm-up sets first, then by their number. */
-const setOrder = (a: string, b: string) =>
-  Number(!a.startsWith('W')) - Number(!b.startsWith('W')) ||
-  Number(a.replace('W', '')) - Number(b.replace('W', ''));
 
 export function ExerciseHistory({
   name,
@@ -33,19 +29,22 @@ export function ExerciseHistory({
   const exercise = exerciseNamed(plan, name);
   const times = past.flatMap(({ session, rows }) => {
     const values = valuesIn(rows, { id: exercise?.id ?? null, name });
-    const sets = Object.entries(values ?? {}).sort(([a], [b]) => setOrder(a, b));
+    // The working sets that were made: warm ups and crossed out sets say nothing about the progress.
+    const sets = Object.entries(values ?? {})
+      .filter(([key, v]) => !key.startsWith('W') && v.r !== 'x')
+      .sort(([a], [b]) => Number(a) - Number(b));
     return sets.length ? [{ session, sets }] : [];
   });
   const best = new Map<ISODate, number>(
     times.flatMap(({ session, sets }) => {
-      const loads = sets.flatMap(([key, v]) => (key.startsWith('W') ? [] : (weight(v.l) ?? [])));
+      const loads = sets.flatMap(([, v]) => weight(v.l) ?? []);
       return loads.length ? [[session.date, Math.max(...loads)] as const] : [];
     }),
   );
   const days = [...best.keys()];
   return (
     <ExerciseWindow title={name} clip={clipFor(name, exercise?.clip, catalog)} onClose={onClose}>
-      <div className="grid h-full content-start gap-3 overflow-y-auto">
+      <div className="grid h-full grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto">
         {days.length > 1 && (
           <TimeChart
             label={`Bestes Gewicht, ${name}`}

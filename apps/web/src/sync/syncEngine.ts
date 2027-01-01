@@ -288,6 +288,7 @@ export class SyncEngine {
       let photoError: Error | null = null;
       // The photos this run took along; null while its last push has not gone through.
       let taken: Set<string> | null = null;
+      let failed = false;
       try {
         await this.load();
         do {
@@ -330,6 +331,7 @@ export class SyncEngine {
         this.set({ status: 'idle', lastSyncAt: now, pending: await this.db.outbox.count() });
         return total;
       } catch (e) {
+        failed = true;
         if (e instanceof HttpError && e.status === 401) {
           this.set({ status: 'unauthorized', error: 'Sitzung abgelaufen' });
           this.opts.onUnauthorized?.();
@@ -343,10 +345,11 @@ export class SyncEngine {
         throw e;
       } finally {
         this.running = null;
-        // A write that happened during a failed run must not wait for the next trigger.
+        // A write that happened during a failed run must not wait for the next trigger, nor one that arrived while a
+        // good run was only tidying up (that one need not be held back).
         if (this.again) {
           this.again = false;
-          this.schedule(5_000);
+          this.schedule(failed ? 5_000 : (this.opts.writeDebounceMs ?? 800));
         } else if (taken) {
           void this.sendRest(taken).catch(() => {});
         }

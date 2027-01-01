@@ -12,6 +12,9 @@ in [`steps.md`](steps.md).
 
 ## Data
 
+- A finished training of the [training plan](training-plan.md) is a package here (ids `te:…`, one activity,
+  `groupName` the unit). It is changed and deleted like any package; the plan takes a change over, and a deletion
+  leaves the training in the plan.
 - The flat fields of a saved training (`exerciseTemplates`) are activity 1 (what older app versions read and edit);
   `extraItems` hold activities 2 to n. Read them only with `trainingItemsOf` (shared). `pinned` (`true` / `null`) is
   the one truth for a saved training's pin, written only by `setPinned`/`pinCreating` (`db/pins.ts`); older app

@@ -85,7 +85,7 @@ export function isPurgeable(table: SyncTable): table is PurgeableTable {
 }
 
 /** What the running transactions wrote so far, for those that asked (`trackChange`). */
-const tracked = new WeakMap<Transaction, Change>();
+const tracked = new WeakMap<Transaction, { change: Change; known: Map<string, Change[number]> }>();
 
 /**
  * Called inside a transaction: the returned list takes every record written in it from now on, also by the
@@ -96,17 +96,23 @@ export function trackChange(): Change {
   const tx = Dexie.currentTransaction;
   if (!tx) throw new Error('trackChange needs a transaction');
   const change: Change = [];
-  tracked.set(tx, change);
+  tracked.set(tx, { change, known: new Map() });
   return change;
 }
 
 function track(table: SyncTable, prev: AnySyncRecord | undefined, record: AnySyncRecord): void {
   for (let tx: Transaction | undefined = Dexie.currentTransaction; tx; tx = tx.parent) {
-    const change = tracked.get(tx);
-    if (!change) continue;
-    const known = change.find((c) => c.table === table && c.record.id === record.id);
+    const list = tracked.get(tx);
+    if (!list) continue;
+    // By key: one change can hold thousands of records (a plan duplicated with its history).
+    const key = `${table} ${record.id}`;
+    const known = list.known.get(key);
     if (known) known.record = record;
-    else change.push({ table, prev: prev ?? null, record });
+    else {
+      const entry = { table, prev: prev ?? null, record };
+      list.known.set(key, entry);
+      list.change.push(entry);
+    }
   }
 }
 

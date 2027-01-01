@@ -26,7 +26,7 @@ import { ExerciseNameDialog } from './ExerciseNameDialog';
 import { pastCells, type PastWrite } from './PastCells';
 import { PastHead, PastMenu } from './PastHead';
 import { BusyDialog, LogDialog } from './PastWindows';
-import { buildGroups, dayNote, daysOf, withFormer, type Day, type Group } from './sheetModel';
+import { buildGroups, dayNote, daysOf, withFormer, type Day, type Group, once } from './sheetModel';
 import { SwapDialog } from './SwapDialog';
 import { setName, todayCells, todayNote } from './TodayColumn';
 import { useNow } from './useNow';
@@ -295,9 +295,10 @@ export function SheetTable({
         </div>,
         <span key="target" className="tabular flex items-center gap-1 leading-5 whitespace-nowrap">
           {g.target}
-          {g.kind === 'planned' && readyForMore(sessions.past, e!) && (
-            <IconTrendUp role="img" aria-label="mehr Gewicht" className="size-4 text-good-text" />
-          )}
+          {g.kind === 'planned' &&
+            once(sessions.past, `ready|${JSON.stringify(e)}`, () => readyForMore(sessions.past, e!)) && (
+              <IconTrendUp role="img" aria-label="mehr Gewicht" className="size-4 text-good-text" />
+            )}
         </span>,
       ],
       lines,

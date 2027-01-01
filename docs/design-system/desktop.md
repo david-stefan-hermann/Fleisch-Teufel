@@ -162,11 +162,12 @@ roll under them; head and foot stay at the top and bottom. Data in `blocks` (an 
 `lines`, `today` and `past` per line, or one merged text). Every value column is as wide as its longest content. It
 takes the height of its place (`min-h-0` in a `FillCard`). In its cells only `SheetCell` and `SheetTick`; `SheetCell`
 behaves like a spreadsheet (reached, the first digit replaces; second click sets the cursor; arrows walk; Enter or
-leaving saves, Esc takes back; `readOnly` shows a value in the same place and width). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
+leaving saves and so does a window that closes, Esc takes back; `readOnly` shows a value in the same place and width). The date of a day is a `SheetDate` (the trigger of a `Popover` with `DateMenu`, `marked`
 for the days with a training; `was` draws the corner of a changed date), its ⋯ a `HeadMenu` in `menu`. `fold` puts
 blocks away below, behind a line with title and number. A merged text of an earlier day that can be acted on is a
 `SheetNote` (tap: a menu). A figure with a unit in a foot or a window is a `SheetCell` with `suffix`; the cells of one
-block in a window stand in `SheetValues`. The history icon beside the duration at the foot is the one released icon of
+block in a window stand in `SheetValues`. Only the newest days are drawn, more as the sheet is
+rolled towards the older ones; a tick shows at once, before it is saved. The history icon beside the duration at the foot is the one released icon of
 the sheet. `BandDot` also shows a band in a text. Never a `<table>`, an `input` or a round tick of a page's own.
 
 `StepTabs` (`StepTabs.tsx`): a cycle, each step with title, a small `meta`, a second line `sub`, an optional `mark`

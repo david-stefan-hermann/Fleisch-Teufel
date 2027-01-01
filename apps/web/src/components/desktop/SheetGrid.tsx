@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -69,6 +70,9 @@ export interface SheetBlock {
   /** A right click anywhere in the block but in a field. */
   onContextMenu?: () => void;
 }
+
+/** How many earlier days are drawn at once; more follow as the sheet is rolled towards them. */
+const DAYS_AT_ONCE = 12;
 
 /** Smallest widths of the value columns, in px. */
 const MIN = { todayLoad: 112, todayReps: 66, tick: 30, load: 76, reps: 44 };
@@ -331,6 +335,24 @@ export function SheetCell({
     },
     [],
   );
+  // Nor does a window that closes: what is typed is saved as it goes. Listens only while something is typed: a sheet
+  // has thousands of cells.
+  const unsaved = text !== null;
+  useEffect(() => {
+    if (!unsaved) return;
+    const gone = () => {
+      if (typing.current !== null) latest.current();
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') gone();
+    };
+    window.addEventListener('pagehide', gone);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('pagehide', gone);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [unsaved]);
   const key = (e: KeyboardEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
     const fresh = armed.current;
@@ -426,8 +448,12 @@ export function SheetCell({
           // A band name completes while typed, the rest stays marked.
           const inserting = (e.nativeEvent as InputEvent).inputType?.startsWith('insert');
           const hit = inserting && v && bands?.find((b) => b.startsWith(v.toLowerCase()) && b !== v);
+          // At once, not in the next frame: the next key has to land in the marked rest.
+          if (hit) {
+            el.value = hit;
+            el.setSelectionRange(v.length, hit.length);
+          }
           setText(hit || v);
-          if (hit) requestAnimationFrame(() => el.setSelectionRange(v.length, hit.length));
         }}
         onBlur={commit}
         onKeyDown={key}
@@ -456,17 +482,30 @@ export function SheetTick({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  // Marked at once: saving and reading it back takes a while in a long history.
+  const [tapped, setTapped] = useState<boolean | null>(null);
+  if (tapped === checked) setTapped(null);
+  const marked = tapped ?? checked;
+  // What was not saved goes back.
+  useEffect(() => {
+    if (tapped === null) return;
+    const id = setTimeout(() => setTapped(null), 2000);
+    return () => clearTimeout(id);
+  }, [tapped]);
   return (
     <Button
       variant="ghost"
       tabIndex={-1}
       role="checkbox"
-      aria-checked={checked}
+      aria-checked={marked}
       aria-label={label}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        setTapped(!marked);
+        onChange(!marked);
+      }}
       className={cn(
         'mx-auto flex size-5 min-h-0 min-w-0 rounded-full border p-0 has-[>svg]:px-0',
-        checked
+        marked
           ? 'border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary'
           : 'border-muted-foreground/40 text-transparent hover:border-primary hover:bg-transparent hover:text-muted-foreground',
       )}
@@ -484,7 +523,7 @@ export function SheetGrid({
   label,
   lead,
   today,
-  days,
+  days: every,
   units,
   blocks,
   add,
@@ -519,6 +558,23 @@ export function SheetGrid({
   // Which sheet (`resetKey`) has its fold open: another one starts closed.
   const [unfolded, setUnfolded] = useState<string | null>(null);
   const isOpen = unfolded === (resetKey ?? '');
+  // Drawing hundreds of days takes seconds: only the newest, then more as the end comes near.
+  const [drawn, setDrawn] = useState({ key: resetKey, count: DAYS_AT_ONCE });
+  if (drawn.key !== resetKey) setDrawn({ key: resetKey, count: DAYS_AT_ONCE });
+  const count = drawn.key === resetKey ? drawn.count : DAYS_AT_ONCE;
+  const days = useMemo(() => every.slice(0, count), [every, count]);
+  const more = () => {
+    const el = box.current;
+    if (el && count < every.length && el.scrollWidth - el.scrollLeft - el.clientWidth < el.clientWidth) {
+      setDrawn({ key: resetKey, count: count + DAYS_AT_ONCE });
+    }
+  };
+  // A window wider than what is drawn gets no scroll to ask with.
+  const latestMore = useRef(more);
+  useEffect(() => {
+    latestMore.current = more;
+    latestMore.current();
+  });
   const [widths, setWide] = useState('{}');
   const wide = JSON.parse(widths) as Record<string, number>;
   const [typed, setTyped] = useState(0);
@@ -533,9 +589,10 @@ export function SheetGrid({
   useLayoutEffect(() => {
     setWide(columnWidths(box.current!, ruler.current!, measured.current));
   }, [blocks, days, typed, fold, isOpen]);
+  const newest = every[0]?.id;
   useLayoutEffect(() => {
     if (box.current) box.current.scrollLeft = 0;
-  }, [resetKey, days.length]);
+  }, [resetKey, newest]);
 
   const widthOf = (id: string): [number, number] => [
     wide[`${id}:0`] ?? MIN.load,
@@ -718,6 +775,7 @@ export function SheetGrid({
         onInput={measure}
         onBlur={measure}
         onKeyUp={measure}
+        onScroll={() => more()}
         data-sheet=""
         className="min-h-0 overflow-auto rounded-lg border border-border bg-card shadow-card"
       >

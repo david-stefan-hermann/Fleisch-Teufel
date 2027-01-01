@@ -38,6 +38,8 @@ Paths are relative to `apps/web/src` unless they start with `apps/`.
 
 - Covers weights, steps, own foods, meals, own sports, saved trainings, shopping lists and progress photos; search via
   `matchesTrash`. Nothing in it expires: a tombstone keeps its content on server and devices until "Endgültig löschen".
+- The section "Trainingsplan" (changes of finished trainings, deleted trainings and plans) shows only when there is
+  something ([`training-plan.md`](training-plan.md)).
 - An own food comes back with everything: values, brand, barcode, its portions (also those added on the food page) and its
   pin; an own sport with its MET value and pin. Entries, meals and trainings that name them never change. One with the
   same name or barcode made meanwhile stays beside it, and the scan finds the one created last (`lookupBarcode`).

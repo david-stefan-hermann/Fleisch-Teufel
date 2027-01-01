@@ -233,3 +233,24 @@ test('a whole training offline, reloaded on the way, ends once in the diary', as
   await expect(small.getByText('A1 Rücken')).toHaveCount(1, { timeout: 30_000 });
   await phone.close();
 });
+
+test.describe('around the start of the day', () => {
+  // One zone for the test and the browser: the start of the day is a wall clock hour.
+  test.use({ timezoneId: 'UTC' });
+
+  test('a page left open goes over to the new day', async ({ page }) => {
+    const early = new Date(Date.now() - 24 * 60 * 60_000);
+    early.setUTCHours(4, 58, 0, 0);
+    await page.clock.install({ time: early });
+    await deskAccount(page, null);
+    await seed(page);
+    await page.goto('/training-plan');
+    const head = sheet(page).locator('th[data-today-head]');
+    const label = (d: Date) => `${d.toISOString().slice(8, 10)}.${d.toISOString().slice(5, 7)}.`;
+    await expect(head).toContainText(label(new Date(early.getTime() - 24 * 60 * 60_000)), {
+      timeout: 30_000,
+    });
+    await page.clock.fastForward('03:00');
+    await expect(head).toContainText(label(early));
+  });
+});

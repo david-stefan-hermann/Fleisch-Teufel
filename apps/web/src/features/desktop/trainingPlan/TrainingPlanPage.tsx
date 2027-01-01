@@ -1,5 +1,6 @@
 /** Trainingsplan: the better spreadsheet with its order of units and clock, and the plan behind it. */
 import type { TrainingPlan } from '@ft/shared';
+import { useToday } from '@/hooks/data';
 import { useState } from 'react';
 import { useDb } from '@/app/session';
 import { DesktopPage } from '@/components/desktop/DesktopPage';
@@ -12,7 +13,6 @@ import * as tp from '@/db/trainingPlan';
 import { usePlanSessions, useTrainingPlans } from '@/hooks/trainingPlan';
 import { useInTurn } from '@/hooks/useInTurn';
 import { useStored } from '@/lib/deskStore';
-import { today as appToday } from '@/lib/day';
 import { notifyChanged } from '@/lib/notifyChanged';
 import { ClockBar } from './ClockBar';
 import { NEW_PLAN, PlanMenu } from './PlanMenu';
@@ -74,7 +74,7 @@ function PlanShown(props: {
   const { plan, inTurn } = props;
   const view = viewTrail.use();
   const chosen = unitTrail.use();
-  const today = appToday();
+  const today = useToday();
   const stored = usePlanSessions(plan.id);
   // While another plan is read the one before stays.
   const sessions = stored?.planId === plan.id ? stored : undefined;

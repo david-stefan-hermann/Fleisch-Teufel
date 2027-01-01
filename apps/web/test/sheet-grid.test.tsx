@@ -226,3 +226,84 @@ it('keeps the blocks of the fold away until its line is tapped', () => {
   expect(screen.getByText('Beinpresse')).toBeTruthy();
   expect(screen.getByText('Dips')).toBeTruthy();
 });
+
+/** One typed character: it replaces what is marked, as the browser does it. */
+const type = (el: HTMLInputElement, char: string) =>
+  fireEvent.input(el, {
+    target: { value: el.value.slice(0, el.selectionStart!) + char + el.value.slice(el.selectionEnd!) },
+    inputType: 'insertText',
+  });
+
+it('completes a band name also when the keys follow faster than a frame', () => {
+  const { input } = setup({ bands: ['schwarz', 'rot'] });
+  const el = input('load 1');
+  focus(el);
+  fireEvent.keyDown(el, { key: 's' });
+  for (const char of 'schwa') {
+    type(el, char);
+    expect(el.value).toBe('schwarz');
+  }
+  expect(selection(el)).toEqual([5, 7]);
+});
+
+it('keeps what is typed when the window goes away, once', () => {
+  const { input, commit } = setup();
+  const el = input('load 1');
+  focus(el);
+  fireEvent.change(el, { target: { value: '45' } });
+  act(() => void window.dispatchEvent(new Event('pagehide')));
+  expect(commit).toHaveBeenCalledExactlyOnceWith('load 1', '45');
+  fireEvent.change(el, { target: { value: '47' } });
+  const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  act(() => void window.dispatchEvent(new Event('pagehide')));
+  hidden.mockRestore();
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(commit).toHaveBeenLastCalledWith('load 1', '47');
+});
+
+it('draws the newest days first and more as the sheet is rolled towards the older ones', () => {
+  const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+  // As wide as what is drawn.
+  const full = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return 500 + this.querySelectorAll('th[data-day]').length * 150;
+  });
+  const days = Array.from({ length: 40 }, (_, n) => ({ id: `d${n}`, head: `Tag ${n}` }));
+  const { container } = render(
+    <SheetGrid
+      label="Testblatt"
+      lead={[{ title: 'Nr.', width: 40 }]}
+      today={{ head: 'Heute' }}
+      days={days}
+      units={['kg', 'Wdh.']}
+      blocks={[]}
+    />,
+  );
+  const sheet = container.querySelector<HTMLElement>('[data-sheet]')!;
+  expect(screen.queryByText('Tag 11')).not.toBeNull();
+  expect(screen.queryByText('Tag 12')).toBeNull();
+  sheet.scrollLeft = 1000;
+  fireEvent.scroll(sheet);
+  expect(screen.queryByText('Tag 23')).not.toBeNull();
+  expect(screen.queryByText('Tag 24')).toBeNull();
+  width.mockRestore();
+  full.mockRestore();
+});
+
+it('marks a tick at once and takes it back when nothing is saved', () => {
+  vi.useFakeTimers();
+  const change = vi.fn();
+  const view = render(<SheetTick label="Satz 1 gemacht" checked={false} onChange={change} />);
+  const tick = screen.getByRole('checkbox');
+  fireEvent.click(tick);
+  expect(change).toHaveBeenLastCalledWith(true);
+  expect(tick.getAttribute('aria-checked')).toBe('true');
+  view.rerender(<SheetTick label="Satz 1 gemacht" checked onChange={change} />);
+  fireEvent.click(tick);
+  expect(change).toHaveBeenLastCalledWith(false);
+  expect(tick.getAttribute('aria-checked')).toBe('false');
+  act(() => void vi.advanceTimersByTime(2000));
+  expect(tick.getAttribute('aria-checked')).toBe('true');
+});

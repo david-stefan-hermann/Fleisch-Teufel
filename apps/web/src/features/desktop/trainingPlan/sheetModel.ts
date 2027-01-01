@@ -59,6 +59,19 @@ const isX = (c: SetCell | undefined) => c?.l === 'x' && c.r === 'x';
 const leftOut = (row: SessionRow | undefined, keys: readonly string[]) =>
   !!row && (row.skipped || (keys.length > 0 && keys.every((k) => isX(shownSets(row).sets[k]))));
 
+/**
+ * What is read from the past, once per list of it: a tick draws the sheet anew but changes nothing of the past, and
+ * going through hundreds of sessions for every exercise costs more than the rest of the tick.
+ */
+const cache = new WeakMap<readonly PastSession[], Map<string, unknown>>();
+
+export function once<T>(past: readonly PastSession[], key: string, read: () => T): T {
+  let known = cache.get(past);
+  if (!known) cache.set(past, (known = new Map()));
+  if (!known.has(key)) known.set(key, read());
+  return known.get(key) as T;
+}
+
 /** Warm-up first, then by number. */
 const order = (a: string, b: string) =>
   Number(!a.startsWith('W')) - Number(!b.startsWith('W')) ||
@@ -82,16 +95,21 @@ export function buildGroups({
     g: Omit<Group, 'lines' | 'skipped' | 'fill'> & { pastId: string | null; withPast?: boolean },
   ): Group => {
     const { pastId, withPast, ...group } = g;
+    const wanted = `${pastId ?? ''}|${g.name}`;
     const more = withPast
-      ? earlier
-          .flatMap((p) => Object.keys(valuesIn(p.rows, { id: pastId, name: g.name }) ?? {}))
-          .filter((k) => /^\d/.test(k))
+      ? once(past, `more|${unit.id}|${wanted}`, () =>
+          earlier
+            .flatMap((p) => Object.keys(valuesIn(p.rows, { id: pastId, name: g.name }) ?? {}))
+            .filter((k) => /^\d/.test(k)),
+        )
       : [];
     return {
       ...group,
       lines: [...new Set([...g.keys, ...more])].sort(order),
       skipped: g.kind === 'planned' && leftOut(g.row, g.keys),
-      fill: lastValues(past, { id: pastId, name: g.name }, g.keys, until),
+      fill: once(past, `fill|${wanted}|${g.keys.join()}|${until ?? ''}`, () =>
+        lastValues(past, { id: pastId, name: g.name }, g.keys, until),
+      ),
     };
   };
   const groups: Group[] = [];
