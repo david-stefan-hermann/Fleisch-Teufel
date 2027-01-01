@@ -127,8 +127,9 @@ pages are in `features/desktop/shared` and take `desk` as their first argument.
     Choices and figures made fast are saved one after the other, none is dropped (`useInTurn`, `useSent`).
   - **"Simulation"** (`simulate`) saves nothing and has no button to apply it. It needs the measured need and a weight.
   - **"Ziele setzen"** is the phone's page in a `PhoneCard` (`frame/PhoneCard.tsx`): its fields, checks and write
-    functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`); "Verlauf" is left
-    out, "Wirkung der Ziele" shows it. "Ziele neu berechnen" opens the calculator in a window, after the question.
+    functions. It takes over what is changed beside it while nothing is unsaved (`useFollowStored`); "Ziel", "Aktivität im
+    Alltag" (there "Körper und Ziel" has them; never written from here) and "Verlauf" ("Wirkung der Ziele" shows it) are
+    left out. "Ziele neu berechnen" opens the calculator in a window, after the question.
   - **"Bedarf am Tag"** shows the measured need alone, never the value of the formula, and the suggestion of the
     phone's card (`TargetSuggestion`), which asks about unsaved goals first. "Berechnung" and the way to a creatine phase
     are the phone's (`NeedCalculation`).
@@ -323,7 +324,8 @@ chosen one beside them; `areas.tsx` lists areas, cards and search words and sets
   `SETTINGS_TILES` and `AREAS`.
 - **The phone's pages** stand as `PhoneCard` in their cards; steps and glucose as several (`tiles`). Own cards: "Profil"
   (sex, birth date), "Anrechnung" (what counts toward the goal, the ruler of the weight entry), "Zugang zu Einkaufslisten",
-  "Aussehen am Desktop". The rest of the phone's profile stands on "Bedarf und Ziele".
+  "Aussehen am Desktop". The height of the phone's "Profil" and goal, "Zielgewicht" and activity (on the phone on
+  "Ziele") stand on "Bedarf und Ziele".
 - **Everything applies at once**, with only its own fields written (`useSaveSetting`, `useDraft`): a card never writes back what
   another card, tab or device changed. A typed birth date is saved when the field is left, also by leaving the page,
   a reload or a hidden tab; a date typed by half or impossible is not.

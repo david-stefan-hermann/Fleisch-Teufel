@@ -338,6 +338,10 @@ const type = async (label: string, value: string) => {
   fireEvent.change(field, { target: { value } });
   fireEvent.blur(field);
 };
+const choose = async (name: RegExp) => {
+  const radio = await screen.findByRole('radio', { name });
+  await act(async () => fireEvent.click(radio));
+};
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole<HTMLButtonElement>('button', { name });
   await waitFor(() => expect(button.disabled).toBe(false));
@@ -522,6 +526,29 @@ const twins: Record<string, Twin> = {
     message: 'Ziele geändert, gelten ab heute',
     what: 'Ziele',
     newer: () => patchRecord(db, 'goals', dayId.goal(today()), { micros: { FIBT: 30 } }),
+  },
+  '/goals: another goal, activity and target weight': {
+    href: () => '/goals',
+    save: async () => {
+      await choose(/^Abnehmen/);
+      await choose(/^Sehr aktiv/);
+      await type('Zielgewicht', '75');
+      await press('Speichern');
+    },
+    message: 'Ziele geändert',
+    what: 'Ziele',
+    newer: () => saveSettings(db, { activityLevel: 'sedentary' }),
+  },
+  '/goals: activity and calories': {
+    href: () => '/goals',
+    save: async () => {
+      await choose(/^Sehr aktiv/);
+      await type('Kalorien', '2222');
+      await press('Speichern');
+    },
+    message: 'Ziele geändert, gelten ab heute',
+    what: 'Ziele',
+    newer: () => saveSettings(db, { activityLevel: 'sedentary' }),
   },
   'the target of the expenditure card': {
     href: () => '/expenditure',
@@ -759,6 +786,63 @@ describe('settings', () => {
         '2026-10-01',
       ]),
     );
+  });
+
+  it('/goals: activity and goal alone are settings, the goals and calories stay', async () => {
+    const goals = await db.goals.toArray();
+    const macroPlan = (await db.settings.get('profile'))!.macroPlan;
+    await open('/goals');
+    await choose(/^Abnehmen/);
+    await choose(/^Sehr aktiv/);
+    await press('Speichern');
+    await waitFor(() => expect(toasts.undo.map((u) => u.message)).toEqual(['Ziele geändert']));
+    // The rate follows the current weight of 80 kg.
+    expect(await db.settings.get('profile')).toMatchObject({
+      goalKind: 'lose',
+      weeklyRateKg: -0.4,
+      activityLevel: 'active',
+      heightCm: 180,
+      macroPlan,
+    });
+    expect(await db.goals.toArray()).toEqual(goals);
+  });
+
+  it('/goals: a changed activity without any goals creates none', async () => {
+    await db.goals.clear();
+    await open('/goals');
+    await choose(/^Sehr aktiv/);
+    await press('Speichern');
+    await waitFor(() => expect(toasts.undo.map((u) => u.message)).toEqual(['Ziele geändert']));
+    expect(await db.goals.count()).toBe(0);
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () => expect((await db.settings.get('profile'))!.activityLevel).toBe('light'));
+  });
+
+  it('/goals: the first goals together with an activity can both be taken back', async () => {
+    await db.goals.clear();
+    await open('/goals');
+    await choose(/^Sehr aktiv/);
+    await type('Kalorien', '2222');
+    await press('Speichern');
+    await waitFor(() =>
+      expect(toasts.undo.map((u) => u.message)).toEqual(['Ziele geändert, gelten ab heute']),
+    );
+    toasts.undo[0]!.onUndo();
+    await waitFor(async () => expect((await db.goals.get(dayId.goal(today())))!.deleted).toBe(true));
+    expect((await db.settings.get('profile'))!.activityLevel).toBe('light');
+  });
+
+  it('/goals: what another device changes while the page is open is not written back', async () => {
+    await open('/goals');
+    await choose(/^Sehr aktiv/);
+    await act(() => saveSettings(db, { targetWeightKg: 70 }));
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Zielgewicht').value).toBe('70'));
+    await press('Speichern');
+    await waitFor(() => expect(toasts.undo).toHaveLength(1));
+    expect(await db.settings.get('profile')).toMatchObject({
+      activityLevel: 'active',
+      targetWeightKg: 70,
+    });
   });
 
   it('the first goals replace nothing: a success toast', async () => {

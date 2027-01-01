@@ -775,8 +775,16 @@ test('goals: muscle gain after two years starts with the template "Muskelaufbau"
   // A fresh account has its goal: no offer to recalculate.
   await expect(page.getByRole('region', { name: 'Kalorienübersicht des Tages' })).toBeVisible();
   await expect(page.getByText('Neue Bedarfsrechnung')).toHaveCount(0);
-  await page.goto('/settings/profile');
+  await page.goto('/goals');
   await expect(page.getByRole('radio', { name: 'Muskeln aufbauen · ab 2 Jahren' })).toBeChecked();
+  // Another goal is saved from there; the calories stay as they are.
+  const kcal = await page.getByLabel('Kalorien', { exact: true }).inputValue();
+  await page.getByRole('radio', { name: 'Gewicht halten' }).click();
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByText('Ziele geändert', { exact: true })).toBeVisible();
+  await page.goto('/goals');
+  await expect(page.getByRole('radio', { name: 'Gewicht halten' })).toBeChecked();
+  await expect(page.getByLabel('Kalorien', { exact: true })).toHaveValue(kcal);
 });
 
 test('macro templates: protein follows body weight', async ({ page }) => {

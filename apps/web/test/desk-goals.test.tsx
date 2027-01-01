@@ -239,6 +239,10 @@ describe('the goals form in a card', () => {
   it('follows what is written beside it while nothing is unsaved', async () => {
     const write = await show();
     expect(screen.queryByText('Verlauf')).toBeNull();
+    // Beside the card "Körper und Ziel" has them.
+    expect(screen.queryByRole('radiogroup', { name: 'Ziel' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Aktivität im Alltag' })).toBeNull();
+    expect(screen.queryByLabelText('Zielgewicht')).toBeNull();
     await write(2150);
     await waitFor(() => expect(kcal()).toBe('2150'));
     expect(saves().disabled).toBe(true);
