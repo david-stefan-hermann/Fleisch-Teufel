@@ -1,6 +1,6 @@
 /**
  * Creates a demo account with one year of invented data (weights, meals with times, trainings, steps, goals,
- * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, a week plan, progress
+ * notes, a creatine phase, a holiday, saved meals and trainings, own foods, shopping lists, a week plan, a training plan, progress
  * photos) through the real API, ending today. The same data for the same day; the weight follows the energy balance, so
  * the app computes an expenditure and a forecast. Nothing of it belongs to a real person. Meant for a fresh
  * account; needs a running server with registration open. With the account in the server's `BOLUS_ACCOUNTS` also 90 days
@@ -28,12 +28,14 @@ import {
   shoppingCheckId,
   STEPS_MET,
   STEPS_TYPE_KEY,
+  stampTraining,
   stepsValues,
   sumNutrients,
   SYNC_SCHEMAS,
   targetsForDate,
   today,
   trainingKcal,
+  trainingRowId,
   uniformWeek,
   weekdayIndex,
   type CustomFood,
@@ -48,9 +50,13 @@ import {
   type ISODate,
   type Meal,
   type Pin,
+  type PlanExercise,
   type PlanEntry,
+  type SessionRow,
   type Settings,
   type SyncTable,
+  type TrainingPlan,
+  type TrainingSession,
   type WeightEntry,
 } from '@ft/shared';
 import { createHash } from 'node:crypto';
@@ -987,6 +993,106 @@ const planEntries: PlanEntry[] = WEEK_PLAN.flatMap((day, n) => {
     }));
 });
 add('planEntries', planEntries);
+
+// ---------------------------------------------------------------- Training plan
+
+/** An exercise with the load it begins with (0: body weight) and its repetitions. */
+type DemoExercise = [name: string, load: number, from: number, to: number, over?: Partial<PlanExercise>];
+const DEMO_UNITS: { id: string; code: string; name: string; template: string; exercises: DemoExercise[] }[] =
+  [
+    {
+      ...{ id: 'demounit0a', code: 'A', name: 'Oberkörper', template: 't-ober' },
+      exercises: [
+        ['Bankdrücken', 50, 6, 10, { warmup: 2 }],
+        ['Rudern am Kabel', 45, 8, 12, { warmup: 1 }],
+        ['Schulterdrücken', 30, 8, 12, { superset: true }],
+        ['Seitheben', 8, 12, 15],
+        ['Unterarmstütz', 0, 30, 60, { seconds: true, load: 'body', sets: 2 }],
+      ],
+    },
+    {
+      ...{ id: 'demounit0b', code: 'B', name: 'Unterkörper', template: 't-unter' },
+      exercises: [
+        ['Kniebeuge', 70, 6, 10, { warmup: 2 }],
+        ['Rumänisches Kreuzheben', 60, 8, 12],
+        ['Ausfallschritte', 14, 10, 12, { perSide: true }],
+        ['Wadenheben', 40, 12, 15],
+      ],
+    },
+  ];
+const demoExerciseId = (unit: number, i: number) => `demoex${unit}00${i}`;
+const trainingPlan: TrainingPlan = {
+  ...base('demo-training-plan'),
+  name: 'Zwei Tage im Wechsel',
+  units: DEMO_UNITS.map(({ id, code, name, exercises }, unit) => ({
+    ...{ id, code, name },
+    exercises: exercises.map(([exercise, , from, to, over], i) => ({
+      ...{ id: demoExerciseId(unit, i), name: exercise, warmup: 0, sets: 3, from, to, seconds: false },
+      ...{ perSide: false, load: 'kg', superset: false, alt: null, note: '', clip: null },
+      ...over,
+    })),
+  })),
+  cycle: DEMO_UNITS.map((u) => u.id),
+  purgedAt: null,
+};
+const trainingSessions: TrainingSession[] = [];
+const trainingRows: SessionRow[] = [];
+/** As a device stamps them: the first change of each on a device is then no conflict. */
+const DEMO_DEVICE = 'demoyear';
+DEMO_UNITS.forEach((unit, u) => {
+  // The days of the last 12 weeks this training is in the diary; that entry stays the only one (`logged` null).
+  const logged = exerciseEntries.filter(
+    (e) => e.templateId === unit.template && e.typeKey === strength && e.date > addDays(TODAY, -84),
+  );
+  logged.forEach((entry, n) => {
+    const sessionId = `ts:${unit.id}:${entry.date}:0`;
+    trainingSessions.push(
+      stampTraining(
+        'trainingSessions',
+        undefined,
+        {
+          ...{
+            ...base(sessionId),
+            planId: trainingPlan.id,
+            unitId: unit.id,
+            unitName: `${unit.code} ${unit.name}`,
+          },
+          ...{ date: entry.date, state: 'done', log: null, baseMs: null, minutes: Math.round(entry.minutes) },
+          ...{ logged: null, seen: null, marks: null, purgedAt: null },
+        },
+        DEMO_DEVICE,
+      ),
+    );
+    unit.exercises.forEach(([name, load, from, to], i) => {
+      const { warmup, sets } = trainingPlan.units[u]!.exercises[i]!;
+      const made = (l: number, r: number) => ({
+        ...{ l: String(l).replace('.', ','), r: String(r), done: true, at: null, open: null, auto: false },
+      });
+      // A little more every third time, the repetitions grow in between.
+      const now = load && load + Math.floor(n / 3) * 2.5;
+      const reps = (set: number) => Math.min(to, from + ((n % 3) + 1) * Math.round((to - from) / 3) - set);
+      const exerciseId = demoExerciseId(u, i);
+      trainingRows.push(
+        stampTraining(
+          'trainingRows',
+          undefined,
+          {
+            ...{ ...base(trainingRowId(sessionId, exerciseId)), sessionId, exerciseId, name, position: i },
+            ...{ extra: false, target: null, added: null, skipped: false, by: null, seen: null, marks: null },
+            sets: Object.fromEntries([
+              ...Array.from({ length: warmup }, (_, w) => [`W${w + 1}`, made(Math.round(now / (3 - w)), 12)]),
+              ...Array.from({ length: sets }, (_, s) => [String(s + 1), made(now, reps(s))]),
+            ]),
+          },
+          DEMO_DEVICE,
+        ),
+      );
+    });
+  });
+});
+add('trainingPlans', [trainingPlan]);
+add('trainingSessions', trainingSessions);
+add('trainingRows', trainingRows);
 
 // ---------------------------------------------------------------- Push
 

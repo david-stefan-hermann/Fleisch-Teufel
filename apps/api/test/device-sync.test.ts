@@ -15,6 +15,7 @@ import {
   shownSets,
   trainingRowId,
   uuidv7,
+  valuesIn,
   type ExerciseEntry,
   type FoodEntry,
   type Look,
@@ -78,6 +79,7 @@ import { updateSport } from '../../web/src/db/sports';
 import { draftFromTraining, saveTrainingDraft } from '../../web/src/db/trainingDraft';
 import { saveLook, saveSettings } from '../../web/src/db/settings';
 import { completeDays, reopenDays, saveDayNote } from '../../web/src/db/notes';
+import * as tp from '../../web/src/db/trainingPlan';
 import { runUndo } from '../../web/src/db/undo';
 import { weightChange, writeWeight } from '../../web/src/db/weights';
 import {
@@ -2776,6 +2778,177 @@ describe('device ↔ server sync', () => {
         const kept = JSON.stringify([shownSets(end.row), end.changes]);
         for (const load of entered) if (!replaced.has(load)) expect(kept, info).toContain(`"${load}"`);
       }
+    });
+  });
+
+  /** With the functions of the pages (`db/trainingPlan.ts`), where more than one table takes part. The plan is invented. */
+  describe('a training plan used on two devices', () => {
+    let as: string;
+    beforeAll(async () => {
+      as = (await registeredClient(ctx, 'plan-use@example.com')).cookie!;
+    });
+    type Device = ReturnType<typeof device>;
+    const TODAY = '2026-10-07';
+    const later = () => new Promise((r) => setTimeout(r, 3));
+    const T0 = Date.now() - 3_600_000;
+    const MINUTE = 60_000;
+    const exercise = (name: string) => ({
+      ...{ name, warmup: 0, sets: 2, from: 8, to: 12, seconds: false, perSide: false, load: 'kg' as const },
+      ...{ superset: false, alt: null, note: '', clip: null },
+    });
+
+    async function planned() {
+      // Nothing of the case before is left.
+      for (const t of ['trainingPlans', 'trainingSessions', 'trainingRows', 'trainingChanges'] as const)
+        await ctx.db.delete(syncTables[t]);
+      await ctx.db.delete(syncTables.exerciseEntries);
+      const [a, b] = [device('plan-a', { as }), device('plan-b', { as })];
+      const { planId } = await tp.createPlan(a.db, {
+        name: 'Muster',
+        units: [{ code: 'A', name: 'Rücken', exercises: [exercise('Rudern'), exercise('Klimmzug')] }],
+      });
+      await a.engine.sync();
+      await b.engine.sync();
+      const unit = (await b.db.trainingPlans.get(planId))!.units[0]!;
+      const ref = { planId, unitId: unit.id, today: TODAY };
+      const sessionId = `ts:${unit.id}:${TODAY}:0`;
+      const ex = unit.exercises.map((e) => e.id);
+      const tick = (d: Device, i: number, set: string, l: string) =>
+        tp.tickSet(d.db, ref, ex[i]!, set, true, { l, r: '10' });
+      const finish = (d: Device, minutes: number) =>
+        tp.finishSession(d.db, ref, { takeAll: false, today: TODAY, at: T0 + minutes * MINUTE });
+      const settle = async () => {
+        for (const d of [a, b, a, b]) await d.engine.sync();
+        for (const d of [a, b]) expect(await d.db.outbox.count()).toBe(0);
+        for (const t of ['trainingSessions', 'trainingRows', 'trainingChanges', 'exerciseEntries'] as const) {
+          const of = async (d: Device) =>
+            (await d.db.syncTable(t).toArray()).sort((x, y) => (x.id < y.id ? -1 : 1));
+          expect(await of(a)).toEqual(await of(b));
+        }
+      };
+      /** Load of every set that was done, by exercise. */
+      const made = async (d: Device) => {
+        const [past] = await tp.readPast(d.db, planId);
+        return ex
+          .map((id) => valuesIn(past!.rows, { id, name: '' }))
+          .map(
+            (v) =>
+              v &&
+              Object.values(v)
+                .map((x) => x.l)
+                .join(),
+          );
+      };
+      const entries = async (d: Device) => (await d.db.exerciseEntries.toArray()).filter((e) => !e.deleted);
+      return { a, b, planId, sessionId, ex, ref, tick, finish, settle, made, entries };
+    }
+
+    it('begun and finished on both: one session, one entry, the sets of both', async () => {
+      const t = await planned();
+      await tp.tapClock(t.a.db, t.ref, T0);
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await later();
+      await tp.tapClock(t.b.db, t.ref, T0);
+      await t.tick(t.b, 1, '1', '5');
+      await t.finish(t.b, 40);
+      await t.settle();
+      expect(await t.a.db.trainingSessions.count()).toBe(1);
+      expect(await t.made(t.a)).toEqual(['60', '5']);
+      const entries = await t.entries(t.b);
+      expect(entries.map((e) => [e.id, e.minutes])).toEqual([[sessionEntryId(t.sessionId), 40]]);
+      // The other duration can be had back, with the entry.
+      const [item] = await tp.trashedTraining(t.a.db);
+      expect(item).toMatchObject({ kind: 'change', change: { lost: true, kind: 'time' } });
+      expect(await tp.undoStoredChange(t.a.db, item!.id)).toBeTruthy();
+      await t.settle();
+      expect((await t.entries(t.b)).map((e) => e.minutes)).toEqual([50]);
+    });
+
+    it('deleted on one, changed on the other: stays deleted, and comes back with what was changed', async () => {
+      const t = await planned();
+      await tp.tapClock(t.a.db, t.ref, T0);
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await t.settle();
+      await tp.deleteSession(t.a.db, t.sessionId);
+      await later();
+      await tp.typeSet(t.b.db, t.sessionId, t.ex[0]!, '1', { l: '65' });
+      await t.settle();
+      expect(await t.entries(t.b)).toEqual([]);
+      expect(await tp.readPast(t.b.db, t.planId)).toEqual([]);
+      expect((await tp.trashedTraining(t.b.db)).map((i) => i.kind)).toEqual(['session']);
+      await tp.restoreSession(t.b.db, t.sessionId);
+      await t.settle();
+      expect(await t.made(t.a)).toEqual(['65', null]);
+      expect(await t.entries(t.a)).toHaveLength(1);
+      expect((await tp.trashedTraining(t.a.db)).map((i) => i.kind)).toEqual(['change']);
+    });
+
+    it('taken back after the other device changed the same value: nothing is overwritten', async () => {
+      const t = await planned();
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await t.settle();
+      const change = await tp.typeSet(t.a.db, t.sessionId, t.ex[0]!, '1', { l: '61' });
+      await t.settle();
+      await tp.typeSet(t.b.db, t.sessionId, t.ex[0]!, '1', { l: '62' });
+      await t.settle();
+      expect(await undoChange(t.a.db, change)).toBe(false);
+      expect(await t.made(t.a)).toEqual(['62', null]);
+      // In the trash both steps are known by now: the older one takes the newer one along.
+      const first = (await tp.trashedTraining(t.a.db)).at(-1)!;
+      expect(await tp.undoStoredChange(t.a.db, first.id)).toBeTruthy();
+      await t.settle();
+      expect(await t.made(t.b)).toEqual(['60', null]);
+      expect(await tp.trashedTraining(t.b.db)).toEqual([]);
+    });
+
+    it('both change the same value: the one that gave way is in the trash and comes back', async () => {
+      const t = await planned();
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await t.settle();
+      await tp.typeSet(t.a.db, t.sessionId, t.ex[0]!, '1', { l: '61' });
+      await later();
+      await tp.typeSet(t.b.db, t.sessionId, t.ex[0]!, '1', { l: '62' });
+      await t.settle();
+      expect(await t.made(t.a)).toEqual(['62', null]);
+      const lost = (await tp.trashedTraining(t.b.db)).find((i) => i.kind === 'change' && i.change.lost)!;
+      expect(await tp.undoStoredChange(t.b.db, lost.id)).toBeTruthy();
+      await t.settle();
+      expect(await t.made(t.a)).toEqual(['61', null]);
+    });
+
+    it('a duration changed on the phone while the plan changes a value: both stay', async () => {
+      const t = await planned();
+      await tp.tapClock(t.a.db, t.ref, T0);
+      await t.tick(t.a, 0, '1', '60');
+      await t.finish(t.a, 50);
+      await t.settle();
+      await patchRecord(t.b.db, 'exerciseEntries', sessionEntryId(t.sessionId), { minutes: 45 });
+      await tp.typeSet(t.a.db, t.sessionId, t.ex[0]!, '1', { l: '61' });
+      await t.settle();
+      expect((await tp.readPast(t.a.db, t.planId))[0]!.session.minutes).toBe(45);
+      expect(await t.made(t.b)).toEqual(['61', null]);
+    });
+
+    it('a plan deleted for good while the other device finishes a session of it: the session is there, the plan can come back', async () => {
+      const t = await planned();
+      await tp.deletePlan(t.a.db, t.planId);
+      expect(await purgeTrash(t.a.db)).toBe(1);
+      await tp.tapClock(t.b.db, t.ref, T0);
+      await t.tick(t.b, 0, '1', '60');
+      await t.finish(t.b, 50);
+      await t.settle();
+      expect(await t.entries(t.a)).toHaveLength(1);
+      expect(await tp.trashedTraining(t.a.db)).toEqual([
+        expect.objectContaining({ kind: 'plan', sessions: 1, purgeable: false }),
+      ]);
+      await restoreRecord(t.a.db, 'trainingPlans', t.planId);
+      await t.settle();
+      expect(await t.b.db.trainingPlans.get(t.planId)).toMatchObject({ deleted: false, purgedAt: null });
+      expect(await t.made(t.a)).toEqual(['60', null]);
     });
   });
 

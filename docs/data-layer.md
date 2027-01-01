@@ -79,7 +79,7 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   `visitSlot(id, visit)`. Nothing leads back to the draft of an ended visit; `pruneVisitDrafts` removes it a day
   later, never the one of the page that is open. It is never counted as unsaved work of the device (`db/localOnly.ts`).
 - The trash shows tombstones of `PURGEABLE_TABLES` (`weightEntries`, `meals`, `exerciseTemplates`,
-  `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
+  `exerciseEntries` for steps, `progressPhotos`, `shoppingLists`, `trainingPlans`, `trainingSessions`) with `deleted && !purgedAt`. "Endgültig löschen" never removes a tombstone:
   `purgeRecords` sets the synced `purgedAt` (a normal write). `writeRecord` clears `purgedAt` whenever a
   record of those tables is written alive (restore, a new weight on the same day), so a later delete puts
   it back into the trash. New records of those tables need no `purgedAt` in `saveRecord` (it defaults to null).
@@ -92,6 +92,21 @@ deterministic id and add it to `requiredId()` so offline devices converge.
   back with it. Only `purgeRecords` deletes them, in the same transaction.
 - The week plan is written only in `db/plan.ts` ([`features/plan.md`](features/plan.md)). Whether a dish is in the diary is
   `isPlanLogged` with its diary entries, never `loggedAt` alone, and those entries keep their fixed ids (`planLogId`).
+- Training plans, their sessions, rows and changes, and the diary entry of a session, are written only in
+  `db/trainingPlan.ts`: every function reads what is stored in its own transaction, writes only what differs and hands back a
+  `Change`. Never write one of these tables, or the entry `te:…` from the plan's side, elsewhere.
+  - Every write of a session goes through `writeSession`, which lets its entry follow (`entryFor`). A session therefore comes
+    back with `restoreSession`, never with `restoreRecord` (which brings it back without its entry).
+  - A write to a **finished** session leaves a `trainingChanges` record. In the trash that is a living record
+    (`trashedTraining`), and "Endgültig löschen" makes it a tombstone; `undoStoredChange` puts its `before` back, null when the
+    place changed since. A value another device had (`lost`) comes back in any case.
+  - Deleting a session writes one tombstone; its rows and changes stay alive and come back with it. Only `purgeRecords` deletes
+    them. Deleting a plan touches none of its sessions.
+  - A deleted plan that still holds something done (a finished session, also one in the trash, or an open one with a set that
+    was done) is never deleted for good: `purgeTraining` refuses. When another device did it all the same, the trash lists the
+    plan again.
+  - Rows are read by session (`readPast`, `readOpen`), never as a table: a row whose session is deleted or unknown is no
+    data. Finished and open sessions are read apart through the index `state`, so a tick reads only the open ones.
 - Read the entries of a list through `livingItems` / `recordsOf`, never with `where('listId').toArray()`: that reads every
   entry ever deleted. They tell them apart by the device-only mark `gone`, and check that no entry lacks it: an index on
   a mark must never be what decides alone whether a record is seen, an older app version may have written it.

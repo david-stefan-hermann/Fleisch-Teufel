@@ -219,16 +219,21 @@ export type Wanted = Pick<PlanExercise, 'name'> & { id: string | null };
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
- * The sets an exercise had in a session, those done only: by its id, else by its name, which also finds it under a new
- * id, in another unit, done instead of another one or added. Null: it was not done there.
+ * The row an exercise was done in: by its id, else by its name, which also finds it under a new id, in another unit, done
+ * instead of another one or added. Undefined: it was not done there.
  */
+export function rowIn<R extends SessionRowContent>(rows: readonly R[], wanted: Wanted): R | undefined {
+  const live = rows.filter((r) => !isLeftOut(r));
+  const own = live.find((r) => r.exerciseId === wanted.id && !r.by);
+  return own ?? live.find((r) => plain(shownSets(r).name) === plain(wanted.name));
+}
+
+/** The sets an exercise had in a session, those done only (`rowIn`). Null: it was not done there. */
 export function valuesIn(
   rows: readonly SessionRowContent[],
   wanted: Wanted,
 ): Record<string, SetValue> | null {
-  const live = rows.filter((r) => !isLeftOut(r));
-  const own = live.find((r) => r.exerciseId === wanted.id && !r.by);
-  const row = own ?? live.find((r) => plain(shownSets(r).name) === plain(wanted.name));
+  const row = rowIn(rows, wanted);
   if (!row) return null;
   return Object.fromEntries(
     Object.entries(shownSets(row).sets).flatMap(([key, cell]) => {
